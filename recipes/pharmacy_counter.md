@@ -119,10 +119,13 @@ the state, so the service that answers presses keeps nothing.
      another patient's sale, for a dispensing older than the cap's days, or for a quantity that an earlier return gave back.
      An exchange taken up again after its return was booked comes without `exchange_of`: keep on your own reservation where the
      goods came from. Count a give-back only while the dispensing it came from counts, or it makes room for as much again.
-   - `changes_order`: leave out that order's dispensing. An order placed on the till's order screen (to deliver or to collect) is
-     booked with no `custom_mpos_sale_ref`, so match it by its POS day (`custom_pos_opening_entry`) and its quantities. A changed order is booked under its change's
-     own key: `custom_mpos_idempotency_key` equals the `sale_ref` you were asked with. Write on the new reservation which ones
-     it stands in for, and release them only when the change is booked: until then the old order still stands.
+   - `changes_order`: leave out that order's dispensing (step 6 finds it). Write on the new reservation which ones it stands in
+     for, and release them only when the change is booked: until then the old order still stands.
+   - **Release 26.12.0 asks about a change and does not say so,** nor of which order. Its `sale_ref` starts with `foc-`, the key
+     of a change: take the patient's waiting order that is closest to the lines you were sent (`rxrules.changed_order`).
+     Without this, a patient at the limit could never move a delivery.
+   **An order canceled** is asked about as a return whose `return_of.invoice` is the order itself (its `transaction_mode` is
+   *Order*): nothing of it left the store, so a rule against taking medicine back does not apply.
    Answer `refuse` with one sentence of at most 140 characters, naming the line. On the Desk, an allowed document whose
    prescriptions share one date answers `fill` with that date (`{"verdict": "fill", "fields": {"<prefix>_rx_date":
    "2026-10-19"}}`), which writes it over whatever was typed; a fill reserves as an allow does. Fill only a document
@@ -141,7 +144,9 @@ the state, so the service that answers presses keeps nothing.
      the fill until the day closes.
    - If the insert fails because the name exists (409), another till took that number: read again and decide again.
    - Every dispensing of one patient is thereby decided in turn.
-   - Checkout pressed again for the same transaction keeps its reservation. A changed transaction releases it.
+   - Checkout pressed again for the same transaction keeps its reservation. A changed transaction releases it. When nothing
+     that you count is left on it, write that on the reservation too: the rest is then booked under the same `sale_ref`, and
+     a reservation that still held the medicine would read *Dispensed* again.
    - A sent sale paid at the cash till takes over the reservation the pharmacist's Checkout made (the parked sale keeps that
      sale's `sale_ref`; the till gives the rung-up transaction a new one): it is not counted against the sale, the new
      reservation names the park, and the old one is released.
@@ -152,8 +157,15 @@ the state, so the service that answers presses keeps nothing.
 6. **Read back what iVendNext says.** Never use a timer. At the next decision for that patient:
    - **a reservation becomes *Dispensed*** when a booked POS Invoice carries its `sale_ref` (`custom_mpos_sale_ref`,
      stripped and lower-cased), or, for a changed order, its change's key (`custom_mpos_idempotency_key`);
-   - **a changed order's reservation** loses what a cancel takes off it before the hand-over: a POS Invoice of mode *Order*
-     with `is_return`, whose `return_against` is the order;
+   - **an order carries no `sale_ref`** when it was placed on the till's order screen or as a layaway. Read the patient's POS
+     Invoices of mode *Order* (not returns), and give each one with no reference the reservation of its POS day
+     (`custom_pos_opening_entry`) that was made before it and holds its own quantities (`rxrules.matched`). Do this before
+     you read the day as closed;
+   - **a changed order is a new document** that names the one it replaced in `custom_pos_recall_reference`, on every release.
+     Of an order and its changes, count one reservation, the furthest along;
+   - **what still stands of an order is on its Sales Order** (`custom_sale_order_reference_number`): the rows that are left, or
+     what was delivered once it is *Closed*. A cancel of a part, at the till or on the Desk, takes its rows off. So a canceled
+     order frees the patient at once, and a part that was collected still counts;
    - **it becomes *Released*** when its booked sale is canceled, or when it was never booked and its POS day (`POS
      Opening Entry`) is *Closed*, or when the park it names is gone and its sale was never booked (a sent sale voided
      at the cash till after Checkout). Read the park before the sale: paying deletes the park and books the sale in one step;

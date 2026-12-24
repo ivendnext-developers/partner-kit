@@ -110,6 +110,7 @@ ROUTES = {"/rxc/dispensary/fills-address": ("dispensary", "check"),   # 0.2.4's:
 FILLS = {"/rxc/dispensary/fill": (rxrules.RX_DATE,),
          "/rxc/dispensary/fills": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE),
          "/rxc/dispensary/fills-address": (rxrules.RX_DATE, rxrules.PRESCRIBER, rxrules.LICENCE, rxrules.ADDRESS)}
+CHANGE_KEY = "foc-"    # 1.4.2: a changed order is asked about under its change's own key, which the till begins with this
 PRESSES = {"/rxc/erasure/list": "list_due", "/rxc/erasure/erase": "erase"}     # route → secret key (desk_action/1)
 CAPTURES = {"/rxc/dose": "dose",     # 0.2.5: route → secret key (capture/1, event scan)
             "/rxc/doses": "doses"}   # 1.3.0: capture/1, event customer_select (POS build 2.1.0.749 and later)
@@ -433,7 +434,7 @@ class Service:
         return by_name + [r for r in by_ref if r["name"] not in seen]
 
     DISPENSING_FIELDS = ["name", "seq", "status", "source", "sale_ref", "document_type", "document", "pos_opening",
-                         "pos_invoice", "day", "lines_json", "customer"]
+                         "pos_invoice", "day", "lines_json", "customer", "creation", "summary"]
 
     def _dispensings(self, shop, filters, limit=ROWS_MAX) -> list:
         """The dispensings, with 0.1.5's park; a shop still on 0.1.4 refuses a list naming it, and is asked without it."""
@@ -446,9 +447,13 @@ class Service:
             return self._list(shop, self.dt("Dispensing"), self.DISPENSING_FIELDS, filters, order_by="seq desc",
                               limit=limit)
 
-    def shop_states(self, shop: dict, dispensings: list, return_of: str, today) -> tuple[dict, list]:
-        """What the shop says about the patient's open dispensings (``rxrules.resolve``'s ``shop``), and the dispensings a
-        till return takes back (those of its original sale)."""
+    def _dispensed(self, shop, field, names, more=()) -> list:
+        """The dispensings whose ``field`` is one of ``names``, a few names at a time (``_many``)."""
+        return [r for some in self._some(names) for r in self._dispensings(shop, [[field, "in", some], *more])]
+
+    def shop_states(self, shop: dict, dispensings: list, return_of: str, today, nobody=()) -> dict:
+        """What the shop says about the patient's open dispensings (``rxrules.resolve``'s ``shop``), and of the document a till
+        return takes back. ``nobody``: the walk-in customers, who have no order at the till."""
         # every reservation, and every dispensing of the last RECHECK_DAYS days whatever its status (a sale cancelled
         # since, a status set by hand): an older one is not looked for, so it stays as it was
         since = today - datetime.timedelta(days=RECHECK_DAYS)
@@ -480,13 +485,12 @@ class Service:
                     except ShopUnreadable:
                         pass                                  # not shown to the app: never read as gone
         jobs = []
-        # 1.4.1: a changed order is booked under its change's own key, which was the check's sale reference
-        changes = sorted({rxrules.sale_key(d["sale_ref"]) for d in till if d["order"]})
-        with ThreadPoolExecutor(max_workers=7) as pool:
-            if changes:
-                jobs.append(("changes", pool.submit(self._list, shop, "POS Invoice", [
-                    "name", "docstatus", "custom_mpos_idempotency_key"], [["custom_mpos_idempotency_key", "in", changes],
-                                                                          ["is_return", "=", 0]])))
+        # 1.4.2: the patients' orders at the till, whatever became of them: one that nobody changed is found by its POS day
+        # and quantities, a changed one by its change's own key (``rxrules.settle``)
+        buyers = [d for d in till if d["customer"] and d["customer"] not in nobody and not any(x["qty"] < 0 for x in d["lines"])]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            orders = pool.submit(self.orders, shop, sorted({d["customer"] for d in buyers}),
+                                 min(d["day"] for d in buyers)) if buyers else None
             if sale_refs:
                 jobs.append(("sales", pool.submit(self._list, shop, "POS Invoice", [
                     "name", "docstatus", "custom_mpos_sale_ref"], [["custom_mpos_sale_ref", "in", sale_refs],
@@ -501,13 +505,14 @@ class Service:
             for doctype, names in desk.items():
                 if doctype in rxrules.DESK_TYPES:
                     jobs.append((f"doc:{doctype}", pool.submit(self._documents, shop, doctype, sorted(names))))
-            orig = pool.submit(self._list, shop, "POS Invoice", ["name", "custom_mpos_sale_ref", "custom_deliver_against"],
+            orig = pool.submit(self._list, shop, "POS Invoice", ["name", "custom_mpos_sale_ref", "custom_deliver_against",
+                                                                 "transaction_mode"],
                                [["name", "=", return_of]]) if return_of else None
             for kind, job in jobs:
                 rows = job.result()
-                if kind in ("sales", "changes"):
+                if kind == "sales":
                     for r in rows:                                    # a booked sale wins over a cancelled one
-                        k = (r.get("custom_mpos_sale_ref" if kind == "sales" else "custom_mpos_idempotency_key") or "").strip().lower()
+                        k = (r.get("custom_mpos_sale_ref") or "").strip().lower()
                         if k not in out["sales"] or r.get("docstatus") == 1:
                             out["sales"][k] = (r["name"], r.get("docstatus"))
                 elif kind == "returns":
@@ -521,50 +526,92 @@ class Service:
                     doctype = kind[4:]
                     out["documents"].update({f"{doctype}:{k}": v for k, v in rows.items()})
             orig_rows = orig.result() if orig else []
+            out["orders"] = orders.result() if orders else {}
         out["return_of_ref"] = (orig_rows[0].get("custom_mpos_sale_ref") or "").strip().lower() if orig_rows else ""
         out["return_of_order"] = rxrules._text(orig_rows[0].get("custom_deliver_against")) if orig_rows else ""
-        saved = sorted({out["sales"][k][0] for k in changes if k in out["sales"]})
-        out["canceled"] = self._canceled(shop, saved) if saved else {}
-        rxrules.settle(dispensings, out)
-        return out, []
-
-    def _canceled(self, shop, orders: list) -> dict:
-        """1.4.1: ``{order: {item: stock quantity}}`` canceled on these changed orders before their goods were handed over
-        (the till books a cancel as a return of mode *Order*; goods brought back after a hand-over are a *Sale Return*)."""
-        of = {r["name"]: r["return_against"] for r in self._list(shop, "POS Invoice", ["name", "return_against"], [
-            ["return_against", "in", orders], ["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"]])}
-        out: dict = {}
-        for x in self._list(shop, "POS Invoice Item", ["parent", "item_code", "stock_qty"], [["parent", "in", sorted(of)]],
-                            parent="POS Invoice") if of else ():
-            if rxrules._number(x.get("stock_qty")):
-                one = out.setdefault(of.get(x.get("parent")), {})
-                one[x.get("item_code")] = one.get(x.get("item_code"), 0.0) + abs(x["stock_qty"])
+        # 1.4.2: goods "coming back" from an order itself are an order canceled: nothing of them had left the store
+        out["cancels"] = bool(orig_rows) and orig_rows[0].get("transaction_mode") == "Order"
+        rxrules.settle(open_, out)
         return out
 
-    def taken_in(self, shop: dict, invoice: str, dispensings: list, states: dict, asking: str) -> list:
-        """1.4.1: the dispensings that stand for this till document: a sale's by its reference, a changed order's by its
-        name, a hand-over's by the order or sale whose goods it hands over, and an order placed for delivery, which carries
-        no reference, by its POS day and quantities (``rxrules.placed_as``), never the reservation of the sale that is
-        ``asking``. None when it is not this patient's, or no longer counts: nothing is then taken off."""
-        sold = [d for d in dispensings if d["source"] != "desk" and d["sale_ref"] != asking and rxrules.counts(d) and any(x["qty"] > 0 for x in d["lines"])]
-        for _ in range(2):
-            rows = self._list(shop, "POS Invoice", ["name", "transaction_mode", "custom_mpos_sale_ref", "custom_deliver_against",
-                                                    "custom_pos_opening_entry"], [["name", "=", invoice]])
-            if not rows:
+    def _many(self, shop, doctype, fields, field, names, more=(), parent=None) -> list:
+        """The records whose ``field`` is one of ``names``, asked a few names at a time."""
+        return [r for some in self._some(names) for r in self._list(shop, doctype, fields, [[field, "in", some], *more], parent=parent)]
+
+    @staticmethod
+    def _some(names: list) -> list:
+        """``names`` in lists that fit an address: a shop refuses one over 4,094 bytes."""
+        out: list = []
+        for n in names:
+            if out and len(urllib.parse.quote(json.dumps([*out[-1], n]))) <= 1800:
+                out[-1].append(n)
+            else:
+                out.append([n])
+        return out
+
+    def orders(self, shop: dict, customers: list, since) -> dict:
+        """1.4.2: these customers' orders at the till (placed for delivery or pickup, or a layaway) from the day before
+        ``since``, with their goods and what their Sales Orders still hold and handed over (``rxrules.settle``): one read
+        for a patient with none, and three more at once for one with some."""
+        text, docs = rxrules._text, {}
+        for r in self._many(shop, "POS Invoice", [
+                "name", "docstatus", "customer", "custom_mpos_idempotency_key", "custom_mpos_sale_ref", "custom_pos_opening_entry",
+                "custom_pos_recall_reference", "custom_sale_order_reference_number", "creation"], "customer", customers,
+                [["transaction_mode", "=", "Order"], ["docstatus", "in", [1, 2]], ["is_return", "=", 0],
+                 ["posting_date", ">=", (since - datetime.timedelta(days=1)).isoformat()]]):
+            docs[r["name"]] = {"docstatus": r.get("docstatus"), "customer": text(r.get("customer")),
+                               "key": rxrules.sale_key(r.get("custom_mpos_idempotency_key")), "ref": text(r.get("custom_mpos_sale_ref")),
+                               "opening": text(r.get("custom_pos_opening_entry")), "was": text(r.get("custom_pos_recall_reference")),
+                               "sales_order": text(r.get("custom_sale_order_reference_number")), "made": text(r.get("creation")),
+                               "items": {}, "stands": None, "given": {}}
+        if not docs:
+            return docs
+        made = sorted({o["sales_order"] for o in docs.values() if o["sales_order"]})
+
+        def add(to, item, qty):
+            if rxrules._number(qty):
+                to[item] = to.get(item, 0.0) + qty
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            goods = pool.submit(self._many, shop, "POS Invoice Item", ["parent", "item_code", "stock_qty"], "parent", sorted(docs),
+                                parent="POS Invoice")
+            heads = pool.submit(self._many, shop, "Sales Order", ["name", "docstatus", "status"], "name", made)
+            rows = pool.submit(self._many, shop, "Sales Order Item", ["parent", "item_code", "stock_qty", "delivered_qty",
+                                                                      "conversion_factor"], "parent", made, parent="Sales Order")
+            for x in goods.result():
+                add(docs[x["parent"]]["items"], x.get("item_code"), x.get("stock_qty"))
+            try:
+                left = {h["name"]: ({}, {}, h) for h in heads.result()}
+                for x in rows.result():
+                    if x.get("parent") in left:
+                        stands, given, head = left[x["parent"]]
+                        out = (x.get("delivered_qty") or 0) * (x.get("conversion_factor") or 1)
+                        add(given, x.get("item_code"), out)
+                        if head.get("docstatus") == 1:        # closed: only what was handed over by then
+                            add(stands, x.get("item_code"), out if head.get("status") == "Closed" else x.get("stock_qty"))
+            except ShopUnreadable as e:
+                if e.code != 403:
+                    raise
+                left = {}                                     # not shown to the app: never read as canceled
+        for o in docs.values():
+            if o["sales_order"] in left:
+                o["stands"], o["given"], _ = left[o["sales_order"]]
+        return docs
+
+    def taken_in(self, shop: dict, invoice: str, dispensings: list, states: dict) -> list:
+        """1.4.1: the dispensings that stand for this till document: a sale's, an order's (its earlier copies' too), or a
+        hand-over's, by the order or sale whose goods it hands over. None when it is not this patient's, or no longer
+        counts: nothing is then taken off."""
+        ends = states["ends"]
+        sold = [d for d in dispensings if d["booked_as"] and rxrules.counts(d)]
+        for step in range(2):
+            found = [d for d in sold if d["booked_as"] == invoice or (
+                invoice in ends and d["booked_as"] in ends and ends[d["booked_as"]][0] == ends[invoice][0])]
+            if found or step:
+                return found
+            rows = self._list(shop, "POS Invoice", ["name", "custom_deliver_against"], [["name", "=", invoice]])
+            invoice = rxrules._text(rows[0].get("custom_deliver_against")) if rows else ""
+            if not invoice:
                 return []
-            row, ref = rows[0], rxrules.sale_key(rows[0].get("custom_mpos_sale_ref"))
-            found = [d for d in sold if (ref and rxrules.sale_key(d["sale_ref"]) == ref) or (
-                d["order"] and (states["sales"].get(rxrules.sale_key(d["sale_ref"])) or ("",))[0] == invoice)]
-            if found or not row.get("custom_deliver_against"):
-                break
-            invoice = row["custom_deliver_against"]
-        if found or row.get("transaction_mode") != "Order":
-            return found
-        items: dict = {}
-        for x in self._list(shop, "POS Invoice Item", ["item_code", "stock_qty"], [["parent", "=", invoice]], parent="POS Invoice"):
-            if rxrules._number(x.get("stock_qty")):
-                items[x.get("item_code")] = items.get(x.get("item_code"), 0.0) + x["stock_qty"]
-        return rxrules.placed_as(rxrules._text(row.get("custom_pos_opening_entry")), items, sold, states["sales"])
 
     def _documents(self, shop, doctype, names) -> dict:
         """``{name: (docstatus, customer)}`` for the Desk documents a patient's dispensings name. One the list does not
@@ -618,29 +665,49 @@ class Service:
             settings, _, _ = self.basics(name, shop)
             today = rxrules.today_at(settings["hours"], self.now())
             since = (today - datetime.timedelta(days=SWEEP_DAYS)).isoformat()
-            reserved = self._list(shop, self.dt("Dispensing"), ["sale_ref"],
-                                  [["status", "=", rxrules.RESERVED], ["day", ">=", since]], order_by="creation desc",
-                                  limit=SWEEP_MAX)
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                jobs = [pool.submit(self._list, shop, self.dt("Dispensing"), ["sale_ref", "customer"],
+                                    [["status", "=", rxrules.RESERVED], ["day", ">=", since]], order_by="creation desc",
+                                    limit=SWEEP_MAX)]
+                # 1.4.2: the orders canceled or changed since yesterday, however old: the register shows what still stands
+                eve = (today - datetime.timedelta(days=1)).isoformat()
+                jobs += [pool.submit(self._list, shop, "POS Invoice", ["customer"], [
+                    ["transaction_mode", "=", "Order"], ["docstatus", "=", 1], ["posting_date", ">=", eve], one])
+                    for one in (["is_return", "=", 1], ["custom_pos_recall_reference", "is", "set"])]
+                reserved, *moved = [j.result() for j in jobs]
             refs = sorted({r["sale_ref"] for r in reserved if r.get("sale_ref")})
-            if not refs:
-                return 0
-            # every dispensing of those sales: the newest of each is the one its booking matches, an older one is released
-            every = rxrules.dispensings_of(self._dispensings(shop, [["sale_ref", "in", refs]]))
-            states, _ = self.shop_states(shop, every, "", today)
+            nobody = settings["walk_ins"] | (self.nobody.get((name, shop["key"])) or (0, set()))[1]
+            buyers = sorted({r["customer"] for r in reserved if r.get("customer")} - nobody)
+            moved = sorted({r["customer"] for rows in moved for r in rows if r.get("customer")} - nobody)
             changed = {}
-            for d in every:
-                if d["status"] == rxrules.RESERVED:
-                    new = rxrules.resolve(d, states)
-                    if new != d["status"]:
-                        changed[d["name"]] = new
-            for n in states["replaced"]:       # 1.4.1: the dispensing of an order whose change was saved since
-                changed[n] = rxrules.RELEASED
+            # every dispensing of those sales (the newest of each is the one its booking matches, an older one is released) and
+            # of those patients' last days (two of one day are told apart only side by side)
+            for asks in ([("sale_ref", refs, []), ("customer", buyers, [["day", ">=", since]])], [("customer", moved, [])]):
+                rows = {r["name"]: r for field, names, more in asks for r in self._dispensed(shop, field, names, more)}
+                every = rxrules.dispensings_of(list(rows.values()))
+                if every:
+                    changed.update(self.news(every, self.shop_states(shop, every, "", today, nobody)))
             some = dict(list(changed.items())[:SWEEP_WRITES])    # a sweep's cap: the next writes the rest
             self.write_back(shop, some)
             return len(some)
         except Exception as e:          # noqa: BLE001 — best effort: the patient's next check resolves it anyway
             print(json.dumps({"sweep": type(e).__name__}), file=sys.stderr, flush=True)
             return 0
+
+    @staticmethod
+    def news(dispensings: list, states: dict) -> dict:
+        """What the shop's own records change on each dispensing: its status, and what it reads as when a part of its order
+        was canceled (the register prints it). ``{name: values}``; the statuses are set here too."""
+        out = {}
+        for d in dispensings:
+            new, now = rxrules.resolve(d, states), {}
+            if new != d["status"]:
+                now["status"] = d["status"] = new
+            if d["less"] and d["lines"] and new == rxrules.DISPENSED and rxrules.summary(d["lines"]) != d["summary"]:
+                now["summary"] = rxrules.summary(d["lines"])
+            if now:
+                out[d["name"]] = now
+        return out
 
     def decide(self, name: str, shop: dict | None, ctx: dict, route: str) -> dict:
         if not shop:
@@ -660,7 +727,7 @@ class Service:
         rules = [rule_of(x) for x in ctx["lines"]]
         directions = [bool(rxrules.nearest_group(x["group"], groups, lambda row: row[3])) for x in ctx["lines"]]
         if not any(rules) and not any(directions) and not changes:
-            self.release_earlier(shop, ctx, keep=None)
+            self.release_earlier(shop, ctx, keep=None, empty=True)
             return {"verdict": "allow"}
         walk, sure = not ctx["customer"] or ctx["customer"] in settings["walk_ins"], True
         if not walk:
@@ -684,15 +751,9 @@ class Service:
             else:
                 pat = self.patient(shop, ctx, refs, ids, today)
             dispensings = rxrules.dispensings_of(pat["dispensings"])
-            states, _ = self.shop_states(shop, dispensings, ctx["return_of"], today) if dispensings else (
-                {"sales": {}, "returns": {}, "closed_days": set(), "documents": {}, "newest": {}, "return_of_ref": "",
-                 "return_of_order": ""}, [])
-            changed = {}
-            for d in dispensings:
-                new = rxrules.resolve(d, states)
-                if new != d["status"]:
-                    changed[d["name"]] = new
-                    d["status"] = new
+            till_return = ctx["return_of"] if ctx["source"] == "till" else ""
+            states = self.shop_states(shop, dispensings, till_return, today, {ctx["customer"]} if walk else ())
+            changed = self.news(dispensings, states)
             # the dispensings a return takes back: its original sale's (till) or its chain's (Desk), as resolved now
             positive = [d for d in dispensings if d["status"] in (rxrules.RESERVED, rxrules.DISPENSED)
                         and any(x["qty"] > 0 for x in d["lines"])]
@@ -701,25 +762,31 @@ class Service:
                 returned_from = [d for d in positive if d["source"] == "desk" and d["document"] in parents]
             else:
                 ref = states.get("return_of_ref") or ""
-                # 1.4.1: or a changed order's, by its hand-over, or the ones this return's own exchange took off
-                order, swapped = states.get("return_of_order") or "", {n for d in positive if ctx["return_of"] and
-                                                                       d["swap_of"] == ctx["return_of"] for n in d["swap_from"]}
+                # 1.4.1: or an order's, by its hand-over, or the ones this return's own exchange took off
+                order, swapped = states["ends"].get(states["return_of_order"]), {n for d in positive if ctx["return_of"] and
+                                                                                 d["swap_of"] == ctx["return_of"] for n in d["swap_from"]}
                 returned_from = [d for d in positive if d["source"] != "desk" and (
-                    (ref and d["sale_ref"].strip().lower() == ref) or d["name"] in swapped or (order and d["order"] and (
-                        states["sales"].get(rxrules.sale_key(d["sale_ref"])) or ("",))[0] == order))]
+                    (ref and d["sale_ref"].strip().lower() == ref) or d["name"] in swapped or (
+                        order and states["ends"].get(d["booked_as"], ("",))[0] == order[0]))]
             rx_items = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "qty", "directions"],
                                   [["parent", "in", [r["name"] for r in pat["rx_headers"]]]],
                                   parent=self.dt("Prescription")) if pat["rx_headers"] else []
             data = {"rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
                     "pharmacist": pat["pharmacist"], "customer_fields": pat["customer_fields"],
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
-                    "returned_from": returned_from, "sent": pat.get("sent") or []}
+                    "returned_from": returned_from, "sent": pat.get("sent") or [], "cancels": states["cancels"]}
+            if ctx["sale_ref"].startswith(CHANGE_KEY) and ctx["source"] == "till" and not changes:
+                # 1.4.2: a till before release 27.1.0 asks about a changed order and does not say so, nor which
+                want: dict = {}
+                for x, q in zip(ctx["lines"], qty):
+                    want[x["item"]] = want.get(x["item"], 0.0) + (q or 0.0)
+                changes = ctx["changes"] = rxrules.changed_order(want, states["orders"])
             if back and dispensings:
                 data["back"] = [(x["item"], -q if (q := rxrules.to_stock(x, items, units)) is not None else None, rule_of(x))
                                 for x in back]
-                data["swap_from"] = self.taken_in(shop, ctx["swap_of"], dispensings, states, ctx["sale_ref"])
+                data["swap_from"] = self.taken_in(shop, ctx["swap_of"], dispensings, states)
             if changes and dispensings:       # the order's own dispensing, and a change of it that nobody saved
-                was = self.taken_in(shop, changes, dispensings, states, ctx["sale_ref"])
+                was = self.taken_in(shop, changes, dispensings, states)
                 data["instead_of"] = was + [d for d in dispensings if d["order"] == changes and d not in was
                                             and d["status"] == rxrules.RESERVED and d["sale_ref"] != ctx["sale_ref"]]
             answer = rxrules.decide(ctx, route, data, today, self.prefix)
@@ -744,14 +811,14 @@ class Service:
                         keep = self.reserve(shop, ctx, dispensings, answer["record"], today)
                     except Taken:
                         continue                         # another till took the number: read again, decide again
-            self.release_earlier(shop, ctx, keep=keep)
+            self.release_earlier(shop, ctx, keep=keep, empty=answer["verdict"] == "allow" and not answer.get("record"))
             sent = (answer.get("record") or {}).get("sent")
             if keep and sent:            # 0.1.5: the sent sale's reservation, taken over by this one
                 for d in dispensings:
                     if d["status"] == rxrules.RESERVED and d["name"] != keep and d["source"] != "desk" \
                             and rxrules.sale_key(d["sale_ref"]) == rxrules.sale_key(sent["sale_ref"]):
                         changed.pop(d["name"], None)
-                        self.write_back(shop, {d["name"]: rxrules.RELEASED})     # first, never behind the cap
+                        self.write_back(shop, {d["name"]: {"status": rxrules.RELEASED}})     # first, never behind the cap
             self.write_back(shop, dict(list(changed.items())[:WRITE_BACK_MAX]))
             answer.pop("record", None)
             return answer
@@ -781,15 +848,18 @@ class Service:
     def write_back(self, shop: dict, changed: dict) -> None:
         """Each status the shop gave back, written on its dispensing so the Desk list reads it (best effort: the next
         decision reads it back again)."""
-        for name, status in changed.items():
+        for name, values in changed.items():
             try:
-                self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), name, {"status": status})
+                self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), name, values)
             except (ShopUnreadable, Taken):
                 pass
 
-    def release_earlier(self, shop: dict, ctx: dict, keep: str | None) -> None:
+    def release_earlier(self, shop: dict, ctx: dict, keep: str | None, empty: bool = False) -> None:
         """This sale's (or document's) earlier reservations, made on an earlier press of Pay or an earlier submit, other
-        than the one kept: released (best effort). Read by the sale's reference, whoever the customer was then."""
+        than the one kept: released (best effort). Read by the sale's reference, whoever the customer was then. ``empty``
+        (1.4.2): the sale is allowed with no such medicine left on it, so what it held is taken off: once this sale is
+        booked, a dispensing that still held it would read *Dispensed* again."""
+        values = {"status": rxrules.RELEASED, **({"lines_json": json.dumps({"lines": [], "taken_off": True})} if empty else {})}
         if not ctx["sale_ref"]:
             return
         try:
@@ -800,7 +870,7 @@ class Service:
         for d in rows:
             if d["sale_ref"] == ctx["sale_ref"] and d["status"] == rxrules.RESERVED and d["name"] != keep:
                 try:
-                    self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), d["name"], {"status": rxrules.RELEASED})
+                    self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), d["name"], values)
                 except (ShopUnreadable, Taken):
                     pass
 
