@@ -20,6 +20,8 @@ Each step asks for its field first: type it and save, and **Actions** then offer
 
 **Claims.** Ten cases came and the note says twelve; two are crushed; the invoice asks more than was agreed. No stock moves back, so there is no return to follow. The person who finds it opens the submitted goods receipt, and under **Connections** presses **+** beside **Delivery claim**. The supplier, the store, the date and the currency are filled in. They pick what is wrong (*Short*, *Damaged* or *Overcharged*), type which goods and what came, save, and add a photo of the marked delivery note. No amount: with a driver waiting, nobody looks up prices. One delivery can have several claims, one for each kind of fault, with a line for each item. Damaged goods the driver takes back are a return, not a claim.
 
+![A delivery claim on a demo site (release 26.12.0): the goods receipt, what is wrong, which goods and what came; the supplier, the store and the date filled in](screenshots/04_claim.png)
+
 | State | When | Who |
 |---|---|---|
 | **Raised** | the claim is made | store staff, an accounts clerk or the buyer |
@@ -56,7 +58,7 @@ More: the [recipe](../../recipes/supplier_returns.md).
 **The customer sets, in this order:**
 
 1. The role **PP SRT Buyer** (*Supplier returns buyer*) for head office's buyers, with no store permission, so they see every store's returns and claims.
-2. The role **PP SRT Store** (*Supplier returns store*) for store staff who hand goods to suppliers, each with a user permission on their own store's warehouse, as for other stock work (and on the store for rejected goods, if their receipts name one: Desk hides those receipts otherwise), beside the Desk role they already use for stock (such as **Stock User**): they see only their store's returns and claims, record *Collected* in Desk, and make claims. Managers who receive goods get it too, and the accounts clerks who enter suppliers' invoices, beside **Accounts User**: a clerk who works for every store gets no store permission. That other role is needed: it lets them read the supplier the claim names.
+2. The role **PP SRT Store** (*Supplier returns store*) for store staff who hand goods to suppliers, each with a user permission on their own store's warehouse, as for other stock work (and on the store for rejected goods, if their receipts name one: they cannot open those receipts otherwise), beside the Desk role they already use for stock (such as **Stock User**): they see only their store's returns and claims, record *Collected* in Desk, and make claims. Managers who receive goods get it too, and the accounts clerks who enter suppliers' invoices, beside **Accounts User**: a clerk who works for every store gets no store permission. That other role is needed: it lets them read the supplier the claim names.
 3. Nothing to set for the workspace **Supplier returns**: it shows for everyone who reads the follow-ups, with both lists and the number of returns and claims waiting. Store staff also find a return's follow-up under the return's **Connections**. Desk does not add the workspace to its menu: search Desk for **Supplier returns** and choose **Open Supplier returns Workspace**.
 4. To change the 14 days, open the notification (`PP SRT Return still open` for returns, `PP SRT Claim still open` for claims) and change **Days Before or After**.
 

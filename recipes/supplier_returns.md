@@ -36,7 +36,9 @@ A step's condition reads only the follow-up's own fields, so the person types th
 
 A short, damaged or overcharged delivery has no return to start from: goods that never came, or are too broken to send back, move no stock. Give it a record type of its own beside the follow-up, not a second use of the first: the follow-up's *Return* is required and unique, and half its fields come from the return.
 
-1. The person who finds the fault makes it, from the submitted goods receipt. A `links` entry on Purchase Receipt shows the claims under its **Connections**, and **+** there (Desk shows none on a draft) opens a new claim with the receipt filled in. Desk fills every Link to that record type, so have one Link to Purchase Receipt on the claim, no more. Ask for three things at the door: the receipt, what is wrong, and which goods. Never an amount: the buyer types it when they ring the supplier.
+1. The person who finds the fault makes it, from the submitted goods receipt. A `links` entry on Purchase Receipt shows the claims under its **Connections**, and **+** there (Desk shows none on a draft) opens a new claim with the receipt filled in. Desk fills every Link to that record type, so have one Link to Purchase Receipt on the claim, no more. Ask for three things at the door: the receipt, what is wrong, and which goods. Never an amount: the buyer types it when they call the supplier.
+
+   ![A goods receipt's Connections on a demo site (release 26.12.0): one Delivery claim, and + to start another](../samples/s81_supplier_returns/screenshots/03_connections.png)
 2. Fetch the supplier, the store, the date, the currency and the company from the receipt. The person who makes a claim needs Read on Supplier, or the form says *Insufficient Permission for Supplier* as it fills: everybody who may enter a goods receipt or a supplier's invoice has it (*Stock User*, *Purchase User*, *Accounts User*), so give your role beside one of those.
 3. Leave the receipt's Link open to change, and not unique: one delivery may be short and damaged at once (goods that go back are a return, with its own follow-up), and a receipt cancelled and typed again has a new number that nothing leads to.
 4. Set `no_copy` on the amounts, the supplier's answers, the credit and the mark, so **Duplicate** (a second claim on the same delivery) brings the receipt, what is wrong and the goods, and nothing the supplier answered.
@@ -75,7 +77,7 @@ The claims have a workflow of their own, *Delivery claim*, changed the same way;
 
 ## Who sees what
 
-The store's people get a user permission on their store's warehouse, so they see only their store's follow-ups and claims (one whose receipts name a store for rejected goods needs that store too, or Desk hides those receipts): the fetched *Store* is a Link to Warehouse. Head office's buyers get none, and see every store's. Give the store role and the buyer Read on Purchase Receipt, so they open the return from the follow-up, and the buyer Select on Supplier, Warehouse and Purchase Invoice for the filters and the debit note.
+The store's people get a user permission on their store's warehouse, so they see only their store's follow-ups and claims (one whose receipts name a store for rejected goods needs that store too, or they cannot open those receipts): the fetched *Store* is a Link to Warehouse. Head office's buyers get none, and see every store's. Give the store role and the buyer Read on Purchase Receipt, so they open the return from the follow-up, and the buyer Select on Supplier, Warehouse and Purchase Invoice for the filters and the debit note.
 
 ## Limits
 

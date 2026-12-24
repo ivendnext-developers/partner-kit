@@ -385,7 +385,7 @@
      "no_copy": 1,
      "in_list_view": 1,
      "columns": 1,
-     "description": "The buyer types it when they ring the supplier. A note for the buyer: it books nothing."
+     "description": "The buyer types it when they call the supplier. A note for the buyer: it books nothing."
     },
     {
      "fieldname": "supplier_reference",
