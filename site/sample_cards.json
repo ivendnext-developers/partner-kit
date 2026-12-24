@@ -396,10 +396,10 @@
    "title": "Tool rental"
   }
  ],
- "s87_missing_prices": [
+ "s86_compare_items": [
   {
-   "app": "ivendnext_msp",
-   "title": "Missing prices"
+   "app": "ivendnext_cmp",
+   "title": "Compare items"
   }
  ]
 }
