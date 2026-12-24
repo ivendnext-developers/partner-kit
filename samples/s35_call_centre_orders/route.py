@@ -245,10 +245,15 @@ def taxed(order: dict, line: dict) -> bool:
     return any(v and a in rows for a, v in rates(line).items())
 
 
+def typed(order: dict) -> list:
+    """The tax rows with a rate of their own on the goods. A tax *On Previous Row Amount* is on another row: on a delivery fee, say."""
+    return [t for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("charge_type") != "On Previous Row Amount"]
+
+
 def untaxed(order: dict) -> dict | None:
     """The first line sold with no tax set for it, on an order whose tax rows charge no rate of their own: Desk leaves it
     untaxed, while a till falls back to the template on the store's Warehouse."""
-    if any(_n(t.get("rate")) for t in order.get("taxes") or []):
+    if typed(order):
         return None
     return next((ln for ln in order.get("items") or [] if ln.get("item_code") and _n(ln.get("amount")) and not ln.get("item_tax_template")), None)
 
@@ -424,7 +429,7 @@ def _tax_note(order: dict) -> str:
     if unpaid(order) and not any(taxed(order, ln) for ln in lines):
         return NO_TAX
     named = {a for ln in lines for a in rates(ln)}      # a rate typed on a row of its own: another store's tax, or a fee
-    extra = next((t for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("account_head") not in named), None)
+    extra = next((t for t in typed(order) if t.get("account_head") not in named), None)
     return (f"It charges {extra['account_head']} at {_n(extra['rate']):g}%, typed on the order. If that is another store's tax, correct it and "
             "save. ") if extra and not order.get("taxes_and_charges") else ""
 

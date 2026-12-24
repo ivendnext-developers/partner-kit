@@ -57,6 +57,7 @@ CANARIES = [
     ("two charges are said", R, "            if len(now) > 1:", "            if False:", Q + "test_f6_two_rows_on_the_fees_account_are_named_and_none_renamed"),
     ("a fee typed elsewhere is said", R, "if other else \"\"\n", "if False else \"\"\n", Q + "test_f5b_a_fee_typed_on_another_account_is_named"),
     ("an earlier fee left behind is said", R, "correct or delete it. \" if left else", "correct or delete it. \" if False else", Q + "test_f10_a_district_with_no_rule_is_said_when_others_have_one"),
+    ("a tax on the fee is not a tax on the goods", R, ' and t.get("charge_type") != "On Previous Row Amount"]', "]", Q + "test_f20b_a_tax_on_the_fee_hides_no_warning_about_the_goods"),
     ("the last wait is looked after", S, "WAIT_S = (1, 1, 2, 3, 4, 0)", "WAIT_S = (1, 1, 2, 3, 4)", Q + "test_f14_a_first_save_with_no_answer_still_ends_with_the_rule_off"),
     ("a second fee is a warning", R, "            if not was: ", "            if False: ", Q + "test_f5b_a_fee_typed_on_another_account_is_named"),
     ("the fee is not blamed on the store", R, "if fee.get('moved') or not blame else blame", "if not blame else blame", Q + "test_f1_a_press_sends_the_order_and_puts_its_districts_fee_on_once"),
