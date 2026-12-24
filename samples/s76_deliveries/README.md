@@ -96,7 +96,14 @@ The tests: `python3 -m unittest discover -s samples/s76_deliveries/tests -p 'tes
 - Sign in as the driver, on a phone: **Today's deliveries** opens at `/delivery` with the two stops, in order.
 - Record the first as **Delivered** with a signature, the second as **Refused in part**.
 - As the planner, open *Refused and not delivered*, book the return from the delivery note, and take **Booked back**.
-- Make a Delivery window for a store that takes 1 on each day. At its till, scan an item, press **Delivery slot**, tap the window and **Apply**; press it on a second till: that window reads *Full*.
+
+## Try it at the till
+
+- As the planner, make a **Delivery window** for one store that takes 1 on each day.
+- Switch **Delivery slot** on in the till theme, open that store's till, scan an item and press the key. On a tablet it may be under **More**.
+- Tap the window, then **Apply**: *Sale details* shows *Booked delivery* with the day, the hours and the slot's number.
+- Press the key on a second till: that window reads *Full*.
+- Set the day in **Order & delivery** and take the payment. After the next pass the slot names the sale and its customer.
 
 ## A workflow the retailer can change
 
