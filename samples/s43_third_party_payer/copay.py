@@ -13,6 +13,8 @@ comments describe), never ported:
 
 - **co-pay %**: the patient pays this share of the covered amount inside the limit;
 - **invoice upper limit**: the payer covers at most this much of one sale; the rest of the covered amount is the patient's;
+- **monthly allowance**: the payer pays at most what is left of it (``payer_left``, which the service counts from the
+  customer's booked sales of the month); the rest is the patient's, and is not co-pay (ours, not the add-on's);
 - **maximum patient amount**: the co-pay never exceeds it (the excess over the limit and extra-item pay are not co-pay);
 - **extra-item pay**: a fixed amount per stock unit of an item the patient always pays, at face, before anything else;
 - **discount before or after the limit**: the limit is compared with the covered amount after the sale's discount
@@ -47,7 +49,7 @@ on the line proves nothing.
 from __future__ import annotations
 
 import unicodedata
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 CONTRACT = "payer/1"
 BEFORE_LIMIT, AFTER_LIMIT = "Before the limit", "After the limit"
@@ -68,6 +70,8 @@ WORDS = {
     "over_limit": "{plan} covers {limit} of {item} on one sale: the customer pays the rest.",
     "partial_return": "A sale {payer} paid part of is returned whole: return every line it paid for.",
     "pays_nothing": "{plan} pays nothing on this sale: the customer pays it all.",
+    "no_allowance": "{plan} has no allowance left this month: the customer pays it all.",
+    "allowance": "{left} {currency} left this month on {plan}: the customer pays the rest.",      # on a cover, never a refusal
 }
 MESSAGE_MAX = 140           # the door takes a message of at most 140 characters
 # what the door refuses in a text (and with it the whole answer): markup, control and bidirectional-control characters
@@ -91,7 +95,8 @@ def check_plan(plan: dict) -> list[str]:
     p = D(plan.get("copay_percent"))
     if not ZERO <= p <= 100:
         bad.append("The co-pay % is between 0 and 100.")
-    for f, label in (("invoice_upper_limit", "invoice upper limit"), ("max_patient_amount", "maximum patient amount")):
+    for f, label in (("invoice_upper_limit", "invoice upper limit"), ("max_patient_amount", "maximum patient amount"),
+                     ("allowance", "monthly allowance per customer")):
         if D(plan.get(f)) < 0:
             bad.append(f"The {label} is 0 (none) or more.")
     if plan.get("discount_order", BEFORE_LIMIT) not in (BEFORE_LIMIT, AFTER_LIMIT):
@@ -107,6 +112,12 @@ def check_plan(plan: dict) -> list[str]:
         if D(r.get("extra_pay")) < 0 or D(r.get("max_qty")) < 0:
             bad.append("A formulary row's extra-item pay and maximum quantity are 0 (none) or more.")
     return bad
+
+
+def _fit(code: str, **names) -> str:
+    """A sentence of ``WORDS`` that fits the door's message whole: the plan's name is cut, never a number or the end."""
+    over = len(WORDS[code].format(**names)) - MESSAGE_MAX
+    return WORDS[code].format(**dict(names, plan=names["plan"][:-over - 1] + "…") if over > 0 else names)
 
 
 def _row_for(plan: dict, line: dict):
@@ -132,7 +143,8 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
     """The payer door's coverage answer in the sale's own decimals (``door_coverage`` turns it into ``payer/1``'s answer).
 
     request: {sale_ref, customer, date (YYYY-MM-DD), currency, price_list? (the list the sale is priced on), precision,
-              prescription?, payer_cap? (the most the payer pays),
+              prescription?, payer_cap? (the most the payer pays), payer_left? (what is left of the plan's monthly allowance for
+              this customer; none sent, or None: the plan has no allowance),
               lines: [{line_id, item_code, item_group, gtin, qty, uom, conversion_factor, rate, amount, discount}]}
       ``amount``  what the line costs the customer, tax included, after the sale's discount (the till's line total);
       ``discount`` the discount the shop's pricing gave on it, on the same basis (0 when none).
@@ -155,7 +167,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
             "no_partial_refund": bool(int((plan or {}).get("no_partial_refund") or 0))}
 
     def no_cover(code):
-        return dict(base, answer="no_cover", code=code, message=WORDS[code].format(**names), lines=[],
+        return dict(base, answer="no_cover", code=code, message=_fit(code, **names), lines=[],
                     totals={"payer_share": "0", "patient_share": str(_q(sum((D(l.get("amount")) for l in
                             request.get("lines") or []), ZERO), places))})
 
@@ -171,6 +183,11 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         # the till prices a plan's sale on the plan's list; a Desk invoice keeps its own (payer.md §7): never split
         # the store's price as if it were the payer's tariff
         return no_cover("plan_list")
+    allowed = request.get("payer_left")
+    if allowed is not None:                         # a part of a minor unit is not paid: taken down, never up
+        allowed = max(D(allowed), ZERO).quantize(Decimal(1).scaleb(-places), rounding=ROUND_DOWN)
+        if not allowed:
+            return no_cover("no_allowance")
 
     p = D(plan.get("copay_percent")) / 100
     limit = D(plan.get("invoice_upper_limit"))
@@ -229,6 +246,9 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
     payer_total = _q(in_n - copay, places)
     if request.get("payer_cap") is not None:      # never more than the sale's rounded total: the rounding is the patient's
         payer_total = max(min(payer_total, _q(D(request["payer_cap"]), places)), ZERO)
+    cut = allowed is not None and payer_total > allowed
+    if cut:
+        payer_total = allowed
     total = _q(sum((o[1] for o in out), ZERO), places)
 
     # the payer's share spread over the covered lines in proportion to each one's covered amount, to the cent
@@ -247,7 +267,8 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         res["payer_share"] = str(shares[i])
         res["patient_share"] = str(_q(net, places) - shares[i])
         lines.append(res)
-    return dict(base, answer="cover", code=None, message=None, lines=lines,
+    said = _fit("allowance", left=allowed, currency=request.get("currency") or "", **names) if cut else None
+    return dict(base, answer="cover", code="allowance" if cut else None, message=said, lines=lines,
                 totals={"payer_share": str(payer_total), "patient_share": str(total - payer_total),
                         "total": str(total)},
                 rules={"copay_percent": str(D(plan.get("copay_percent"))), "invoice_upper_limit": str(limit),
@@ -269,7 +290,7 @@ _message = plain
 
 
 def door_coverage(context: dict, plan: dict | None, member: dict | None, customer_barred: bool,
-                  list_prices: dict | None = None, payer: dict | None = None) -> dict:
+                  list_prices: dict | None = None, payer: dict | None = None, left=None) -> dict:
     """The answer the payer door takes for its ``coverage`` ask (``payer/1``, its ``context``): money in whole minor
     units of the sale's currency (``currency_exponent`` digits), quantities in each line's own unit, only the keys the
     contract carries. The split is ``coverage``'s, on the same amounts in decimals.
@@ -286,6 +307,8 @@ def door_coverage(context: dict, plan: dict | None, member: dict | None, custome
     less of its tax, at worst none (a bound: the rules that read the amount before the discount, a co-pay taken before
     it or a limit after it, see a little less than it was).
     The payer's share is never more than the sale's rounded total (``rounding_minor`` is the patient's).
+    ``left`` is what is left of the plan's monthly allowance for this customer (None: it has none); a share cut to it
+    says so in ``message``, which the till keeps with the sale.
     An answer that would pay nothing is ``no_cover``: the door refuses a cover that pays nothing."""
     exp = int(context["currency_exponent"])
 
@@ -312,11 +335,13 @@ def door_coverage(context: dict, plan: dict | None, member: dict | None, custome
     request = {"sale_ref": context.get("sale_ref"), "customer": context.get("customer"), "date": context.get("date"),
                "currency": context.get("currency"), "price_list": context.get("price_list") or "", "precision": exp,
                "lines": lines,
-               "payer_cap": total + min(major(context.get("rounding_minor") or 0), ZERO)}
+               "payer_cap": total + min(major(context.get("rounding_minor") or 0), ZERO), "payer_left": left}
     out = coverage(request, plan, member, customer_barred, list_prices, payer)
     if out["answer"] == "no_cover":
         return {"answer": "no_cover", "code": out["code"], "message": _message(out["message"])}
-    head = {k: out[k] for k in ("payer", "plan", "member", "claim_ref") if out.get(k)}
+    head = {k: out[k] for k in ("payer", "plan", "member", "claim_ref", "code") if out.get(k)}
+    if out["message"]:
+        head["message"] = _message(out["message"])
     unit = {l["line_id"]: D(l.get("conversion_factor")) or Decimal(1) for l in asked}
 
     def line(r):

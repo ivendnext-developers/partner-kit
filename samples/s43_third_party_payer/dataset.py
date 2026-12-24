@@ -23,7 +23,7 @@ KINDS = ("Insurer", "Corporate account", "Optical plan", "Other")
 FORMATS = ("File",)                       # the standard version: claims as a file; each payer's link is a partner's
 NEEDS = ("member_number", "card_serial", "gtin", "prescription", "dose_frequency")
 PLAN_KEYS = {"title", "formulary", "covers", "price_list", "copay_percent", "invoice_upper_limit",
-             "max_patient_amount", "discount_order", "copay_order", "no_partial_refund"}
+             "max_patient_amount", "allowance", "discount_order", "copay_order", "no_partial_refund"}
 
 
 def load(path: str) -> dict:

@@ -56,6 +56,11 @@ LINES = [{"line_id": "r1", "item_code": "PHD-AMOX-500", "qty": 2, "uom": "Nos", 
          {"line_id": "r2", "item_code": "PHD-PARA-500", "qty": 2, "uom": "Nos", "amount": 50, "discount": 0}]
 
 
+def one_claim(doctype, fields, filters=None, *a):
+    """A list read that is one claim's, whole with its lines."""
+    return doctype == "PP ICP Claim" and bool(filters) and filters[0][:2] == ["name", "="]
+
+
 def door_line(l):
     if "amount" not in l:
         return dict(l)
@@ -392,6 +397,274 @@ class Calls(Base):
         self.assertEqual(self.svc.handle("GET", "/health", {}, b""), (200, {"status": "ok"}))
 
 
+class Allowance(Base):
+    """A plan's *Monthly allowance per customer*: what the payer has already paid for this customer in the sale's calendar month,
+    counted from the customer's booked sales, and the share cut to what is left. The plan here pays everything (no co-pay, no
+    list), so each figure is the allowance's alone; the sale is asked on 23 October."""
+
+    THREE = [{"line_id": "r1", "item_code": "PHD-AMOX-500", "qty": 1, "amount": 33.35}, {"line_id": "r2", "item_code": "PHD-PARA-500", "qty": 1, "amount": 7.77},
+             {"line_id": "r3", "item_code": "PHD-VITC", "qty": 1, "amount": 100}]
+
+    def setUp(self):
+        super().setUp()
+        self.plan = self.shop.find("PP ICP Plan", "Generic Silver")
+        self.plan.update(covers="Every item", copay_percent=0, invoice_upper_limit=0, max_patient_amount=0, price_list=None, allowance=500)
+        self.shop.find("PP ICP Formulary", self.plan["formulary"])["rows"] = []
+
+    def sold(self, name, share, day="2026-10-05", **kw):
+        return self.shop.book(name, [{"name": f"{name}-1", "item_code": "PHD-AMOX-500", "qty": 1, "payer_share": str(share), "patient_share": "0"}], posting_date=day, **kw)
+
+    def gave_back(self, name, of, back, day="2026-10-06", **kw):
+        return self.shop.book(name, [{"name": f"{name}-1", "item_code": "PHD-AMOX-500", "qty": -1, "payer_back": str(back)}], posting_date=day, is_return=1,
+                              payer_claim_ref=kw.pop("payer_claim_ref", f"GEN-INS-{of}"), **kw)
+
+    def pays(self, amount=1000, **kw):
+        """(what the payer pays of a sale of ``amount``, its code). With 1,000 to pay and no rule but the allowance, what is left."""
+        kw.setdefault("lines", [{"line_id": "r1", "item_code": "PHD-AMOX-500", "qty": 1, "amount": amount}])
+        code, out = self.coverage(**kw)
+        self.assertEqual(code, 200)
+        self.assertEqual(contract_errors("coverage_answer", out), [], out) if contract else None
+        if out["answer"] == "cover":
+            self.assertEqual(out["totals"]["payer_share_minor"] + out["totals"]["patient_share_minor"], out["totals"]["total_minor"])
+        self.said = out.get("message")
+        return out.get("totals", {}).get("payer_share_minor", 0) / 100, out.get("code")
+
+    def test_a_plan_with_no_allowance_is_unchanged_and_no_sale_is_read(self):
+        self.sold("S1", 400)
+        for none in (0, None, "0"):
+            self.plan["allowance"] = none
+            self.shop.calls.clear()
+            self.assertEqual((self.pays(), self.said), ((1000.0, None), None))
+            self.assertEqual({c[1] for c in self.shop.calls if c[0] == "list"} & {"POS Invoice", "Sales Invoice", app.RECORD}, set())
+
+    def test_nothing_used_and_a_sale_below_it_is_split_by_the_plan_alone(self):
+        self.assertEqual((self.pays(300), self.said), ((300.0, None), None))
+        self.assertEqual((self.pays(500), self.said), ((500.0, None), None))          # exactly what is left: nothing is cut, nothing said
+        self.assertEqual((self.pays(500.01), self.said), ((500.0, "allowance"), "500.00 KES left this month on Generic Silver: the customer pays the rest."))
+
+    def test_part_left_is_spread_over_three_lines_to_the_cent(self):
+        """399.99 used of 500: 100.01 left on a sale of 33.35 + 7.77 + 100.00 = 141.12. In proportion 23.634…, 5.506… and 70.868…: down to
+        23.63, 5.50 and 70.86, and the two cents over to the largest parts of a cent, the third line and the second."""
+        self.sold("S1", "399.99")
+        out = self.coverage(lines=self.THREE)[1]
+        self.assertEqual([(l["payer_share_minor"], l["patient_share_minor"]) for l in out["lines"]], [(2363, 972), (551, 226), (7087, 2913)])
+        self.assertEqual(out["totals"], {"payer_share_minor": 10001, "patient_share_minor": 4111, "total_minor": 14112})
+        self.assertEqual((out["code"], out["message"]), ("allowance", "100.01 KES left this month on Generic Silver: the customer pays the rest."))
+
+    def test_used_up_and_over_it_pay_nothing_and_say_so(self):
+        self.sold("S1", 500)
+        words = "Generic Silver has no allowance left this month: the customer pays it all."
+        self.assertEqual((self.pays(), self.said), ((0, "no_allowance"), words))
+        self.plan["allowance"] = 300                                                # lowered in the month: what was used stays used
+        self.assertEqual((self.pays(), self.said), ((0, "no_allowance"), words))
+        self.plan["allowance"] = "500.01"
+        self.assertEqual(self.pays(), (0.01, "allowance"))
+
+    def test_a_return_of_this_months_sale_gives_back_and_last_months_does_not(self):
+        self.sold("SEP", 200, "2026-09-30")
+        self.sold("S1", 300)
+        self.gave_back("R1", "S1", 120)
+        self.gave_back("R2", "SEP", 200, "2026-10-02")
+        self.assertEqual(self.pays(), (320.0, "allowance"))                         # 500 - (300 - 120)
+        self.gave_back("R3", "S1", 180)
+        self.assertEqual(self.pays()[0], 500.0)
+        self.assertEqual(self.pays(date="2026-09-30")[0], 500.0)                    # September's: 200 paid, 200 given back in October
+
+    def test_a_return_whose_share_was_billed_back_carries_no_journal_and_gives_back(self):
+        self.sold("S1", 300)
+        self.gave_back("R1", "S1", 300, payer_journal=None)
+        self.assertEqual(self.pays()[0], 500.0)
+
+    def test_a_cancelled_sale_and_a_cancelled_return_are_not_counted(self):
+        """Cancelled before its day was posted, a sale keeps its journal's number on its record: the sale itself says it is cancelled."""
+        self.sold("S1", 300, docstatus=2)
+        self.sold("S2", 100)
+        self.gave_back("R2", "S2", 100, docstatus=2)
+        self.assertEqual(self.pays()[0], 400.0)
+        self.sold("S3", 50, docstatus=0)
+        self.assertEqual(self.pays()[0], 400.0)                                     # a draft is no sale either
+
+    def test_a_sale_whose_days_closing_was_cancelled_is_not_counted(self):
+        self.sold("S1", 300, payer_journal=None)
+        self.assertEqual(self.pays()[0], 500.0)
+
+    def test_an_invoice_made_in_desk_and_its_credit_note_count(self):
+        self.sold("S1", 100)
+        self.sold("SINV-1", 250, doctype="Sales Invoice")
+        self.assertEqual(self.pays()[0], 150.0)
+        self.gave_back("SINV-2", "SINV-1", 250, doctype="Sales Invoice")
+        self.assertEqual(self.pays()[0], 400.0)
+
+    def test_every_plan_of_the_payer_counts_and_another_payers_does_not(self):
+        """Moved from Gold to Silver in the month: one allowance with that payer. Another payer's sales are its own."""
+        self.sold("S1", 200, payer_plan="Generic Gold", payer_member="m9")
+        self.sold("S2", 150, payer_code="UNION", payer_claim_ref="UNION-S2")
+        self.assertEqual(self.pays()[0], 300.0)
+
+    def test_a_customer_enrolled_twice_has_one_allowance_and_another_customer_their_own(self):
+        self.shop.add("PP ICP Member", name="m1b", customer="C1", plan="Generic Silver", payer="GEN-INS", active=1, valid_to="2026-12-31")
+        self.sold("S1", 200)
+        self.sold("S2", 100, payer_member="m1b")
+        self.sold("S3", 450, customer="C3")
+        self.assertEqual([self.pays(member=m)[0] for m in ("m1", "m1b")], [200.0, 200.0])
+
+    def test_the_month_is_the_sales_own_from_its_first_day_to_its_last(self):
+        for day, share in (("2026-09-30", 1), ("2026-10-01", 2), ("2026-10-31", 4), ("2026-11-01", 8), ("2026-11-30", 16), ("2026-12-31", 32), ("2027-01-01", 64)):
+            self.sold(f"D{day}", share, day)
+        self.shop.find("PP ICP Member", "m1")["valid_to"] = None
+        for day, used in (("2026-09-30", 1), ("2026-10-01", 6), ("2026-10-31", 6), ("2026-11-01", 24), ("2026-12-01", 32), ("2027-01-31", 64), ("2027-02-28", 0)):
+            self.assertEqual(self.pays(date=day)[0], 500.0 - used, day)
+
+    def test_the_lowest_of_the_plans_rules_the_rounded_total_and_what_is_left(self):
+        self.sold("S1", 300)                                                        # 200 left
+        for more, amount, rounding, share, code in (({"invoice_upper_limit": 150}, 1000, 0, 150.0, None), ({"invoice_upper_limit": 250}, 1000, 0, 200.0, "allowance"),
+                                                    ({"copay_percent": 20}, 240, 0, 192.0, None), ({"copay_percent": 20}, 260, 0, 200.0, "allowance"),
+                                                    ({"copay_percent": 20, "max_patient_amount": 10}, 260, 0, 200.0, "allowance"),      # what is past it is no co-pay
+                                                    ({}, 200.03, -3, 200.0, None), ({}, 199.99, -4, 199.95, None)):
+            keep = dict(self.plan)
+            self.plan.update(more)
+            self.assertEqual(self.pays(amount, rounding_minor=rounding), (share, code), (more, amount))
+            self.plan.clear()
+            self.plan.update(keep)
+
+    def test_a_line_the_plan_does_not_cover_stays_the_customers_when_the_share_is_cut(self):
+        self.plan.update(covers="Formulary items")
+        self.shop.find("PP ICP Formulary", self.plan["formulary"])["rows"] = [{"item_code": "PHD-AMOX-500", "covered": 1}]
+        self.sold("S1", 480)
+        out = self.coverage(lines=self.THREE)[1]
+        self.assertEqual([(l["covered"], l["payer_share_minor"], l["patient_share_minor"]) for l in out["lines"]], [(True, 2000, 1335), (False, 0, 777), (False, 0, 10000)])
+
+    def test_a_part_of_a_minor_unit_left_is_taken_down(self):
+        for left, exp, pays in (("0.019", 2, 1), ("0.009", 2, 0), ("10.9", 0, 10), ("0.0019", 3, 1)):
+            self.plan["allowance"] = left
+            out = self.coverage(currency_exponent=exp, lines=[dict(door_line(self.THREE[0]), amount_minor=3335, rate_minor=3335)])[1]
+            self.assertEqual((out["answer"], out.get("totals", {}).get("payer_share_minor", 0)), ("cover" if pays else "no_cover", pays), left)
+        self.assertEqual(out["message"], "0.001 KES left this month on Generic Silver: the customer pays the rest.")
+
+    def test_a_record_that_names_another_sale_is_not_this_sales(self):
+        """An invoice amended in Desk carries the cancelled one's record until it is asked again."""
+        self.sold("SINV-1", 300, doctype="Sales Invoice", docstatus=2)
+        self.shop.add("Sales Invoice", **dict(self.shop.find("Sales Invoice", "SINV-1"), name="SINV-1-1", docstatus=1))
+        self.shop.add("POS Invoice", **dict(self.shop.find("Sales Invoice", "SINV-1"), docstatus=1))      # one number in both record types
+        self.assertEqual(self.pays()[0], 500.0)
+
+    def test_nothing_is_paid_on_a_count_that_could_not_be_read(self):
+        self.sold("S1", 300)
+        read, whole = self.shop.get_list, self.shop.tables[app.RECORD]
+        self.shop.tables[app.RECORD] = []                                           # a sale whose record does not come back
+        self.assertEqual(self.coverage()[0], 503)
+        self.shop.tables[app.RECORD] = whole
+        for dt, field in (("PP ICP Plan", "allowance"), ("POS Invoice", "posting_date"), ("Sales Invoice", "posting_date"), (app.RECORD, "sale")):
+            for why in ("TimeoutError: timed out", "the shop answered 417", "the shop answered 403", "the shop answered 500"):
+                def down(url, key, doctype, fields, *a, **k):
+                    if doctype == dt and field in fields:
+                        raise app.ShopUnreadable(why)
+                    return read(url, key, doctype, fields, *a, **k)
+                self.shop.get_list = down
+                self.assertEqual(self.coverage()[0], 503, (dt, why))
+        self.shop.get_list = lambda url, key, doctype, fields, *a, **k: [] if "allowance" in fields else read(url, key, doctype, fields, *a, **k)
+        self.assertEqual(self.coverage()[0], 503)                                   # the plan's row itself did not come
+        self.shop.get_list = read
+        self.assertEqual(self.pays()[0], 200.0)
+
+    def test_a_slow_count_answers_503_before_the_doors_five_seconds(self):
+        self.sold("S1", 300)
+        read, clock, real = self.shop.get_list, [0.0], app.time.monotonic
+        app.time.monotonic = lambda: clock[0]
+        self.addCleanup(setattr, app.time, "monotonic", real)
+
+        def slow(url, key, doctype, fields, *a, **k):
+            clock[0] += 4.1 * (doctype == "POS Invoice")
+            return read(url, key, doctype, fields, *a, **k)
+        self.shop.get_list = slow
+        self.assertEqual(self.coverage()[0], 503)
+        self.shop.get_list = read                   # beside the split's reads, by the call's own time
+        with self.assertRaises(app.ShopUnreadable):
+            self.svc.left(self.svc.shop, self.plan, "C1", "2026-10-23", clock[0] - 4.1)
+
+    def test_a_store_that_has_not_taken_the_update_keeps_its_payer(self):
+        """It has no such field: it says so (a refusal of its own kind), or answers the plan's row without it."""
+        self.sold("S1", 400)
+        read = self.shop.get_list
+
+        def refuses(url, key, doctype, fields, *a, **k):
+            if "allowance" in fields:
+                raise app.NoSuchField("the shop answered 417")
+            return read(url, key, doctype, fields, *a, **k)
+
+        def leaves_out(url, key, doctype, fields, *a, **k):
+            return [{k_: v for k_, v in r.items() if k_ != "allowance"} for r in read(url, key, doctype, fields, *a, **k)]
+        for older in (refuses, leaves_out):
+            self.shop.get_list = older
+            self.assertEqual((self.pays(), self.said), ((1000.0, None), None))
+
+    def test_a_field_the_store_does_not_have_is_told_by_its_kind_not_its_words(self):
+        def got(body):
+            err = app.urllib.error.HTTPError("https://shop.example", 417, "", {}, io.BytesIO(body))
+            return type(app._refused_read(err)), str(app._refused_read(app.urllib.error.HTTPError("https://shop.example", 417, "", {}, io.BytesIO(body))))
+        arabic = json.dumps({"exc_type": "DataError", "_server_messages": "[\"الحقل غير مسموح به في الاستعلام: allowance\"]"}).encode()
+        self.assertEqual(got(arabic), (app.NoSuchField, "the shop answered 417"))
+        for other in (b'{"exc_type": "ValidationError", "exception": "Field not permitted in query: allowance"}', b"", b"[]", b"<html>", b'{"exc_type": null}'):
+            self.assertEqual(got(other), (app.ShopUnreadable, "the shop answered 417"), other)
+
+    def test_what_the_count_reads_is_numbers_dates_and_amounts(self):
+        self.sold("S1", 300, contact_mobile="0700 000 001")
+        self.pays()
+        self.assertEqual({k for d, r in self.shop.sent if d == "POS Invoice" for k in r}, {"name", "posting_date", "is_return", app.LINK})
+        self.assertEqual({k for d, r in self.shop.sent if d == app.RECORD for k in r}, {"name", "sale_doctype", "sale", "payer_code", "claim_ref", "payer_share", "back", "journal"})
+        self.assertEqual({k for d, r in self.shop.sent if d == "PP ICP Member" for k in r}, {*app.COVER_FIELDS})   # no policy, card or member number at the press
+        mine = [c[2] for c in self.shop.calls if c[0] == "list" and c[1] == "Sales Invoice"]
+        self.assertEqual(mine, [[["customer", "=", "C1"], ["docstatus", "=", 1], ["posting_date", ">=", "2026-10-01"], [app.LINK, "is", "set"]]])
+
+    def test_a_month_of_many_sales_reads_their_records_in_lists_that_fit_an_address(self):
+        for i in range(400):
+            self.sold(f"WLD-26-{i:06d}", "1.25")
+        self.assertEqual(self.pays(100, date="2026-10-31"), (0, "no_allowance"))    # 400 x 1.25 = 500
+        self.assertGreater(len([c for c in self.shop.calls if c[0] == "list" and c[1] == app.RECORD]), 1)
+
+    def test_a_long_plan_name_is_cut_and_never_the_figure(self):
+        self.plan.update(title="Monthly meals for the staff of " + "the head office " * 7, allowance="123456.78")
+        self.assertEqual(self.pays(200000)[0], 123456.78)
+        self.assertEqual(len(self.said), 140)
+        self.assertTrue(self.said.startswith("123456.78 KES left this month on Monthly meals") and self.said.endswith("…: the customer pays the rest."), self.said)
+        self.plan["allowance"] = "0.001"
+        self.pays()
+        self.assertTrue(self.said.endswith("… has no allowance left this month: the customer pays it all.") and len(self.said) == 140, self.said)
+
+    def test_random_months_never_pass_the_allowance_and_every_split_adds_up(self):
+        """Two hundred months of one customer: each sale asked, booked as answered, some returned in part or whole, some cancelled. What
+        the payer owes for the month's standing sales, less their returns, never passes the allowance, and nothing is held back that is left."""
+        import random
+        rnd = random.Random(101)
+        for n in range(200):
+            self.setUp()
+            self.plan.update(allowance=rnd.choice([50, 120.55, 300]), copay_percent=rnd.choice([0, 20, 33]))
+            most, stands = Decimal(str(self.plan["allowance"])), {}
+            for i in range(rnd.randint(2, 9)):
+                lines = [{"line_id": f"r{j}", "item_code": "PHD-AMOX-500", "qty": 1, "amount": rnd.randint(1, 9000) / 100} for j in range(rnd.randint(1, 4))]
+                out = self.coverage(lines=lines, sale_ref=f"{n}-{i}")[1]
+                total, used = sum(Decimal(str(l["amount"])) for l in lines), sum(stands.values())
+                self.assertEqual(out["answer"], "cover" if used < most else "no_cover", (n, i))
+                if out["answer"] == "cover":
+                    share = Decimal(out["totals"]["payer_share_minor"]) / 100
+                    self.assertEqual(sum(l["payer_share_minor"] for l in out["lines"]), out["totals"]["payer_share_minor"])
+                    self.assertEqual(out["totals"]["total_minor"], int(total * 100))
+                    rule = total - (total * self.plan["copay_percent"] / 100)
+                    self.assertAlmostEqual(share, min(rule, most - used), delta=Decimal("0.005"))
+                    self.sold(f"S{i}", share)
+                    stands[f"S{i}"] = share
+                    self.assertLessEqual(sum(stands.values()), most)
+                if stands and rnd.random() < 0.4:
+                    of = rnd.choice(sorted(stands))
+                    if rnd.random() < 0.3 and not any(r["name"].startswith(f"R-{of}") for r in self.shop.rows("POS Invoice")):
+                        self.shop.find("POS Invoice", of)["docstatus"] = 2
+                        stands.pop(of)
+                    else:
+                        back = (stands[of] * rnd.choice([1, 2, 4]) / 4).quantize(Decimal("0.01"))
+                        self.gave_back(f"R-{of}-{i}", of, back)
+                        stands[of] -= back
+
+
 SCHEMA = contract._schema("payer") if contract else None
 
 
@@ -692,8 +965,6 @@ class Claims(Base):
         code, out = self.build()
         self.assertEqual((code, out["message"]["body"]), (200, "1 claims made, 0 reduced by returns, 0 failed."))
         self.assertEqual(len(self.shop.done), 432)
-        whole = [c for c in self.shop.calls if c[0] == "one" and c[1] in ("POS Invoice", "Sales Invoice")]
-        self.assertEqual(whole, [])
         read = [c for c in self.shop.calls if c[0] == "list" and ["name", "=", "WLD-26-000430"] in (c[2] or [])]
         self.assertEqual(len(read), 2)                  # the insured sale's items, and its line details
         lists = [c for c in self.shop.calls if c[0] == "list" and c[1] in ("POS Invoice", "Sales Invoice") and c not in read]
@@ -738,7 +1009,6 @@ class Claims(Base):
             self.assertEqual((c["store"], [l["gtin"][-1] for l in c["lines"]]), ("Till Shelf", ["1", "2", "3"]))
             self.assertEqual([(l["dose"], l["frequency"]) for l in c["lines"]],
                              [(None, None), ("1 capsule", "daily") if dt == "POS Invoice" else (None, None), (None, None)])
-        self.assertEqual([c for c in self.shop.calls if c[0] == "one" and c[1] in ("POS Invoice", "Sales Invoice")], [])
         head, item = {*app.SALE_FIELDS}, {f"line_{f}" for f in app.ITEM_FIELDS}
         for dt, takes in (("POS Invoice", head | item | {f"line_{f}" for f in app.DETAIL_FIELDS}),
                           ("Sales Invoice", head | item | {"is_consolidated", "line_pos_invoice", "line_sales_invoice_item"})):
@@ -746,16 +1016,20 @@ class Claims(Base):
         for kept in ("0700 000 001", "amara@example.com", "4 Hill Rd", "for her back", "Cash", "-2.25"):    # the last: a line detail no claim takes
             self.assertNotIn(kept, str(self.shop.sent))
 
-    def test_who_made_a_payer_a_plan_or_a_member_never_leaves_the_store(self):
-        """A cover, a split, a claim, its return, the clerk's move and the file: only the claim, which is written back, is read
-        whole; the payer, the plan, the member, the formulary, the price list and the sale's payer record by their fields."""
+    def test_who_made_a_record_never_leaves_the_store(self):
+        """A cover, a split, a claim, the file, a remittance matched and a claim settled: each record is read by its fields, the
+        claims and the remittances, which are written back, too."""
         self.payer({"call": "covers", "customer": "C1", "date": "2026-10-23"})
         self.coverage()
         self.booked()
         self.build()
         self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")
-        self.assertEqual({c[1] for c in self.shop.calls if c[0] == "one"} - {"PP ICP Claim"}, set())
-        for dt in ("PP ICP Payer", "PP ICP Plan", "PP ICP Member", "PP ICP Formulary", "Price List", app.RECORD):
+        self.shop.add("PP ICP Remittance", name="R1", payer="GEN-INS", status="Open", creation="2026-10-23 12:00:00", lines=[
+            {"claim_ref": "GEN-INS-PHD-26-0001", "paid": "200", "owner": "mary@store.example"}])
+        self.call("/icp/press/remit", press("PP ICP Remittance", "R1"), "remit")
+        self.call("/icp/press/settle", press("PP ICP Claim", "GEN-INS-PHD-26-0001"), "settle")
+        self.assertEqual(self.shop.find("PP ICP Claim", "GEN-INS-PHD-26-0001")["status"], "Paid")
+        for dt in ("PP ICP Claim", "PP ICP Remittance", "PP ICP Payer", "PP ICP Plan", "PP ICP Member", "PP ICP Formulary", "Price List", app.RECORD):
             self.assertTrue([r for d, r in self.shop.sent if d == dt], dt)
         self.assertNotIn("mary@store.example", str(self.shop.sent))
         self.assertEqual({k for d, r in self.shop.sent if d == "Price List" for k in r}, {"currency"})
@@ -1180,12 +1454,12 @@ class CountedOnce(Base):
         self.addCleanup(setattr, app, "AT_ONCE", app.AT_ONCE)
         app.AT_ONCE = 1
         r = self.remit("R1", ("A", 30), ("B", 30))
-        clock, real, one = [0.0], app.time.monotonic, self.shop.get_one
+        clock, real, read = [0.0], app.time.monotonic, self.shop.get_list
 
-        def slow(url, key, doctype, name):
-            clock[0] += 4.0 * (doctype == "PP ICP Claim")
-            return one(url, key, doctype, name)
-        self.shop.get_one, app.time.monotonic = slow, lambda: clock[0]
+        def slow(url, key, doctype, *a, **k):
+            clock[0] += 4.0 * one_claim(doctype, *a)
+            return read(url, key, doctype, *a, **k)
+        self.shop.get_list, app.time.monotonic = slow, lambda: clock[0]
         self.addCleanup(setattr, app.time, "monotonic", real)
         self.shop.add("PP ICP Claim", **dict(self.claim("B"), name="GEN-C", claim_ref="GEN-C", sale="C"))
         r["lines"].append(dict(r["lines"][0], name="R1-2", claim_ref="GEN-C"))
@@ -1230,15 +1504,15 @@ class CountedOnce(Base):
     def test_a_claim_another_person_saved_meanwhile_waits_for_the_next_press(self):
         self.remit("R1", ("A", 60))
         self.remit("R2", ("A", 40))
-        one, waiting = self.shop.get_one, ["R2"]
+        read, waiting = self.shop.get_list, ["R2"]
 
-        def both(url, key, doctype, name):
+        def both(url, key, doctype, *a, **k):
             """R2 is matched at another desk between this press's read of the claim and its save."""
-            got = one(url, key, doctype, name)
-            if doctype == "PP ICP Claim" and waiting:
+            got = read(url, key, doctype, *a, **k)
+            if one_claim(doctype, *a) and waiting:
                 self.match(waiting.pop())
             return got
-        self.shop.get_one = both
+        self.shop.get_list = both
         self.assertEqual(self.match("R1"), "0 of 1 lines matched. 1 claim left: press Match again.")
         self.is_("A", "Short paid", 40)
         self.assertEqual(self.match("R1"), "1 of 1 lines matched.")
@@ -1485,17 +1759,17 @@ class CountedOnce(Base):
         self.addCleanup(setattr, app, "AT_ONCE", app.AT_ONCE)
         app.AT_ONCE = 1
         self.remit("R1", ("A", 30), ("B", 30))
-        clock, real, one, save = [0.0], app.time.monotonic, self.shop.get_one, self.shop.update
+        clock, real, read, save = [0.0], app.time.monotonic, self.shop.get_list, self.shop.update
 
-        def slow(url, key, doctype, name):
-            clock[0] += 7.0 * (doctype == "PP ICP Claim")               # one claim a press
-            return one(url, key, doctype, name)
+        def slow(url, key, doctype, *a, **k):
+            clock[0] += 7.0 * one_claim(doctype, *a)               # one claim a press
+            return read(url, key, doctype, *a, **k)
 
         def never(url, key, doctype, name, values, **k):
             if doctype == "PP ICP Remittance":
                 raise app.ShopUnreadable("timed out")
             return save(url, key, doctype, name, values, **k)
-        self.shop.get_one, self.shop.update, app.time.monotonic = slow, never, lambda: clock[0]
+        self.shop.get_list, self.shop.update, app.time.monotonic = slow, never, lambda: clock[0]
         self.addCleanup(setattr, app.time, "monotonic", real)
         for _ in range(2):
             self.call("/icp/press/remit", press("PP ICP Remittance", "R1"), "remit")
@@ -1822,13 +2096,28 @@ class AsTheyStand(Base):
 
         def older(url, key, doctype, fields, *a, **k):
             if any("line_no" in f for f in fields):
-                raise app.ShopUnreadable("the shop answered 417")
+                raise app.NoSuchField("the shop answered 417")
             return read(url, key, doctype, fields, *a, **k)
         self.shop.get_list = lambda *a, **k: (_ for _ in ()).throw(app.ShopUnreadable("TimeoutError: timed out")) if "lines.line_no as l_line_no" in a[3] else read(*a, **k)
         self.assertEqual(self.call("/icp/press/file", press("PP ICP Payer", "GEN-INS"), "file")[0], 503)      # slow, not refused: no file
         self.shop.get_list = older
         self.assertIn("2 claims in ", self.file())
         self.assertEqual([r["line"] for r in csv.DictReader(io.StringIO(self.shop.rows("PP ICP Claim Batch")[-1]["csv"]))], ["A1", "B1"])
+
+    def test_a_store_on_an_older_manifest_with_no_line_position_bills_its_claim(self):
+        self.file()
+        read = self.shop.get_list
+        self.remit("R1", ("A", 70))
+        for l in self.claim()["lines"]:
+            del l["line_no"]
+
+        def older(url, key, doctype, fields, *a, **k):
+            if any("line_no" in f for f in fields):
+                raise app.NoSuchField("the shop answered 417")
+            return read(url, key, doctype, fields, *a, **k)
+        self.shop.get_list = older
+        self.assertEqual(self.match("R1"), "1 of 1 lines matched.")
+        self.assertEqual(self.bill(), "30.00")
 
     def test_a_claim_corrected_after_a_rejection_goes_in_a_second_file(self):
         self.file()

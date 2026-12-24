@@ -6,7 +6,7 @@ This app is a payer service for any third party that pays part of a sale, such a
 
 **Industries:** Optical, Pharmacy
 
-The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. A second data set, a company paying 70% of what its staff buy, loads with no code change.
+The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. A second data set, a company paying 70% of what its staff buy, up to a sum each month, loads with no code change.
 
 **When to use it:** a third party pays part of a sale, the retailer claims it afterwards, and the customer pays only their share at the till.
 
@@ -54,6 +54,17 @@ Then tick **Enabled** and save. Only one payer service may answer a POS Profile.
 
 **A medicine the plan does not list:** when the plan names a price list, the customer pays in full, on the same sale, for an item the list does not carry or carries at zero. The plan's leg, its line on the payment screen, shows the plan's share of the lines it lists. The rest, the co-pay and any medicine off the list, stays as the customer's balance on the same sale, and the customer pays it with any tender. From POS build 2.1.0.749, the split names the item: the cashier reads the service's message (*⟨item⟩ is not on ⟨payer⟩'s list: the customer pays it.*, or *has no price on* for a zero) under the payer's leg. Before that build, no screen names it. The till keeps that line at the price it gives it without the plan (the customer's default list, else the store's). A sale with no line on the list is *no cover*: sell it without the payer.
 
+**A monthly allowance per customer:** a plan's *Monthly allowance per customer* is the most its payer pays for one customer in a calendar month, at all the retailer's stores, over all that payer's plans. The payer pays up to what is left, and the customer pays the rest on the same sale. With nothing left, the till says so and the customer pays it all. The service keeps no balance: at each press of **Payer** it adds up the customer's own booked payer sales of the month, less what their returns gave back.
+
+- The month is the sale's own date, on the site's clock. Nothing carries over. The return of last month's sale gives nothing to this month.
+- One customer record is one allowance: members kept under one customer record share it, and a customer enrolled twice still has one.
+- The plan's co-pay and its limit for one sale apply first. What the customer pays past the allowance is no co-pay, so *Maximum co-pay* does not lower it.
+- On a sale that takes the last of it, the till shows the smaller share and not the reason. The service sends the reason, and the till keeps it with the sale.
+- **Two sales open at once for one customer can together go over it.** A sale counts once it is booked, and an answer is good for ten minutes. The next press counts both.
+- A staff price list goes on the plan and on each staff member's own customer record (or their customer group), or the prices change on the day the allowance runs out.
+- Leave the integration user as the install made it: a sale that this user may not read is not counted.
+- A payer whose customers buy in two currencies needs one payer record for each.
+
 On a plan *Returned whole or not at all*, a return that takes any line the plan paid part of takes every line it paid part of, each in full. A line the customer paid in full is not part of that, and comes back by itself (from POS build 2.1.0.749; before it, a return took back every line of the sale). Otherwise the off-list line follows the payer sale's rules: a plan that switches the store's promotions off switches them off for that line too, and the till refuses a tender with a payment discount on a payer sale.
 
 ## Run it
@@ -70,6 +81,13 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.6.0
+
+- **A plan can have a monthly allowance per customer** (*Monthly allowance per customer*, above). A company pays for what its staff buy up to a sum each month, and the person pays the rest at the till. A plan with 0 there splits as before, and reads nothing more. A site on an earlier version of the manifest has no such field, and keeps its payer.
+- **Who entered a remittance stays in the store.** Claims and remittances were read whole, and with them the sign-in name of the person who made or changed them (since 0.1.0). Each is now asked for by its fields. The service writes their lines back, and a save clears a line's field that is sent without its value: **if you add a field to a claim's or a remittance's lines, add it to `CLAIM_LINES` or `REMIT_LINES` in `service/app.py`**, or **Match** and a return empty it. A field on the claim or the remittance itself is never touched.
+- **A press of Payer no longer reads the member's policy number and card number.** The split uses neither. The claims still read them.
+- A claims file goes out only when the store's answer says which lines it holds: a read refused for any reason but a field the store does not have yet makes no file.
 
 ### 0.5.12
 

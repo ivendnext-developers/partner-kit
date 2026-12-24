@@ -20,7 +20,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 R, K, S, M = "test_rules.", "test_claims.", "test_service.", "test_manifest.ManifestTest."
-ONCE, THEN = S + "CountedOnce.", S + "AsTheyStand."
+ONCE, THEN, AL = S + "CountedOnce.", S + "AsTheyStand.", S + "Allowance."
 CP, CL, SV = "copay.py", "claims.py", "service/app.py"
 
 CANARIES = [
@@ -97,11 +97,11 @@ CANARIES = [
     ("a stock quantity is rounded as the engine rounds it", SV, "round(qty * factor, 3)", "qty * factor",
      S + "Calls.test_a_box_kept_in_stock_and_sold_by_the_tablet_is_a_whole_box_at_thirty"),
     ("who made a payer stays in the store", SV, 'PAYER_FIELDS = ["name", ', 'PAYER_FIELDS = ["name", "owner", ',
-     S + "Claims.test_who_made_a_payer_a_plan_or_a_member_never_leaves_the_store"),
+     S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("and who made a price list", SV, 'plan["price_list"], ["currency"])', 'plan["price_list"], ["currency", "owner"])',
-     S + "Claims.test_who_made_a_payer_a_plan_or_a_member_never_leaves_the_store"),
+     S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("and who rang the sale's payer record", SV, "return self._fields(shop, RECORD, (doc or {}).get(LINK), RECORD_FIELDS, \"lines\", RECORD_LINES) or {}", "return self._one(shop, RECORD, (doc or {}).get(LINK)) or {}",
-     S + "Claims.test_who_made_a_payer_a_plan_or_a_member_never_leaves_the_store"),
+     S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("an empty field is left out", SV, "if rows[0].get(f) is not None}", "}",
      S + "Calls.test_a_plan_with_an_order_never_set_splits_as_its_default"),
     ("a payer that stops paying on a day", SV, 'r.get("uom") or ""), reverse=True)', 'r.get("uom") or ""))',
@@ -132,7 +132,7 @@ CANARIES = [
     # the door's answer (payer/1)
     ("money back in minor units", CP, "        return int(D(v).scaleb(exp))", "        return float(D(v))",
      S + "Door.test_every_answer_is_one_the_doors_contract_takes"),
-    ("only the contract's keys", CP, 'head = {k: out[k] for k in ("payer", "plan", "member", "claim_ref") if out.get(k)}',
+    ("only the contract's keys", CP, 'head = {k: out[k] for k in ("payer", "plan", "member", "claim_ref", "code") if out.get(k)}',
      'head = {k: v for k, v in out.items() if k not in ("answer", "lines", "totals")}',
      S + "Door.test_every_answer_is_one_the_doors_contract_takes"),
     ("the rounded total caps the payer", CP, '        payer_total = max(min(payer_total, _q(D(request["payer_cap"]), places)), ZERO)',
@@ -392,9 +392,9 @@ CANARIES = [
      THEN + "test_a_file_holds_so_many_claims_and_says_when_more_are_ready"),
     ("only those read are filed", SV, ' if c["name"] in taken]', "]",
      THEN + "test_a_file_holds_so_many_claims_and_says_when_more_are_ready"),
-    ("an older store's lines have no position", SV, "        except ShopUnreadable as e:     # a store on a manifest before", "        except KeyError as e:     # a store on a manifest before",
+    ("an older store's lines have no position", SV, "        except NoSuchField:     # a store on a manifest before", "        except KeyError:     # a store on a manifest before",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file"),
-    ("a slow read is no refusal", SV, '            if "answered" not in str(e):', "            if False:",
+    ("a slow read is no refusal", SV, "        except NoSuchField:     # a store on a manifest before", "        except ShopUnreadable:     # a store on a manifest before",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file"),
     ("a claim paid before it was sent again is Paid", SV, '            if int(c.get("resubmissions") or 0):\n                self.save', "            if False:\n                self.save",
      THEN + "test_a_claim_the_payer_paid_before_it_was_sent_again_is_left_out"),
@@ -420,6 +420,40 @@ CANARIES = [
      R + "LimitOverTheWholeSale.test_two_lots_take_the_limit_once"),
     ("each item of a group has its own", CP, "        taken[item] = taken.get(item, ZERO) + cqty\n", "        taken = dict.fromkeys(\"AB\", taken.get(item, ZERO) + cqty)\n",
      R + "LimitOverTheWholeSale.test_a_group_rows_limit_is_each_items_own"),
+    # the monthly allowance per customer
+    ("the share is cut to what is left", CP, "        payer_total = allowed\n", "        pass\n", AL + "test_nothing_used_and_a_sale_below_it_is_split_by_the_plan_alone"),
+    ("the sentence says what is left", CP, 'left=allowed,', 'left=payer_total + 1,', AL + "test_part_left_is_spread_over_three_lines_to_the_cent"),
+    ("nothing left is no cover in its own words", CP, "        if not allowed:\n", "        if False:\n", AL + "test_used_up_and_over_it_pay_nothing_and_say_so"),
+    ("a part of a minor unit is taken down", CP, "rounding=ROUND_DOWN)", "rounding=ROUND_HALF_UP)", AL + "test_a_part_of_a_minor_unit_left_is_taken_down"),
+    ("the plan's name is cut, never the figure", CP, "if over > 0 else names)", "if False else names)", AL + "test_a_long_plan_name_is_cut_and_never_the_figure"),
+    ("a cut share says so to the door", CP, '        head["message"] = _message(out["message"])\n', "        pass\n", AL + "test_part_left_is_spread_over_three_lines_to_the_cent"),
+    ("a plan with no allowance reads no sale", SV, "customer, day) if most > 0 else None", "customer, day) if most > 0 else self.used(shop, plan[\"payer\"], customer, day) and None",
+     AL + "test_a_plan_with_no_allowance_is_unchanged_and_no_sale_is_read"),
+    ("only submitted sales count", SV, '["docstatus", "=", 1], ["posting_date", ">=", first', '["posting_date", ">=", first', AL + "test_a_cancelled_sale_and_a_cancelled_return_are_not_counted"),
+    ("the month starts on its first day", SV, "first = datetime.date.fromisoformat(day).replace(day=1)", "first = datetime.date.fromisoformat(day) - datetime.timedelta(days=30)",
+     AL + "test_the_month_is_the_sales_own_from_its_first_day_to_its_last"),
+    ("the month ends on its last day", SV, 'elif str(s["posting_date"]) < after and rec', "elif rec", AL + "test_the_month_is_the_sales_own_from_its_first_day_to_its_last"),
+    ("a sale with no journal is owed by nobody", SV, '< after and rec.get(DOOR["journal"]):', "< after:", AL + "test_a_sale_whose_days_closing_was_cancelled_is_not_counted"),
+    ("a return needs no journal", SV, "                back[ref] = back.get(ref, C.ZERO) + abs(", '                back[ref] = back.get(ref, C.ZERO) + bool(rec.get(DOOR["journal"])) * abs(',
+     AL + "test_a_return_whose_share_was_billed_back_carries_no_journal_and_gives_back"),
+    ("a return gives back to its own sale", SV, "return sum((max(v - back.get(ref, C.ZERO), C.ZERO) for ref, v in share.items()), C.ZERO)", "return sum(share.values(), C.ZERO) - sum(back.values(), C.ZERO)",
+     AL + "test_a_return_of_this_months_sale_gives_back_and_last_months_does_not"),
+    ("another payer's sales are its own", SV, ' or rec.get(DOOR["payer"]) != payer:', ":", AL + "test_every_plan_of_the_payer_counts_and_another_payers_does_not"),
+    ("a record counts for the sale it names", SV, 'if (rec.get("sale_doctype"), rec.get("sale")) != (doctype, s["name"]) or rec', "if rec", AL + "test_a_record_that_names_another_sale_is_not_this_sales"),
+    ("an invoice made in Desk counts", SV, "                           sorted(set(SALES.values())))", '                           ["POS Invoice"])', AL + "test_an_invoice_made_in_desk_and_its_credit_note_count"),
+    ("never counted on part of the sales", SV, '                raise ShopUnreadable("a sale\'s payer record did not come")', "                continue", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
+    ("the plan's row that did not come is no answer", SV, '            raise ShopUnreadable("the plan did not come")', "            return C.ZERO", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
+    ("a slow read is not a store without the field", SV, "        except NoSuchField:\n            return C.ZERO", "        except ShopUnreadable:\n            return C.ZERO", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
+    ("a store without the field keeps its payer", SV, "        except NoSuchField:\n            return C.ZERO", "        except KeyError:\n            return C.ZERO", AL + "test_a_store_that_has_not_taken_the_update_keeps_its_payer"),
+    ("a missing field is told by its kind", SV, '.get("exc_type") == "DataError"', '.get("exc_type") != "ValidationError"', AL + "test_a_field_the_store_does_not_have_is_told_by_its_kind_not_its_words"),
+    ("the count keeps the call's own time", SV, "        self.local.t0 = t0 ", "        self.local.t0 = None ", AL + "test_a_slow_count_answers_503_before_the_doors_five_seconds"),
+    ("no policy or card number at the press", SV, 'body.get("member"), COVER_FIELDS)', 'body.get("member"))', AL + "test_what_the_count_reads_is_numbers_dates_and_amounts"),
+    # claims and remittances by their fields
+    ("who made a claim stays in the store", SV, 'CLAIM_FIELDS = [*K.FILE_HEAD, ', 'CLAIM_FIELDS = [*K.FILE_HEAD, "owner", ', S + "Claims.test_who_made_a_record_never_leaves_the_store"),
+    ("who entered a remittance stays in the store", SV, 'REMIT_FIELDS = ["name", ', 'REMIT_FIELDS = ["owner", "name", ', S + "Claims.test_who_made_a_record_never_leaves_the_store"),
+    ("a claim's lines are read with every field", SV, '*K.LINE_FIELDS, "returned_qty", "payer_back"]', '*K.LINE_FIELDS, "payer_back"]', M + "test_the_records_the_service_writes_back_are_read_with_every_field_of_their_lines"),
+    ("an older store's claim has no line position", SV, "        except NoSuchField:             # a store on a manifest before", "        except KeyError:             # a store on a manifest before",
+     THEN + "test_a_store_on_an_older_manifest_with_no_line_position_bills_its_claim"),
     ("a line past the limit is not covered", CP, "covered=cqty > 0,", "covered=True,",
      R + "LimitOverTheWholeSale.test_two_lots_take_the_limit_once"),
 ]
