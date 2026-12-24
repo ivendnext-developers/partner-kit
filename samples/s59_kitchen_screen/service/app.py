@@ -12,6 +12,7 @@ library only).
     POST /ksc/soldout   {"s", "t", "item_code", "sold_out": bool}      →  200 {"state": "set" | "still_sold_out" | "refused", …}
     POST /ksc/find      {"s", "t", "q"}                                →  200 {"state": "found", "dishes": [...]} | refused
     GET  /health        200 {"ok": 1}
+    (on a schedule)     every hour: each store's *Kitchen day* for the day that ended at 05:00 (``pass_site``)
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
 On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "function"; ``lambda_handler`` below). The
@@ -37,11 +38,13 @@ KSC_PREFIX (default PP KSC; IVENDNEXT KSC for the library's app)
 KSC_LIVE_URL (optional) where the screens reach the live service (https://kitchen-screen-live.example.app); unset, the
     screens read every 3 seconds only
 
-    python3 service/app.py service/.env.local
+    python3 service/app.py service/.env.local            # add --pass before the file for one hourly pass
 """
 
 from __future__ import annotations
 
+import copy
+import datetime
 import http.client
 import json
 import os
@@ -60,6 +63,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import function  # noqa: E402
+import kitchen_day as kd  # noqa: E402
 import ksc  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
@@ -76,6 +80,12 @@ BOARD_KEEP_S = 1.5                   # a store's board, shared by the screens on
 SOLD_KEEP_S = 30                     # a store's sold-out list
 MODES_KEEP_S = 300                   # a store's usual service modes (they change at set-up, not in a service)
 SCREEN_KEEP_S = 15                   # a verified screen and its store's row (a link made again stops within this time)
+PASS_READ_S = 30.0                   # one read of the hourly pass: a store's whole night
+PASS_LEAVE_S = 60                    # no retailer is begun with less than this left of the pass
+CHUNK_BYTES = 2000                   # an ``in`` list's share of a request line: a customer's site refuses one over 4,094
+ORDER, LINE = "Retail Kitchen Order", "Retail Kitchen Order Line"     # the till's: what each ticket carried
+TICKET = "Retail Kitchen Ticket"     # the till's: when a ticket was started, ready and bumped
+CHECK, HISTORY = "Retail Open Check", "Retail Open Check Event"       # the till's: a table's order, and what was done to it
 CACHE_MAX = 2000                     # screens (and stores) one copy keeps
 STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/page.css": ("page.css", "text/css; charset=utf-8"), "/fit.js": ("fit.js", "text/javascript; charset=utf-8"),
@@ -164,6 +174,9 @@ class Tenant:
             q["parent"] = parent
         return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
 
+    def insert(self, doctype: str, body: dict) -> dict:
+        return self._data("POST", doctype, body)
+
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body)
 
@@ -172,6 +185,19 @@ class Tenant:
         url = self.base + DOOR + verb + ("?" + urllib.parse.urlencode(query) if query else "")
         out = self._open("POST" if body is not None else "GET", url, body, verb)
         return out.get("message") if isinstance(out, dict) else None
+
+
+def chunks(names) -> list:
+    """The names in lists whose ``in`` filter, as the address carries it, stays within ``CHUNK_BYTES`` (S93's)."""
+    out, size = [], CHUNK_BYTES
+    for n in sorted(names):
+        w = len(urllib.parse.quote_plus(json.dumps(n))) + 4
+        if size + w > CHUNK_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(n)
+        size += w
+    return out
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -536,6 +562,139 @@ class Service:
                 return 200, {"state": "not_set_up"}
             return 503, {"state": "unavailable"}
 
+    # ── each morning: yesterday's kitchen ──
+    def pass_site(self, door, site: str) -> dict:
+        """A *Kitchen day* for each store of the settings, for each day that ended and has none yet."""
+        door = copy.copy(door)
+        door.timeout = PASS_READ_S
+        utc = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).replace(tzinfo=None)
+        since = (utc.date() - datetime.timedelta(days=kd.BACK_DAYS + 3)).isoformat()
+        latest: dict = {}               # first: a site not updated yet has no such record, and costs this one read
+        for r in door.rows(ksc.dt("Kitchen Day"), ["store", "day"], [["day", ">=", since]], limit=0):
+            d = kd.when(str(r.get("day"))[:10])
+            if d:
+                latest[r.get("store")] = max(d.date(), latest.get(r.get("store"), d.date()))
+        rows = {r["store"]: r for r in door.rows(ksc.dt("Store"), ["store", "warn_min", "late_min"], [],
+                                                 parent=ksc.dt("Settings"), limit=0) if r.get("store")}
+        out = {"made": 0, "failed": 0}
+        if not rows:
+            return out
+        as_of = self.site_clock(door, sorted(rows))
+        zones = self.zones(door, rows)
+        kept: dict = {}                 # a day's history, read once for the stores that share a clock
+        for store in sorted(rows):
+            try:
+                shift = kd.shift_of(zones.get(store), as_of, utc)
+                here = kd.when(as_of) + datetime.timedelta(minutes=shift)
+                out["made"] += self.make_days(door, store, ksc.look(rows[store])["late"], shift,
+                                              kd.due(latest.get(store), here), store in latest, kept)
+            except TenantError as e:    # one store's trouble never costs the next its morning; tried again in an hour
+                out["failed"] += 1
+                print(json.dumps({"pass_failed": site, "error": str(e)}), flush=True)
+        return out
+
+    def site_clock(self, door, stores: list) -> str:
+        """The site's own time now, as the till's door gives it with a board (here of no station, so it reads no ticket)."""
+        for n, store in enumerate(stores):
+            try:
+                as_of = (door.call("station_tickets", query={"store": store, "station": "-"}) or {}).get("as_of")
+                if kd.when(as_of):
+                    return as_of
+            except TenantError as e:
+                if not e.refused or n == len(stores) - 1:
+                    raise
+        raise TenantError("GET station_tickets -> an answer with no time")
+
+    def zones(self, door, stores) -> dict:
+        """{store: its own time zone}. Without Read on Warehouse every store keeps the site's clock."""
+        out = {}
+        try:
+            for part in chunks(stores):
+                out.update((r.get("name"), r.get("custom_mpos_time_zone")) for r in
+                           door.rows("Warehouse", ["name", "custom_mpos_time_zone"], [["name", "in", part]], limit=0))
+        except TenantError as e:
+            if not e.refused:
+                raise
+        return out
+
+    def make_days(self, door, store: str, late: int, shift: int, days: list, known: bool, kept: dict) -> int:
+        made = 0
+        if not days:
+            return made
+        regs = [r["name"] for r in door.rows("POS Profile", ["name"], [["warehouse", "=", store]], limit=0) if r.get("name")]
+        for day in days:
+            start, end = kd.window(day, shift)
+            sent, taps = [], []
+            for part in chunks(regs):
+                sent += door.rows(ORDER, ["name"] + ["lines." + f for f in (
+                    "kind", "ticket", "station", "item_code", "item_name", "uom", "qty", "option_of", "signature", "state",
+                    "sent_at", "check_line")], [["pos_profile", "in", part], ["modified", ">=", start], ["creation", "<", end],
+                                                [LINE, "sent_at", ">=", start], [LINE, "sent_at", "<", end]], limit=0)
+            if sent:
+                taps = door.rows(TICKET, ["kitchen_order", "ticket", "ready_at"],
+                                 [["store", "=", store], ["creation", ">=", start], ["ready_at", "is", "set"]], limit=0)
+            if (start, end) not in kept:
+                kept[start, end] = self.history(door, start, end)
+            reasons, free = kept[start, end]
+            f = kd.figures(sent, taps, free.get(store, []), reasons, late, shift)
+            if kd.empty(f) and not known and day != days[-1]:
+                continue                # before the store's kitchen used the app's stations: no row of noughts
+            before = door.rows(ksc.dt("Kitchen Day"), ["timed", "average"],
+                               [["store", "=", store], ["day", ">=", (day - datetime.timedelta(days=7)).isoformat()],
+                                ["day", "<", day.isoformat()]], limit=0)
+            try:
+                door.insert(ksc.dt("Kitchen Day"), {"store": store, "day": day.isoformat(), **f,
+                                                    "average_7": kd.week_average(before)})
+                made += 1
+            except TenantError as e:
+                if e.code != 409:       # another pass made it a moment ago
+                    raise
+            known = True
+        return made
+
+    def history(self, door, start: str, end: str) -> tuple[dict, dict]:
+        """({(kitchen order, check line): reason}, {store: the dishes given free after sending}) of every store's checks."""
+        events = [kd.event_of(r) for r in door.rows(
+            HISTORY, ["check", "verb", "detail", "creation"],
+            [["verb", "in", ["check_void_line", "check_comp_line"]], ["creation", ">=", start], ["creation", "<", end]], limit=0)]
+        free = {(e["check"], e["line"]): e for e in events if e["free"] and e["sent"] and e["at"]}
+        lines, stations, out = [], {}, {}
+        for part in chunks({c for c, _ in free}):
+            lines += [r for r in door.rows(CHECK, ["name", "store"] + ["lines." + f for f in (
+                "line_id", "item_code", "item_name", "qty", "uom", "kitchen_order", "kitchen_line")], [["name", "in", part]], limit=0)
+                      if (r.get("name"), r.get("line_id")) in free]
+        for part in chunks({r["kitchen_order"] for r in lines if r.get("kitchen_order")}):
+            for r in door.rows(ORDER, ["name", "lines.station", "lines.check_line"],
+                               [["name", "in", part], [LINE, "kind", "=", "Send"]], limit=0):
+                stations[r.get("name"), r.get("check_line")] = r.get("station")
+        for r in lines:                 # a line split off another is on the kitchen's ticket under its first line
+            e = free[r["name"], r["line_id"]]
+            out.setdefault(r.get("store"), []).append(
+                {**r, "at": e["at"], "reason": e["reason"],
+                 "station": stations.get((r.get("kitchen_order"), r.get("kitchen_line") or r["line_id"]))})
+        return kd.reasons_of(events), out
+
+    def pass_all(self, seconds: float = 900) -> dict:
+        """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
+        out, end = {}, self.clock() + seconds
+        claimed = function.Claimed(self.store, seconds) if self.app else None
+        for site in (claimed.sites() if claimed else [self.site]):
+            try:
+                if self.clock() > end - PASS_LEAVE_S:
+                    out[site] = {"state": "next hour"}
+                    continue
+                door = self.retailer(site)[2]
+                out[site] = self.pass_site(door, site) if door else {"state": "not_set_up"}
+            except TenantError as e:
+                out[site] = {"state": "not updated yet"} if e.code in (403, 404) else {"error": str(e)}
+            except Exception as e:      # noqa: BLE001 — one site's odd record never costs the next retailer its morning
+                out[site] = {"error": type(e).__name__}
+            finally:
+                if claimed:
+                    claimed.release(site)
+        print(json.dumps({"pass": out}), flush=True)
+        return out
+
     # ── every call ──
     def csp(self) -> str:
         connect = "'self'" + (" " + self.live if self.live else "")      # the live service's one origin, nothing else
@@ -626,6 +785,9 @@ def lambda_handler(event, context=None):
     reads the load balancer's call; the answer carries its own content type, because this app also serves a page."""
     if "svc" not in _KEPT:
         _KEPT["svc"] = Service(dict(os.environ))
+    if isinstance(event, dict) and "ivn_schedule" in event:         # the hosting's clock (app.json "schedule")
+        left = context.get_remaining_time_in_millis() / 1000 if hasattr(context, "get_remaining_time_in_millis") else 900
+        return {"schedule": str(event["ivn_schedule"]), "shops": len(_KEPT["svc"].pass_all(left))}
     method, path, headers, raw = function.request(event)
     code, body, hdrs = handle(_KEPT["svc"], method, path, headers, raw)
     return {"statusCode": code, "statusDescription": f"{code} {'OK' if code == 200 else 'Error'}",
@@ -642,11 +804,15 @@ def env_file(path: str) -> dict:
 
 
 def main():
-    conf = dict(os.environ, **(env_file(sys.argv[1]) if len(sys.argv) > 1 else {}))
+    args = [a for a in sys.argv[1:] if a != "--pass"]
+    conf = dict(os.environ, **(env_file(args[0]) if args else {}))
     if not (oneshop.many(conf) or all(oneshop.value(conf, k) for k in ("IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_LINK_SECRET"))):
         raise SystemExit("set IVN_SHOP_URL, IVN_SHOP_KEY and IVN_LINK_SECRET (one retailer), or IVN_LIBRARY_APP with a "
                          "store (many retailers): the app does not start without a way to check a press")
     svc = Service(conf)
+    if "--pass" in sys.argv[1:]:        # one pass, as the hosting's schedule runs it
+        svc.pass_all()
+        return
     srv = make_server(svc, int(conf.get("PORT") or 8080))
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     print(json.dumps({"listening": srv.server_address[1], "prefix": ksc.PREFIX}), flush=True)

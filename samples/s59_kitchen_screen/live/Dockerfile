@@ -8,7 +8,7 @@ FROM python:3.12-slim
 RUN useradd --system --create-home --uid 10001 app
 WORKDIR /app
 COPY tools/app_template/service/ /app/tools/app_template/service/
-COPY samples/s59_kitchen_screen/ksc.py /app/samples/s59_kitchen_screen/ksc.py
+COPY samples/s59_kitchen_screen/ksc.py samples/s59_kitchen_screen/kitchen_day.py /app/samples/s59_kitchen_screen/
 COPY samples/s59_kitchen_screen/service/app.py /app/samples/s59_kitchen_screen/service/app.py
 COPY samples/s59_kitchen_screen/live/live.py samples/s59_kitchen_screen/live/sitesocket.py /app/samples/s59_kitchen_screen/live/
 

@@ -3,7 +3,7 @@
  "app": "pp_ksc",
  "prefix": "PP KSC",
  "title": "Kitchen screen",
- "version": "0.3.6",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
  "description": "A kitchen screen for each station, an expo screen at the pass and a Now serving board, on the till's own station tickets (the station-ticket door): each screen reads its store's board every few seconds through the app's service. A cook taps a ticket started, ready and bumped; a void ticket shows its dishes struck through; the expo shows every station's tickets of one order together, what is still waiting, and bumps an order when every station's part is ready; the board shows the call numbers preparing and ready. A ticket shows the sale's service mode (To go). When the store's row allows it, a cook marks any dish sold out at the screen's own store, found by name before anyone orders it, and the tills stop selling it; when the till keeps a cleared dish sold out, the screen says why (an app's line on an open check is refused when the check is paid). Make link, on a PP KSC Screen record, writes the screen's signed link; pressing it again replaces a link that leaked (the old one stops). The app never voids, comps, changes a line or touches money, and keeps no guest data. The install makes the roles PP KSC Manager and PP KSC Integration and the app's own user; from role_rights it gives PP KSC Integration read on POS Profile and Item and PP KSC Manager select on Warehouse and Retail Kitchen Station; from app_user_rights, the install gives that user its own Retail Permission with only May Work a Kitchen Screen, Is Device User, a row at every store and a Shift Profile; the feed PP KSC Kitchen screen feed is on from the install. allowed_urls is the programme bench's address; a partner writes their own service's address.",
  "allowed_urls": [
@@ -250,6 +250,299 @@
      "email": 0
     }
    ]
+  },
+  {
+   "name": "PP KSC Station Hour",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "station",
+     "fieldtype": "Data",
+     "label": "Station",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "hour",
+     "fieldtype": "Data",
+     "label": "Hour",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "tickets",
+     "fieldtype": "Int",
+     "label": "Tickets",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "timed",
+     "fieldtype": "Int",
+     "label": "Timed",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "average",
+     "fieldtype": "Data",
+     "label": "Average minutes to ready",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Blank when no ticket was timed.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "slowest",
+     "fieldtype": "Data",
+     "label": "Slowest (minutes)",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "late",
+     "fieldtype": "Int",
+     "label": "Late",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP KSC Dish Off",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "at",
+     "fieldtype": "Data",
+     "label": "Time",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "station",
+     "fieldtype": "Data",
+     "label": "Station",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "dish",
+     "fieldtype": "Data",
+     "label": "Dish",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_code",
+     "fieldtype": "Data",
+     "label": "Item code",
+     "read_only": 1
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Quantity",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "uom",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "read_only": 1
+    },
+    {
+     "fieldname": "what",
+     "fieldtype": "Select",
+     "label": "What happened",
+     "options": "Taken off\nGiven free",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Data",
+     "label": "Reason",
+     "in_list_view": 1,
+     "columns": 3,
+     "description": "As typed at the till. Blank when none was typed, and for a counter sale: the till keeps none.",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP KSC Kitchen Day",
+   "autoname": "format:KSC-DAY-{day}-{store}",
+   "title_field": "store",
+   "search_fields": "store,day",
+   "sort_field": "day",
+   "sort_order": "DESC",
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Day",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "From 05:00 to 05:00 the next morning, on the store's own clock.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_late",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "late_after",
+     "fieldtype": "Int",
+     "label": "Late after (minutes)",
+     "description": "The store's own setting when this day was made.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "offline_dishes",
+     "fieldtype": "Float",
+     "label": "Dishes sent offline",
+     "description": "Sent while the till was offline: they never reach a screen, so they are not timed and not in Tickets.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_times",
+     "fieldtype": "Section Break",
+     "label": "Times"
+    },
+    {
+     "fieldname": "tickets",
+     "fieldtype": "Int",
+     "label": "Tickets",
+     "in_list_view": 1,
+     "description": "Every ticket that sent food, on a screen or on paper.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "timed",
+     "fieldtype": "Int",
+     "label": "Timed",
+     "in_list_view": 1,
+     "description": "The tickets tapped Ready on a screen. The minutes come from these alone.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_times",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "average",
+     "fieldtype": "Float",
+     "label": "Average minutes to ready",
+     "in_list_view": 1,
+     "depends_on": "timed",
+     "description": "From Send to the tap on Ready.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "late",
+     "fieldtype": "Int",
+     "label": "Late",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "average_7",
+     "fieldtype": "Float",
+     "label": "Average, the 7 days before",
+     "depends_on": "average_7",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_stations",
+     "fieldtype": "Section Break",
+     "label": "By station and hour"
+    },
+    {
+     "fieldname": "stations",
+     "fieldtype": "Table",
+     "label": "By station and hour",
+     "options": "PP KSC Station Hour",
+     "description": "The hour is when the ticket was sent.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_dishes",
+     "fieldtype": "Section Break",
+     "label": "Dishes taken off or given free after sending"
+    },
+    {
+     "fieldname": "dishes",
+     "fieldtype": "Table",
+     "label": "Dishes",
+     "options": "PP KSC Dish Off",
+     "description": "Not a list of bad cooking: a slip at the till and a birthday are here too.",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP KSC Times Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP KSC Integration",
+     "read": 1,
+     "write": 0,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
   }
  ],
  "custom_fields": [
@@ -290,6 +583,47 @@
     "PP KSC Integration",
     "System Manager"
    ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP KSC Kitchen days",
+   "ref_doctype": "PP KSC Kitchen Day",
+   "report_type": "Report Builder",
+   "columns": [
+    "day",
+    "store",
+    "tickets",
+    "timed",
+    "average",
+    "late",
+    "average_7"
+   ],
+   "filters": [],
+   "order_by": "day desc"
+  },
+  {
+   "name": "PP KSC Dishes taken off",
+   "ref_doctype": "PP KSC Kitchen Day",
+   "report_type": "Report Builder",
+   "columns": [
+    "day",
+    "store",
+    "dishes.dish",
+    "dishes.qty",
+    "dishes.what",
+    "dishes.reason",
+    "dishes.station",
+    "dishes.at"
+   ],
+   "filters": [
+    [
+     "dishes.dish",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "day desc"
   }
  ],
  "property_setters": [
@@ -344,7 +678,13 @@
   {"doctype": "POS Profile", "role": "PP KSC Integration", "rights": ["read"]},
   {"doctype": "Item", "role": "PP KSC Integration", "rights": ["read"]},
   {"doctype": "Warehouse", "role": "PP KSC Manager", "rights": ["select"]},
-  {"doctype": "Retail Kitchen Station", "role": "PP KSC Manager", "rights": ["select"]}
+  {"doctype": "Retail Kitchen Station", "role": "PP KSC Manager", "rights": ["select"]},
+  {"doctype": "Retail Kitchen Order", "role": "PP KSC Integration", "rights": ["read"]},
+  {"doctype": "Retail Kitchen Ticket", "role": "PP KSC Integration", "rights": ["read"]},
+  {"doctype": "Retail Open Check", "role": "PP KSC Integration", "rights": ["read"]},
+  {"doctype": "Retail Open Check Event", "role": "PP KSC Integration", "rights": ["read"]},
+  {"doctype": "Warehouse", "role": "PP KSC Integration", "rights": ["read"]},
+  {"doctype": "Warehouse", "role": "PP KSC Times Reader", "rights": ["select"]}
  ],
  "app_user_rights": ["custom_mpos_station_ticket"],
  "translations": [
@@ -356,7 +696,13 @@
     "PP KSC Screen": "Kitchen screen",
     "PP KSC Screen Station": "Screen station",
     "PP KSC Manager": "Kitchen manager",
-    "PP KSC Kitchen screen feed": "Kitchen screen feed"
+    "PP KSC Kitchen screen feed": "Kitchen screen feed",
+    "PP KSC Kitchen Day": "Kitchen day",
+    "PP KSC Station Hour": "Kitchen day station",
+    "PP KSC Dish Off": "Dish taken off",
+    "PP KSC Times Reader": "Kitchen times reader",
+    "PP KSC Kitchen days": "Kitchen days",
+    "PP KSC Dishes taken off": "Dishes taken off"
    }
   }
  ]
