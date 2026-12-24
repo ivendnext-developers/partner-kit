@@ -418,7 +418,8 @@ TAKEN, UNDER, DAY_CLOSED = "Cash taken out", "Back under the limit", "Day closed
 # released 3.0.0 build counts cash before change. One number, never a list of builds: the next update of the older release
 # would be missed.
 NETS_CHANGE: int | None = None
-FOLLOW_DAYS = 7                          # a till day opened longer ago than this was left open: it is not followed
+FOLLOW_DAYS = 3                          # a till day opened longer ago than this was left open (a weekend is not): each pass
+#                                        would add up the whole chain's sales since then, so it is not followed
 
 
 def exact(v) -> Decimal:

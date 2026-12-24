@@ -11,7 +11,7 @@
  "schedule": {
   "pass": "rate(5 minutes)"
  },
- "timeout": 300,
+ "timeout": 900,
  "package": [
   "tools/app_template/service",
   "samples/s65_cash_office/cof.py",

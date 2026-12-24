@@ -534,12 +534,12 @@ class Service:
         futs = {k: self._pool.submit(fn) for k, fn in calls.items()}
         return {k: f.result() for k, f in futs.items()}
 
-    def _of_days(self, door, doctype: str, fields: list, names: list, filters=(), parent=None, by="parent", **more) -> list:
+    def _of_days(self, door, doctype: str, fields: list, names: list, filters=(), parent=None, by="parent") -> list:
         """A read for a list of till days, ``DAYS_A_READ`` at a time."""
         out = []
         for i in range(0, len(names), DAYS_A_READ):
             out += door.rows(doctype, fields, list(filters) + [[by, "in", names[i:i + DAYS_A_READ]]], parent=parent,
-                             timeout=PASS_READ_S, **more)
+                             timeout=PASS_READ_S)
         return out
 
     def before_change(self, site: str, door) -> bool:
@@ -626,7 +626,7 @@ class Service:
                 fig = cof.drawer_of(floats.get(n, []), moves.get(n, []), m, sums["paid"].get((n, m)), sums["change"].get(n),
                                     got["before"])
             if n in kept:
-                if n in old and n not in shut:       # a day left open for over a week: its row waits for the close
+                if n in old and n not in shut:       # a day left open too long to follow: its row waits for the close
                     continue
                 for row in kept[n]:
                     change = cof.alert_next(row, fig, levels.get(n, (0, 0)), moves.get(n, []), n not in days or n in shut, now)
@@ -658,31 +658,23 @@ class Service:
 
     def day_sums(self, door, days: list[dict], methods: set) -> dict:
         """Two totals a till day from the site's own sums, and nothing of any sale: each cash method's payments, and the
-        change given. Apart, because a sale with two payment rows would count its change twice. The sale's till day has no
-        index, its date has one: the newest days are one read, the older ones another from their own first date."""
-        paid, change = {}, {}
-        if not days:
-            return {"paid": paid, "change": change}
-        dates = {d["name"]: cof.date_of(d.get("posting_date")) for d in days}
-        newest = max(dates.values())
-        line = "`tabSales Invoice Payment`"
-        for group in ([n for n, d in dates.items() if (newest - d).days <= 1], [n for n, d in dates.items() if (newest - d).days > 1]):
-            if not group:
-                continue
-            sale = [["docstatus", "=", 1], ["posting_date", ">=", str(min(dates[n] for n in group))]]
-            got = self._pass_reads(
-                paid=lambda: self._of_days(door, "POS Invoice", ["custom_pos_opening_entry as till_day",
-                                                                 f"{line}.mode_of_payment as method",
-                                                                 f"sum({line}.base_amount) as paid"], sorted(group),
-                                           sale + [["Sales Invoice Payment", "mode_of_payment", "in", sorted(methods)]],
-                                           by="custom_pos_opening_entry",
-                                           group_by=f"custom_pos_opening_entry, {line}.mode_of_payment"),
-                change=lambda: self._of_days(door, "POS Invoice", ["custom_pos_opening_entry as till_day",
-                                                                   "sum(base_change_amount) as given"], sorted(group),
-                                             sale, by="custom_pos_opening_entry", group_by="custom_pos_opening_entry"))
-            paid.update({(r.get("till_day"), r.get("method")): r.get("paid") for r in got["paid"]})
-            change.update({r.get("till_day"): r.get("given") for r in got["change"]})
-        return {"paid": paid, "change": change}
+        change given. Two reads, because a sale with two payment rows would count its change twice. The sale's till day has
+        no index, its date has one: both read by date alone, from the oldest day followed, so they are two reads however
+        many tills are open; a till day that is not followed is left out here."""
+        names = {d["name"] for d in days}
+        if not names:
+            return {"paid": {}, "change": {}}
+        sale = [["docstatus", "=", 1], ["posting_date", ">=", str(min(cof.date_of(d.get("posting_date")) for d in days))]]
+        day, method = "custom_pos_opening_entry", "`tabSales Invoice Payment`.mode_of_payment"
+        got = self._pass_reads(
+            paid=lambda: door.rows("POS Invoice", [f"{day} as till_day", f"{method} as method",
+                                                   "sum(`tabSales Invoice Payment`.base_amount) as paid"],
+                                   sale + [["Sales Invoice Payment", "mode_of_payment", "in", sorted(methods)]],
+                                   group_by=f"{day}, {method}", timeout=PASS_READ_S),
+            change=lambda: door.rows("POS Invoice", [f"{day} as till_day", "sum(base_change_amount) as given"], sale,
+                                     group_by=day, timeout=PASS_READ_S))
+        return {"paid": {(r["till_day"], r.get("method")): r.get("paid") for r in got["paid"] if r.get("till_day") in names},
+                "change": {r["till_day"]: r.get("given") for r in got["change"] if r.get("till_day") in names}}
 
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
@@ -694,6 +686,8 @@ class Service:
                 out[site] = self.pass_site(site, door) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"error": str(e)}
+            except Exception as e:               # noqa: BLE001 — one retailer's odd record never stops the pass for the next
+                out[site] = {"error": type(e).__name__}
             finally:
                 if claimed:
                     claimed.release(site)

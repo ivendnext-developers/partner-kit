@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.parse
 from decimal import Decimal as D
@@ -40,7 +41,7 @@ class LimitShop:
         self.days, self.floats, self.moves, self.notes, self.closes, self.sales = [], [], [], [], [], []
         self.alerts: dict[str, dict] = {}
         self.inserts, self.writes, self.reads = [], [], []
-        self.clock, self.refuse_insert, self.updated = T0, set(), True
+        self.clock, self.refuse_insert, self.updated, self.lock = T0, set(), True, threading.Lock()
 
     def site_now(self):
         import datetime
@@ -115,9 +116,10 @@ class LimitShop:
         assert doctype == cof.ALERT, doctype
         if body["till_day"] in self.refuse_insert:
             raise app.TenantError("refused", 417)
-        name = f"COF-LIM-{len(self.inserts) + 1:05d}"
-        self.alerts[name] = dict(body, name=name, over_since=self.site_now())
-        self.inserts.append(dict(body))
+        with self.lock:                          # the service inserts side by side
+            self.inserts.append(dict(body))
+            name = f"COF-LIM-{len(self.inserts):05d}"
+            self.alerts[name] = dict(body, name=name, over_since=self.site_now())
         return self.alerts[name]
 
     def update(self, doctype, name, body, timeout=None):
@@ -333,20 +335,22 @@ class Limit(unittest.TestCase):
         self.go()
         self.assertEqual([r["till_day"] for r in self.shop.inserts], ["DAY-2"])
 
-    def test_d3_a_day_left_open_overnight_and_one_left_for_over_a_week(self):
+    def test_d3_a_day_left_open_overnight_and_one_left_for_over_three_days(self):
         self.shop.open("DAY-1", day="2026-09-20")
         self.shop.sale("DAY-1", [("Cash", 600.0)], date="2026-09-20")
-        self.shop.open("DAY-2", day="2026-09-15")
-        self.shop.sale("DAY-2", [("Cash", 600.0)], date="2026-09-15")
-        self.shop.open("DAY-3", day="2026-09-13", float_=9000.0)
+        self.shop.open("DAY-2", day="2026-09-18")
+        self.shop.sale("DAY-2", [("Cash", 600.0)], date="2026-09-18")
+        self.shop.sale("DAY-2", [("Cash", 100.0)])
+        self.shop.open("DAY-3", day="2026-09-17", float_=9000.0)
         self.go()
-        self.assertEqual([r["till_day"] for r in self.shop.inserts], ["DAY-1", "DAY-2"])
+        self.assertEqual({r["till_day"]: r["counted"] for r in self.shop.inserts}, {"DAY-1": 1100.0, "DAY-2": 1200.0})
         self.go(minutes=2 * 1440)
         self.go()
         self.assertEqual([a["state"] for a in self.shop.alerts.values()], ["Over the limit"] * 2)     # still in the till
         self.shop.close("DAY-2")
         self.go()
-        self.assertEqual((self.row(2)["how"], self.row(2)["minutes"]), ("Day closed", 2890))
+        two = next(a for a in self.shop.alerts.values() if a["till_day"] == "DAY-2")
+        self.assertEqual((two["how"], two["minutes"]), ("Day closed", 2890))
 
     # ── the retailer's site ──
     def test_e1_a_site_not_yet_updated_is_left_alone(self):
@@ -395,6 +399,7 @@ class Limit(unittest.TestCase):
         shop.rows = rows
         shop.notes = [{"parent": d["name"], "parenttype": "POS Opening Entry"} for d in shop.days]
         self.assertEqual(svc.pass_site("-", shop)["made"], 150)
+        self.assertEqual(sum(1 for r in shop.reads if r[0] == "POS Invoice"), 2)       # however many tills are open
         longest = max(len(u) - len("https://shop-a.ivendnext.com") + len("GET  HTTP/1.1") for u in sent)
         self.assertLess(longest, 4094, urllib.parse.unquote(max(sent, key=len))[:300])
 
@@ -448,6 +453,11 @@ class ManyRetailers(unittest.TestCase):
         self.assertIn("error", out["shop-a.ivendnext.com"])
         self.assertEqual(self.made(), [0, 1])
 
+    def test_m5_one_retailers_odd_record_does_not_stop_the_next(self):
+        self.sites["https://shop-a.ivendnext.com"].days[0]["posting_date"] = None
+        out = self.svc().pass_all(300)
+        self.assertEqual((out["shop-a.ivendnext.com"], self.made()), ({"error": "TypeError"}, [0, 1]))
+
     def test_m4_the_schedule_calls_the_pass(self):
         import function
         seen = []
@@ -456,7 +466,7 @@ class ManyRetailers(unittest.TestCase):
         self.assertEqual((seen, self.made()), ([("pass", 900)], [1, 1]))
         with open(os.path.join(os.path.dirname(HERE), "app.json")) as f:
             conf = json.load(f)
-        self.assertEqual((conf["schedule"], conf["timeout"]), ({"pass": "rate(5 minutes)"}, 300))
+        self.assertEqual((conf["schedule"], conf["timeout"]), ({"pass": "rate(5 minutes)"}, 900))
 
 
 class Rules(unittest.TestCase):

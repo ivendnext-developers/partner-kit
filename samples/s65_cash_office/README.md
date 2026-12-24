@@ -35,7 +35,7 @@ More: the [recipe](../../recipes/cash_office.md).
 
 - which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master);
 - each store's *Treasury above* and *Till expenses above* (on the Warehouse; whoever sets them needs the role that may change a warehouse, often *Item Manager*: *System Manager* alone meets *Page warehouse not found*);
-- who is told when a till reaches its cash limit (*Cash alerts go to*, on the Warehouse: people with a Desk login);
+- who is told when a till reaches its cash limit (*Cash alerts go to*, on the Warehouse: people with a Desk login, and the role Accounts User, Retail Manager or Accounts Manager to open the alert);
 - the limits themselves, which are the till's own: *Warning Level* and *Lock Out Level* on the cashier's or the team's *POS Shift Profile*, with *Affects Tipple Point* ticked on the cash Mode of Payment, the default one on the POS Profile;
 - the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*);
 - how far a cashier's count may be off at the close (the cashier's *POS Shift Profile*, *Variance Allowed*): at 0 the till refuses any close whose count differs, so no review is made;

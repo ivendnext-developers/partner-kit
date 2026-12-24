@@ -1402,7 +1402,8 @@
      "options": "Warehouse",
      "read_only": 1,
      "in_list_view": 1,
-     "in_standard_filter": 1
+     "in_standard_filter": 1,
+     "columns": 2
     },
     {
      "fieldname": "till_day",
@@ -1437,7 +1438,8 @@
      "options": "Over the limit\nTakes no cash\nEnded",
      "read_only": 1,
      "in_list_view": 1,
-     "in_standard_filter": 1
+     "in_standard_filter": 1,
+     "columns": 1
     },
     {
      "fieldname": "over_since",
@@ -1447,7 +1449,8 @@
      "read_only": 1,
      "in_list_view": 1,
      "no_copy": 1,
-     "description": "When it was first seen, up to five minutes after the sale."
+     "description": "When it was first seen, up to five minutes after the sale.",
+     "columns": 3
     },
     {
      "fieldname": "told",
@@ -1509,7 +1512,7 @@
      "label": "In the drawer",
      "options": "Company:company:default_currency",
      "read_only": 1,
-     "description": "The same less the change given."
+     "description": "The cash in the drawer, after the change given back."
     },
     {
      "fieldname": "most",
@@ -1623,7 +1626,7 @@
    "label": "Cash alerts go to",
    "options": "PP COF Alert Person",
    "insert_after": "pp_cof_expenses_above",
-   "description": "Who gets an e-mail and a Desk notification when a till of this store reaches its cash limit (Warning Level or Lock Out Level on the POS Shift Profile). Each needs a Desk login. Blank: nobody is told, and Cash limit alerts still lists it."
+   "description": "Who gets an e-mail and a Desk notification when a till of this store reaches its cash limit (Warning Level or Lock Out Level on the POS Shift Profile). Each needs a Desk login, and the role Accounts User, Retail Manager or Accounts Manager to open the alert. Blank: nobody is told, and Cash limit alerts still lists it."
   },
   {
    "dt": "POS Opening Entry",
