@@ -2,7 +2,7 @@
 
 ![What a manifest installs, as staff see it in Desk](../samples/s2_bins/screenshots/s2_flow.gif)
 
-*What the bin-location manifest installs, as staff see it in Desk: the workspace, the bins, and what is in each bin. The workspace is never in the Desk's menu as this picture shows it: the retailer's administrator opens it from the App library, and your app's users find it with the search bar.*
+*What the bin-location manifest installs, as staff see it in Desk: the workspace, the bins, and what is in each bin. The workspace is never a heading of its own in the Desk's menu, as this picture shows it: the retailer's administrator opens it from the App library, and your app's users find it with the search bar. From release 27.1.0 they also find it in the *Retail* menu, in the closed group with your app's name.*
 
 A manifest is one file that adds **your record types and fields** to a retailer's iVendNext, and whatever else the retailer's administrator could add in Desk. You write no code inside the retailer's iVendNext. The recipe is for iVendNext Partners, and for the CitiXsys Consulting Team. **Reference implementation:** `samples/s11_approvals/manifest.json` (one workflow on the customer's Purchase Order), `samples/s2_bins/manifest.json` (five record types, a field on Item, a print format, a workspace, two webhooks) and `samples/s1_warranty/manifest.json` (one record type the till key reads). The checker is `tools/manifest/validate.py`, a copy of iVendNext's checker. `tools/manifest/site_rules.py` adds four refusals that iVendNext's install makes after it: a feed description over 140 characters, a record type's name over 61 characters, a field both hidden and required with no default, and a notification subject over 140 characters as written. `ivn check` runs both, and `ivn try` puts a manifest on your sandbox.
 
@@ -84,7 +84,7 @@ A manifest is one file that adds **your record types and fields** to a retailer'
    **What leaves the retailer's iVendNext.** Nothing leaves that the retailer did not grant. A partner sees a retailer's data only through what the retailer grants: the integration key's permissions, the event feed, the remote till key's fixed context. A manifest cannot open another channel:
    - a **webhook** sends only its fixed, thin body (record type, name, event, time); the service reads the record with its key;
    - a **print format** loads nothing from outside the retailer's iVendNext (an image address can carry data out, so embed images as files or `data:` URIs);
-   - a **notification** goes to the retailer's people (by role, or by a field of the record), never to an address the manifest names.
+   - a **notification** goes to a role, or to the address in a field of the record (a customer's too, if the field has one), and the consent shows which. It never goes to an address the manifest names.
 
    Templates that read other retailer data (a receipt reading the company's tax number) are allowed where the output stays with the retailer's staff.
 
@@ -118,7 +118,7 @@ A manifest is one file that adds **your record types and fields** to a retailer'
 
    *What is in each bin, kept up to date by the service.*
 
-6. **Update: bring a higher version.** Each `ivn try` is a new version, and `ivn publish` sends it. Before the consent, the screen shows what changes from the installed version. An update adds what is new and changes in place what may change; it removes nothing (a dropped webhook, notification, workflow, sale detail or service is switched off and goes at uninstall). An update **keeps each rule's switch**, and a service the customer stopped stays stopped.
+6. **Update: bring a higher version.** Each `ivn try` is a new version, and `ivn publish` sends it. Before the consent, the screen shows what changes from the installed version. An update adds what is new and changes in place what may change; it removes nothing (a dropped webhook, notification, workflow, sale detail or service is switched off and goes at uninstall). From release 27.1.0 it also adds an automation flow that the site left out (a site on 26.12.0 installs an app without its flow), and gives the app's own user and the heading of its menu the new title, unless the administrator changed them. An update **keeps each rule's switch**, and a service the customer stopped stays stopped.
 
    **What an update does to your fields**, from release 27.1.0:
    - a property that the installed version gave a record type or a field, and the new version leaves out, goes back to its default, unless the site changed it since. A field keeps its permission level, its length and its place (`insert_after`) when you leave them out, and a Desk button keeps its `confirm_text` and `group`;

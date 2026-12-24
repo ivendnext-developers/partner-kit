@@ -5,7 +5,7 @@ against the day's target, last year (the same weekday 364 days back) and the lik
 not closed, named. The service works it out on a schedule and on the Desk button *Work out again*, from:
 
 - the record API's own sums on the day's submitted **POS Invoices** by till (the till channel) and **Sales Invoices** not
-  made by a till's close by store (the invoices channel), the day and the same weekday last year. **An order counts once,
+  made by a till's close, nor an opening invoice, by store (the invoices channel), the day and the same weekday last year. **An order counts once,
   on its invoice** (0.3): the till books an order, each change of it and its hand-over as POS Invoices with the same goods
   (``NOT_SOLD``: left out), and what it sold is on the Sales Invoice its hand-over makes, or the back office bills it with;
 - the engine's **Tender Collection Report** (*Report By* POS), through ``run_report``: each till's takings by tender;

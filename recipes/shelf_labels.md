@@ -138,7 +138,7 @@ The app never changes a list after it makes it.
 - The check does not compare a promotion's or a marked-down batch's tag, and cannot tell whether the label or the till is the wrong one. A label with its price inside the barcode is found by name.
 - At a store whose walk-in customer has a price list of its own, 26.12.0 gives the app the POS Profile list's price, and nothing says so: check and print that store's labels at its till. Where the price list is in another currency than the till, the page says *Not compared* on 26.12.0.
 - A wrong price taken back more than seven days after its label was listed makes no list, and an item left with no price at all gets no label. With Selling Settings' fallback to the default list on, a change on the default list reaches only stores whose own list prices the item.
-- Where a store's price list is in another currency than its till, 26.12.0 answers the list's figure as it stands: print that store's labels at its till. From 27.1.0 the answer is in the till's currency.
+- Where a store's price list is in another currency than its till, 26.12.0 answers the list's figure as it stands: print that store's labels at its till. From 27.1.0 the answer is in the till's currency, at the rate in *Currency Exchange*; with no rate there it is still the list's figure, and nothing marks it, so enter the rate first. A new rate makes no list by itself: only labels of the last seven days are looked at again.
 - The barcode is the item's own barcode: a barcode mask stays the till's.
 
 - A scale file needs release 27.1.0 or later. Where a price list is switched off but still set on a store's walk-in customer, the till charges that list and tells the app the store's price: take the list off the customer first.

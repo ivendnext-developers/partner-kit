@@ -11,8 +11,8 @@
 
 A work-out reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by
 side: the company's tills (POS Profile) and stores (Warehouse) and its currency; the record API's own sums of the day's
-submitted POS Invoices by till (never an order or its hand-over) and Sales Invoices not made by a till's close by store, for the day and the same weekday
-last year; the engine's Tender Collection Report (Report By POS) through ``run_report`` (``recipes/shop_reports.md``);
+submitted POS Invoices by till (never an order or its hand-over) and Sales Invoices not made by a till's close by store (never an opening
+invoice), for the day and the same weekday last year; the engine's Tender Collection Report (Report By POS) through ``run_report`` (``recipes/shop_reports.md``);
 the day targets; the till days (POS Opening Entry) and the closings still Queued or Failed (POS Closing Entry). It writes
 the figures on the report in one save, before it answers. A press that runs out of time before its save writes nothing.
 
@@ -70,6 +70,8 @@ READERS = 8                          # reads at once
 RECENT_DAYS = 4                      # the pass works out again the flashes still in Draft of the last four days (a long weekend)
 ZONE_KEEP_S = 3600
 NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
+INVOICED = [["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]]   # the invoices that are sales of their own: one a till's day close
+# made is the till's sales again, and an opening invoice is a balance brought from the old system, sold there (0.3.1)
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 RUN_REPORT = "ivendnext_mpos.api.v1.run_report"
 TILL_FIELDS = ["pos_profile as till", "custom_pos_terminal as terminal", "sum(base_net_total) as net", "sum(base_total_taxes_and_charges) as tax",
@@ -298,11 +300,9 @@ class Service:
                                                                   ["base_net_total", "!=", 0]],
                                      timeout=t.left(), group_by="pos_profile, custom_pos_terminal")
 
-        def invoiced(on):     # an invoice a till's day close made is the till's sales again: left out. An order's sale
-            # is here: the invoice its hand-over made, or the one the back office billed it with
+        def invoiced(on):     # an order's sale is here: the invoice its hand-over made, or the one the back office billed it with
             return lambda: door.rows("Sales Invoice", INVOICE_FIELDS, [["docstatus", "=", 1], ["company", "=", company],
-                                                                       ["posting_date", "=", on],
-                                                                       ["is_consolidated", "=", 0]],
+                                                                       ["posting_date", "=", on], *INVOICED],
                                      timeout=t.left(), group_by="set_warehouse, return_against.set_warehouse")
 
         names = ["tills", "stores", "company", "till", "invoices", "ly_till", "ly_invoices", "tenders", "targets",
@@ -409,7 +409,7 @@ class Service:
         day = today - datetime.timedelta(days=1)
         d = day.isoformat()
         sold = set()                # an order counts here: its deposit is takings, and its till day may not be closed
-        for doctype, more in (("POS Invoice", []), ("Sales Invoice", [["is_consolidated", "=", 0]])):
+        for doctype, more in (("POS Invoice", []), ("Sales Invoice", INVOICED)):
             for r in door.rows(doctype, ["company", "count(name) as count"],
                                [["docstatus", "=", 1], ["posting_date", "=", d]] + more, timeout=t.left(),
                                group_by="company"):

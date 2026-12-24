@@ -100,11 +100,12 @@ NOT_SET_UP = ("Loyalty wallet card is not set up yet: no key from this site has 
 REFUSED = "Loyalty wallet card may not read or change customers. Ask whoever looks after iVendNext to check the app's user and its role."
 SLOW = "Your iVendNext was slow to answer. Open the customer again: if the card number has not changed, press again."
 SENT, STOPPED = "A new card is on its way to the member's e-mail address.", " The earlier card no longer works at the till."
-NO_ADDRESS = "This member has no address in Email. Add one on the customer, then press again."
+NO_ADDRESS = ("This member has no address in Email (the Sales Team tab, not Email Id). Somebody who may change customers adds one; "
+              "then press again.")
 NO_CONSENT = "This member has not agreed to this e-mail. Record their consent, then press again."
 NOT_A_MEMBER = "This customer is not a loyalty member, or is disabled. Tick Loyalty Member on the customer, save, then press again."
-NOT_SAVED = ("This customer's record could not be saved. Change any field here and press Save: Desk says why. Put that right, then press "
-             "again.")
+NOT_SAVED = ("This customer's record could not be saved. Somebody who may change customers changes any field here and presses Save: Desk "
+             "says why. Then press again.")
 GOOGLE_STILL = " Google did not take the change, so the earlier card still shows in Google Wallet."
 OPEN_ONE = "Send a card to yourself with Send phone wallet card on your own customer record, and open its link: sending starts then."
 PROVE_AGAIN = ("The card e-mail was changed. Send a card to yourself with Send phone wallet card and open its link: sending goes on "

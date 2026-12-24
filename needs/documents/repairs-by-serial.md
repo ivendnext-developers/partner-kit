@@ -21,7 +21,7 @@ A repair as your manifest's own record type, kept against a Serial No: the item 
 - The repair is written in iVendNext Desk; a till key that takes a unit in at the till is a version of your own.
 - Store staff need *Read* on Serial No, which the retailer gives them, so the form shows the serial's item and warranty date.
 - A repair centre has no sign-in and gets no message: your staff write down where the unit went and when it is due back.
-- A manifest's notification goes only to the retailer's own users: telling the customer the unit is ready is the retailer's own Notification.
+- The app sends no message to the customer: telling them the unit is ready is the retailer's own Notification, by e-mail, SMS or WhatsApp.
 
 ## Tell the customer
 Each repair is recorded against the unit's serial number, from the counter to the hand-over, with the tests, the work and the parts; the unit's whole history is one list under its serial, and the customer gets a slip. A unit sent on to its maker or a repair centre is followed there and back.

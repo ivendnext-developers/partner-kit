@@ -29,6 +29,7 @@ TEXT = {
     "not_found": "We could not find this item. Please ask a member of staff.",
     "no_price": "This item has no price here. Please ask a member of staff.",
     "not_on_sale": "This item is not on sale. Please ask a member of staff.",
+    "refused": "This store is not set up for price checks. Please ask a member of staff.",
     "unavailable": "Price checks are not available right now.",
     "bad_request": "Please scan the item again.",
 }

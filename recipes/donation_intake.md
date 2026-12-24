@@ -101,7 +101,7 @@ The print format *PP DON Donor receipt* (Jinja, the template language of iVendNe
 2. **The lock is on from the install** (Desk › *Retail Save Rule* › *PP DON donation locked once its receipt is given*): a given receipt cannot be changed.
 3. **Give Sales User** to the people at the donation door. A Sales Manager cancels a given receipt. Whoever makes the Material Receipt needs Stock User; add the Stock Entry Type *Material Receipt* if the site has none.
 4. Put the charity's details on a **Letter Head** that the door attendant chooses in the print window.
-5. **Find the Donations page** in Desk's search (the page is not added to the menu by itself).
+5. **Find the Donations page** in Desk's search (from release 27.1.0 it is also in the *Retail* menu, in the app's group).
 6. **Add a Notification** if it e-mails receipts (step 4).
 
 ## When the retailer changes the steps
