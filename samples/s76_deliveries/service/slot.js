@@ -44,6 +44,7 @@
   /* from: "" the first day with a place (or the day the sale is planned for); add: under the days already shown */
   function load(from, add, say) {
     busy(true);
+    if (!state.days.length) note("Loading…", true);
     return post("slot-days", { from: from }, DOWN).then(function (a) {
       busy(false);
       state.at = a.at || state.at;

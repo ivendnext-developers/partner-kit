@@ -123,6 +123,14 @@ class SaleTest(Base):
         back = lambda q: slots.sales_of(self.rows(), [], [], [{"return_against": "S1", "item_code": "SOFA", "qty": -q}])["S1"]["lines"][0]["returned"]      # noqa: E731
         self.assertEqual((back(1), back(2)), (False, True))
 
+    def test_of_two_alike_the_one_carried_out_and_brought_back_is_not_the_one_to_deliver(self):
+        rows = self.rows(transaction_mode="Sale", qty=1) + self.rows(transaction_mode="Sale", qty=1, line="b", idx=2, custom_fulfillment_option="")
+        lines = slots.sales_of(rows, [], [], [{"return_against": "S1", "item_code": "SOFA", "qty": -1}])["S1"]["lines"]
+        self.assertEqual([ln["returned"] for ln in lines], [False, True])
+        rows[0]["custom_is_fulfillment_returned"] = 1                            # the engine's own mark: the one to deliver came back
+        lines = slots.sales_of(rows, [], [], [{"return_against": "S1", "item_code": "SOFA", "qty": -1}])["S1"]["lines"]
+        self.assertEqual([ln["returned"] for ln in lines], [True, False])
+
     def test_what_the_van_still_has_to_take(self):
         van = lambda s: len(slots.by_van(s, PLANS))      # noqa: E731
         self.assertEqual(van(sale()), 1)

@@ -53,7 +53,7 @@ class Site:
         self.put("Fulfillment Plan", name, delivery_mode=mode, **{slots.NO_SLOT_TICK: tick})
 
     def window(self, name="DW-1", store="Main", every=0, n=2, words="09:00 to 13:00", **more):
-        self.put(slots.WINDOW, name, window=words, store=store, every_store=every, starts_at="9:00:00", days_before=1, book_until="15:00:00", **{**{d: n for d in slots.WEEK}, **more})
+        self.put(slots.WINDOW, name, **{"modified": "2026-11-01 09:00:00", **more}, window=words, store=store, every_store=every, starts_at="9:00:00", days_before=1, book_until="15:00:00", **{d: n for d in slots.WEEK})
 
     def sale(self, name, number="", plan="Van", day="2026-12-24", mode="Sale", **more):
         line = {"name": name + "-1", "idx": 1, "item_code": "SOFA", "qty": 1, "custom_fulfillment_option": plan, "target_warehouse": None}
@@ -128,7 +128,7 @@ class Site:
         for n, f in changes.items():
             if n in failed:
                 continue
-            self.db[dt][n].update(f)
+            self.db[dt][n].update(f, modified=self.clock)
             self.fetch(self.db[dt][n])
         return failed
 
@@ -178,6 +178,15 @@ class PageTest(Base):
         self.assertEqual(self.call("slot-days", context(now=NOW - 2000))["state"], "late")
         self.assertEqual(self.call("slot-days", context())["state"], "ok")
 
+    def test_every_window_full_or_no_answer_says_what_to_do(self):
+        self.site.window(n=1)
+        for i in range(slots.AHEAD_DAYS + 1):
+            self.site.put(slots.SLOT, f"DS-{900 + i:05d}", day=(datetime.date(2026, 12, 21) + datetime.timedelta(days=i)).isoformat(), window="DW-1", store="Main", status="Booked", not_needed=0)
+        self.assertEqual(self.call("slot-days", tz="UTC")["why"], app.NO_PLACE)
+        self.site.either = lambda *a: (_ for _ in ()).throw(app.TenantError("GET -> TimeoutError"))
+        for verb, words in (("slot-days", "Close this page and press Delivery slot again."), ("slot-book", "Tap the window again.")):
+            self.assertTrue(self.call(verb, code=503, day="2026-12-24", window="DW-1")["why"].endswith(words))
+
     def test_a_service_with_no_secret_for_the_page_refuses_every_context(self):
         svc = app.Service({"IVN_SHOP_URL": "https://chain.example.com", "IVN_SHOP_KEY": "k:s", "IVN_TODAY_SECRET": "t"}, tenant=self.site, now=lambda: NOW)
         self.assertEqual(json.loads(svc.handle("POST", "/dlv/api/slot-days", {}, json.dumps({"ctx": context(secret="")}).encode())[1])["state"], "unknown")
@@ -225,6 +234,13 @@ class BookTest(Base):
         self.assertEqual((a["state"], a["why"]), ("refused", app.JUST_FILLED))
         self.assertEqual([(s["sale_ref"], s["status"]) for s in self.site.db[slots.SLOT].values()], [("ref-2", "Held"), ("ref-1", "Freed")])
         self.assertEqual(len(self.site.answers), 1)
+
+    def test_two_stores_fill_one_depots_window(self):
+        self.site.window(store=None, every=1, n=1)
+        self.assertEqual(self.book(ref="a")["state"], "held")
+        far = context(ref="b", store="Second")
+        self.assertEqual(self.call("slot-days", far, tz="UTC", **{"from": "2026-12-24"})["days"][0]["windows"][0]["left"], 0)
+        self.assertEqual(self.call("slot-book", far, day="2026-12-24", window="DW-1", tz="UTC")["why"], app.JUST_FILLED)
 
     def test_a_second_press_on_the_same_sale_moves_its_hold(self):
         self.site.window(n=1)
@@ -315,6 +331,35 @@ class PassTest(Base):
         self.assertEqual(self.run_pass()["made"], 0)
         self.now = NOW + 17 * 3600                           # 03:00 at the site
         self.assertEqual(self.run_pass()["made"], 1)
+
+    def test_windows_typed_store_by_store_are_each_met_at_once(self):
+        self.site.window()
+        self.site.sale("S1")
+        self.run_pass()
+        self.site.sale("S2", day="2026-12-30", set_warehouse="Second", modified="2026-12-01 10:00:00", posting_date="2026-12-01")
+        self.assertEqual(self.run_pass()["made"], 0)
+        self.site.window("DW-2", "Second", modified="2026-12-21 09:50:00")          # the second store's, typed half an hour after the first's
+        self.assertEqual(self.run_pass()["made"], 1)
+
+    def test_an_order_of_last_week_cancelled_today_frees_its_place_today(self):
+        self.site.window()
+        self.site.sale("O1", mode="Order", day="2026-12-28", modified="2026-12-14 10:00:00", posting_date="2026-12-14")
+        self.site.put(slots.SLOT, "DS-00500", day="2026-12-28", window="DW-1", store="Main", status="Booked", not_needed=0, why="", till_sale="O1", first_day="2026-12-28", sale_day="2026-12-28",
+                      modified="2026-12-14 10:00:00")
+        self.assertEqual(self.run_pass()["changed"], 0)
+        self.site.sale("R1", plan="", is_return=1, transaction_mode="Sale Return", return_against="O1")
+        self.site.db["POS Invoice"]["R1"]["items"][0]["qty"] = -1
+        self.run_pass()
+        self.assertEqual(self.slot("DS-00500")["status"], "Freed")
+
+    def test_a_reason_goes_once_the_day_is_past(self):
+        self.site.window()
+        self.site.sale("S1")
+        self.run_pass()
+        self.assertEqual(self.slot("DS-00001")["why"], "No slot")
+        self.now = NOW + 4 * 86400
+        self.run_pass()
+        self.assertEqual(self.slot("DS-00001")["why"], "")
 
     def test_a_layaway_is_left_out(self):
         self.site.window()

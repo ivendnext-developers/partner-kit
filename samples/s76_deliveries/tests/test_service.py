@@ -87,8 +87,8 @@ class Retailer:
         if doctype == dlv.slots.SLOT:
             if self.booked is None:                       # a site not updated yet
                 raise app.TenantError("GET Slot -> HTTP 404", 404, "DoesNotExistError")
-            field, _, names = filters[0]
-            return [dict(b) for b in self.booked if b.get(field) in names]
+            fits = lambda b: all(b.get(f, {"status": "Booked"}.get(f, 0)) in v if op == "in" else b.get(f, {"status": "Booked"}.get(f, 0)) == v for f, op, v in filters)      # noqa: E731
+            return [dict(b) for b in self.booked if fits(b)]
         raise AssertionError(doctype)
 
     def insert(self, doctype, body):
@@ -177,6 +177,10 @@ class BookedTest(Base):
         self.site.booked = [dict(self.HOURS, till_sale="SINV-1"), dict(self.HOURS, sales_order="SO-2", window_words="13:00 to 18:00")]
         got = self.call("stops", t=self.open()["t"])["stops"]
         self.assertEqual([(s["hours"], s["phone"]) for s in got], [("09:00 to 13:00", "+1"), ("13:00 to 18:00", "+1")])      # the note's own phone first
+
+    def test_a_freed_slot_or_one_not_needed_any_more_shows_no_hours(self):
+        self.site.booked = [dict(self.HOURS, till_sale="SINV-1", status="Freed"), dict(self.HOURS, sales_order="SO-2", not_needed=1)]
+        self.assertEqual([s["hours"] for s in self.call("stops", t=self.open()["t"])["stops"]], ["", ""])
 
     def test_a_slot_moved_to_another_day_shows_no_hours_but_its_phone_helps(self):
         self.site.booked = [dict(self.HOURS, till_sale="SINV-1", day="2025-12-17")]

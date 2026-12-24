@@ -85,6 +85,15 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([a["name"] for a in self.m["sale_attributes"]], [slots.DETAIL])
         self.assertEqual(self.m["custom_fields"][0]["fieldname"], slots.NO_SLOT_TICK)
 
+    def test_the_planners_two_lists_and_the_proof_a_person_can_read(self):
+        by = {r["name"][len(dlv.PREFIX) + 1:]: r for r in self.m["reports"]}
+        self.assertEqual(by["Tomorrow's delivery slots"]["filters"], [["day", "Timespan", "tomorrow"], ["status", "=", slots.BOOKED], ["not_needed", "=", 0]])       # one added by hand is Booked from the start
+        self.assertEqual(by["Delivery slots to look at"]["filters"], [["why", "is", "set"]])
+        for name in ("Tomorrow's delivery slots", "Delivery slots to look at"):
+            self.assertLessEqual({"day", "window_words", "store", "customer_name", "phone", "town"}, set(by[name]["columns"]))
+        p = self.f[dlv.PROOF]
+        self.assertEqual((p["driver_name"]["fetch_from"], p["signature_view"]["options"], p["stop"].get("hidden")), ("driver.full_name", "signature", 1))
+
     def test_the_planner_keeps_the_slots_and_the_service_only_reads_the_windows(self):
         may = lambda dt, role: {k for p in self.dt[dt]["permissions"] if p["role"] == role for k in ("read", "write", "create", "delete") if p[k]}      # noqa: E731
         self.assertEqual((may(slots.WINDOW, dlv.INTEGRATION), may(slots.CHANGED, dlv.INTEGRATION), may(slots.SLOT, dlv.INTEGRATION)), ({"read"}, {"read"}, {"read", "write", "create"}))

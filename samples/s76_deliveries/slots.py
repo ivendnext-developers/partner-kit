@@ -205,10 +205,12 @@ def sales_of(rows: list, days: list, details: list, returned: list) -> dict:
     for r in returned:
         k = (r.get("return_against"), r.get("item_code") or "")
         back[k] = back.get(k, 0.0) + abs(float(r.get("qty") or 0))
-    for s in out.values():                 # an order's line has no mark of its return: the quantities on its returns say it
-        for ln in sorted(s["lines"], key=lambda x: x["idx"]):
+    # an order's line has no mark of its return: the quantities on its returns say it. A paid sale's line to deliver has the
+    # engine's own, so of two alike, one to deliver and one carried out, the one brought back is never taken for the other
+    for s in out.values():
+        for ln in sorted(s["lines"], key=lambda x: (not x["returned"], x["idx"])):
             k = (s["name"], ln["item"])
-            if ln["qty"] > 0 and back.get(k, 0) >= ln["qty"] - 1e-6:
+            if (ln["returned"] or s["mode"] == "Order" or not ln["plan"]) and ln["qty"] > 0 and back.get(k, 0) >= ln["qty"] - 1e-6:
                 back[k] -= ln["qty"]
                 ln["returned"] = True
     return out

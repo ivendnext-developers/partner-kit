@@ -116,7 +116,7 @@ SIGN_MAX = 120 * 1024                # a signature's bytes (a small PNG)
 BODY_MAX = 1000 * 1024
 CHUNK_BYTES = 1200                   # bytes of one encoded name list in a read's address: a site refuses a line over 4,094
 CHANGED_H, NIGHT_H = 2, 26           # the pass reads the sales changed in the last hours; the night's pass more
-NIGHT_AT = 3                         # the site's hour whose first pass reads every delivery still to come
+NIGHT_AT = 3                         # the site's hour whose passes read every delivery still to come
 NO_FIELD = (403, 404, 417)           # a site not updated yet: no such record type, or no such field
 CACHE_MAX = 2000
 NOT_SET_UP = ("Deliveries are not set up yet: no key from this site has reached the app. Ask whoever looks after "
@@ -129,10 +129,12 @@ LATE = ("Your page ran out. Open Today's deliveries again: what you recorded is 
 UNREACHABLE = "iVendNext did not answer. What you recorded is kept on this phone: tap Send again in a minute."
 SLOT_LATE = "This page has been open for a while. Close it and press Delivery slot again."
 SLOT_UNKNOWN = "Close this page and press Delivery slot again."
-SLOT_DOWN = "iVendNext did not answer. Tap the window again."
+SLOT_DOWN = {"slot-days": "iVendNext did not answer. Close this page and press Delivery slot again.",
+             "slot-book": "iVendNext did not answer. Tap the window again."}
 NO_WINDOWS = "No delivery windows are set for this store. Ask your manager."
 NO_PLACE = "Every delivery window is full for the next eight weeks. Ask your manager."
 JUST_FILLED = "That window has just filled. Pick another."
+TOO_LATE = "That window can no longer be booked. Pick another."
 NOT_ADDED = "Not added. Tap the window again."
 
 
@@ -638,7 +640,7 @@ class Service:
         window = next((w for w in windows if w["name"] == body.get("window")), None)
         most = slots.places(window, day, store, changed) if window else 0
         if not most or not slots.can_book(window, day, till):
-            raise _Answer(200, _refused(JUST_FILLED))
+            raise _Answer(200, _refused(TOO_LATE))
         iso, words, sent = day.isoformat(), window.get("window") or "", 0
         mine = door.insert(slots.SLOT, {"day": iso, "first_day": iso, "window": window["name"], "store": store, "status": slots.HELD, "sale_ref": ref,
                                         "held_until": _stamp(here + datetime.timedelta(hours=slots.HOLD_H))})["name"]
@@ -701,13 +703,12 @@ class Service:
             ask = ({r["name"] for r in later} | {r["custom_pos_recall_reference"] for r in got if r.get("custom_pos_recall_reference")}) - seen
         found = {r["name"] for r in rows}
         van = [n for n, p in plans.items() if p["mode"] == slots.HOME]
-        days, details, returned = self.together(
-            lambda: self.named(lambda p: door.rows("POS Invoice", ["name", f"{plan}.row_no as row_no", f"{plan}.delivery_date as delivery_date"],
-                                                   [["name", "in", p], ["Fulfillment Plan Details", "fulfillment_plan", "in", van]], limit=0), found) if van else [],
-            lambda: self.named(lambda p: door.rows("POS Invoice", ["name", f"{det}.attribute_value as value"],
-                                                   [["name", "in", p], ["POS Invoice Sale Attribute", "sale_attribute", "=", slots.DETAIL]], limit=0), found),
-            lambda: self.named(lambda p: door.rows("POS Invoice", ["return_against", f"{line}.item_code as item_code", f"{line}.qty as qty"],
-                                                   [["return_against", "in", p], ["docstatus", "=", 1], ["is_return", "=", 1]], limit=0), found))
+        days = self.named(lambda p: door.rows("POS Invoice", ["name", f"{plan}.row_no as row_no", f"{plan}.delivery_date as delivery_date"],
+                                              [["name", "in", p], ["Fulfillment Plan Details", "fulfillment_plan", "in", van]], limit=0), found) if van else []
+        details = self.named(lambda p: door.rows("POS Invoice", ["name", f"{det}.attribute_value as value"],
+                                                 [["name", "in", p], ["POS Invoice Sale Attribute", "sale_attribute", "=", slots.DETAIL]], limit=0), found)
+        returned = self.named(lambda p: door.rows("POS Invoice", ["return_against", f"{line}.item_code as item_code", f"{line}.qty as qty"],
+                                                  [["return_against", "in", p], ["docstatus", "=", 1], ["is_return", "=", 1]], limit=0), found)
         out = slots.sales_of(rows, days, details, returned)
         planned = [n for n, s in out.items() if s["mode"] == "Order" and slots.by_van(s, plans)]
         for r in self.named(lambda p: door.rows("Retail Layaway Plan", ["order_invoice"], [["order_invoice", "in", p]], limit=0), planned):
@@ -717,7 +718,7 @@ class Service:
     def pass_site(self, door, site: str) -> dict:
         """One retailer: each slot tied to its sale, the holds nobody paid for freed, the deliveries sold with no slot listed."""
         try:
-            windows = door.rows(slots.WINDOW, slots.WINDOW_FIELDS, [], limit=0)
+            windows = door.rows(slots.WINDOW, [*slots.WINDOW_FIELDS, "modified"], [], limit=0)
         except TenantError as e:
             if e.code not in NO_FIELD:
                 raise
@@ -727,7 +728,9 @@ class Service:
         now = self.site_now(door, site).replace(tzinfo=None, microsecond=0)
         today, tick = now.date(), slots.NO_SLOT_TICK
         tied = door.rows(slots.SLOT, ["name"], [["till_sale", "is", "set"]], limit=1)
-        night = not tied or (now.hour == NIGHT_AT and now.minute < 15)
+        # every delivery still to come: at night, on the first pass, and while the planner is still typing the windows in
+        typed = _stamp(now - datetime.timedelta(hours=CHANGED_H))
+        night = not tied or now.hour == NIGHT_AT or any(str(w.get("modified") or "") >= typed for w in windows)
         since = now - datetime.timedelta(hours=NIGHT_H if night else CHANGED_H)
         near = [["day", ">=", today.isoformat()], ["status", "!=", slots.FREED]] + ([] if night else [["day", "<=", (today + datetime.timedelta(days=1)).isoformat()]])
         read = lambda *f: lambda: door.rows(slots.SLOT, slots.SLOT_FIELDS, list(f), limit=0)      # noqa: E731
@@ -740,10 +743,13 @@ class Service:
         mine = {s["name"]: s for part in some for s in part}
         van = [n for n, p in plans.items() if p["mode"] == slots.HOME]
         # ⚠ ``modified`` has no index on the till's sales: the posting date, which has one, bounds the read first
-        fresh = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "in", ["Sale", "Order"]],
-                 ["posting_date", ">=", (since.date() - datetime.timedelta(days=1)).isoformat()], ["modified", ">=", _stamp(since)]]
-        still = [*fresh[:3], ["Fulfillment Plan Details", "delivery_date", ">=", today.isoformat()], ["Fulfillment Plan Details", "fulfillment_plan", "in", van]]
-        calls = [lambda: door.rows("POS Invoice", ["name"], [*fresh, ["POS Invoice Sale Attribute", "sale_attribute", "=", slots.DETAIL]], limit=0)]
+        lately = [["posting_date", ">=", (since.date() - datetime.timedelta(days=1)).isoformat()], ["modified", ">=", _stamp(since)]]
+        paid = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "in", ["Sale", "Order"]]]
+        fresh = [*paid, *lately]
+        still = [*paid, ["Fulfillment Plan Details", "delivery_date", ">=", today.isoformat()], ["Fulfillment Plan Details", "fulfillment_plan", "in", van]]
+        # a return or a cancel today of a sale of last week: found by the return, which is new
+        calls = [lambda: [{"name": r["return_against"]} for r in door.rows("POS Invoice", ["return_against"], [["docstatus", "=", 1], ["is_return", "=", 1], *lately], limit=0) if r.get("return_against")],
+                 lambda: door.rows("POS Invoice", ["name"], [*fresh, ["POS Invoice Sale Attribute", "sale_attribute", "=", slots.DETAIL]], limit=0)]
         if van:
             calls.append(lambda: door.rows("POS Invoice", ["name"], [*fresh, ["POS Invoice Item", "custom_fulfillment_option", "in", van]], limit=0))
             if night:
@@ -851,7 +857,7 @@ class Service:
             print(json.dumps({"slot_api": verb, "error": str(e)}), flush=True)
             if e.kind in SET_UP or e.code in (401, 403):
                 return 200, {"state": "not_set_up", "why": REFUSED}
-            return 503, {"state": "unavailable", "why": SLOT_DOWN}
+            return 503, {"state": "unavailable", "why": SLOT_DOWN[verb]}
 
     def api(self, verb: str, raw: bytes) -> tuple[int, dict]:
         try:

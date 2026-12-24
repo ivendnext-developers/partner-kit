@@ -585,7 +585,8 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "read_only": 1,
-     "no_copy": 1
+     "no_copy": 1,
+     "description": "Held: a cashier is selling it now. Booked: its place is taken. No slot: sold without one, so give it a Window. Freed: its place is free again."
     },
     {
      "fieldname": "not_needed",
@@ -609,7 +610,8 @@
      "label": "Why to look",
      "read_only": 1,
      "no_copy": 1,
-     "in_standard_filter": 1
+     "in_standard_filter": 1,
+     "description": "Worked out again about every 15 minutes. Empty: nothing to do."
     },
     {
      "fieldname": "sale_day",
@@ -655,9 +657,10 @@
      "options": "Sales Order",
      "fetch_from": "till_sale.custom_sale_order_reference_number",
      "fetch_if_empty": 1,
-     "read_only": 1,
+     "read_only_depends_on": "eval:doc.till_sale",
      "no_copy": 1,
-     "search_index": 1
+     "search_index": 1,
+     "description": "For a phone order you add by hand: the driver then sees the hours on its stop."
     },
     {
      "fieldname": "column_address",
