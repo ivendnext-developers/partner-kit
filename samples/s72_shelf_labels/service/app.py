@@ -69,8 +69,10 @@ sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 sys.path.insert(0, HERE)
 import dynamo  # noqa: E402
+import filepass  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
+import pricefiles  # noqa: E402
 import session  # noqa: E402
 import shelf  # noqa: E402
 import shops  # noqa: E402
@@ -142,7 +144,7 @@ class Tenant:
                                               "Content-Type": "application/json"})
         try:
             # a list of thousands of labels takes longer to save than a read takes to answer
-            wait = WRITE_S if method in ("POST", "PUT") and "/api/resource/" in url else self.timeout
+            wait = WRITE_S if method in ("POST", "PUT") and ("/api/resource/" in url or what == "bulk_update") else self.timeout
             with urllib.request.build_opener(_NoRedirect).open(req, timeout=wait) as r:
                 return json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
@@ -253,7 +255,7 @@ class Service:
         prefix = (conf.get("SLP_PREFIX") or "").strip()
         if self.app and not prefix:      # the library's field is not the sample's: every list would miss its mark
             raise SystemExit("IVN_LIBRARY_APP is set but SLP_PREFIX is not (IVENDNEXT SLP for the App library's app)")
-        shelf.use_prefix(prefix or "PP SLP")
+        pricefiles.use_prefix(prefix or "PP SLP")
         self.tenants, self.now, self.clock, self.sleep = tenants, now, clock, sleep
         self._kept_: dict = {}
         self._claims, self._lock = set(), threading.Lock()
@@ -293,18 +295,24 @@ class Service:
                                          for c in slp.chunks(sorted(codes))]) for r in part]
 
     @staticmethod
-    def till_prices(door, profile: str, codes: list) -> tuple[dict, str]:
+    def till_says(door, profile: str, codes: list, most: int = 1) -> tuple[dict, str, str | None]:
         """(the till's own list price today for each item, as a tap at that POS Profile's till rings it to the store's
-        walk-in customer; the till's currency). One call at a time for one till; ``STORES`` tills at once at most, since the
-        tills share the site's workers with the pass."""
-        out, currency = {}, ""
-        for part in slp.chunks(sorted(codes), slp.PRICES_MAX, by_bytes=False) if profile else []:
-            got = door.call("item_prices", {"pos_profile": profile, "items": part})
-            currency = got.get("currency") or currency
+        walk-in customer; the till's currency; the currency of the price list it answered from, None from a till before
+        27.1.0, which does not say). One call at a time for one till (``most``: more, where one store is worked alone);
+        ``STORES`` calls at once at most, since the tills share the site's workers with the pass."""
+        out, said = {}, set()
+        for got in together([lambda part=part: door.call("item_prices", {"pos_profile": profile, "items": part})
+                             for part in (slp.chunks(sorted(codes), slp.PRICES_MAX, by_bytes=False) if profile else [])], most):
+            said.add((got.get("currency") or "", (got["price_list_currency"] or "") if "price_list_currency" in got else None, got.get("price_list")))
             for row in got.get("items") or []:
                 if isinstance(row, dict) and row.get("item_code"):
                     out[row["item_code"]] = row.get("price_list_rate")
-        return out, currency
+        if len(said) > 1:                       # the site was updated, or its price list changed, between two calls
+            raise TenantError("POST item_prices -> two answers that differ")
+        return (out, *(said.pop()[:2] if said else ("", None)))
+
+    def till_prices(self, door, profile: str, codes: list) -> tuple[dict, str]:
+        return self.till_says(door, profile, codes)[:2]
 
     def labels_made(self, door, todo: list, last: dict, now: datetime.datetime) -> tuple[dict, dict]:
         """From the stores' *Price changes* lists: the labels, (item, unit, price), a new list need not hold again (each store's
@@ -404,12 +412,31 @@ class Service:
                 s["since"] = slp.since_of(last.get(s["name"]), now)
                 todo.append(s)
         out["stores"] = len(todo)
+        already, on_shelf = self.labels_made(door, todo, last, now)
+
+        def new_list(s, labels, *_):
+            if labels:
+                door.insert(slp.LIST, slp.new_list(s, labels, now))
+            return len(labels)
+
+        for n in self.changed_labels(door, todo, now, already, on_shelf, new_list):
+            if n is None:
+                out["failed"] += 1
+            elif n:
+                out["lists"] += 1
+                out["labels"] += n
+        print(json.dumps({"site_pass": out}), flush=True)
+        return out
+
+    def changed_labels(self, door, todo: list, now: datetime.datetime, already: dict, on_shelf: dict, deliver, late=lambda: False) -> list:
+        """The labels of each store of ``todo`` whose price moved since its own ``since``, handed to ``deliver`` as soon as its till
+        has answered: a new label list (``pass_site``), or the store's label file brought up to date (``filepass``). ``already``: the
+        labels, (item, unit, price), a store need not get again; ``on_shelf``: the price on each of its newest labels, by (item,
+        unit). What ``deliver`` answered for each store with something to look at; None when its till or its save was refused."""
+        today = now.date()
         lists = sorted({s["price_list"] for s in todo})
         firsts = {pl: min(s["since"] for s in todo if s["price_list"] == pl) for pl in lists}
-        edge = datetime.timedelta(seconds=slp.OVERLAP_S)
-        since = {pl: [["modified", ">", (firsts[pl] - edge).strftime(slp.STAMP)],
-                      ["valid_from", ">", firsts[pl].date().isoformat()],
-                      ["valid_upto", ">=", firsts[pl].date().isoformat()]] for pl in lists}
+        since = {pl: slp.changed_since(firsts[pl]) for pl in lists}
         changed = dict(zip(lists, together([lambda pl=pl: door.rows("Item Price", slp.PRICE_FIELDS, [
             ["price_list", "=", pl]] + slp.GENERAL, or_filters=since[pl]) for pl in lists])))
         # a price made for a store's own walk-in customer: which item and when, never the price
@@ -419,11 +446,9 @@ class Service:
         pairs = {s["name"]: slp.changes_for(changed[s["price_list"]], s["since"], today) for s in todo}
         mine = {s["name"]: {c for c, _ in slp.changes_for([r for r in own[s["price_list"]] if s["profile"]
                             and r.get("customer") == s["walk_in"]], s["since"], today)} for s in todo}
-        already, on_shelf = self.labels_made(door, todo, last, now)
         todo = [s for s in todo if pairs[s["name"]] or mine[s["name"]] or on_shelf.get(s["name"])]
         if not todo:
-            print(json.dumps({"site_pass": out}), flush=True)
-            return out
+            return []
         codes = sorted({c for s in todo for c in {c for c, _ in pairs[s["name"]]} | mine[s["name"]]})
         named, kids = together([
             lambda: self.chunked(door, "Item", slp.ITEM_FIELDS, [], "name",
@@ -473,28 +498,21 @@ class Service:
             """One store, from its till's prices to its list, so a store that is done stays done if the pass is cut short: its
             next list starts where this one ends. Its own till is asked for what the store stocks, in the unit a tap rings:
             two stores on one price list each charge their own walk-in customer's price. A store with no till takes the
-            general price (``slp.dated_price``). The labels on its new list; None when its till or its list was refused: the
-            next pass takes that store again."""
+            general price (``slp.dated_price``). None when its till or its save was refused: the next pass takes that store
+            again."""
             name, rows = s["name"], rows_of[s["price_list"]]
+            if late():
+                return 0
             ask = {c for c, u in pairs[name] if c in items and slp.rung(items[c], u, factors) and c in stocked.get(name, ())}
             try:
-                labels = slp.label_rows(pairs[name], items, stocked.get(name, set()), self.till_prices(door, s["profile"], list(ask))[0],
-                                        rows, barcodes, factors, today, already.get(name, set()))
-                if labels:
-                    door.insert(slp.LIST, slp.new_list(s, labels, now))
-                return len(labels)
+                says = self.till_says(door, s["profile"], list(ask))
+                labels = slp.label_rows(pairs[name], items, stocked.get(name, set()), says[0], rows, barcodes, factors, today, already.get(name, set()))
+                return deliver(s, labels, pairs[name], says, items, rows, factors)
             except TenantError as e:
                 print(json.dumps({"store_failed": name, "error": str(e)}), flush=True)
                 return None
 
-        for n in together([lambda s=s: one(s) for s in todo], STORES):
-            if n is None:
-                out["failed"] += 1
-            elif n:
-                out["lists"] += 1
-                out["labels"] += n
-        print(json.dumps({"site_pass": out}), flush=True)
-        return out
+        return together([lambda s=s: one(s) for s in todo], STORES)
 
     # ── the shelf price check: its page ──
     def _kept(self, key, make, fresh=False):
@@ -808,18 +826,37 @@ class Service:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
         out = {}
         claimed = function.Claimed(self.store, seconds) if self.app else None
-        for site in (claimed.sites() if claimed else [self.site]):
-            try:
-                door = self.door(site, claimed)
-                ended = self.end_rounds(door, site) if door else 0          # its own failure never stops the price lists
-                out[site] = dict(self.pass_site(door), **({"rounds": ended} if ended else {})) if door else {"state": "not_set_up"}
-            except TenantError as e:
-                out[site] = {"error": str(e)}
-            finally:
-                if claimed:
-                    claimed.release(site)
+        files, begun, sites = {}, self.clock(), claimed.sites() if claimed else [self.site]
+        try:
+            for site in sites:
+                try:
+                    door = self.door(site, claimed)
+                    if door:
+                        files[site] = filepass.Files(self, door, begun + seconds * 2 / 3, sys.modules[__name__])
+                    ended = self.end_rounds(door, site) if door else 0      # its own failure never stops the price lists
+                    out[site] = dict(self.pass_site(door), **({"rounds": ended} if ended else {})) if door else {"state": "not_set_up"}
+                except TenantError as e:
+                    out[site] = {"error": str(e)}
+            # then the price files, every retailer's scales and small changes before anybody's whole label files
+            for site in list(files):
+                self.stage(files, site, lambda f: f.small() if f.open() else files.pop(site))
+            for site in sorted(files, key=lambda s: len(files[s].labels)):     # one large chain never keeps the others waiting
+                self.stage(files, site, lambda f: f.mornings())
+                out[site]["files"] = files[site].out if site in files else "stopped"
+        finally:
+            for site in sites if claimed else ():
+                claimed.release(site)
         print(json.dumps({"pass": out}), flush=True)
         return out
+
+    @staticmethod
+    def stage(files: dict, site: str, work) -> None:
+        """One part of a retailer's price files: a fault in it ends that retailer's files for this pass and nothing else."""
+        try:
+            work(files[site])
+        except Exception as e:                      # noqa: BLE001 — never the other retailers' files
+            files.pop(site, None)
+            print(json.dumps({"files_failed": site, "error": str(e) if isinstance(e, TenantError) else type(e).__name__}), flush=True)
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
         """Every call: (status, body, headers). The web server and the function entry both use it."""

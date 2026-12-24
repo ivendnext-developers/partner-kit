@@ -5,12 +5,13 @@ no customer's, supplier's or lot's price is asked for, each store's own till's p
 taken back (which labels are looked at again, against which, how far back, and which are asked about), the dated rule for another unit, the stock record, the barcode, the list's mark, where
 the next list starts, the site's own clock, a refused write, the read without the Handheld's field, the Store column, the
 role's plain name and the library copy's prefix, a price by the pack, a pack at the unit's price, the walk-in customer's own change, and
-the shelf price check's rules (what the rate counts, its one list, its rounds, the price it is sure of, who opened it, its page), must go RED when that check is removed. For each mutation this copies the sample (and the kit folders it
+the shelf price check's rules (what the rate counts, its one list, its rounds, the price it is sure of, who opened it, its page), and
+the price files' (which till's answer is taken, what is left out of a scale file, one save a store, the bell, the collecting script), must go RED when that check is removed. For each mutation this copies the sample (and the kit folders it
 uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass, else BROKEN), applies ONE
 change (the anchor must match exactly once, and a Python mutant must compile), runs the test again, and reports RED (the
 test caught it) or GREEN (a dead test). The runner is S64's (by way of S71's): a defect here is a defect there.
 
-    python3 samples/s72_shelf_labels/tests/canaries.py      # exit 0 only when every canary is RED
+    python3 samples/s72_shelf_labels/tests/canaries.py      # exit 0 only when every canary is RED (a word: those of one file or test)
 """
 
 from __future__ import annotations
@@ -24,9 +25,11 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S, R, H, PJ = "service/app.py", "slp.py", "shelf.py", "service/page.js"
+FP, PF, CS, MF = "service/filepass.py", "pricefiles.py", "collect/price_files.py", "manifest.json"
 T = "test_service.ServiceTest."
 RU = "test_rules."
 SH, PG = "test_shelf.RoundTest.", "test_page.PageTest."
+SC, LB, PS, SR = (f"test_files.{x}Test." for x in ("Scale", "Label", "Pass", "Script"))
 
 CANARIES = [
     ("the warehouse's own list wins when a profile uses it", R,
@@ -83,12 +86,12 @@ CANARIES = [
      "[[\"price_list\", \"=\", pl]],\n",
      T + "test_no_customers_suppliers_or_lots_price_reaches_the_service"),
     ("each store's own till is asked", S,
-     "self.till_prices(door, s[\"profile\"], list(ask))[0],",
-     "self.till_prices(door, next(x[\"profile\"] for x in todo if x[\"profile\"]), list(ask))[0],",
+     "self.till_says(door, s[\"profile\"], list(ask))",
+     "self.till_says(door, next(x[\"profile\"] for x in todo if x[\"profile\"]), list(ask))",
      T + "test_a_store_whose_walk_in_customer_has_a_price_list_of_its_own_changes_no_other_stores_labels"),
     ("a store with no till takes the general price", S,
-     "self.till_prices(door, s[\"profile\"], list(ask))[0],",
-     "self.till_prices(door, next(x[\"profile\"] for x in todo if x[\"profile\"]), list(ask))[0],",
+     "self.till_says(door, s[\"profile\"], list(ask))",
+     "self.till_says(door, next(x[\"profile\"] for x in todo if x[\"profile\"]), list(ask))",
      T + "test_a_store_with_no_till_takes_the_general_price"),
     ("the labels of the last days are looked at again", R,
      "    return {pair: price for pair, price in shelf.items() if pair not in named}", "    return {}",
@@ -195,10 +198,9 @@ CANARIES = [
      RU + "ListTest.test_one_row_an_item_the_store_stocks_with_a_price_today"),
     ("a POST is cut by count only", R, "        if cur and ((by_bytes and size + more > CHUNK_BYTES)",
      "        if cur and ((size + more > CHUNK_BYTES)", RU + "ListTest.test_a_long_in_list_is_cut_by_bytes_and_by_count"),
-    ("the label takes the till's price", S, "self.till_prices(door, s[\"profile\"], list(ask))[0],",
-     "{},", T + "test_the_label_takes_the_tills_own_price_not_the_rows"),
-    ("an ended row is read", S, ",\n                      [\"valid_upto\", \">=\", firsts[pl].date().isoformat()]] for pl in lists}",
-     "] for pl in lists}", T + "test_a_row_that_ended_yesterday_brings_the_price_back_on_the_mornings_list"),
+    ("the label takes the till's price", S, "self.till_says(door, s[\"profile\"], list(ask))",
+     "({}, \"\", None)", T + "test_the_label_takes_the_tills_own_price_not_the_rows"),
+    ("an ended row is read", R, ", [\"valid_upto\", \">=\", since.date().isoformat()]]", "]", T + "test_a_row_that_ended_yesterday_brings_the_price_back_on_the_mornings_list"),
     ("a list's read starts at its earliest store", S,
      "        firsts = {pl: min(s[\"since\"] for s in todo if s[\"price_list\"] == pl) for pl in lists}",
      "        firsts = {pl: max(s[\"since\"] for s in todo if s[\"price_list\"] == pl) for pl in lists}",
@@ -384,6 +386,93 @@ CANARIES = [
      SH + "test_a_call_that_names_no_site_is_refused_and_asks_the_store_for_none"),
     ("a scan with the cursor nowhere is not lost", PJ, "test(at.tagName || \"\")) ready();", "test(at.tagName || \"\")) return;",
      PG + "test_a_scan_with_the_cursor_nowhere_goes_to_the_scan_box"),
+    # ── the price files: what a scale prints, the till charges ──
+    ("a till that does not name its list's money makes no scale file", FP, "        if listed is None:\n            return self.none(record, pf.NOT_YET)\n", "        listed = currency if listed is None else listed\n",
+     SC + "test_a_till_that_does_not_name_its_lists_money_makes_no_file_and_the_record_says_why"),
+    ("the key's absence is told from an empty one", S, "if \"price_list_currency\" in got else None", "if \"price_list_currency\" in got else \"USD\"",
+     SC + "test_a_till_that_does_not_name_its_lists_money_makes_no_file_and_the_record_says_why"),
+    ("another money makes no scale file", FP, "        if listed != currency:", "        if False:",
+     SC + "test_a_list_in_another_money_or_none_makes_no_file"),
+    ("a store's tills sell from one list in one money", PF, "    if len({(p.get(\"selling_price_list\") or \"\", p.get(\"currency\") or \"\") for p in mine}) > 1:", "    if False:",
+     SC + "test_the_stores_tills_sell_from_one_list_in_one_money_or_there_is_no_file"),
+    ("a store with no till has no scale file", PF, "    if not mine:\n        return \"\", \"\", NO_TILL\n", "    if not mine:\n        return \"x\", \"\", \"\"\n",
+     SC + "test_a_store_with_no_till_has_no_scale_file"),
+    ("an item the till reads no label price for", PF, "        if not item.get(\"custom_barcode_mask\"):", "        if False:",
+     SC + "test_an_item_the_till_reads_no_label_price_for_is_left_out"),
+    ("an item sold by default in another unit", PF, "        if (item.get(\"sales_uom\") or unit) != unit:", "        if False:",
+     SC + "test_an_item_sold_by_default_in_another_unit_is_left_out_and_a_weighed_one_is_not"),
+    ("a weighed item keeps its stock unit", PF, "    if not int(item.get(\"custom_is_weighted_item\") or 0):", "    if True:",
+     SC + "test_an_item_sold_by_default_in_another_unit_is_left_out_and_a_weighed_one_is_not"),
+    ("a unit no scale prices", PF, "    if unit.strip().lower() not in UNITS:", "    if False:", SC + "test_an_item_kept_in_another_unit_is_left_out"),
+    ("no price is not a price of 0", PF, "        if price <= 0:", "        if price < 0:", SC + "test_an_item_with_no_price_is_left_out"),
+    ("a price with more decimals than the till keeps", PF, "    return None if has > places_ and not more else", "    return None if False else",
+     SC + "test_a_price_with_more_decimals_than_the_till_keeps_is_left_out"),
+    ("two items with one scale number", PF, "        if len(mine) > 1:\n            out |= {r[\"item\"] for r in mine}\n", "        if len(mine) > 1:\n",
+     SC + "test_two_items_with_one_scale_number_are_both_left_out"),
+    ("0101 is 101", PF, "    return str(int(s)) if s.isascii() and s.isdigit() else s.casefold()", "    return s.casefold()",
+     SC + "test_two_items_with_one_scale_number_are_both_left_out"),
+    ("a scale number that is another item's code", PF, "                    out |= {r[\"item\"], other[\"item\"]}\n", "",
+     SC + "test_a_scale_number_that_is_another_items_code_or_barcode_leaves_both_out"),
+    ("only what the store stocks", PF, "or i[\"name\"] in stocked), key", "or True), key", SC + "test_only_what_the_store_stocks_or_makes"),
+    ("food made at the counter", PF, "if not int(i.get(\"is_stock_item\") or 0) or", "if", SC + "test_only_what_the_store_stocks_or_makes"),
+    ("an answer for fewer items is no answer", FP, "        if set(codes) - set(prices):", "        prices = {**dict.fromkeys(codes), **prices}\n        if False:",
+     SC + "test_a_till_that_answers_for_fewer_items_leaves_the_file_as_it_was"),
+    ("a refusal inside a 200", FP, " or got[\"failed_docs\"]:", ":", SC + "test_a_save_the_site_refuses_inside_a_200_is_not_done"),
+    ("an item that left is named", PF, "    return {**out, **{r[\"item\"]", "    return out if out or not out else {**out, **{r[\"item\"]", SC + "test_an_item_that_leaves_is_named_first_for_seven_days"),
+    ("for seven days", PF, "GONE_DAYS = 7 ", "GONE_DAYS = 5 ", SC + "test_an_item_that_leaves_is_named_first_for_seven_days"),
+    ("a line that goes rings no bell", PF, "    if gained(old.get(\"left_out\") or \"\", left):", "    if left != (old.get(\"left_out\") or \"\"):",
+     SC + "test_an_item_that_leaves_is_named_first_for_seven_days"),
+    ("written once each morning", PF, "            had and made.date() < now.date()):", "            False):",
+     SC + "test_nothing_is_written_in_an_hour_with_no_change_and_once_each_morning"),
+    ("a record that never had a file stays empty", PF, "    text = text_of(kind, rows) if rows or had else \"\"", "    text = text_of(kind, rows)",
+     SC + "test_with_nothing_for_the_scales_the_record_says_what_to_tick"),
+    ("a store with the tick taken off", FP, "        off = [r for key, r in sorted(self.records.items()) if key not in self.wanted]", "        off = []",
+     SC + "test_a_store_that_can_no_longer_have_a_file_keeps_the_header_alone"),
+    ("the label file's money is the till's word", FP, "        return currency if currency and listed == currency else \"\"", "        return currency",
+     LB + "test_the_currency_is_written_only_where_the_till_said_it"),
+    ("a unit from the rows has the rows' money", PF, "            (r.get(\"currency\") or money) == money for", "            True for",
+     LB + "test_a_unit_the_till_was_not_asked_has_its_rows_currency_or_none"),
+    ("a wrong price deleted is looked at again", PF, "            kept[k] = (price, today.isoformat())", "            pass",
+     LB + "test_a_wrong_price_deleted_again_leaves_the_file_right_within_the_hour"),
+    ("an item that lost its price leaves the file", FP, "        after = {**{k: r for k, r in have.items() if k not in asked}, **new}", "        after = {**have, **new}",
+     LB + "test_an_item_that_loses_its_price_goes_and_is_named_and_comes_back"),
+    ("made anew each morning", FP, "due = [r for r in self.labels if whole[r[\"store\"]] != today or", "due = [r for r in self.labels if not whole[r[\"store\"]] or",
+     LB + "test_each_morning_it_is_made_anew"),
+    ("another price list makes it anew", FP, "               or states[r[\"store\"]].get(\"list\") != self.stores[r[\"store\"]][\"price_list\"]]", "               ]",
+     LB + "test_a_store_moved_to_another_price_list_is_made_anew"),
+    ("a label file starts anew when it can be made again", FP, "if record[\"kind\"] == pf.SCALES else {}", "if True else {}",
+     LB + "test_a_file_taken_off_and_ticked_again_the_same_day_is_whole"),
+    ("a site on an earlier version has no file and keeps its lists", FP, "            if e.code in self.app.NO_CHECKS:\n                return False\n", "",
+     PS + "test_a_site_on_an_earlier_version_keeps_its_label_lists_and_has_no_file"),
+    ("no store is started after the deadline", FP, "            if self.late():\n                return \"waiting\"\n", "",
+     PS + "test_a_pass_cut_short_starts_no_store_and_the_next_takes_the_oldest_first"),
+    ("a store's fault stops no other", FP, "            except Exception as e:  ", "            except KeyError as e:  ", PS + "test_a_till_that_fails_leaves_its_own_store_alone"),
+    ("Tell is never read", FP, "\"changes_to\", \"state\"]  ", "\"changes_to\", \"state\", \"tell\"]  ",
+     PS + "test_no_name_is_read_from_tell_and_the_record_is_made_empty"),
+    ("the bell goes to no role", MF, "     \"receiver_by_document_field\": \"tell\"", "     \"receiver_by_role\": \"PP SLP Labels\"",
+     "test_manifest.ManifestTest.test_the_bell_goes_to_the_person_in_tell_and_to_no_role"),
+    ("the script never writes an empty file", CS, "    if not int(found[\"item_rows\"] or 0):", "    if False:", SR + "test_a_file_with_no_rows_is_never_written_and_is_an_error"),
+    ("the script counts the rows", CS, " or count != int(fresh[\"item_rows\"]):", ":", SR + "test_a_file_that_did_not_arrive_whole_is_not_written"),
+    ("each file is judged by itself", CS, "        if now - mine[\"moved\"] > STALE_S:", "        if now - max(s[\"moved\"] for s in seen.values()) > STALE_S:",
+     SR + "test_each_file_that_stopped_is_an_error_though_another_is_fresh"),
+    ("two answers of one till that differ", S, "        if len(said) > 1: ", "        if False: ", SC + "test_two_answers_of_one_till_that_differ_leave_the_file_as_it_was"),
+    ("another list in the same money is another answer", S, ", got.get(\"price_list\")))", ", None))", SC + "test_two_answers_of_one_till_that_differ_leave_the_file_as_it_was"),
+    ("a retired item is on no scale", FP, "pf.SCALE_FIELDS + [pf.SCALE_NO], [[\"disabled\", \"=\", 0], ", "pf.SCALE_FIELDS + [pf.SCALE_NO], [",
+     SC + "test_a_disabled_item_and_a_template_are_on_no_scale"),
+    ("a pound is a pound", PF, "\"pounds\"), \"lb\")", "\"pounds\"), \"kg\")", SC + "test_the_unit_is_written_as_a_scale_reads_it"),
+    ("a disabled store keeps no file", FP, " for w in asked if not int(w.get(\"disabled\") or 0) for", " for w in asked for", SC + "test_a_disabled_store_keeps_no_file"),
+    ("rows saved again unchanged are looked at once", FP, "{\"changes_to\": now.strftime(slp.STAMP)}) and 0", "None)",
+     LB + "test_a_price_saved_again_unchanged_is_looked_at_once"),
+    ("and a great many of them too", FP, "        return self.save(record[\"name\"], dict(body or {}, changes_to=now.strftime(slp.STAMP)))\n", "        return self.save(record[\"name\"], body and dict(body, changes_to=now.strftime(slp.STAMP)))\n",
+     LB + "test_a_great_many_saved_again_unchanged_make_the_file_anew_once"),
+    ("a site with too many items", FP, "        if n > ITEMS_MAX:", "        if False:", LB + "test_a_site_with_too_many_items_is_told"),
+    ("the scales come first", FP, "        self.scales()\n        self.changes()\n", "        self.changes()\n        self.mornings()\n        self.scales()\n",
+     PS + "test_the_scales_come_before_the_label_files"),
+    ("one retailer's fault stops no other's files", S, "        except Exception as e:                      # noqa: BLE001 — never the other retailers' files", "        except KeyError as e:",
+     "test_files.ManyTest.test_one_retailers_fault_never_stops_anothers_files_and_every_claim_is_freed"),
+    ("a file emptied between two reads", CS, "        if count < 1 or count", "        if count", SR + "test_a_file_emptied_between_the_two_reads_is_not_written"),
+    ("a name the log cannot hold", CS, "            out.reconfigure(errors=\"backslashreplace\")", "            pass", SR + "test_a_name_the_computers_log_cannot_hold_never_stops_the_file"),
+    ("the script asks for every record", CS, ", \"limit_page_length\": 0", "", SR + "test_it_asks_for_every_record"),
 ]
 
 
@@ -415,10 +504,10 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 
 if __name__ == "__main__":
-    bad = 0
-    for c in CANARIES:
+    bad, part = 0, [c for c in CANARIES if not sys.argv[1:] or any(a in c[1] + c[4] for a in sys.argv[1:])]
+    for c in part:
         verdict, last = run(*c)
         bad += verdict != "RED"
         print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
-    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    print(f"{len(part) - bad} of {len(part)} canaries RED")
     sys.exit(1 if bad else 0)

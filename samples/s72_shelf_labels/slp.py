@@ -185,6 +185,12 @@ def changes_for(rows: list, since: datetime.datetime, today: datetime.date) -> s
     return out
 
 
+def changed_since(since: datetime.datetime) -> list:
+    """The or-filters of a read of the price rows changed, started or ended since ``since`` (``changes_for`` judges each)."""
+    return [["modified", ">", (since - datetime.timedelta(seconds=OVERLAP_S)).strftime(STAMP)],
+            ["valid_from", ">", since.date().isoformat()], ["valid_upto", ">=", since.date().isoformat()]]
+
+
 def by_item(rows: list, key: str = "item_code") -> dict:
     """Rows grouped by their item, read once: a pass looks each item up, never scans every row again."""
     out: dict = {}

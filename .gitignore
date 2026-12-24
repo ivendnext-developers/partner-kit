@@ -22,3 +22,6 @@ runs/
 mcp_audit.jsonl
 .s*_before.json
 *.publish.json
+# S72's collecting script: its settings hold the retailer's key
+price_files.json
+price_files.json.seen

@@ -20,7 +20,7 @@ A service that runs every hour and makes, for each store whose prices changed, o
 - Promotions are worked out at the till and are not on the labels.
 - A wrong price taken back (deleted, moved to a later day, given to one customer) puts the right label on the next list, for labels listed in the last seven days.
 - A store needs a label format: its own *Shelf label format*, the Handheld's *Default Label Format*, or the site's only one.
-- Electronic shelf labels are a partner's connector.
+- Electronic shelf labels take the same app's price file (the card *electronic-shelf-labels*).
 
 ## Tell the customer
 Every morning each store finds the lists of shelf labels whose price changed, at the price its tills charge, and prints each with one press.

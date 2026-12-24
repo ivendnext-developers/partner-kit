@@ -1,9 +1,10 @@
 # S72: Shelf labels (`pp_slp`)
 
-This app keeps a store's shelf labels at the price its tills charge, in two ways:
+This app keeps a store's shelf labels at the price its tills charge, in three ways:
 
 - **It lists the labels to reprint when prices change.** Each store gets a list every hour that prices change, and every morning that dated prices start or end. The store prints it from iVendNext Desk with the list's own **Print Labels**, the same way it prints labels from receiving.
 - **It checks the labels on the shelf.** Staff open the page **Shelf price check**, scan a label and see what the till charges. One tap says the label is right; if it is wrong, they type what it says. **Done** gives the round's pass rate and puts the wrong and missing labels on one list to print.
+- **It keeps a price file for the systems that show prices.** A store that asks for one gets a CSV file for its electronic shelf labels, one for its counter scales, or both, brought up to date within the hour of a price change. The retailer's own computer collects them with a key.
 
 ## The lists
 
@@ -49,6 +50,29 @@ What it counts, and what it does not:
 
 Two reports read the checks: *Shelf price checks by store* (one line a round, with its rate) and *Shelf labels found wrong* (which items, where, by how much).
 
+## The price files
+
+Two ticks on a store's warehouse, both off: **Shelf label file** and **Scale file**. Each ticked store has a record, **Price file**, for each kind. The record holds the file, when it was made, how many rows it has and what was left out. It is made once and changed in place, so there is nothing to delete, and a system that was off for a week takes the newest.
+
+**⛔ The scale file is money.** A scale prints its price into the pack's barcode, and the till charges the price on the label, less any promotion, without looking the price up. So a price is in a scale file only where it is certain:
+
+- **The till says it.** Each price is the store's own till's answer in that pass, never a price row.
+- **Only a till of release 27.1.0 or later.** Its answer names the currency of the price list it used (`price_list_currency`). Release 26.12.0's answer has no such key, and may be another price than that till charges a walk-in customer. There the record stays empty and says why, and after the update the file starts by itself.
+- **Only in the till's own currency,** and only where every till of the store sells from one price list in one currency.
+- **Only items the till charges by their label:** ticked *Is Weighted Item*, or linked to a barcode mask. Each is kept by the kilogram, the pound or the piece.
+- **Only a price the till can keep.** The till rounds a price to its currency's decimals before it multiplies by the weight. So a price with more decimals than that (12.346) is left out, and the app rounds nothing.
+- **One item a number.** Two items with one **Scale number** (a field the app adds to the item) are both left out. So are an item and another whose code or barcode is that number.
+
+**Left out** names each item that is not in the file and says what to do. An item that was in the file and is gone is named first, for seven days, because the scale may still hold it. The person named in **Tell** gets a bell in Desk when a line is added.
+
+**A file with no rows never reaches a scale.** The script writes nothing for it, and ends with an error.
+
+The columns of a scale file: `store, plu, item, barcode, name, unit, price, currency, shelf_life_days`. `plu` is the **Scale number**, blank where the item has none; `unit` is `kg`, `lb` or `pc`; `shelf_life_days` is the item's *Shelf Life In Days*.
+
+**The shelf label file** holds what the store would get a label for if every price had changed: the unit a tap rings, and every other unit with a price of its own on the store's price list. It is made anew each morning, by the function that makes the lists, and brought up to date each hour. Its columns: `store, item, barcode, name, unit, price, currency`. `currency` is blank where the till did not say it (release 26.12.0, a store with no till, a price list in another currency). The till charges its own price, whatever an electronic label shows.
+
+**The collecting script** is [`collect/price_files.py`](collect/price_files.py), about 100 lines of plain Python, with its settings in [`price_files.example.json`](collect/price_files.example.json) beside it. It signs in as a user with the role **Price file reader**, whose role gives it the price files and nothing else (like every Desk user, it can also list the names, groups and descriptions of items, and the names of users). It writes each file whole, in one step, and ends with an error when a file has no rows, did not arrive whole, or has not been made anew for 26 hours.
+
 **Industries:** Electronics and phones, Grocery, Pharmacy
 
 **When to use it:** a retailer with shelf labels and more than a few stores wants each store to reprint exactly the labels whose price changed, without anyone remembering to look.
@@ -67,11 +91,12 @@ What a partner usually changes:
 - **What counts as a change:** `slp.changes_for` (since the last list, a dated price on its day, a price that ended), and how far back labels are looked at again (`slp.LOOK_AGAIN_DAYS`).
 - **The label row:** `slp.label_rows` (quantity 1; the barcode; the item's name).
 - **The check:** `shelf.py` says what an answer counts as (`judge`), what the rate is (`tally`) and what the round's list holds (`to_print`). The page's words are in `service/page.html` and `service/page.js`.
+- **The files:** `pricefiles.py` says which stores and items a file holds (`scale_store`, `not_on_a_scale`, `clashes`) and its columns (`COLUMNS`). A label maker's or a scale maker's own format is a partner's version. Keep the rules on the scale file: each one stops a pack from being charged at a price the till would not ring.
 - **The names:** `SLP_PREFIX` names the fields and roles for the service.
 
 More: the [recipe](../../recipes/shelf_labels.md).
 
-**Who needs a licence:** a Desk user for each person who uses it: who checks labels, who prints, who reads the reports.
+**Who needs a licence:** a Desk user for each person who uses it: who checks labels, who prints, who reads the reports, who looks after a price file. The user that the collecting script signs in as takes one too; one serves the chain.
 
 **The customer sets, in this order:**
 
@@ -79,6 +104,7 @@ More: the [recipe](../../recipes/shelf_labels.md).
 2. Give each store a label format. Set **Shelf label format** on the store (its warehouse): the label stock in that store's printer. If it is left blank, the app uses iVendNext Handheld's **Default Label Format** on the store; if that is blank too, it uses the site's only label format. A store with none of these gets no list: if a store gets no list, check its format first. Setting it needs a role that may change a warehouse, such as *Item Manager*: with *System Manager* alone, opening the warehouse shows *Page warehouse not found*.
 3. People who check labels need a Desk login, with any role you give store staff. On each handheld or PC, open Desk, search *Partner page*, choose **Open Partner page**, open **Shelf price check** and bookmark it.
 4. Each morning, the store opens **Item Label Printing** (in the **Retail** side menu, or by a Desk search), opens each list marked **Price changes** or **Shelf check** since it last printed, oldest first, and presses **Print Labels** on each. Each list holds the prices of its own hour, so printing an older list after a newer one would put an old price back. **Print Labels** sends the list to the **iVendNext Label Printing Utility** on that computer and shows nothing on screen: if no labels come out, start that program and press again. The [recipe](../../recipes/shelf_labels.md) shows each screen.
+5. **For price files:** tick **Shelf label file** or **Scale file** on the store's warehouse. A person with a role such as *Item Manager* gives each counter item its **Scale number**, one for every store. Name a person in **Tell** on the store's scale file. Make a user with the role **Price file reader**, press **Generate Keys** on it, and give the key to whoever sets up the script. In the script's settings, `record` is the full name of the record type: `PP SLP Price file` here, `IVENDNEXT SLP Price file` for the app from the App library. The [recipe](../../recipes/shelf_labels.md#the-price-files) has the steps.
 
 A store is a warehouse that an enabled POS Profile sells from, or one marked a retail store. Its price list is the one its POS Profiles sell from; where they sell from two, the warehouse's own *Selling Price List*, else the first profile's by name.
 
@@ -86,9 +112,9 @@ What the app's role may do, and no more (`role_rights`):
 
 - read Warehouse, POS Profile, Item, Item Price, Bin (whether a store stocks an item), Thermal Label and System Settings (the site's time zone);
 - read and create label lists;
-- read, write and create its own two record types: the rounds and the labels checked.
+- read, write and create its own three record types: the rounds, the labels checked and the price files.
 
-It writes no price and no stock, and reads no customer and no sale. Every price it asks for is a general one, never one for a customer, a supplier or a lot. Of a price made for a store's own walk-in customer it asks which item and when, and never the price: the till's answer is what a store charges its walk-in customer, which is its shelf price. The role *Labels* may read and print the lists, read and report on the checks, and pick a store or a label format, but change nothing.
+It writes no price and no stock, and reads no customer and no sale. Every price it asks for is a general one, never one for a customer, a supplier or a lot. Of a price made for a store's own walk-in customer it asks which item and when, and never the price: the till's answer is what a store charges its walk-in customer, which is its shelf price. The service never reads **Tell**. The role *Labels* may read and print the lists, read and report on the checks, pick a store or a label format, and read a price file and name a person in **Tell**. It changes nothing else.
 
 The page's address goes in the manifest twice, in `allowed_urls` and in the page's entry (`extension_subscriptions`): a Desk page that sends the signed-in user. The page holds no secret. The site signs who opened it, and the service gives the page a session for a shift.
 
@@ -106,6 +132,7 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 - Change an item's price on a store's price list in Desk.
 - Within the hour, **Item Label Printing** has a new list for each store that sells from that list and stocks the item. The list is marked **Price changes** and holds the item at its new price.
 - Open **Shelf price check**, scan two labels, call one wrong and tap **Done**: the rate is 50.0%, and one list marked **Shelf check** holds the wrong label at the till's price.
+- Tick **Shelf label file** on a store. Within the hour its **Price file** holds every item it stocks that has a price.
 - Make a price for an item that starts tomorrow. Tomorrow's first pass after midnight lists it, before the store opens.
 
 ## What it does not do
@@ -126,7 +153,16 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 - A weighed item's label carries a plain barcode here: the label that carries its price is printed at the scale, as today.
 - With Selling Settings' fallback to the default price list switched on, a change on the default list reaches only the stores whose own list prices the item.
 - A process that saves price rows again without changing them lists those items again, unless a list of the last seven days already holds them at that price.
-- Electronic shelf labels need a partner's connector.
+- **Electronic shelf labels that must confirm each change** need a partner's connector. The label file is one CSV file a store, collected from a folder.
+- **A scale file needs release 27.1.0 or later.** One known case is wrong there: where a price list is switched off but still set on a store's walk-in customer, the till charges that list and tells the app the store's price. Take a price list off the customer, and its customer group, before you switch it off.
+- **The scales hold what was last loaded.** Load each file as the whole list, so an item that is gone comes off. Unticking **Scale file** does not clear a scale. A pack that is already labelled is charged at its label, so give a new counter price a start date of tomorrow or later, and label what is left over again.
+- **Promotions, lot prices and quantity prices are in neither file.** The till takes a promotion off a scale label's price by itself. Label a marked-down lot at its own price by hand.
+- **The scale prints the item's barcode or its item code** as the item part of the label, because the till finds the item by that part. Where a scale can print only its own number there, add that number to the item as a barcode, exactly as the label has it, with any zeros in front.
+- The till reads a scale's label through a *Barcode Mask* that matches it. The retailer makes that mask; the app does not.
+- A till whose POS Profile lists item groups refuses an item outside them: keep such items off that store's scales.
+- **Print the weight on a counter label as well as the price:** a label with a price and no weight takes one whole unit from stock.
+- When a price row is deleted, the shelf label file is right again within the hour where that price came in the last seven days, else the next morning.
+- A site with more than 50,000 items on sale gets no shelf label file; the record says so. Its scale files are not affected.
 - Each store needs the label printer's desktop utility, as for any label printed from Desk.
 
 ## Make it your own
@@ -134,6 +170,12 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 The app's prefix is a setting (`SLP_PREFIX`). `tools/manifest/rename.py` makes your copy in one step. The app keeps its shelf price checks on the retailer's site; `tools/deploy/copy_records.py` moves them to a copy's record types.
 
 ## Versions
+
+### 0.6.0
+
+- **Price files for electronic shelf labels and counter scales:** two ticks on a store's warehouse, a scale number on the item, the record *Price file* with a bell to one person, the role *Price file reader*, and a script that collects the files. No new right on the retailer's own records. The update asks for consent once, for the new fields, record type, role and bell.
+- A site that has not taken the update keeps its label lists as they were.
+- The service, in a copy: take `pricefiles.py`, `service/filepass.py`, `service/app.py` and `slp.py`, and add the first two to `app.json`'s `package`.
 
 ### 0.5.1
 
