@@ -33,7 +33,7 @@ In the App library now, 95 apps, free or with a key:
 
 ## Next
 
-- Stock balancing between stores
+Nothing is waiting on this list today.
 
 ## Starters
 
