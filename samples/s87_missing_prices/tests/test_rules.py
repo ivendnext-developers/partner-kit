@@ -88,7 +88,13 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(msp.in_turn(["A", "B", "C"], [{"price_list": "C", "note": msp.NOT_CHECKED}, {"price_list": "B", "note": msp.FULL}]), ["C", "A", "B"])
 
     def test_the_link_fills_in_the_item_its_unit_and_the_list(self):
-        self.assertEqual(msp.link(item("A&B 1/2"), "Shop & Go"), "/app/item-price/new?item_code=A%26B%201%2F2&uom=Nos&price_list=Shop%20%26%20Go")
+        self.assertEqual(msp.link(item("A&B 1/2"), "Shop & Go", []), "/app/item-price/new?item_code=A%26B%201%2F2&uom=Nos&price_list=Shop%20%26%20Go")
+
+    def test_the_links_unit_is_the_one_whose_price_clears_the_line(self):
+        boxed = item(sales_uom="Box")
+        for rows, unit in (([], "Nos"), ([row("Case")], "Nos"), ([row("Box", 6)], "Nos"), ([row(), row("Box", 6)], "Box"), ([row(""), row("Box", 6)], "Box")):
+            self.assertIn(f"&uom={unit}&", msp.link(boxed, "L", rows), rows)
+        self.assertIn("&uom=Nos&", msp.link(item(), "L", [row()]))
 
     def test_a_read_by_name_stays_short_as_sent(self):
         import json

@@ -35,7 +35,7 @@ Use the price rows only to ask less: an item with a general row valid today, in 
 
 A line is there or it is gone: no *Open* and *Closed*, so the list in Desk is the answer with no filter to set. **Take a line away only on an answer about that very item:** the till gives it a price, it has a price of 0 on purpose, or it is no longer for sale at any store of the list. Never because its stock went (an unpriced item that sells out at 0 is the one to hear about), and never because a run stopped.
 
-*Why* says which of four things is wrong, and its help names every way out, because the person who reads it may not be the one who can add a price. The link opens the price form with the item, its unit and the list filled in: `/app/item-price/new?item_code=…&uom=…&price_list=…`, each value URL-encoded.
+*Why* says which of four things is wrong, and its help names every way out, because the person who reads it may not be the one who can add a price. The link opens the price form with the item, the unit and the list filled in: `/app/item-price/new?item_code=…&uom=…&price_list=…`, each value URL-encoded. The unit is the stock unit, whose price also serves a pack; where the stock unit is priced already and a row by the pack hides it, it is the unit a tap rings (`link` in `msp.py`).
 
 The people who read it are the two standard roles that can act: *Sales Master Manager* adds prices, *Item Manager* takes an item off sale. Someone who holds the first alone also needs a role that reads items, such as *Sales User*: iVendNext's price form reads the item as it opens.
 

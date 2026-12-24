@@ -58,7 +58,7 @@
      "label": "Add the price",
      "read_only": 1,
      "length": 500,
-     "description": "Click it: a new price opens with this item and this price list filled in. Needs the roles Sales Master Manager and Sales User."
+     "description": "Click it: a new price opens with this item, the unit and this price list filled in. Needs the roles Sales Master Manager and Sales User."
     },
     {
      "fieldname": "column_why",
@@ -73,7 +73,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 3,
-     "description": "To clear this line, add a price on this list for one unit, valid today, with no customer, supplier or lot. Free? Add a price of 0. Priced at the till? Tick Open Price on the item. Never sold? Untick Allow Sales on it. Sold only by stores on another list? On these stores' POS Profiles, list only the item groups they sell."
+     "description": "To clear this line, click Add the price: a price on this list in the unit it fills in, valid today, with no Packing Unit, customer, supplier or lot. Free? Add a price of 0. Priced at the till? Tick Open Price on the item. Never sold? Untick Allow Sales on it. Sold only by stores on another list? On these stores' POS Profiles, list only the item groups they sell."
     },
     {
      "fieldname": "stores",

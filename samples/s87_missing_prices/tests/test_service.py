@@ -81,6 +81,12 @@ class NightTest(Case):
         self.go()
         self.assertEqual({c: w[0] for c, w in self.said().items()}, {
             "LOAF": msp.NONE, "CUST": msp.NONE, "CASE": msp.UNIT, "PACK": msp.UNIT, "LOT": msp.LOTS, "ENDED": msp.DATES, "LATER": msp.DATES, "BESIDE": msp.UNIT})
+        units = {c: d["add_the_price"].split("uom=")[1].split("&")[0] for (_, c), d in s.lines(CENTRAL).items()}
+        self.assertEqual({c for c, u in units.items() if u != "Nos"}, {"BESIDE"})
+        for code, unit in units.items():                       # and a price in that unit clears each line
+            s.price(code, CENTRAL, 5, uom=unit)
+        self.go(hour=9)
+        self.assertEqual(self.said(), {})
         self.assertNotIn("GOOD", s.asked)                      # its row says enough
         self.assertIn("BOXED", s.asked)
 

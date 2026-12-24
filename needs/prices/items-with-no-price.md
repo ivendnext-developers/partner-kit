@@ -11,7 +11,7 @@ recipe: recipes/missing_prices.md
 sample: samples/s87_missing_prices
 request: -
 related: derived-price-list
-verified: 2026-12-24 · laptop (61 tests, 55 of 55 canaries RED) · our test bench, v16 (17 ways an item can be priced or not, asked of the till on both releases' code; a night, the hour after each way of putting it right, a night that stops early, 40 stores in one run, a full list, 30,000 items with 1.2 million stock records)
+verified: 2026-12-24 · laptop (62 tests, 56 of 56 canaries RED) · our test bench, v16 (17 ways an item can be priced or not, asked of the till on both releases' code; a night, the hour after each way of putting it right, a night that stops early, 40 stores in one run, a full list, 30,000 items with 1.2 million stock records)
 ---
 ## What you build
 A *Missing price* list in iVendNext Desk, your manifest's own: one line for each price list and item that the till would ring at 0, with why, how many stores hold it and a link that opens a new price filled in. Your service asks the till each night, looks again at the listed items every hour, and one e-mail says when there are new ones.
