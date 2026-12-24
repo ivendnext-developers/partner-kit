@@ -1,0 +1,653 @@
+{
+ "manifest_version": 2,
+ "app": "pp_svl",
+ "prefix": "PP SVL",
+ "title": "Sales vs last year",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Last year's sales, loaded once from the system the retailer used before iVendNext, beside this year's: by store, item and month. Old system sales holds one row a store, item and month (quantity sold and net sales), loaded with Data Import; a second row for the same three is refused, so a file loaded twice counts once. Sales against last year answers the question: a store or a group of stores, up to 12 months, optionally one item group, shown by item, item group, store or month. A Desk button, Compare: the service adds up, as the app's own user, the till sales and the invoices of each month and of the same month a year before, adds the old system's rows to both, and writes the figures, up to 1,000 lines and one sentence that says what was compared. A month counts only when it is over and sales are held for it in both years; any other is left out of both and named. It posts nothing and reads no customer. The install makes the app's own role and gives it Read on POS Invoice, Sales Invoice, POS Profile, Warehouse, Company, Item and Item Group.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/svl/compare"
+ ],
+ "doctypes": [
+  {
+   "name": "PP SVL Old System Sales",
+   "autoname": "format:{store}-{item_code}-{month}",
+   "title_field": "item_code",
+   "search_fields": "store,item_code,month",
+   "sort_field": "month",
+   "sort_order": "DESC",
+   "allow_import": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "Purchase User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP SVL Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store code",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "description": "The store as iVendNext names it: its code, a dash and your company's short code, such as S01 - ABC."
+    },
+    {
+     "fieldname": "item_code",
+     "fieldtype": "Data",
+     "label": "Item code",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "description": "The old system's code. Keep the items you no longer sell: they count in the totals under this code."
+    },
+    {
+     "fieldname": "month",
+     "fieldtype": "Data",
+     "label": "Month",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "length": 7,
+     "description": "Year and month, such as 2026-07."
+    },
+    {
+     "fieldname": "column_figures",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "quantity",
+     "fieldtype": "Float",
+     "label": "Quantity sold",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "In the item's stock unit, returns taken off."
+    },
+    {
+     "fieldname": "net_sales",
+     "fieldtype": "Currency",
+     "label": "Net sales",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "In your company's currency, after discounts and before tax, returns taken off."
+    }
+   ]
+  },
+  {
+   "name": "PP SVL Comparison Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "line_name",
+     "fieldtype": "Data",
+     "label": "Name",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "code",
+     "fieldtype": "Data",
+     "label": "Code",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "depends_on": "by_item"
+    },
+    {
+     "fieldname": "quantity",
+     "fieldtype": "Float",
+     "label": "Quantity",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "depends_on": "by_item",
+     "description": "In the stock unit, returns taken off. 0 unless the comparison shows items: pieces and kilograms do not add up."
+    },
+    {
+     "fieldname": "quantity_before",
+     "fieldtype": "Float",
+     "label": "Qty year ago",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "depends_on": "by_item",
+     "description": "0 unless the comparison shows items."
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "sales_before",
+     "fieldtype": "Currency",
+     "label": "Sales year ago",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "change",
+     "fieldtype": "Currency",
+     "label": "Change",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "change_pct",
+     "fieldtype": "Percent",
+     "label": "Change %",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "depends_on": "has_change_pct",
+     "description": "0 where nothing was sold a year before."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Data",
+     "label": "Note",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "by_item",
+     "fieldtype": "Check",
+     "label": "Shows an item",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "has_change_pct",
+     "fieldtype": "Check",
+     "label": "Has a change in percent",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SVL Comparison",
+   "autoname": "format:SVL-{#####}",
+   "title_field": "store",
+   "search_fields": "store,show_by,item_group",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Purchase User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SVL Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "A store, or a group for every store under it. The top group is the whole company."
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "in_standard_filter": 1,
+     "description": "Optional. The groups under it count too."
+    },
+    {
+     "fieldname": "show_by",
+     "fieldtype": "Select",
+     "label": "Show by",
+     "options": "Item\nItem group\nStore\nMonth",
+     "default": "Item",
+     "reqd": 1
+    },
+    {
+     "fieldname": "column_months",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "first_month",
+     "fieldtype": "Date",
+     "label": "First month",
+     "no_copy": 1,
+     "in_list_view": 1,
+     "description": "Any day of the month. Both blank: the last finished month. At most 12 months."
+    },
+    {
+     "fieldname": "last_month",
+     "fieldtype": "Date",
+     "label": "Last month",
+     "no_copy": 1,
+     "in_list_view": 1,
+     "description": "Any day of the month. Blank: the last finished month."
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Draft\nWorking\nDone",
+     "default": "Draft",
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_result",
+     "fieldtype": "Section Break",
+     "label": "Result",
+     "depends_on": "eval:doc.status=='Done'"
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "sales_before",
+     "fieldtype": "Currency",
+     "label": "A year before",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "column_change",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "change",
+     "fieldtype": "Currency",
+     "label": "Change",
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "currency"
+    },
+    {
+     "fieldname": "change_pct",
+     "fieldtype": "Percent",
+     "label": "Change %",
+     "depends_on": "has_change_pct",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_compared",
+     "fieldtype": "Section Break",
+     "depends_on": "compared"
+    },
+    {
+     "fieldname": "compared",
+     "fieldtype": "Small Text",
+     "label": "What was compared",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "What the figures and the lines show, as they were last worked out. Press Compare again after you change anything above."
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Lines",
+     "options": "PP SVL Comparison Line",
+     "depends_on": "eval:doc.status=='Done'",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The largest fall first. At most 1,000 lines; the rest are added up in one."
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "has_change_pct",
+     "fieldtype": "Check",
+     "label": "Has a change in percent",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "working_until",
+     "fieldtype": "Data",
+     "label": "Being worked out until",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP SVL month is a year and a month",
+   "record_type": "PP SVL Old System Sales",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "month",
+   "message": "Write the month as 2026-07.",
+   "pattern": "^[12][0-9]{3}-(0[1-9]|1[0-2])$"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP SVL Comparison lines",
+   "ref_doctype": "PP SVL Comparison",
+   "report_type": "Report Builder",
+   "columns": [
+    "name",
+    "store",
+    "first_month",
+    "last_month",
+    "show_by",
+    "lines.line_name",
+    "lines.code",
+    "lines.quantity",
+    "lines.quantity_before",
+    "lines.sales",
+    "lines.sales_before",
+    "lines.change",
+    "lines.change_pct",
+    "lines.note",
+    "currency"
+   ],
+   "filters": [
+    [
+     "lines.line_name",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "modified desc"
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Sales Invoice",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP SVL Integration",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP SVL Old System Sales",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/sales_vs_last_year.html#the-file"
+  },
+  {
+   "doc_type": "PP SVL Comparison",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/sales_vs_last_year.html#the-comparison"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP SVL Sales feed",
+   "description": "the service adds up the sales of two years and writes the comparison as this user",
+   "events": [
+    "PP SVL Comparison"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "compare",
+   "point": "desk_action",
+   "label": "Sales vs last year",
+   "endpoint_url": "https://host.docker.internal:8125/svl/compare",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP SVL Comparison",
+   "label": "Compare",
+   "placement": "form",
+   "service": "compare",
+   "roles": [
+    "Purchase User",
+    "Retail Manager",
+    "Accounts User",
+    "Stock Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP SVL": "Sales vs last year",
+    "PP SVL Old System Sales": "Old system sales",
+    "PP SVL Comparison": "Sales against last year",
+    "PP SVL Comparison Line": "Sales against last year line",
+    "PP SVL Comparison lines": "Sales vs last year lines",
+    "PP SVL Sales feed": "Sales vs last year feed",
+    "PP SVL month is a year and a month": "Month is a year and a month"
+   }
+  }
+ ]
+}
