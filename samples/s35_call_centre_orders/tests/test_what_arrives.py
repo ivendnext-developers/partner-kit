@@ -57,6 +57,8 @@ class Site:
                                                   "Warehouse": {"name": "Maadi Store - S", "company": "Shop"}, "Sales Order": site.o}[kind[0]]})
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
                 fields, most = json.loads(q["fields"]), int(q.get("limit_page_length", 20))
+                if kind[0] == "Territory":      # a site not yet updated: no Delivery fee rule on Territory (FIELD_403 in test_fee.py)
+                    return self._answer({"exc_type": "PermissionError"}, 403)
                 if kind[0] == "Sales Order":
                     rows = [site.o]
                 else:

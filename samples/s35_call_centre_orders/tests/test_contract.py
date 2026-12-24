@@ -27,7 +27,14 @@ class ContractTest(unittest.TestCase):
                  "no right": app._warning(app.NO_RIGHT),
                  "no territory": app._warning(app.NO_TERRITORY), "submitted": app._warning(app.SUBMITTED),
                  "gone": app._warning(app.GONE), "changed": app._warning(app.CHANGED),
-                 "no store": app._warning(app.no_store(long)), "not taken": app._warning(app.not_taken(long)), "not read again": app._warning(app.unread(long))}
+                 "no store": app._warning(app.no_store(long)), "not taken": app._warning(app.not_taken(long)), "not read again": app._warning(app.unread(long)),
+                 "a fee not read again": app._warning(app.unread_fee(long))}
+        rule, was = {"account": long, "label": long, "cost_center": long}, order()
+        on = dict(was, taxes=[{"charge_type": "Actual", "account_head": long, "description": long, "tax_amount": 10.0 ** 9}] * 2, grand_total=10 ** 9)
+        for why in ("set", "kept", "none", "unused", "refused", "uncovered"):
+            words = route.fee_words({"why": why, "rule": long, "row": rule, "bad": "another company's", "next": True}, was, on, off=False)
+            cases.update({f"sent, {why}": route.sent(was, long, long, on, fee=words), f"already, {why}": route.already(long, long, order=on, fee=words, was=was),
+                          f"put right, {why}": route.put_right(was, long, on, words)})
         for name, value in cases.items():
             self.assertEqual(check.errors("desk_action", "answer", value), [], name)
 

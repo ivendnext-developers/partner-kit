@@ -11,7 +11,8 @@ The shop's Desk button on a draft Sales Order sends one signed POST per press (t
 first territory with a Serving store, and on to the first that says *Ship from* (version 1.2.0);
 ``need_of``, ``by_distance`` and ``choose`` pick the nearest store that holds every line, when *Ship from* asks for it;
 ``plan`` decides what changes on the order (the header's warehouse and every
-line's, as Desk's own Set Source Warehouse does, and the new store's tax rows, version 1.3.0); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
+line's, as Desk's own Set Source Warehouse does, and the new store's tax rows, version 1.3.0); ``fee_of``, ``with_fee`` and
+``fee_words`` put the district's delivery fee on it (version 1.5.0); ``sent`` and ``already`` build the reply in the extension point's closed vocabulary
 (a ``message``, and ``refresh`` once the order changed). ⛔ The answer never writes anything: the service writes the
 order itself, with its own API key and its own rights, BEFORE it answers.
 """
@@ -26,6 +27,7 @@ import time
 
 FIELD = "pp_cco_store"   # the Serving store on Territory: the manifest's own field
 FROM = "pp_cco_from"     # Ship from on Territory (1.2.0): blank takes the territory above; none above is OWN
+FEE = "pp_cco_fee"       # Delivery fee rule on Territory (1.5.0): blank takes the territory above
 OWN = "Its own store"                         # 1.0's routing: the territory's Serving store, stock or not
 NEAREST = "The nearest store with the stock"  # the territory's store if it holds every line, else the nearest that does
 SKEW_S = 300             # a request stamped further than this from our clock is refused (a replay window, not a clock)
@@ -33,10 +35,10 @@ DEPTH = 12               # territories walked up at most: a tree deeper than thi
 
 
 def use_prefix(prefix: str):
-    """The fields under another prefix: ``ivendnext_cco_store`` and ``ivendnext_cco_from`` for the App library's app."""
-    global FIELD, FROM
+    """The fields under another prefix: ``ivendnext_cco_store`` and its two neighbours for the App library's app."""
+    global FIELD, FROM, FEE
     base = prefix.lower().replace(" ", "_")
-    FIELD, FROM = base + "_store", base + "_from"
+    FIELD, FROM, FEE = base + "_store", base + "_from", base + "_fee"
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -68,19 +70,20 @@ def order_of(body: dict) -> str:
 
 
 def walk(territory: str, read) -> tuple:
-    """(the store, the territory that names it, Ship from) for ``territory``: its own Serving store, else the nearest one
-    above it; the walk goes on above the store until a territory says Ship from. (None, None, …) when no territory up the
-    tree names a store, or the tree loops or runs deeper than ``DEPTH``. ``read(name)`` gives one territory as a dict, or ``{}`` when it is gone (the
-    walk ends there). A retailer not yet updated has no Ship from: every territory reads blank and the answer is OWN."""
-    seen, name, store, named_by, how = set(), territory, None, None, ""
-    while name and name not in seen and len(seen) < DEPTH and not (store and how):
+    """(the store, the territory that names it, Ship from, Delivery fee rule) for ``territory``: its own Serving store, else the
+    nearest one above it; the walk goes on above the store until a territory says Ship from and one names a Delivery fee rule.
+    (None, None, …) when no territory up the tree names a store, or the tree loops or runs deeper than ``DEPTH``. ``read(name)`` gives one territory as a dict, or ``{}`` when it is gone (the
+    walk ends there). A retailer not yet updated has neither field: every territory reads blank, and the answer is OWN and no rule."""
+    seen, name, store, named_by, how, fee = set(), territory, None, None, "", None
+    while name and name not in seen and len(seen) < DEPTH and not (store and how and fee):
         seen.add(name)
         row = read(name) or {}
         if not store and row.get(FIELD):
             store, named_by = row[FIELD], name
         how = how or (row.get(FROM) if row.get(FROM) in (OWN, NEAREST) else "")
+        fee = fee or row.get(FEE) or None
         name = row.get("parent_territory")
-    return store, named_by, how or OWN
+    return store, named_by, how or OWN, fee
 
 
 def _n(v) -> float:
@@ -254,16 +257,124 @@ def plan(order: dict, store: str, tax: dict | None = None) -> dict:
     """The write that sends ``order`` to ``store``: the header's warehouse, and every line as it was read with its
     warehouse changed (and the old store's stock figures left out: the save fills them only when empty). A table is
     written whole (a row left out is deleted), so EVERY line goes back. ``tax`` is {line name: its Item Tax Template and
-    rates at the new store}, as iVendNext answers them; the tax rows the new store needs go in the same write.
-    ``modified`` as read makes the shop refuse the write if the order changed since."""
+    rates at the new store}, as iVendNext answers them; the tax rows the new store needs go in the same write."""
     lines = [{**_moved(ln, store), **(tax or {}).get(ln.get("name"), {})} for ln in order.get("items") or []]
-    out = {"set_warehouse": store, "items": lines, "modified": order["modified"]}
+    out = {"set_warehouse": store, "items": lines}
     rows = tax_rows(order, lines)
     if rows:
         out["taxes"] = rows
     if order.get("packed_items"):   # a bundle's parts: the shop fills a packed row's warehouse only when it is empty,
         out["packed_items"] = [_moved(p, store) for p in order["packed_items"]]   # so they would stay behind
     return out
+
+
+# ── the delivery fee (1.5.0) ────────────────────────────────────────────────
+# iVendNext works a fee out itself: a save of an order that names one of Desk's own Shipping Rules adds that rule's charge row, or
+# corrects it. A rule left on the order is copied to each delivery note and invoice and charged there again in full, so an order
+# delivered in two parts would be billed twice; the row alone is shared between them. So the press leaves the rule on for one save,
+# then takes it off: the row stays. The app works no amount out.
+RULE = ["name", "label", "disabled", "shipping_rule_type", "company", "account", "cost_center", "calculate_based_on", "shipping_amount"]
+
+
+def unusable(rule: dict | None, order: dict) -> str:
+    """Why a Shipping Rule may not go on this order, or "". None: it is gone; empty: the app may not read it. The site would take
+    a disabled rule, and another company's too, whose account then stops every later save of the order."""
+    if rule is None:
+        return "no longer there"
+    if not rule:
+        return "not readable by the app"
+    if rule.get("disabled"):
+        return "disabled"
+    if rule.get("shipping_rule_type") != "Selling":
+        return "not a Selling rule"
+    return "" if rule.get("company") == order.get("company") else "another company's"
+
+
+def fee_of(order: dict, named: str | None, rules: dict) -> dict:
+    """What this press does about the fee. ``named``: the district's rule; ``rules``: {name: that rule and the order's own, as read}.
+    ``why``: *set* (the district's rule goes on for one save) · *kept* (a rule the agent chose: its fee stays, the rule comes off) ·
+    *none* (the agent chose a rule of 0, the no-fee rule: it stays, and no press adds a fee) · *unused* (a rule the site would charge
+    wrongly) · *uncovered* (other districts have a rule, this one has none)."""
+    own = order.get("shipping_rule")
+    if own and not unusable(rules.get(own), order):     # the agent's own choice; the district's own on it is a press cut short
+        if rules[own].get("calculate_based_on") == "Fixed" and not _n(rules[own].get("shipping_amount")):
+            return {"why": "none", "rule": own}
+        if own != named:
+            return {"why": "kept", "rule": own, "row": rules[own], "next": bool(named)}
+    rule = named or own
+    if not rule:
+        return {"why": "uncovered"}
+    bad = unusable(rules.get(rule), order)
+    return {"why": "unused", "rule": rule, "bad": bad} if bad else {"why": "set", "rule": rule, "row": rules[rule]}
+
+
+def refused(fee: dict) -> dict:
+    """``fee`` when the site would not save the order with its rule: the order goes without it."""
+    return {"why": "refused", "rule": fee["rule"]}
+
+
+def charges(order: dict, account: str | None = None) -> list:
+    """The order's fixed charge rows (on ``account``, or all): a delivery fee is one of them."""
+    return [t for t in order.get("taxes") or [] if t.get("charge_type") == "Actual" and account in (None, t.get("account_head"))]
+
+
+def with_fee(body: dict, order: dict, fee: dict | None) -> dict:
+    """``body`` (what the press writes, or nothing) with the fee's rule put on, or taken off when it may not be used. The one charge
+    row that the rule will fill takes the rule's name when it has another (the district changed): the site changes its amount alone."""
+    if not fee or fee["why"] in ("none", "uncovered"):
+        return body
+    if fee["why"] in ("unused", "refused"):
+        return {**body, "shipping_rule": ""} if order.get("shipping_rule") else body
+    row, out = fee["row"], {**body, "shipping_rule": fee["rule"]}
+    was = charges(order, row.get("account"))
+    if len(was) == 1 and was[0].get("cost_center") == row.get("cost_center") and was[0].get("description") != row.get("label"):
+        out["taxes"] = [{**t, "description": row.get("label")} if t.get("name") == was[0].get("name") and t.get("name") else t
+                        for t in body.get("taxes") or order["taxes"]]
+    return out
+
+
+def money(v) -> str:
+    """An amount as a person reads it: two decimals, three for a currency that has them."""
+    return f"{_n(v):.2f}" if round(_n(v), 2) == round(_n(v), 3) else f"{_n(v):.3f}"
+
+
+def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> dict:
+    """What the agent reads about the fee: ``do`` (what they must do next), ``said`` (the fee), ``moved`` (the fee changed the
+    total). ``order`` as it was, ``saved`` as it is; ``off``: no rule of this press is left on it."""
+    if not fee:
+        return {}
+    why, rule = fee["why"], fee.get("rule")
+
+    def named(rows):
+        return " and ".join(f"{t.get('description') or t.get('account_head')} {money(t.get('tax_amount'))}" for t in rows)
+    if why in ("set", "kept"):
+        account = fee["row"].get("account")
+        was, now = charges(order, account), charges(saved, account)
+        if now:
+            amount, before = sum(_n(t.get("tax_amount")) for t in now), sum(_n(t.get("tax_amount")) for t in was)
+            other = [t for t in charges(saved) if t not in now and _n(t.get("tax_amount"))]
+            do = "" if off else "The delivery fee is on the order. Press Send to store once more before you submit it. "
+            if len(now) > 1:
+                do += f"This order has two charges on the delivery fee's account: {named(now)}. Delete the one that is not the delivery fee. "
+            if why == "kept":
+                said = f"The fee of {rule}, which you chose, was kept: {money(amount)}. " + ("The next press sets the district's fee. " if fee["next"] else "")
+            elif was and amount != before:
+                said = f"Delivery fee is now {money(amount)} (was {money(before)}). "
+            else:
+                said = f"Delivery fee {money(amount)} ({rule}). "
+            return {"do": do, "said": said + (f"It also carries {named(other)}: delete it if it is a delivery fee too. " if other else ""),
+                    "moved": amount != before}
+        why = "refused"         # the site took the save and charged nothing: never said as a fee
+    left = [t for t in charges(saved) if _n(t.get("tax_amount"))]
+    carries = f"It carries {named(left)}: correct or delete it. " if left else ""
+    if why == "none":
+        return {"do": carries, "said": f"This order has your rule {rule}: no delivery fee. ", "moved": False}
+    if why == "uncovered":
+        do = f"No delivery fee rule covers {order.get('territory')}. Add the fee yourself, and ask your manager to set Delivery fee rule on the district. "
+    else:
+        do = (f"The delivery fee was not added: the rule {rule} is {fee['bad']}. " if why == "unused" else
+              f"The delivery fee was not added: iVendNext would not take the rule {rule} on this order. ") + "Add the fee yourself and tell your manager. "
+    return {"do": do + carries, "said": "", "moved": False}
 
 
 def _fit(text: str, most: int = 280) -> str:
@@ -320,12 +431,17 @@ def not_set(store: str, item: str) -> str:
             "manager before you submit this order. ")
 
 
-def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "", note: str = "") -> dict:
+def _total(moved: tuple | None, fee: dict, blame: str = "") -> str:
+    """The new total; ``blame`` says why it moved, and is left out when the fee moved it."""
+    return f"Its total is now {moved[1]} (was {moved[0]}){'. ' if fee.get('moved') or not blame else blame}" if moved else ""
+
+
+def sent(order: dict, store: str, named_by: str | None, saved: dict | None = None, why: str = "", note: str = "", fee: dict | None = None) -> dict:
     """The reply once the order was written: the form reloads and shows the store. If the save changed the total (the
     store's own tax or prices), the agent is told before the customer hangs up. ``why``: STOCKED when the store was chosen
     for its stock (``named_by`` is then the territory whose store had not got it, or None), SHORT when no store holds
-    every line and the territory's own store took it."""
-    n = len(order.get("items") or [])
+    every line and the territory's own store took it. ``fee``: ``fee_words``."""
+    fee, n = fee or {}, len(order.get("items") or [])
     if why in (STOCKED, OWN_OUT):
         body = f"This order and its {_lines(n)} now ship from {store}, the nearest store with every line in stock"
         if named_by:
@@ -337,30 +453,35 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
     else:
         body = f"This order and its {_lines(n)} now ship from {store}, {_for(order, named_by)}."
     moved = total_moved(order, saved or {})
-    if moved:
-        body = f"Its total is now {moved[1]} (was {moved[0]}): the store's own tax or prices apply. " + body
     note = note or _tax_note(saved or {})
-    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Sent to store", "body": _fit(note + body),
-                                         "level": "warning" if note or moved or why in (SHORT, OWN_OUT) else "success"}}
+    do = fee.get("do", "")
+    body = note + do + fee.get("said", "") + _total(moved, fee, ": the store's own tax or prices apply. ") + body
+    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Check the delivery fee" if do else "Sent to store", "body": _fit(body),
+                                         "level": "warning" if note or do or (moved and not fee.get("moved")) or why in (SHORT, OWN_OUT) else "success"}}
 
 
-def put_right(order: dict, store: str, saved: dict) -> dict:
+def put_right(order: dict, store: str, saved: dict, fee: dict | None = None) -> dict:
     """The reply when an order that already ships from its store had lost its tax, and has it again."""
-    note, moved = _tax_note(saved), total_moved(order, saved)
+    fee, note, moved = fee or {}, _tax_note(saved), total_moved(order, saved)
     body = note or "This store's sales tax was missing from the order, and it is on it now. "
-    body += (f"Its total is now {moved[1]} (was {moved[0]}). " if moved else "") + f"It ships from {store}, as before."
+    body = fee.get("do", "") + body + fee.get("said", "") + _total(moved, fee) + f"It ships from {store}, as before."
     return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Sales tax added", "body": _fit(body),
                                          "level": "warning"}}
 
 
-def already(store: str, named_by: str | None, why: str = "", order: dict | None = None, note: str = "") -> dict:
-    """The reply when the order already ships from its store: nothing was written."""
-    note = note or _tax_note(order or {})
+def already(store: str, named_by: str | None, why: str = "", order: dict | None = None, note: str = "", fee: dict | None = None,
+            was: dict | None = None) -> dict:
+    """The reply when the order already ships from its store. ``was``: the order before a save that this press made for the
+    fee alone; with none, nothing was written."""
+    fee, note = fee or {}, note or _tax_note(order or {})
     if why in (STOCKED, OWN_OUT):
-        body = f"This order already ships from {store}, the nearest store with every line in stock. Nothing changed."
+        body = f"This order already ships from {store}, the nearest store with every line in stock. "
     else:
-        body = f"This order already ships from {store}, the store for {named_by}. Nothing changed."
+        body = f"This order already ships from {store}, the store for {named_by}. "
         if why == SHORT:            # a call-back to see whether the stock came in: it has not
             body = "No store has every line in stock. " + body
-    return {"message": {"title": "Already with its store", "body": _fit(note + body),
-                        "level": "warning" if note or why == SHORT else "info"}}
+    do, moved = fee.get("do", ""), total_moved(was, order or {}) if was else None
+    body = note + do + fee.get("said", "") + _total(moved, fee) + body + ("" if was else "Nothing changed.")
+    return {**({"refresh": True} if was else {}),
+            "message": {"title": "Check the sales tax" if note and was else "Check the delivery fee" if do else "Already with its store", "body": _fit(body.rstrip()),
+                        "level": "warning" if note or do or why == SHORT else "info"}}
