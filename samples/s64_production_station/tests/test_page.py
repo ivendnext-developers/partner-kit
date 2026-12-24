@@ -507,7 +507,7 @@ class OrdersDue(unittest.TestCase):
     def test_a_finished_cake_canceled_or_moved_is_explained_never_counted_and_cleared(self):
         a = self.page(listed(card("a", gone="moved", to="2026-11-07"), card("b", gone="canceled")))
         self.assertIn("Moved to Sat, Nov 7. It was marked ready.", a["cards"][0]["text"])
-        self.assertIn("Canceled. It was marked ready.", a["cards"][1]["text"])
+        self.assertIn("No longer due here: canceled, on hold or moved to another store. It was marked ready.", a["cards"][1]["text"])
         self.assertEqual((a["tiles"][0]["text"], a["count_"]), ("Orders (0)", "Today: 0 · Ready: 0 · Still to make: 0"))
         b = self.page(listed(card("b", gone="canceled")), ["press:b:Clear"], ready=[{"state": "marked"}])
         self.assertEqual((b["cards"], [c["ready"] for c in b["calls"] if c["path"] == "/pst/ready"]), ([], [False]))
