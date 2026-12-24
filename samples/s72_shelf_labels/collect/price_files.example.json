@@ -1,0 +1,10 @@
+{
+ "site": "https://your-site.example.com",
+ "api_key": "the API Key of the user with the role Price file reader",
+ "api_secret": "its API Secret",
+ "record": "PP SLP Price file",
+ "folder": "C:/scales",
+ "files": [
+  {"store": "Main Street - ACME", "kind": "Scales"}
+ ]
+}

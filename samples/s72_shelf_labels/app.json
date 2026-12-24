@@ -1,6 +1,6 @@
 {
  "app": "shelf-labels",
- "version": "0.5.1",
+ "version": "0.6.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -17,7 +17,9 @@
   "tools/app_template/service/ed25519.py",
   "samples/s72_shelf_labels/slp.py",
   "samples/s72_shelf_labels/service/app.py",
+  "samples/s72_shelf_labels/service/filepass.py",
   "samples/s72_shelf_labels/shelf.py",
+  "samples/s72_shelf_labels/pricefiles.py",
   "samples/s72_shelf_labels/service/session.py",
   "samples/s72_shelf_labels/service/page.html",
   "samples/s72_shelf_labels/service/page.js",
