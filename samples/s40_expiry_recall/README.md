@@ -43,7 +43,7 @@ More: the [recipe](../../recipes/expiry_recall.md).
 
 - the *Expiry and recall settings* (`PP RCL Settings`) record **Default**: the quarantine stores (each with *Is Rejected Warehouse* ticked on its Warehouse), the users that the ERP connector signs in as, the minimum shelf life and the clocks;
 - the role *Recall officer* (`PP RCL Recall Officer`), for whoever runs recalls. The role shows **Block these batches**, **Move to quarantine**, **Prepare the disposal** and **Make stock entry**. The site's administrator also sees these buttons, so the first recall needs no grant;
-- shortcuts to *Expiry worklist* and *Recall notice*, added with *Edit* on Desk's *Stock* workspace, because an app's workspace is not in the menu.
+- shortcuts to *Expiry worklist* and *Recall notice*, added with *Edit* on Desk's *Stock* workspace, because on release 26.12.0 an app's workspace is not in the menu (from release 27.1.0 it is in the *Retail* menu, in the app's group).
 
 The list of customers who received a recalled lot is health data, so give the role with care.
 
