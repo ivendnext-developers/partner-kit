@@ -38,7 +38,8 @@
       "s73_orders_waiting",
       "s74_lost_sales",
       "s75_aged_stock",
-      "s79_customer_segments"
+      "s79_customer_segments",
+      "s87_missing_prices"
     ],
     "Grocery": [
       "s2_bins",
@@ -58,7 +59,8 @@
       "s79_customer_segments",
       "s80_competitor_prices",
       "s81_supplier_returns",
-      "s82_cycle_count_planner"
+      "s82_cycle_count_planner",
+      "s87_missing_prices"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -80,7 +82,8 @@
       "s56_guest_ordering",
       "s59_kitchen_screen",
       "s63_room_charge",
-      "s83_tip_sharing"
+      "s83_tip_sharing",
+      "s87_missing_prices"
     ],
     "Liquor and wine": [
       "s22_customer_loyalty",
@@ -118,7 +121,8 @@
       "s61_consignment_payouts",
       "s64_production_station",
       "s79_customer_segments",
-      "s82_cycle_count_planner"
+      "s82_cycle_count_planner",
+      "s87_missing_prices"
     ],
     "Travel retail": [
       "s36_duty_free",

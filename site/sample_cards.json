@@ -372,6 +372,12 @@
    "title": "Supplier returns"
   }
  ],
+ "s87_missing_prices": [
+  {
+   "app": "ivendnext_msp",
+   "title": "Missing prices"
+  }
+ ],
  "s82_cycle_count_planner": [
   {
    "app": "ivendnext_ccp",
