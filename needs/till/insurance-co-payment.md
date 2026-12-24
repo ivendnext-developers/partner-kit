@@ -21,7 +21,7 @@ A service for the *payer* extension point (`payer/1`). When the cashier presses 
 - On a sale split between a payer and the customer, the till names each medicine the plan does not pay, with the payer's reason (release 26.12.0).
 - A sale whose total carries a charge on the whole sale (a service mode's charge) is never asked about: the cashier is told to take the charge off.
 - The retailer picks the clearing mode, a mode of payment of its own; a manifest cannot carry it.
-- No deductible or limit carried across sales, and no pre-authorisation: those are your service's to do.
+- No deductible or limit carried across sales, and no pre-authorisation: those are your service's to do. S43 counts one, a monthly allowance per customer (from 0.6.0).
 
 ## Tell the customer
 The cashier presses Payer, the insurer's share is billed to the insurer on your books, and the customer pays only their own share.

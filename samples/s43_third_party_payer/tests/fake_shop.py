@@ -1,5 +1,5 @@
 """A stand-in shop for S43's service tests: the records the service reads and writes behind the same calls as
-``service/app.py``'s ``ShopApi`` (``get_list``, ``get_one``, ``insert``, ``update``, ``feed``, ``line_price``, ``bill_back``). Filters
+``service/app.py``'s ``ShopApi`` (``get_list``, ``insert``, ``update``, ``feed``, ``line_price``, ``bill_back``). Filters
 are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=" | "is", value]``, or the same after a child table; a
 blank in an ``in`` list also finds a field never set, as the store's read does. ``sent`` keeps every row a list read answered. An insert whose name exists answers the shop's
 duplicate. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
@@ -65,9 +65,9 @@ class FakeShop:
                     return False
                 continue
             have = r.get(f)
-            if op not in ("=", "in", "!=", "like", ">=") and [op, v] != ["is", "not set"]:
+            if op not in ("=", "in", "!=", "like", ">=") and (op != "is" or v not in ("set", "not set")):
                 raise AssertionError(f"a filter this stand-in does not know: {op} {v}")
-            if (op == "=" and have != v) or (op == "in" and (have or "") not in v) or (op == "is" and have) or (op == "!=" and have == v) or \
+            if (op == "=" and have != v) or (op == "in" and (have or "") not in v) or (op == "is" and bool(have) != (v == "set")) or (op == "!=" and have == v) or \
                     (op == "like" and v.strip("%") not in (have or "")) or (op == ">=" and v and (have or "") < v):
                 return False
         return True
@@ -102,17 +102,12 @@ class FakeShop:
         self.sent += [(doctype, r) for r in out]
         return out
 
-    def get_one(self, url, key, doctype, name):
-        self._down(("one", doctype, name))
-        r = self.find(doctype, name)
-        return copy.deepcopy(r) if r else None
-
     def insert(self, url, key, doctype, doc):
         self._down(("insert", doctype))
         name = doc.get("claim_ref") if doctype == f"{P} Claim" else doc.get("name") or f"{doctype[-5:]}-{next(self.seq)}"
         if self.find(doctype, name):
             return {"duplicate": True}
-        rec = dict(copy.deepcopy(doc), name=name, modified="2026-10-23 11:00:00.000000", creation=f"2026-10-23 11:00:00.{next(self.seq):06d}")
+        rec = dict(copy.deepcopy(doc), name=name, owner="mary@store.example", modified="2026-10-23 11:00:00.000000", creation=f"2026-10-23 11:00:00.{next(self.seq):06d}")
         for i, l in enumerate(rec.get("lines") or []):
             l.setdefault("name", f"{name}-row{i + 1}")
         self.rows(doctype).append(rec)
@@ -124,7 +119,6 @@ class FakeShop:
         if values.get("modified") and values["modified"] != r.get("modified"):
             raise app.ShopUnreadable("the shop answered 417")       # saved since it was read
         r.update(copy.deepcopy(values), modified=f"2026-10-23 12:00:00.{next(self.seq):06d}")
-        return {"data": copy.deepcopy(r)}
 
     def feed(self, url, key, call, body):
         self._down(("feed", call))
@@ -218,11 +212,13 @@ class FakeShop:
         doc.update(kw)
         rec = {"name": f"PR-{name}", "sale_doctype": doctype, "sale": name, "lines": []}
         rec.update({SHORT[k]: doc.pop(k) for k in list(doc) if k in SHORT})
-        items = []
+        items, sums = [], {"payer_share": 0, "payer_back": 0}
         for i, it in enumerate(doc.get("items") or [], 1):
+            sums = {k: v + abs(app.C.D(it.get(k))) for k, v in sums.items()}
             rec["lines"].append({"line": i, **{LINE_SHORT[k]: v for k, v in it.items() if k in LINE_SHORT}})
             items.append({"idx": i, **{k: v for k, v in it.items() if k not in LINE_SHORT}})
         doc["items"] = items
+        rec[app.DOOR["line_payer"]], rec[app.DOOR["line_back"]] = str(sums["payer_share"]), str(sums["payer_back"])      # the sale's own totals
         doc[app.LINK] = rec["name"]
         self.add(app.RECORD, **rec)
         self.add(doctype, **doc)

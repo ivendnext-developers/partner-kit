@@ -95,6 +95,7 @@ ROUTES = {"/icp/payer": ("payer", "payer"),
           "/icp/press/billback": ("billback", "desk_action")}
 NOW = ("payer", "claims", "file", "remit", "ready", "settle", "billback")      # the subscriptions this version installs
 DOOR_METHOD = "/api/method/ivendnext_mpos.api.v1.payer_bill_back"
+SAVE_METHOD = "/api/method/ivendnext_mpos.api.v1.bulk_update"
 DETAILS_METHOD = "/api/method/ivendnext_mpos.api.v1.get_item_details"
 # What the payer door stores for a sale and its lines (payer.md §4b; a return's give-back, §4c): on the sale's payer
 # record, which the sale names in LINK; each record line names its sale line by position (``line``, the line's idx).
@@ -118,16 +119,30 @@ PAYER_FIELDS = ["name", "title", "customer", "active", "valid_from", "valid_to",
                 "needs_prescription", "needs_gtin", "needs_dose_frequency"]
 FIELDS_OF_PLAN = ["name", "title", "payer", "active", "valid_from", "valid_to", "price_list", "covers", "formulary", "copay_percent",
                "invoice_upper_limit", "max_patient_amount", "discount_order", "copay_order", "no_partial_refund", "promotions_apply"]
-MEMBER_FIELDS = ["name", "customer", "plan", "active", "valid_from", "valid_to", "member_number", "card_serial", "policy_number"]
+COVER_FIELDS = ["name", "customer", "plan", "active", "valid_from", "valid_to"]         # a member, as a press of *Payer* reads it
+MEMBER_FIELDS = [*COVER_FIELDS, "member_number", "card_serial", "policy_number"]        # and as a claim does
 FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "max_qty"]
 RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber", "prescriber_licence", "journal")]
 RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
+# the app's own records that this service writes back, by every field it uses. A save clears a line's field that is sent without
+# its value, so a field you add to a claim's or a remittance's lines goes here too (test_manifest.py holds both lists).
+CLAIM_FIELDS = [*K.FILE_HEAD, "incomplete_reason", "rejection_reason", "billed_back"]
+CLAIM_LINES = ["idx", "name", *K.LINE_FIELDS, "returned_qty", "payer_back"]
+REMIT_FIELDS = ["name", "payer", "status", "creation"]
+REMIT_LINES = ["idx", "name", "claim_ref", "paid", "rejected", "reason", "expected", "result"]
+# what the month's count reads of a payer sale and of its payer record
+USED_SALES = ["name", "posting_date", "is_return", LINK]
+USED_RECORDS = ["name", "sale_doctype", "sale", *(DOOR[k] for k in ("payer", "claim_ref", "line_payer", "line_back", "journal")), "back_billed"]
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
 
 class ShopUnreadable(Exception):
     pass
+
+
+class NoSuchField(ShopUnreadable):
+    """The shop refused a read because its record type has no such field: its install is older than this service."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -178,6 +193,8 @@ class ShopApi:
                 return json.loads(r.read() or b"{}") or {}
         except urllib.error.HTTPError as e:
             code = e.code
+            if code == 417 and method == "GET":
+                raise _refused_read(e) from None
             if not (refusal and code == 417):
                 e.close()
             if missing and code == 404:
@@ -199,15 +216,15 @@ class ShopApi:
             raise ShopUnreadable("the shop's answer is not records")
         return out["data"]
 
-    def get_one(self, url, key, doctype, name):
-        out = self._call(url, key, "GET", "/api/resource/" + _q(doctype) + "/" + _q(name), missing=True)
-        return None if out is None else out.get("data")
-
     def insert(self, url, key, doctype, doc):
         return self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc)
 
-    def update(self, url, key, doctype, name, values, wait=READ_TIMEOUT):
-        return self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values, wait=wait)
+    def update(self, url, key, doctype, name, values, wait=READ_TIMEOUT) -> None:
+        """Save these fields of a record and receive nothing of it: a ``PUT`` is answered with the whole record, the sign-in
+        name of who made and last changed it too. The shop answers 200 to a refusal, and names it in ``failed_docs``."""
+        out = self._call(url, key, "POST", SAVE_METHOD, body={"docs": json.dumps([dict(values, doctype=doctype, docname=name)])}, wait=wait)
+        if (out.get("message") or {}).get("failed_docs") != []:
+            raise ShopUnreadable("the shop refused a save")
 
     def feed(self, url, key, call, body):
         """The event feed's door (tools/feed_client's DoorFeed: events · done · failed, each a POST)."""
@@ -226,6 +243,18 @@ class ShopApi:
         """The payer door's bill-back (payer.md §4c). None when the shop's POS app has no such door yet."""
         out = self._call(url, key, "POST", DOOR_METHOD, body=body, missing=True, refusal=True)
         return None if out is None else out if "refused" in out else (out.get("message") or {})
+
+
+def _refused_read(err) -> ShopUnreadable:
+    """A list read the shop refused (417): ``NoSuchField`` for a field its record type does not have. Told by the kind of the
+    refusal, never by its words: they are in the store's own language."""
+    try:
+        missing = json.loads(err.read() or b"{}").get("exc_type") == "DataError"
+    except (ValueError, AttributeError, OSError, http.client.HTTPException):
+        missing = False
+    finally:
+        err.close()
+    return (NoSuchField if missing else ShopUnreadable)("the shop answered 417")
 
 
 def _refusal(err) -> str:
@@ -309,10 +338,6 @@ class Service:
                                 parts(names, min(NAMES_BYTES, ADDRESS_MOST - rest))))
         return [r for rows in got for r in rows]
 
-    def _one(self, shop, doctype, name):
-        self._late()
-        return self.api.get_one(shop["url"], shop["key"], doctype, name) if name else None
-
     def _fields(self, shop, doctype, name, fields, table="", of=()) -> dict | None:
         """The named fields of one record, and of its rows in ``table`` in their order, or None. An empty field is left out, as
         in a record read on its own."""
@@ -330,8 +355,17 @@ class Service:
     def plan(self, shop, name):
         return self._fields(shop, self.dt("Plan"), name, FIELDS_OF_PLAN)
 
-    def member(self, shop, name):
-        return self._fields(shop, self.dt("Member"), name, MEMBER_FIELDS)
+    def member(self, shop, name, fields=MEMBER_FIELDS):
+        return self._fields(shop, self.dt("Member"), name, fields)
+
+    def claim(self, shop, name):
+        try:
+            return self._fields(shop, self.dt("Claim"), name, CLAIM_FIELDS, "lines", CLAIM_LINES)
+        except NoSuchField:             # a store on a manifest before 0.5.4 has no line_no
+            return self._fields(shop, self.dt("Claim"), name, CLAIM_FIELDS, "lines", [f for f in CLAIM_LINES if f != "line_no"])
+
+    def remittance(self, shop, name):
+        return self._fields(shop, self.dt("Remittance"), name, REMIT_FIELDS, "lines", REMIT_LINES)
 
     def today(self) -> str:
         return datetime.date.fromtimestamp(self.now()).isoformat()
@@ -396,10 +430,19 @@ class Service:
         if sum(l["amount_minor"] for l in lines) != body["total_minor"]:
             raise ValueError("the lines do not add up to the sale's total")
         body = dict(body, date=body.get("date") or self.today())
-        member = self.member(shop, body.get("member"))
+        member = self.member(shop, body.get("member"), COVER_FIELDS)
         if member and member.get("customer") != customer:
             member = None                                   # a member reference of another customer is no cover
         plan = self.plan(shop, (member or {}).get("plan"))
+        with ThreadPoolExecutor(max_workers=1) as pool:             # beside the reads of the split, which take longer
+            left = pool.submit(self.left, shop, plan, customer, body["date"], getattr(self.local, "t0", None)) if plan else None
+            split = self.to_split(shop, body, plan, customer)
+        return C.door_coverage(body, split[0], member, *split[1:], left=left.result() if left else None)
+
+    def to_split(self, shop, body, plan, customer) -> tuple:
+        """What the split needs beside the sale and the member: the plan with its formulary, whether the customer is barred,
+        the plan's prices and the payer."""
+        lines = body["lines"]
         payer = self.payer(shop, (plan or {}).get("payer"))
         if plan:
             form = self._fields(shop, self.dt("Formulary"), plan.get("formulary"), ["name"], "rows", FORMULARY_FIELDS)
@@ -416,7 +459,53 @@ class Service:
                     if not l.get("item_group"):        # the door sends an empty group as ""
                         l["item_group"] = groups.get(l.get("item_code"))
         prices = self.list_prices(shop, plan, lines, body["date"], customer) if plan and plan.get("price_list") else None
-        return C.door_coverage(body, plan, member, self.barred(shop, customer), prices, payer)
+        return plan, self.barred(shop, customer), prices, payer
+
+    def allowance(self, shop, plan) -> C.Decimal:
+        """The plan's *Monthly allowance per customer*, 0 when it has none. Read apart from the plan's other fields: a store that
+        has not taken the update has no such field, and keeps its payer. Only that answer means none: a slow or a failed read,
+        or any other refusal, is no answer (the door says the payer cannot be reached), never a cover without its limit."""
+        try:
+            rows = self._list(shop, self.dt("Plan"), ["name", "allowance"], [["name", "=", plan["name"]]])
+        except NoSuchField:
+            return C.ZERO
+        if not rows or "allowance" not in rows[0]:          # the store leaves out a field that this user may not read
+            raise ShopUnreadable("the plan's allowance did not come")
+        return C.D(rows[0]["allowance"])
+
+    def left(self, shop, plan, customer, day, t0=None) -> C.Decimal | None:
+        """What is left of the plan's allowance for this customer in the sale's calendar month, or None when it has none."""
+        self.local.t0 = t0                                          # a thread of its own keeps the call's own time
+        most = self.allowance(shop, plan)
+        return most - self.used(shop, plan["payer"], customer, day) if most > 0 else None
+
+    def used(self, shop, payer, customer, day) -> C.Decimal:
+        """What this payer has paid for this customer in the calendar month of ``day``, over all its plans, less what returns of
+        those sales gave back. Counted from the customer's own booked sales (submitted: a cancelled one is not read) and the payer
+        record each names. A sale without its journal had its day's closing cancelled, and the payer owes nothing for it. A return
+        gives back to its own sale, whatever its own day: the return of last month's sale gives nothing to this month. A return
+        without its journal gives back what had been billed to the customer before it (all of it, or its closing was cancelled)."""
+        first = datetime.date.fromisoformat(day).replace(day=1)
+        after = (first + datetime.timedelta(days=32)).replace(day=1).isoformat()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            got = pool.map(lambda dt: [(dt, r) for r in self._list(shop, dt, USED_SALES, [
+                ["customer", "=", customer], ["docstatus", "=", 1], ["posting_date", ">=", first.isoformat()], [LINK, "is", "set"]])],
+                           sorted(set(SALES.values())))
+            sales = [s for some in got for s in some]
+        recs = {r["name"]: r for r in self._among(shop, RECORD, USED_RECORDS, "name", {s[LINK] for _, s in sales})}
+        share, back = {}, {}
+        for doctype, s in sales:
+            rec = recs.get(s[LINK])
+            if not rec:                                             # never counted on part of the sales
+                raise ShopUnreadable("a sale's payer record did not come")
+            if (rec.get("sale_doctype"), rec.get("sale")) != (doctype, s["name"]) or rec.get(DOOR["payer"]) != payer:
+                continue                # another payer's, or an amended invoice that still names the cancelled one's record
+            ref = rec.get(DOOR["claim_ref"])
+            if int(s.get("is_return") or 0):
+                back[ref] = back.get(ref, C.ZERO) + abs(C.D(rec.get(DOOR["line_back"] if rec.get(DOOR["journal"]) else "back_billed")))
+            elif str(s["posting_date"]) < after and rec.get(DOOR["journal"]):
+                share[ref] = share.get(ref, C.ZERO) + C.D(rec.get(DOOR["line_payer"]))
+        return sum((max(v - back.get(ref, C.ZERO), C.ZERO) for ref, v in share.items()), C.ZERO)
 
     def list_prices(self, shop, plan, lines, today, customer) -> dict:
         """{line_id: that line's price on the plan's list today, or None}: read from the list itself, never from the
@@ -559,7 +648,7 @@ class Service:
         if not sale or sale["payer"] not in ours:
             return "-"
         if sale["is_return"]:
-            claim = self._one(shop, self.dt("Claim"), sale["claim_ref"])
+            claim = self.claim(shop, sale["claim_ref"])
             if not claim:                                   # its sale's claim is not made yet: the feed tries again
                 raise ValueError("the return's claim is not made yet")
             if name in (claim.get("returns") or "").split("\n"):
@@ -584,7 +673,7 @@ class Service:
         doc["lines"] = [{k: l.get(k) for k in K.LINE_FIELDS} for l in claim["lines"]]
         out = self.api.insert(shop["url"], shop["key"], self.dt("Claim"), doc)
         if out.get("duplicate"):
-            held = self._one(shop, self.dt("Claim"), claim["claim_ref"]) or {}
+            held = self.claim(shop, claim["claim_ref"]) or {}
             if held.get("sale") != name:      # two sales, one reference: never filed silently under the first
                 raise ValueError("a claim reference another sale already holds")
             return "-"
@@ -619,7 +708,7 @@ class Service:
         stands, back = self.booked(shop, claims)
         gone = [c["name"] for c in claims if c["name"] not in stands]
         for n in gone:          # its sale was cancelled since the claim was built: nothing is owed (payer.md §4b)
-            c = self._one(shop, claim, n)
+            c = self.claim(shop, n)
             K.move(c, K.RETURNED)
             for l in c.get("lines") or []:
                 l["payer_back"], l["payer_share"] = l.get("payer_share"), "0"
@@ -689,9 +778,7 @@ class Service:
                               [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]])
         try:
             rows = read()
-        except ShopUnreadable as e:     # a store on a manifest before 0.5.4 has no line_no, and refuses a read that names it
-            if "answered" not in str(e):        # not a refusal: a file never goes out with other line numbers for a slow read
-                raise
+        except NoSuchField:     # a store on a manifest before 0.5.4 has no line_no; any other failure sends no file with other line numbers
             del line["l_line_no"]
             rows = read()
         out = {}
@@ -727,7 +814,7 @@ class Service:
         way is finished by the next, and a corrected line takes the place of what it counted before: the claim it named
         first is found by its note and loses that alone. The press stops before the Desk stops waiting."""
         t0, claim, remittance = time.monotonic(), self.dt("Claim"), self.dt("Remittance")
-        remit = self._one(shop, remittance, remit_name)
+        remit = self.remittance(shop, remit_name)
         if not remit:
             raise ValueError("no such remittance")
         rows, per = remit.get("lines") or [], {}
@@ -749,7 +836,7 @@ class Service:
                 return len(mine), ""                    # counted, and its lines say so
             if time.monotonic() - t0 >= MATCH_BY - len(rows) / 1000:
                 return None
-            c = self._one(shop, claim, ref)
+            c = self.claim(shop, ref)
             ours = bool(mine and c) and c.get("payer") == remit.get("payer")
             if not ours and ref not in held:            # an unknown reference, or another payer's claim
                 for r in mine:
@@ -837,7 +924,7 @@ class Service:
         names = {r["name"] for r in self._list(shop, self.dt("Remittance"), ["name"], [
             [line, "claim_ref", "=", ref], ["status", "!=", "Open"]])}
         out = {}
-        for r in filter(None, (self._one(shop, self.dt("Remittance"), n) for n in sorted(names))):
+        for r in filter(None, (self.remittance(shop, n) for n in sorted(names))):
             mine = [l for l in r.get("lines") or [] if l.get("claim_ref") == ref and l.get("result")
                     and l["result"] != "Unmatched"]
             if mine:
@@ -869,7 +956,7 @@ class Service:
         was, again = dict(c), f"then press again if it is still to {to_do}."
         for _, doctype, name in self.booked(shop, [c])[1]:
             self.handle_sale(shop, doctype, name, {c.get("payer")})
-            c.update(self._one(shop, self.dt("Claim"), c["name"]))
+            c.update(self.claim(shop, c["name"]))
         if self.put_right(shop, c, c["status"] == K.REJECTED):
             self.save(shop, c)
         said = self.told(was, c)
@@ -884,7 +971,7 @@ class Service:
     def move_claim(self, shop, claim_name, to) -> dict:
         """The clerk's two moves (a claim's status is never typed): Ready once complete (a rejected one corrected goes
         again as Resubmitted), or a short-paid claim settled as it stands."""
-        c = self._one(shop, self.dt("Claim"), claim_name)
+        c = self.claim(shop, claim_name)
         if not c:
             raise ValueError("no such claim")
         wrong = self.as_it_stands(shop, c, "settled", "settle") if to == K.PAID else None
@@ -904,7 +991,7 @@ class Service:
 
     def bill_back(self, shop, claim_name) -> dict:
         """What the payer did not pay, owed by the customer again (FR-K4-05): the door books it, then the claim says so."""
-        c = self._one(shop, self.dt("Claim"), claim_name)
+        c = self.claim(shop, claim_name)
         if not c:
             raise ValueError("no such claim")
         wrong = self.as_it_stands(shop, c, "billed", "bill")

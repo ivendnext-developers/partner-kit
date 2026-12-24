@@ -11,7 +11,7 @@ recipe: none
 sample: none
 request: -
 verified: read 2026-12-22 · release 26.12.0's code (POS 3.0.0.791); not run on a site
-related: manager-approval-cap-per-day, coupon-or-loyalty-cap
+related: manager-approval-cap-per-day, coupon-or-loyalty-cap, employer-monthly-allowance
 ---
 ## What you build
 Settings in iVendNext Desk, no app. In **Retail Setting**: *Employee Discount (%)*, the staff rate, and *Employee Monthly Allowance*, the most discount each staff member may take in a month (0 turns the limit off). On each staff member's own customer record tick *Is Staff (POS Employee Discount)* and fill their *Staff ID*. Tick *Excluded From Staff Rate* on an item group that never takes it. Tick *May Apply Employee Discount* on the Retail Permission of the cashiers who may apply it. At the till the cashier attaches the staff member's customer record and applies the staff rate; the till shows what is left of the month.
