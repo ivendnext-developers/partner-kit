@@ -25,8 +25,8 @@ allowed: it is a reminder, not a gate. A named customer is never asked.
 
 *Limit per customer* (records of their own, ``<prefix> Customer Limit``, read with the settings and kept as long) judges a sale
 that sells a listed item, after the refusals above and before the approvals. For a named customer it reads that customer's
-submitted till sales of the listed items since the limit's first day, and their till orders (``read_sales``, ``read_orders``:
-the customer's name goes in the request's body, never in its address), the units of the sale's items, and the site's own
+submitted till sales of the listed items since the limit's first day, and the numbers and dates of their till orders
+(``read_sales``, ``read_orders``: the customer's name goes in the request's body, never in its address), the units of the sale's items, and the site's own
 day (``read_day``). It asks for no payment, no price and no other item, and keeps nothing of what a customer bought. A walk-in is
 judged on the sale alone. With no listed item on the sale nothing more is read. When something cannot be read, the other
 rules still answer, a large sale's approval says that the limit was not checked, and any other sale gets 503. A site that
@@ -104,8 +104,7 @@ TLS = ssl.create_default_context()            # one for every read: making it fo
 TLS.set_alpn_protocols(["http/1.1"])
 SALE_FIELDS = ["name", "posting_date", "transaction_mode", "custom_deliver_against", "return_against", "items.name as line_name",
                "items.item_code as line_item_code", "items.stock_qty as line_stock_qty"]
-ORDER_FIELDS = ["name", "posting_date", "custom_pos_recall_reference", "custom_pos_recall_reference.posting_date as from_day",
-                "custom_pos_recall_reference.transaction_mode as from_mode"]
+ORDER_FIELDS = ["name", "posting_date", "custom_pos_recall_reference", "custom_pos_recall_reference.transaction_mode as from_mode"]
 #        route          (secret key, read the context,     answer)
 ROUTES = {"/tgr/check": ("guard", guard.check_context, guard.on_check),
           "/tgr/scan": ("on_scan", guard.scan_context, guard.on_scan)}
@@ -425,6 +424,8 @@ class Service:
             if not shop:
                 raise ShopUnreadable("the shop has not handed over its integration user's key")
             at, left = (shop["url"], shop["key"]), self.left(t0)
+            if hit:                                     # on a slow site the last limits stand in while there is time to use them
+                left = min(left, READ_TIMEOUT)
             got = self.side_by_side(t0, {k: (self.reads[k], *at, self.prefix, left) for k in ("limits", "updated")})
             found = []
             if got["updated"] is not False:

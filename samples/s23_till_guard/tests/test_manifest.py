@@ -64,7 +64,7 @@ class ManifestTest(unittest.TestCase):
         limit = kinds["Customer Limit"]
         self.assertEqual([k for k, f in limit.items() if f.get("reqd")], ["limit_name", "items", "most"])
         self.assertLessEqual(set(guard.LIMIT_FIELDS) - {"name"}, set(limit))
-        self.assertEqual((limit["days"]["default"], limit["items"]["options"]), ("1", MANIFEST["prefix"] + " Limited Item"))
+        self.assertEqual((limit["days"].get("default"), limit["items"]["options"]), (None, MANIFEST["prefix"] + " Limited Item"))
         self.assertEqual((kinds["Settings"]["with_limits"]["fieldtype"], kinds["Settings"]["with_limits"]["hidden"]), ("Check", 1))
         self.assertIn('"with_limits"', Path(app.__file__).read_text())
 

@@ -47,7 +47,7 @@ More: the [recipe](../../recipes/till_guard.md).
 - the rules they want, in the `Default` record of *Checkout limits settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later (every release from 26.12.0 has it), the question can have its two buttons, *Pay as walk-in* and *Add club number*;
 - the items to confirm at the scan;
 - a price list of lowest prices. A store's *Time Zone* on its Warehouse says when a dated price starts and ends: blank there, the site's own day is used;
-- for an offer or a scarce product, a *Limit per customer* (`PP TGR Customer Limit`): its items, the most, in how many days, and the offer's own dates;
+- for an offer or a scarce product, a *Limit per customer* (`PP TGR Customer Limit`): its items, the most, and the offer's own dates, or in how many days;
 - for a manager's approval, who may approve.
 
 ## Run it
@@ -67,7 +67,7 @@ ivn try
 
 ### 1.8.0
 
-- **A limit per customer.** A new record, *Limit per customer* (`PP TGR Customer Limit`), holds an offer's items, the most of each that one customer may buy, in how many days, and the offer's own dates. At Checkout the service adds what this customer already bought of them at any till, less what came back, and refuses what goes over, saying what to take off: *Air Fryer 4 L: 1 per customer in 3 days, and this customer has bought 1. Take 1 off.* A walk-in is held to it on each sale alone, since every walk-in is one record. The refusal comes after the other refusals and before the approvals, and nobody can approve past it.
+- **A limit per customer.** A new record, *Limit per customer* (`PP TGR Customer Limit`), holds an offer's items, the most of each that one customer may buy, and the offer's own dates, or in how many days. At Checkout the service adds what this customer already bought of them at any till, less what came back, and refuses what goes over, saying what to take off: *Air Fryer 4 L: 1 per customer in 3 days, and this customer has bought 1. Take 1 off.* A walk-in is held to it on each sale alone, since every walk-in is one record. The refusal comes after the other refusals and before the approvals, and nobody can approve past it. A customer who is over already may still exchange like for like and change an order.
   - **What counts** (`held` in `guard.py`): till sales; an order on the day it was first placed, however often it is changed; what was handed over before a change; free units; a case as what it holds. A return comes off when its sale counts, and so does a piece brought back with no receipt. A quotation, a sale on hold and an invoice made in Desk do not count.
   - **The days are the site's own.** An app has no right to the site's time zone, so the service asks for one till sale of *today*, which iVendNext works out on its own clock (`read_day` in `service/app.py`).
   - **From release 27.1.0** the till names the sale an exchange gives back (`exchange_of`) and the order a change replaces (`changes_order`), and both are judged. On release 26.12.0 an exchange of a limited item is refused (a return first, then a new sale), and a change to an order is not judged.

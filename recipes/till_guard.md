@@ -85,17 +85,17 @@ Amounts are one number for every currency, read in the sale's currency. A change
 
 ## Limit per customer
 
-One record for each offer or scarce product (`<PREFIX> Customer Limit`): *1 of each per customer in 3 days, from Friday to Sunday*.
+One record for each offer or scarce product (`<PREFIX> Customer Limit`). A weekend offer at one each is four fields: the **Items**, **Most per customer** 1, **From** the Friday and **To** the Sunday. For next weekend, change the items and the dates on the same record.
 
 | Field | What it does |
 |---|---|
 | **Items** | the items, each with its own count. A style covers all its sizes and colors, counted as one item |
 | **Most per customer** | in the item's stock unit: a case of 12 counts as 12. Free units count: on buy one, get one free, set 2 |
-| **In how many days** | 1 is today alone; 3 is today and the two days before; 7 is any seven days |
+| **In how many days** | blank: the whole offer, since *From*; with no *From*, today alone. 1 is today alone; 3 is today and the two days before; 7 is any seven days, not a calendar week |
 | **Count all the items together** | the most is for all of them together, not for each |
 | **From**, **To** | the offer's own dates. Sales before *From* do not count |
 
-**When a setting is enough.** For one use of a promotion per customer, with the extra piece at full price, tick *Apply Once Per Customer* on the promotion and build nothing. This limit is for the rest: so many units over several sales, many items under one rule, goods that are not on a promotion, and stopping the extra piece at any price.
+**When a setting is enough.** For one use of a promotion per customer, with the extra piece at full price, make the promotion for one piece, tick *Apply Once Per Customer*, leave *Can Repeat In Transaction* off, and build nothing. It is once ever for that promotion, so the next offer is a new one. This limit is for the rest: so many units over several sales, many items under one rule, goods that are not on a promotion, and stopping the extra piece at any price.
 
 **How the service judges it** (`limited` in `service/app.py`, `over_limit` in `guard.py`):
 
@@ -120,9 +120,15 @@ One record for each offer or scarce product (`<PREFIX> Customer Limit`): *1 of e
 
 **A site that has not updated.** Your hosted service changes for every site at once, before any of them updates. Asked for a record type it does not have, a site answers 403, the same as for one your user has no right to. So add a hidden field to a record type the site has already, and ask for that field beside it: a site without it answers 417 with `exc_type` *DataError* (`read_updated`). Go by that kind, never by the words, which are in the site's own language.
 
-**On each release.** From 27.1.0 the check says which sale an exchange gives back (`exchange_of`) and which order a change replaces (`changes_order`), so both are judged. On 26.12.0 neither is there: an exchange of a limited item is refused, so tell the store to take the return first and then ring the new sale; a change to an order is not judged.
+**On each release.** From 27.1.0 the check says which sale an exchange gives back (`exchange_of`) and which order a change replaces (`changes_order`), so both are judged. On 26.12.0 neither is there: an exchange that would take the customer over is refused even when it is fair, so tell the store to take the return first and then ring the new sale; a change to an order is not judged.
 
-**What the retailer is told.** Your app reads every till sale's record type, so your card says so. S23 asks for the listed items' lines alone: no payment, no price and no other item, and it keeps none of it.
+**A customer who is over already.** Head office may set or lower a limit after a customer has bought, and a sale rung offline is not checked. Refuse only a sale that would leave the customer with more than they have: they may still exchange a faulty piece for a good one, or change the date of an order.
+
+**At the counter.** Nobody can approve the extra piece at the till. When a customer says *I never bought one*, the store opens the customer's card: it lists their sales, and a tap opens one. To let the piece go, raise the number on the limit or take the item off it. Offline, or if your service does not answer, the sale goes on, flagged for review, and counts from then on.
+
+**One customer record is one customer.** Every sale rung on one record adds up: a company whose staff buy on one account, or a delivery platform's orders on the platform's own record. Leave such goods off the limit, or give each buyer a record.
+
+**What the retailer is told.** Your app reads every till sale's record type, so your card says so. S23 asks for the listed items' lines and for the numbers and dates of that customer's till orders: no payment, no price and no other item, and it keeps none of it.
 
 ## What iVendNext needs from you
 

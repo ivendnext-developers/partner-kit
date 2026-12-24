@@ -264,6 +264,7 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: str 
 # ---- Limit per customer (1.8.0) ----------------------------------------------------------------------------------------
 
 LIMIT_FIELDS = ("name", "most", "days", "together", "from_date", "to_date")
+DAYS_MAX = 3650       # *In how many days*: ten years is *ever*
 CHANGE = "foc-"       # the till's own reference (``sale_ref``) for a change to an order. From release 27.1.0 the context names that
                       # order too (``changes_order``); before it nothing says which one it is, and the change is not judged
 
@@ -276,13 +277,14 @@ def day_before(day: str, n: int) -> str:
 def limits_of(rows: list) -> list[dict]:
     """The retailer's *Limit per customer* records, from a list read with a row for each listed item: ``{"name", "most", "days",
     "together", "from", "to", "items": {item: key}}``, by name. ``key`` is what a unit of the item counts toward: the item
-    itself, or ``""`` when *Count all the items together* is ticked. A record with no most, or none above 0, limits nothing."""
+    itself, or ``""`` when *Count all the items together* is ticked. ``days`` 0 is a blank one (``start_of``). A record with no most,
+    or none above 0, limits nothing."""
     out: dict = {}
     for r in rows:
         most, code = _number(r.get("most")), str(r.get("item_code") or "")
         if not most or not code:
             continue
-        lim = out.setdefault(r["name"], {"name": str(r["name"]), "most": most, "days": max(1, int(_number(r.get("days")))),
+        lim = out.setdefault(r["name"], {"name": str(r["name"]), "most": most, "days": int(min(_number(r.get("days")), DAYS_MAX)),
                                          "together": bool(r.get("together")), "from": str(r.get("from_date") or "")[:10],
                                          "to": str(r.get("to_date") or "")[:10], "items": {}})
         lim["items"][code] = "" if lim["together"] else code
@@ -302,8 +304,9 @@ def is_live(limit: dict, day: str) -> bool:
 
 
 def start_of(limit: dict, day: str) -> str:
-    """The first day a limit counts from: so many days, today among them, and never before its *From*."""
-    return max(limit["from"], day_before(day, limit["days"] - 1))
+    """The first day a limit counts from: so many days, today among them, and never before its *From*. With the days left blank, the
+    whole offer from its *From*; with no *From* either, today alone."""
+    return limit["from"] if limit["from"] and not limit["days"] else max(limit["from"], day_before(day, max(1, limit["days"]) - 1))
 
 
 def touches(limit: dict, ctx: dict) -> bool:
@@ -370,10 +373,21 @@ def in_stock_units(line: dict, units: dict) -> float:
     return line["qty_milli"] / 1000 * factor
 
 
+def _by_key(rows: list, items: dict) -> dict:
+    """The units of ``rows`` (``held``) by what they count toward (``limits_of``)."""
+    out: dict = {}
+    for r in rows:
+        if r["line_item_code"] in items:
+            out[items[r["line_item_code"]]] = out.get(items[r["line_item_code"]], 0.0) + float(r["line_stock_qty"] or 0)
+    return out
+
+
 def over_limit(ctx: dict, limits: list, day: str, units: dict, docs: list = (), orders: list = ()) -> dict | None:
     """The refusal of a sale that goes over a *Limit per customer*, or ``None``. ``docs`` and ``orders`` are what the customer
     bought before (``held``): none for a walk-in, who is held to the limit on each sale by itself, since every walk-in is the
-    same record. What the customer holds, less what this sale brings back, is never below nothing; then what it sells is added.
+    same record. What the customer holds, less what this sale brings back, is never below nothing; then what it sells is added. One
+    who is over already (a limit set or lowered since, a sale rung offline) may swap like for like and change an order: only
+    a sale that would leave them with more than they have is refused.
     An order first placed before the limit's days is not judged when it is changed: it does not count then either."""
     placed, changes, over = {r["name"]: r for r in orders}, ctx.get("changes_order") or "", []
     swap = ctx.get("exchange_of") or {}
@@ -384,10 +398,7 @@ def over_limit(ctx: dict, limits: list, day: str, units: dict, docs: list = (), 
         if changes and first_day(placed, changes) < start:
             continue
         rows, stands = held(list(docs), placed, start, changes)
-        had: dict = {}
-        for r in rows:
-            if r["line_item_code"] in items:
-                had[items[r["line_item_code"]]] = had.get(items[r["line_item_code"]], 0.0) + float(r["line_stock_qty"] or 0)
+        had, whole = _by_key(rows, items), _by_key(held(list(docs), placed, start)[0] if changes else rows, items)
         back = [line for line in ctx["lines"] if line["qty_milli"] < 0] + (list(swap.get("lines") or []) if swap and stands(swap["invoice"]) else [])
         for line in back:
             if line.get("item_code") in items:
@@ -398,9 +409,10 @@ def over_limit(ctx: dict, limits: list, day: str, units: dict, docs: list = (), 
                 sold.setdefault(items[line["item_code"]], []).append(line)
         for key, lines in sold.items():
             before, now = max(0.0, had.get(key, 0.0)), sum(in_stock_units(line, units) for line in lines)
-            extra = round(before + now - lim["most"], 6)
+            allowed = max(lim["most"], whole.get(key, 0.0))
+            extra = round(before + now - allowed, 6)
             if extra > 0:
-                over.append({"limit": lim, "lines": lines, "had": round(before, 6), "take": min(extra, now)})
+                over.append({"limit": lim, "key": key, "lines": lines, "had": round(before, 6), "take": extra, "room": round(allowed - before, 6)})
     over.sort(key=lambda v: ctx["lines"].index(v["lines"][0]))       # as the cashier rang them
     return {"verdict": "refuse", "reason": over_words(over, units)} if over else None
 
@@ -420,14 +432,20 @@ def _fitted(name: str, words) -> str:
 
 def _off(v: dict, units: dict) -> tuple[str, str]:
     """``(what to take off, the case it sits in)`` for one item over its limit: *1*, or, when single units cannot make up what is
-    over, whole cases (*1 Case*, *a Case holds 12*)."""
+    over, cases (*1 Case*, *1 Case and 2*; *a Case holds 12*). With cases of two sizes on the sale, the units alone."""
     cases = [line for line in v["lines"] if line.get("uom") != units[line["item_code"]][0]]
     single = sum(in_stock_units(line, units) for line in v["lines"]) - sum(in_stock_units(line, units) for line in cases)
-    if not cases or single >= v["take"]:
+    sizes = {(line["uom"], units[line["item_code"]][1][line["uom"]]) for line in cases}
+    if single >= v["take"] or len(sizes) != 1:
         return _amount(v["take"]), ""
-    line = max(cases, key=lambda x: units[x["item_code"]][1][x["uom"]])
-    holds, unit = units[line["item_code"]][1][line["uom"]], plain(line["uom"], 15)
-    return f"{math.ceil(round(v['take'] / holds, 6))} {unit}", f"a {unit} holds {_amount(holds)}"
+    (unit, holds), rung = sizes.pop(), sum(line["qty_milli"] for line in cases) / 1000
+    n, rest = divmod(round(v["take"], 6), holds)
+    if rest and (rest > single or n > rung):    # too few single units beside them: one case more
+        n, rest = n + 1, 0
+    if n > rung:
+        return _amount(v["take"]), ""
+    unit = plain(unit, 15)
+    return f"{_amount(n)} {unit}" + (f" and {_amount(rest)}" if rest else ""), f"a {unit} holds {_amount(holds)}"
 
 
 def _listed(head: str, parts: list, end: str = ".") -> str:
@@ -446,21 +464,21 @@ def over_words(over: list, units: dict) -> str:
     alone: dict = {}
     for v in over:
         if not v["limit"]["together"]:          # one item over two limits: the one that takes more off
-            name = _name(v["lines"][0])
-            alone[name] = v if name not in alone or v["take"] > alone[name]["take"] else alone[name]
+            item = v["lines"][0]["item_code"]
+            alone[item] = v if item not in alone or v["take"] > alone[item]["take"] else alone[item]
     if len(alone) > 1:
-        return _listed("Over the limit per customer. Take off: ", [f"{plain(n, 30)} ({_off(v, units)[0]})" for n, v in alone.items()])
+        return _listed("Over the limit per customer. Take off: ", [f"{plain(_name(v['lines'][0]), 30)} ({_off(v, units)[0]})" for v in alone.values()])
     v = next(iter(alone.values()), over[0])
     lim, had, (off, case) = v["limit"], v["had"], _off(v, units)
     rule = f"{_amount(lim['most'])} per customer"
-    if had and lim["days"] == 1:
-        rule += f" a day, and this customer has bought {_amount(had)} today"
-    elif had:
-        rule += f" in {lim['days']} days, and this customer has bought {_amount(had)}"
+    if had:
+        style = " of this style" if not lim["together"] and v["lines"][0]["item_code"] != v["key"] else ""
+        bought = f", and this customer has bought {_amount(had)}{style}"
+        rule += (f" in {lim['days']} days{bought}" if lim["days"] > 1 else f" on this offer{bought}" if lim["from"] and not lim["days"]
+                 else f" a day{bought} today")
     if lim["together"]:
         return _listed(f"{plain(lim['name'], 30)}: {rule}. Take {off} off: ", list(dict.fromkeys(plain(_name(x), 30) for x in v["lines"])))
-    room = lim["most"] - had
-    singly = f" and ring up to {_amount(room)} singly" if case and room > 0 and [x["qty_milli"] for x in v["lines"]] == [1000] else ""
+    singly = f" and ring up to {_amount(v['room'])} singly" if case and v["room"] > 0 and [x["qty_milli"] for x in v["lines"]] == [1000] else ""
     return _fitted(_name(v["lines"][0]), lambda name: f"{name}: {rule}{', and ' + case if case else ''}. Take {off} off{singly}.")
 
 

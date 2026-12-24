@@ -44,7 +44,7 @@ def order(name, qty, day=0, was=None, **k):
     """An order; ``was``: ``(the order it replaces, the day of that one)``."""
     row = doc(name, "Order", qty, day, **k)
     row["placed"] = {"name": name, "posting_date": before(day), "custom_pos_recall_reference": was[0] if was else None,
-                     "from_day": before(was[1]) if was else None, "from_mode": (was[2] if len(was) > 2 else "Order") if was else None}
+                     "from_mode": (was[2] if len(was) > 2 else "Order") if was else None}
     return row
 
 
@@ -183,6 +183,9 @@ class OverTheLimit(unittest.TestCase):
         self.assertEqual(over(cola(3), limits("COLA", most=24)), "Cola 33 cl: 24 per customer, and a Case holds 12. Take 1 Case off.")
         self.assertEqual(over(cola(1), limits("COLA", most=12)), "")
         self.assertEqual(over(cola(1) + [item("COLA", 2, n=2)], limits("COLA", most=12)), "Cola 33 cl: 12 per customer. Take 2 off.")
+        self.assertEqual(over(cola(1) + [item("COLA", 4, n=2)], limits("COLA", most=2)), "Cola 33 cl: 2 per customer, and a Case holds 12. Take 1 Case and 2 off.")
+        self.assertEqual(over(cola(2) + [item("COLA", 1, n=2)], limits("COLA", most=11)), "Cola 33 cl: 11 per customer, and a Case holds 12. Take 2 Case off.")
+        self.assertEqual(over(cola(1) + cola(2, "Pair"), limits("COLA", most=1)), "Cola 33 cl: 1 per customer. Take 15 off.")            # cases of two sizes
 
     def test_a_unit_the_item_does_not_have_is_never_guessed(self):
         with self.assertRaises(ValueError):
@@ -190,7 +193,7 @@ class OverTheLimit(unittest.TestCase):
 
     def test_a_style_covers_its_sizes_as_one_item(self):
         lims = guard.with_sizes(limits("TEE"), [{"name": "TEE-S", "variant_of": "TEE"}, {"name": "TEE-M", "variant_of": "TEE"}, {"name": "X", "variant_of": "OTHER"}])
-        self.assertTrue(over([item("TEE-M")], lims, [doc("1", "Sale", 1, item="TEE-S")]))
+        self.assertEqual(over([item("TEE-M")], lims, [doc("1", "Sale", 1, item="TEE-S")]), "TEE-M: 1 per customer in 3 days, and this customer has bought 1 of this style. Take 1 off.")
         self.assertTrue(over([item("TEE-M"), item("TEE-S", n=2)], lims))
         self.assertEqual(over([item("TEE-M")], lims), "")
 
@@ -198,6 +201,7 @@ class OverTheLimit(unittest.TestCase):
         lims = limits(most=5, days=30, name="Month") + limits(most=2, days=1, name="Day")
         self.assertIn("2 per customer", over([item("FRYER", 3)], lims))
         self.assertIn("5 per customer in 30 days, and this customer has bought 5.", over([item("FRYER")], lims, [doc("1", "Sale", 5, 9)]))
+        self.assertIn("FRYER (4), KETTLE (1)", over([item("FRYER", 6), item("KETTLE", 2, n=2)], lims + limits("KETTLE")))             # the one that takes more off
 
     def test_a_swap_in_one_basket_and_a_piece_brought_back_beside_a_new_one(self):
         held = [doc("1", "Sale", 1, 1)]
@@ -222,7 +226,7 @@ class OverTheLimit(unittest.TestCase):
         placed = [order("1", 2, 1)]
         self.assertEqual(over([item("FRYER", 2)], limits(most=2), placed, changes_order="1"), "")
         self.assertTrue(over([item("FRYER", 3)], limits(most=2), placed, changes_order="1"))
-        self.assertTrue(over([item("FRYER", 2)], limits(most=2), placed + [doc("2", "Sale", 1)], changes_order="1"))
+        self.assertTrue(over([item("FRYER", 2)], limits(most=2), [order("1", 1, 1), doc("2", "Sale", 1)], changes_order="1"))
         self.assertEqual(over([item("FRYER", 3)], limits(most=2), [], changes_order="1"), "")       # placed before the days
         self.assertEqual(over([item("FRYER", 3)], limits(most=2), [order("2", 2, 1, ("1", 5))], changes_order="2"), "")
 
@@ -230,9 +234,39 @@ class OverTheLimit(unittest.TestCase):
         lims = limits("KETTLE", name="A limit") + limits("FRYER", name="B limit")
         self.assertEqual(over([item("FRYER", 2), item("KETTLE", 2, n=2)], lims), "Over the limit per customer. Take off: FRYER (1), KETTLE (1).")
 
-    def test_a_limit_with_no_most_or_no_days(self):
+    def test_one_who_is_over_already_may_swap_like_for_like_and_nothing_more(self):
+        """Head office set the limit, or lowered it, after they bought; or their sale was rung offline."""
+        six, swap = [doc("1", "Sale", 6, 1)], {"exchange_of": {"invoice": "1", "lines": [item("FRYER", -1)]}}
+        two = limits(most=2, days=7)
+        self.assertEqual(over([item("FRYER")], two, six, **swap), "")
+        self.assertEqual(over([item("FRYER", 2)], two, six, **swap), "FRYER: 2 per customer in 7 days, and this customer has bought 5. Take 1 off.")
+        self.assertEqual(over([item("FRYER")], two, six), "FRYER: 2 per customer in 7 days, and this customer has bought 6. Take 1 off.")
+        self.assertEqual(over([item("FRYER", -1), item("FRYER", n=2)], two, six), "")                       # the same with no receipt
+        self.assertTrue(over([item("FRYER")], two, [doc("9", "Sale", 6, 9), doc("2", "Sale", 2)], exchange_of={"invoice": "9", "lines": [item("FRYER", -1)]}))
+
+    def test_an_order_over_the_limit_already_may_be_changed_but_never_raised(self):
+        three = [order("1", 3, 1)]
+        for qty, want in ((3, False), (2, False), (4, True)):
+            self.assertEqual(bool(over([item("FRYER", qty)], rows=three, changes_order="1")), want, qty)
+        part = three + [hand_over("2", "1", 1), back("3", "1", 1, mode="Order")]                               # 1 collected, 1 canceled, 1 waiting
+        self.assertEqual(over([item("FRYER", 1)], rows=part, changes_order="1"), "")
+        self.assertTrue(over([item("FRYER", 2)], rows=part, changes_order="1"))
+
+    def test_two_items_of_one_name_are_both_said(self):
+        self.assertEqual(over([item("FRYER", 2, name="Tee"), item("KETTLE", 3, name="Tee", n=2)], limits("FRYER", "KETTLE")),
+                         "Over the limit per customer. Take off: Tee (1), Tee (2).")
+
+    def test_the_days_left_blank_are_the_whole_offer(self):
+        """The natural way to fill the form in: the offer's dates, and one per customer."""
+        offer = limits(days=0, start=before(2), end=DAY)
+        self.assertEqual(over([item("FRYER")], offer, [doc("1", "Sale", 1, 2)]), "FRYER: 1 per customer on this offer, and this customer has bought 1. Take 1 off.")
+        self.assertEqual(over([item("FRYER")], offer, [doc("1", "Sale", 1, 3)]), "")
+        self.assertEqual(over([item("FRYER")], limits(days=None), [doc("1", "Sale", 1, 1)]), "")                # no dates: today alone
+        self.assertIn(" a day, and this customer has bought 1 today.", over([item("FRYER")], limits(days=None), [doc("1", "Sale", 1)]))
+
+    def test_a_limit_with_no_most_or_a_very_long_look_back(self):
         self.assertEqual(limits(most=0), [])
-        self.assertEqual(limits(days=0)[0]["days"], 1)
+        self.assertTrue(over([item("FRYER")], limits(days=10 ** 9), [doc("1", "Sale", 1, 900)]))               # *ever*
 
     def test_every_sentence_is_plain_and_at_most_140(self):
         long, rows = "W<b>" * 60, [doc("1", "Sale", 123.456, 1)]
@@ -376,6 +410,19 @@ class TheService(unittest.TestCase):
         self.site.limits[0]["item_code"] = "GONE"
         self.assertEqual(self.check([item("GONE")])[0], 503)
 
+    def test_a_slow_site_is_answered_from_the_last_limits(self):
+        """The site takes longer than a read may: the limits read before stand in while there is time to answer (1.7.0's settings did)."""
+        self.start(clock=time.monotonic)
+        self.check()
+
+        def late(url, key, *a):
+            time.sleep(min(a[-1], 3))                                   # a read gives up at the time it was given
+            raise app.ShopUnreadable("timed out")
+        self.svc.reads.update(limits=late, updated=late)
+        self.svc.limits_cache["-"] = (self.svc.limits_cache["-"][0] - app.SETTINGS_TTL - 1, self.svc.limits_cache["-"][1])
+        self.assertEqual(self.check([item("BREAD")]), (200, {"verdict": "allow"}))
+        self.assertEqual(self.verdict([item("FRYER", 2)]), "refuse")
+
     def test_every_read_slow_at_once_still_answers_inside_the_tills_time(self):
         self.site.rows = [doc("1", "Sale", 1, 1)]
         self.site.slow = dict.fromkeys(app.READS, 0.9)
@@ -403,6 +450,16 @@ class TheService(unittest.TestCase):
     def test_an_exchange_asks_for_the_units_of_what_comes_back(self):
         self.site.rows = [doc("1", "Sale", 1, 1)]
         self.assertEqual(self.verdict(exchange_of={"invoice": "1", "lines": [item("FRYER", -1)]}), "allow")
+        self.start()
+        self.site.limits = [dict(self.site.limits[0], item_code=c, together=1) for c in ("FRYER", "KETTLE")]             # another item comes back
+        self.assertEqual(self.verdict([item("KETTLE")], exchange_of={"invoice": "1", "lines": [item("FRYER", -1)]}), "allow")
+        self.assertIn(("units", (["FRYER", "KETTLE"],)), self.site.asked)
+
+    def test_two_limits_are_read_from_the_earlier_first_day(self):
+        self.site.limits = [dict(self.site.limits[0], name=n, most=m, days=d) for n, m, d in (("A day", 2, 1), ("A month", 5, 30))]
+        self.site.rows = [doc("1", "Sale", 5, 20)]
+        self.assertIn("5 per customer in 30 days", self.check()[1]["reason"])
+        self.assertIn(("sales", ("CUST-1", ["FRYER"], before(29))), self.site.asked)
 
     def test_a_size_sold_is_its_style(self):
         self.site.limits[0]["item_code"], self.site.sizes = "TEE", [{"name": "TEE-S", "variant_of": "TEE"}, {"name": "TEE-M", "variant_of": "TEE"}]
@@ -484,12 +541,27 @@ class OverTheWire(unittest.TestCase):
         self.assertEqual((path, auth), ("/api/resource/POS Invoice", "token k:s"))
         self.assertEqual(json.loads(body["filters"]), [["customer", "=", "Mercy A."], ["docstatus", "=", 1], ["posting_date", ">=", before(2)],
                                                        ["POS Invoice Item", "item_code", "in", ["FRYER"]]])
-        asked = json.loads(body["fields"])
-        self.assertEqual(asked, app.SALE_FIELDS)
-        self.assertFalse([f for f in asked if any(w in f for w in ("rate", "amount", "total", "payment", "owner", "phone"))])
+        self.assertEqual((json.loads(body["fields"]), body["limit_page_length"]), (
+            ["name", "posting_date", "transaction_mode", "custom_deliver_against", "return_against", "items.name as line_name",
+             "items.item_code as line_item_code", "items.stock_qty as line_stock_qty"], 0))
         self.ask("orders", "Mercy A.", before(2), answers=[(200, {"data": []})])
-        self.assertEqual(self.seen[0][0], "/api/resource/POS Invoice")
-        self.assertIn(["customer", "=", "Mercy A."], json.loads(self.seen[0][1]["filters"]))
+        (path, body, _), = self.seen
+        self.assertEqual(path, "/api/resource/POS Invoice")
+        self.assertEqual(json.loads(body["filters"]), [["customer", "=", "Mercy A."], ["docstatus", "=", 1], ["posting_date", ">=", before(2)],
+                                                       ["transaction_mode", "=", "Order"], ["is_return", "=", 0]])
+        self.assertEqual((json.loads(body["fields"]), body["limit_page_length"]), (
+            ["name", "posting_date", "custom_pos_recall_reference", "custom_pos_recall_reference.transaction_mode as from_mode"], 0))
+
+    def test_what_is_asked_of_the_limits_and_the_items(self):
+        for name, a, path, fields, filters in (
+                ("limits", ("PP TGR",), "/api/resource/PP TGR Customer Limit", ["name", "most", "days", "together", "from_date", "to_date", "items.item_code as item_code"], []),
+                ("sizes", (["TEE"],), "/api/resource/Item", ["name", "variant_of"], [["variant_of", "in", ["TEE"]]]),
+                ("units", (["COLA"],), "/api/resource/Item", ["name", "stock_uom", "uoms.uom as unit", "uoms.conversion_factor as holds"], [["name", "in", ["COLA"]]])):
+            self.ask(name, *a, answers=[(200, {"data": []})])
+            (got, body, _), = self.seen
+            self.assertEqual((got, json.loads(body["fields"]), json.loads(body["filters"]), body["limit_page_length"]), (path, fields, filters, 0))
+        self.ask("updated", "PP TGR", answers=[(200, {"data": []})])
+        self.assertIn('/api/resource/PP TGR Settings?fields=["name",+"with_limits"]', self.seen[0][0])
 
     def test_rows_without_what_was_asked_for_are_unreadable(self):
         """A request that lost its body on the way: the site answers the names of any records."""

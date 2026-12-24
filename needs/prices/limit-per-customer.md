@@ -14,12 +14,12 @@ verified: run on a bench 2026-12-24 · POS 3.0.0.827 (release 27.1.0's code), ou
 ---
 ## What you build
 Choose by what happens to the extra piece.
-**It may be sold at full price:** a setting, no app. On the promotion tick *Apply Once Per Customer* and leave *Can Repeat In Transaction* off. The customer gets the offer once, and the next piece rings at its normal price.
-**It must not be sold at all, or the limit is a number of units:** our listed app Checkout limits (free). Its record *Limit per customer* names the items, the most, in how many days and the offer's dates. The till refuses what goes over, counting what the customer bought at all the retailer's tills, less what came back.
+**It may be sold at full price:** a setting, no app. Make the promotion for one piece, tick *Apply Once Per Customer* and leave *Can Repeat In Transaction* off. The customer gets the offer once, and the next piece rings at its normal price.
+**It must not be sold at all, or the limit is a number of units:** our listed app Checkout limits (free). Its record *Limit per customer* names the items, the most, and the offer's dates or in how many days. The till refuses what goes over, counting what the customer bought at all the retailer's tills, less what came back.
 
 ## Limits
 - The promotion's setting is once **ever**, by promotion: next weekend needs a new promotion, and 20 items need 20. A sale on hold, a layaway deposit, a canceled sale and a returned one each use up the customer's one time. Walk-ins share one record, so after the first no walk-in gets the offer. It is not given offline.
-- Checkout limits holds a walk-in to the limit on each sale alone. A chain that wants members only adds the card *members-only-items*.
+- Checkout limits goes by the customer on the sale: staff who share one account, or a delivery platform's orders on one record, share one limit. It holds a walk-in to the limit on each sale alone. A chain that wants members only adds the card *members-only-items*.
 - Nobody can approve the extra piece at the till. Offline, or if the app's service does not answer, the sale goes on and is flagged for review.
 - On release 26.12.0, exchange a limited item as a return and then a new sale. A change to an order there is not checked.
 
