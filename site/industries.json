@@ -24,7 +24,8 @@
       "s75_aged_stock",
       "s76_deliveries",
       "s77_bought_together",
-      "s79_customer_segments"
+      "s79_customer_segments",
+      "s86_compare_items"
     ],
     "Fashion and footwear": [
       "s2_bins",

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Compare items</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn cmp">
+<form id="form" class="cmp-find" autocomplete="off">
+  <label class="cmp-ask" for="box">Tap here, then type or scan to compare. To sell, close and scan.</label>
+  <div class="cmp-find-row">
+    <input id="box" class="ivn-input cmp-box" type="text" enterkeyhint="search" dir="auto" maxlength="140">
+    <button type="submit" class="ivn-btn ivn-btn-primary">Find</button>
+  </div>
+</form>
+<p id="note" class="ivn-banner cmp-note" role="status" dir="auto" hidden></p>
+<div id="found" class="cmp-found" hidden></div>
+<table id="table" class="cmp-table" aria-label="Items side by side" hidden></table>
+<p id="missing" class="cmp-small" hidden>— means not entered.</p>
+<script src="ivn-kit.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
