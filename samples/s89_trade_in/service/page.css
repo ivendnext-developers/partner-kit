@@ -1,0 +1,27 @@
+/* S89 — the trade-in page: one step at a time, in the till's side panel or full on a tablet. Drawn with the kit's tokens. */
+body.trd { margin: 0; padding: var(--ivn-s4); background: var(--ivn-surface); color: var(--ivn-text); font-family: var(--ivn-font); }
+.trd > * { max-inline-size: 560px; margin-inline: auto; }
+.trd label, .trd legend { display: block; margin-block-end: var(--ivn-s2); font-size: .95rem; color: var(--ivn-text-muted); }
+.trd h1 { margin: 0 0 var(--ivn-s2); font-size: 1.35rem; }
+.trd-row { display: flex; gap: var(--ivn-s2); }
+.trd .ivn-input { flex: 1 1 8rem; box-sizing: border-box; inline-size: 100%; min-inline-size: 0; min-block-size: 3rem; font-size: 1.1rem; }
+.trd .ivn-btn { min-block-size: 3rem; }
+.trd .ivn-banner { margin-block: var(--ivn-s3); }
+#deal, #wait, #ready { margin-block-start: var(--ivn-s4); }
+.trd-models { display: flex; flex-direction: column; gap: var(--ivn-s2); margin-block: var(--ivn-s2) var(--ivn-s3); max-block-size: 46vh; overflow-y: auto; }
+.trd-models .ivn-btn, .trd-grade { inline-size: 100%; justify-content: flex-start; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.trd-model { display: flex; align-items: center; justify-content: space-between; gap: var(--ivn-s2); margin-block-end: var(--ivn-s3); font-size: 1.1rem; }
+.trd fieldset { margin: 0 0 var(--ivn-s3); padding: 0; border: 0; }
+.trd-grade { display: flex; align-items: center; gap: var(--ivn-s3); box-sizing: border-box; margin-block-end: var(--ivn-s2); padding: var(--ivn-s2) var(--ivn-s3); min-block-size: 3.4rem;
+  border: 1px solid var(--ivn-border); border-radius: var(--ivn-radius); background: var(--ivn-surface); color: inherit; font: inherit; cursor: pointer; }
+.trd-grade[aria-pressed="true"] { border-color: var(--ivn-primary); box-shadow: inset 0 0 0 1px var(--ivn-primary); }
+.trd-grade span { flex: 1 1 auto; }
+.trd-grade small { display: block; color: var(--ivn-text-muted); }
+.trd-value { font-size: 1.4rem !important; font-weight: 700; }
+.trd-small { margin: var(--ivn-s2) 0 var(--ivn-s3); font-size: .9rem; color: var(--ivn-text-muted); }
+.trd-wide { inline-size: 100%; }
+.trd-big { margin: 0 0 var(--ivn-s3); font-size: 1.6rem; font-weight: 700; }
+#ready { text-align: center; }
+.trd-bars { display: block; box-sizing: border-box; inline-size: 100%; block-size: 96px; padding: 12px 0; background: #fff; }      /* white in every theme: a scanner reads dark on light */
+.trd-number { margin: var(--ivn-s2) 0; font-size: 1.7rem; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }

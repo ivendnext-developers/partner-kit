@@ -1,0 +1,1710 @@
+{
+ "manifest_version": 2,
+ "app": "pp_trd",
+ "prefix": "PP TRD",
+ "title": "Trade-in",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A customer's old phone or device taken in at the till against a new one. The cashier presses Trade-in on a sale, scans the device's IMEI or serial number and picks its condition; the value comes from the retailer's trade-in price list, or the cashier types another. The device goes into the store's trade-in location at that value, by its serial number, and the customer gets the value as one of the retailer's own gift cards, whose number goes on the sale. Above the store's limit, or above the price list, a store manager approves it in Desk first; those steps are the retailer's to change. When the key is pressed the till sends the service, outside your site, the store, the POS Profile, the cashier's sign-in name and the sale: its currency, the customer's id, and its items, quantities and units. The service reads, as the app's own user, the trade-ins, the price list, the scanned serial number, items, warehouses, POS Profiles, payment methods, one account, companies, Stock Settings and, once a day, the serial numbers on returned sales. It writes the trade-in, one stock receipt and one gift card with its balance; its user can set the balance of any gift card, and make, submit and cancel stock entries. It reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/trd/",
+  "https://host.docker.internal:8125/trd/setup"
+ ],
+ "doctypes": [
+  {
+   "name": "PP TRD Trade-in",
+   "autoname": "format:TRD-{#####}",
+   "track_changes": 1,
+   "title_field": "serial",
+   "search_fields": "serial,item,store",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP TRD Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "serial",
+     "fieldtype": "Data",
+     "label": "IMEI or serial number",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Model",
+     "options": "Item",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "grade",
+     "fieldtype": "Select",
+     "label": "Condition",
+     "options": "Like new\nGood\nWorn",
+     "reqd": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_value",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "agreed_value",
+     "fieldtype": "Currency",
+     "label": "Agreed value",
+     "options": "currency",
+     "in_list_view": 1,
+     "reqd": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "list_value",
+     "fieldtype": "Currency",
+     "label": "Value on the price list",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "needs_manager",
+     "fieldtype": "Check",
+     "label": "Needs a manager",
+     "description": "The value is above the store's limit or above the price list, or the store has no limit.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cancelled",
+     "fieldtype": "Check",
+     "label": "Cancelled at the counter",
+     "depends_on": "cancelled",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "problem",
+     "fieldtype": "Small Text",
+     "label": "Why not taken in",
+     "depends_on": "problem",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "undo_problem",
+     "fieldtype": "Small Text",
+     "label": "Why not undone",
+     "depends_on": "undo_problem",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_made",
+     "fieldtype": "Section Break",
+     "label": "Stock and credit"
+    },
+    {
+     "fieldname": "stock_item",
+     "fieldtype": "Link",
+     "label": "Entered stock as",
+     "options": "Item",
+     "read_only": 1
+    },
+    {
+     "fieldname": "location",
+     "fieldtype": "Link",
+     "label": "Trade-in location",
+     "options": "Warehouse",
+     "ignore_user_permissions": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stock_receipt",
+     "fieldtype": "Link",
+     "label": "Stock receipt",
+     "options": "Stock Entry",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_card",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "card_number",
+     "fieldtype": "Data",
+     "label": "Credit: gift card number",
+     "no_copy": 1,
+     "description": "Works like cash: whoever has the number can spend it.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "own_item",
+     "fieldtype": "Check",
+     "label": "Came back under its own item",
+     "description": "iVendNext knew this serial number. If a till sold it before, the till does not sell it again: the back office sells it or sends it on.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sold_return",
+     "fieldtype": "Check",
+     "label": "First sale returned after the trade-in",
+     "depends_on": "sold_return",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sold_return_no",
+     "fieldtype": "Data",
+     "label": "That return",
+     "depends_on": "sold_return_no",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_who",
+     "fieldtype": "Section Break",
+     "label": "Who"
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale_ref",
+     "fieldtype": "Data",
+     "label": "The till's number for the sale",
+     "description": "Not a booked sale: the till's own number while it was rung.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_who",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "taken_by",
+     "fieldtype": "Data",
+     "label": "Taken in by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "approved_by",
+     "fieldtype": "Data",
+     "label": "Approved by",
+     "depends_on": "approved_by",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "open_serial",
+     "fieldtype": "Data",
+     "label": "Serial while open",
+     "hidden": 1,
+     "unique": 1,
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "The service's next step",
+     "hidden": 1,
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "touched",
+     "fieldtype": "Int",
+     "label": "The service's clock",
+     "hidden": 1,
+     "no_copy": 1,
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP TRD Price",
+   "autoname": "field:item",
+   "track_changes": 1,
+   "allow_import": 1,
+   "search_fields": "item,stock_item",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Purchase User",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0,
+     "import": 0
+    },
+    {
+     "role": "Purchase Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "Item Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP TRD Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Model",
+     "options": "Item",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "The model a customer hands in, as you sell it new."
+    },
+    {
+     "fieldname": "stock_item",
+     "fieldtype": "Link",
+     "label": "Enters stock as",
+     "options": "Item",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "For a device iVendNext does not know: a stock item with serial numbers, for example Used iPhone 13. A device iVendNext knows comes back under its own item."
+    },
+    {
+     "fieldname": "enabled",
+     "fieldtype": "Check",
+     "label": "Taken in",
+     "default": "1",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "col_values",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "like_new",
+     "fieldtype": "Currency",
+     "label": "Like new",
+     "in_list_view": 1,
+     "non_negative": 1,
+     "description": "No marks, everything works. Leave a condition you do not buy empty."
+    },
+    {
+     "fieldname": "good",
+     "fieldtype": "Currency",
+     "label": "Good",
+     "in_list_view": 1,
+     "non_negative": 1,
+     "description": "Light marks, everything works."
+    },
+    {
+     "fieldname": "worn",
+     "fieldtype": "Currency",
+     "label": "Worn",
+     "in_list_view": 1,
+     "non_negative": 1,
+     "description": "Clear marks or a fault."
+    }
+   ]
+  },
+  {
+   "name": "PP TRD Settings",
+   "autoname": "field:title",
+   "title_field": "title",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP TRD Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "unique": 1,
+     "hidden": 1,
+     "read_only": 1,
+     "default": "Trade-in settings"
+    },
+    {
+     "fieldname": "enabled",
+     "fieldtype": "Check",
+     "label": "Trade-in is on",
+     "default": "1"
+    },
+    {
+     "fieldname": "card_item",
+     "fieldtype": "Link",
+     "label": "Gift card item for trade-in credit",
+     "options": "Item",
+     "description": "A gift card item for trade-in credit only: Allow Multiple Redemptions on, Expiry Days 0; Recharge, Cashback and Use as Store Credit off. Do not change it afterwards: a change reaches every trade-in card that still holds credit."
+    },
+    {
+     "fieldname": "sec_check",
+     "fieldtype": "Section Break",
+     "label": "Check setup"
+    },
+    {
+     "fieldname": "missing",
+     "fieldtype": "Small Text",
+     "label": "What is missing",
+     "read_only": 1,
+     "description": "Written by the button Check setup."
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_trd_section",
+   "fieldtype": "Section Break",
+   "label": "Trade-in",
+   "insert_after": "company"
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_trd_location",
+   "fieldtype": "Link",
+   "label": "Trade-in location",
+   "options": "Warehouse",
+   "insert_after": "pp_trd_section",
+   "description": "On a store: where the devices its customers trade in are kept. Not the store's own location. Blank: this store takes no trade-ins."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_trd_limit",
+   "fieldtype": "Currency",
+   "label": "Trade-in limit without a manager",
+   "insert_after": "pp_trd_location",
+   "non_negative": 1,
+   "description": "A trade-in above this value waits for a store manager. 0 or blank: every trade-in does."
+  },
+  {
+   "dt": "Stock Entry",
+   "fieldname": "pp_trd_trade_in",
+   "fieldtype": "Link",
+   "label": "Trade-in",
+   "options": "PP TRD Trade-in",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "insert_after": "remarks",
+   "depends_on": "pp_trd_trade_in",
+   "description": "Made by Trade-in. To take it back, use Undo on the trade-in: never cancel this entry by hand."
+  },
+  {
+   "dt": "Gift Card",
+   "fieldname": "pp_trd_trade_in",
+   "fieldtype": "Link",
+   "label": "Trade-in",
+   "options": "PP TRD Trade-in",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "insert_after": "item_code",
+   "depends_on": "pp_trd_trade_in"
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP TRD Trade-in",
+   "document_type": "PP TRD Trade-in",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP TRD Valued",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP TRD Waiting for a manager",
+     "allow_edit": "Retail Manager",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP TRD Approved",
+     "allow_edit": "Retail Manager",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP TRD Taking in",
+     "allow_edit": "Retail Manager",
+     "workflow_builder_id": "4"
+    },
+    {
+     "state": "PP TRD Taken in",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "update_value": "Taken in",
+     "workflow_builder_id": "5"
+    },
+    {
+     "state": "PP TRD Not taken in",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "update_value": "Not taken in",
+     "workflow_builder_id": "6"
+    },
+    {
+     "state": "PP TRD Dropped",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "update_value": "Dropped",
+     "workflow_builder_id": "7"
+    },
+    {
+     "state": "PP TRD Undo asked",
+     "allow_edit": "Retail Manager",
+     "workflow_builder_id": "8"
+    },
+    {
+     "state": "PP TRD Undoing",
+     "allow_edit": "Retail Manager",
+     "workflow_builder_id": "9"
+    },
+    {
+     "state": "PP TRD Undone",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "update_value": "Undone",
+     "workflow_builder_id": "10"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP TRD Valued",
+     "action": "PP TRD Ask a manager",
+     "next_state": "PP TRD Waiting for a manager",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Ask a manager\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP TRD Valued",
+     "action": "PP TRD Take in",
+     "next_state": "PP TRD Taking in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Take in\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP TRD Valued",
+     "action": "PP TRD Refuse",
+     "next_state": "PP TRD Not taken in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Refuse\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP TRD Waiting for a manager",
+     "action": "PP TRD Approve",
+     "next_state": "PP TRD Approved",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP TRD Waiting for a manager",
+     "action": "PP TRD Drop",
+     "next_state": "PP TRD Dropped",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP TRD Waiting for a manager",
+     "action": "PP TRD Cancel",
+     "next_state": "PP TRD Dropped",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Cancel\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP TRD Approved",
+     "action": "PP TRD Take in",
+     "next_state": "PP TRD Taking in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Take in\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-7"
+    },
+    {
+     "state": "PP TRD Approved",
+     "action": "PP TRD Cancel",
+     "next_state": "PP TRD Dropped",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Cancel\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-8"
+    },
+    {
+     "state": "PP TRD Taking in",
+     "action": "PP TRD Finish",
+     "next_state": "PP TRD Taken in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Finish\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-9"
+    },
+    {
+     "state": "PP TRD Taking in",
+     "action": "PP TRD Refuse",
+     "next_state": "PP TRD Not taken in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Refuse\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-10"
+    },
+    {
+     "state": "PP TRD Taken in",
+     "action": "PP TRD Undo",
+     "next_state": "PP TRD Undo asked",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-11"
+    },
+    {
+     "state": "PP TRD Undo asked",
+     "action": "PP TRD Start undo",
+     "next_state": "PP TRD Undoing",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Start undo\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-12"
+    },
+    {
+     "state": "PP TRD Undo asked",
+     "action": "PP TRD Keep",
+     "next_state": "PP TRD Taken in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Keep\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-13"
+    },
+    {
+     "state": "PP TRD Undoing",
+     "action": "PP TRD Finish undo",
+     "next_state": "PP TRD Undone",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Finish undo\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-14"
+    },
+    {
+     "state": "PP TRD Undoing",
+     "action": "PP TRD Keep",
+     "next_state": "PP TRD Taken in",
+     "allowed": "PP TRD Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Keep\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's own service takes this step: it is offered to no person",
+     "workflow_builder_id": "action-15"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 440
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 440
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "6",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": -280
+     }
+    },
+    {
+     "id": "7",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 800
+     }
+    },
+    {
+     "id": "8",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 80
+     }
+    },
+    {
+     "id": "9",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 440
+     }
+    },
+    {
+     "id": "10",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 800
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 80,
+      "y": 260
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-4",
+     "type": "transition",
+     "source": "action-2",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": -100
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "6"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-6",
+     "type": "transition",
+     "source": "action-3",
+     "target": "6",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 440
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-4",
+     "type": "transition",
+     "source": "2",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-3",
+     "type": "transition",
+     "source": "action-4",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 80,
+      "y": 620
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-2-action-5",
+     "type": "transition",
+     "source": "2",
+     "target": "action-5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-7",
+     "type": "transition",
+     "source": "action-5",
+     "target": "7",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 230,
+      "y": 620
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-2-action-6",
+     "type": "transition",
+     "source": "2",
+     "target": "action-6",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-7",
+     "type": "transition",
+     "source": "action-6",
+     "target": "7",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 260
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-3-action-7",
+     "type": "transition",
+     "source": "3",
+     "target": "action-7",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-4",
+     "type": "transition",
+     "source": "action-7",
+     "target": "4",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 620
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-3-action-8",
+     "type": "transition",
+     "source": "3",
+     "target": "action-8",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-8-7",
+     "type": "transition",
+     "source": "action-8",
+     "target": "7",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 80
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-4-action-9",
+     "type": "transition",
+     "source": "4",
+     "target": "action-9",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-9-5",
+     "type": "transition",
+     "source": "action-9",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-10",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": -100
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "6"
+     }
+    },
+    {
+     "id": "edge-4-action-10",
+     "type": "transition",
+     "source": "4",
+     "target": "action-10",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-10-6",
+     "type": "transition",
+     "source": "action-10",
+     "target": "6",
+     "sourceHandle": "top",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-11",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 140
+     },
+     "data": {
+      "from_id": "5",
+      "to_id": "8"
+     }
+    },
+    {
+     "id": "edge-5-action-11",
+     "type": "transition",
+     "source": "5",
+     "target": "action-11",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-11-8",
+     "type": "transition",
+     "source": "action-11",
+     "target": "8",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-12",
+     "type": "action",
+     "position": {
+      "x": 1760,
+      "y": 260
+     },
+     "data": {
+      "from_id": "8",
+      "to_id": "9"
+     }
+    },
+    {
+     "id": "edge-8-action-12",
+     "type": "transition",
+     "source": "8",
+     "target": "action-12",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-12-9",
+     "type": "transition",
+     "source": "action-12",
+     "target": "9",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-13",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 20
+     },
+     "data": {
+      "from_id": "8",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-8-action-13",
+     "type": "transition",
+     "source": "8",
+     "target": "action-13",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-13-5",
+     "type": "transition",
+     "source": "action-13",
+     "target": "5",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-14",
+     "type": "action",
+     "position": {
+      "x": 1760,
+      "y": 620
+     },
+     "data": {
+      "from_id": "9",
+      "to_id": "10"
+     }
+    },
+    {
+     "id": "edge-9-action-14",
+     "type": "transition",
+     "source": "9",
+     "target": "action-14",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-14-10",
+     "type": "transition",
+     "source": "action-14",
+     "target": "10",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-15",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 260
+     },
+     "data": {
+      "from_id": "9",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-9-action-15",
+     "type": "transition",
+     "source": "9",
+     "target": "action-15",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-15-5",
+     "type": "transition",
+     "source": "action-15",
+     "target": "5",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP TRD agreed at the counter",
+   "record_type": "PP TRD Trade-in",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP TRD Valued",
+    "PP TRD Waiting for a manager",
+    "PP TRD Approved",
+    "PP TRD Taking in",
+    "PP TRD Taken in",
+    "PP TRD Not taken in",
+    "PP TRD Dropped",
+    "PP TRD Undo asked",
+    "PP TRD Undoing",
+    "PP TRD Undone"
+   ],
+   "locked_fields": [
+    "agreed_value",
+    "serial",
+    "store",
+    "customer",
+    "item",
+    "grade"
+   ],
+   "message": "The cashier and the customer agreed this at the counter. To change it, drop this trade-in and start a new one."
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP TRD Trade-ins by store and day",
+   "ref_doctype": "PP TRD Trade-in",
+   "report_type": "Report Builder",
+   "columns": [
+    "creation",
+    "store",
+    "item",
+    "grade",
+    "agreed_value",
+    "serial",
+    "own_item",
+    "sold_return",
+    "taken_by",
+    "approved_by",
+    "name"
+   ],
+   "filters": [
+    [
+     "finished_as",
+     "=",
+     "Taken in"
+    ],
+    [
+     "creation",
+     "Timespan",
+     "last 30 days"
+    ]
+   ],
+   "order_by": "creation desc",
+   "add_total_row": 1,
+   "roles": [
+    "Retail Manager",
+    "Stock User",
+    "Stock Manager",
+    "Accounts User",
+    "Accounts Manager",
+    "System Manager"
+   ]
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP TRD Trade-ins waiting for a manager",
+   "document_type": "PP TRD Trade-in",
+   "function": "Count",
+   "filters": [
+    [
+     "workflow_state",
+     "=",
+     "PP TRD Waiting for a manager"
+    ]
+   ],
+   "color": "#b26b00"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP TRD Trade-in",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/trade_in.html#the-trade-in"
+  },
+  {
+   "doc_type": "PP TRD Price",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/trade_in.html#the-price-list"
+  },
+  {
+   "doc_type": "PP TRD Settings",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/trade_in.html#setup"
+  }
+ ],
+ "records": [
+  {
+   "doctype": "PP TRD Settings",
+   "name": "Trade-in settings",
+   "values": {
+    "title": "Trade-in settings",
+    "enabled": 1
+   }
+  }
+ ],
+ "sale_attributes": [
+  {
+   "name": "PP TRD Trade-in"
+  },
+  {
+   "name": "PP TRD Trade-in credit"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP TRD Trade-in feed",
+   "description": "the trade-in service values devices and makes the receipt and the credit as this user",
+   "events": [
+    "PP TRD Trade-in"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "page",
+   "point": "page",
+   "label": "Trade-in",
+   "endpoint_url": "https://host.docker.internal:8125/trd/",
+   "page_placement": "Till key",
+   "page_height": 100,
+   "page_send_user": 0,
+   "page_send_sale": 1,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 1
+  },
+  {
+   "key": "setup",
+   "point": "desk_action",
+   "label": "Trade-in: check setup",
+   "endpoint_url": "https://host.docker.internal:8125/trd/setup",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP TRD Settings",
+   "label": "Check setup",
+   "placement": "form",
+   "service": "setup",
+   "roles": [
+    "System Manager",
+    "Retail Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Serial No",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Payment Template",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Mode of Payment",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Account",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Settings",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Entry",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read",
+    "create",
+    "submit",
+    "write",
+    "cancel"
+   ]
+  },
+  {
+   "doctype": "Serial and Batch Bundle",
+   "role": "PP TRD Integration",
+   "rights": [
+    "write",
+    "create",
+    "submit",
+    "cancel"
+   ]
+  },
+  {
+   "doctype": "Gift Card",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read",
+    "create"
+   ]
+  },
+  {
+   "doctype": "Gift Card Balance",
+   "role": "PP TRD Integration",
+   "rights": [
+    "read",
+    "create",
+    "submit"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP TRD": "Trade-in",
+    "PP TRD Trade-in": "Trade-in",
+    "PP TRD Price": "Trade-in price",
+    "PP TRD Settings": "Trade-in settings",
+    "PP TRD Trade-in credit": "Trade-in credit",
+    "PP TRD Trade-ins by store and day": "Trade-ins by store and day, last 30 days",
+    "PP TRD Trade-ins waiting for a manager": "Trade-ins waiting for a manager",
+    "PP TRD Trade-in feed": "Trade-in feed",
+    "PP TRD Integration": "Trade-in (the app's own user)",
+    "PP TRD Valued": "Valued",
+    "PP TRD Waiting for a manager": "Waiting for a manager",
+    "PP TRD Approved": "Approved",
+    "PP TRD Taking in": "Taking in",
+    "PP TRD Taken in": "Taken in",
+    "PP TRD Not taken in": "Not taken in",
+    "PP TRD Dropped": "Dropped",
+    "PP TRD Undo asked": "Undo asked",
+    "PP TRD Undoing": "Undoing",
+    "PP TRD Undone": "Undone",
+    "PP TRD Ask a manager": "Ask a manager",
+    "PP TRD Take in": "Take in",
+    "PP TRD Refuse": "Refuse",
+    "PP TRD Approve": "Approve",
+    "PP TRD Drop": "Drop",
+    "PP TRD Cancel": "Cancel",
+    "PP TRD Finish": "Finish",
+    "PP TRD Undo": "Undo",
+    "PP TRD Start undo": "Start undo",
+    "PP TRD Keep": "Keep",
+    "PP TRD Finish undo": "Finish undo"
+   }
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Trade-in</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn trd">
+<form id="scan" autocomplete="off">
+  <label for="serial">Tap here, then scan or type the IMEI or serial number. On a phone: IMEI 1 (dial *#06#).</label>
+  <div class="trd-row">
+    <input id="serial" class="ivn-input" type="text" enterkeyhint="search" dir="ltr" maxlength="60" autocapitalize="characters" spellcheck="false">
+    <button type="submit" class="ivn-btn ivn-btn-primary">Find</button>
+  </div>
+</form>
+<p id="note" class="ivn-banner" role="status" dir="auto" hidden></p>
+<form id="deal" autocomplete="off" hidden>
+  <p id="device" class="trd-small" dir="ltr"></p>
+  <div id="pick" hidden>
+    <label for="find">Model</label>
+    <input id="find" class="ivn-input" type="text" dir="auto" placeholder="Type to find the model">
+    <div id="models" class="trd-models"></div>
+  </div>
+  <div id="model" class="trd-model" hidden><strong id="model-name" dir="auto"></strong> <button type="button" id="other" class="ivn-btn">Change</button></div>
+  <fieldset id="grades" hidden><legend>Condition</legend><div id="grade-list"></div></fieldset>
+  <div id="worth" hidden>
+    <label for="value">Value to the customer (<span id="currency"></span>)</label>
+    <input id="value" class="ivn-input trd-value" type="text" inputmode="decimal" dir="ltr" maxlength="14">
+    <p id="listed" class="trd-small"></p>
+    <button type="submit" id="take" class="ivn-btn ivn-btn-primary trd-wide">Take it in</button>
+  </div>
+</form>
+<section id="wait" hidden>
+  <h1 id="wait-title"></h1>
+  <p id="wait-what" dir="auto"></p>
+  <button type="button" id="cancel" class="ivn-btn trd-wide">Cancel</button>
+</section>
+<section id="ready" hidden>
+  <h1>Credit ready</h1>
+  <p id="ready-value" class="trd-big"></p>
+  <svg id="bars" class="trd-bars" role="img" aria-label="Barcode of the credit's number"></svg>
+  <p id="number" class="trd-number" dir="ltr"></p>
+  <p>Ask the customer to take a photo of this number.</p>
+  <p id="next" class="trd-small"></p>
+  <button type="button" id="done" class="ivn-btn ivn-btn-primary trd-wide">Done</button>
+</section>
+<script src="ivn-kit.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
