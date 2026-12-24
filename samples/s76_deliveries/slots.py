@@ -260,17 +260,18 @@ def _day_on_sale(slot: dict | None, left: list) -> datetime.date | None:
 def why_of(slot: dict, no_plan: bool, today: datetime.date) -> str:
     """The one reason to look at a slot that its own record and its sale give; ``look`` adds what a full window gives."""
     day, on_sale = day_of(slot.get("day")), day_of(slot.get("sale_day"))
-    if slot["status"] not in (BOOKED, NO_SLOT) or not day or day < today:
+    says = f"The sale says {words_of(on_sale)}" if on_sale and on_sale != day and day == day_of(slot.get("first_day")) else ""      # not when the planner moved it
+    if slot["status"] not in (BOOKED, NO_SLOT) or not day:
         return ""
+    if day < today:                        # its day went by and the sale was given a later one: no list of the days to come has it
+        return says if slot["status"] == BOOKED and not no_plan and on_sale and on_sale >= today else ""
     if slot["status"] == NO_SLOT:
         return W_NO_SLOT
     if not slot.get("window"):
         return W_WINDOW
     if no_plan:
         return W_NO_PLAN
-    if on_sale and on_sale != day and day == day_of(slot.get("first_day")):     # not when the planner moved it
-        return f"The sale says {words_of(on_sale)}"
-    return ""
+    return says
 
 
 def settle(sales: dict, slots: dict, plans: dict, windows: list, now: datetime.datetime, asked: set) -> tuple[list, dict]:

@@ -250,6 +250,12 @@ class LookTest(Base):
         self.assertEqual([got[s["name"]] for s in rows], ["No slot", "Pick a window", "No delivery planned on the sale", "The sale says Fri 25 Dec", "", ""])
         self.assertEqual(set(self.why(*rows, today=SAT)[0].values()), {""})
 
+    def test_a_delivery_given_a_later_day_once_the_slots_day_is_past_is_listed(self):
+        moved = slot("DS-00003", day=FRI, first_day="2026-12-24", sale_day="2026-12-28")      # by the planner
+        rows = [slot("DS-00001", sale_day="2026-12-28"), slot("DS-00002", sale_day="2026-12-24"), moved, slot("DS-00004", sale_day="2026-12-28", status=slots.FREED)]
+        got, _ = self.why(*rows, today=SAT)
+        self.assertEqual([got[s["name"]] for s in rows], ["The sale says Mon 28 Dec", "", "", ""])
+
     def test_a_window_with_more_than_it_takes_is_shown_on_the_last_ones(self):
         _, full = self.why(taken=[{"window": "W1", "day": "2026-12-24", "store": "Main", "n": 3}])
         self.assertEqual(full, [("W1", THU, None, "3 of 2 in this window", 1)])

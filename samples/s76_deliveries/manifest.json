@@ -970,6 +970,7 @@
     "phone",
     "town",
     "postcode",
+    "till_sale",
     "sales_order",
     "note"
    ],
@@ -1005,6 +1006,7 @@
     "phone",
     "town",
     "postcode",
+    "till_sale",
     "sales_order",
     "note"
    ],

@@ -8,7 +8,7 @@ The planner writes each store's **delivery windows**: the hours, how many delive
 
 - **The last place goes to one till.** The service writes the slot first, then counts the lower numbers of that window and day. The site gives its numbers out one at a time, so no lock is needed.
 - **One pass every 15 minutes ties each slot to its paid sale or order.** An order keeps one place however often it changes. A slot nobody paid for is freed, and so is one whose goods were returned or are collected.
-- **The planner has two lists:** *Tomorrow's delivery slots*, with each customer's name, phone and town, and *Delivery slots to look at*: a delivery sold with no slot, one the cashier forgot to plan, one planned for another day, a window with more than it takes. To move a delivery, they change its **Day**.
+- **The planner has two lists:** *Tomorrow's delivery slots*, with each customer's name, phone and town, and *Delivery slots to look at*: a delivery sold with no slot, one the cashier forgot to plan, one planned for another day, a window with more than it takes. Both name the till sale, which the store needs to find it and make its delivery note. To move a delivery, they change its **Day**.
 - **The customer's details stay on the retailer's site.** The service makes a slot without its sale, then sets the sale with `bulk_update`, which answers only what failed; the site itself fetches the name, phone and town onto the slot.
 - A slot has no workflow: its state (*Held*, *Booked*, *No slot*, *Freed*) is the service's own finding, and what a person decides is a field.
 
