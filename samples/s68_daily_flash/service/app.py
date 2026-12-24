@@ -601,7 +601,12 @@ class Service:
             a, b = str(r["from_date"])[:10], str(r["to_date"])[:10]
             if b < since and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
                 continue
-            out["written"] += self.add_up(door, r["name"], yesterday, me, t)
+            try:
+                out["written"] += self.add_up(door, r["name"], yesterday, me, t)
+            except TenantError as e:
+                if not e.code or e.code == 401 or e.code >= 500:
+                    raise
+                print(json.dumps({"period_not_saved": r["name"], "error": str(e), "kind": e.kind}), flush=True)     # this one alone
         return out
 
     def targets_of(self, door, company: str, first: datetime.date, last: datetime.date, t: Clock) -> list:

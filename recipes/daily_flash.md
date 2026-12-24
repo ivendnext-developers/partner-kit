@@ -83,7 +83,7 @@ A manager reads the list with *PP FLS Visitor Reader*. A User Permission for the
 
 *PP FLS Period* adds up the flashes: each store's sales so far, its target so far and the share, the target of the whole period and what is still to sell. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
 
-The figures are the flashes' own as they stand, approved or not yet, up to yesterday. Load the targets before the month starts: a flash keeps the target it was worked out with. The share compares the sales of the days that had a target with those targets, and a store with no target shows none.
+The figures are the flashes' own as they stand, approved or not yet, up to yesterday. Load the targets before the month starts: a flash keeps the target it was worked out with. The share compares the sales of the days that had a target with those targets, and a store with no target shows none. Finance opens it (*Accounts User*, *Accounts Manager*), and so does whoever has *PP FLS Reader*, which also mails them the approved flash.
 
 ## Limits
 
@@ -92,6 +92,7 @@ The figures are the flashes' own as they stand, approved or not yet, up to yeste
 - **An order delivered by the back office and not billed yet** is not in the flash: it counts on the day of its invoice.
 - **An opening invoice** is no sale, this year or last: it brings over what a customer owed in the old system.
 - **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
+- **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, export the list.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 

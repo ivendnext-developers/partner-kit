@@ -112,6 +112,15 @@ class Periods(unittest.TestCase):
         self.assertEqual(self.work()["made"], 2)
         self.assertEqual((self.s.t[fls.PERIOD][MONTH]["sales"], self.s.t[fls.PERIOD]["December 2026-Other"]["sales"]), (1930.0, 5000.0))
 
+    def test_p11_one_season_the_site_refuses_does_not_stop_the_others(self):
+        self.ordinary()
+        bad, good = self.season("Bad"), self.season("Good")
+        real = self.s.doc
+        self.s.doc = lambda doctype, name, timeout=None: real(doctype, name if name != bad else "gone", timeout)
+        self.work()
+        self.assertNotIn("sales", self.s.t[fls.PERIOD][bad])
+        self.assertEqual(self.s.t[fls.PERIOD][good]["sales"], 1930.0)
+
     def test_p10_a_finished_month_says_what_it_was_short_of(self):
         self.flash(D(2026, 11, 30), (A, 900.0, 1000.0))
         for day in (29, 30):

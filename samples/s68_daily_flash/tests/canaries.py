@@ -216,6 +216,7 @@ CANARIES = [
     ("a long file waits its turn", S, "while self.clock() < end:", "while True:", V + "test_v14_what_the_time_does_not_allow_waits_for_the_next_pass"),
     ("a request line a site accepts", S, "CHUNK_BYTES = 2000", "CHUNK_BYTES = 200000", V + "test_v15_a_long_list_of_stores_is_read_in_lines_a_site_accepts"),
     ("the share of target reads the days with one", S, '[*so_far, [fls.STORE_LINE, "target", ">", 0]]', "[*so_far]", PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
+    ("one refused season stops no other", S, "                if not e.code or e.code == 401 or e.code >= 500:", "                if True:", PE + "test_p11_one_season_the_site_refuses_does_not_stop_the_others"),
     ("no target, no month", S, "if self.targets_of(door, company, first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
     ("up to yesterday", S, '["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]', '["flash_date", "between", [first.isoformat(), last.isoformat()]]', PE + "test_p4_todays_flash_made_by_hand_is_not_in_it_yet"),
     ("an old period with a flash changed since is worked out again", S, " and not any(c == r", " and any(c != r", PE + "test_p5_a_flash_worked_out_again_moves_its_month_an_old_one_too"),
