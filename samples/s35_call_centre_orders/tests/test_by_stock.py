@@ -301,13 +301,13 @@ class TreeTest(unittest.TestCase):
 
     def test_ship_from_is_read_above_the_store_and_blank_is_its_own_store(self):
         t = tree()
-        self.assertEqual(route.walk("Maadi", t.get), (MAADI, "Maadi", route.NEAREST))
-        self.assertEqual(route.walk("Maadi", tree(on=None).get), (MAADI, "Maadi", route.OWN))
-        self.assertEqual(route.walk("Giza", t.get), (None, None, route.NEAREST))
+        self.assertEqual(route.walk("Maadi", t.get), (MAADI, "Maadi", route.NEAREST, None))
+        self.assertEqual(route.walk("Maadi", tree(on=None).get), (MAADI, "Maadi", route.OWN, None))
+        self.assertEqual(route.walk("Giza", t.get), (None, None, route.NEAREST, None))
 
     def test_a_looping_tree_ends(self):
         loop = {"A": {"parent_territory": "B"}, "B": {"parent_territory": "A", F: MAADI}}
-        self.assertEqual(route.walk("A", loop.get), (MAADI, "B", route.OWN))
+        self.assertEqual(route.walk("A", loop.get), (MAADI, "B", route.OWN, None))
         self.assertEqual(route.by_distance("A", loop), [MAADI])
 
     def test_the_library_prefix_names_both_fields(self):

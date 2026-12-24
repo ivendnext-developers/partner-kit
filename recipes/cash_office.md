@@ -69,7 +69,7 @@ The till already has two cash limits, on the **POS Shift Profile**: at the *Warn
 | The change given | taken off from the release after 26.12.0; 26.12.0 counts the cash before change, so its till can warn early, and go on warning after a pick-up |
 | The levels | the team's POS Shift Profile, else the cashier's |
 
-The message gives both figures where they differ. The rule is `cof.py` `counts_change`: one build number, never a list of versions.
+The message gives both figures where they differ. The rule is `cof.py` `counts_change`: the till's version 3.0 (release 26.12 and its fix releases) counts before change, 3.1 and later take it off.
 
 **Five things to copy.**
 

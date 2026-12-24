@@ -309,6 +309,8 @@ SKIP = {
                          "its two cash limits",
     "Payment Template": "the payment methods a POS Profile takes from one shared list, set up once in Desk (S89 reads whether a till takes "
                         "gift cards)",
+    "Shipping Rule": "a delivery fee and what it goes by, set up once in Desk (S35 reads a district's before it puts it on an order); a "
+                     "setting, not a business record",
     "Item Alternative": "the items a retailer offers in place of another, set up once in Desk (S86 reads them to open beside the item "
                         "scanned); a setting, not a business record",
     "Item Tax Template": "the tax an item or an item group carries, set up once in Desk (S80 reads its rates for the same reason); "

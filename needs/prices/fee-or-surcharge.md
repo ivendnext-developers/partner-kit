@@ -11,6 +11,7 @@ recipe: none
 sample: none
 request: -
 verified: read 2026-12-13 · the till's and the engine's code in the December release (the till's surcharge pass, the service mode, the engine's Surcharge); not run on a site
+related: call-centre-orders-by-district
 ---
 ## What you build
 A setting in iVendNext Desk: a Surcharge, with the company's Surcharge Accounts row. An item that carries a default surcharge (*Has Default Surcharges* on the item) adds it to every sale of that item; a service mode's service charge is added to every sale in that mode; and the cashier can add a surcharge to one line or to the whole sale. The till books it on the server, the same as Desk.
