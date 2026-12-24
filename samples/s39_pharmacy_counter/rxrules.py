@@ -535,14 +535,16 @@ def settle(dispensings: list, shop: dict) -> None:
 
 def changed_order(wanted: dict, orders: dict) -> str:
     """1.4.2: the order a change is of, when the till does not say (before release 27.1.0): of the patient's orders that
-    still wait for goods, the one closest to what the change leaves (``wanted``: ``{item: stock quantity}``), then the newest."""
+    still wait for goods, the one closest to what the change leaves (``wanted``: ``{item: stock quantity}``): the fewest items that
+    differ (a change mostly touches one line), then the least quantity, then the newest."""
     ends = order_ends(orders)
     open_ = [n for n, o in orders.items() if o["docstatus"] == 1 and ends[n][0] == n and (o["stands"] is None or any(
         q - o["given"].get(i, 0.0) > 1e-9 for i, q in o["stands"].items()))]
 
     def apart(n):
         have = orders[n]["items"] if orders[n]["stands"] is None else orders[n]["stands"]
-        return sum(abs(wanted.get(i, 0.0) - have.get(i, 0.0)) for i in set(wanted) | set(have))
+        off = [gap for i in set(wanted) | set(have) if (gap := abs(wanted.get(i, 0.0) - have.get(i, 0.0))) > 1e-6]
+        return len(off), sum(off)
     return min(sorted(open_, key=lambda n: orders[n]["made"], reverse=True), key=apart, default="")
 
 
@@ -819,7 +821,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             last = written + datetime.timedelta(days=r["validity"] - 1)
             return _refuse(line, f"Prescription {rx['name']} was valid until {last.isoformat()}.")
         fp = fingerprint(rx)
-        first = min((d for d in shop["dispensings"] if d["status"] in (DISPENSED, RETURNED)
+        # 1.4.2: an order that still waits has dispensed nothing: its prescription may be corrected, and the order changed
+        first = min((d for d in shop["dispensings"] if d["status"] in (DISPENSED, RETURNED) and not d.get("waiting")
                      and rx["name"] in d["fingerprints"]), key=lambda d: d["seq"], default=None)
         if first and first["fingerprints"][rx["name"]] != fp:
             return _refuse(line, f"Prescription {rx['name']} was changed after it was dispensed. Enter a new one.")
@@ -941,7 +944,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             if had + now > cap + 1e-9:
                 order = next((o for o, q in waits.items() if had - q + now <= cap + 1e-9), "")
                 if order:             # 1.4.2: the patient's own order holds it: say which, and what to do
-                    return _refuse(lines[i], f"Hand over or cancel the patient's order {order}: it reaches the limit for {name}.")
+                    return _refuse(lines[i], f"The patient's order {order} uses up the limit: hand that over instead, or cancel it. ({name})")
                 until = min((d["day"] for d in counted if d["day"] >= since), default=today) + datetime.timedelta(days=days)
                 return _refuse(lines[i], plain(f"The patient has reached the limit for {name} until {until.isoformat()}.", 100))
         if i not in recorded:                  # by line, never by item and quantity: two equal lines are two lines

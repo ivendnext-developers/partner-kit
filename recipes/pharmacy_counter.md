@@ -145,7 +145,7 @@ the state, so the service that answers presses keeps nothing.
    - If the insert fails because the name exists (409), another till took that number: read again and decide again.
    - Every dispensing of one patient is thereby decided in turn.
    - Checkout pressed again for the same transaction keeps its reservation. A changed transaction releases it. When nothing
-     that you count is left on it, write that on the reservation too: the rest is then booked under the same `sale_ref`, and
+     that you count is left on it, or it is another customer's by now, write that on the reservation too: the rest is then booked under the same `sale_ref`, and
      a reservation that still held the medicine would read *Dispensed* again.
    - A sent sale paid at the cash till takes over the reservation the pharmacist's Checkout made (the parked sale keeps that
      sale's `sale_ref`; the till gives the rung-up transaction a new one): it is not counted against the sale, the new
@@ -165,7 +165,8 @@ the state, so the service that answers presses keeps nothing.
      Of an order and its changes, count one reservation, the furthest along;
    - **what still stands of an order is on its Sales Order** (`custom_sale_order_reference_number`): the rows that are left, or
      what was delivered once it is *Closed*. A cancel of a part, at the till or on the Desk, takes its rows off. So a canceled
-     order frees the patient at once, and a part that was collected still counts;
+     order frees the patient at once, and a part that was collected still counts. Until goods are handed over, let the prescription
+     be corrected: nothing was dispensed yet;
    - **it becomes *Released*** when its booked sale is canceled, or when it was never booked and its POS day (`POS
      Opening Entry`) is *Closed*, or when the park it names is gone and its sale was never booked (a sent sale voided
      at the cash till after Checkout). Read the park before the sale: paying deletes the park and books the sale in one step;

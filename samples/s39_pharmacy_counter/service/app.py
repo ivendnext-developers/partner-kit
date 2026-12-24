@@ -665,15 +665,17 @@ class Service:
             settings, _, _ = self.basics(name, shop)
             today = rxrules.today_at(settings["hours"], self.now())
             since = (today - datetime.timedelta(days=SWEEP_DAYS)).isoformat()
-            with ThreadPoolExecutor(max_workers=3) as pool:
+            with ThreadPoolExecutor(max_workers=4) as pool:
                 jobs = [pool.submit(self._list, shop, self.dt("Dispensing"), ["sale_ref", "customer"],
                                     [["status", "=", rxrules.RESERVED], ["day", ">=", since]], order_by="creation desc",
                                     limit=SWEEP_MAX)]
-                # 1.4.2: the orders canceled or changed since yesterday, however old: the register shows what still stands
+                # 1.4.2: the orders canceled or changed at a till, or closed on the Desk, since yesterday, however old: the
+                # register shows what still stands
                 eve = (today - datetime.timedelta(days=1)).isoformat()
                 jobs += [pool.submit(self._list, shop, "POS Invoice", ["customer"], [
                     ["transaction_mode", "=", "Order"], ["docstatus", "=", 1], ["posting_date", ">=", eve], one])
                     for one in (["is_return", "=", 1], ["custom_pos_recall_reference", "is", "set"])]
+                jobs.append(pool.submit(self._list, shop, "Sales Order", ["customer"], [["status", "=", "Closed"], ["modified", ">=", eve]]))
                 reserved, *moved = [j.result() for j in jobs]
             refs = sorted({r["sale_ref"] for r in reserved if r.get("sale_ref")})
             nobody = settings["walk_ins"] | (self.nobody.get((name, shop["key"])) or (0, set()))[1]
@@ -727,7 +729,7 @@ class Service:
         rules = [rule_of(x) for x in ctx["lines"]]
         directions = [bool(rxrules.nearest_group(x["group"], groups, lambda row: row[3])) for x in ctx["lines"]]
         if not any(rules) and not any(directions) and not changes:
-            self.release_earlier(shop, ctx, keep=None, empty=True)
+            self.release_earlier(shop, ctx, keep=None, allowed=True)
             return {"verdict": "allow"}
         walk, sure = not ctx["customer"] or ctx["customer"] in settings["walk_ins"], True
         if not walk:
@@ -811,7 +813,7 @@ class Service:
                         keep = self.reserve(shop, ctx, dispensings, answer["record"], today)
                     except Taken:
                         continue                         # another till took the number: read again, decide again
-            self.release_earlier(shop, ctx, keep=keep, empty=answer["verdict"] == "allow" and not answer.get("record"))
+            self.release_earlier(shop, ctx, keep=keep, allowed=answer["verdict"] != "refuse")
             sent = (answer.get("record") or {}).get("sent")
             if keep and sent:            # 0.1.5: the sent sale's reservation, taken over by this one
                 for d in dispensings:
@@ -854,12 +856,11 @@ class Service:
             except (ShopUnreadable, Taken):
                 pass
 
-    def release_earlier(self, shop: dict, ctx: dict, keep: str | None, empty: bool = False) -> None:
+    def release_earlier(self, shop: dict, ctx: dict, keep: str | None, allowed: bool = False) -> None:
         """This sale's (or document's) earlier reservations, made on an earlier press of Pay or an earlier submit, other
-        than the one kept: released (best effort). Read by the sale's reference, whoever the customer was then. ``empty``
-        (1.4.2): the sale is allowed with no such medicine left on it, so what it held is taken off: once this sale is
-        booked, a dispensing that still held it would read *Dispensed* again."""
-        values = {"status": rxrules.RELEASED, **({"lines_json": json.dumps({"lines": [], "taken_off": True})} if empty else {})}
+        than the one kept: released (best effort). Read by the sale's reference, whoever the customer was then. ``allowed``
+        (1.4.2): this sale may be paid. Where it holds no such medicine any more, or is another customer's by now, what the
+        earlier one held is taken off: once the sale is booked, it would read *Dispensed* again."""
         if not ctx["sale_ref"]:
             return
         try:
@@ -869,6 +870,9 @@ class Service:
             return
         for d in rows:
             if d["sale_ref"] == ctx["sale_ref"] and d["status"] == rxrules.RESERVED and d["name"] != keep:
+                values = {"status": rxrules.RELEASED}
+                if allowed and (not keep or d["customer"] != ctx["customer"]):
+                    values["lines_json"] = json.dumps({"lines": [], "taken_off": True})
                 try:
                     self.api.update(shop["url"], shop["key"], self.dt("Dispensing"), d["name"], values)
                 except (ShopUnreadable, Taken):

@@ -90,11 +90,12 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 ### 1.4.2
 
 - **An order at the till counts for as long as it stands, on every release.** The till books an order placed on its order screen, and a layaway plan, with no sale reference. Up to 1.4.1 the service read such an order as a sale nobody paid for and released it when its POS day closed: the next day a prescription for one fill was dispensed again, a patient at a cap bought again, and the order left the *Prescriptions register*. The service now finds each order by its POS day and its quantities, and reads from its Sales Order what still stands. An order released by an earlier version counts again at the patient's next check.
-- **An order canceled, or a part of it, stops counting at once,** at the till or on the Desk (before, a canceled order held the patient until the day closed). The register follows within a minute of a cancel at the till.
-- **An order that waits says so.** Instead of *nothing left to dispense* or *has reached the limit*, the check names the order: *Prescription ⟨number⟩ is on order ⟨number⟩: hand that over, or cancel it.*
+- **An order canceled at the till, or closed on the Desk, stops counting at once,** and so does a part of it (before, a canceled order held the patient until the day closed). The register follows within a minute. To free an order's fill, cancel the order: its *Dispensing* set to *Released* by hand reads *Dispensed* again.
+- **An order that waits says so.** Instead of *nothing left to dispense* or *has reached the limit*, the check names the order: *Prescription ⟨number⟩ is on order ⟨number⟩: hand that over, or cancel it.* Until its goods are handed over, its prescription may still be corrected.
 - **On release 26.12.0 an order at the limit can be changed.** That till does not say that a check is about a change, nor of which order, so the check refused it. The service knows such a question by the key it is asked under, and takes the patient's waiting order that is closest to what the change leaves.
+- **Not covered:** a layaway whose deposit another till takes. It is booked under that till's POS day, so it is not found, as before.
 - **An order of a medicine that may not come back can be canceled:** its goods never left the store. Goods handed over are refused as before.
-- **A medicine asked about at Checkout and then taken off** uses nothing up when the rest is paid.
+- **A medicine asked about at Checkout and then taken off** uses nothing up when the rest is paid. Nor does a sale that was asked about for one customer and paid by another.
 - **A box bought before the cap's days** makes no room when it is brought back.
 - **An opening invoice** (a line of words, with no item) is submitted on the Desk: this app has nothing to say of it.
 - The service alone changed: in a copy, take `rxrules.py` and `service/app.py` again.

@@ -346,7 +346,7 @@ class ChangedOrder(Till):
     def test_another_order_of_the_same_day_stays_counted(self):
         self.order((CAP, 1))
         o = self.order((("FLU", "Food"), 1))
-        self.assertIn("reaches the limit", self.change(o, (("FLU", "Food"), 2)))
+        self.assertIn("uses up the limit", self.change(o, (("FLU", "Food"), 2)))
 
     def test_the_newest_reservation_is_not_the_orders_when_its_quantities_differ(self):
         """1 ordered, then a basket of 1 more left on another till: the change of the order frees the order's alone."""
@@ -365,7 +365,7 @@ class ChangedOrder(Till):
         o = self.booked_order([(CAP, 1), (FILL, 7)])
         self.assertTrue(self.change(o, (CAP, 1), (FILL, 7), rx="RX1").startswith("INV"))
 
-    def test_the_cancels_of_many_orders_are_read_in_two_calls(self):
+    def test_many_orders_are_read_in_one_call_each_way(self):
         for _ in range(3):
             o = self.change(self.order((CAP, 2)), (CAP, 2))
             self.cancel(o)
@@ -436,10 +436,10 @@ class OrderStands(Till):
 
     def test_an_order_nobody_changes_counts_the_next_day_too(self):
         o = self.order((CAP, 2))
-        self.assertIn("reaches the limit for CAPPED", self.ask((CAP, 1), ref="same day")[1])
+        self.assertIn("uses up the limit", self.ask((CAP, 1), ref="same day")[1])
         self.night()
         self.assertEqual(self.ask((CAP, 1), ref="next day"),
-                         (False, f"Line 1: COLD: Hand over or cancel the patient's order {o}: it reaches the limit for CAPPED."))
+                         (False, f"Line 1: COLD: The patient's order {o} uses up the limit: hand that over instead, or cancel it. (CAPPED)"))
         self.assertEqual(self.states(), [("Dispensed", "COLD 2")])
         self.hand_over(o)
         self.assertIn("has reached the limit for CAPPED until", self.ask((CAP, 1), ref="handed over")[1])
@@ -561,8 +561,25 @@ class OrderStands(Till):
         """A capped order, and a plain one: the plain one gains a capped box, and the capped one still counts."""
         o = self.order((PLAIN, 3))
         self.order((CAP, 2))
-        self.assertIn("reaches the limit", self.change(o, (PLAIN, 3), (CAP, 1), says=False))
+        self.assertIn("uses up the limit", self.change(o, (PLAIN, 3), (CAP, 1), says=False))
         self.assertEqual(self.change(o, (PLAIN, 4), says=False)[:3], "INV")
+
+    def test_such_a_change_is_of_the_order_with_the_fewest_items_that_differ(self):
+        o = self.order((CAP, 2))
+        self.order((PLAIN, 4))
+        self.assertTrue(self.change(o, (CAP, 2), (PLAIN, 10), says=False).startswith("INV"))
+
+    def test_a_prescription_corrected_before_its_order_is_handed_over(self):
+        """A typing error found before the delivery: 7 written as 14. Once goods left on it, it is frozen as before."""
+        self.shop.prescription("RX1", "Ann", "SYRUP", 7, fills=2)
+        o = self.order((FILL, 7), rx="RX1")
+        self.svc.sweep_all()
+        self.shop.rows(f"{P} Prescription Item")[-1]["qty"] = 14
+        o = self.change(o, (FILL, 14), rx="RX1")
+        self.assertTrue(o.startswith("INV"), o)
+        self.hand_over(o)
+        self.shop.rows(f"{P} Prescription Item")[-1]["qty"] = 7
+        self.assertIn("was changed after it was dispensed", self.ask((FILL, 7), rx="RX1")[1])
 
     def test_a_change_no_check_answered_leaves_the_order_as_the_sales_order_has_it(self):
         o = self.order((CAP, 2), (PLAIN, 1))
@@ -613,6 +630,13 @@ class OrderStands(Till):
         self.assertEqual(self.states(), [("Released", "COLD 2")])
         self.assertEqual(self.svc.sweep_all(), {"-": 0})
 
+    def test_the_register_loses_an_order_closed_on_the_desk(self):
+        o = self.order((CAP, 2))
+        self.svc.sweep_all()
+        self.so_of(o)[0].update(status="Closed", customer="Ann", modified="2026-10-22 11:00:00")
+        self.assertEqual(self.svc.sweep_all(), {"-": 1})
+        self.assertEqual(self.states(), [("Released", "COLD 2")])
+
     def test_a_patient_with_no_order_costs_no_read_more_in_a_row(self):
         self.sale((CAP, 1))
         self.shop.calls.clear()
@@ -636,6 +660,14 @@ class TakenOff(Till):
         self.ask((CAP, 2), ref="sale")
         self.book(ref="sale", lines=[(CAP, 2)])
         self.assertFalse(self.could((CAP, 1)))
+
+    def test_a_sale_given_to_another_customer_leaves_the_first_ones_limit_alone(self):
+        """The cashier picked Ann, and it is Bob: the till keeps the sale's reference."""
+        self.ask((CAP, 2), ref="sale")
+        self.assertEqual(self.ask((CAP, 2), ref="sale", customer="Bob"), (True, ""))
+        self.book(ref="sale", lines=[(CAP, 2)])
+        self.assertTrue(self.could((CAP, 2)))
+        self.assertFalse(self.could((CAP, 1), customer="Bob"))
 
     def test_a_refusal_takes_nothing_off(self):
         """Refused, then paid all the same while the service did not answer: what was asked first still counts."""
