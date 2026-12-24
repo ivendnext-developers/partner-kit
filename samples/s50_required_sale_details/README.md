@@ -57,7 +57,7 @@ ivn try
 
 ### 1.2.0
 
-- *Account buyers*: a list for each customer of who may buy on its account, by name or number, with a last day and a largest sale if wanted. The till leaves the *On Account* methods out for anyone else. New: `buyers.py`, two record types and a setting, two save rules, the role `PP RSD Account Buyers`, and read on Mode of Payment, Warehouse and System Settings for the app's user. Nothing changes until the retailer chooses the buyer's detail, or on a site that has not updated. Manifest 0.3.0.
+- *Account buyers*: a list for each customer of who may buy on its account, by name or number, with a last day and a largest sale if wanted. The till leaves the *On Account* methods out for anyone else. New: `buyers.py`, two record types and a setting, two save rules, the role `PP RSD Account Buyers`, and read on Mode of Payment and Warehouse for the app's user. Nothing changes until the retailer chooses the buyer's detail, or on a site that has not updated. Manifest 0.3.0.
 - The app's own refusal ends *then Checkout*, as the till's button reads (it said *then Pay*).
 
 ### 1.1.3

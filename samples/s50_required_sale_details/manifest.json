@@ -5,7 +5,7 @@
  "title": "Required sale details",
  "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Sale details a customer group must give before paying, such as an account customer's purchase order number, and who may buy on a customer's account. A check before payment: when the cashier taps Checkout, the retailer's server sends its priced basket with the customer, the customer's group, the till's POS Profile and the sale's details as filled. While a detail the group's rule needs is empty, the sale is refused in the rule's words; the cashier fills it under the sale's details and taps Checkout again. There is one rule per customer group: the details needed and the POS Profiles it holds on (none: every till). A group with no rule takes the rule of the nearest group above it, and a group's own rule replaces that one. The store's walk-in customer is in a group too. Account buyers: a list for each customer of the people who may buy on its account, by name or number, with a last day and a largest sale if wanted. Once the settings name the sale detail the buyer is typed in, a sale to a customer with a list keeps the On Account payment methods only for a person on that list; every other method stays, and a customer with no list sells as before. Refunds are not judged. The service reads the rules, the customer groups, the lists of buyers, the On Account payment methods and the time zones with the app's own user, and writes nothing. The install gives that user read on Customer Group, Mode of Payment, Warehouse and System Settings, and makes a role for the clerk who keeps the lists. The check is on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Sale details a customer group must give before paying, such as an account customer's purchase order number, and who may buy on a customer's account. A check before payment: when the cashier taps Checkout, the retailer's server sends its priced basket with the customer, the customer's group, the till's POS Profile and the sale's details as filled. While a detail the group's rule needs is empty, the sale is refused in the rule's words; the cashier fills it under the sale's details and taps Checkout again. There is one rule per customer group: the details needed and the POS Profiles it holds on (none: every till). A group with no rule takes the rule of the nearest group above it, and a group's own rule replaces that one. The store's walk-in customer is in a group too. Account buyers: a list for each customer of the people who may buy on its account, by name or number, with a last day and a largest sale if wanted. Once the settings name the sale detail the buyer is typed in, a sale to a customer with a list keeps the On Account payment methods only for a person on that list; every other method stays, and a customer with no list sells as before. Refunds are not judged. The service reads the rules, the customer groups, the lists of buyers, the On Account payment methods and the time zones with the app's own user, and writes nothing. The install gives that user read on Customer Group, Mode of Payment and Warehouse, and makes a role for the clerk who keeps the lists. The check is on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rsd/check"
  ],
@@ -234,6 +234,23 @@
      "label": "Buyer is typed in",
      "options": "Sale Attribute",
      "description": "The sale detail the cashier types the buyer's name or number in, such as Buyer. Blank: Account buyers are not checked."
+    },
+    {
+     "fieldname": "site",
+     "fieldtype": "Link",
+     "label": "Site settings",
+     "options": "System Settings",
+     "default": "System Settings",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "time_zone",
+     "fieldtype": "Data",
+     "label": "Site time zone",
+     "fetch_from": "site.time_zone",
+     "read_only": 1,
+     "description": "Copied from System Settings each time you save this record. A person's last day follows the Time Zone on the store's Warehouse, and this one where a store has none."
     }
    ],
    "permissions": [
@@ -339,13 +356,6 @@
   },
   {
    "doctype": "Warehouse",
-   "role": "PP RSD Integration",
-   "rights": [
-    "read"
-   ]
-  },
-  {
-   "doctype": "System Settings",
    "role": "PP RSD Integration",
    "rights": [
     "read"

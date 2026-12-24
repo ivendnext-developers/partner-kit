@@ -93,7 +93,9 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_setting_starts_empty_and_names_a_sale_detail(self):
         d = TYPES[MANIFEST["prefix"] + " Account Buyers Settings"]
-        (f,) = d["fields"]
+        f, site, zone = d["fields"]
+        self.assertEqual((site["options"], site["default"], site["hidden"], zone["fieldname"], zone["fetch_from"], zone["read_only"]),
+                         ("System Settings", "System Settings", 1, "time_zone", "site.time_zone", 1))        # one field, never the whole record
         self.assertEqual((d["issingle"], f["fieldname"], f["options"], f.get("default")), (1, "buyer_detail", "Sale Attribute", None))
 
     def test_no_name_and_no_number_twice_on_a_list(self):
@@ -105,7 +107,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_rights_the_app_and_the_clerk_are_given(self):
         p = MANIFEST["prefix"]
         self.assertEqual({(r["doctype"], r["role"]): r["rights"] for r in MANIFEST["role_rights"]}, {
-            **{(d, p + " Integration"): ["read"] for d in ("Customer Group", "Mode of Payment", "Warehouse", "System Settings")},
+            **{(d, p + " Integration"): ["read"] for d in ("Customer Group", "Mode of Payment", "Warehouse")},
             ("Customer", p + " Account Buyers"): ["select"]})
         for name in (" Account Buyers", " Account Buyers Settings"):
             row = next(x for x in TYPES[p + name]["permissions"] if x["role"] == p + " Integration")

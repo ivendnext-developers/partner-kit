@@ -77,9 +77,9 @@ class Api:
         if name in self.broken:
             raise app.ShopUnreadable("down")
 
-    def buyer_detail(self, url, key, prefix):
-        self._new("buyer_detail", url, key, prefix)
-        return self.detail
+    def setting(self, url, key, prefix):
+        self._new("setting", url, key, prefix)
+        return self.detail, self.zones[0]
 
     def methods(self, url, key):
         self._new("methods", url, key)
@@ -92,10 +92,6 @@ class Api:
     def people(self, url, key, prefix, customer):
         self._new("people", url, key, prefix, customer)
         return self.people_by.get(customer, [])
-
-    def site_zone(self, url, key):
-        self._new("site_zone", url, key)
-        return self.zones[0]
 
     def store_zone(self, url, key, store):
         self._new("store_zone", url, key, store)
@@ -214,15 +210,15 @@ class AccountBuyers(unittest.TestCase):
 
     def test_the_rule_answers_first(self):
         raw = raw_of(context(attrs={"Buyer": "Jo Perez"}))
-        for self.api.broken in (set(), {"updated"}, {"buyer_detail"}):      # and still, when what the lists need cannot be read
+        for self.api.broken in (set(), {"updated"}, {"setting"}):      # and still, when what the lists need cannot be read
             self.svc.kept.clear()
             self.assertEqual(self.svc.answer("/rsd/check", signed(raw, CHECK), raw)[1]["verdict"], "refuse")
         self.assertNotIn("people", self.names())
 
     def test_a_site_not_updated_is_answered_as_before_and_nothing_new_is_read(self):
-        self.api.is_updated, self.api.broken = False, {"buyer_detail"}
+        self.api.is_updated, self.api.broken = False, {"setting"}
         self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
-        self.assertEqual(sorted(self.names()), ["buyer_detail", "rules", "tree", "updated"])
+        self.assertEqual(sorted(self.names()), ["rules", "setting", "tree", "updated"])
         self.clock.t += 61
         self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
         self.assertEqual(sorted(self.names()[4:]), ["rules", "tree", "updated"])       # known by then: its setting is not asked for
@@ -231,25 +227,25 @@ class AccountBuyers(unittest.TestCase):
         self.assertEqual(self.ask("Jo Perez")[1]["exclude_tenders"], ["On Account"])
 
     def test_with_the_setting_empty_nothing_changes_whatever_else_fails(self):
-        self.api.detail, self.api.broken = "", {"methods", "listed", "people", "site_zone", "store_zone"}
+        self.api.detail, self.api.broken = "", {"methods", "listed", "people", "store_zone"}
         self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
-        self.assertEqual(sorted(self.names()), ["buyer_detail", "rules", "tree", "updated"])      # one step, side by side
+        self.assertEqual(sorted(self.names()), ["rules", "setting", "tree", "updated"])      # one step, side by side
 
     def test_a_retailer_whose_setting_was_empty_is_answered_as_before_when_it_cannot_be_read(self):
         self.api.detail = ""
         self.ask("Jo Perez")
         self.clock.t += 61
-        self.api.broken = {"buyer_detail"}
+        self.api.broken = {"setting"}
         self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
         self.api.broken, self.api.detail = set(), "Buyer"
         self.assertEqual(self.ask("Jo Perez")[1]["exclude_tenders"], ["On Account"])       # and nothing of it was kept
         self.clock.t += 61
-        self.api.broken = {"buyer_detail"}
+        self.api.broken = {"setting"}
         self.assertEqual(self.ask("Jo Perez")[0], 503)
 
     def test_the_first_reads_of_a_minute_are_made_side_by_side(self):
         together = threading.Barrier(4, timeout=5)
-        for name in ("rules", "tree", "updated", "buyer_detail"):
+        for name in ("rules", "tree", "updated", "setting"):
             real = getattr(self.api, name)
             setattr(self.api, name, lambda *a, real=real: (together.wait(), real(*a))[1])
         self.api.detail = ""
@@ -283,31 +279,26 @@ class AccountBuyers(unittest.TestCase):
         self.assertEqual(self.ask("Jo Perez", offered_tenders=["Cash"]), (200, {"verdict": "allow"}))
 
     def test_a_needed_read_that_fails_is_no_answer_never_no_list(self):
-        for name, kept in (("updated", 0), ("buyer_detail", 0), ("methods", 0), ("listed", 0), ("people", 1)):
+        for name, kept in (("updated", 0), ("setting", 0), ("methods", 0), ("listed", 0), ("people", 1)):
             with self.subTest(name):
                 self.svc.lists.clear()
                 self.svc.kept.clear()
                 self.api.broken = {name}
                 self.assertEqual(self.ask("Joana Perez")[0], 503)
-                self.assertEqual((len(self.svc.kept), len(self.svc.lists)), (int(name not in ("updated", "buyer_detail")), kept))   # nothing half-read
+                self.assertEqual((len(self.svc.kept), len(self.svc.lists)), (int(name not in ("updated", "setting")), kept))   # nothing half-read
 
     def test_the_last_day_counts_on_the_stores_clock_else_the_sites(self):
         for hours, zones, stays in ((0, ("Asia/Dubai", ""), True), (25, ("Asia/Dubai", ""), True), (27, ("Asia/Dubai", ""), False),
                                     (27, ("Asia/Dubai", "America/New_York"), True), (25, ("Asia/Dubai", "Asia/Tokyo"), False)):
             with self.subTest((hours, zones)):
-                self.svc.lists.clear()
+                self.svc.kept.clear()
                 self.at, self.api.zones = 1798048800.0 + hours * 3600, zones
                 self.assertEqual("exclude_tenders" not in self.ask("Last Day")[1], stays)
 
     def test_a_time_zone_that_cannot_be_read_stops_only_a_buyer_with_a_last_day(self):
-        for broken in ({"site_zone"}, {"store_zone"}):
-            with self.subTest(broken):
-                self.svc.lists.clear()
-                self.api.broken = broken
-                self.assertEqual(self.ask("Joana Perez"), (200, {"verdict": "allow"}))
-                self.assertEqual(self.ask("Last Day")[0], 503)
-        self.api.broken, self.api.zones = {"site_zone"}, ("", "Asia/Dubai")
-        self.assertEqual(self.ask("Last Day"), (200, {"verdict": "allow"}))             # the store's own is enough
+        self.api.broken = {"store_zone"}
+        self.assertEqual(self.ask("Joana Perez"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.ask("Last Day")[0], 503)
 
     def test_a_call_without_the_amount_is_a_503_only_where_a_list_is_judged(self):
         self.assertEqual(self.ask("Joana Perez", totals={})[0], 503)
@@ -403,7 +394,7 @@ class ShopApi(unittest.TestCase):
                               "/api/resource/PP%20RSD%20Account%20Buyers%20Settings/PP%20RSD%20Account%20Buyers%20Settings": (200, {"data": {"name": "x"}}),
                               "/api/resource/Mode%20of%20Payment": (200, {"data": [{"name": "On Account"}, {"name": "House account"}]}),
                               "/api/resource/Warehouse": (200, {"data": [{"custom_mpos_time_zone": None}]}),
-                              "/api/resource/System%20Settings/System%20Settings": (200, {"data": {"time_zone": "Africa/Nairobi"}}),
+                              "/api/resource/Set%20Account%20Buyers%20Settings/Set%20Account%20Buyers%20Settings": (200, {"data": {"buyer_detail": "Buyer", "time_zone": "Africa/Nairobi"}}),
                               "/api/resource/Gone%20Rule": (404, {"exc_type": "DoesNotExistError"}),
                               "/api/resource/Locked%20Rule": (403, {"exc_type": "PermissionError"}),
                               "/api/resource/Broken%20Rule": (500, {"exc_type": "x"}),
@@ -470,8 +461,8 @@ class ShopApi(unittest.TestCase):
         self.assertEqual(self.asked()[1]["filters"], [["type", "=", "On Account"]])
         self.assertEqual(self.api.store_zone(self.url, "k:s", "Main - S"), "")
         self.assertEqual(self.asked()[1], {"fields": ["custom_mpos_time_zone"], "filters": [["name", "=", "Main - S"]], "limit_page_length": 0})
-        self.assertEqual(self.api.site_zone(self.url, "k:s"), "Africa/Nairobi")
-        self.assertEqual(self.api.buyer_detail(self.url, "k:s", "PP RSD"), "")         # chosen by nobody: the site leaves it out
+        self.assertEqual(self.api.setting(self.url, "k:s", "PP RSD"), ("", app.SITE_DEFAULT_ZONE))     # chosen by nobody: the site leaves both out
+        self.assertEqual(self.api.setting(self.url, "k:s", "Set"), ("Buyer", "Africa/Nairobi"))
 
     def test_reads_the_whole_group_tree(self):
         self.assertEqual(self.api.tree(self.url, "k:s"), TREE_ROWS)
