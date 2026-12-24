@@ -79,8 +79,8 @@ class ShopUnreadable(Exception):
 
 
 class ShopRefused(Exception):
-    """The shop answered, and refused the app: its key (401), its rights (403) or its record type (404, the app is not on
-    that site). Someone at the store puts it right; the service is not down."""
+    """The shop answered, and refused the app: its key changed or the app and its user gone (401), its rights (403), its
+    record type not there (404). Someone at the store puts it right; the service is not down."""
 
 
 REFUSED = (401, 403, 404)
@@ -128,7 +128,10 @@ class ShopApi:
         try:
             return _call(url, key, path).get("data") or None
         except urllib.error.HTTPError as e:
-            body = e.read() or b""
+            try:
+                body = e.read() or b""
+            except (OSError, http.client.HTTPException):        # an error answer cut short: its code still says what it is
+                body = b""
             e.close()
             if e.code == 404 and code.encode() in body:     # the code alone: the shop says the record type's plain name, in its own language
                 return None
@@ -260,8 +263,8 @@ def _json(code: int, body: dict) -> tuple[int, bytes, dict]:
 
 
 def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
-    """One call, and one log line (the route, the status, the time and, when the shop answered with an error, ``site``: the
-    shop's own status code; never the body, the scan, a code or a key)."""
+    """One call, and one log line (the route, the status, the time and, when a shop's error answer stopped the price check,
+    ``site``: the shop's own status code; never the body, the scan, a code or a key)."""
     t0, _SAID.code = time.monotonic(), None
     code, body, hdrs = svc.handle(method, path, headers, raw)
     line = {"route": path.split("?", 1)[0][:20], "status": code, "ms": int((time.monotonic() - t0) * 1000)}

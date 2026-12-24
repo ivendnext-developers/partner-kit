@@ -432,6 +432,13 @@ def cut_answer(*args, **kwargs):
 class AnswerCutShort(unittest.TestCase):
     """An answer cut short (``http.client.IncompleteRead``) is handled on the path a refused connection already takes."""
 
+    def test_an_error_answer_cut_short_still_says_what_its_code_means(self):
+        for code, meant in ((502, app.ShopUnreadable), (403, app.ShopRefused), (404, app.ShopRefused)):
+            err = urllib.error.HTTPError("https://shop.example", code, "", {}, None)
+            with mock.patch.object(err, "read", side_effect=http.client.IncompleteRead(b"")), mock.patch.object(err, "close"), \
+                    mock.patch.object(app, "_call", side_effect=err), self.assertRaises(meant):
+                app.ShopApi().kiosk("https://shop.example", "k:s", "PP PRC", CODE)
+
     def test_a_shop_answer_cut_short_is_the_shop_unreadable_never_a_crash(self):
         with mock.patch.object(app.urllib.request, "build_opener", return_value=mock.Mock(open=cut_answer)):
             with self.assertRaises(app.ShopUnreadable) as e:

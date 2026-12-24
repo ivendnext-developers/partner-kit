@@ -57,6 +57,8 @@ CANARIES = [
     ("a 404 is 'no kiosk' only when it names the record", "service/app.py",
      "if e.code == 404 and code.encode() in body:", "if e.code == 404:",
      "test_service.ShopApi.test_a_404_that_does_not_name_the_record_is_the_shop_refusing_never_no_kiosk"),
+    ("an error answer cut short is not a crash", "service/app.py", "except (OSError, http.client.HTTPException):", "except ZeroDivisionError:",
+     "test_service.AnswerCutShort.test_an_error_answer_cut_short_still_says_what_its_code_means"),
     ("no kiosk, whatever the shop calls the record type", "service/app.py", "code.encode() in body:", 'f"{prefix} Kiosk {code}".encode() in body:',
      "test_service.ShopApi.test_a_404_naming_the_record_is_no_kiosk_in_any_words_the_shop_has_for_the_record_type"),
     ("only the shop's 417 is 'not on sale'", "service/app.py", "if e.code == 417:       # the pricer",
