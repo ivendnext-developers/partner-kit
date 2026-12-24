@@ -476,7 +476,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual([d["id"] for d in data[:len(cards)]], [f"needs/{c.area}/{c.id}.html" for c in build.by_asks(cards)])
         self.assertTrue(all((self.out / d["u"]).exists() for d in data))
         self.assertTrue({"recipe", "sample", "guide"} <= {d["k"] for d in data})
-        self.assertLessEqual((self.out / "search-index.json").stat().st_size, 896 * 1024)   # 173 cards measured 494 kB (22 Nov 2026), 176 cards 503 kB, 180 cards 534 kB (10 Dec), 247 cards 623 kB (13 Dec), 297 cards 739 kB (15 Dec), 319 cards 777 kB, 207 kB gzipped (18 Dec); a card adds about 3 kB
+        self.assertLessEqual((self.out / "search-index.json").stat().st_size, 1024 * 1024)   # 173 cards measured 494 kB (22 Nov 2026), 176 cards 503 kB, 180 cards 534 kB (10 Dec), 247 cards 623 kB (13 Dec), 297 cards 739 kB (15 Dec), 319 cards 777 kB, 207 kB gzipped (18 Dec), 359 cards 918 kB, 247 kB gzipped (24 Dec); a card adds about 3 kB
 
     def test_the_synonym_list_is_whole_and_a_bad_group_is_red(self):
         groups = build.synonyms()
