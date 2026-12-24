@@ -6,6 +6,8 @@ The guide on this site shows how to build the behavior a customer wants on iVend
 
 **New here?** Read [Before you start](first_app.md#before-you-start) first. Nothing of iVendNext goes on your computer: we host your sites in the cloud. That page says what you need, and gives one line that gets your terminal ready. Then read [How it all works](../../guide/01a_how_it_all_works.md), which takes ten minutes. It explains where your app runs, where the data is kept, and why each customer's data stays separate.
 
+**Want a site with data in it?** A sandbox is a site of your own to sell on and to show a customer. [Load a made-up retail chain](demo_data.md) on it: stores, tills, people, items with photos, stock and past sales.
+
 [Build your first app](first_app.md) · [Request a sandbox](sandbox.md)
 
 > The site builds every page from the kit's guide. Chapter 9 lists each extension point (a fixed question that iVendNext asks your service at a set moment, such as Pay), and every chapter says what the kit has proven and what it has not.

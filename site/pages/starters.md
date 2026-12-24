@@ -16,6 +16,8 @@ Why this is yours to build, and what stays yours: [Build your business on iVendN
 
 ## A local ERP or accounting system
 
+First check [which systems connect today](https://docs.ivendnext.com/docs/integration-core/which-systems-connect-today): the page lists each accounts system we have a connector for, or are building one for, with what goes across and what does not. For any other system:
+
 - **What you build:** an outside app that keeps the customer's system and iVendNext in sync. It sends items, prices and stock out to iVendNext. It sends booked sales and returns back, once each. It writes a nightly report of anything on which the two systems do not match.
 - **Start from:** sample [S7, a system sync](../../samples/s7_system_sync/) and its recipe, [the system sync recipe](../../recipes/system_sync.md).
 - **The need:** [the customer's ERP, kept in sync both ways](../../needs/integrations/erp-in-step-both-ways.md), and [the customer's order or warehouse system](../../needs/integrations/own-order-or-warehouse-system.md).

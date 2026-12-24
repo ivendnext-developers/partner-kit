@@ -5,7 +5,7 @@ sends one signed POST (the Desk action extension point, ``desk_action/1``) namin
 re-reads each record over the record API — it trusts nothing the press carried but the names — and:
 
 * ``refusal`` says why the merge may not run (a single count, a submitted or cancelled one, two companies, two purposes,
-  a serial-numbered row), or ``""``;
+  a serial-numbered row, a request to count), or ``""``;
 * ``merge_rows`` folds the rows: one row per item, warehouse and batch, its quantity the SUM of the counts or the LAST
   count's (by posting date and time), its valuation rate the last count's; a row with no item or no warehouse is dropped;
 * ``plan`` is the ONE new draft the service writes (the press key on it, so a retry finds it and writes no second one);
@@ -92,6 +92,11 @@ def refusal(docs: list[dict]) -> str:
         if any((r.get("serial_no") or "").strip() or r.get("serial_and_batch_bundle") for r in d.get("items") or []):
             return (f"{d['name']} has a row with serial numbers, or its batch or serials in a bundle. "
                     "Merge those counts by hand.")
+        for n, r in enumerate(d.get("items") or [], start=1):     # a real count needs its rate before it is submitted anyway
+            if (_num(r.get("qty")) and not _num(r.get("valuation_rate")) and not r.get("allow_zero_valuation_rate")
+                    and not r.get("batch_no")):
+                return (f"{d['name']}, row {n}, has a quantity and no valuation rate. A request to count looks like this: "
+                        "untick it. If it is a real count, fill in the rate, or tick Allow Zero Valuation Rate on the row.")
     return ""
 
 
@@ -121,6 +126,11 @@ def merge_rows(docs: list[dict], rule: str) -> list[dict]:
             row["qty"] = row["qty"] + _num(r.get("qty")) if rule == SUM else _num(r.get("qty"))
             if _num(r.get("valuation_rate")) or "valuation_rate" not in row:   # a counted zero stores no rate: keep the last real one
                 row["valuation_rate"] = _num(r.get("valuation_rate"))
+            if r.get("allow_zero_valuation_rate"):
+                row["allow_zero_valuation_rate"] = 1        # goods of no value: without the tick the draft cannot be submitted
+    for row in out.values():
+        if row["valuation_rate"]:
+            row.pop("allow_zero_valuation_rate", None)
     return [{**r, "qty": float(r["qty"]), "valuation_rate": float(r["valuation_rate"])} for r in out.values()]
 
 
