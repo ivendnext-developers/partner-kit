@@ -56,7 +56,8 @@ class FakeTenant:
 
     def __init__(self, orders=None, tree=None, refuse=None, refuse_write=None, edit_before_write=0, warehouses=None,
                  reprice=None, routed_before_write=None, reads=None, addressed=(), bins=None, nonstock=(), taxes=None,
-                 refuse_after=None, mute_after=None):
+                 refuse_after=None, mute_after=None, rules=None):
+        self.rules_on = rules       # {name: a Shipping Rule}; None: a site not yet updated (no field, and the role reads no rule)
         self.refuse_after, self.mute_after = refuse_after, mute_after      # a refusal after the write · no read of the order after it
         self.taxes = taxes or {}    # {store: {item: (Item Tax Template, {account: rate})}}: what item details answers there
         self.asked = []             # the item details asked: (item, store)
@@ -85,6 +86,16 @@ class FakeTenant:
             return {k: v for k, v in o.items() if k in app.HEADER or k in app.TABLES}
         return {**{k: v for k, v in o.items() if k in app.HEADER},
                 **{t: [{k: v for k, v in r.items() if k in named} for r in o.get(t) or []] for t, (_, named) in app.TABLES.items()}}
+
+    def header(self, name):
+        return {k: v for k, v in self.order(name, saved=True).items() if k in app.HEADER}
+
+    def rules(self, names):
+        """As ``Tenant.rules``: a rule the role may not read comes back empty, one that is gone does not come back."""
+        return {n: {} for n in names} if self.rules_on is None else {n: dict(self.rules_on[n], name=n) for n in names if n in self.rules_on}
+
+    def any_fee(self):
+        return self.rules_on is not None and any(t.get(route.FEE) for t in self.terr.values())
 
     def territory(self, name):
         if name not in self.terr:
@@ -402,7 +413,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_a_looping_tree_ends(self):
         tree = {"A": {"parent_territory": "B"}, "B": {"parent_territory": "A"}}
-        self.assertEqual(route.walk("A", lambda n: tree.get(n)), (None, None, route.OWN))
+        self.assertEqual(route.walk("A", lambda n: tree.get(n)), (None, None, route.OWN, None))
 
 
 class TestCall(unittest.TestCase):

@@ -170,9 +170,9 @@ class Census(unittest.TestCase):
 
     def test_a_record_type_the_kit_names_but_the_list_does_not_is_a_fault(self):    # the canary
         with tempfile.TemporaryDirectory() as d:
-            root = self.kit(d, "Read `GET /api/resource/Shipping%20Rule/<name>` and /api/resource/Item.")
+            root = self.kit(d, "Read `GET /api/resource/Shipment/<name>` and /api/resource/Item.")
             faults = records.census_faults(root)
-            self.assertTrue(any(f.startswith("Shipping Rule: named by recipes/x.md") for f in faults), faults)
+            self.assertTrue(any(f.startswith("Shipment: named by recipes/x.md") for f in faults), faults)
             self.assertFalse(any(f.startswith("Item:") for f in faults), faults)
 
     def test_placeholders_and_made_up_names_are_not_record_types(self):
