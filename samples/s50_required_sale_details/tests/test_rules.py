@@ -63,7 +63,7 @@ def check(**kw):
 class Rules(unittest.TestCase):
     def test_a_needed_detail_left_empty_refuses_the_sale_naming_it(self):
         self.assertEqual(check(), {"verdict": "refuse", "reason": "Customers in Account customers need Purchase order number. "
-                                                                  "Fill in the sale's details, then Pay."})
+                                                                  "Fill in the sale's details, then Checkout."})
 
     def test_every_needed_detail_filled_allows_the_sale(self):
         self.assertEqual(check(attrs={PO: "PO-4471"}), {"verdict": "allow"})
@@ -84,9 +84,9 @@ class Rules(unittest.TestCase):
     def test_the_nearest_rule_wins_and_replaces_the_one_above_it(self):
         rules = details.rules_of(RECORDS + [{"customer_group": "All Customer Groups", "sale_attribute": MOBILE}])
         out = details.on_check(context(group="Gold accounts"), rules, TREE)       # Account customers', not the root's
-        self.assertEqual(out["reason"], "Customers in Account customers need Purchase order number. Fill in the sale's details, then Pay.")
+        self.assertEqual(out["reason"], "Customers in Account customers need Purchase order number. Fill in the sale's details, then Checkout.")
         out = check(group="Contractors", profile="Trade Counter", attrs={PROJECT: "Tower B"})
-        self.assertEqual(out["reason"], "Customers in Contractors need Purchase order number. Fill in the sale's details, then Pay.")
+        self.assertEqual(out["reason"], "Customers in Contractors need Purchase order number. Fill in the sale's details, then Checkout.")
         self.assertEqual(check(group="Contractors", profile="Trade Counter", attrs={PO: "PO-1", PROJECT: "Tower B"}),
                          {"verdict": "allow"})
 
@@ -139,12 +139,12 @@ class Rules(unittest.TestCase):
             self.assertEqual(out["verdict"], "refuse")
             self.assertTrue(1 <= len(out["reason"]) <= 140, out["reason"])
             self.assertFalse(set("<>") & set(out["reason"]))
-        full = details.rules_of([{"customer_group": "G" * 30, "sale_attribute": "D" * 52}])
+        full = details.rules_of([{"customer_group": "G" * 30, "sale_attribute": "D" * 47}])
         longest = details.on_check(context(group="G" * 30), full, {})["reason"]
         self.assertEqual((len(longest), "…" in longest), (140, False))       # the budget's own bound, exactly
         over = details.rules_of([{"customer_group": "G" * 30, "sale_attribute": "D" * 70}])
         cut = details.on_check(context(group="G" * 30), over, {})["reason"]     # a long list is cut, never the instruction
-        self.assertTrue(cut.endswith("Fill in the sale's details, then Pay.") and len(cut) <= 140, cut)
+        self.assertTrue(cut.endswith("Fill in the sale's details, then Checkout.") and len(cut) <= 140, cut)
 
 
 class Missing(unittest.TestCase):

@@ -48,7 +48,7 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual((child["istable"], [(c["fieldname"], c["options"]) for c in child["fields"]]),   # every till)
                              (1, [(link, target)]))
         read = {f.split(".")[0] for f in details.RULE_FIELDS} - {"name"}
-        self.assertEqual(read, set(fields) - {"enabled"})
+        self.assertEqual(read, set(fields) - {"enabled", details.MARK})
         self.assertEqual(details.RULE_FIELDS[-2:], ("details.sale_attribute", "profiles.pos_profile"))
 
     def test_the_words_fit_the_tills_sentence(self):
@@ -66,9 +66,50 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(len(reg["description"]), 140)
 
     def test_the_rule_record_type_opens_its_help(self):
-        (ps,) = MANIFEST["property_setters"]
-        self.assertEqual((ps["doc_type"], ps["property"]), (MANIFEST["prefix"] + " Rule", "documentation"))
-        self.assertTrue(ps["value"].startswith("https://") and ps["value"].endswith("#rules"))
+        p = MANIFEST["prefix"]
+        self.assertEqual([(ps["doc_type"], ps["value"].split("#")[1]) for ps in MANIFEST["property_setters"]],
+                         [(p + " Rule", "rules"), (p + " Account Buyers", "account-buyers"), (p + " Account Buyers Settings", "account-buyers")])
+        self.assertTrue(all(ps["property"] == "documentation" and ps["value"].startswith("https://") for ps in MANIFEST["property_setters"]))
+
+    def test_the_mark_an_older_site_lacks_is_on_the_rule_and_nobody_sees_it(self):
+        import details
+        f = next(f for f in TYPES[MANIFEST["prefix"] + " Rule"]["fields"] if f["fieldname"] == details.MARK)
+        self.assertEqual((f["hidden"], f["read_only"]), (1, 1))
+
+    def test_one_list_for_each_customer_with_the_fields_the_service_reads(self):
+        import buyers
+        p = MANIFEST["prefix"]
+        lists, row = TYPES[p + " Account Buyers"], TYPES[p + " Account Buyer"]
+        self.assertEqual((lists["autoname"], lists["track_changes"]), ("field:customer", 1))
+        fields = {f["fieldname"]: f for f in lists["fields"]}
+        self.assertEqual((fields["customer"]["options"], fields["customer"]["unique"], fields["customer"]["reqd"]), ("Customer", 1, 1))
+        self.assertEqual((fields["buyers"]["options"], fields["buyers"].get("reqd", 0)), (row["name"], 0))     # no row: nobody may buy
+        columns = {f["fieldname"]: f for f in row["fields"]}
+        self.assertEqual({f"buyers.{c} as {c}" for c in columns}, set(buyers.FIELDS) - {"customer"})
+        self.assertEqual([c for c in columns.values() if c.get("reqd")], [columns["buyer"]])
+        self.assertTrue(all(c.get("in_list_view") for c in columns.values()))                               # a paste fills what the table shows
+        self.assertIn("Not a national ID number", columns["number"]["description"])
+
+    def test_the_setting_starts_empty_and_names_a_sale_detail(self):
+        d = TYPES[MANIFEST["prefix"] + " Account Buyers Settings"]
+        (f,) = d["fields"]
+        self.assertEqual((d["issingle"], f["fieldname"], f["options"], f.get("default")), (1, "buyer_detail", "Sale Attribute", None))
+
+    def test_no_name_and_no_number_twice_on_a_list(self):
+        p = MANIFEST["prefix"] + " Account Buyers"
+        self.assertEqual([(r["record_type"], r["kind"], r["mode"], r["child_table"], r["field"]) for r in MANIFEST["save_rules"]],
+                         [(p, "unique_in_rows", "refuse", "buyers", "buyer"), (p, "unique_in_rows", "refuse", "buyers", "number")])
+        self.assertTrue(all(len(r["message"]) <= 140 for r in MANIFEST["save_rules"]))
+
+    def test_the_rights_the_app_and_the_clerk_are_given(self):
+        p = MANIFEST["prefix"]
+        self.assertEqual({(r["doctype"], r["role"]): r["rights"] for r in MANIFEST["role_rights"]}, {
+            **{(d, p + " Integration"): ["read"] for d in ("Customer Group", "Mode of Payment", "Warehouse", "System Settings")},
+            ("Customer", p + " Account Buyers"): ["select"]})
+        for name in (" Account Buyers", " Account Buyers Settings"):
+            row = next(x for x in TYPES[p + name]["permissions"] if x["role"] == p + " Integration")
+            self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
+        self.assertNotIn(p + " Account Buyers", [x["role"] for x in TYPES[p + " Account Buyers Settings"]["permissions"]])
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json"), encoding="utf-8") as f:
