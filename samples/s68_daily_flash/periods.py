@@ -1,9 +1,9 @@
 """S68 — *Sales against target*: a month's or a season's sales of each store against its targets (the pure core).
 
 One record a company and period, *PP FLS Period*. The app makes each month's by itself; a season is a record someone makes with
-a name and two dates. The figures are the daily flashes' own (their store lines), added up, so they agree with what finance
-approved: nothing is read from the sales again. ``figures`` compares only what can be compared: the sales of the days that had a
-target with those targets. What is still to sell reads the targets of the whole period (*PP FLS Target*).
+a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
+not yet: nothing is read from the sales again. ``figures`` compares only what can be compared: the sales of the days that had a
+target with those targets. What is still to sell is the target of the whole period (*PP FLS Target*) less all its sales.
 """
 
 from __future__ import annotations
@@ -65,9 +65,11 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
 
 def summary_of(name: str, f: dict, length: int) -> str:
     cur = f" {f['currency']}" if f["currency"] else ""
-    s = f"{name}, day {f['days_over']} of {length}: sales {f['sales']:,.2f}{cur}"
-    s += f", {f['vs_target']} of the target so far" if f["vs_target"] else ", with no target so far"
-    s += f"; {f['to_sell']:,.2f}{cur} still to sell." if f["to_sell"] else "; the target of the whole period is met." if f["target_whole"] else "."
+    over = f["days_over"] >= length
+    s = f"{name}{'' if over else ', day %d of %d' % (f['days_over'], length)}: sales {f['sales']:,.2f}{cur}"
+    s += f", {f['vs_target']} of the target on the days that had one" if f["vs_target"] else ", with no target" + ("" if over else " so far")
+    s += f"; {f['to_sell']:,.2f}{cur} {'short of the whole target' if over else 'still to sell'}." if f["to_sell"] else (
+        "; sales have reached the whole target." if f["target_whole"] else ".")
     gap = f["days_over"] - f["days_held"]
     return s + (f" {gap} day{' has' if gap == 1 else 's have'} no daily flash." if gap > 0 else "")
 

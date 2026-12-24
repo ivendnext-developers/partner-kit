@@ -70,11 +70,12 @@ POST /api/resource/PP FLS Store Visitors
 - `store` is the warehouse the store's tills sell from. An `hour` is 0 to 23, on the store's own clock: 9 is 09:00 to 09:59.
 - **A second call for the same day is refused** (409). To correct a day, or to send it hour by hour, change the same record: `PUT /api/resource/PP FLS Store Visitors/<store>-<day>` **with all the day's hours each time**, because the new hours take the place of the old.
 - **A store with two doors sends one total for each hour.** An hour that is there twice is not added up.
+- The name in the address is URL-encoded, spaces too: take it from the answer to the first call. The counter's user cannot list your stores, and a store that does not exist is refused (417), so give the counter each store's exact name.
 - Send only what was counted: an hour left out is left out of the share, sales and all.
 
-With no link, load the counter's file with **Data Import** (*Insert New Records*): the columns *Store*, *Day*, *Hour (Hours)* and *Visitors (Hours)*, one row for each hour, with the store and the day on the first row of each day alone.
+With no link, someone who may use **Data Import** (as shipped, a System Manager) loads the counter's file (*Insert New Records*): the columns *Store*, *Day*, *Hour (Hours)* and *Visitors (Hours)*, one row for each hour, with the store and the day on the first row of each day alone. To correct a day already loaded, change it on its record.
 
-Within the hour the pass fills in the rest. **Who bought** is counted when the visitor was in the store: a sale, or an order on the day it is placed. The flash counts an order when it is billed, which is right for money and wrong for a visit.
+Within the hour the pass fills in the rest. **Who bought** is counted when the visitor was in the store: a sale, or an order on the day it is placed. The flash counts an order when it is billed, which is right for money and wrong for a visit. Leave a closed day out: the cleaners would make it 0%. A share above 100% says to check the counter.
 
 A manager reads the list with *PP FLS Visitor Reader*. A User Permission for their store, applied to *PP FLS Store Visitors*, keeps them to it. That role is not the flash's: *PP FLS Reader* is the flash's mailing list, for the whole company.
 
@@ -82,7 +83,7 @@ A manager reads the list with *PP FLS Visitor Reader*. A User Permission for the
 
 *PP FLS Period* adds up the flashes: each store's sales so far, its target so far and the share, the target of the whole period and what is still to sell. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
 
-The figures are the flashes' own, up to yesterday, so they agree with what finance approved. The share compares the sales of the days that had a target with those targets, and a store with no target shows none.
+The figures are the flashes' own as they stand, approved or not yet, up to yesterday. Load the targets before the month starts: a flash keeps the target it was worked out with. The share compares the sales of the days that had a target with those targets, and a store with no target shows none.
 
 ## Limits
 

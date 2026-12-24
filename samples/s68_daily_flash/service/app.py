@@ -74,7 +74,7 @@ READERS = 8                          # reads at once
 RECENT_DAYS = 4                      # the pass works out again the flashes still in Draft of the last four days (a long weekend)
 VISITS_S = 120.0                     # a pass's time for one site's door counts: a long file is finished by the next ones
 BATCH = 200                          # door counts worked out at once
-PERIOD_DAYS = 35                     # a month or season is worked out for this long after it ends (a flash reopened late)
+PERIOD_DAYS = 35                     # a month or season is worked out for this long after it ends, and later when a flash of it changes
 CHUNK_BYTES = 2000                   # an ``in`` list's share of a request line: a customer's site refuses one over 4,094
 ME = "ivendnext_mpos.api.v1.get_logged_user"
 STALE = "TimestampMismatchError"     # the record was saved after the service read it: the next pass takes it
@@ -472,6 +472,8 @@ class Service:
                 out[what] = work(door, site, today, t)
             except TenantError as e:
                 out[what] = NOT_UPDATED if e.code in (403, 404) else f"failed: {e}"
+            except Exception as e:      # noqa: BLE001 — one site's odd record never costs the next retailer its flash
+                out[what] = f"failed: {type(e).__name__}"
         return out
 
     # ---- store visitors (0.4) --------------------------------------------------------------------------------------
@@ -545,8 +547,10 @@ class Service:
             door.update(fls.VISITORS, name, body, timeout=t.left())
             return 1
         except TenantError as e:
-            if e.kind != STALE and e.code != 404:       # saved or deleted meanwhile: the next pass looks again
+            if not e.code or e.code in (401, 403) or e.code >= 500:
                 raise
+            if e.kind != STALE:         # saved meanwhile: the next pass looks again. Any other refusal is this record's alone
+                print(json.dumps({"visits_not_saved": name, "error": str(e), "kind": e.kind}), flush=True)
             return 0
 
     def named(self, door, doctype: str, fields: list, names, t: Clock, field: str = "name", more: list | None = None) -> list:
@@ -562,7 +566,8 @@ class Service:
         days = sorted({x for s, d in asked for x in visits.site_days(d, fls.store_offsets(held, zone, d).get(s, 0))})
         got = [r for d in days for r in self.named(
             door, "POS Invoice", BOUGHT_FIELDS, profiles, t, "pos_profile",
-            [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", "=", d.isoformat()], ["base_net_total", "!=", 0],
+            [["docstatus", "=", 1], ["posting_date", "=", d.isoformat()],
+             ["base_net_total", ">", 0],          # what a return took back is below 0, with a receipt or (no "is_return") without
              ["transaction_mode", "not in", list(visits.NOT_BOUGHT)]])]
         before = {r["before"] for r in got if r.get("mode") == visits.ORDER and r.get("before")}
         orders = {r["name"] for r in self.named(door, "POS Invoice", ["name"], before, t, more=[["transaction_mode", "=", visits.ORDER]])}
@@ -572,13 +577,10 @@ class Service:
 
     def pass_periods(self, door, site: str, today: datetime.date, t: Clock) -> dict:
         """The month of yesterday made for each company with a flash and a target in it, and every period worked out that ended
-        no more than ``PERIOD_DAYS`` days ago, or that someone made or changed since."""
+        no more than ``PERIOD_DAYS`` days ago, that someone made or changed, or that holds a flash saved in the last two days."""
         yesterday, out = today - datetime.timedelta(days=1), {"made": 0, "written": 0}
         me = door.me(t.left())
-        have = door.rows(fls.PERIOD, ["name", "company", "from_date", "to_date"], [
-            ["to_date", ">=", (yesterday - datetime.timedelta(days=PERIOD_DAYS)).isoformat()]], timeout=t.left())
-        have += door.rows(fls.PERIOD, ["name", "company", "from_date", "to_date"], [
-            ["to_date", "<", (yesterday - datetime.timedelta(days=PERIOD_DAYS)).isoformat()], ["modified_by", "!=", me]], timeout=t.left())
+        have = door.rows(fls.PERIOD, ["name", "company", "from_date", "to_date", "modified_by"], [], timeout=t.left())
         name, first, last = periods.month_of(yesterday)
         within = [first.isoformat(), last.isoformat()]
         sold = {r.get("company") for r in door.rows(fls.REPORT, ["company"], [["flash_date", "between", within]], timeout=t.left())}
@@ -592,7 +594,13 @@ class Service:
                 except TenantError as e:
                     if e.code != 409:       # someone's own period has the month's name, with other dates: theirs stands
                         raise
+        since = (yesterday - datetime.timedelta(days=PERIOD_DAYS)).isoformat()
+        moved = {(f.get("company"), str(f.get("flash_date"))[:10]) for f in door.rows(fls.REPORT, ["company", "flash_date"], [
+            ["modified", ">=", yesterday.isoformat()]], timeout=t.left())}
         for r in have:
+            a, b = str(r["from_date"])[:10], str(r["to_date"])[:10]
+            if b < since and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
+                continue
             out["written"] += self.add_up(door, r["name"], yesterday, me, t)
         return out
 

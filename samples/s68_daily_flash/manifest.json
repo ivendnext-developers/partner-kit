@@ -891,7 +891,6 @@
    "sort_field": "day",
    "sort_order": "DESC",
    "allow_import": 1,
-   "track_changes": 1,
    "permissions": [
     {
      "role": "System Manager",
@@ -977,7 +976,8 @@
      "reqd": 1,
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "The store (warehouse) its tills sell from. A store with two doors has one total for each hour."
+     "description": "The store (warehouse) its tills sell from. A store with two doors has one total for each hour.",
+     "set_only_once": 1
     },
     {
      "fieldname": "day",
@@ -985,7 +985,8 @@
      "label": "Day",
      "reqd": 1,
      "in_list_view": 1,
-     "in_standard_filter": 1
+     "in_standard_filter": 1,
+     "set_only_once": 1
     },
     {
      "fieldname": "counted_at",
@@ -1082,7 +1083,7 @@
     {
      "fieldname": "vs_target",
      "fieldtype": "Data",
-     "label": "Of target",
+     "label": "Of target, on days with one",
      "in_list_view": 1,
      "description": "The sales of the days that had a target, as a share of those targets. Empty when the store has none.",
      "read_only": 1
@@ -1101,7 +1102,7 @@
      "label": "Still to sell",
      "options": "currency",
      "in_list_view": 1,
-     "description": "What is left of the whole period's target. 0 once it is met, and for a store with no target.",
+     "description": "The whole period's target less all the sales so far. 0 once it is reached, and for a store with no target.",
      "read_only": 1
     }
    ]
@@ -1113,7 +1114,6 @@
    "search_fields": "period_name,company",
    "sort_field": "from_date",
    "sort_order": "DESC",
-   "track_changes": 1,
    "permissions": [
     {
      "role": "System Manager",
@@ -1183,7 +1183,7 @@
      "label": "Month or season",
      "reqd": 1,
      "in_list_view": 1,
-     "description": "The app makes each month by itself once it has a flash and a target. For a season, make one here: a name and its two dates."
+     "description": "The app makes each month by itself once it has a flash and a target. For a season, make one here: a name with its year (Winter 2026) and its two dates."
     },
     {
      "fieldname": "company",
@@ -1222,7 +1222,7 @@
      "fieldname": "summary",
      "fieldtype": "Small Text",
      "label": "In one line",
-     "description": "Worked out within the hour, from the daily flashes, up to yesterday. It goes on for 35 days after the last day; to work an older one out again, save it.",
+     "description": "Worked out within the hour, up to yesterday, from the daily flashes as they stand, approved or not yet.",
      "read_only": 1
     },
     {
@@ -1243,7 +1243,7 @@
     {
      "fieldname": "vs_target",
      "fieldtype": "Data",
-     "label": "Of target",
+     "label": "Of target, on days with one",
      "in_list_view": 1,
      "description": "The sales of the days that had a target, as a share of those targets.",
      "read_only": 1

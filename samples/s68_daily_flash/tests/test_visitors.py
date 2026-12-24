@@ -52,6 +52,7 @@ class Visitors(unittest.TestCase):
         for t in ("9:05:00", "09:59:59", "10:00:00"):
             self.rung(D9, t, till="A-2")
         self.rung(D9, "10:30:00", "Sale Return", net=-50.0, is_return=1)
+        self.rung(D9, "10:30:30", "Item Return", net=-50.0)                  # with no receipt: the till does not call it a return
         self.rung(D9, "10:31:00", net=0)                                     # a payment on account sold nothing
         self.rung(D9, "10:32:00", docstatus=2)
         self.rung(D9, "10:00:00", till="B-1")                                # another store's
@@ -167,6 +168,22 @@ class Visitors(unittest.TestCase):
         self.assertEqual([h["visitors"] for h in self.s.t[fls.VISITORS][n]["hours"]], [10, 7])
         self.work()
         self.says(n, 17, 0, "0.0%", "0.0% (1 day)")
+
+    def test_v16_one_record_the_site_refuses_does_not_stop_the_others_nor_the_flash(self):
+        a, b = self.count(D8, [(9, 10)]), self.count(D9, [(9, 10)])
+        real = self.s.update
+
+        def update(doctype, name, body, timeout=None):
+            if name == a:
+                raise app.TenantError("PUT -> HTTP 417", 417, "ValidationError")
+            return real(doctype, name, body, timeout)
+        self.s.update = update
+        self.assertEqual(self.work()["written"], 1)
+        self.assertNotIn("share", self.s.t[fls.VISITORS][a])
+        self.says(b, 10, 0, "0.0%", "0.0% (2 days)")
+        self.svc.pass_visits = lambda *a: {}["odd"]
+        out = self.svc.pass_site(self.s, T.SITE)
+        self.assertEqual((out["visits"], out["periods"]), ("failed: KeyError", {"made": 0, "written": 0}))
 
     def test_v13_a_store_on_another_clock_has_its_own_hours_and_its_own_day(self):
         self.s.t["Warehouse"][A]["custom_mpos_time_zone"] = "Africa/Lagos"      # two hours behind the site's Nairobi
