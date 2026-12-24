@@ -13,6 +13,11 @@
 // A FRESH COUNTER (0.2.0): the station of a bakery, deli or butchery shows Made, Wasted and Cut instead of the tags.
 // The worker taps what was made and types how many; what was thrown away, how much and why; or a carcass, its weight
 // and each cut's weight. Post sends it, with the tap's own id, and the service posts the engine's own entry.
+// ORDERS (0.7.0): where the settings tick Shows orders, the screen opens on the customers' orders due today: the time, the item, how
+// many and the words the cashier typed. Ready is one tap and the same button takes it back; it posts nothing. A day ahead is one tap.
+// The Orders button carries what is still to make today, so an order placed a moment ago is seen from Made too. The list is read
+// with the board, each minute; with no connection the last one stays, with the time it was read. An order not seen here is found by its
+// number, new words are typed when the customer calls, and Print list prints the day.
 (function () {
   "use strict";
   var READ_MS = 60000, RETRY_MS = 5000, NOTE_MS = 6000;
@@ -58,7 +63,16 @@
           whole: "{item} or an ingredient is counted whole. The recipe makes {n} at a time: type {n}, or a number that uses whole ones.",
           wholeItem: "Something here ({item}) is counted whole. Type whole numbers.",
           no_cart: "This station records production, not tags.",
-          no_type: "iVendNext has no stock entry type for this yet. Tell your lead (a Stock Entry Type of that purpose)." },
+          no_type: "iVendNext has no stock entry type for this yet. Tell your lead (a Stock Entry Type of that purpose).",
+          orders: "Orders ({n})", oToday: "Today", oCount: "{day}: {all} · Ready: {ready} · Still to make: {left}", oRead: "Read at {at}", oLeft: "Still to make: {items}",
+          oNoTime: "No time given", oNoWords: "No words typed", oReady: "Ready", oReadyBy: "Ready: {by}, {on}", oNotReady: "Not ready", oSheet: "{counter} \u00b7 {day}", oWords: "Change words", oClear: "Clear", oNumber: "Order {n}",
+          oWas: "New words typed here by {by}, {on}. The receipt keeps the first ones.", oOther: "{by} typed other words here: \u201c{words}\u201d. The order has changed since. Check which is right.",
+          oChanged: "Changed after it was ready. It was: {was}.", oTwoDays: "The till says {till}, head office says {office}. Ask your lead which is right.",
+          oMoved: "Moved to {day}. It was marked ready.", oCanceled: "No longer due here: canceled, on hold or moved to another store. It was marked ready.", oLate: "Due yesterday, not collected",
+          oNone: "No orders for {day}: {group} at {store}.", oFind: "Find", oFindHint: "Order number", oFound: "Orders whose number ends with {n}", oFoundNone: "No order that ends with {n} is waiting at this counter.",
+          oMore: "Only the first {n} are listed: type more of the number.", oPrint: "Print list", oKeep: "Keep these words", oWordsNote: "The order and the customer's receipt keep the first words.",
+          find_more: "Type at least 3 characters of the order's number.", order_gone: "This order is no longer waiting at this counter. The list is read again.",
+          order_changed: "This order has just changed. Look at the card again, then tap.", words_long: "At most 140 characters." },
     es: { pickWorker: "Toque su nombre", changeWorker: "Cambiar de persona", thisWeek: "Esta semana: {colour}", today: "Hoy: {colour}",
           inCart: "En este carro: {n}", undo: "Deshacer la última etiqueta", cartFull: "Enviar carro",
           todayCount: "Etiquetadas hoy: {n}", thisCart: "Etiquetas de este carro", takeBack: "Retirar", close: "Cerrar",
@@ -104,7 +118,16 @@
           whole: "{item} o un ingrediente se cuenta por unidades enteras. La receta hace {n} a la vez: escriba {n}, o un número que use unidades enteras.",
           wholeItem: "Algo aquí ({item}) se cuenta por unidades enteras. Escriba números enteros.",
           no_cart: "Esta estación registra producción, no etiquetas.",
-          no_type: "iVendNext aún no tiene un tipo de entrada para esto. Avise a su responsable (un tipo de entrada de stock con ese propósito)." }
+          no_type: "iVendNext aún no tiene un tipo de entrada para esto. Avise a su responsable (un tipo de entrada de stock con ese propósito).",
+          orders: "Pedidos ({n})", oToday: "Hoy", oCount: "{day}: {all} · Listos: {ready} · Por hacer: {left}", oRead: "Leído a las {at}", oLeft: "Por hacer: {items}",
+          oNoTime: "Sin hora", oNoWords: "Sin indicaciones", oReady: "Listo", oReadyBy: "Listo: {by}, {on}", oNotReady: "No está listo", oSheet: "{counter} \u00b7 {day}", oWords: "Cambiar indicaciones", oClear: "Quitar", oNumber: "Pedido {n}",
+          oWas: "Indicaciones nuevas de {by}, {on}. El recibo conserva las primeras.", oOther: "{by} escribió aquí otras indicaciones: \u201c{words}\u201d. El pedido cambió después. Compruebe cuáles valen.",
+          oChanged: "Cambió después de estar listo. Era: {was}.", oTwoDays: "La caja dice {till}, la oficina dice {office}. Pregunte a su responsable cuál vale.",
+          oMoved: "Pasó al {day}. Estaba listo.", oCanceled: "Ya no se entrega aquí: cancelado, en espera o pasado a otra tienda. Estaba listo.", oLate: "Para ayer, sin recoger",
+          oNone: "Sin pedidos para {day}: {group} en {store}.", oFind: "Buscar", oFindHint: "Número de pedido", oFound: "Pedidos cuyo número termina en {n}", oFoundNone: "Ningún pedido que termine en {n} espera en este mostrador.",
+          oMore: "Solo se muestran los primeros {n}: escriba más del número.", oPrint: "Imprimir lista", oKeep: "Guardar", oWordsNote: "El pedido y el recibo del cliente conservan las primeras indicaciones.",
+          find_more: "Escriba al menos 3 caracteres del número del pedido.", order_gone: "Este pedido ya no espera en este mostrador. La lista se lee de nuevo.",
+          order_changed: "Este pedido acaba de cambiar. Mire la tarjeta otra vez y toque.", words_long: "Como máximo 140 caracteres." }
   };
   var lang = (function () {
     var want = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"]);
@@ -206,17 +229,20 @@
     var typed = {};                // a redraw keeps what was typed for the item whose boxes these are, and no other's
     Array.prototype.forEach.call($("fields").querySelectorAll(".ivn-input"), function (i) { typed[i.id + "|" + shown] = i.value; });
     clear($("modes")); clear($("fitems")); clear($("fields")); clear($("reasons"));
-    $("fform").hidden = true;
+    $("fform").hidden = $("orders").hidden = true;
+    document.body.classList.remove("is-list");
     if (!worker || !a.counter) return;
     var modes = [];
+    if (a.orders) modes.push(["orders", "orders"]);
     if (a.made.length) modes.push(["make", "made"]);
     modes.push(["waste", "wasted"]);
     if (a.cuts.length) modes.push(["cut", "cutMode"]);
-    if (!a.made.length && !a.cuts.length) note("noRecipes", null, false, true);
+    if (!a.made.length && !a.cuts.length && !a.orders) note("noRecipes", null, false, true);
     if (!mode || !modes.some(function (m) { return m[0] === mode; })) mode = modes[0][0];
     modes.forEach(function (m) {
-      $("modes").appendChild(tile(w(m[1]), m[0] === mode, function () { mode = m[0]; choice = ""; reason = ""; drawFresh(); }));
+      $("modes").appendChild(tile(w(m[1], { n: toMake() }), m[0] === mode, function () { mode = m[0]; choice = ""; reason = ""; found = null; drawFresh(); if (mode === "orders") readOrders(); }));
     });
+    if (mode === "orders") { shown = ""; drawOrders(); setBusy(busy); return; }
     var list = mode === "cut" ? a.cuts : (mode === "waste" ? a.waste : a.made);
     list.forEach(function (it) {
       var key = it.bom || it.item, name = it.bom ? it.carcass.name : it.name;
@@ -243,6 +269,161 @@
     $("fform").hidden = false;
     setBusy(busy);
   }
+
+  // ── the orders due, by day (0.7.0) ──
+  // the last list read; the orders found by number; the day shown; the card whose words are typed; how many taps were kept
+  var due = null, found = null, day = "", asked = null, taps = 0;
+  function toMake() {              // still to make today: the Orders button carries it, whatever the screen shows
+    return due ? due.cards.filter(function (c) { return c.day === due.today && !c.ready && !c.gone; }).length : "\u2026";
+  }
+  function dayName(iso) {
+    if (due && iso === due.today) return w("oToday");
+    try { return new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z")); }
+    catch (e) { return iso; }
+  }
+  function when(at) { return String(at).slice(0, 10) === due.today ? String(at).slice(11, 16) : dayName(String(at).slice(0, 10)) + " " + String(at).slice(11, 16); }
+  function count_(n) { return String(Math.round(n * 1000) / 1000); }
+  function many(c) {               // a box of six is said in the counter's own unit too
+    var own = count_(c.left) + " " + (c.uom || "");
+    return c.each && c.each !== 1 && c.stock_uom ? own + " (" + count_(c.left * c.each) + " " + c.stock_uom + ")" : own;
+  }
+  function quoted(t) { return "\u201c" + t + "\u201d"; }
+  function put(parent, tag, cls, words) {
+    var e = document.createElement(tag);
+    e.className = cls; e.setAttribute("dir", "auto"); e.textContent = words;
+    parent.appendChild(e);
+    return e;
+  }
+  function button(parent, words, cls, fn) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "ivn-btn pst-act" + (cls ? " " + cls : ""); b.textContent = words;
+    b.addEventListener("click", fn);
+    parent.appendChild(b);
+    return b;
+  }
+  function card(c) {
+    var box = document.createElement("div"), text = document.createElement("div"), btns = document.createElement("div");
+    box.className = "pst-ocard" + (c.ready ? " is-ready" : ""); box.setAttribute("data-line", c.line);
+    text.className = "pst-otext"; btns.className = "pst-obtns";
+    put(box, "span", "pst-otime" + (c.time ? "" : " is-none"), c.time || (c.gone ? "" : w("oNoTime")));
+    box.appendChild(text); box.appendChild(btns);
+    put(text, "p", "pst-oitem", many(c) + " · " + c.name);
+    var said = put(text, "p", "pst-onote", c.shown ? quoted(c.shown) : (c.gone ? "" : w("oNoWords")));
+    if (c.was) { said.textContent += " "; put(said, "s", "", quoted(c.was)); }
+    if (c.gone) {
+      put(text, "p", "pst-owarn", c.gone === "moved" ? w("oMoved", { day: dayName(c.to) }) : w("oCanceled"));
+      button(btns, w("oClear"), "", function () { mark(c, false); });
+    } else {
+      if (c.by && !c.other) put(text, "p", "pst-osay", w("oWas", { by: c.by, on: when(c.on) }));
+      if (c.other) put(text, "p", "pst-owarn", w("oOther", { by: c.by, words: c.other }));
+      if (c.days) put(text, "p", "pst-owarn", w("oTwoDays", { till: dayName(c.days[0]), office: dayName(c.days[1]) }));
+      if (c.changed) {
+        var was = [];
+        if (c.changed.day) was.push(dayName(c.changed.day));
+        if (c.changed.qty !== undefined) was.push(count_(c.changed.qty) + " " + (c.uom || ""));
+        if (c.changed.shown !== undefined) was.push(c.changed.shown ? quoted(c.changed.shown) : w("oNoWords"));
+        put(text, "p", "pst-owarn", w("oChanged", { was: was.join(", ") }));
+      }
+      if (c.ready) put(text, "p", "pst-osay", w("oReadyBy", { by: c.ready_by, on: when(c.ready_on) }));
+      button(btns, c.ready ? w("oNotReady") : w("oReady"), c.ready ? "" : "ivn-btn-primary", function () { mark(c, !c.ready); });
+      button(btns, w("oWords"), "", function () { askWords(c); });
+    }
+    put(text, "p", "pst-osay", w("oNumber", { n: c.number }));
+    return box;
+  }
+  function drawOrders() {
+    $("orders").hidden = false;
+    document.body.classList.add("is-list");
+    clear($("odays")); clear($("ocards")); clear($("olate-cards"));
+    $("olate").hidden = true; $("ototals").textContent = $("oday").textContent = $("ocount").textContent = "";
+    $("oread").textContent = due ? w("oRead", { at: due.read }) : "";
+    if (!due) { $("ocount").textContent = w("loading"); return; }
+    if (!day || day < due.today) day = due.today;
+    for (var i = 0; i < 8; i++) {
+      (function (iso) {
+        var n = due.cards.filter(function (c) { return c.day === iso && !c.ready && !c.gone; }).length;
+        $("odays").appendChild(tile(dayName(iso) + (n ? " (" + n + ")" : ""), !found && iso === day, function () { day = iso; found = null; $("ofind-text").value = ""; note(""); drawOrders(); }));
+      })(new Date(Date.parse(due.today + "T00:00:00Z") + i * 864e5).toISOString().slice(0, 10));
+    }
+    var long = day;
+    try { long = new Intl.DateTimeFormat(lang, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(day + "T00:00:00Z")); } catch (e) { /* the date as the service sent it */ }
+    $("osheet").textContent = w("oSheet", { counter: last.counter, day: found ? "" : long });
+    var list = found ? found.cards : due.cards.filter(function (c) { return c.day === day; });
+    if (found) {
+      $("oday").textContent = list.length ? w("oFound", { n: found.text }) : w("oFoundNone", { n: found.text });
+      if (found.more) $("ototals").textContent = w("oMore", { n: list.length });
+      list.forEach(function (c) { put($("ocards"), "h3", "pst-oday", dayName(c.day)); $("ocards").appendChild(card(c)); });
+      return;
+    }
+    var live = list.filter(function (c) { return !c.gone; }), ready = live.filter(function (c) { return c.ready; }).length, sums = {};
+    live.forEach(function (c) { if (!c.ready) { var k = c.name + "|" + (c.uom || ""); sums[k] = (sums[k] || 0) + c.left; } });
+    $("ocount").textContent = w("oCount", { day: dayName(day), all: live.length, ready: ready, left: live.length - ready });
+    if (!list.length) $("oday").textContent = w("oNone", { day: dayName(day), group: due.group, store: due.store });
+    var left = Object.keys(sums).sort().map(function (k) { var at = k.lastIndexOf("|"); return k.slice(0, at) + " " + count_(sums[k]) + " " + k.slice(at + 1); });
+    if (left.length) $("ototals").textContent = w("oLeft", { items: left.join(" · ") });
+    list.forEach(function (c) { $("ocards").appendChild(card(c)); });
+    var late = day === due.today ? due.cards.filter(function (c) { return c.day < due.today; }) : [];
+    $("olate").hidden = !late.length; $("olate-title").textContent = w("oLate");
+    late.forEach(function (c) { $("olate-cards").appendChild(card(c)); });
+  }
+  function readOrders(again) {     // with the board, each minute; a list that did not come leaves the last one, with the time it was read
+    if (!last || !last.orders || !worker) return Promise.resolve();
+    var before = taps;
+    return call("/pst/orders", again ? { again: true } : {}).then(function (a) {
+      if (taps !== before) return;   // read before a tap that is kept now: it would show that card as it was
+      if (a.state !== "open") { note(a.state === "refused" || !WORDS.en[a.state] || a.state === "unavailable" ? "cannotReach" : a.state, null, false, true); return; }
+      if (noteKey === "cannotReach" || noteKey === "not_set_up") note("");
+      due = a;
+      if (mode === "orders" && !busy) drawFresh();
+      else if ($("modes").children.length) $("modes").children[0].textContent = w("orders", { n: toMake() });   // no redraw: a box being typed in keeps its focus
+    });
+  }
+  function kept_(a) {              // the service kept a tap: its card, as it now is, in the place of the one tapped
+    function swap(list, line) { return list.map(function (c) { return c.line === line && !c.gone ? a.card : c; }); }
+    if (a.card) { due.cards = swap(due.cards, a.card.line); if (found) found.cards = swap(found.cards, a.card.line); }
+  }
+  function tapped(path, c, more, after) {
+    if (busy) return;
+    setBusy(true);
+    call(path, Object.assign({ worker: worker, line: c.line, order: c.order, v: c.v }, c.note ? { note: c.note } : {}, more)).then(function (a) {
+      setBusy(false);
+      if (a.state === "marked") {
+        taps += 1;
+        if (c.gone) due.cards = due.cards.filter(function (x) { return x !== c; });
+        kept_(a); note(""); if (after) after(); drawFresh();
+      } else {
+        refused(a);
+        if (a.why === "order_gone" || a.why === "order_changed") { found = null; if (after) after(); readOrders(true); }
+        else if (asked) $("words-note").textContent = $("note").textContent;     // the words are still open over the strip: say it there
+      }
+    });
+  }
+  function mark(c, ready) { tapped("/pst/ready", c, { ready: ready }); }
+  function askWords(c) {
+    if (busy) return;
+    asked = c;
+    $("words-which").textContent = many(c) + " · " + c.name + " · " + w("oNumber", { n: c.number });
+    $("words-text").value = c.shown || "";
+    $("words-note").textContent = w("oWordsNote");
+    window.ivnKit.openDialog($("words-dialog"));
+  }
+  $("words-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (asked) tapped("/pst/words", asked, { words: $("words-text").value }, function () { window.ivnKit.closeDialog($("words-dialog")); asked = null; });
+  });
+  $("ofind").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = $("ofind-text").value.trim();
+    if (busy || !due) return;
+    if (!text) { found = null; drawOrders(); return; }
+    setBusy(true);
+    call("/pst/orders", { find: text }).then(function (a) {
+      setBusy(false);
+      if (a.state !== "open") { refused(a); return; }
+      found = { text: text, cards: a.cards, more: a.more }; note(""); drawOrders();
+    });
+  });
+  $("oprint").addEventListener("click", function () { window.print(); });
   function value(id) { var i = $(id); return i ? i.value : ""; }
   $("fform").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -307,7 +488,7 @@
     if (!worker) {
       $("workers-title").textContent = a.workers.length ? w("pickWorker") : w("noWorkers");
       a.workers.forEach(function (n) {
-        $("workers").appendChild(tile(n, false, function () { worker = n; keep(n); mine = null; note(""); draw(); read(); }));
+        $("workers").appendChild(tile(n, false, function () { worker = n; keep(n); mine = null; if (a.orders) mode = ""; note(""); draw(); read(); }));
       });
       return;
     }
@@ -328,10 +509,12 @@
       if (a.state === "open") {
         var same = JSON.stringify(a) === lastBoard;   // unchanged: no redraw, so a box being typed in keeps its focus
         lastBoard = JSON.stringify(a);
-        last = a; count = a.cart || 0; size();
+        last = a; count = a.cart || 0;
+        if (!a.fresh) size();                         // a fresh counter prints no tag: its list prints on the sheet the printer holds
         if (a.today !== undefined) mine = a.today === null ? null : Number(a.today) || 0;
         if (noteKey === "cannotReach") note("");
         if (!same || !a.fresh) draw();
+        if (a.orders) readOrders();
         timer = setTimeout(function () { if (!busy) read(); else timer = setTimeout(read, RETRY_MS); }, READ_MS);
       } else {
         note(a.state === "unavailable" ? "cannotReach" : (WORDS.en[a.state] ? a.state : "cannotReach"), null, false, true);
@@ -460,6 +643,12 @@
   $("places-close").textContent = w("cancel");
   $("tags-title").textContent = w("thisCart");
   $("tags-close").textContent = w("close");
+  $("ofind-go").textContent = w("oFind");
+  $("ofind-text").setAttribute("placeholder", w("oFindHint")); $("ofind-text").setAttribute("aria-label", w("oFindHint"));
+  $("oprint").textContent = w("oPrint");
+  $("words-title").textContent = w("oWords");
+  $("words-keep").textContent = w("oKeep");
+  $("words-close").textContent = w("cancel");
   document.documentElement.setAttribute("lang", lang);
   window.addEventListener("hashchange", function () { location.reload(); });
   window.addEventListener("online", function () { read(); });

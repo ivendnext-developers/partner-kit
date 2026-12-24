@@ -13,7 +13,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
-sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+sys.path[:0] = [os.path.join(SAMPLE, "service"), SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+import app  # noqa: E402
 import pst  # noqa: E402
 from validate import validate  # noqa: E402
 
@@ -31,7 +32,7 @@ class ManifestTest(unittest.TestCase):
         self.types = {d["name"]: d for d in self.m["doctypes"]}
         self.fields = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in self.types.items()}
         for f in self.m["custom_fields"]:       # 0.5.0: a field added to our own record type, where an update can place it
-            if f["dt"] in ("PP PST Production Day", "PP PST Production Line"):
+            if f["dt"] in ("PP PST Production Day", "PP PST Production Line", "PP PST Counter"):
                 self.fields[f["dt"]][f["fieldname"]] = f
 
     def test_the_kits_copy_of_the_shops_checker_takes_the_whole_manifest(self):
@@ -53,7 +54,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(self.fields["PP PST Price Point"]), {"category", "price"})
         self.assertEqual(set(self.fields["PP PST Destination"]), {"warehouse", "label"})
         self.assertEqual(s["counters"]["options"], "PP PST Counter")
-        self.assertEqual(set(self.fields["PP PST Counter"]), {"counter", "item_group", "warehouse", "main_store", "crew"})
+        self.assertEqual(set(self.fields["PP PST Counter"]), {"counter", "item_group", "warehouse", "main_store", "crew", "shows_orders"})
         self.assertEqual({k for k, f in self.fields["PP PST Counter"].items() if f.get("reqd")},
                          {"counter", "item_group", "warehouse"})
         self.assertEqual(s["currency"]["fetch_from"], "company.default_currency")
@@ -78,7 +79,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({n: d.get("autoname") for n, d in self.types.items() if not d.get("istable")},
                          {"PP PST Settings": "field:company", "PP PST Station": "format:PST-S-{#####}",
                           "PP PST Tag": "format:PST-T-{########}", "PP PST Cart": "format:PST-C-{#####}",
-                          "PP PST Report": "format:PST-R-{#####}", "PP PST Production Day": "format:PST-D-{#####}"})
+                          "PP PST Report": "format:PST-R-{#####}", "PP PST Production Day": "format:PST-D-{#####}",
+                          "PP PST Collection Time": "field:time", "PP PST Order Note": "format:PST-O-{#####}"})
 
     def test_the_report_rows_are_the_ones_work_out_writes(self):
         rows = pst.worker_rows([{"tagged_on": "2026-11-04", "station": "S", "worker": "W", "hour": 9, "pieces": 1}])
@@ -100,7 +102,7 @@ class ManifestTest(unittest.TestCase):
         self.assertFalse(d["station"].get("reqd") or d["counter"].get("read_only"))
         self.assertEqual((d["requisition"]["options"], d["requisition"]["read_only"]), ("Material Request", 1))
         line = self.fields["PP PST Production Line"]
-        self.assertEqual(set(line) - {"item_name"}, set(pst.day_lines({"x": 1}, {}, {})[0]))
+        self.assertEqual(set(line) - {"item_name"}, set(pst.day_lines({"x": 1}, {}, {}, {})[0]))
         self.assertEqual((line["item_name"]["fetch_from"], line["item_name"]["in_list_view"]), ("item.item_name", 1))
         self.assertIn("lines.item_name", {x["name"]: x for x in self.m["reports"]}["PP PST Production days"]["columns"])
         self.assertEqual(self.fields["PP PST Station"]["counter"]["fieldtype"], "Data")
@@ -161,7 +163,7 @@ class ManifestTest(unittest.TestCase):
         rights = {(e["doctype"], e["role"]): e["rights"] for e in self.m["role_rights"] if "doctype" in e}
         self.assertEqual(rights[("Stock Entry", INT)], ["read", "write", "create", "submit", "delete"])
         self.assertEqual([d for (d, r), x in rights.items() if r == INT and x == ["read"]],
-                         ["Item", "Warehouse", "System Settings", "Stock Entry Type", "UOM", "Delivery Note", "BOM", "Bin", "Item Price",
+                         ["Item", "Warehouse", "System Settings", "Stock Entry Type", "UOM", "Delivery Note", "Sales Order", "BOM", "Bin", "Item Price",
                           "Selling Settings", "Batch"])
         self.assertEqual(rights[("Serial and Batch Bundle", INT)], ["read", "write", "create", "submit"])   # lots
         self.assertEqual(rights[("Material Request", INT)], ["read", "create", "submit"])
@@ -169,7 +171,7 @@ class ManifestTest(unittest.TestCase):
                             if r == INT and d not in ("Item", "Warehouse", "System Settings", "Stock Entry", "POS Invoice",
                                                       "Stock Entry Type", "BOM", "Bin", "Item Price", "Selling Settings",
                                                       "Material Request", "UOM", "Batch", "Serial and Batch Bundle",
-                                                      "Delivery Note")))
+                                                      "Delivery Note", "Sales Order")))
         self.assertEqual(rights[("POS Invoice", INT)], ["read", "report"])
         self.assertEqual([e["report"] for e in self.m["role_rights"] if "report" in e], ["POS Sale Report"])
         self.assertEqual({d for (d, r) in rights if r == MGR}, {"Warehouse", "Item Group", "Company"})
@@ -202,6 +204,26 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("Changing the station's settings stops it until Make link is pressed again.", d)
         self.assertEqual(self.fields["PP PST Worker Row"]["per_hour"]["label"], "Pieces per active hour")
 
+    def test_the_orders_a_counter_shows(self):         # 0.7.0
+        c, line, note = self.fields["PP PST Counter"]["shows_orders"], self.fields["PP PST Production Line"], self.fields["PP PST Order Note"]
+        self.assertEqual((c["fieldtype"], c.get("default"), c["insert_after"]), ("Check", None, "main_store"))       # off until a counter ticks it
+        self.assertEqual((line["ordered"]["fieldtype"], line["ordered"]["insert_after"]), ("Float", "planned"))
+        self.assertIn("lines.ordered", {x["name"]: x for x in self.m["reports"]}["PP PST Production days"]["columns"])
+        # one sale detail, never required, listing the retailer's own times in the order of the clock
+        self.assertEqual(self.m["sale_attributes"], [{"name": "PP PST Collection time", "validation_type": "DocType", "doctype_name": "PP PST Collection Time"}])
+        t = self.types["PP PST Collection Time"]
+        self.assertEqual((t["autoname"], t["sort_field"], t["sort_order"]), ("field:time", "name", "ASC"))
+        # the staff's marks: what the service reads and writes, one a line of an order, and no customer or amount in it
+        self.assertEqual({k for k, f in note.items() if f["fieldtype"] != "Section Break"}, (set(app.Service.NOTE) - {"name", "modified"}) | {"counter", "settings"})
+        self.assertTrue(note["line"]["unique"] and all(f.get("read_only") for f in note.values() if f["fieldtype"] != "Section Break"))
+        self.assertTrue(note["day"]["search_index"] and note["order_no"]["search_index"])
+        perms = {p["role"]: sorted(k for k, v in p.items() if v == 1) for p in self.types["PP PST Order Note"]["permissions"]}
+        self.assertEqual((perms[INT], perms[MGR]), (["create", "read", "write"], ["export", "read", "report"]))
+
+    def test_the_services_are_the_listed_ones(self):        # a changed entry clears the retailer's consent at an update
+        self.assertEqual([(s["key"], s["label"], s["timeout_seconds"], len(s)) for s in self.m["extension_subscriptions"]],
+                         [("link", "Make link service", 10, 5), ("work", "Work out service", 10, 5), ("day", "Production day service", 10, 5)])
+
     def test_the_feed_registration_is_frozen(self):
         (f,) = self.m["registered_applications"]
         self.assertEqual(f, FEED)
@@ -212,11 +234,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(ps, {f"PP PST {k}": f"https://developer.ivendnext.com/recipes/production_station.html#{a}"
                               for k, a in (("Settings", "settings"), ("Station", "stations"), ("Cart", "carts"),
                                            ("Report", "reports"), ("Tag", "tags"),
-                                           ("Production Day", "fresh-counters"))})
+                                           ("Production Day", "fresh-counters"), ("Collection Time", "orders"), ("Order Note", "orders"))})
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         names = {d["name"] for d in self.m["doctypes"]} | {x["name"] for x in self.m["reports"]}
-        names |= {x["name"] for x in self.m["registered_applications"]}
+        names |= {x["name"] for x in self.m["registered_applications"]} | {x["name"] for x in self.m["sale_attributes"]}
         for d in self.m["doctypes"]:
             names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
         (en,) = [t["words"] for t in self.m["translations"] if t["language"] == "en"]

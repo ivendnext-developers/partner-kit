@@ -1,0 +1,93 @@
+"""A small site for 0.4's tests: it keeps documents, answers a list read by its own filters, joins and sums, refuses a second
+record of one name, and stamps who saved last and when, as iVendNext does."""
+
+import json
+import re
+
+import app
+
+ME = "app@integration.example"
+OPS = {"=": lambda a, b: a == b, "!=": lambda a, b: ("" if a is None else a) != b, ">": lambda a, b: (a or 0) > b, ">=": lambda a, b: a is not None and a >= b,
+       "<": lambda a, b: a is not None and a < b, "<=": lambda a, b: a is not None and a <= b, "in": lambda a, b: a in b,
+       "not in": lambda a, b: (a or "") not in b, "between": lambda a, b: a is not None and b[0] <= a <= b[1], "is": lambda a, b: bool(a) == (b == "set")}
+TABLE_OF = {"Store Line": "store_lines"}
+
+
+class Site:
+    base = "https://shop.example"
+
+    def __init__(self, named_by):
+        self.t, self.named_by, self.n, self.saves, self.reads = {}, named_by, 0, [], []
+
+    def _stamp(self, d, who):
+        self.n += 1
+        d.update(modified_by=who, modified=f"2026-12-10 07:00:{self.n:06d}")
+
+    def add(self, doctype, who="someone@x", **d):
+        d.setdefault("name", self.named_by[doctype].format(**d) if doctype in self.named_by else f"{doctype}-{self.n}")
+        if d["name"] in self.t.setdefault(doctype, {}):
+            raise app.TenantError(f"POST {doctype} -> HTTP 409", 409, "DuplicateEntryError")
+        self.t[doctype][d["name"]] = d
+        self._rows_named(d)
+        self._stamp(d, who)
+        return d
+
+    @staticmethod
+    def _rows_named(d):
+        for v in d.values():
+            if isinstance(v, list):
+                for i, r in enumerate(v):
+                    r.setdefault("name", f"{d['name']}-r{i}")
+                    r["idx"] = i + 1
+
+    def put(self, doctype, name, body, who="someone@x"):
+        d = self.t[doctype][name]
+        if "modified" in body and body["modified"] != d["modified"]:
+            raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, app.STALE)
+        d.update(json.loads(json.dumps(body)))
+        self._rows_named(d)
+        self._stamp(d, who)
+        self.saves.append((doctype, name, body))
+        return dict(d)
+
+    # what the service calls
+    def me(self, timeout=None):
+        return ME
+
+    def doc(self, doctype, name, timeout=None):
+        if name not in self.t.get(doctype, {}):
+            raise app.TenantError("not found", 404)
+        return {k: v for k, v in json.loads(json.dumps(self.t[doctype][name])).items() if v not in (None, "")}
+
+    def insert(self, doctype, body, timeout=None):
+        return dict(self.add(doctype, ME, **body))
+
+    def update(self, doctype, name, body, timeout=None):
+        return self.put(doctype, name, body, ME)
+
+    def rows(self, doctype, fields, filters, timeout=None, group_by="", order_by="", limit=0):
+        self.reads.append((doctype, filters))
+        if doctype not in self.t:
+            return []
+        table = next((f.split(".")[0] for f in fields if re.match(r"\w+\.\w+ as", f)), "")
+        for f in [*fields, *(x[0] for x in filters if len(x) == 4)]:
+            table = next((v for k, v in TABLE_OF.items() if k in f), table)
+        out = []
+        for d in self.t[doctype].values():
+            for r in (d.get(table) or [{}]) if table else [{}]:
+                if all(OPS[f[-2]]((r if len(f) == 4 else d).get(f[-3]), f[-1]) for f in filters):
+                    out.append((d, r))
+
+        def value(f, pair):
+            d, r = pair
+            return r.get(f.split(".")[-1]) if "." in f else d.get(f)
+        if order_by:
+            out.sort(key=lambda p: p[0][order_by.split()[0]])
+        if not group_by:
+            got = [{**(dict(p[0]) if "*" in fields else {}), **{f.split(" as ")[-1]: value(f.split(" as ")[0], p) for f in fields if f != "*"}} for p in out]
+            return got[:limit] if limit else got
+        groups = {}
+        for p in out:
+            groups.setdefault(value(group_by, p), []).append(p)
+        return [{f.split(" as ")[-1]: (sum(value(re.sub(r"^sum\((.*)\)$", r"\1", f.split(" as ")[0]), p) or 0 for p in ps) if f.startswith("sum(")
+                                       else value(f.split(" as ")[0], ps[0])) for f in fields} for ps in groups.values()]

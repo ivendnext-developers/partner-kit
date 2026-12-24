@@ -40,11 +40,17 @@
 .pst-act.ivn-btn { min-block-size: 3.6rem; padding: 0 var(--ivn-s5); font-size: 1.2rem; font-weight: 700; }
 .pst-dialog .pst-tiles { padding: var(--ivn-s4); }
 
+.pst-osheet { display: none; }      /* the printed sheet's own heading: which counter's list, of which day */
 /* the tag: never on the screen; alone on the printed page */
 .pst-tag { display: none; }
 @media print {
   .pst { min-block-size: 0; background: none; }
   .pst > :not(.pst-tag) { display: none !important; }
+  /* 0.7.0: the list of orders, printed on the sheet the printer holds: its day, its cards, no button */
+  .pst.is-list > .pst-main { display: block !important; padding: 0; }
+  .pst.is-list > .pst-tag, .pst.is-list .pst-cats, .pst.is-list .pst-odays, .pst.is-list .pst-ofind, .pst.is-list .pst-ocards .pst-act, .pst.is-list #oprint { display: none !important; }
+  .pst.is-list .pst-osheet { display: block; flex-basis: 100%; margin: 0; font-size: 1.3rem; font-weight: 700; }
+  .pst.is-list .pst-ocard { break-inside: avoid; }
   .pst-tag { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box;
     overflow: hidden; padding: 1.5mm 2mm; color: var(--ivn-text); background: none; break-after: avoid; }
   .pst-tag p { margin: 0; line-height: 1.1; text-align: center; }
@@ -64,3 +70,32 @@
 .pst-fields { display: grid; gap: 10px; }
 .pst-fields label { display: grid; gap: 4px; font-size: 1.1rem; }
 .pst-fields input { font-size: 1.6rem; padding: 10px 12px; min-height: 56px; border: 1px solid var(--ivn-control-border); border-radius: var(--ivn-radius); background: var(--ivn-control-bg); color: var(--ivn-text); }
+
+/* the orders due, by day (0.7.0) */
+.pst-obar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ivn-s3); margin-block-end: var(--ivn-s3); }
+.pst-ocount { margin: 0; font-size: 1.35rem; font-weight: 700; }
+.pst-oread { margin: 0; margin-inline-end: auto; font-size: 1.05rem; color: var(--ivn-text-muted, var(--ivn-text)); }
+.pst-ofind { display: flex; gap: var(--ivn-s2); }
+.pst-ofind input { inline-size: 11rem; min-block-size: 3.6rem; font-size: 1.2rem; padding: 0 var(--ivn-s3); }
+.pst-odays { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--ivn-s2); margin-block-end: var(--ivn-s4); }
+.pst-odays .pst-tile.ivn-btn { min-block-size: 3.8rem; font-size: 1.1rem; padding: var(--ivn-s2); }
+.pst-oday { margin: var(--ivn-s4) 0 var(--ivn-s2); font-size: 1.4rem; }
+.pst-ototals { margin: 0 0 var(--ivn-s3); font-size: 1.15rem; font-weight: 600; }
+.pst-ocards { display: grid; gap: var(--ivn-s3); }
+.pst-ocard { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: var(--ivn-s2) var(--ivn-s4); align-items: center; padding: var(--ivn-s3) var(--ivn-s4);
+  background: var(--ivn-surface); border: 1px solid var(--ivn-border); border-radius: var(--ivn-radius); }
+.pst-ocard.is-ready { background: var(--ivn-pill-green-bg); color: var(--ivn-pill-green-ink); }
+.pst-otime { font-size: 1.5rem; font-weight: 800; }
+.pst-otime.is-none { font-size: 1.05rem; font-weight: 600; }
+.pst-otext p { margin: 0; line-height: 1.35; }
+.pst-oitem { font-size: 1.35rem; font-weight: 700; }
+.pst-onote { font-size: 1.3rem; }
+.pst-onote s { opacity: .7; }
+.pst-osay { font-size: 1.05rem; }
+.pst-owarn { font-size: 1.1rem; font-weight: 700; }
+.pst-obtns { display: grid; gap: var(--ivn-s2); }
+@media (min-width: 56rem) { .pst-obtns { grid-auto-flow: column; } }
+.pst-obtns .pst-act.ivn-btn { min-inline-size: 9rem; }
+.pst-owords { inline-size: 100%; box-sizing: border-box; font-size: 1.3rem; padding: var(--ivn-s3); }
+.pst-owhich { margin: 0 0 var(--ivn-s3); font-size: 1.2rem; font-weight: 600; }
+@media (max-width: 40rem) { .pst-ocard { grid-template-columns: 4.5rem 1fr; } .pst-obtns { grid-column: 1 / -1; grid-auto-flow: column; } }

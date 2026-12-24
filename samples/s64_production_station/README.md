@@ -12,9 +12,11 @@ This app runs a production station: a screen where workers tag donated goods, or
 - **Wasted**: what was thrown away, how much and why. The app posts a Material Issue whose Stock Entry Type is the reason the retailer named.
 - **Cut**: a carcass, its weight and each cut's weight.
 
+- **Orders** (0.7.0): the customers' orders due at the counter, today and in the next seven days, by collection time, with the size, filling and message the cashier typed. One tap marks an order ready.
+
 In Desk, the section head's **Production day** works out the day's plan from what left the counter's store on the last four same weekdays, and raises the requisition from the main store.
 
-**Industries:** Grocery, Thrift and resale
+**Industries:** Grocery, Hospitality, Thrift and resale
 
 **When to use it:** a processing room tags priced goods from fixed price points by category, with a tag color that changes each week. Its workers are not iVendNext users: many are in job-training programs, and they learn the screen in one shift.
 
@@ -51,7 +53,7 @@ The manifest's `role_rights` give the app's role what its service needs:
 
 - read on Item, Warehouse and System Settings (the site's time zone, for today's color);
 - read, write, create and submit on Stock Entry (the carts' two entries), and the lookups those need;
-- for sell-through and the day's plan, Read on POS Invoice (the till's sales) and, from 0.6.0, for the plan, on Delivery Note (what the back office or a Handheld delivered of the till's orders: the order, the item, the quantity, the store and the day; from 0.6.1 also the customer's name on a note made from an invoice, to find the till sale it delivers; never an address or a phone). The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
+- for sell-through and the day's plan, Read on POS Invoice (the till's sales) and, from 0.6.0, for the plan, on Delivery Note (what the back office or a Handheld delivered of the till's orders: the order, the item, the quantity, the store and the day; from 0.6.1 also the customer's name on a note made from an invoice, to find the till sale it delivers; never an address or a phone), and, from 0.7.0, on Sales Order, for a counter that shows its orders: the order's number and each line's item, quantity, unit, store, day and words, never the customer or an amount. The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
 
 From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM. It creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no other customer and sends nothing elsewhere. When the app makes a stock entry or a requisition, iVendNext answers with the whole new record, each item's cost included: the service keeps none of it, and uses it only on v15, to share a carcass's cost among its cuts.
 
@@ -67,6 +69,7 @@ From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selli
 4. **Lots.** An item the counter makes or cuts that is tracked by lot needs *Automatically Create New Batch*. Stock Settings' *Auto Create Serial and Batch Bundle For Outward* (on by default) picks the lots drawn, oldest first.
 5. **The station.** A **PP PST Station** with its **Fresh counter** set to the counter's name, and **Make link** pressed. On v15 each cut needs its selling price on the default selling price list: a cut's rate is its share of weight x price of the carcass's cost, and a cut with no price (bone and trim) is at no value.
 6. **The day.** The section head makes a **PP PST Production Day** for the counter, presses **Work out the day**, then **Raise requisition** with the day it is needed by. The plan is the average that left the counter's store on the last four same weekdays: a customer's order counts on the day it is handed over at the till, or delivered by the back office or a Handheld, never on the day it is placed. An order still waiting is not in it, and the summary says so. The four weekdays are the last four that are over. **Raise requisition** works the day out again first, so what was made since is taken off. It asks for a carcass by its main cut alone: the other cuts are planned on their own lines, for the butcher to judge. The main store sends what the requisition asks for with its usual stock transfer, as it does today. Until that stock arrives, the counter's store may not have enough to post a batch, and the station says so. A third service, *Production day service*, answers the two buttons: an update from 0.1.0 keeps the two services you have, switched on and consented.
+7. **The orders** (optional, 0.7.0). For a counter that makes to order, tick **Shows orders** on its row, and make a **Collection time** record for each time a customer may choose (*08:00*, *10:00*). A counter that only makes to order needs no recipe. The cashier types the size, the filling and the message as the line's **Line note**, and may pick the time under **Sale details**, *Collection time*. That row shows on every till of the site: untick *Active* on its **Sale Attribute** if no counter needs it, and the list still works, with no times. Then reload the counter's screen once, and restart each till: it reads its sale details when it starts.
 
 **The engine it needs.** A site whose price labels carry the price their scan reads back: the engine's label fix of 12 October 2026, in every iVendNext release from 26.12.0 (17 December 2026). The app checks every price before it prints it the first time: the engine reads back the barcode it made, and the tag prints only when it reads as the same item at the same price. On an earlier site, the app refuses a price it cannot carry with *This price cannot be printed on a tag yet. Tell your lead: iVendNext needs an update.*, and prices it can carry still print.
 
@@ -77,7 +80,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (236 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (324 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -93,7 +96,18 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 - After a cart is sent, the lead corrects it with a stock entry in Desk.
 - A price at the station is always one of the settings' price points: the store prices one-off pieces.
 
+- **Orders:** *Ready* posts nothing and tells nobody: it is not **Made**, and it does not mark the order on the till's pickup board. The plan and the requisition do not add the orders. A sale paid in full and collected later is off the list only when the till hands it over. The till cannot change the words of a placed order, and changes its collection time only together with a day or a quantity: staff type new words, or a new time, with **Change words**, and the receipt keeps the first ones.
+
 ## Versions
+
+### 0.7.0
+
+- **Orders due by day.** A counter that ticks **Shows orders** opens its screen on the customers' orders for its items, due at its store today: what is ready, what is still to make, a total by item, and a card an order line. The seven days after are one tap each. The **Orders** button shows how many are still to make, whatever the screen shows.
+- **One right day for each order.** A change at the till moves the till's order and never the Sales Order, and blanks its words; head office's *Update Items* moves the Sales Order and never the till's order. The service reads both and settles it (`service/orders.py`): when only one side moved a line, that side's day; when both did, the earlier, with both on the card.
+- **Ready** is one tap, and the same button takes it back. When the order's day, quantity or words change after it, the card is to make again and says what changed; a canceled or moved order's card stays for its day. **Change words** keeps what the customer said on the phone beside the first words. **Find** looks an order up by the end of its number, whatever its day. **Print list** prints the day.
+- **Work out the day** writes **Ordered** beside *Planned*. The plan and the requisition are the same with it and without.
+- An update from 0.6.1 asks for one new right, *Read* on Sales Order. It adds two record types (*Collection time*, *Order note*), two fields and one optional sale detail; the services, the buttons and the feed registration are unchanged. Nothing changes on a counter until its **Shows orders** is ticked.
+- In a copy of S64: take `service/` whole, `pst.py`, the manifest and `app.json` (its package names `service/orders.py`).
 
 ### 0.6.1
 

@@ -3,9 +3,9 @@
  "app": "pp_pst",
  "prefix": "PP PST",
  "title": "Production station",
- "version": "0.6.1",
+ "version": "0.7.0",
  "publisher": "Partner Programme sample",
- "description": "A thrift processing room's station screen, opened by a link on the station's own browser (no sign-in): a worker taps their name, a category and a price point, and a tag prints with the price inside its barcode, in this week's colour. The colours turn each week from a date in PP PST Settings (a lead may set a colour for one day); a field on Item, Tag colour, names each category item's colour, so the station finds the item and nobody picks a colour. The barcode is the engine's own label encoder's (get_item_barcode_for_label); before a price is printed the first time, the engine's own reader (resolve_barcode) must read it back as the same item and price, else the tag is refused. Each tag is a PP PST Tag record; Undo last tag takes the last one of the cart back, and from 0.3.0 the cart's count lists its tags, each with its own Take back, and the worker's own tags today show beside her name. Send cart (Cart full before 0.3.0) posts, as the app's own user, a Material Receipt of the cart's tags into the processing room at no value (Allow Zero Valuation Rate), then a Material Transfer of the same lines to the place chosen; both name the cart (Stock Entry field Production cart), and a cart is posted once; the station then prints the cart's slip (its number and where it goes) on a tag-sized label. A production report's Work out writes rows by day, station and worker (pieces, hours, pieces per hour) and by colour week (tagged, the units that left its stores, from the till's own lines, sell-through). Four reports list them. The install makes the roles PP PST Manager and PP PST Integration and the app's own user; from role_rights it gives PP PST Integration read on Item, Warehouse and System Settings (the site's time zone, for today's colour, and its date format, for the dates in a summary), read, write, create and submit on Stock Entry, select on the stock entry's lookups, and, for sell-through and the day's plan, Read and Report on POS Invoice (the till's sales) and its lookups (the retailer's own POS Sale Report, which the service ran until 0.5.0, among them); PP PST Manager select on Warehouse and Item Group and, from 0.6.1, read on Company (the settings take the company's currency from it). It sends nothing elsewhere. From 0.6.0 the install also gives PP PST Integration read on Delivery Note, for the goods a till's order left the store with when no till handed them over; from 0.6.1 it reads the customer's name on such a note made from an invoice, to look the till sale up, and keeps it nowhere. It reads no other customer, no address and no phone. allowed_urls is the programme bench's address; a partner writes their own service's. From 0.2.0, a fresh counter (a bakery, deli or butchery named in the settings' Fresh counters, and on its station) records at its station what it made (the engine's own Manufacture from the item's default recipe, valued at its ingredients' stock value), what it wasted and why (a Material Issue whose Stock Entry Type is the reason the retailer named) and each carcass broken into cuts (on v16 the engine's Manufacture from the carcass recipe; on v15 a Repack whose cut rates are each cut's share of weight times selling price of the carcass's cost, adding up to it exactly); each entry names the station and the tap (Stock Entry fields Production station and Station tap). A production day's Work out the day plans from the units that left the counter's store on the last four same weekdays, every cut of a carcass included (an order, or a sale paid now and collected later, counts once, on the day it is handed over at the till or, from 0.6.0, delivered by the back office or a Handheld with a delivery note), and counts what was made and wasted; Raise requisition (both answered by a third service, Production day service, so the two listed services keep their consent on an update) works the day out again, then submits a Material Request from the counter's main store for the recipe parts of what is left to make, less what the counter holds. For these it gives PP PST Integration read on BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM (a part counted whole is asked for whole), read, create and submit on Material Request, read on Batch and read, write, create and submit on Serial and Batch Bundle (the engine makes and submits a lot-tracked item's bundle with the poster's own rights), and delete on Stock Entry (a v15 cut's draft the site refused to submit is deleted, never left to be submitted later).",
+ "description": "A thrift processing room's station screen, opened by a link on the station's own browser (no sign-in): a worker taps their name, a category and a price point, and a tag prints with the price inside its barcode, in this week's colour. The colours turn each week from a date in PP PST Settings (a lead may set a colour for one day); a field on Item, Tag colour, names each category item's colour, so the station finds the item and nobody picks a colour. The barcode is the engine's own label encoder's (get_item_barcode_for_label); before a price is printed the first time, the engine's own reader (resolve_barcode) must read it back as the same item and price, else the tag is refused. Each tag is a PP PST Tag record; Undo last tag takes the last one of the cart back, and from 0.3.0 the cart's count lists its tags, each with its own Take back, and the worker's own tags today show beside her name. Send cart (Cart full before 0.3.0) posts, as the app's own user, a Material Receipt of the cart's tags into the processing room at no value (Allow Zero Valuation Rate), then a Material Transfer of the same lines to the place chosen; both name the cart (Stock Entry field Production cart), and a cart is posted once; the station then prints the cart's slip (its number and where it goes) on a tag-sized label. A production report's Work out writes rows by day, station and worker (pieces, hours, pieces per hour) and by colour week (tagged, the units that left its stores, from the till's own lines, sell-through). Four reports list them. The install makes the roles PP PST Manager and PP PST Integration and the app's own user; from role_rights it gives PP PST Integration read on Item, Warehouse and System Settings (the site's time zone, for today's colour, and its date format, for the dates in a summary), read, write, create and submit on Stock Entry, select on the stock entry's lookups, and, for sell-through and the day's plan, Read and Report on POS Invoice (the till's sales) and its lookups (the retailer's own POS Sale Report, which the service ran until 0.5.0, among them); PP PST Manager select on Warehouse and Item Group and, from 0.6.1, read on Company (the settings take the company's currency from it). It sends nothing elsewhere. From 0.6.0 the install also gives PP PST Integration read on Delivery Note, for the goods a till's order left the store with when no till handed them over; from 0.6.1 it reads the customer's name on such a note made from an invoice, to look the till sale up, and keeps it nowhere. It reads no other customer, no address and no phone. allowed_urls is the programme bench's address; a partner writes their own service's. From 0.2.0, a fresh counter (a bakery, deli or butchery named in the settings' Fresh counters, and on its station) records at its station what it made (the engine's own Manufacture from the item's default recipe, valued at its ingredients' stock value), what it wasted and why (a Material Issue whose Stock Entry Type is the reason the retailer named) and each carcass broken into cuts (on v16 the engine's Manufacture from the carcass recipe; on v15 a Repack whose cut rates are each cut's share of weight times selling price of the carcass's cost, adding up to it exactly); each entry names the station and the tap (Stock Entry fields Production station and Station tap). A production day's Work out the day plans from the units that left the counter's store on the last four same weekdays, every cut of a carcass included (an order, or a sale paid now and collected later, counts once, on the day it is handed over at the till or, from 0.6.0, delivered by the back office or a Handheld with a delivery note), and counts what was made and wasted; Raise requisition (both answered by a third service, Production day service, so the two listed services keep their consent on an update) works the day out again, then submits a Material Request from the counter's main store for the recipe parts of what is left to make, less what the counter holds. For these it gives PP PST Integration read on BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM (a part counted whole is asked for whole), read, create and submit on Material Request, read on Batch and read, write, create and submit on Serial and Batch Bundle (the engine makes and submits a lot-tracked item's bundle with the poster's own rights), and delete on Stock Entry (a v15 cut's draft the site refused to submit is deleted, never left to be submitted later). From 0.7.0, a counter that ticks Shows orders lists at its station the customers' orders for its items, due at its store by day and collection time: what is ready, what is still to make and the words the cashier typed. For it the install gives PP PST Integration read on Sales Order; of one it reads the order's number and each line's item, quantity, unit, store, day and words, never the customer or an amount, and of the till's order its lines, days, collection time and the number of the order it changed. The words may hold a name (Happy 40th Ana). It adds two record types (the collection times the retailer types, and the staff's own marks: ready, and words changed after a call) and one optional sale detail, Collection time. Ready moves no stock, and neither the plan nor the requisition adds an order.",
  "allowed_urls": [
   "https://host.docker.internal:8125/pst/link",
   "https://host.docker.internal:8125/pst/work",
@@ -974,6 +974,222 @@
      "read_only": 1
     }
    ]
+  },
+  {
+   "name": "PP PST Collection Time",
+   "autoname": "field:time",
+   "sort_field": "name",
+   "sort_order": "ASC",
+   "fields": [
+    {
+     "fieldname": "time",
+     "fieldtype": "Data",
+     "label": "Time",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "length": 20,
+     "description": "A time a customer may choose, with two figures for the hour: 08:00, 14:30. The till lists them in this order."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP PST Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP PST Order Note",
+   "autoname": "format:PST-O-{#####}",
+   "sort_field": "day",
+   "sort_order": "DESC",
+   "title_field": "order_no",
+   "search_fields": "item,day,counter",
+   "fields": [
+    {
+     "fieldname": "counter",
+     "fieldtype": "Data",
+     "label": "Fresh counter",
+     "length": 80,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Due",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "description": "The day it was due when it was marked.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "quantity",
+     "fieldtype": "Float",
+     "label": "Ordered",
+     "description": "The quantity ordered when it was marked.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "ready",
+     "fieldtype": "Check",
+     "label": "Ready",
+     "in_list_view": 1,
+     "description": "Marked by the counter's staff at their screen. It moves no stock.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "ready_by",
+     "fieldtype": "Data",
+     "label": "Marked by",
+     "length": 80,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "ready_on",
+     "fieldtype": "Datetime",
+     "label": "Marked on",
+     "read_only": 1
+    },
+    {
+     "fieldname": "ready_words",
+     "fieldtype": "Small Text",
+     "label": "Words it was ready for",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_words",
+     "fieldtype": "Section Break",
+     "label": "Words changed at the counter"
+    },
+    {
+     "fieldname": "new_words",
+     "fieldtype": "Small Text",
+     "label": "New words",
+     "description": "Typed at the counter's screen after the customer called. The order and its receipt keep the first ones.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "old_words",
+     "fieldtype": "Small Text",
+     "label": "The words they replace",
+     "read_only": 1
+    },
+    {
+     "fieldname": "changed_by",
+     "fieldtype": "Data",
+     "label": "Changed by",
+     "length": 80,
+     "read_only": 1
+    },
+    {
+     "fieldname": "changed_on",
+     "fieldtype": "Datetime",
+     "label": "Changed on",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_order",
+     "fieldtype": "Section Break",
+     "label": "The order"
+    },
+    {
+     "fieldname": "order_no",
+     "fieldtype": "Data",
+     "label": "Order",
+     "length": 140,
+     "search_index": 1,
+     "in_standard_filter": 1,
+     "description": "The Sales Order, or the till sale paid in full and collected later.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "line",
+     "fieldtype": "Data",
+     "label": "Order line",
+     "length": 140,
+     "unique": 1,
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "settings",
+     "fieldtype": "Link",
+     "label": "Settings",
+     "options": "PP PST Settings",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP PST Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP PST Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
   }
  ],
  "custom_fields": [
@@ -1036,6 +1252,24 @@
    "read_only": 1,
    "in_list_view": 1,
    "insert_after": "item"
+  },
+  {
+   "dt": "PP PST Counter",
+   "fieldname": "shows_orders",
+   "fieldtype": "Check",
+   "label": "Shows orders",
+   "insert_after": "main_store",
+   "in_list_view": 1,
+   "description": "The counter's screen lists customers' orders for its items, due at its store today and in the next seven days."
+  },
+  {
+   "dt": "PP PST Production Line",
+   "fieldname": "ordered",
+   "fieldtype": "Float",
+   "label": "Ordered",
+   "insert_after": "planned",
+   "in_list_view": 1,
+   "description": "What customers ordered for this day, collected or not (a counter that shows its orders). The plan and the requisition do not add it."
   },
   {
    "dt": "Item",
@@ -1116,6 +1350,18 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/production_station.html#fresh-counters"
+  },
+  {
+   "doc_type": "PP PST Collection Time",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/production_station.html#orders"
+  },
+  {
+   "doc_type": "PP PST Order Note",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/production_station.html#orders"
   }
  ],
  "reports": [
@@ -1210,6 +1456,7 @@
     "lines.item",
     "lines.item_name",
     "lines.planned",
+    "lines.ordered",
     "lines.made",
     "lines.wasted"
    ],
@@ -1397,6 +1644,13 @@
    ]
   },
   {
+   "doctype": "Sales Order",
+   "role": "PP PST Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "doctype": "POS Profile",
    "role": "PP PST Integration",
    "rights": [
@@ -1523,8 +1777,18 @@
     "PP PST Counter": "Fresh counter",
     "PP PST Production Day": "Production day",
     "PP PST Production Line": "Production day line",
-    "PP PST Production days": "Production days"
+    "PP PST Production days": "Production days",
+    "PP PST Collection Time": "Collection time",
+    "PP PST Collection time": "Collection time",
+    "PP PST Order Note": "Order note"
    }
+  }
+ ],
+ "sale_attributes": [
+  {
+   "name": "PP PST Collection time",
+   "validation_type": "DocType",
+   "doctype_name": "PP PST Collection Time"
   }
  ]
 }

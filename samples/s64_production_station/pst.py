@@ -411,7 +411,7 @@ def amount(v) -> float | None:
 
 
 def counters(settings: dict) -> dict:
-    """{counter: {"item_group", "warehouse", "main_store", "crew"}} from the settings' *Fresh counters* rows, each
+    """{counter: {"item_group", "warehouse", "main_store", "crew", "orders"}} from the settings' *Fresh counters* rows, each
     counter once (the first row of a name wins). ``crew``: the names its staff tap (blank: the settings' workers)."""
     out: dict = {}
     for r in _rows(settings, "counters"):
@@ -419,7 +419,7 @@ def counters(settings: dict) -> dict:
         if name and group and wh and name not in out:
             crew = [n for n in (text(x, 80) for x in str(r.get("crew") or "").splitlines()) if n]
             out[name] = {"item_group": group, "warehouse": wh, "main_store": text(r.get("main_store")),
-                         "crew": list(dict.fromkeys(crew))}
+                         "crew": list(dict.fromkeys(crew)), "orders": bool(num(r.get("shows_orders")))}
     return out
 
 
@@ -674,11 +674,12 @@ def done_of(rows: list, counter_wh: str) -> tuple[dict, dict]:
     return made, wasted
 
 
-def day_lines(plan: dict, made: dict, wasted: dict) -> list[dict]:
-    """The day's lines, by item: planned, made, wasted (an item made or wasted with no plan is a line too)."""
-    items = sorted(set(plan) | set(made) | set(wasted))
-    return [{"item": i, "planned": plan.get(i, 0.0), "made": round(made.get(i, 0.0), 3),
-             "wasted": round(wasted.get(i, 0.0), 3)} for i in items]
+def day_lines(plan: dict, made: dict, wasted: dict, ordered: dict | None = None) -> list[dict]:
+    """The day's lines, by item: planned, made, wasted (an item made or wasted with no plan is a line too). ``ordered`` (0.7.0, a counter
+    that shows its orders): what customers ordered for the day, beside the plan and never in it; an item only ordered is a line too."""
+    items = sorted(set(plan) | set(made) | set(wasted) | set(ordered or {}))
+    return [{"item": i, "planned": plan.get(i, 0.0), "made": round(made.get(i, 0.0), 3), "wasted": round(wasted.get(i, 0.0), 3),
+             **({} if ordered is None else {"ordered": round(ordered.get(i, 0.0), 3)})} for i in items]
 
 
 def short_of(lines: list) -> dict:

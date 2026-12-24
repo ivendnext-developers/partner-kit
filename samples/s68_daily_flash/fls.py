@@ -28,6 +28,7 @@ import zoneinfo
 
 PREFIX = "PP FLS"
 REPORT, TARGET = "PP FLS Report", "PP FLS Target"
+VISITORS, PERIOD, STORE_LINE = "PP FLS Store Visitors", "PP FLS Period", "PP FLS Store Line"     # since 0.4
 DRAFT, APPROVED, REOPENED = "PP FLS Draft", "PP FLS Approved", "PP FLS Reopened"
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
 LAST_YEAR_DAYS = 364            # the same weekday, 52 weeks back
@@ -49,8 +50,9 @@ QUARTERS = ("q1", "q2", "q3", "q4")     # an hour's four quarters: :00 to :14, :
 
 def use_prefix(prefix: str):
     """The record types under another prefix: *IVENDNEXT FLS Report* for the library's app."""
-    global PREFIX, REPORT, TARGET, DRAFT, APPROVED, REOPENED
+    global PREFIX, REPORT, TARGET, VISITORS, PERIOD, STORE_LINE, DRAFT, APPROVED, REOPENED
     PREFIX, REPORT, TARGET = prefix, f"{prefix} Report", f"{prefix} Target"
+    VISITORS, PERIOD, STORE_LINE = f"{prefix} Store Visitors", f"{prefix} Period", f"{prefix} Store Line"
     DRAFT, APPROVED, REOPENED = f"{prefix} Draft", f"{prefix} Approved", f"{prefix} Reopened"
 
 
