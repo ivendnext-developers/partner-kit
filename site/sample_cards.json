@@ -407,5 +407,11 @@
    "app": "ivendnext_cmp",
    "title": "Compare items"
   }
+ ],
+ "s88_returned_goods": [
+  {
+   "app": "ivendnext_rgc",
+   "title": "Returned goods check"
+  }
  ]
 }

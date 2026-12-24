@@ -48,7 +48,7 @@ class NightTest(Case):
     def test_an_item_with_no_price_is_listed_once_with_its_stores_and_stock(self):
         self.go()
         self.assertEqual(self.said(), {"LOAF": (msp.NONE, 2, 12)})
-        self.assertEqual(self.shop.lines(CENTRAL)[CENTRAL, "LOAF"]["add_the_price"], "/app/item-price/new?item_code=LOAF&uom=Nos&price_list=Central%20list")
+        self.assertEqual(self.shop.lines(CENTRAL)[CENTRAL, "LOAF"]["add_the_price"], "/app/item-price/new?item_code=LOAF&price_list=Central%20list")
         self.go(hour=3)
         self.assertEqual(len(self.shop.checks()), 1)           # once a night, however many calls the night has
         self.go(day=25, hour=2)
@@ -81,10 +81,8 @@ class NightTest(Case):
         self.go()
         self.assertEqual({c: w[0] for c, w in self.said().items()}, {
             "LOAF": msp.NONE, "CUST": msp.NONE, "CASE": msp.UNIT, "PACK": msp.UNIT, "LOT": msp.LOTS, "ENDED": msp.DATES, "LATER": msp.DATES, "BESIDE": msp.UNIT})
-        units = {c: d["add_the_price"].split("uom=")[1].split("&")[0] for (_, c), d in s.lines(CENTRAL).items()}
-        self.assertEqual({c for c, u in units.items() if u != "Nos"}, {"BESIDE"})
-        for code, unit in units.items():                       # and a price in that unit clears each line
-            s.price(code, CENTRAL, 5, uom=unit)
+        for code in self.said():                               # the unit's price clears each line, and the case's where a pack hides the unit's
+            s.price(code, CENTRAL, 5, uom="Box" if code == "BESIDE" else "Nos")
         self.go(hour=9)
         self.assertEqual(self.said(), {})
         self.assertNotIn("GOOD", s.asked)                      # its row says enough
@@ -296,6 +294,15 @@ class LineGoesTest(Case):
         self.shop.all("POS Profile")["T3"]["disabled"] = 1
         self.go(day=26)
         self.assertEqual(self.said(BAKERY), {})
+
+    def test_an_empty_record_somebody_made_stops_nothing(self):
+        self.go()
+        self.shop.all(msp.LINE)["BLANK"] = {"name": "BLANK"}
+        self.shop.price("LOAF", CENTRAL, 4)
+        self.go(hour=9)
+        self.assertEqual(set(self.shop.all(msp.LINE)), {"BLANK"})
+        self.go(day=25, hour=2)
+        self.assertEqual([r["note"] for r in self.shop.checks()[-1]["lists"]], ["", ""])
 
     def test_nothing_is_saved_that_did_not_change(self):
         self.go()
