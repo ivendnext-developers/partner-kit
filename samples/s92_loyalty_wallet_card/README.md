@@ -37,12 +37,12 @@ More: the [recipe](../../recipes/loyalty_wallet_card.md).
 **The customer sets, in this order:**
 
 1. **iVendNext Loyalty first.** Without it the install stops and says *Condition: Customer has no field custom_loyalty_member.*
-2. **The wallet accounts.** In their own Apple developer account, a pass type ID with its certificate. In their own Google Wallet issuer account, a service account with access to the issuer. Until Google gives the issuer *publishing access*, only the retailer's own test accounts can add the card.
+2. **The wallet accounts.** In their own Apple developer account, a pass type ID with its certificate. In their own Google Wallet issuer account, a service account with access to the issuer. Until Google gives the issuer *publishing access*, only the retailer's own test accounts can add the card, so they leave the Google details empty until then.
 3. **The settings:** the programme's name for the card, a PNG logo with **Private** unticked, and the Apple and Google details ([in this form](../../recipes/loyalty_wallet_card.md#the-wallet-details)).
 4. **The card e-mail:** a notification on Customer ([the text to paste](../../recipes/loyalty_wallet_card.md#the-card-e-mail)).
 5. **Allow Customer Scanning** ticked in the Retail Setting.
 6. **A first card to themselves,** with the button, opened from the e-mail and scanned at a till.
-7. **Send cards to members** ticked.
+7. **Send cards to members** ticked, once every wallet they want is filled in: a member is sent one e-mail, and its link lasts 30 days.
 
 What the app's role may do, and no more: read and change Customer and Input Control, read Retail Setting, Barcode Mask and Notification, and keep its own settings. A right covers the whole record. Of a customer the service is sent the code (on many sites the person's name), when the record last changed and the card number, and with a consent purpose whether they agreed. It writes only the two fields. A press of the button also brings the sign-in name (usually an e-mail address) and the language of whoever pressed.
 

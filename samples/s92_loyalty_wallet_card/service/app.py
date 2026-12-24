@@ -116,6 +116,8 @@ CONSENT_UNREAD = ("The consents could not be read, so no card was sent. In Role 
                   "card service Read on Consent and on Consent purpose.")
 NO_PURPOSE = "The Consent app has no purpose {0}, so no card was sent. Type Consent purpose as that app names it."
 LOGO_AWAY = "The Logo's picture cannot be opened from outside. Attach a PNG picture under 500 KB, with Private unticked."
+GOOGLE_REFUSES = ("Google refuses the service account, so nobody can add a Google card. In your Google Wallet issuer account add {0} as a "
+                  "user, or paste a new Service account key.")
 LONG_NAME = "Google's link would be too long. Shorten Name on the card, or give the Logo's file a shorter name."
 
 
@@ -364,7 +366,7 @@ class Service:
 
     # ---- the pass --------------------------------------------------------------------------------------------------
 
-    def sweep(self, door, settings: dict, setup, until: float, out: dict) -> None:
+    def sweep(self, door, settings: dict, setup, wallet, until: float, out: dict) -> None:
         """Take the card back from customers who were disabled (an erase disables them) or left the programme: the Google
         card first, then the number and the link, so the list empties itself. One Google did not answer for waits."""
         fields, has = ["name", "modified", wlc.NUMBER], [wlc.NUMBER, "is", "set"]
@@ -372,7 +374,6 @@ class Service:
             return                                          # its Google details need a fix first, or a card would stay active
         gone = {r["name"]: r for flt in ([["disabled", "=", 1], has], [["disabled", "=", 0], [wlc.MEMBER, "=", 0], has])
                 for r in door.rows("Customer", fields, flt, "modified desc", SWEPT)}
-        wallet = wallets.Wallet(setup.google, self.now(), **self.google) if setup.google else None
         todo = list(gone.values())
         for i in range(0, len(todo), A_CALL):
             if self.clock() >= until:
@@ -465,7 +466,9 @@ class Service:
         if setup.name:
             control = self.keep_row(door, control)
         fix = self.card_fix(setup, door) or wlc.site_fix(retail, masks, control, notes)
-        self.sweep(door, settings, setup, until, out)
+        wallet = wallets.Wallet(setup.google, self.now(), **self.google) if setup.google else None
+        warning = GOOGLE_REFUSES.format(setup.google.email[:120]) if wallet and wallet.refuses(wlc.new_number()) else setup.warning
+        self.sweep(door, settings, setup, wallet, until, out)
         today = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date().isoformat()
         mark, refused, was = wlc.Mark(settings.get("send_mark"), today), "", 0
         change = {"apple_until": setup.apple_until or None}
@@ -490,9 +493,9 @@ class Service:
             lambda: door.count([*MEMBERS, [wlc.NUMBER, "is", "set"]]),
             lambda: door.count([*MEMBERS, [wlc.EMAIL, "is", "set"], [wlc.NUMBER, "is", "not set"]]),
             lambda: door.count([*MEMBERS, [wlc.EMAIL, "is", "not set"], [wlc.NUMBER, "is", "not set"]])])
-        change.update(with_card=with_card, waiting=waiting, no_email=no_email, what_to_fix=fix or setup.warning or refused)
+        change.update(with_card=with_card, waiting=waiting, no_email=no_email, what_to_fix=fix or warning or refused)
         # customers that could not be saved are mailed about once, not again for every other name
-        self.write(door, settings, change, bool(fix or setup.warning) or not was)
+        self.write(door, settings, change, bool(fix or warning) or not was)
         out["to_fix"] = bool(fix)
         return out
 

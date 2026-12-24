@@ -477,6 +477,21 @@ class SweepTest(Base):
         self.assertEqual(self.pass_()["kept"], 1)
         self.assertEqual((self.fix, s.attach(number), self.call("/wlc/open", link)[0]), ("", [], 404))
 
+    def test_google_turning_the_account_away_is_said_and_stops_no_apple_card(self):
+        s, g = self.shop, self.google
+        s.customer("Ann")
+        for withdrawn, no_access in ((True, False), (False, True)):
+            g.withdrawn, g.no_access = withdrawn, no_access
+            self.pass_()
+            self.assertEqual(self.fix, app.GOOGLE_REFUSES.format("cards@a.example"))
+            g.withdrawn = g.no_access = False
+            self.pass_()
+            self.assertEqual(self.fix, "")
+        self.assertEqual((len(s.mails), len(s.told), g.stopped), (1, 2, []))
+        g.down = True
+        self.pass_()
+        self.assertEqual(self.fix, "")                                    # no answer is no refusal
+
     def test_nothing_is_taken_back_while_googles_own_details_need_a_fix(self):
         s = self.shop
         s.customer("Left")

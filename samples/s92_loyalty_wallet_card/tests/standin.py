@@ -4,7 +4,7 @@
               control, the retail settings, the scale labels, the notifications and the Consent app's two record types. A
               save runs what the site runs: ``modified`` checked, a refusal's text quoting the member's address, the
               member's mail made inside the save when the link changes.
-    Google    the token and the *patch* of a card.
+    Google    the token, the read and the *patch* of a card.
     KEYS      a throw-away key, certificate and issuer made with the ``openssl`` command for this run: no Apple or Google
               account, certificate or key is in this kit.
 """
@@ -116,13 +116,17 @@ class _Web:
 class Google(_Web):
     def __init__(self):
         super().__init__()
-        self.stopped, self.down, self.withdrawn, self.saved = [], False, False, set()
+        self.stopped, self.down, self.withdrawn, self.no_access, self.saved = [], False, False, False, set()
 
     def answer(self, method, path, query, headers, raw):
         if self.down:
             return 503, "application/json", b"{}"
         if path == "/token":
             return (400, "application/json", b"{}") if self.withdrawn else (200, "application/json", b'{"access_token": "t-1"}')
+        if self.no_access:
+            return 403, "application/json", b"{}"
+        if method == "GET":
+            return 404, "application/json", b"{}"
         number = path.rpartition(".")[2]
         if method != "PATCH" or headers.get("Authorization") != "Bearer t-1" or json.loads(raw) != {"state": "INACTIVE"}:
             return 400, "application/json", b"{}"

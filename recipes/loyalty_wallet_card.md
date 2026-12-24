@@ -28,7 +28,7 @@ openssl pkcs12 -in pass.p12 -nocerts -nodes           # Certificate key (add -le
 
 **Logo.** A PNG picture under 500 KB, attached with **Private** unticked: Google reads it from the retailer's site, with no sign-in.
 
-The service reads each of these before it sends anything, and says which one is wrong: a key that does not belong to the certificate, a certificate made for another pass type ID, a missing one of Apple's, a file that was cut short.
+The service reads each of these before it sends anything, and says which one is wrong: a key that does not belong to the certificate, a certificate made for another pass type ID, a missing one of Apple's, a file that was cut short. It also asks Google, at each pass, for a card that was never made: a refusal means that the service account has no access to the issuer account.
 
 A hosted function has no crypto package. `signing.py` signs with the standard library alone: RSA with SHA-256, blinded, and checked before it is given out.
 
@@ -88,7 +88,7 @@ The link is the page's address with `#s=⟨the site⟩&t=⟨number⟩.⟨runs ou
 
 ## A member who leaves
 
-At each pass the service looks for customers who hold a number and are disabled, or are no longer members. It marks the Google card inactive first, then empties the two fields. There is no test on time: iVendNext's *Erase personal data* disables the customer with a direct write and tells no app. While the Google details are half filled in or cannot be read, it waits: a card it could not stop at Google would stay active there.
+At each pass the service looks for customers who hold a number and are disabled, or are no longer members. It marks the Google card inactive first, then empties the two fields. There is no test on time: iVendNext's *Erase personal data* disables the customer with a direct write and tells no app. While the Google details are half filled in or cannot be read, it waits: a card it could not stop at Google would stay active there. When Google refuses the account for good, the fields are emptied all the same, and *What to fix* says what Google refused.
 
 Where the erase emptied a field that the chain made mandatory, the site refuses the save. The number then stays, and opens nothing.
 

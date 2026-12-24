@@ -1,7 +1,8 @@
-"""S92 — *Loyalty wallet card*: the two cards, and the one call to Google (standard library only).
+"""S92 — *Loyalty wallet card*: the two cards, and the calls to Google (standard library only).
 
     card_file(setup, number, logo, now)      an Apple pass: the signed ``.pkpass`` file the member's phone opens
     save_link(setup, number, site, origin, now)   Google's *Add to Google Wallet* address, the card inside it, signed
+    Wallet(google, now).refuses(number)      whether Google turns the retailer's account away
     Wallet(google, now).stop(number)         marks a member's Google card inactive (it moves to *Expired passes*)
 
 Both cards carry the name on the card, the logo and the number, and nothing else about the member. The Apple file never
@@ -112,7 +113,7 @@ class Wallet:
     def __init__(self, google, now: float, timeout: float = 5.0, api: str = API, token: str = TOKEN):
         self.google, self.now, self.timeout, self.api, self.token_url, self._token = google, now, timeout, api, token, None
 
-    def _call(self, method: str, url: str, body: bytes, headers: dict) -> tuple[int, bytes]:
+    def _call(self, method: str, url: str, body: bytes | None, headers: dict) -> tuple[int, bytes]:
         req = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
@@ -123,23 +124,32 @@ class Wallet:
         except (OSError, ValueError, http.client.HTTPException):    # OSError holds URLError, a timeout, TLS
             return 0, b""
 
-    def stop(self, number: str) -> str:
-        """``"stopped"``: the card is inactive, or was never saved. ``"silent"``: Google did not answer, worth asking again.
-        ``"refused"``: Google does not take this account (a key withdrawn, an issuer it has no access to)."""
+    def _ask(self, method: str, number: str, body: bytes | None) -> int:
+        """Google's status for one card, asked with the service account's token: 401 when it gives no token, 0 for no answer."""
         if self._token is None:
             claims = {"iss": self.google.email, "scope": SCOPE, "aud": TOKEN, "iat": int(self.now), "exp": int(self.now) + 3600}
-            body = urllib.parse.urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            form = urllib.parse.urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
                                            "assertion": jwt(self.google, claims)}).encode()
-            code, out = self._call("POST", self.token_url, body, {"Content-Type": "application/x-www-form-urlencoded"})
+            code, out = self._call("POST", self.token_url, form, {"Content-Type": "application/x-www-form-urlencoded"})
             if _silent(code):
-                return "silent"
+                return 0
             try:
                 self._token = str(json.loads(out)["access_token"]) if code == 200 else ""
             except (ValueError, KeyError, TypeError):
                 self._token = ""
         if not self._token:
-            return "refused"
+            return 401
         path = urllib.parse.quote(f"{self.google.issuer}.{number}", safe="")
-        code, _ = self._call("PATCH", f"{self.api}/walletobjects/v1/loyaltyObject/{path}", _json({"state": "INACTIVE"}),
-                             {"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"})
+        return self._call(method, f"{self.api}/walletobjects/v1/loyaltyObject/{path}", body,
+                          {"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"})[0]
+
+    def refuses(self, unused: str) -> bool:
+        """Whether Google turns this account away, asked by reading a card that was never made: a key withdrawn, or a service
+        account with no access to the issuer. No answer is no refusal."""
+        return self._ask("GET", unused, None) in (401, 403)
+
+    def stop(self, number: str) -> str:
+        """``"stopped"``: the card is inactive, or was never saved. ``"silent"``: Google did not answer, worth asking again.
+        ``"refused"``: Google does not take this account."""
+        code = self._ask("PATCH", number, _json({"state": "INACTIVE"}))
         return "silent" if _silent(code) else "stopped" if code in (200, 404) else "refused"
