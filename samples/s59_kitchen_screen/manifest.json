@@ -457,10 +457,12 @@
     },
     {
      "fieldname": "average",
-     "fieldtype": "Data",
+     "fieldtype": "Float",
+     "precision": "1",
      "label": "Average (min)",
      "in_list_view": 1,
-     "description": "Average minutes from Send to the tap on Ready. Blank when no ticket was timed.",
+     "depends_on": "timed",
+     "description": "Average minutes from Send to the tap on Ready. In a list, 0 beside Timed 0 means that nobody tapped, not a fast kitchen.",
      "read_only": 1
     },
     {
@@ -473,7 +475,9 @@
     },
     {
      "fieldname": "average_7",
-     "fieldtype": "Data",
+     "fieldtype": "Float",
+     "precision": "1",
+     "depends_on": "average_7",
      "label": "Last 7 days (min)",
      "description": "The average of every ticket timed in the seven days before this one.",
      "read_only": 1
@@ -599,6 +603,11 @@
     "dishes.at"
    ],
    "filters": [
+    [
+     "day",
+     "Timespan",
+     "last 30 days"
+    ],
     [
      "dishes.dish",
      "is",

@@ -400,7 +400,7 @@ CANARIES = [
     ("the cut is the store's five o'clock", D, "datetime.time(CUT_H)) - datetime.timedelta(minutes=shift)", "datetime.time(CUT_H))",
      KC + "test_c2_a_day_is_five_to_five_on_the_stores_clock"),
     ("a day waits for its last tickets", D, "datetime.timedelta(hours=MADE_H)", "datetime.timedelta(hours=CUT_H)", KC + "test_c4_a_day_is_made_from_six_and_a_missed_one_after"),
-    ("the week counts each ticket once", D, "float(d.get('average') or 0) * int(d.get('timed') or 0)", "float(d.get('average') or 0)",
+    ("the week counts each ticket once", D, 'float(d.get("average") or 0) * int(d.get("timed") or 0)', 'float(d.get("average") or 0)',
      KC + "test_c5_the_week_counts_each_ticket_once"),
     ("a dish never sent is not listed", S, 'if e["free"] and e["sent"] and e["at"]}', 'if e["free"] and e["at"]}', KP + "test_p1_one_record_a_store_and_day_once"),
     ("another store's register is not read", S, '[["warehouse", "=", store]], limit=0) if r.get("name")]', "[], limit=0) if r.get(\"name\")]",

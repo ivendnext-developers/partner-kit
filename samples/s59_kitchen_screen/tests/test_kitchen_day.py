@@ -45,7 +45,7 @@ class Figures(unittest.TestCase):
                  send("b", 1, "Grill", "2026-12-18 19:59:59"), send("c", 1, "Grill", "2026-12-18 21:00:00")],
                 [tap("a", 1, "2026-12-18 19:08:00"), tap("a", 2, "2026-12-18 19:04:30"), tap("b", 1, "2026-12-18 20:12:29"),
                  tap("c", 1, "2026-12-18 21:03:00")])
-        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (4, 4, 1, "7.0"))      # 8 + 4.5 + 12.5 + 3 = 28
+        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (4, 4, 1, 7.0))      # 8 + 4.5 + 12.5 + 3 = 28
         self.assertEqual(f["stations"], [
             {"station": "Fryer", "hour": "19:00", "tickets": 1, "timed": 1, "average": "4.5", "slowest": "4.5", "late": 0},
             {"station": "Grill", "hour": "19:00", "tickets": 2, "timed": 2, "average": "10.3", "slowest": "12.5", "late": 1},
@@ -53,8 +53,8 @@ class Figures(unittest.TestCase):
 
     def test_k2_a_ticket_nobody_tapped_is_counted_and_not_timed(self):
         f = day([send("a", 1, "Printer", "2026-12-18 19:00:00"), send("b", 1, "Printer", "2026-12-18 19:05:00")])
-        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (2, 0, 0, ""))      # blank, never a fast 0.0
-        self.assertEqual((f["stations"][0]["average"], f["stations"][0]["slowest"]), ("", ""))
+        self.assertEqual((f["tickets"], f["timed"], f["late"], f["average"]), (2, 0, 0, 0))
+        self.assertEqual((f["stations"][0]["average"], f["stations"][0]["slowest"]), ("", ""))      # never a fast 0.0
 
     def test_k3_late_is_the_screens_own_late(self):
         rows = [send("a", 1, "Grill", "2026-12-18 19:00:00"), send("b", 1, "Grill", "2026-12-18 19:00:00")]
@@ -130,8 +130,8 @@ class TheStoresClock(unittest.TestCase):
         self.assertEqual((len(kd.due(None, at(6))), kd.due(None, at(6))[-1]), (7, DAY))
 
     def test_c5_the_week_counts_each_ticket_once(self):
-        self.assertEqual(kd.week_average([{"timed": 1, "average": 20}, {"timed": 3, "average": "8.0"}]), "11.0")
-        self.assertEqual(kd.week_average([{"timed": 0, "average": ""}]), "")
+        self.assertEqual(kd.week_average([{"timed": 1, "average": 20}, {"timed": 3, "average": 8}]), 11.0)
+        self.assertEqual(kd.week_average([{"timed": 0, "average": 0}]), 0)
         self.assertEqual(kd.one(8.25), 8.3)
 
 
@@ -226,7 +226,7 @@ class ThePass(unittest.TestCase):
         self.assertEqual(run(s)["made"], 2)                        # Thursday had a tab, Friday a night; the five days before nothing
         self.assertEqual([d["day"] for d in s.inserted], ["2026-12-17", "2026-12-18"])
         f = s.inserted[1]
-        self.assertEqual((f["store"], f["tickets"], f["timed"], f["average"], f["late"], f["late_after"]), (STORE, 2, 1, "12.0", 1, 10))
+        self.assertEqual((f["store"], f["tickets"], f["timed"], f["average"], f["late"], f["late_after"]), (STORE, 2, 1, 12.0, 1, 10))
         self.assertEqual([(d["dish"], d["what"], d["station"], d["reason"]) for d in f["dishes"]],
                          [("Burger", "Taken off", "Grill", ""), ("Cake", "Given free", "Bar", "Birthday")])
         self.assertEqual(run(s), {"made": 0, "failed": 0})
@@ -238,12 +238,12 @@ class ThePass(unittest.TestCase):
 
     def test_p3_an_outage_is_made_good_day_by_day_a_closed_day_too(self):
         s = Site()
-        s.data["PP KSC Kitchen Day"] = [{"store": STORE, "day": "2026-12-15", "timed": 2, "average": "9.0"},
-                                           {"store": STORE, "day": "2026-12-08", "timed": 50, "average": "40.0"},     # over a week before the first
-                                           {"store": FAR, "day": "2026-12-15", "timed": 50, "average": "1.0"}]       # another store's
+        s.data["PP KSC Kitchen Day"] = [{"store": STORE, "day": "2026-12-15", "timed": 2, "average": 9.0},
+                                           {"store": STORE, "day": "2026-12-08", "timed": 50, "average": 40.0},     # over a week before the first
+                                           {"store": FAR, "day": "2026-12-15", "timed": 50, "average": 1.0}]       # another store's
         run(s)
         self.assertEqual([d["day"] for d in s.inserted], ["2026-12-16", "2026-12-17", "2026-12-18"])
-        self.assertEqual([d["average_7"] for d in s.inserted], ["9.0"] * 3)
+        self.assertEqual([d["average_7"] for d in s.inserted], [9.0] * 3)
 
     def test_p4_a_store_in_another_zone_has_its_own_five_oclock(self):
         s = Site()

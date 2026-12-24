@@ -155,7 +155,7 @@ def figures(rows: list[dict], taps: list[dict], free: list[dict], reasons: dict,
                          "average": _mean(c["minutes"]),
                          "slowest": f"{one(max(c['minutes'])):.1f}" if n else "", "late": slow})
     return {"late_after": late_after, "tickets": len(tickets), "timed": timed, "late": late,
-            "average": _mean(every), "offline_dishes": round(offline, 3), "stations": stations,
+            "average": float(_mean(every) or 0), "offline_dishes": round(offline, 3), "stations": stations,
             "dishes": [{"at": _clock(d["when"], shift).strftime("%H:%M"), "station": _text(d["station"]),
                         "dish": _text(d["name"] or d["code"]), "item_code": _text(d["code"]), "qty": _qty(d["qty"]),
                         "uom": _text(d["uom"]), "what": d["what"], "reason": _text(d["reason"])}
@@ -166,7 +166,7 @@ def empty(f: dict) -> bool:
     return not (f["tickets"] or f["offline_dishes"] or f["dishes"])
 
 
-def week_average(days: list[dict]) -> str:
+def week_average(days: list[dict]) -> float:
     """The average over the days before, each ticket counting once (a busy day weighs more than a quiet one)."""
     n = sum(int(d.get("timed") or 0) for d in days)
-    return f"{one(sum(float(d.get('average') or 0) * int(d.get('timed') or 0) for d in days) / n):.1f}" if n else ""
+    return one(sum(float(d.get("average") or 0) * int(d.get("timed") or 0) for d in days) / n) if n else 0
