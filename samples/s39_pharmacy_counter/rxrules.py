@@ -437,7 +437,7 @@ def dispensings_of(records) -> list:
                     "day": _date(r.get("day")) or datetime.date.min,
                     "lines": [x for x in lines or [] if isinstance(x, dict) and _number(x.get("qty"))],
                     "fingerprints": body.get("fingerprints") if isinstance(body.get("fingerprints"), dict) else {},
-                    "made": _text(r.get("creation")), "summary": _text(r.get("summary")), "booked_as": "", "less": False, "waiting": "",
+                    "made": _text(r.get("creation")), "summary": _text(r.get("summary")), "booked_as": "", "less": False,
                     "taken_off": body.get("taken_off") is True,
                     "order": _text(body.get("order")), "instead_of": _names(body.get("instead_of")),
                     "swap_of": _text(body.get("swap_of")), "swap_from": _names(body.get("swap_from"))})
@@ -465,21 +465,25 @@ def order_ends(orders: dict) -> dict:
 
 def matched(dispensings: list, orders: dict) -> list:
     """1.4.2: ``[(reservation, order)]`` for orders booked with no sale reference: a reservation of the same POS day, made
-    before the order was, for the order's own quantities. Each order takes one: the fullest that fits, then the newest."""
+    before the order was, for the order's own quantities. Each order takes one: the fullest that fits, then the newest. An
+    order that found none looks at the patient's other days: a layaway's cash deposit is taken at another till, on its day."""
     out, left = [], list(dispensings)
 
-    def fits(d, o):
+    def fits(d, o, any_day=False):
         got: dict = {}
         for x in d["lines"]:
             got[x.get("item")] = got.get(x.get("item"), 0.0) + x["qty"]
-        return len(got) if d["customer"] == o["customer"] and d["pos_opening"] and d["pos_opening"] == o["opening"] and (
+        return len(got) if d["customer"] == o["customer"] and (any_day or d["pos_opening"] and d["pos_opening"] == o["opening"]) and (
             not d["made"] or not o["made"] or d["made"] <= o["made"]) and got and all(
             q > 0 and abs(o["items"].get(i, 0.0) - q) < 2e-3 for i, q in got.items()) else 0
-    for n, o in sorted(orders.items(), key=lambda x: (x[1]["docstatus"] != 1, x[1]["made"], x[0])):
-        best = max((d for d in left if fits(d, o)), key=lambda d: (fits(d, o), d["seq"]), default=None)
-        if best:
-            left.remove(best)
-            out.append((best, n))
+    todo = sorted(orders.items(), key=lambda x: (x[1]["docstatus"] != 1, x[1]["made"], x[0]))
+    for any_day in (False, True):
+        for n, o in list(todo):
+            best = max((d for d in left if fits(d, o, any_day)), key=lambda d: (fits(d, o, any_day), d["seq"]), default=None)
+            if best:
+                left.remove(best)
+                todo.remove((n, o))
+                out.append((best, n))
     return out
 
 
@@ -529,8 +533,9 @@ def settle(dispensings: list, shop: dict) -> None:
                     x["qty"] = x["qty"] if x["qty"] - take < 2e-3 else take
                 d["lines"] = [x for x in d["lines"] if x["qty"] > 1e-9]
                 d["less"] = d["lines"] != was
-                if not any(o["given"].get(x.get("item")) for x in d["lines"]):
-                    d["waiting"] = last               # nothing of it was handed over yet
+                for x in d["lines"]:
+                    if not o["given"].get(x.get("item")):
+                        x["waits"] = last             # none of this medicine was handed over yet
 
 
 def changed_order(wanted: dict, orders: dict) -> str:
@@ -822,7 +827,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             return _refuse(line, f"Prescription {rx['name']} was valid until {last.isoformat()}.")
         fp = fingerprint(rx)
         # 1.4.2: an order that still waits has dispensed nothing: its prescription may be corrected, and the order changed
-        first = min((d for d in shop["dispensings"] if d["status"] in (DISPENSED, RETURNED) and not d.get("waiting")
+        first = min((d for d in shop["dispensings"] if d["status"] in (DISPENSED, RETURNED)
+                     and not (d["lines"] and all(x.get("waits") for x in d["lines"] if x.get("rx") == rx["name"]))
                      and rx["name"] in d["fingerprints"]), key=lambda d: d["seq"], default=None)
         if first and first["fingerprints"][rx["name"]] != fp:
             return _refuse(line, f"Prescription {rx['name']} was changed after it was dispensed. Enter a new one.")
@@ -836,7 +842,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         # 0.1.5: what an unpaid sale holds comes back when its day closes; a voided one, sooner, by hand
         held = f"Prescription {rx['name']} is held by an unpaid sale. If voided, the pharmacist in charge frees it " \
                "on the Desk." if any(d["status"] == RESERVED and d["source"] != "desk" for d in mine) else ""
-        order = next((d["waiting"] for d in mine if d.get("waiting")), "")
+        order = next((x["waits"] for d in mine for x in d["lines"] if x.get("rx") == rx["name"] and x.get("waits")), "")
         if order and not held:        # 1.4.2: a fill waiting on an order at the till
             held = f"Prescription {rx['name']} is on order {order}: hand that over, or cancel it."
         if (rx["retained"] and mine) or (r["max_occasions"] and len(mine) >= r["max_occasions"]):
@@ -937,8 +943,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
                     if name in (x.get("schedules") or []) and (d["day"] if x["qty"] > 0 else all_days.get(
                             x.get("from"), d["day"] if not x.get("from") else datetime.date.min)) >= since:
                         had += x["qty"]
-                        if d.get("waiting"):
-                            waits[d["waiting"]] = waits.get(d["waiting"], 0.0) + x["qty"]
+                        if x.get("waits"):
+                            waits[x["waits"]] = waits.get(x["waits"], 0.0) + x["qty"]
             had += sum(x["qty"] for x in coming if day_of[x["from"]] >= since and name in x["schedules"])
             now = sum(qty[j] for j in sold if rules[j] and name in rules[j]["schedules"] and qty[j] is not None)
             if had + now > cap + 1e-9:

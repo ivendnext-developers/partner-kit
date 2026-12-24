@@ -159,8 +159,8 @@ the state, so the service that answers presses keeps nothing.
      stripped and lower-cased), or, for a changed order, its change's key (`custom_mpos_idempotency_key`);
    - **an order carries no `sale_ref`** when it was placed on the till's order screen or as a layaway. Read the patient's POS
      Invoices of mode *Order* (not returns), and give each one with no reference the reservation of its POS day
-     (`custom_pos_opening_entry`) that was made before it and holds its own quantities (`rxrules.matched`). Do this before
-     you read the day as closed;
+     (`custom_pos_opening_entry`) that was made before it and holds its own quantities (`rxrules.matched`). An order that finds none looks at the
+     patient's other days: a layaway's cash deposit may be taken at another till. Do this before you read the day as closed;
    - **a changed order is a new document** that names the one it replaced in `custom_pos_recall_reference`, on every release.
      Of an order and its changes, count one reservation, the furthest along;
    - **what still stands of an order is on its Sales Order** (`custom_sale_order_reference_number`): the rows that are left, or

@@ -374,9 +374,9 @@ class ChangedOrder(Till):
         self.assertEqual(len([c for c in self.shop.calls if c[1] == "POS Invoice Item"]), 1)
 
     def test_an_order_nobody_can_place_makes_no_room(self):
-        """Its day is another, or its quantities: no reservation is taken for it."""
-        o = self.order((CAP, 2))
-        self.shop.rows("POS Invoice")[-1]["custom_pos_opening_entry"] = "DAY-9"
+        """It is of other quantities, or it is not there at all: no reservation is taken for it."""
+        self.ask((CAP, 2), ref="left")
+        o = self.booked_order([(PLAIN, 1)])
         self.assertIn("has reached the limit", self.change(o, (CAP, 1)))
         self.assertIn("has reached the limit", self.change("INV-GONE", (CAP, 1)))
 
@@ -511,6 +511,38 @@ class OrderStands(Till):
         self.shop.refuses.clear()
         self.shop.tables["Sales Order Item"] = []               # its head shown and not its rows
         self.assertFalse(self.could((CAP, 1)))
+
+    def test_a_layaway_whose_deposit_another_till_takes_counts_too(self):
+        """Asked at a till with no drawer; the deposit is paid at the cash till, so the order is booked under that till's POS day."""
+        self.shop.prescription("RX1", "Ann", "SYRUP", 7)
+        self.assertEqual(self.ask((FILL, 7), rx="RX1", ref="cart"), (True, ""))
+        o = self.booked_order([(FILL, 7)])
+        self.shop.rows("POS Invoice")[-1]["custom_pos_opening_entry"] = "DAY-CASH"
+        self.night()
+        self.assertIn(f"on order {o}", self.ask((FILL, 7), rx="RX1", ref="next day")[1])
+
+    def test_a_basket_left_at_another_till_is_not_the_orders(self):
+        """The same goods on another prescription, asked at the next till while the order's deposit was being taken."""
+        for n in (1, 2):
+            self.shop.prescription(f"RX{n}", "Ann", "SYRUP", 7)
+        self.ask((FILL, 7), rx="RX1", ref="cart")
+        self.shop.add("POS Opening Entry", name="DAY-B", status="Closed")
+        self.day = "DAY-B"
+        self.ask((FILL, 7), rx="RX2", ref="left")
+        self.day = "DAY-1"
+        o = self.booked_order([(FILL, 7)])
+        self.assertIn(f"on order {o}", self.ask((FILL, 7), rx="RX1", ref="again")[1])
+        self.assertTrue(self.could((FILL, 7), rx="RX2"))
+
+    def test_the_rest_of_an_order_partly_collected_still_waits(self):
+        """The boxes collected and the prescription not: it says so, and the prescription may still be corrected."""
+        self.shop.prescription("RX1", "Ann", "SYRUP", 7)
+        o = self.order((CAP, 2), (FILL, 7), rx="RX1")
+        self.hand_over(o, "COLD")
+        self.assertIn(f"is on order {o}", self.ask((FILL, 7), rx="RX1", ref="again")[1])
+        self.assertIn("has reached the limit for CAPPED until", self.ask((CAP, 1), ref="more")[1])
+        self.shop.rows(f"{P} Prescription")[-1]["date_written"] = "2026-10-19"
+        self.assertIn(f"is on order {o}", self.ask((FILL, 7), rx="RX1", ref="corrected")[1])
 
     def test_a_patient_who_comes_every_day_is_read_in_lines_a_site_takes(self):
         """200 days of a supervised dose, each its own sale with a reference of the till's own length."""
