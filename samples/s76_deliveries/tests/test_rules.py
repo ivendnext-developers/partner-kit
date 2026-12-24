@@ -33,7 +33,8 @@ class StopsTest(unittest.TestCase):
         self.assertEqual([s["stop"] for s in got], ["s1", "s2"])
         self.assertEqual((got[0]["customer_name"], got[0]["phone"], len(got[0]["items"]), got[0]["proof"]),
                          ("Asha", "+254700", 1, None))
-        self.assertEqual(got[1]["proof"], {"outcome": "Delivered", "received_by": "Ben", "booked_back": False})
+        self.assertEqual(got[1]["proof"], {"outcome": "Delivered", "received_by": "Ben", "reason": "", "note": "", "back": [], "closed": ""})
+        self.assertEqual((dlv.dealing(dlv.S_BOOKED)[:27], dlv.dealing(dlv.S_BACK), dlv.dealing("")), ("The store has booked this s", "", ""))
 
     def test_an_address_reads_one_line_each_as_the_trip_keeps_it(self):
         self.assertEqual(dlv.plain_lines("1 Main St<br>Fish &amp; Co Yard<br/>\nNairobi<br>"), "1 Main St\nFish & Co Yard\nNairobi")

@@ -73,6 +73,7 @@
       var b = make("button", "ivn-btn dlv-item" + (p ? (p.outcome === "Delivered" ? " is-done" : " is-back") : "")); b.type = "button";
       b.appendChild(make("span", "dlv-item-title", (i + 1) + ". " + who(s)));
       b.appendChild(make("span", "dlv-item-sub", (s.address || "").split("\n")[0]));
+      if (s.hours) b.appendChild(make("span", "dlv-item-sub", "Booked for " + s.hours));
       b.appendChild(make("span", "dlv-item-sub", waiting ? waiting.body.outcome + " · not sent yet" : p ? p.outcome + (p.received_by ? " · " + p.received_by : "") : s.items.map(function (it) { return it.qty + " × " + it.item_name; }).join(", ")));
       b.addEventListener("click", function () { openStop(s); });
       box.appendChild(b);
@@ -87,6 +88,7 @@
     text($("s-who"), who(s));
     var where = $("s-where"), map = mapOf(s.address); where.textContent = "";
     if (map) { var go = make("a", null, s.address); go.href = map; where.appendChild(go); } else text(where, s.address || "");
+    text($("s-hours"), s.hours ? "Booked for " + s.hours : ""); show("s-hours", !!s.hours);
     var call = $("s-call"); call.textContent = "";
     var phone = s.phone || "";
     if (phone) { var a = make("a", "ivn-btn dlv-big", "Call " + phone); a.href = "tel:" + phone.replace(/[^\d+]/g, ""); call.appendChild(a); }
@@ -101,8 +103,18 @@
     });
     $("received-by").value = (s.proof && s.proof.received_by) || ""; $("reason").value = ""; $("note-in").value = "";
     photo(null, s.proof && taken(s.proof.outcome) ? "Saved with its signature or photo. Take one again only to replace it." : "");
-    pick(s.proof ? s.proof.outcome : null);
-    if (s.proof && s.proof.booked_back) note("The store has booked this stop's goods back.");
+    var closed = (s.proof && s.proof.closed) || "";
+    kept(closed ? s.proof : null); show("outcomes", !closed);
+    pick(!closed && s.proof ? s.proof.outcome : null);
+    if (closed) note(closed);
+  }
+  /* a stop the store has taken over: what was kept, and nothing to save */
+  function kept(p) {
+    var box = $("kept"); box.textContent = ""; show("kept", !!p);
+    if (!p) return;
+    [p.outcome, p.received_by && "Taken by " + p.received_by, p.reason && "Why: " + p.reason, p.note]
+      .concat((p.back || []).map(function (b) { return "Came back: " + b.qty + " × " + b.item_name; }))
+      .forEach(function (words) { if (words) box.appendChild(make("p", "dlv-kept", words)); });
   }
   /* the phone's own maps app: an app's address, which the frame lets a tap open (a web page in a new tab it does not) */
   function mapOf(address) {
@@ -190,7 +202,7 @@
       $("save").disabled = false;
       if (a.state === "saved") { dropUnsent(b.stop); note(""); load(); return; }
       if (a.state === "refused") { dropUnsent(b.stop); note(a.why); return; }
-      trouble(a); draw();
+      unsentBar(); trouble(a); draw();
     });
   });
   function send(b) { return post("record", JSON.parse(JSON.stringify(b))); }
@@ -206,8 +218,7 @@
       if (!save(u)) note("The phone is full: this stop is not kept. Send it now or free some space.");
       else note("The phone is full: the photo was not kept. Take it again when you send.");
     }
-    unsentBar();
-  }
+  }                                                  // the bar shows once a send has failed, not while one is on its way
   function dropUnsent(stop) { var u = stored(); delete u[state.user + "|" + stop]; save(u); unsentBar(); }
   function unsentBar() {
     var n = Object.keys(unsentAll()).length;

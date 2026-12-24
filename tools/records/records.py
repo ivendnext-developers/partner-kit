@@ -323,6 +323,10 @@ SKIP = {
     "Retail Device Trust": "the till's record of each phone or till enrolled at a store, with its last contact (S14's applier "
                            "counts the tills in touch since a price was set); it joins the list above at the kit's next "
                            "catch-up fetch against the pinned release",
+    "Fulfillment Plan": "how a delivery or a collection is fulfilled (its mode, its days, its charge), set up once in Desk (S76 adds a "
+                        "tick to it and reads its mode); a setting, not a business record",
+    "Retail Layaway Plan": "the till's own record of a layaway, which the till writes (S76 reads which sales are one, never writes it); "
+                           "it joins the list above at the kit's next catch-up fetch",
     "Reprint Transaction Log": "the engine's log of each receipt printed again (S67 reads it after the sale, never writes it); it "
                                "is not opened to partners as a record type of its own",
     "Manager Override Log": "the engine's log of a manager's act on a till day (S67 reads the approvals given when an offline "
