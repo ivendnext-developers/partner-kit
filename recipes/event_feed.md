@@ -91,11 +91,11 @@ Write your handler against the labels and both ways run it unchanged. Prefer the
 
 Each POS Invoice reads `sale.booked`, and a canceled order reads `return.booked`. A sale paid in full and handed over later has a `Delivery` invoice as well, and no Sales Invoice of its own. The event carries no payload, so read the document before you count it.
 
-**To count what sold, each line once, on the day it sold,** take the POS Invoices whose mode is not `Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0. An order then counts when it is handed over, as it was last changed. An order still waiting, or canceled, does not count. Those Sales Invoices include the ones made in Desk and the ones for a web store's orders: leave out any that you already count from Desk or from the web store. A list read answers 20 names at a time unless you send `limit`:
+**To count what sold, each line once, on the day it sold,** take the POS Invoices whose mode is not `Order`, `Delivery` or `Quotation`, and the Sales Invoices with `is_consolidated` 0 that are not opening invoices (`is_opening`: a balance brought from the old system, sold there). An order then counts when it is handed over, as it was last changed. An order still waiting, or canceled, does not count. Those Sales Invoices include the ones made in Desk and the ones for a web store's orders: leave out any that you already count from Desk or from the web store. A list read answers 20 names at a time unless you send `limit`:
 
 ```text
 /api/resource/POS Invoice?filters=[["docstatus","=",1],["transaction_mode","not in",["Order","Delivery","Quotation"]]]
-/api/resource/Sales Invoice?filters=[["docstatus","=",1],["is_consolidated","=",0]]
+/api/resource/Sales Invoice?filters=[["docstatus","=",1],["is_consolidated","=",0],["is_opening","!=","Yes"]]
 ```
 
 **Reading the POS Invoices alone?** Then count an order on the order itself: leave out every order that a later order (`transaction_mode` `Order`, `is_return` 0) names in `custom_pos_recall_reference`, and skip `Delivery` ([S70](../samples/s70_supplier_funding/README.md) does this). An order's hand-over and its return name the order in that field too: never leave an order out for those. A return is a document of its own, with `is_return` 1 and its amounts below zero; a canceled order is such a return in mode `Order`.
