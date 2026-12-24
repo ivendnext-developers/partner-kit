@@ -112,6 +112,17 @@ the state, so the service that answers presses keeps nothing.
    - directions and a doctor's name, where the group or schedule asks;
    - the frequency cap.
 
+   **From release 27.1.0, before the prescription and the cap,** read what the till says of an exchange and of a changed order
+   (`rxrules.given_back`, `Service.taken_in`):
+   - `exchange_of`: find the dispensing of the sale it names, and take off what the return is about to give back, by the rule
+     the return itself follows (step 5's give-back). Take nothing off for goods whose schedule gives nothing back, for
+     another patient's sale, for a dispensing older than the cap's days, or for a quantity that an earlier return gave back.
+     An exchange taken up again after its return was booked comes without `exchange_of`: keep on your own reservation where the
+     goods came from. Count a give-back only while the dispensing it came from counts, or it makes room for as much again.
+   - `changes_order`: leave out that order's dispensing. An order placed on the till's order screen (to deliver or to collect) is
+     booked with no `custom_mpos_sale_ref`, so match it by its POS day (`custom_pos_opening_entry`) and its quantities. A changed order is booked under its change's
+     own key: `custom_mpos_idempotency_key` equals the `sale_ref` you were asked with. Write on the new reservation which ones
+     it stands in for, and release them only when the change is booked: until then the old order still stands.
    Answer `refuse` with one sentence of at most 140 characters, naming the line. On the Desk, an allowed document whose
    prescriptions share one date answers `fill` with that date (`{"verdict": "fill", "fields": {"<prefix>_rx_date":
    "2026-10-19"}}`), which writes it over whatever was typed; a fill reserves as an allow does. Fill only a document
@@ -140,7 +151,9 @@ the state, so the service that answers presses keeps nothing.
 
 6. **Read back what iVendNext says.** Never use a timer. At the next decision for that patient:
    - **a reservation becomes *Dispensed*** when a booked POS Invoice carries its `sale_ref` (`custom_mpos_sale_ref`,
-     stripped and lower-cased);
+     stripped and lower-cased), or, for a changed order, its change's key (`custom_mpos_idempotency_key`);
+   - **a changed order's reservation** loses what a cancel takes off it before the hand-over: a POS Invoice of mode *Order*
+     with `is_return`, whose `return_against` is the order;
    - **it becomes *Released*** when its booked sale is canceled, or when it was never booked and its POS day (`POS
      Opening Entry`) is *Closed*, or when the park it names is gone and its sale was never booked (a sent sale voided
      at the cash till after Checkout). Read the park before the sale: paying deletes the park and books the sale in one step;

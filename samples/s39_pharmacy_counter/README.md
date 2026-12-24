@@ -87,6 +87,13 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.4.1
+
+- **A fair exchange and a changed order are no longer refused at the limit, from release 27.1.0.** The till now says which sale an exchange gives back, and which order a change replaces (`exchange_of`, `changes_order`). Up to 1.4.0 the check read neither. A patient with two boxes of a cap of two could not swap one, a prescription's last fill could not be exchanged, and an order at the cap could not be changed, not even its date.
+- **An exchange:** what its return is about to give back comes off the count first, under the rule a return follows: only where every schedule of the medicine ticks both *Can be taken back once dispensed* and *A return gives the quantity back to its prescription*. A prescription that may be dispensed once can be exchanged when the whole quantity comes back.
+- **A changed order:** the order it replaces is left out of the count. Once the change is saved, the *Dispensing* of the earlier version reads *Released* and the new one *Dispensed*. The new one stays counted after the POS day closes, until the order is canceled or its goods come back. The prescriptions register shows it from the save, before the hand-over; if the order is then canceled, the row goes at the patient's next check.
+- A site on release 26.12.0 is answered as before. The service alone changed: in a copy, take `rxrules.py` and `service/app.py` again.
+
 ### 1.4.0
 
 - **A medicine that needs a named customer no longer goes to nobody.** Up to 1.3.2 the check knew the walk-in customer from the POS Profiles and the app's settings alone, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, a medicine with a cap per patient was sold to nobody, and the next anonymous shopper was told that *the patient has reached the limit*. Both now read *needs a named customer, not a walk-in sale.* A medicine sold to nobody before is taken back as before.

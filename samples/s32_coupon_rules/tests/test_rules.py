@@ -37,14 +37,49 @@ def context(codes=(), customer="CUST-1", group="Retail", stage="sale", lines=Non
             "offered_tenders": ["Cash", "Credit Card"]}
 
 
+def order(name, instead_of=None, at="2026-12-24 10:00:00", mode="Order"):
+    """A till document as the shop answers it, the oldest first in a list."""
+    return {"name": name, "custom_pos_recall_reference": instead_of, "transaction_mode": mode, "creation": at}
+
+
+class BoughtBefore(unittest.TestCase):
+    """1.2.6: a changed order, named by the till from release 27.1.0. Each version of it stands in the shop's records."""
+
+    def test_the_first_order_changed_once_and_again(self):
+        self.assertFalse(coupons.bought_before([order("1")], [], "1"))
+        self.assertFalse(coupons.bought_before([order("1"), order("2", "1")], [], "2"))
+        self.assertFalse(coupons.bought_before([order("1"), order("2", "1"), order("3", "2")], [], "3"))
+
+    def test_a_sale_after_the_first_order_was_not_before_it(self):
+        self.assertFalse(coupons.bought_before([order("1"), order("S", mode="Sale"), order("2", "1")], [], "2"))
+
+    def test_a_second_order_that_claims_to_be_the_first(self):
+        self.assertTrue(coupons.bought_before([order("S", mode="Sale"), order("2")], [], "2"))
+        self.assertTrue(coupons.bought_before([order("1"), order("2")], [], "2"))
+        self.assertTrue(coupons.bought_before([order("1"), order("2"), order("3", "1")], [], "2"))
+
+    def test_an_order_that_is_not_this_customers_leaves_nothing_out(self):
+        self.assertTrue(coupons.bought_before([order("1")], [], "9"))
+        self.assertFalse(coupons.bought_before([], [], "9"))
+        self.assertTrue(coupons.bought_before([], [{"name": "SI-1"}], "9"))
+
+    def test_a_hand_over_names_its_order_too_and_is_no_version_of_it(self):
+        self.assertTrue(coupons.bought_before([order("1"), order("D", "1", mode="Delivery")], [], "D"))
+
+    def test_the_back_offices_sale_counts_when_it_was_first(self):
+        si = [{"name": "SI-1", "creation": "2026-12-24 09:00:00"}]
+        self.assertTrue(coupons.bought_before([order("1")], si, "1"))
+        self.assertFalse(coupons.bought_before([order("1", at="2026-12-24 08:00:00")], si, "1"))
+
+
 class Counter:
     """A stand-in for the shop's count of a customer's sales: answers from a dict, counts its calls."""
 
     def __init__(self, sales=None):
         self.sales, self.calls = sales or {}, []
 
-    def __call__(self, customer):
-        self.calls.append(customer)
+    def __call__(self, customer, order=""):
+        self.calls.append(customer if not order else (customer, order))
         return self.sales.get(customer, 0)
 
 
@@ -372,6 +407,7 @@ class Context(unittest.TestCase):
                     {"point": "check/1", "context": dict(context(), coupon_codes="WELCOME10")},
                     {"point": "check/1", "context": dict(context(), coupon_codes=[1])},
                     {"point": "check/1", "context": dict(context(), customer=5)},
+                    {"point": "check/1", "context": dict(context(), changes_order={"name": "INV-1"})},
                     {"point": "check/1", "context": dict(context(), stage="layaway")},
                     {"point": "check/1", "context": dict(context(), currency_exponent=True)},
                     {"point": "check/1", "context": dict(context(), currency_exponent=5)},
