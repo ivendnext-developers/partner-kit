@@ -23,7 +23,7 @@ M = "test_manifest.ManifestTest."
 
 CANARIES = [
     ("what waits on a draft is taken off", R, "return {k: max(num(held.get(k, 0) - waiting.get(k, 0)), 0.0)", "return {k: max(num(held.get(k, 0)), 0.0)", C + "test_holds_three_one_drafted_shows_two"),
-    ("a decided row with no draft yet is taken off too", S, '                rgc.add(waiting, rgc.key(r), rgc.num(r.get("qty")))\n        free = rgc', "                pass\n        free = rgc", D + "test_a_draft_not_made_yet_still_waits_to_leave"),
+    ("a decided row with no draft yet is taken off too", S, ' + [(rgc.key(r), rgc.num(r.get("qty"))) for r in at["sent"] if not r.get("result")]:', ":", D + "test_a_draft_not_made_yet_still_waits_to_leave"),
     ("only draft entries wait", S, '["docstatus", "=", 0], [line, "s_warehouse"', '["docstatus", "<", 3], [line, "s_warehouse"', C + "test_submitted_two_then_canceled_three_then_amended_two"),
     ("only entries that name a sheet", S, '[[rgc.LINK, "is", "set"], ["docstatus", "=", 0],', '[["docstatus", "=", 0],', C + "test_a_draft_duplicated_names_no_sheet_and_changes_nothing"),
     ("a deleted draft's piece comes back with its return", S, "                rows.append(r)\n", "                pass\n", C + "test_the_draft_deleted_shows_three_and_the_piece_keeps_its_return"),
@@ -52,6 +52,8 @@ CANARIES = [
     ("expired and recalled lots are asked for", S, '"for_stock_levels": 1', '"for_stock_levels": 0', "test_service.Wire.test_the_lot_read_asks_for_expired_and_recalled_lots_too"),
     ("a piece comes back once", S, "            if not any(rgc.key(x) == rgc.key(r)", "            if True or not any(rgc.key(x) == rgc.key(r)", C + "test_a_piece_back_once_however_often_the_note_on_the_old_sheet_fails"),
     ("a person's own entry is not the app's", S, ', ["owner", "like", "%@integration.%"]]', "]", D + "test_an_entry_a_person_added_to_the_sheet_is_not_the_apps"),
+    ("a write is never sent twice", S, 'if kept and method == "GET" and', "if kept and", "test_service.Connection.test_a_write_is_never_sent_twice"),
+    ("the connection is kept", S, "self._idle.append(conn)", "conn.close()", "test_service.Connection.test_reads_one_after_another_take_one_connection"),
     ("each write carries what was read", S, '{"checked_move": rgc.MOVE, "modified": sheet.get("modified")}', '{"checked_move": rgc.MOVE}', D + "test_a_save_while_the_press_works_wins"),
     ("a draft is looked for before it is made", S, "made = have.get(to) or door.insert(", "made = door.insert(", D + "test_an_answer_lost_while_a_draft_is_made"),
     ("the pass waits ten minutes", S, "LEFT_S = 600 ", "LEFT_S = 0 ", D + "test_the_pass_leaves_a_press_that_is_still_at_work"),

@@ -6,7 +6,9 @@
 import json
 import os
 import sys
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakeshop import APP_USER, BACK, CO, FIX, MAIN, OUTBOUND, Clock, Shop, app, rgc  # noqa: E402
@@ -764,6 +766,16 @@ class Release26(Case):
     """Customers' release 26.12.0: no tick on the till or the item, and no sentence about one."""
     release = 26
 
+    def test_a_field_the_release_lacks_is_asked_for_once(self):
+        self.shop.stock("CUP", 1)
+        for _ in range(3):
+            self.run_pass()
+            self.refresh(ONE)
+        self.assertEqual(len([c for c in self.shop.calls if c[1] == "POS Profile" and "not_for_sale" in c[2]]), 1)
+        self.clock.on(hours=2)                                      # an update may have come since
+        self.run_pass()
+        self.assertEqual(len([c for c in self.shop.calls if c[1] == "POS Profile" and "not_for_sale" in c[2]]), 2)
+
     def test_both_presses_and_the_pass_without_the_new_fields(self):
         self.shop.item("CRATE", container=1)
         self.shop.came_back(("CRATE", 2))
@@ -845,12 +857,75 @@ class Wire(unittest.TestCase):
         self.assertIn("limit_page_length=0", self.sent[0][1])
 
     def test_the_sites_words_on_a_refusal(self):
-        import io
-        import urllib.error
         body = json.dumps({"exc_type": "ValidationError", "_server_messages": json.dumps([json.dumps({"message": "Set an <b>Expense Account</b>."})])}).encode()
-        kind, words = app._said(urllib.error.HTTPError("u", 417, "", {}, io.BytesIO(body)))
+        kind, words = app._said(body)
         self.assertEqual((kind, rgc.plain(words)), ("ValidationError", "Set an Expense Account."))
-        self.assertEqual(app._said(urllib.error.HTTPError("u", 502, "", {}, io.BytesIO(b"<html>"))), ("", ""))
+        self.assertEqual(app._said(b"<html>"), ("", ""))
+
+
+class Connection(unittest.TestCase):
+    """The calls over a real socket: one connection for a press's reads one after another, and nothing sent twice that may have been done."""
+
+    def setUp(self):
+        test = self
+        self.opened, self.asked, self.drop, self.code = [], [], False, 200
+
+        class Site(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def setup(self):
+                super().setup()
+                test.opened.append(self.client_address)
+
+            def _answer(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                test.asked.append(self.command)
+                if test.drop:                               # it worked, and hung up before it answered
+                    test.drop, self.close_connection = False, True
+                    return
+                body = b'{"data": [], "exc_type": "ValidationError"}'
+                self.send_response(test.code)
+                self.send_header("Location", "https://elsewhere.example/")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            do_GET = do_POST = do_PUT = _answer
+
+            def log_message(self, *a):
+                pass
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.door = app.Tenant(f"http://127.0.0.1:{self.server.server_port}", "k", "s", 5)
+
+    def tearDown(self):
+        for c in self.door._idle:
+            c.close()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_reads_one_after_another_take_one_connection(self):
+        for _ in range(5):
+            self.door.rows("Bin", ["name"], [])
+        self.assertEqual((len(self.opened), len(self.asked)), (1, 5))
+
+    def test_a_read_the_site_hung_up_on_is_asked_again(self):
+        self.door.rows("Bin", ["name"], [])
+        self.drop = True
+        self.assertEqual((self.door.rows("Bin", ["name"], []), len(self.asked)), ([], 3))
+
+    def test_a_write_is_never_sent_twice(self):
+        self.door.rows("Bin", ["name"], [])
+        self.drop = True
+        with self.assertRaises(app.TenantError) as e:
+            self.door.insert("Stock Entry", {})
+        self.assertEqual((self.asked, e.exception.said_no), (["GET", "POST"], False))
+
+    def test_a_redirect_is_a_refusal(self):
+        self.code = 302
+        with self.assertRaises(app.TenantError) as e:
+            self.door.rows("Bin", ["name"], [])
+        self.assertEqual((e.exception.code, len(self.asked)), (302, 1))
 
 
 class Pass(Case):

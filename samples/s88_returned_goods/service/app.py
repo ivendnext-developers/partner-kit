@@ -47,9 +47,7 @@ import signal
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import zoneinfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -75,6 +73,7 @@ NAMES_S = 2.5                        # what a press gives to finding the returns
                                      # items and up to 7 s for 500 (24 Dec 2026), so past this the pass names them
 READERS = 8                          # reads at once
 CHUNK_BYTES = 2000                   # a long "in" list is cut by bytes, so the address stays under 4 KB (S62's)
+LACKS_S = 3600                       # how long this copy remembers that a site's release has no such field: a second read saved at each press
 LEFT_S = 600                         # a sheet sent on this long ago with no draft yet is the pass's: a press, and the site's slow
                                      # insert after it, are over by then, so no draft is made twice
 NIGHT = 2                            # the hour, on the site's clock, from which an open sheet is brought up to date
@@ -118,41 +117,57 @@ class TenantError(Exception):
         return self.code not in NO_ANSWER and self.kind not in BUSY
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):        # a key never travels to another host
-        return None
-
-
-def _said(e: urllib.error.HTTPError) -> tuple[str, str]:
-    """(the retailer's error type, its first sentence)."""
+def _said(raw: bytes) -> tuple[str, str]:
+    """(the retailer's error type, its first sentence) from the body of a refusal."""
     try:
-        got = json.loads(e.read(64 * 1024) or b"{}")
+        got = json.loads(raw or b"{}")
         kind, said = got.get("exc_type"), json.loads(got.get("_server_messages") or "[]")
         words = json.loads(said[0]).get("message") if said else str(got.get("exception") or "").partition(": ")[2]
-    except (OSError, ValueError, http.client.HTTPException, AttributeError, TypeError, IndexError):
+    except (ValueError, AttributeError, TypeError, IndexError):
         return "", ""
     return kind if isinstance(kind, str) and kind.isidentifier() else "", words if isinstance(words, str) else ""
 
 
 class Tenant:
-    """The service's only door into iVendNext: the record API, as the integration user."""
+    """The service's only door into iVendNext: the record API, as the integration user. It keeps its connections open while it lives (one press,
+    or one pass of a site): a press makes some fifteen reads one after another, and to a site far away a new connection costs two more journeys
+    than the read (0.77 s against 0.25, 24 Dec 2026)."""
 
     def __init__(self, base: str, key: str, secret: str, timeout: float = 3):
-        self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
+        self.base, self.timeout, self._auth, self._idle = base.rstrip("/"), timeout, f"token {key}:{secret}", []
+        at = urllib.parse.urlsplit(self.base)
+        self._host, self._path = at.netloc, at.path
+        self._new = http.client.HTTPSConnection if at.scheme == "https" else http.client.HTTPConnection
 
     def _open(self, method: str, url: str, what: str, body: bytes | None, ctype: str, timeout: float | None) -> dict:
-        req = urllib.request.Request(url, data=body, method=method,
-                                     headers={"Authorization": self._auth, "Accept": "application/json",
-                                              "Content-Type": ctype})
-        try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout or self.timeout) as r:
-                return json.loads(r.read() or b"{}")
-        except urllib.error.HTTPError as e:
-            kind, words = _said(e)
-            e.close()
-            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind, words) from None
-        except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
-            raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
+        """One call. A redirect is an answer like any other refusal: a key never travels to another host."""
+        head = {"Authorization": self._auth, "Accept": "application/json", "Content-Type": ctype}
+        timeout = timeout or self.timeout
+        while True:
+            try:
+                conn, kept = self._idle.pop(), True         # list.pop and append are safe between the threads of ``together``
+                conn.sock.settimeout(timeout)
+            except (IndexError, AttributeError):
+                conn, kept = self._new(self._host, timeout=timeout), False
+            try:
+                conn.request(method, url[len(self.base) - len(self._path):], body=body, headers=head)
+                r = conn.getresponse()
+                raw, code = r.read(), r.status
+            except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds timeouts and TLS
+                conn.close()
+                if kept and method == "GET" and isinstance(e, (http.client.RemoteDisconnected, ConnectionError)):
+                    continue                                                  # the site had closed it: a read is safe to ask again
+                raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
+            if r.will_close:
+                conn.close()
+            else:
+                self._idle.append(conn)
+            if code >= 300:
+                raise TenantError(f"{method} {what} -> HTTP {code}", code, *_said(raw))
+            try:
+                return json.loads(raw or b"{}")
+            except ValueError:
+                raise TenantError(f"{method} {what} -> not an answer") from None
 
     def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict,
               timeout: float | None = None):
@@ -259,7 +274,7 @@ class Service:
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but RGC_PREFIX is not (IVENDNEXT RGC for the App library's app)")
         rgc.use_prefix(prefix or "PP RGC")
-        self.tenants, self.now, self.clock = tenants, now, clock
+        self.tenants, self.now, self.clock, self.lacks = tenants, now, clock, {}
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
@@ -296,15 +311,17 @@ class Service:
         return [r for got in self.together(*(lambda c=c: door.rows(doctype, fields, [[*at, "in", c], *more], timeout=t.left(), parent=parent) for c in cut))
                 for r in got] if cut else []
 
-    @staticmethod
-    def since_27(read, fields: list, field: str) -> tuple[list, bool]:
+    def since_27(self, door, read, fields: list, field: str) -> tuple[list, bool]:
         """(``read(fields and field)``, True), or (``read(fields)``, False) where the site's release has no such field."""
-        try:
-            return read([*fields, field]), True
-        except TenantError as e:
-            if e.code != 417:
-                raise
-            return read(fields), False
+        k = (getattr(door, "base", ""), field)
+        if self.lacks.get(k, 0) < self.now():
+            try:
+                return read([*fields, field]), True
+            except TenantError as e:
+                if e.code != 417:
+                    raise
+                self.lacks[k] = self.now() + LACKS_S
+        return read(fields), False
 
     def site_now(self, door, t: Clock) -> datetime.datetime:
         """The site's own date and time."""
@@ -315,7 +332,7 @@ class Service:
         """{"stores": {returns store: the stores of the tills that name it}, "of": {till: its store}, "sells": the
         stores a till sells from, "picks": the returns stores where, from
         release 27.1.0, only what the cashier marks comes}. A store a till sells from is never a returns store: it would list the whole shelf."""
-        got, ticks = self.since_27(lambda f: door.rows("POS Profile", f, [], timeout=t.left()), ["name", "warehouse", "disabled", STORE_FIELD], TICK_FIELD)
+        got, ticks = self.since_27(door, lambda f: door.rows("POS Profile", f, [], timeout=t.left()), ["name", "warehouse", "disabled", STORE_FIELD], TICK_FIELD)
         live = [p for p in got if not rgc.num(p.get("disabled"))]
         sells, stores, ticked = {p.get("warehouse") for p in live}, {}, set()
         for p in live:
@@ -362,31 +379,45 @@ class Service:
         lot = rgc.text(x.get("batch_no"))
         return [((item, s, lot), 1.0) for s in rgc.serials(x.get("serial_no"))] or [((item, "", lot), abs(qty))]
 
-    def held(self, door, store: str, t: Clock) -> tuple[dict, dict]:
-        """({piece's key: how many the store holds}, {item: its name, unit, and whether it is a returnable container})."""
-        bins = {b["item_code"]: rgc.num(b.get("actual_qty")) for b in door.rows("Bin", ["item_code", "actual_qty"], [["warehouse", "=", store], ["actual_qty", ">", 0]], timeout=t.left())}
-        if not bins:
-            return {}, {}
-        got, _ = self.since_27(lambda f: self.by_name(door, "Item", f, "name", bins, t), ["name", "item_name", "stock_uom", "has_serial_no", "has_batch_no"], CONTAINER_FIELD)
+    def held(self, door, store: str, more: set, today: datetime.date, t: Clock) -> tuple[dict, dict, dict]:
+        """({piece's key: how many the store holds}, {item: its name, unit, and whether it is a returnable container}, {lot: {"is": "recalled",
+        "expired" or ""}}). ``more``: the keys of pieces on a sheet or a draft, whose names and lots are wanted too."""
+        bins, batches = self.together(lambda: door.rows("Bin", ["item_code", "actual_qty"], [["warehouse", "=", store], ["actual_qty", ">", 0]], timeout=t.left()),
+                                      lambda: door.lots(store, t.left()))
+        bins = {b["item_code"]: rgc.num(b.get("actual_qty")) for b in bins}
+        batches = {b["batch_no"]: rgc.num(b.get("qty")) for b in batches if b.get("batch_no") and rgc.num(b.get("qty")) > 0}       # the lot read names no item
+        names = {*bins, *(k[0] for k in more)}
+        fields = ["name", "item_name", "stock_uom", "has_serial_no", "has_batch_no"]
+        (got, _), units, lots = self.together(
+            lambda: self.since_27(door, lambda f: self.by_name(door, "Item", f, "name", names, t), fields, CONTAINER_FIELD) if names else ([], False),
+            lambda: self.by_name(door, "Serial No", ["name", "item_code", "batch_no"], "item_code", bins, t, [["warehouse", "=", store]]),
+            lambda: self.by_name(door, "Batch", ["name", "item", "expiry_date", "disabled"], "name", {*batches, *(k[2] for k in more)}, t))
         items = {i["name"]: {"item_name": i.get("item_name") or i["name"], "uom": i.get("stock_uom") or "", "container": bool(rgc.num(i.get(CONTAINER_FIELD))),
                              "serial": bool(rgc.num(i.get("has_serial_no"))), "lot": bool(rgc.num(i.get("has_batch_no")))} for i in got}
-        serial = [n for n, i in items.items() if i["serial"]]
-        lots = {n for n, i in items.items() if i["lot"] and not i["serial"]}
-        units, batches = self.together(lambda: self.by_name(door, "Serial No", ["name", "item_code", "batch_no"], "item_code", serial, t, [["warehouse", "=", store]]),
-                                       lambda: door.lots(store, t.left()) if lots else [])
-        out: dict = {(u["item_code"], u["name"], rgc.text(u.get("batch_no"))): 1.0 for u in units}
-        batches = [b for b in batches if rgc.num(b.get("qty")) > 0]             # the lot read names the lot, not its item
-        item = {b["name"]: b.get("item") for b in self.by_name(door, "Batch", ["name", "item"], "name", {b.get("batch_no") for b in batches}, t)}
-        for b in batches:
-            if item.get(b.get("batch_no")) in lots:
-                rgc.add(out, (item[b["batch_no"]], "", b["batch_no"]), rgc.num(b["qty"]))
+        serial = {n for n, i in items.items() if i["serial"]}
+        out: dict = {(u["item_code"], u["name"], rgc.text(u.get("batch_no"))): 1.0 for u in units if u["item_code"] in serial}
+        for b in lots:
+            if b["name"] in batches and b.get("item") in items and b["item"] not in serial:
+                rgc.add(out, (b["item"], "", b["name"]), batches[b["name"]])
         out.update({(n, "", ""): q for n, q in bins.items() if n in items and not items[n]["serial"] and not items[n]["lot"]})
-        return out, items
+        gone = {k[2] for k in out if k[2]} - {b["name"] for b in lots}          # a serial number's lot
+        lots += self.by_name(door, "Batch", ["name", "expiry_date", "disabled"], "name", gone, t)
+        return out, items, {b["name"]: {"is": "recalled" if rgc.num(b.get("disabled")) else "expired" if b.get("expiry_date") and str(b["expiry_date"])[:10] < f"{today}" else ""} for b in lots}
 
-    def lots_of(self, door, keys, today: datetime.date, t: Clock) -> dict:
-        """{lot: {"is": "recalled", "expired" or ""}}."""
-        got = self.by_name(door, "Batch", ["name", "expiry_date", "disabled"], "name", {k[2] for k in keys}, t)
-        return {b["name"]: {"is": "recalled" if rgc.num(b.get("disabled")) else "expired" if b.get("expiry_date") and str(b["expiry_date"])[:10] < f"{today}" else ""} for b in got}
+    def look(self, door, store: str, rows: list, today: datetime.date, t: Clock) -> dict:
+        """The store as it is, read in one order always: the sheets, the draft stock entries, the stock. ``rows``: the open sheet's."""
+        sent = self.sent_rows(door, store, t)
+        drafts, state = self.entries(door, store, sent, t)
+        held, items, lots = self.held(door, store, {*(d["key"] for d in drafts), *(rgc.key(r) for r in [*rows, *sent] if r.get("item"))}, today, t)
+        return {"sent": sent, "drafts": drafts, "state": state, "held": held, "items": items, "lots": lots}
+
+    @staticmethod
+    def waits(at: dict) -> dict:
+        """{piece's key: how many wait to leave the store}: on a draft stock entry, or decided on a sheet sent on whose draft is not made yet."""
+        out: dict = {}
+        for k, n in [(d["key"], d["qty"]) for d in at["drafts"]] + [(rgc.key(r), rgc.num(r.get("qty"))) for r in at["sent"] if not r.get("result")]:
+            rgc.add(out, k, n)
+        return out
 
     def found(self, door, store: str, keys: list, today: datetime.date, of: dict, rows: list, back: set, t: Clock) -> dict | None:
         """``returns``, or None where a press has no time for it: the pieces are listed all the same, and the next pass names them."""
@@ -408,11 +439,12 @@ class Service:
         items = sorted({k[0] for k in keys})
         since = f"{today - datetime.timedelta(days=rgc.BACK_DAYS)}"
         tracked = ["serial_no", "batch_no", "serial_and_batch_bundle"]
-        lines, parts = self.together(
+        lines, parts, words = self.together(
             lambda: self.by_name(door, "POS Invoice Item", ["name", "parent as sale", "idx", "item_code", "stock_qty", "transaction_mode", "pos_invoice_item", *tracked], "item_code", items, t,
                                  [["warehouse", "=", store], ["transaction_mode", "in", RETURN_MODES], ["docstatus", "=", 1], ["creation", ">=", since]], parent="POS Invoice"),
             lambda: self.by_name(door, "Packed Item", ["name", "parent as sale", "item_code", "qty as stock_qty", "parent_detail_docname as set", *tracked], "item_code", items, t,
-                                 [["parenttype", "=", "POS Invoice"], ["qty", "<", 0], ["docstatus", "=", 1], ["creation", ">=", since]], parent="POS Invoice"))
+                                 [["parenttype", "=", "POS Invoice"], ["qty", "<", 0], ["docstatus", "=", 1], ["creation", ">=", since]], parent="POS Invoice"),
+            lambda: door.rows("Reason Code Master", ["name", "description"], [["reason_type", "in", RETURN_MODES]], timeout=t.left()))
         sets = {s["name"]: s for s in self.by_name(door, "POS Invoice Item", ["name", "idx", "transaction_mode", "pos_invoice_item"], "name", {p.get("set") for p in parts}, t,
                                                          [["warehouse", "=", store]], parent="POS Invoice")}
         for p in parts:             # a set's part takes its set line's store, mode, place and sale line: its own store is the till's (measured)
@@ -430,7 +462,7 @@ class Service:
             lambda: self.by_name(door, rgc.SHEET, ["name as sheet", "sent_at", "pieces.name as name", *(f"pieces.{f} as {f}" for f in ("till_line", "serial_no", "lot", "item", "qty", "outcome", "result"))],
                                  (rgc.PIECE, "till_line"), {x["name"] for x in lines}, t))
         reasons = [r for r in reasons if r.get("reason_type") in RETURN_MODES and r.get("reason_code")]
-        words = {r["name"]: r.get("description") or r["name"] for r in self.by_name(door, "Reason Code Master", ["name", "description"], "name", {r["reason_code"] for r in reasons}, t)}
+        words = {r["name"]: r.get("description") or r["name"] for r in words}
         # one reason for a whole Sale Return; on an Item Return one a line, whose reference counts from 0 where the lines count from 1
         why = {(r["name"], -1 if r["reason_type"] == RETURN_MODES[0] else int(rgc.num(r.get("item_row_reference")))): words.get(r["reason_code"]) or r["reason_code"] for r in reasons}
         never = {s["name"] for s in sold if s.get("transaction_mode") == "FulFillment" and not rgc.num(s.get("handed"))}
@@ -452,23 +484,19 @@ class Service:
 
     # ---- the store's open sheet ----------------------------------------------------------------------------------------
 
-    def refresh(self, door, store: str, sheet: dict | None, tills: dict, now: datetime.datetime, t: Clock) -> dict:
+    def refresh(self, door, store: str, sheet: dict | None, tills: dict, now: datetime.datetime, t: Clock, last: dict | None = None, at: dict | None = None) -> dict:
         """The store's open sheet brought up to date, or made when ``sheet`` is None and every sheet of the store has been sent on. Gives
-        {"name", "pieces", "rows", "more", "looking"}. A sheet saved since it was read is not written (``STALE``)."""
-        today, last = now.date(), {}
-        if sheet is None:       # the number of the new sheet comes from the same read that finds no open one
+        {"name", "pieces", "rows", "more", "looking"}. A sheet saved since it was read is not written (``STALE``). *Send on* gives what it has
+        just read, and the sheet it sent on (``at``, ``last``)."""
+        today = now.date()
+        if sheet is None and last is None:      # the number of the new sheet comes from the same read that finds no open one
             got = door.rows(rgc.SHEET, ["name", "sheet_number", "sent_at"], [["store", "=", store]], timeout=t.left(), order_by="sheet_number desc", limit=1)
-            last = got[0] if got else {}
+            last = door.doc(rgc.SHEET, got[0]["name"], timeout=t.left()) if got else {}
             if last and not last.get("sent_at"):
-                sheet, last = door.doc(rgc.SHEET, last["name"], timeout=t.left()), {}
-            elif last:
-                last = door.doc(rgc.SHEET, last["name"], timeout=t.left())
+                sheet, last = last, {}
         rows = [dict(r) for r in sheet.get("pieces") or []] if sheet else [rgc.carried(r) for r in last.get("pieces") or [] if not r.get("outcome")]
-        sent = self.sent_rows(door, store, t)                                                       # sheets, then drafts, then stock
-        drafts, state = self.entries(door, store, sent, t)
-        held, items = self.held(door, store, t)
-        gone = {d["key"][0] for d in drafts} - set(items)       # on a draft, and none left in the store: its name is for the top line
-        items.update({i["name"]: {"item_name": i.get("item_name") or i["name"]} for i in self.by_name(door, "Item", ["name", "item_name"], "name", gone, t)})
+        at = at or self.look(door, store, rows, today, t)
+        sent, drafts, state, held, items, lots = (at[k] for k in ("sent", "drafts", "state", "held", "items", "lots"))
 
         settled: dict = {}      # {sent sheet: {row: what is written on it}}, once the open sheet holds what comes back
         void = {n for n, s in state.items() if s == 2}
@@ -488,17 +516,10 @@ class Service:
             if not any(rgc.key(x) == rgc.key(r) and all((x.get(f) or "") == (r.get(f) or "") for f in ("till_line", "not_moved_because")) for x in rows):
                 rows.append(r)
         again = {n for by in settled.values() for n, w in by.items() if w["result"] == rgc.NOT_MOVED}
-        waiting: dict = {}
-        for d in drafts:
-            rgc.add(waiting, d["key"], d["qty"])
-        for r in sent:
-            if not r.get("result"):
-                rgc.add(waiting, rgc.key(r), rgc.num(r.get("qty")))
-        free = rgc.left(held, waiting)
+        free = rgc.left(held, self.waits(at))
         rows, missing = rgc.trim([r for r in rows if rgc.touched(r) or not rgc.looking(r)], free)
         named = [k for k in {*missing, *(rgc.key(r) for r in rows if rgc.looking(r))} if not (items.get(k[0]) or {}).get("container")]
-        units, lots = self.together(lambda: self.found(door, store, named, today, tills["of"], rows, again, t) if named else {},
-                                    lambda: self.lots_of(door, {*free, *(rgc.key(r) for r in rows)}, today, t))
+        units = self.found(door, store, named, today, tills["of"], rows, again, t) if named else {}
         rows = rgc.name(rows, missing, units, items, lots, today)
         shown, more = rgc.listed(rows)
         body = {"pieces": [{f: r.get(f) for f in ("name", *rgc.ROW) if r.get(f) not in (None, "")} for r in shown], "more": more, "refreshed_on": now.strftime("%Y-%m-%d %H:%M:%S"),
@@ -538,26 +559,21 @@ class Service:
             return ALREADY, "info"
         store, name, here = sheet["store"], sheet["name"], rgc.state_words(sheet)
         in_open = sheet.get("workflow_state") in (None, "", rgc.OPEN)
-        now, tills, sent = self.together(lambda: self.site_now(door, t), lambda: self.tills(door, t), lambda: self.sent_rows(door, store, t))
-        drafts, _ = self.entries(door, store, sent, t)
-        held, _ = self.held(door, store, t)
+        rows = sheet.get("pieces") or []
+        mine = rgc.decided(rows)
+        now = self.site_now(door, t)
+        at, tills, last = self.together(lambda: self.look(door, store, rows, now.date(), t), lambda: self.tills(door, t),
+                                        lambda: self.last_picked(door, store, {r["outcome"] for r in mine if not r.get("goes_to")} & {rgc.REPAIR, rgc.SUPPLIER}, t))
+        lots, waiting, shelves = at["lots"], self.waits(at), tills["stores"].get(store) or set()
         drafted: dict = {}
-        for d in drafts:
+        for d in at["drafts"]:
             rgc.add(drafted, d["key"], d["qty"])
-        waiting = dict(drafted)
-        for r in sent:
-            if not r.get("result"):
-                rgc.add(waiting, rgc.key(r), rgc.num(r.get("qty")))
-        mine = rgc.decided(sheet.get("pieces") or [])
-        shelves = tills["stores"].get(store) or set()
-        rows = rgc.with_stores(sheet.get("pieces") or [], self.last_picked(door, store, {r["outcome"] for r in mine if not r.get("goes_to")} & {rgc.REPAIR, rgc.SUPPLIER}, t),
-                               next(iter(shelves)) if len(shelves) == 1 else "")
-        lots, stores = self.together(lambda: self.lots_of(door, {rgc.key(r) for r in mine}, now.date(), t),
-                                     lambda: {w["name"]: w for w in self.by_name(door, "Warehouse", ["name", "warehouse_name", "company", "is_group", "disabled", "is_rejected_warehouse"],
-                                                                                 "name", {store, *(r.get("goes_to") for r in rows if r.get("outcome"))}, t)})
+        rows = rgc.with_stores(rows, last, next(iter(shelves)) if len(shelves) == 1 else "")
+        stores = {w["name"]: w for w in self.by_name(door, "Warehouse", ["name", "warehouse_name", "company", "is_group", "disabled", "is_rejected_warehouse"], "name",
+                                                     {store, *(r.get("goes_to") for r in rows if r.get("outcome"))}, t)}
         company = (stores.get(store) or {}).get("company") or ""
         may = any((lots.get(rgc.text(r.get("lot"))) or {}).get("is") == "expired" for r in mine) and self.expired_may_move(door, t)
-        wrong = rgc.problem(rows, rgc.left(held, waiting), drafted, lots, stores, {"name": store, "company": company}, may)
+        wrong = rgc.problem(rows, rgc.left(at["held"], waiting), drafted, lots, stores, {"name": store, "company": company}, may)
         if wrong:
             return wrong + ("" if in_open or not mine else SEND_BACK), "warning"
         if t.rest() < SAVE_FROM:
@@ -577,7 +593,12 @@ class Service:
             done, refused, waits = self.draft(door, sheet, company, t)
             if waits:                       # no new sheet yet: a draft made whose answer was lost would count twice, and take a like piece off it
                 return FOLLOWS, "success"
-            new = self.refresh(door, store, None, tills, now, t)
+            for r in sheet["pieces"]:       # what this press has just done to the store: the next sheet needs no second look at it
+                if r.get("result") == rgc.DRAFTED:
+                    at["drafts"].append({"draft": r["draft"], "key": rgc.key(r), "qty": rgc.num(r.get("qty"))})
+                elif r.get("result") == rgc.NOT_MOVED:
+                    at["sent"].append({**r, "sheet": name})
+            new = self.refresh(door, store, None, tills, now, t, last=sheet, at=at)
         except TenantError as e:
             print(json.dumps({"left_to_the_pass": str(e)[:200]}), flush=True)
             return FOLLOWS, "success"
@@ -621,7 +642,8 @@ class Service:
             raise
 
     def draft(self, door, sheet: dict, company: str, t: Clock) -> tuple[list, list, bool]:
-        """The stock entries of a sheet sent on, each looked for before it is made: (drafted, refused, whether one is still to come).
+        """The stock entries of a sheet sent on, each looked for before it is made: (drafted, refused, whether one is still to come). What became
+        of each row is written on it, and on ``sheet`` as it is held here.
         No answer is not a refusal: its rows stay with no Result, and the pass looks again before it makes one."""
         plan = rgc.drafts_of(sheet["name"], sheet["store"], company, sheet.get("pieces") or [])
         if not plan:
@@ -646,7 +668,8 @@ class Service:
                 refused.append((to, n, e.words or "The site refused it"))
                 by.update({r["name"]: {"result": rgc.NOT_MOVED, "not_moved_because": rgc.cut(rgc.plain(e.words) or "The site refused it.", 500)} for r in rows})
         if by:
-            self.write_rows(door, sheet["name"], by, t)
+            sheet["pieces"] = [{**r, **by.get(r.get("name"), {})} for r in sheet["pieces"]]
+            sheet["modified"] = door.update(rgc.SHEET, sheet["name"], {"pieces": sheet["pieces"], "modified": sheet.get("modified")}, timeout=t.left(SAVE_S)).get("modified")
         return done, refused, waits
 
     def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:

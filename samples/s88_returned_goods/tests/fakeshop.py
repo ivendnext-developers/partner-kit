@@ -28,7 +28,7 @@ KNOWN = {
     "POS Invoice Item": LINE | {"stock_qty", "transaction_mode", "pos_invoice_item", "custom_is_fulfillment_delivered"},
     "Packed Item": LINE | {"qty", "parent_detail_docname"},
     "Item Reason Code": {"reason_code", "reason_type", "item_row_reference"},
-    "Reason Code Master": {"name", "description"},
+    "Reason Code Master": {"name", "description", "reason_type"},
     "Serial and Batch Bundle": {"name", "entries"}, "Serial and Batch Entry": {"serial_no", "batch_no", "qty"},
     "Stock Entry": {"name", "owner", "docstatus", "creation", "stock_entry_type", "items", "pp_rgc_sheet"},
     "Stock Entry Detail": {"item_code", "transfer_qty", "s_warehouse", "t_warehouse", "serial_no", "batch_no", "serial_and_batch_bundle"},
@@ -48,7 +48,7 @@ class Shop:
                               ("Closed - DR", "Closed", {"disabled": 1}), ("Other - OC", "Other", {"company": "Other Co"})):
             self.t["Warehouse"].append({"name": n, "warehouse_name": name, "company": CO, "is_group": 0, "disabled": 0, "is_rejected_warehouse": 0, **more})
         self.till("Main-1", MAIN, BACK, tick=1)
-        self.t["Reason Code Master"] = [{"name": "SIZE", "description": "Wrong size"}, {"name": "FAULT", "description": "Does not work"}]
+        self.t["Reason Code Master"] = [{"name": n, "description": w, "reason_type": "Sale Return"} for n, w in (("SIZE", "Wrong size"), ("FAULT", "Does not work"))]
         self.settings = {"System Settings": {"time_zone": "America/New_York"}, "Stock Settings": {}, "Retail Setting": {}}
         self.flow = copy.deepcopy(MANIFEST["workflows"][0]["transitions"])
         self.calls, self.fail, self.before = [], None, None
