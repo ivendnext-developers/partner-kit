@@ -395,5 +395,11 @@
    "app": "ivendnext_rnt",
    "title": "Tool rental"
   }
+ ],
+ "s87_missing_prices": [
+  {
+   "app": "ivendnext_msp",
+   "title": "Missing prices"
+  }
  ]
 }
