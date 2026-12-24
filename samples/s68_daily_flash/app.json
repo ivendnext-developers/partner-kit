@@ -1,6 +1,6 @@
 {
  "app": "daily-flash",
- "version": "0.3.1",
+ "version": "0.4.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -16,6 +16,8 @@
   "tools/app_template/service/dynamo.py",
   "tools/app_template/service/ed25519.py",
   "samples/s68_daily_flash/fls.py",
+  "samples/s68_daily_flash/visits.py",
+  "samples/s68_daily_flash/periods.py",
   "samples/s68_daily_flash/service/app.py"
  ],
  "schedule": {

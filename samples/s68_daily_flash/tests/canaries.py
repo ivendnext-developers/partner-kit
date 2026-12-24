@@ -23,6 +23,7 @@ T, M, S, D = "test_service.ServiceTest.", "test_service.ManyRetailers.", "servic
 C = "test_core."
 O, R = "test_orders.Orders.", "test_retailer_steps.RetailerSteps."
 MF = "test_manifest.ManifestTest."
+V, PE, VP, PP_ = "test_visitors.Visitors.", "test_periods.Periods.", "visits.py", "periods.py"
 
 CANARIES = [
     ("the till days are read with their terminal", S, '"pos_closing_entry",\n                  "custom_shift_start_on_terminal"]', '"pos_closing_entry"]',
@@ -190,6 +191,40 @@ CANARIES = [
      MF + "test_the_approved_flash_is_mailed_with_its_print_to_the_reader_role"),
     ("the feed registration is frozen", "manifest.json", '"description": "the daily flash service reads the day\'s sales, tills and targets and writes the flash as this user"',
      '"description": "the daily flash service reads the sales and writes the flash"', MF + "test_the_feed_registration_is_frozen"),
+    ("a site not updated still gets its flash", S, "NOT_UPDATED if e.code in (403, 404) else", "NOT_UPDATED if False else",
+     T + "test_s10b_the_pass_makes_none_for_a_day_with_no_sales"),
+    ("a hand-over is no buyer", VP, 'NOT_BOUGHT = ("Delivery", "Quotation")', 'NOT_BOUGHT = ("Quotation",)', V + "test_v2_an_order_counts_when_the_visitor_places_it_once"),
+    ("a quotation is no buyer", VP, 'NOT_BOUGHT = ("Delivery", "Quotation")', 'NOT_BOUGHT = ("Delivery",)', V + "test_v2_an_order_counts_when_the_visitor_places_it_once"),
+    ("a changed order is the same buyer", VP, 'if not (r.get("mode") == ORDER and _text(r.get("before")) in orders)]', "]", V + "test_v2_an_order_counts_when_the_visitor_places_it_once"),
+    ("an order made from a quotation is a buyer", S, 'before, t, more=[["transaction_mode", "=", visits.ORDER]])', "before, t)", V + "test_v2_an_order_counts_when_the_visitor_places_it_once"),
+    ("a return with no receipt is no buyer", S, '["base_net_total", ">", 0]', '["base_net_total", "!=", 0]', V + "test_v1_who_bought_by_hour_a_return_left_out"),
+    ("a payment on account is no buyer", S, '["base_net_total", ">", 0]', '["base_net_total", ">", -1]', V + "test_v1_who_bought_by_hour_a_return_left_out"),
+    ("only submitted sales", S, '[["docstatus", "=", 1], ["posting_date", "=", d.isoformat()],', '[["posting_date", "=", d.isoformat()],', V + "test_v1_who_bought_by_hour_a_return_left_out"),
+    ("seven days are the sums", VP, "range(WEEK)", "range(1)", V + "test_v4_seven_days_are_the_sums_never_an_average_and_a_late_day_moves_the_ones_after_it"),
+    ("a late day moves the ones after it", S, 'if (r["store"], at) in moved and', "if False and", V + "test_v4_seven_days_are_the_sums_never_an_average_and_a_late_day_moves_the_ones_after_it"),
+    ("an hour twice is said", VP, "if names.count(h) > 1}", "if names.count(h) > 9}", V + "test_v5_an_hour_twice_is_not_added_up_and_says_what_to_do"),
+    ("an hour with no count is said", VP, "    if outside and day < today:", "    if False:", V + "test_v7_an_hour_with_no_count_is_left_out_sales_and_all_and_said_once_the_day_is_over"),
+    ("a store no till sells from has no share", VP, '"" if has_till else NO_TILL', '""', V + "test_v8_a_store_no_till_sells_from_and_a_day_to_come_have_no_share"),
+    ("a day to come has no share", VP, "NOT_YET if day > today else", "", V + "test_v8_a_store_no_till_sells_from_and_a_day_to_come_have_no_share"),
+    ("an old day is read once", S, 'fresh = [["modified_by", "!=", me], ', "fresh = [", V + "test_v10_an_old_week_loaded_is_read_once_and_the_last_four_days_again"),
+    ("hours sent again the same are filled again", S, 'if visits.changed(r, f) or r.get("modified_by") != me:', "if visits.changed({**r, 'hours': f['hours']}, f):", V + "test_v11_the_counter_sends_the_days_hours_again_the_same_and_the_figures_come_back"),
+    ("a count that arrives meanwhile is never written over", S, '"counted_at": self.site_now(door, site, t).strftime("%Y-%m-%d %H:%M:%S"), "modified": r["modified"]}', '"counted_at": ""}', V + "test_v12_a_count_that_arrives_while_the_pass_works_is_never_written_over"),
+    ("one refused record stops no other", S, "            if not e.code or e.code in (401, 403) or e.code >= 500:", "            if True:", V + "test_v16_one_record_the_site_refuses_does_not_stop_the_others_nor_the_flash"),
+    ("a site's odd record costs nobody else", S, "            except Exception as e:      #", "            except ZeroDivisionError as e:      #", V + "test_v16_one_record_the_site_refuses_does_not_stop_the_others_nor_the_flash"),
+    ("a store's own clock", S, "{d: fls.store_offsets(held, zone, d) for d in days})", "{})", V + "test_v13_a_store_on_another_clock_has_its_own_hours_and_its_own_day"),
+    ("a store's own day", VP, "return {start.date(), (start + datetime.timedelta(minutes=1439)).date()}", "return {day}", V + "test_v13_a_store_on_another_clock_has_its_own_hours_and_its_own_day"),
+    ("a long file waits its turn", S, "while self.clock() < end:", "while True:", V + "test_v14_what_the_time_does_not_allow_waits_for_the_next_pass"),
+    ("a request line a site accepts", S, "CHUNK_BYTES = 2000", "CHUNK_BYTES = 200000", V + "test_v15_a_long_list_of_stores_is_read_in_lines_a_site_accepts"),
+    ("the share of target reads the days with one", S, '[*so_far, [fls.STORE_LINE, "target", ">", 0]]', "[*so_far]", PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
+    ("one refused season stops no other", S, "                if not e.code or e.code == 401 or e.code >= 500:", "                if True:", PE + "test_p11_one_season_the_site_refuses_does_not_stop_the_others"),
+    ("no target, no month", S, "if self.targets_of(door, company, first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
+    ("up to yesterday", S, '["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]', '["flash_date", "between", [first.isoformat(), last.isoformat()]]', PE + "test_p4_todays_flash_made_by_hand_is_not_in_it_yet"),
+    ("an old period with a flash changed since is worked out again", S, " and not any(c == r", " and any(c != r", PE + "test_p5_a_flash_worked_out_again_moves_its_month_an_old_one_too"),
+    ("a retailer's own month stands", S, "if e.code != 409:", "if True:", PE + "test_p6_a_retailers_own_december_stands"),
+    ("dates the wrong way round are said", PP_, "    if last < first:", "    if False:", PE + "test_p7_dates_the_wrong_way_round_and_a_season_to_come_say_so"),
+    ("another company's target is left out", S, 'if r.get("store") in stores]', "]", PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
+    ("another company's flash is left out", S, 'so_far = [["company", "=", company], ', "so_far = [", PE + "test_p8_another_companys_flash_is_not_in_it"),
+    ("the counter's role has the door counts alone", "manifest.json", '"role": "PP FLS Visitor Counter",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,', '"role": "PP FLS Visitor Counter",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,', MF + "test_0_4_the_counters_role_and_the_readers_have_the_door_counts_alone"),
 ]
 
 

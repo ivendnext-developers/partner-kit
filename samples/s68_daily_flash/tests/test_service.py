@@ -108,7 +108,12 @@ class FakeTenant:
             return [{"name": "POS-CLO-3", "status": "Queued", "pos_opening_entry": "POS-OPE-3"}]
         if doctype == fls.REPORT:
             return [{k: r.get(k) for k in ("name", "flash_date", "company", "workflow_state")} for r in self.reports.values()]
+        if doctype in (fls.VISITORS, fls.PERIOD):          # this stand-in's site is on a version before 0.4
+            raise app.TenantError(f"GET {doctype} -> HTTP 403", 403)
         raise AssertionError(f"the stand-in does not know {doctype}")
+
+    def me(self, timeout=None):
+        return "app@x"
 
     def insert(self, doctype, body, timeout=None):
         self._check(("insert", doctype), timeout)
@@ -144,6 +149,9 @@ def body_for(name="FLS-1", doctype=None, records=None):
     return json.dumps({"point": "desk_action/1", "context": {"v": 1, "action": "a", "label": "Work out again",
                                                              "user": "clerk@x", "lang": "en", "idempotency_key": "k",
                                                              "inputs": {}, "records": recs}}).encode()
+
+
+BEFORE_04 = {"visits": app.NOT_UPDATED, "periods": app.NOT_UPDATED}       # a site not updated still gets its flash
 
 
 class Clock:
@@ -312,14 +320,14 @@ class ServiceTest(unittest.TestCase):
     def test_s10_the_pass_makes_yesterdays_flash_once_and_works_out_the_drafts(self):
         del self.shop.reports["FLS-1"]
         out = self.svc.pass_all()
-        self.assertEqual(out[SITE] if SITE in out else list(out.values())[0], {"made": 1, "worked": 1, "unchanged": 0, "failed": 0})
+        self.assertEqual(out[SITE] if SITE in out else list(out.values())[0], {"made": 1, "worked": 1, "unchanged": 0, "failed": 0, **BEFORE_04})
         (name,) = self.shop.inserts
         self.assertEqual((self.shop.reports[name]["flash_date"], self.shop.reports[name]["company"]), (DAY, CO))
         out = list(self.svc.pass_all().values())[0]
-        self.assertEqual(out, {"made": 0, "worked": 0, "unchanged": 1, "failed": 0})
+        self.assertEqual(out, {"made": 0, "worked": 0, "unchanged": 1, "failed": 0, **BEFORE_04})
         self.shop.reports[name]["workflow_state"] = fls.APPROVED
         out = list(self.svc.pass_all().values())[0]
-        self.assertEqual(out, {"made": 0, "worked": 0, "unchanged": 0, "failed": 0})
+        self.assertEqual(out, {"made": 0, "worked": 0, "unchanged": 0, "failed": 0, **BEFORE_04})
 
     def test_s10d_a_flash_the_pass_cannot_work_out_is_counted_failed_and_said(self):
         self.shop.reports["FLS-1"].update(flash_date=DAY, company="")
@@ -331,7 +339,7 @@ class ServiceTest(unittest.TestCase):
     def test_s10b_the_pass_makes_none_for_a_day_with_no_sales(self):
         del self.shop.reports["FLS-1"]
         self.shop.sold_by_company = {DAY: [{"company": CO, "count": 0}]}
-        self.assertEqual(list(self.svc.pass_all().values())[0], {"made": 0, "worked": 0, "unchanged": 0, "failed": 0})
+        self.assertEqual(list(self.svc.pass_all().values())[0], {"made": 0, "worked": 0, "unchanged": 0, "failed": 0, **BEFORE_04})
         (inv,) = [json.loads(c[2]) for c in self.shop.calls if c[:2] == ("rows", "Sales Invoice")]
         self.assertEqual(inv[2:], [["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]])      # a day with opening invoices alone
 

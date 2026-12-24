@@ -16,6 +16,8 @@ SAMPLE = os.path.dirname(HERE)
 MANIFEST = os.path.join(SAMPLE, "manifest.json")
 sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), HERE]
 import fls  # noqa: E402
+import periods  # noqa: E402
+import visits  # noqa: E402
 from test_core import flash  # noqa: E402
 
 sys.path.insert(0, os.path.join(SAMPLE, "..", "..", "tools", "manifest"))
@@ -53,6 +55,30 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.types[fls.REPORT]["autoname"], "format:FLS-{flash_date}-{company}")
         self.assertEqual(self.types[fls.TARGET]["autoname"], "format:{store}-{target_date}")
         self.assertTrue(self.types[fls.REPORT]["track_changes"])     # the earlier version stays in its history
+
+    def test_0_4_what_the_pass_fills_is_read_only_and_only_the_hours_are_asked_for(self):
+        for name, fills, table, columns in ((fls.VISITORS, {*visits.FILLED, "counted_at"}, "hours", set(visits.ROW_FILLED)),
+                                            (fls.PERIOD, set(periods.HEADS), "lines", set(periods.COLUMNS))):
+            head = {x["fieldname"]: x for x in self.types[name]["fields"] if x["fieldtype"] not in ("Section Break", "Column Break")}
+            child = {x["fieldname"]: x for x in self.types[head[table]["options"]]["fields"]}
+            self.assertEqual({k for k, x in head.items() if x.get("read_only") and k != table}, fills)
+            self.assertEqual({k for k, x in child.items() if x.get("read_only")}, columns)
+        hours = {x["fieldname"]: x for x in self.types["PP FLS Visitor Hour"]["fields"]}
+        self.assertEqual(hours["hour"]["options"].split("\n"), [str(i) for i in range(24)])
+        self.assertEqual(self.types[fls.VISITORS]["autoname"], "format:{store}-{day}")          # a second record of a day is refused
+
+    def test_0_4_the_counters_role_and_the_readers_have_the_door_counts_alone(self):
+        rights = {(d["name"], p["role"]): {k for k, v in p.items() if v == 1} for d in self.m["doctypes"] for p in d["permissions"]}
+        counter, reader = "PP FLS Visitor Counter", "PP FLS Visitor Reader"
+        self.assertEqual({k: v for k, v in rights.items() if k[1] in (counter, reader)},
+                         {(fls.VISITORS, counter): {"read", "write", "create"}, (fls.VISITORS, reader): {"read", "report", "export", "print"}})
+        self.assertNotIn((fls.VISITORS, READER), rights)                         # the flash's mailing list is another role
+        self.assertFalse([r for r in self.m["role_rights"] if r["role"] != ROLE])      # no right on the retailer's own records
+
+    def test_0_4_no_code_name_is_read_by_a_person(self):
+        words = self.m["translations"][0]["words"]
+        roles = {p["role"] for d in self.m["doctypes"] for p in d["permissions"] if p["role"].startswith("PP FLS")} - {ROLE}
+        self.assertEqual({n for n in {d["name"] for d in self.m["doctypes"]} | roles if n not in words}, set())
 
     def test_the_workflow_accounts_manager_approves_and_reopens_and_both_mark_the_flash(self):
         (wf,) = self.m["workflows"]

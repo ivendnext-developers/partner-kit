@@ -105,7 +105,7 @@ class RetailerSteps(unittest.TestCase):
         self.late_sale()
         writes = len(self.s.writes)
         self.assertEqual(self.press(), app.AT_A_STEP.format("FLS-1", CHECKED))
-        self.assertEqual(list(self.svc.pass_all().values())[0], {"made": 0, "worked": 0, "unchanged": 0, "failed": 0})
+        self.assertEqual(list(self.svc.pass_all().values())[0], {"made": 0, "worked": 0, "unchanged": 0, "failed": 0, **T.BEFORE_04})
         self.assertEqual((len(self.s.writes), self.s.inserts), (writes, []))        # nothing written, no second flash
         self.flow.take("Send back", AREA)
         self.press()
