@@ -165,6 +165,7 @@
     "s50_required_sale_details",
     "s51_refund_rules", "s65_cash_office", "s66_store_tasks", "s67_loss_prevention", "s68_daily_flash", "s69_consent", "s71_till_monitor", "s84_store_groups",
     "s91_gold_rate",
+    "s92_loyalty_wallet_card",
     "s93_sales_vs_last_year"
   ]
 }
