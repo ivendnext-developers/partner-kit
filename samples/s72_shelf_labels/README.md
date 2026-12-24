@@ -71,7 +71,7 @@ The columns of a scale file: `store, plu, item, barcode, name, unit, price, curr
 
 **The shelf label file** holds what the store would get a label for if every price had changed: the unit a tap rings, and every other unit with a price of its own on the store's price list. It is made anew each morning, by the function that makes the lists, and brought up to date each hour. Its columns: `store, item, barcode, name, unit, price, currency`. `currency` is blank where the till did not say it (release 26.12.0, a store with no till, a price list in another currency). The till charges its own price, whatever an electronic label shows.
 
-**The collecting script** is [`collect/price_files.py`](collect/price_files.py), about 100 lines of plain Python, with its settings in [`price_files.example.json`](collect/price_files.example.json) beside it. It signs in as a user with the role **Price file reader**, who can read price files and nothing else. It writes each file whole, in one step, and ends with an error when a file has no rows, did not arrive whole, or has not been made anew for 26 hours.
+**The collecting script** is [`collect/price_files.py`](collect/price_files.py), about 100 lines of plain Python, with its settings in [`price_files.example.json`](collect/price_files.example.json) beside it. It signs in as a user with the role **Price file reader**, whose role gives it the price files and nothing else (like every Desk user, it can also list the names of items and users). It writes each file whole, in one step, and ends with an error when a file has no rows, did not arrive whole, or has not been made anew for 26 hours.
 
 **Industries:** Electronics and phones, Grocery, Pharmacy
 
@@ -154,10 +154,11 @@ The tests: `python3 -m unittest discover -s samples/s72_shelf_labels/tests -p 't
 - With Selling Settings' fallback to the default price list switched on, a change on the default list reaches only the stores whose own list prices the item.
 - A process that saves price rows again without changing them lists those items again, unless a list of the last seven days already holds them at that price.
 - **Electronic shelf labels that must confirm each change** need a partner's connector. The label file is one CSV file a store, collected from a folder.
-- **A scale file needs release 27.1.0 or later.** One known case is wrong there: where a price list is switched off but still set on a store's walk-in customer, the till charges that list and tells the app the store's price. Take a price list off the customer before you switch it off.
+- **A scale file needs release 27.1.0 or later.** One known case is wrong there: where a price list is switched off but still set on a store's walk-in customer, the till charges that list and tells the app the store's price. Take a price list off the customer, and its customer group, before you switch it off.
 - **The scales hold what was last loaded.** Load each file as the whole list, so an item that is gone comes off. Unticking **Scale file** does not clear a scale. A pack that is already labelled is charged at its label, so give a new counter price a start date of tomorrow or later, and label what is left over again.
 - **Promotions, lot prices and quantity prices are in neither file.** The till takes a promotion off a scale label's price by itself. Label a marked-down lot at its own price by hand.
-- **The scale prints the item's barcode or its item code** as the item part of the label, because the till finds the item by that part. Where a scale can print only its own number there, add that number to the item as a barcode.
+- **The scale prints the item's barcode or its item code** as the item part of the label, because the till finds the item by that part. Where a scale can print only its own number there, add that number to the item as a barcode, exactly as the label has it, with any zeros in front.
+- The till reads a scale's label through a *Barcode Mask* that matches it. The retailer makes that mask; the app does not.
 - A till whose POS Profile lists item groups refuses an item outside them: keep such items off that store's scales.
 - **Print the weight on a counter label as well as the price:** a label with a price and no weight takes one whole unit from stock.
 - When a price row is deleted, the shelf label file is right again within the hour where that price came in the last seven days, else the next morning.
