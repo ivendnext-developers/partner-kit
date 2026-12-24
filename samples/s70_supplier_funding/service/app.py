@@ -4,6 +4,7 @@
     POST /spf/work      the retailer's signed press of *Work out* on one promotion funding (``desk_action/1``)
                         →  200 {"message": …, "refresh": true}
     POST /spf/send      0.5: the buyer's signed press of *Check and send* on one claim in Draft → the same answer
+    POST /spf/coupon    0.7: the signed press of *Work out* on one coupon result → the same answer
     GET  /health        200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -25,12 +26,17 @@ send* sends the claim from the state the retailer's own step leads to. Another a
 checked: nothing is written, and the claim goes back to *Draft*. A claim moved on after *Sent* stays sent, by its mark
 (``spf.finished``).
 
+*Work out* on a **coupon result** (0.7, ``coupons.py``) reads the sales that carry the coupon in the days asked for, one line a
+sale, the changed orders, what came back, the coupons the tills gave out in those days and what became of them, and writes the
+result alone. No figure of it goes into a claim.
+
 On the retailer's own promotion
 (*The supplier pays*: *Nothing (our own promotion)*, since 0.2) it writes the results and clashes alone, never a claim.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_WORK_SECRET (handed back at
-    install as pp_spf:sub:work), IVN_SEND_SECRET (0.5: pp_spf:sub:send; unset, Check and send answers 401), PORT (8080)
+    install as pp_spf:sub:work), IVN_SEND_SECRET (0.5: pp_spf:sub:send; unset, Check and send answers 401),
+    IVN_COUPON_SECRET (0.7: pp_spf:sub:coupon, the same), PORT (8080)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_spf), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 SPF_PREFIX (default PP SPF; IVENDNEXT SPF for the library's app)
@@ -64,14 +70,15 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import coupons  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import spf  # noqa: E402
 import testcall  # noqa: E402
 
-WORK, SEND = "work", "send"          # the manifest's extension_subscriptions[].key
-ROUTES = {"/spf/work": WORK, "/spf/send": SEND}
+WORK, SEND, COUPON = "work", "send", "coupon"          # the manifest's extension_subscriptions[].key
+ROUTES = {"/spf/work": WORK, "/spf/send": SEND, "/spf/coupon": COUPON}
 BUDGET_S = 8.0                       # the whole press; the retailer waits 10 seconds at most, a cold start first
 READ_S = 6.0                         # one read, within the budget
 SAVE_S = 4.0                         # each save
@@ -93,6 +100,8 @@ TILL, TILL_LINE = "POS Invoice", "POS Invoice Item"
 ONLINE, ONLINE_LINE = "Sales Invoice", "Sales Invoice Item"
 SOLD = [["docstatus", "=", 1], ["transaction_mode", "not in", list(spf.NOT_A_SALE)]]
 INVOICED = [["docstatus", "=", 1], ["is_consolidated", "=", 0]]
+# a coupon on a sale (Transaction Coupon), and one a sale gave out (Coupon Detail, the sale's custom_coupon_issue)
+USED, GIVEN, LEDGER = "Transaction Coupon", "Coupon Detail", "Coupon Ledger"
 PREVIOUS, TILL_ORDER = "custom_pos_recall_reference", "custom_sale_order_reference_number"
 # a line's price as spf.priced_by_the_promotion reads it
 PRICES = {"qty": "qty", "rate": "rate", "list_rate": "price_list_rate", "typed_rate": "custom_mpos_typed_rate",
@@ -101,10 +110,14 @@ NOT_SET_UP = ("Promotion funding is not set up yet: no key from this site has re
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
 REFUSED = ("Promotion funding may not read the promotion or the sales, or write the funding. Ask whoever looks after "
            "iVendNext to check the app's user and its role.")
+REFUSED_COUPON = ("Promotion funding may not read the coupon, the Coupon Ledger or the sales, or write the result. Ask whoever "
+                  "looks after iVendNext to check the app's user and its role.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
+LATE_COUPON = LATE + " If it happens again, ask for fewer days."
 CHANGED = "Someone changed this claim meanwhile, so it was not sent. Reload the page, then press Check and send again."
 MEANWHILE = "Someone changed the claim meanwhile, so nothing was written. Press Work out again."
+RESULT_MEANWHILE = "Someone changed this result meanwhile, so nothing was written. Reload the page, then press Work out again."
 TWICE = "Another press of Check and send came first. Reload the page to see the claim: nothing more to do if it is Sent."
 STALE = "TimestampMismatchError"     # the record was saved after the service read it
 BACK = "Have it sent back to Draft (a step in Actions), then press Check and send there."     # a claim at a state of the retailer's
@@ -170,8 +183,8 @@ class Tenant:
     def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
         return self._data("GET", f"{doctype}/{name}", timeout=timeout)
 
-    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "") -> list:
-        query = {"fields": fields, "filters": filters, "limit_page_length": 0}
+    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "", most: int = 0) -> list:
+        query = {"fields": fields, "filters": filters, "limit_page_length": most}
         if group_by:
             query["group_by"] = group_by
         return [r for r in self._data("GET", doctype, query=query, kind=list, timeout=timeout) if isinstance(r, dict)]
@@ -254,6 +267,7 @@ class Service:
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but SPF_PREFIX is not (IVENDNEXT SPF for the App library's app)")
         spf.use_prefix(prefix or "PP SPF")
+        coupons.use_prefix(prefix or "PP SPF")
         self.tenants, self.now, self.clock = tenants, now, clock
         self._zones: dict = {}
         if self.app:                                    # many retailers: each connects itself
@@ -261,7 +275,8 @@ class Service:
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_WORK_SECRET"])
             self.site = _host(one["IVN_SHOP_URL"])
-            self.secrets = {WORK: one["IVN_WORK_SECRET"], SEND: oneshop.value(conf, "IVN_SEND_SECRET")}
+            self.secrets = {WORK: one["IVN_WORK_SECRET"], SEND: oneshop.value(conf, "IVN_SEND_SECRET"),
+                            COUPON: oneshop.value(conf, "IVN_COUPON_SECRET")}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
 
     def retailer(self, site, sub: str = WORK, store=None) -> tuple[str, list[bytes], object | None]:
@@ -462,6 +477,16 @@ class Service:
                         "stores": spf.stores_of(by.get(m["name"], {}).get("stores", []))})
         return out
 
+    @staticmethod
+    def currencies(door, companies: list, stores: list, t: Clock) -> dict:
+        """{store: the currency its company keeps}, read only on a site whose companies keep more than one; else the site's
+        one currency ("" when it names none) for each store, or under "" for no store."""
+        by_company = {r.get("name"): r.get("default_currency") for r in companies if r.get("default_currency")}
+        if len(set(by_company.values())) <= 1:
+            return dict.fromkeys(stores or [""], next(iter(by_company.values()), ""))
+        at = [w for c in chunks(stores) if c for w in door.rows("Warehouse", ["name", "company"], [["name", "in", c]], timeout=t.left())]
+        return {w.get("name"): by_company[w.get("company")] for w in at if w.get("company") in by_company}
+
     # ---- one work-out ----------------------------------------------------------------------------------------------
 
     def work_out(self, door, site: str, name: str, t: Clock, send: dict | None = None) -> tuple[str, str]:
@@ -494,15 +519,11 @@ class Service:
             lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
         ])
         claim = spf.claim_of(terms, sold["rows"], sold["back"], items)
-        by_company = {r.get("name"): r.get("default_currency") for r in companies}
-        currencies = {c for c in by_company.values() if c}
-        if len(currencies) > 1:            # companies in two currencies: the promotion's own stores must share one
-            at = door.rows("Warehouse", ["name", "company"], [["name", "in", stores]], timeout=t.left()) if stores else []
-            currencies = {by_company.get(w.get("company")) for w in at} - {None}
-            if len(currencies) != 1:
-                return (f"{name}: the promotion's stores keep more than one currency, so its figures cannot be added "
-                        "up. Give each currency's stores a promotion of their own, then press again.", "warning")
-        currency = currencies.pop() if currencies else ""
+        kept = set(self.currencies(door, companies, stores, t).values())
+        if len(kept) != 1:
+            return (f"{name}: the promotion's stores keep more than one currency, so its figures cannot be added "
+                    "up. Give each currency's stores a promotion of their own, then press again.", "warning")
+        currency = kept.pop()
         costs = spf.costs_of(sold["bins"], [item_rows[i] for i in items if i in item_rows])
         res = spf.results_of(sold["during"], sold["before"], sold["transactions"], costs, claim, like)
         clashes = spf.clashes_of(promo, items, group_items, stores, others)
@@ -673,6 +694,129 @@ class Service:
         except TenantError:
             pass
 
+    # ---- a coupon's result (0.7) -------------------------------------------------------------------------------------
+
+    def coupon_result(self, door, site: str, name: str, t: Clock) -> tuple[str, str]:
+        """(what happened, its level): the coupon's figures for its days written on the result, or why not."""
+        doc = door.doc(coupons.RESULT, name, timeout=t.left())
+        terms = coupons.terms_of(doc)
+        if isinstance(terms, str):
+            return terms, "warning"
+        coupon, start, end = terms["coupon"], terms["start"], terms["end"]
+        since = [["posting_date", ">=", start.isoformat()]]
+        inside, after = since + [["posting_date", "<=", end.isoformat()]], [["posting_date", ">", end.isoformat()]]
+        given_out = [["docstatus", "=", 1], [GIVEN, "coupon", "=", coupon]] + inside
+        mine = ["coupon_code", "=", coupon]
+        record, sales, changed, given, ledger, out, companies, today = self.together([
+            lambda: door.doc("Coupon", coupon, timeout=t.left()),
+            lambda: self.coupon_sales(door, coupon, inside, coupons.MOST_SALES, t),
+            lambda: self.coupon_sales(door, coupon, after + [["transaction_mode", "=", "Order"], [PREVIOUS, "is", "set"]], 0, t),
+            lambda: door.rows(TILL, [f"{_c(GIVEN, 'serial_number')} as serial"], given_out, timeout=t.left(), most=coupons.MOST_GIVEN + 1),
+            lambda: door.rows(LEDGER, ["count(name) as n"], [mine], timeout=t.left()),
+            lambda: door.rows(LEDGER, ["count(name) as n"], [mine, ["coupon_redemption_transaction", "is", "not set"]], timeout=t.left()),
+            lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
+            lambda: self.site_now(door, site, t)])
+        if len(sales) > coupons.MOST_SALES:
+            return (f"{name}: more than {coupons.MOST_SALES:,} sales used {coupon} in these days, too many for one press. Ask for fewer days, "
+                    "a week say.", "warning")
+        many = len(given) > coupons.MOST_GIVEN
+        serials = {str(r.get("serial") or "") for r in given} - {""}
+        # the coupons given out are followed by their serial number: to the sales since, and to the ledger's marks
+        numbered = spf._num(record.get("is_serial_managed")) == 1
+        follow, why = bool(serials) and numbered and not many, ""
+        later, marks = [], []
+        if follow:
+            later, marks = self.together([
+                lambda: self.coupon_sales(door, coupon, after + [[USED, "serial_number", "is", "set"]], coupons.MOST_LATER, t),
+                lambda: door.rows(LEDGER, ["serial_number as serial", "coupon_redemption_transaction as mark"],
+                                  [mine, ["coupon_redemption_transaction", "is", "set"], ["creation", ">=", (start - datetime.timedelta(days=1)).isoformat()]],
+                                  timeout=t.left(), most=coupons.MOST_LATER + 1)])
+            if max(len(later), len(marks)) > coupons.MOST_LATER:
+                follow, later, why = False, [], f"more than {coupons.MOST_LATER:,} were used since, too many to follow"
+        elif given:
+            why = "too many to follow, so ask for fewer days to see the share" if many and numbered else "it has no serial numbers, so its uses cannot be matched to them"
+
+        every = list({(r.get("name"), r.get("serial"), r.get("store")): r for r in sales + changed + later}.values())
+        older = self.named(door, coupons.unknown_orders(every), [["transaction_mode", "=", "Order"]], t)
+        counted = coupons.sales_of(every, set(older), (start, end))
+        # what came back on them, and the orders canceled whole (the till books a canceled order's return as an Order)
+        ask = sorted(n for n, s in counted.items() if s["inside"] or (s["order"] and s["serials"] & serials))
+        returns = [r for rows in self.together([lambda c=c: door.rows(
+            TILL, ["name", "return_against as against", "transaction_mode as mode", "base_net_total as sales"],
+            [["docstatus", "=", 1], ["is_return", "=", 1], ["return_against", "in", c]], timeout=t.left())
+            for c in chunks(ask) if c]) for r in rows]
+        detailed = {r.get("against") for r in returns} | {n for n, s in counted.items() if s["inside"] and len(s["chain"]) > 1}
+        chains = {n for d in detailed for n in counted[d]["chain"]}
+        unused = sorted({r["mark"] for r in marks if r.get("serial") in serials} - set(counted)) if follow else []
+        lines, cuts, marked = self.coupon_details(door, coupon, sorted(chains | {r.get("name") for r in returns}), sorted(chains), unused, t)
+        against = {r.get("name"): r for r in returns}
+        back = [{**x, "against": against[x["parent"]].get("against"), "mode": against[x["parent"]].get("mode")}
+                for x in lines if x.get("parent") in against]
+        gone = spf.cancelled_orders([{"name": x["parent"], "sale": x["against"], "item": x.get("item"), "units": x.get("qty")}
+                                     for x in back if x["mode"] == "Order"],
+                                    [{"name": x.get("parent"), "item": x.get("item"), "units": x.get("qty")} for x in lines if x.get("parent") in detailed])
+        kept = {n: s for n, s in counted.items() if n not in gone}
+        for r in returns:
+            if r.get("against") in kept:
+                kept[r["against"]]["sales"] += spf._num(r.get("sales"))
+        for n in detailed & set(kept):
+            kept[n]["cut"] = coupons.taken_off(kept[n], lines, cuts, back)
+        using = [s for _n, s in sorted(kept.items()) if s["inside"]]
+        money = self.currencies(door, companies, sorted({s["store"] for s in using} - {""}), t)
+        what = None
+        if given or any(spf._num(r.get("n")) for r in ledger):
+            what = {"count": f"Over {coupons.MOST_GIVEN:,}" if many else len(serials) or len(given)}
+            if why:
+                what["why"] = why
+            else:
+                what.update(coupons.followed(serials, {x for s in kept.values() for x in s["serials"]},
+                                             {r.get("serial"): r.get("mark") for r in marks},
+                                             {n for n, r in marked.items() if spf._num(r.get("is_return"))}, set(marked) | (set(counted) - set(kept))))
+            if numbered:
+                what["out"] = int(sum(spf._num(r.get("n")) for r in out))
+        new = coupons.result_of(terms, str(record.get("description") or coupon), using, money, what)
+        if not spf.changed(doc, new, coupons.FIGURES, ("stores",)):
+            return "No change since it was last worked out. " + new["summary"], "success"
+        if t.rest() < SAVE_FROM:
+            return LATE_COUPON, "warning"
+        door.update(coupons.RESULT, name, {**new, "worked_out_at": today.strftime("%Y-%m-%d %H:%M:%S"), "modified": doc.get("modified")},
+                    timeout=t.left(SAVE_S if t.end is not None else None))
+        return "Worked out. " + new["summary"], "success"
+
+    @staticmethod
+    def coupon_sales(door, coupon: str, days: list, most: int, t: Clock) -> list:
+        """The till's sales that carry the coupon, one line for each sale and serial number: the sale's total beside its coupon
+        rows added up (the total is the sale's own, never multiplied by its rows)."""
+        by = [("name", _c(TILL, "name")), ("day", _c(TILL, "posting_date")), ("mode", _c(TILL, "transaction_mode")), ("previous", _c(TILL, PREVIOUS)),
+              ("sales", _c(TILL, "base_net_total")), ("store", _c(USED, "store")), ("serial", _c(USED, "serial_number"))]
+        return door.rows(TILL, [f"{x} as {k}" for k, x in by] + [f"sum({_c(USED, 'discount_amount')}) as cut"],
+                         SOLD + [["is_return", "=", 0], [USED, "coupon_name", "=", coupon]] + days, timeout=t.left(),
+                         group_by=", ".join(x for _k, x in by), most=most and most + 1)
+
+    def named(self, door, names: list, filters: list, t: Clock) -> dict:
+        """{name: whether it is a return} of the till's sales ``names`` that are on the site."""
+        found = self.together([lambda c=c: door.rows(TILL, ["name", "is_return"], [["name", "in", c]] + filters, timeout=t.left())
+                               for c in chunks(names) if c])
+        return {r.get("name"): r for rows in found for r in rows}
+
+    def coupon_details(self, door, coupon: str, sales: list, first: list, marked: list, t: Clock) -> tuple[list, list, dict]:
+        """(the lines of ``sales``, the coupon's rows on ``first``, which of ``marked`` are returns), read side by side."""
+        line = {"parent": "parent", "name": "name", "idx": "idx", "item": "item_code", "qty": "qty", "source": "pos_invoice_item"}
+        row = {"parent": "parent", "line": "item_row_reference", "item": "item_code", "cut": "discount_amount"}
+        calls = [("lines", lambda c=c: door.rows(TILL, [f"{_c(TILL_LINE, x)} as {k}" for k, x in line.items()], [["name", "in", c]], timeout=t.left()))
+                 for c in chunks(sales) if c]
+        calls += [("rows", lambda c=c: door.rows(TILL, [f"{_c(USED, x)} as {k}" for k, x in row.items()],
+                                                 [["name", "in", c], [USED, "coupon_name", "=", coupon]], timeout=t.left()))
+                  for c in chunks(first) if c]
+        calls.append(("marked", lambda: self.named(door, marked, [], t)))
+        out: dict = {"lines": [], "rows": []}
+        for (kind, _f), answer in zip(calls, self.together([f for _kind, f in calls])):
+            if kind == "marked":
+                out[kind] = answer
+            else:
+                out[kind] += answer
+        return out["lines"], out["rows"], out["marked"]
+
     # ---- the press -------------------------------------------------------------------------------------------------
 
     def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
@@ -685,7 +829,8 @@ class Service:
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
         if testcall.is_test(headers):               # checked as a real call; the point itself does not run
             return testcall.answer(sub)
-        kind, title = (spf.CLAIM, "Supplier claim") if sub == SEND else (spf.FUNDING, "Promotion funding")
+        kind, title, run = {SEND: (spf.CLAIM, "Supplier claim", self.check_and_send), COUPON: (coupons.RESULT, "Coupon result", self.coupon_result),
+                            WORK: (spf.FUNDING, "Promotion funding", self.work_out)}[sub]
         try:
             name, _user = spf.record_of_press(json.loads(raw), kind)
         except ValueError as e:         # json's own errors are ValueErrors too
@@ -693,21 +838,23 @@ class Service:
         if door is None:
             return 200, spf.message(NOT_SET_UP, "warning", title)
         try:
-            run = self.check_and_send if sub == SEND else self.work_out
             return 200, spf.message(*run(door, site, name, Clock(BUDGET_S, READ_S, self.clock)), title)
         except TenantError as e:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
-                return 200, spf.message(REFUSED + (CONNECT_AGAIN if self.app else ""), "warning", title)
+                return 200, spf.message((REFUSED_COUPON if sub == COUPON else REFUSED) + (CONNECT_AGAIN if self.app else ""), "warning", title)
             if e.code == 404 and sub == SEND:
                 return 200, spf.message(f"{name}, its funding or its promotion was not found, so nothing was sent. Ask whoever "
                                         "keeps the promotions.", "warning", title)
+            if e.code == 404 and sub == COUPON:
+                return 200, spf.message(f"{name} or its coupon was not found: check the coupon on the result, then press again.",
+                                        "warning", title)
             if e.code == 404:
                 return 200, spf.message(f"{name}, its promotion or its last like promotion was not found: check both on "
                                         "the funding, then press again.", "warning", title)
             if e.kind == STALE:
-                return 200, spf.message(MEANWHILE, "warning", title)
+                return 200, spf.message(RESULT_MEANWHILE if sub == COUPON else MEANWHILE, "warning", title)
             if str(e).endswith("ran out of time"):
-                return 200, spf.message(LATE, "warning", title)
+                return 200, spf.message(LATE_COUPON if sub == COUPON else LATE, "warning", title)
             # the retailer tells the user "did not answer in time. Check the record before you try again"
             print(json.dumps({"press_failed": str(e)[:200]}), flush=True)     # which read, never a key or a body
             return 502, {"error": str(e)}

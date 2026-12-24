@@ -3,12 +3,13 @@
  "app": "pp_spf",
  "prefix": "PP SPF",
  "title": "Promotion funding",
- "version": "0.6.0",
+ "version": "0.7.0",
  "publisher": "Partner Programme sample",
- "description": "Who pays for a promotion and how, the claim worked out from what sold, and each promotion's results and clashes. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; no customers), and writes only the funding and the claim. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company and System Settings for the integration; Select on Promotion Bonus Buys Master, Supplier and Item for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Who pays for a promotion and how, the claim worked out from what sold, each promotion's results and clashes, and what a coupon did. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. A Coupon result holds a coupon and some days: its button Work out writes how many sales used the coupon, those sales, what it took off, by store, and what became of the coupons the tills gave out. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; the sales that used a coupon one by one, the coupon and the Coupon Ledger; no customers), and writes only the funding, the claim and the coupon result. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company, System Settings, Coupon and Coupon Ledger for the integration; Select on Promotion Bonus Buys Master, Supplier, Item and Coupon for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/spf/work",
-  "https://host.docker.internal:8125/spf/send"
+  "https://host.docker.internal:8125/spf/send",
+  "https://host.docker.internal:8125/spf/coupon"
  ],
  "doctypes": [
   {
@@ -691,6 +692,284 @@
      "description": "Every other active promotion on a funded item, at one of this promotion's stores, on a day they share."
     }
    ]
+  },
+  {
+   "name": "PP SPF Coupon Store",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 4
+    },
+    {
+     "fieldname": "used",
+     "fieldtype": "Int",
+     "label": "Sales that used it",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales before tax",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "options": "currency"
+    },
+    {
+     "fieldname": "taken_off",
+     "fieldtype": "Currency",
+     "label": "What it took off",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "options": "currency"
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency"
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Coupon Result",
+   "autoname": "format:SPF-CPN-{#####}",
+   "title_field": "coupon",
+   "search_fields": "coupon,from_date,to_date",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SPF Promotions",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Purchase Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SPF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "coupon",
+     "fieldtype": "Link",
+     "label": "Coupon",
+     "options": "Coupon",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "A coupon made in iVendNext Desk. If two promotions give out the same coupon, its result holds both.",
+     "read_only_depends_on": "eval:doc.worked_out_at"
+    },
+    {
+     "fieldname": "column_days",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "from_date",
+     "fieldtype": "Date",
+     "label": "From",
+     "reqd": 1,
+     "in_list_view": 1,
+     "read_only_depends_on": "eval:doc.worked_out_at"
+    },
+    {
+     "fieldname": "to_date",
+     "fieldtype": "Date",
+     "label": "To",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "Save, then press Work out. For other days, or another coupon, add another result.",
+     "read_only_depends_on": "eval:doc.worked_out_at"
+    },
+    {
+     "fieldname": "section_results",
+     "fieldtype": "Section Break",
+     "label": "Results",
+     "depends_on": "eval:doc.worked_out_at"
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "Summary",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "coupon_title",
+     "fieldtype": "Data",
+     "label": "Description",
+     "read_only": 1,
+     "no_copy": 1,
+     "length": 140
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by Work out. Unchanged figures are not written again."
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "Currency"
+    },
+    {
+     "fieldname": "column_used",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "used",
+     "fieldtype": "Int",
+     "label": "Sales that used it",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "description": "Sales at the till that carry the coupon in these days, each once. An order counts on the day it was first placed. Canceled sales and orders are left out."
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales with the coupon",
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "currency",
+     "description": "The whole of those sales before tax, less what came back on them. A sale with two coupons is in both results, so do not add two coupons' results together.",
+     "depends_on": "eval:doc.currency"
+    },
+    {
+     "fieldname": "taken_off",
+     "fieldtype": "Currency",
+     "label": "What it took off",
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "currency",
+     "description": "As the till shows it (with tax, where your prices include it), less the part on goods that came back.",
+     "depends_on": "eval:doc.currency"
+    },
+    {
+     "fieldname": "section_given",
+     "fieldtype": "Section Break",
+     "label": "Given out by the tills",
+     "depends_on": "eval:doc.worked_out_at"
+    },
+    {
+     "fieldname": "given",
+     "fieldtype": "Data",
+     "label": "Given out",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Coupons the tills gave out in these days. Not counted: the tills gave none, for example a coupon you mailed or printed."
+    },
+    {
+     "fieldname": "given_used",
+     "fieldtype": "Data",
+     "label": "Used of those given out",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "description": "Of those given out in these days, how many were used on any day since. Not counted: the tills gave none out, the coupon has no serial numbers, or there are too many to follow.",
+     "default": "Press Work out"
+    },
+    {
+     "fieldname": "column_given",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "taken_back",
+     "fieldtype": "Data",
+     "label": "Taken back",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Of those given out in these days, canceled because the goods that earned them were returned."
+    },
+    {
+     "fieldname": "on_canceled",
+     "fieldtype": "Data",
+     "label": "Used on a canceled sale",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Of those given out in these days, spent on a sale or an order that was canceled. The till does not take them again."
+    },
+    {
+     "fieldname": "still_out",
+     "fieldtype": "Data",
+     "label": "Still out",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "When last worked out: all of this coupon's that the tills ever gave out and that were not used or taken back."
+    },
+    {
+     "fieldname": "section_stores",
+     "fieldtype": "Section Break",
+     "label": "By store",
+     "depends_on": "eval:doc.worked_out_at"
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "read_only": 1,
+     "no_copy": 1,
+     "options": "PP SPF Coupon Store"
+    }
+   ]
   }
  ],
  "links": [
@@ -976,6 +1255,26 @@
    ],
    "filters": [],
    "order_by": "period_to desc"
+  },
+  {
+   "name": "PP SPF Coupon results",
+   "ref_doctype": "PP SPF Coupon Result",
+   "report_type": "Report Builder",
+   "columns": [
+    "coupon",
+    "from_date",
+    "to_date",
+    "used",
+    "given_used",
+    "sales",
+    "taken_off",
+    "given",
+    "still_out",
+    "worked_out_at",
+    "currency"
+   ],
+   "filters": [],
+   "order_by": "to_date desc"
   }
  ],
  "list_marks": [
@@ -1005,6 +1304,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/supplier_funding.html#the-claim"
+  },
+  {
+   "doc_type": "PP SPF Coupon Result",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/supplier_funding.html#a-coupons-results"
   }
  ],
  "registered_applications": [
@@ -1030,6 +1335,13 @@
    "point": "desk_action",
    "label": "Supplier funding: check and send",
    "endpoint_url": "https://host.docker.internal:8125/spf/send",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "coupon",
+   "point": "desk_action",
+   "label": "Promotion funding: coupon results",
+   "endpoint_url": "https://host.docker.internal:8125/spf/coupon",
    "timeout_seconds": 10
   }
  ],
@@ -1071,6 +1383,20 @@
      "value": "PP SPF Agreed"
     }
    ]
+  },
+  {
+   "record_type": "PP SPF Coupon Result",
+   "label": "Work out",
+   "placement": "form",
+   "service": "coupon",
+   "roles": [
+    "PP SPF Promotions",
+    "Purchase Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": []
   }
  ],
  "role_rights": [
@@ -1159,6 +1485,27 @@
    "rights": [
     "select"
    ]
+  },
+  {
+   "doctype": "Coupon",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Coupon Ledger",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Coupon",
+   "role": "PP SPF Promotions",
+   "rights": [
+    "select"
+   ]
   }
  ],
  "translations": [
@@ -1181,7 +1528,10 @@
     "PP SPF Supplier claim": "Supplier claim",
     "PP SPF Promotion results": "Promotion results",
     "PP SPF Supplier claims": "Supplier claims",
-    "PP SPF Promotions by lift": "Promotions by lift"
+    "PP SPF Promotions by lift": "Promotions by lift",
+    "PP SPF Coupon Result": "Coupon result",
+    "PP SPF Coupon Store": "Coupon result store",
+    "PP SPF Coupon results": "Coupon results"
    }
   }
  ]

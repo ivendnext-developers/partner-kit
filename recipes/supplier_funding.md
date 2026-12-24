@@ -1,22 +1,22 @@
 # Promotion funding: supplier-funded promotions and their claims
 
-Supplier funding is the share of a promotion's discount that a supplier pays back to the retailer. This recipe records it beside the promotion that the retailer already made. When someone presses a Desk button, a hosted service works out the promotion's results and clashes. Once the promotion has ended, the service makes the supplier's claim. The buyer checks and sends it with a second button, and settles it through an iVendNext workflow. **Reference implementation:** `samples/s70_supplier_funding/`.
+Supplier funding is the share of a promotion's discount that a supplier pays back to the retailer. This recipe records it beside the promotion that the retailer already made. When someone presses a Desk button, a hosted service works out the promotion's results and clashes. Once the promotion has ended, the service makes the supplier's claim. The buyer checks and sends it with a second button, and settles it through an iVendNext workflow. A third button works out [what a coupon did](#a-coupons-results). **Reference implementation:** `samples/s70_supplier_funding/`.
 
 **Doors it uses:**
-- two Desk buttons (the Desk action extension point);
+- three Desk buttons (the Desk action extension point);
 - a hosted service that answers presses;
 - the record API's sums (with a child table's fields through its parent's list);
-- a manifest with two record types that the app adds and three tables, a workflow, a save rule, a print format and three reports.
+- a manifest with three record types that the app adds and four tables, a workflow, a save rule, a print format and four reports.
 
 It adds nothing to the till.
 
-**Who uses it:** the promotions team, weekly (they record the funding and press *Work out*); the buyer, at each supplier review (they check and send the claim, and mark it *Agreed*).
+**Who uses it:** the promotions team, weekly (they record the funding and press *Work out*), and after a coupon's campaign; the buyer, at each supplier review (they check and send the claim, and mark it *Agreed*).
 
 **Who needs a licence** for *Promotion funding*: the app itself needs none. Its people: a Desk user for buyers and marketing. Suppliers: none, they get the statement outside iVendNext. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *Promotions*, a separate user for the app, and the two buttons, and gives the app's roles their reads and look-ups.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *Promotions*, a separate user for the app, and the three buttons, and gives the app's roles their reads and look-ups.
 2. **Give *Promotions*** to the promotions team. Buyers keep *Purchase Manager*.
 3. **On each funded promotion,** make a *Promotion funding* (below), and set it *Agreed* once the supplier accepts the terms. On a promotion of your own that no supplier pays for, make one too, with *The supplier pays* set to *Nothing (our own promotion)* ([below](#your-own-promotions)).
 4. **After the promotion's last day,** press *Work out* again: the service makes the claim in *Draft*. The buyer opens it from the funding's *Connections* (or the *Supplier claims* list), presses **Check and send**, and marks it *Agreed* once the supplier accepts it.
@@ -113,6 +113,31 @@ The *Promotion results* list then shows the retailer's own promotions beside the
 
 On a promotion suppliers fund in part, a funding of your own with no items gives the whole promotion's units, sales and lift; its net cost and margin leave out what the suppliers pay, so read them beside their fundings.
 
+## A coupon's results
+
+The stores' tills gave out 5,000 coupons. How many came back, what did they sell and what did they cost? Make a **Coupon result** (`PP SPF Coupon Result`): the coupon, **From** and **To**. Save it and press **Work out**.
+
+| It shows | What it is |
+|---|---|
+| **Sales that used it** | the sales that carry the coupon in those days, each once, however many lines it touched |
+| **Sales with the coupon** | the whole of those sales before tax, less what came back on them |
+| **What it took off** | as the till shows it, less the part on goods that came back. It has the tax in it where your prices do, so it is not a share of the sales above |
+| **Given out** | the coupons that the tills gave out in those days. *Not counted* for a coupon that you mailed or printed |
+| **Used of those given out** | how many of those were used on any day since, and their share |
+| **Taken back** | how many of those were cancelled because the goods that earned them were returned |
+| **Used on a canceled sale** | how many of those were spent on a sale or an order that was cancelled: the till does not take them again |
+| **Still out** | of all this coupon's that the tills ever gave out, those not used and not taken back |
+| **By store** | sales, amounts and uses at each store |
+
+- **Press again** while the campaign runs, or after more goods come back: an unchanged result is not written again, and *Worked out at* says when it last changed.
+- **Other days, or another coupon:** add another result. Once a result is worked out, its coupon and days cannot be changed on the form.
+- **A coupon that anyone may use** (no serial number) has its uses, its sales and what it took off. Nothing links a use to a coupon that was given out, so there is no share.
+- **More than 10,000 sales** in the days: the answer asks for fewer days. The sales, the amounts and the uses of the weeks add up; the shares do not.
+- **More than 20,000 coupons** given out in the days, or used since: the sales and the amounts are there, and the share says *Not counted*. Ask for fewer days, and soon after them.
+- **A sale with two coupons** is in both coupons' results, so do not add two results together.
+
+**Do not count the Coupon Ledger's marks.** *Coupon Redemption Transaction* is set when a coupon is used, but a return writes its own number there to cancel the coupons that the sale gave out, and nothing clears it when a sale is cancelled. On our test bench, seven coupons given out had six marks and three uses.
+
 ## The calendar
 
 For a calendar of the promotions, use iVendFramework's **Calendar View**, made in Desk on *Promotion Bonus Buys Master* with its start and end dates. There is nothing to build.
@@ -126,7 +151,8 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **Units on the promotion** are what the till recorded the promotion gave on each line: one row a line, its units counting the bought unit and the discounted one together (two on a line of a buy-one-get-one, read on release 26.12.0).
 - **A coupon on top of the promotion:** the line claims nothing, because what the promotion took off is not told apart from the coupon.
 - **Margin** is at today's cost: each store's valuation rate when someone presses *Work out* (the till's lines carry no cost), else the item's. With no cost for a unit sold, the margin stays blank.
-- **One currency:** the press does not add up a promotion whose stores keep two currencies, and says so. Give the stores of each currency a separate promotion.
+- **One currency:** the press does not add up a promotion whose stores keep two currencies, and says so. Give the stores of each currency a separate promotion. A coupon result shows such stores' amounts by store, each in its own currency.
+- **A coupon result** has no lift and no margin, and nothing of it goes into a claim. Sales rung on iVendNext's older sale screen in Desk keep a coupon's cut for one piece, and none on an order, so *What it took off* reads low for them.
 - **What the till recorded:** an online order's promotion is in the results, not in the claim. On a buy-one-get-another deal, a return of the bought item that takes back the free item's discount is not seen, so the claim keeps that discount.
 
 ## Technical notes
@@ -139,5 +165,8 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **The returns:** the till's returns since the promotion began with their lines (`return_against`, the line's `pos_invoice_item`, `qty`), then, for the sales they return, the sold lines (`idx`, `qty`) and the promotion's rows (`item_row_reference` is the line's `idx`).
 - **The results:** the funded items' lines on POS Invoice and on Sales Invoice with `is_consolidated` 0 (a till's day close copies the till's sales into a separate invoice), added up by item and store (`sum(qty)`, `sum(base_net_amount)`, `group_by` the line's `item_code` and `warehouse`) and counted (`count(distinct name)`), at the promotion's stores, returns included, as they reduce the sum. The till's lines carry no cost (`incoming_rate` is 0 on a POS Invoice), and v16 refuses an expression inside a sum, so the cost is the store's *Bin* `valuation_rate` (else the Item's) times the units.
 - **The clashes:** every active promotion, with its buy and get rows and its stores, through the promotion's list with each table's fields.
+- **A coupon's uses:** `GET /api/resource/POS Invoice` with the sale's own `name`, `posting_date`, `transaction_mode`, `custom_pos_recall_reference` and `base_net_total`, the coupon row's `store` and `serial_number`, and `` sum(`tabTransaction Coupon`.discount_amount) as cut ``, with `group_by` all but the sum: one line for each sale and serial number, so the sale's total is never multiplied by its rows. The row keeps the amount as text with a point, whatever the site's number format, and the sum adds it up. Filter by `["Transaction Coupon", "coupon_name", "=", <the coupon record's name, not the code typed>]` and as above for submitted sales that are not returns, deliveries or quotations.
+- **A changed order's coupon rows are the first order's.** The till copies them as they were: 20.00 on two units still says 20.00 when the order has four, and a row still names a line that was dropped. The lines name the ones they were copied from (`pos_invoice_item`), so `coupons.taken_off` goes back to the first order for the cut a unit, and multiplies it by the units the order has now, less those returned.
+- **The coupons given out:** `Coupon Detail` rows through the sale's list (`coupon`, `serial_number`), and *Coupon Ledger* for the marks (`coupon_code` is the coupon record, `coupon_redemption_transaction` the mark).
 - **A long list** of items or sales is cut by bytes (2,000 to a read), so each address stays under 4 KB.
-- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user, as totals by store and item, and writes the app's funding and claim records.
+- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user, as totals by store and item (for a coupon result, the sales that used the coupon one by one), and writes the app's funding, claim and coupon result records. It reads no customer.
