@@ -8,8 +8,10 @@ with its HTTP status; ``before_insert`` runs a hook before an insert
 
 from __future__ import annotations
 
+import json
 import re
 import threading
+import urllib.parse
 
 import app
 
@@ -59,6 +61,9 @@ class FakeShop:
     def get_list(self, url, key, doctype, fields, filters=None, parent=None, order_by=None, limit=0, group_by=None,
                  timeout=None):
         self.calls.append(("list", doctype, filters, list(fields)))
+        line = urllib.parse.urlencode({"fields": json.dumps(fields), "filters": json.dumps(filters or []), "parent": parent or ""})
+        if len(line) + len(doctype) > 4000:       # a customer's site refuses an address over 4,094 bytes
+            raise app.ShopUnreadable("the shop answered 400", 400)
         if self.fail:
             raise app.ShopUnreadable("down")
         if doctype in self.refuses:

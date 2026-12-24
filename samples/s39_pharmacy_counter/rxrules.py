@@ -25,8 +25,12 @@ dispensing with negative quantities that counts only once its return is booked.
 **An exchange and a changed order** (1.4.1, from release 27.1.0, whose till names both). An exchange asks about the new
 goods while the old ones still count: what its return will give back (``given_back``, the rule a return itself follows) comes
 off first. A change asks while the order it replaces still stands: that order's dispensing is left out, and the new one
-names it, so once the change is saved the old one is released (``settle``). A till before that release says neither, and
-every answer there is as before.
+names it, so once the change is saved the old one is released (``settle``). A till before that release says neither: an
+exchange there is answered as before, and which order a change is of is read from its lines (``changed_order``).
+
+**An order at the till** (1.4.2). The till books an order placed for delivery or pickup, and a layaway, with no sale
+reference. ``settle`` finds each reservation its order (``matched``), so it counts for as long as the order stands: what its
+Sales Order still holds, whoever took a line off, at the till or on the Desk. Canceled, it is released at once.
 
 ⛔ No answer moves money or writes a sale: the only record the app writes is its own Dispensing.
 
@@ -164,6 +168,8 @@ def desk_context(body: dict, prefix: str) -> dict:
     p = field_prefix(prefix)
     lines = []
     for i, x in enumerate(f["items"]):
+        if isinstance(x, dict) and not x.get("item_code"):
+            continue                # 1.4.2: a line of words alone (an opening invoice's): it sells no medicine
         if not (isinstance(x, dict) and isinstance(x.get("item_code"), str) and x["item_code"]
                 and _number(x.get("stock_qty"))):
             raise ValueError("items are rows of item_code and stock_qty")
@@ -431,6 +437,8 @@ def dispensings_of(records) -> list:
                     "day": _date(r.get("day")) or datetime.date.min,
                     "lines": [x for x in lines or [] if isinstance(x, dict) and _number(x.get("qty"))],
                     "fingerprints": body.get("fingerprints") if isinstance(body.get("fingerprints"), dict) else {},
+                    "made": _text(r.get("creation")), "summary": _text(r.get("summary")), "booked_as": "", "less": False,
+                    "taken_off": body.get("taken_off") is True,
                     "order": _text(body.get("order")), "instead_of": _names(body.get("instead_of")),
                     "swap_of": _text(body.get("swap_of")), "swap_from": _names(body.get("swap_from"))})
     return out
@@ -440,36 +448,109 @@ def _names(v) -> list:
     return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
 
 
-def settle(dispensings: list, shop: dict) -> None:
-    """1.4.1: what became of each order that a till of release 27.1.0 changed, before ``resolve``. ``shop["sales"]`` holds the
-    booked changes by their key, as it holds the sales by their reference, and ``shop["canceled"]`` what was canceled on
-    them before the hand-over (``{order: {item: quantity}}``). A saved change releases the dispensings it
-    names (``shop["replaced"]``): the order's own, and a change of it that nobody saved."""
-    shop["replaced"] = set()
-    for d in dispensings:
-        booked = shop["sales"].get(sale_key(d["sale_ref"])) if d.get("order") else None
-        if booked and booked[1] in (1, 2):
-            shop["replaced"].update(d["instead_of"])
-            off, d["lines"] = dict(shop.get("canceled", {}).get(booked[0]) or {}), [dict(x) for x in d["lines"]]
-            for x in d["lines"]:
-                take = min(x["qty"], off.get(x.get("item"), 0.0))
-                x["qty"], off[x.get("item")] = x["qty"] - take, off.get(x.get("item"), 0.0) - take
-            d["lines"] = [x for x in d["lines"] if x["qty"] > 1e-9]
+def order_ends(orders: dict) -> dict:
+    """``{order: the order it is today}`` and how far along its changes each one is: a changed order is a new document that
+    names the one it replaced (``was``), on every release; both stay submitted."""
+    after = {o["was"]: n for n, o in sorted(orders.items(), key=lambda x: (x[1]["docstatus"] == 1, x[1]["made"]))
+             if o["was"] in orders}
+    ends = {}
+    for n in orders:
+        last, seen = n, {n}
+        while after.get(last) and after[last] not in seen:
+            last = after[last]
+            seen.add(last)
+        ends[n] = (last, len(seen))
+    return ends
 
 
-def placed_as(opening: str, items: dict, dispensings: list, sales: dict) -> list:
-    """1.4.1: the reservation of an order placed for delivery, which the till books with no sale reference: this POS day's,
-    of a sale never booked, for the order's own quantities (``items``: ``{item: stock quantity}``). The fullest when several
-    fit, then the newest."""
-    def holds(d):
+def matched(dispensings: list, orders: dict) -> list:
+    """1.4.2: ``[(reservation, order)]`` for orders booked with no sale reference: a reservation of the same POS day, made
+    before the order was, for the order's own quantities. Each order takes one: the fullest that fits, then the newest. An
+    order that found none looks at the patient's other days: a layaway's cash deposit is taken at another till, on its day."""
+    out, left = [], list(dispensings)
+
+    def fits(d, o, any_day=False):
         got: dict = {}
         for x in d["lines"]:
             got[x.get("item")] = got.get(x.get("item"), 0.0) + x["qty"]
-        return got
-    same = [d for d in dispensings if d["status"] == RESERVED and d["source"] != "desk" and not d["order"] and opening
-            and d["pos_opening"] == opening and sale_key(d["sale_ref"]) not in sales and d["lines"]
-            and all(q > 0 and abs(items.get(i, 0.0) - q) < 1e-6 for i, q in holds(d).items())]
-    return sorted(same, key=lambda d: (len(holds(d)), d["seq"]))[-1:]
+        return len(got) if d["customer"] == o["customer"] and (any_day or d["pos_opening"] and d["pos_opening"] == o["opening"]) and (
+            not d["made"] or not o["made"] or d["made"] <= o["made"]) and got and all(
+            q > 0 and abs(o["items"].get(i, 0.0) - q) < 2e-3 for i, q in got.items()) else 0
+    todo = sorted(orders.items(), key=lambda x: (x[1]["docstatus"] != 1, x[1]["made"], x[0]))
+    for any_day in (False, True):
+        for n, o in list(todo):
+            best = max((d for d in left if fits(d, o, any_day)), key=lambda d: (fits(d, o, any_day), d["seq"]), default=None)
+            if best:
+                left.remove(best)
+                todo.remove((n, o))
+                out.append((best, n))
+    return out
+
+
+def settle(dispensings: list, shop: dict) -> None:
+    """1.4.2: which document each till dispensing was booked as (``booked_as``), and what still stands of an order, before
+    ``resolve``. ``shop["sales"]`` holds the booked sales by their reference; ``shop["orders"]`` the patient's till orders:
+    ``{name: {docstatus, customer, key, ref, opening, was, made, items, stands, given}}`` (``stands``: what its Sales Order
+    still holds, ``given``: what of it was handed over; ``None``: not shown to the app, so all of it stands).
+
+    Of an order and its changes one dispensing counts, the furthest along; the others are released (``shop["replaced"]``),
+    and so is a change that nobody saved, once another is."""
+    orders, sales = shop.get("orders") or {}, shop["sales"]
+    keys = {o["key"]: n for n, o in sorted(orders.items(), key=lambda x: x[1]["docstatus"] == 1) if o["key"]}
+    live = [d for d in dispensings if d["source"] != "desk" and d["sale_ref"]
+            and shop.get("newest", {}).get(d["sale_ref"], d["name"]) == d["name"] and not any(x["qty"] < 0 for x in d["lines"])]
+    for d in live:
+        k = sale_key(d["sale_ref"])
+        if k not in sales and k in keys:             # a changed order is booked under its change's own key
+            sales[k] = (keys[k], orders[keys[k]]["docstatus"])
+    booked = {sales[sale_key(d["sale_ref"])][0] for d in live if sale_key(d["sale_ref"]) in sales}
+    free = {n: o for n, o in orders.items() if n not in booked and not o["ref"] and o["was"] not in orders}
+    for d, n in matched([d for d in live if sale_key(d["sale_ref"]) not in sales and not d["order"]], free):
+        sales[sale_key(d["sale_ref"])] = (n, orders[n]["docstatus"])
+    shop["replaced"], shop["ends"], furthest = set(), order_ends(orders), {}
+    for d in live:
+        d["booked_as"] = (sales.get(sale_key(d["sale_ref"])) or ("",))[0]
+        if d["booked_as"] in orders:
+            last, left = shop["ends"][d["booked_as"]][0], -shop["ends"][d["booked_as"]][1]
+            if last not in furthest or left > furthest[last][0]:
+                if last in furthest:
+                    shop["replaced"].add(furthest[last][1])
+                furthest[last] = (left, d["name"])
+            else:
+                shop["replaced"].add(d["name"])
+    standing = {d["name"] for d in live if d["booked_as"]}
+    for d in live:
+        if d["booked_as"]:
+            shop["replaced"].update(n for n in d["instead_of"] if n not in standing)
+        if d["booked_as"] in orders and d["name"] not in shop["replaced"]:
+            last = shop["ends"][d["booked_as"]][0]
+            o, was = orders[last], d["lines"]
+            if o["stands"] is not None:
+                room, d["lines"] = dict(o["stands"]), [dict(x) for x in was]
+                for x in d["lines"]:
+                    take = max(0.0, min(x["qty"], room.get(x.get("item"), 0.0)))
+                    room[x.get("item")] = room.get(x.get("item"), 0.0) - take
+                    x["qty"] = x["qty"] if x["qty"] - take < 2e-3 else take
+                d["lines"] = [x for x in d["lines"] if x["qty"] > 1e-9]
+                d["less"] = d["lines"] != was
+                for x in d["lines"]:
+                    if not o["given"].get(x.get("item")):
+                        x["waits"] = last             # none of this medicine was handed over yet
+
+
+def changed_order(wanted: dict, orders: dict) -> str:
+    """1.4.2: the order a change is of, when the till does not say (before release 27.1.0): of the patient's orders that
+    still wait for goods, the one closest to what the change leaves (``wanted``: ``{item: stock quantity}``): the fewest items that
+    differ (a change mostly touches one line), then the least quantity, then the newest."""
+    ends = order_ends(orders)
+    open_ = [n for n, o in orders.items() if o["docstatus"] == 1 and ends[n][0] == n and (o["stands"] is None or any(
+        q - o["given"].get(i, 0.0) > 1e-9 for i, q in o["stands"].items()))]
+
+    def apart(n):
+        have = orders[n]["items"] if orders[n]["stands"] is None else orders[n]["stands"]
+        off = [gap for i in set(wanted) | set(have) if (gap := abs(wanted.get(i, 0.0) - have.get(i, 0.0))) > 1e-6]
+        return len(off), sum(off)
+    return min(sorted(open_, key=lambda n: orders[n]["made"], reverse=True), key=apart, default="")
 
 
 def counts(d: dict) -> bool:
@@ -501,6 +582,8 @@ def resolve(d: dict, shop: dict) -> str:
         return RELEASED                                         # replaced by a later press of Pay or a later submit
     if d["name"] in shop.get("replaced", ()):
         return RELEASED                                         # 1.4.1: the order was changed since
+    if d.get("taken_off") or (d.get("less") and not d["lines"]):
+        return RELEASED                                         # 1.4.2: its medicine was taken off, or its order canceled
     if d["source"] == "desk":
         found = shop["documents"].get(d["sale_ref"])
         status, owner = found if isinstance(found, tuple) else (found, None)
@@ -628,7 +711,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
 
     # 1 · dispensed medicine is not taken back (P5, VR-11)
     for i in back:
-        if rules[i] and not rules[i]["returnable"]:
+        if rules[i] and not rules[i]["returnable"] and not shop.get("cancels"):    # 1.4.2: an order's goods never left the store
             return _refuse(lines[i], "Dispensed medicine cannot be taken back.")
 
     # 2 · the front of the shop sells no prescription, pharmacist-only or dispensary medicine (VR-07)
@@ -710,6 +793,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         d["name"] in (c.get("swap_from") or ()) and any(x.get("rx") == rx for x in c["lines"]) for c in counted)
     undone = lambda d, rx: replaced(d, rx) and all(   # noqa: E731
         x["qty"] <= returned.get((d["name"], x.get("item")), 0.0) + 1e-9 for x in d["lines"] if x.get("rx") == rx)
+    all_days = {d["name"]: d["day"] for d in shop["dispensings"]}
     record_lines, fps, recorded = [], {}, set()
     rx_lines = [i for i in sold if rules[i] and rules[i]["rx"]]
     named = refs_of(detail(RX))
@@ -742,7 +826,9 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             last = written + datetime.timedelta(days=r["validity"] - 1)
             return _refuse(line, f"Prescription {rx['name']} was valid until {last.isoformat()}.")
         fp = fingerprint(rx)
+        # 1.4.2: an order that still waits has dispensed nothing: its prescription may be corrected, and the order changed
         first = min((d for d in shop["dispensings"] if d["status"] in (DISPENSED, RETURNED)
+                     and not (d["lines"] and all(x.get("waits") for x in d["lines"] if x.get("rx") == rx["name"]))
                      and rx["name"] in d["fingerprints"]), key=lambda d: d["seq"], default=None)
         if first and first["fingerprints"][rx["name"]] != fp:
             return _refuse(line, f"Prescription {rx['name']} was changed after it was dispensed. Enter a new one.")
@@ -756,6 +842,9 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         # 0.1.5: what an unpaid sale holds comes back when its day closes; a voided one, sooner, by hand
         held = f"Prescription {rx['name']} is held by an unpaid sale. If voided, the pharmacist in charge frees it " \
                "on the Desk." if any(d["status"] == RESERVED and d["source"] != "desk" for d in mine) else ""
+        order = next((x["waits"] for d in mine for x in d["lines"] if x.get("rx") == rx["name"] and x.get("waits")), "")
+        if order and not held:        # 1.4.2: a fill waiting on an order at the till
+            held = f"Prescription {rx['name']} is on order {order}: hand that over, or cancel it."
         if (rx["retained"] and mine) or (r["max_occasions"] and len(mine) >= r["max_occasions"]):
             return _refuse(line, held or f"Prescription {rx['name']} has nothing left to dispense.")
         if r["one_drug"] and len({it["item"] for it in rx["items"]}) > 1:
@@ -847,11 +936,21 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             continue
         for name, cap, days in r["freq"]:
             since = today - datetime.timedelta(days=days - 1)
-            had = sum(x["qty"] for d in counted if d["day"] >= since for x in d["lines"]
-                      if name in (x.get("schedules") or []))
+            # 1.4.2: goods given back make room only while the dispensing they came from is inside the days too
+            had, waits = 0.0, {}
+            for d in counted:
+                for x in d["lines"]:
+                    if name in (x.get("schedules") or []) and (d["day"] if x["qty"] > 0 else all_days.get(
+                            x.get("from"), d["day"] if not x.get("from") else datetime.date.min)) >= since:
+                        had += x["qty"]
+                        if x.get("waits"):
+                            waits[x["waits"]] = waits.get(x["waits"], 0.0) + x["qty"]
             had += sum(x["qty"] for x in coming if day_of[x["from"]] >= since and name in x["schedules"])
             now = sum(qty[j] for j in sold if rules[j] and name in rules[j]["schedules"] and qty[j] is not None)
             if had + now > cap + 1e-9:
+                order = next((o for o, q in waits.items() if had - q + now <= cap + 1e-9), "")
+                if order:             # 1.4.2: the patient's own order holds it: say which, and what to do
+                    return _refuse(lines[i], f"The patient's order {order} uses up the limit: hand that over instead, or cancel it. ({name})")
                 until = min((d["day"] for d in counted if d["day"] >= since), default=today) + datetime.timedelta(days=days)
                 return _refuse(lines[i], plain(f"The patient has reached the limit for {name} until {until.isoformat()}.", 100))
         if i not in recorded:                  # by line, never by item and quantity: two equal lines are two lines
@@ -868,7 +967,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
 
     # 10 · a return gives back what its dispensing took, where its schedule says so (FR-K1-08): only a return that moves
     # stock back (a money-only credit note returns no medicine), and never twice for one dispensed quantity
-    if back and ctx.get("moves_stock", True):
+    if back and ctx.get("moves_stock", True) and not shop.get("cancels"):     # an order canceled is read from its Sales Order
         record_lines += given_back([(lines[i]["item"], -qty[i] if qty[i] is not None else None, rules[i]) for i in back],
                                    shop["returned_from"], _given(shop["dispensings"], (RESERVED, RETURNED), ctx["sale_ref"]))
 
