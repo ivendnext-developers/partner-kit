@@ -22,19 +22,25 @@ class ManifestTest(unittest.TestCase):
         self.m = json.load(open(MANIFEST))
 
     def test_the_serving_store_is_a_link_to_warehouse_on_territory(self):
-        f, how = self.m["custom_fields"]
+        f, how, _ = self.m["custom_fields"]
         self.assertEqual((f["dt"], f["fieldtype"], f["options"]), ("Territory", "Link", "Warehouse"))
         self.assertTrue(f["fieldname"].startswith(self.m["app"] + "_"))
         self.assertEqual((how["dt"], how["fieldname"], how["fieldtype"]), ("Territory", self.m["app"] + "_from", "Select"))
         self.assertEqual(how["options"].split("\n"), ["", "Its own store", "The nearest store with the stock"])  # route.py's
 
     def test_a_user_permission_on_a_warehouse_never_hides_a_district(self):
-        store, how = self.m["custom_fields"]
+        store, how, _ = self.m["custom_fields"]
         self.assertEqual(store.get("ignore_user_permissions"), 1)
 
     def test_the_service_the_feed_and_the_button_are_as_listed(self):
         for k, v in LISTED.items():
             self.assertEqual(self.m[k], v, k)
+
+    def test_the_fee_is_a_link_to_desks_own_shipping_rule_and_the_app_only_reads_them(self):
+        fee = self.m["custom_fields"][2]
+        self.assertEqual((fee["dt"], fee["fieldname"], fee["fieldtype"], fee["options"], fee["label"]),
+                         ("Territory", self.m["app"] + "_fee", "Link", "Shipping Rule", "Delivery fee rule"))
+        self.assertIn({"doctype": "Shipping Rule", "role": "PP CCO Integration", "rights": ["read"]}, self.m["role_rights"])
 
     def test_stock_is_read_only(self):
         self.assertIn({"doctype": "Bin", "role": "PP CCO Integration", "rights": ["read"]}, self.m["role_rights"])

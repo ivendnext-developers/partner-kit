@@ -15,8 +15,12 @@ reserved for submitted orders) and writes the territory's own store if it holds 
 does; if none does, the territory's own store, and the answer says so. The write carries the order's ``modified`` as read, so the
 shop refuses it if the order changed meanwhile; the service reads it once more without writing, answers Already if a
 second press routed it meanwhile, and otherwise asks the agent to reload: it never writes over someone's edit. A press repeated (a retry, a second click, two copies of the function) finds the order already routed
-and writes nothing: the routing is the same every time, so no press needs remembering. The shop's save may change the
+and writes nothing but its delivery fee, worked out again: the routing is the same every time, so no press needs remembering. The shop's save may change the
 total (a store's own item tax, a price limited to a warehouse): the answer then says so.
+
+Since 1.5.0 the same press puts the district's delivery fee on the order: a territory names one of Desk's own Shipping Rules
+(*Delivery fee rule*), the save that sends the order carries it, the shop works the fee out, and a second save takes the rule
+off again, so that a part delivery does not charge it anew (route.py, *the delivery fee*).
 
 ONE SHOP (an env file):
     PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_POINT_SECRET (handed back at install as pp_cco:sub:route),
@@ -62,13 +66,13 @@ BUSY = ("QueryDeadlockError", "QueryTimeoutError")      # another save held the 
 # What the service asks for of an order (1.4.0). An order opened by its name, and the answer to a PUT of it, bring the customer's
 # name, tax ID, phone, e-mail and both addresses: so the header is asked for by these fields, and saved with ``bulk_update``.
 HEADER = ["name", "docstatus", "modified", "company", "territory", "set_warehouse", "transaction_date", "currency", "conversion_rate",
-          "price_list_currency", "plc_conversion_rate", "selling_price_list", "tax_category", "taxes_and_charges", "grand_total", "rounded_total"]
+          "price_list_currency", "plc_conversion_rate", "selling_price_list", "tax_category", "taxes_and_charges", "shipping_rule", "grand_total", "rounded_total"]
 # Its three tables: a save replaces a table with the rows it is sent, so before a save every row is read whole (a line's cost, margin
 # and supplier with it). After one, the fields the reply is worked out from.
 TABLES = {"items": ("Sales Order Item", ["name", "item_code", "warehouse", "qty", "uom", "conversion_factor", "rate", "net_rate", "amount",
                                          "item_tax_template", "item_tax_rate"]),
           "packed_items": ("Packed Item", ["name", "warehouse"]),
-          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate"])}
+          "taxes": ("Sales Taxes and Charges", ["name", "charge_type", "account_head", "rate", "tax_amount", "description"])}
 APP_NAME = "Send to store"
 NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this iVendNext site has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
@@ -108,6 +112,11 @@ def no_stock_no_store(territory: str) -> str:
 def unread(store: str) -> str:
     return route._fit(f"This order now ships from {store}, but its new total and sales tax could not be read. Check both on the order "
                       "before you tell the customer the total.")
+
+
+def unread_fee(store: str) -> str:
+    return route._fit(f"This order now ships from {store}, but its new total and delivery fee could not be read. Press Send to store once more "
+                      "before you submit it or tell the customer the total.")
 
 
 def not_taken(store: str) -> str:
@@ -160,19 +169,20 @@ class Tenant:
             raise TenantError(f"GET {doctype} -> an answer with no record")
         return data
 
+    def header(self, name: str) -> dict:
+        """The order's header, by its named fields."""
+        got = self.rows("Sales Order", HEADER, [["name", "=", name]])
+        if not got:
+            raise TenantError("GET Sales Order -> no such order", 404)
+        return got[0]
+
     def order(self, name: str, saved: bool = False) -> dict:
         """The order: its header by named fields, its tables whole and in their own order. ``saved``: as it stands after a save,
         by named fields alone. The header is read first, so an edit between the reads makes the shop refuse the write."""
-        def head():
-            got = self.rows("Sales Order", HEADER, [["name", "=", name]])
-            if not got:
-                raise TenantError("GET Sales Order -> no such order", 404)
-            return got[0]
-
         tables = [lambda field=field, child=child, named=named: self.rows(
             child, named if saved else ["*"], [["parent", "=", name], ["parenttype", "=", "Sales Order"], ["parentfield", "=", field]],
             order_by="idx asc", parent="Sales Order") for field, (child, named) in TABLES.items()]
-        first, *rest = together([head, *tables]) if saved else [head(), *together(tables)]
+        first, *rest = together([lambda: self.header(name), *tables]) if saved else [self.header(name), *together(tables)]
         return {**first, **dict(zip(TABLES, rest))}
 
     def territory(self, name: str) -> dict:
@@ -181,11 +191,29 @@ class Tenant:
     def warehouse(self, name: str) -> dict:
         return self._doc("Warehouse", name)
 
+    def rules(self, names: list) -> dict:
+        """{name: the Shipping Rule by its named fields}; one that is gone is left out. A role that may not read them (HTTP 403)
+        gives each as an empty record: such a rule is never put on an order."""
+        try:
+            return {r["name"]: r for r in self.rows("Shipping Rule", route.RULE, [["name", "in", names]])}
+        except TenantError as e:
+            if e.code != 403:
+                raise
+            return {n: {} for n in names}
+
+    def any_fee(self) -> bool:
+        """Some territory names a Delivery fee rule: the retailer uses the fee. A site not yet updated has no such field and answers
+        403; whatever this read answers, the press goes on without a word about a fee."""
+        try:
+            return bool(self.rows("Territory", ["name"], [[route.FEE, "is", "set"]], most="1"))
+        except TenantError:
+            return False
+
     def rows(self, doctype: str, fields: list, filters: list | None = None, group_by: str = "", order_by: str = "",
-             parent: str = "") -> list:
+             parent: str = "", most: str = "0") -> list:
         """Every record of ``doctype`` (the list read, all pages), the named fields only; an empty field is left out, as a record
-        read leaves it out. ``parent``: the record type whose rows ``doctype`` holds; its rights are the ones asked for."""
-        q = {"fields": json.dumps(fields), "limit_page_length": "0"}
+        read leaves it out. ``parent``: the record type whose rows ``doctype`` holds; its rights are the ones asked for. ``most``: 0 is every row."""
+        q = {"fields": json.dumps(fields), "limit_page_length": most}
         if filters:
             q["filters"] = json.dumps(filters)
         if group_by:
@@ -281,6 +309,7 @@ def _chunks(names: list) -> list:
     return out + [part] if part else out
 
 
+WAIT_S = (1, 1, 2, 3, 4, 0)     # a save slower than the service's own wait: the seconds after each look at the order; then the press gives up
 READERS = 6         # list reads made side by side: a press waits for one round of them, not for each
 
 
@@ -382,18 +411,18 @@ class Service:
                 raise
             return above[t]
 
-        store, named_by, how = route.walk(territory, read)
+        store, named_by, how, rule = route.walk(territory, read)
         need = {}
         if how == route.NEAREST:
             parts = sorted({p.get("item_code") for p in order.get("packed_items") or [] if p.get("item_code")})
             need = route.need_of(order, door.non_stock(parts) if parts else set())
         if need:                # Ship from: the nearest store with the stock (an order with no stock line routes as 1.1)
-            return self.route_by_stock(door, name, order, store, named_by, need)
+            return self.route_by_stock(door, name, order, store, named_by, need, rule)
         if not store:           # the tree's top cannot be edited, so nobody can set a store on it: the order needs a district
             top = territory in above and not above[territory].get("parent_territory")
             return _warning(no_district(territory) if top else no_store(territory))
         if route.routed(order, store):
-            return self.there(door, name, order, store, named_by)
+            return self.there(door, name, order, store, named_by, rule=rule)
         try:            # the shop takes a group or another company's warehouse on a DRAFT and refuses it only at submit
             wh = door.warehouse(store)
         except TenantError as e:
@@ -402,9 +431,9 @@ class Service:
             raise
         if not route.can_ship(wh, order):
             return _warning(not_taken(store))
-        return self.write(door, name, order, store, named_by)
+        return self.write(door, name, order, store, named_by, rule=rule)
 
-    def route_by_stock(self, door, name: str, order: dict, home, named_by, need: dict) -> dict:
+    def route_by_stock(self, door, name: str, order: dict, home, named_by, need: dict, rule: str | None = None) -> dict:
         """The territory's own store if it holds every line, else the nearest Serving store that does (the shop's own tree
         is the map); a store that cannot ship (a group, disabled, another company's, gone) is never chosen. If none holds
         every line the territory's own store takes the order, as 1.1 did, and the answer says so."""
@@ -424,16 +453,32 @@ class Service:
         else:
             why = "" if pick == home else route.STOCKED if home in ok or not home else route.OWN_OUT
         if route.routed(order, pick):
-            return self.there(door, name, order, pick, named_by, why)
-        return self.write(door, name, order, pick, named_by, why)
+            return self.there(door, name, order, pick, named_by, why, rule)
+        return self.write(door, name, order, pick, named_by, why, rule)
 
-    def there(self, door, name: str, order: dict, store: str, named_by, why: str = "") -> dict:
-        """The order already ships from its store. Nothing is written, unless its tax was lost on the way there (this app did
-        that before 1.3.0, between two stores with different tax accounts): then its store's tax rows are added."""
-        if not route.lost(order):
-            return route.already(store, named_by, why, order, self.tills_tax(door, order, store))
-        return self.save(door, name, {"taxes": route.tax_rows(order, order["items"]), "modified": order["modified"]},
-                         lambda saved: route.put_right(order, store, saved), store, named_by, why)
+    @staticmethod
+    def fee(door, order: dict, rule: str | None) -> dict | None:
+        """What this press does about the delivery fee (``route.fee_of``); None when no territory of the retailer has a rule."""
+        if not rule and not door.any_fee():
+            return None
+        names = sorted({n for n in (rule, order.get("shipping_rule")) if n})
+        return route.fee_of(order, rule, door.rules(names) if names else {})
+
+    def there(self, door, name: str, order: dict, store: str, named_by, why: str = "", rule: str | None = None) -> dict:
+        """The order already ships from its store. Its fee is worked out again (a line may have changed since), and its store's tax
+        rows are added if its tax was lost on the way there (this app did that before 1.3.0, between two stores with different tax
+        accounts). With neither to do, nothing is written."""
+        fee = self.fee(door, order, rule)
+        lost = route.lost(order)
+        body = {"taxes": route.tax_rows(order, order["items"])} if lost else {}
+        if not route.with_fee(body, order, fee):
+            return route.already(store, named_by, why, order, self.tills_tax(door, order, store), route.fee_words(fee, order, order))
+
+        def say(saved, words):
+            if lost:
+                return route.put_right(order, store, saved, words)
+            return route.already(store, named_by, why, saved, self.tills_tax(door, saved, store), words, order if saved is not order else None)
+        return self.save(door, name, order, body, say, store, named_by, why, fee)
 
     @staticmethod
     def tills_tax(door, order: dict, store: str) -> str:
@@ -468,7 +513,7 @@ class Service:
                     return {}, no_rate(store, ln["item_code"])
         return out, ""
 
-    def write(self, door, name: str, order: dict, store: str, named_by, why: str = "") -> dict:
+    def write(self, door, name: str, order: dict, store: str, named_by, why: str = "", rule: str | None = None) -> dict:
         """Write the order to ``store`` once, with that store's tax; an order whose tax cannot be told there is not sent."""
         try:
             tax, not_sent = self.tax_there(door, order, store)
@@ -478,33 +523,82 @@ class Service:
             raise
         if not_sent:
             return _warning(not_sent)
-        return self.save(door, name, route.plan(order, store, tax),
-                         lambda saved: route.sent(order, store, named_by, saved, why, self.tills_tax(door, saved, store)), store, named_by, why)
+        return self.save(door, name, order, route.plan(order, store, tax),
+                         lambda saved, words: route.sent(order, store, named_by, saved, why, self.tills_tax(door, saved, store), words),
+                         store, named_by, why, self.fee(door, order, rule))
 
-    def save(self, door, name: str, body: dict, say, store: str, named_by, why: str) -> dict:
-        """One write, carrying ``modified`` as read; a stale write is answered, never retried. ``say(saved)`` is the reply, worked
-        out from the order read again: the save's answer holds none of it."""
+    def save(self, door, name: str, order: dict, base: dict, say, store: str, named_by, why: str, fee: dict | None = None) -> dict:
+        """One write of ``base`` and the fee's rule, carrying ``modified`` as read; a stale write is answered, never retried. Then a
+        second, of the header alone, takes the rule off again: whatever the first was answered, no rule of this press is left on the
+        order. ``say(saved, words)`` is the reply, worked out from the order read again: the save's answer holds none of it."""
+        body = route.with_fee(base, order, fee)
+        if not body:                                # the site refused the rule, and nothing else is to be written
+            return say(order, route.fee_words(fee, order, order))
+        put, body = body.get("shipping_rule"), {**body, "modified": order["modified"]}
         try:
             door.write(name, body)
         except TenantError as e:
             if e.kind == STALE:                 # someone saved it meanwhile: never write over their edit, nor retry;
                 now = door.order(name, saved=True)      # a second press (a double click, another copy) may just have routed it
-                if route.routed(now, store) and not route.lost(now):
+                if put and now.get("shipping_rule") == put and fee["why"] == "set":     # the other press's, or one cut short
+                    self.take_off(door, name, now, put)
+                if route.routed(now, store) and not route.lost(now) and not (fee and route.routed(order, store)):
                     return route.already(store, named_by, why, now)
                 return _warning(CHANGED)
-            if e.code is None:                  # no answer: the outcome is unknown
+            if e.code is None and (not put or not self.landed(door, name, order)):      # no answer: the outcome is unknown
                 raise
-            saved = door.order(name, saved=True)        # a refusal after the write leaves the write in place (``bulk_update``)
-            if saved["modified"] == body["modified"] or not route.routed(saved, store):
+            saved = self.reread(door, name, order, put) if e.code is None else door.order(name, saved=True)
+            if saved and (saved["modified"] == order["modified"] or not route.routed(saved, store)):    # else a refusal after the write: it stands (``bulk_update``)
+                if e.code == 417 and put:       # the rule may be why (another country's, a weight in mixed units): the order goes without it
+                    return self.save(door, name, order, base, say, store, named_by, why, route.refused(fee))
                 if e.code == 417:               # the order's own fault (a field the shop now requires): never its text
                     return _warning(NOT_SAVED)
                 raise
-            return say(saved)
+        else:
+            saved = self.reread(door, name, order, put)
+        if not saved:                           # never *did not answer*, nor *Sent* with its total and tax unseen
+            return {"refresh": True, **_warning((unread_fee if put else unread)(store))}
+        now = saved.get("shipping_rule")
+        if put and now and now != put:          # someone chose another rule between the save and the read: it is theirs
+            return {"refresh": True, **_warning(CHANGED)}
+        return say(saved, route.fee_words(fee, order, saved, not put or not now or self.take_off(door, name, saved, put)))
+
+    def reread(self, door, name: str, order: dict, put: str | None) -> dict | None:
+        """The order as saved; None when it cannot be read again, and then a rule of this press is taken off all the same."""
         try:
-            saved = door.order(name, saved=True)
-        except TenantError:                     # saved, and not read again: never *did not answer*, nor *Sent* with its total and tax unseen
-            return {"refresh": True, **_warning(unread(store))}
-        return say(saved)
+            return door.order(name, saved=True)
+        except TenantError:
+            if put:
+                self.landed(door, name, order, put)
+            return None
+
+    def landed(self, door, name: str, order: dict, put: str = "") -> bool:
+        """A save that was not answered, or not read again: look at the order until the save is on it. With ``put``, take that rule off."""
+        for wait in WAIT_S:
+            try:
+                now = door.header(name)
+                if now["modified"] != order["modified"]:
+                    return self.take_off(door, name, now, put) if put and now.get("shipping_rule") == put else True
+            except TenantError:
+                pass
+            time.sleep(wait)
+        return False
+
+    @staticmethod
+    def take_off(door, name: str, now: dict, put: str) -> bool:
+        """The rule this press put on the order comes off: the header alone, on the order as it stands (``now``). True: it is off."""
+        for _ in range(2):                      # a save of someone else's in between: once more, on the order as they left it
+            try:
+                door.write(name, {"shipping_rule": "", "modified": now["modified"]})
+                return True
+            except TenantError:
+                try:
+                    now = door.header(name)
+                except TenantError:
+                    return False
+                if now.get("shipping_rule") != put:
+                    return True
+        return False
 
     def press(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
@@ -533,7 +627,7 @@ class Service:
             if e.code == 404:
                 return 200, _warning(GONE)
             # the shop tells the user "did not answer in time. Check the record before you try again": true, because
-            # a write may have landed; a second press finds the order routed and writes nothing
+            # a write may have landed; a second press finds the order routed, and adds no second fee
             return 502, {"error": str(e)}
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
