@@ -236,10 +236,6 @@ def _c(doctype: str, field: str) -> str:
     return f"`tab{doctype}`.{field}"
 
 
-class Busy(Exception):
-    """The pass is working the comparison out right now."""
-
-
 class Service:
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time, clock=time.monotonic):
         self.app = oneshop.value(conf, oneshop.MANY)
@@ -304,8 +300,9 @@ class Service:
 
     @staticmethod
     def invoiced(at: svl.Place) -> list:
-        """The invoices the till did not make: one a till's day close made (is_consolidated) is the till's sales again."""
-        return [["docstatus", "=", 1], ["company", "=", at.company], ["is_consolidated", "=", 0]]
+        """The invoices the till did not make: one a till's day close made (is_consolidated) is the till's sales again, and an opening
+        invoice is a balance brought from the old system, whose sale is in the old system's rows."""
+        return [["docstatus", "=", 1], ["company", "=", at.company], ["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]]
 
     @staticmethod
     def tills(at: svl.Place) -> list:
@@ -327,8 +324,8 @@ class Service:
                 tally.add(before, (svl.month_on(month, 12 if before else 0) if by_month else store if by_store else ""), r["code"],
                           r.get("quantity"), r.get("sales"))
 
-        fields = ["item_code as code", *(["store"] if by_store else []), *(["month"] if by_month else [])]
-        group = "item_code" + (", store" if by_store else "") + (", month" if by_month else "")
+        more = (["store"] if by_store else ["month"] if by_month else []) if ask.lines else []       # else the old codes are only looked up
+        fields, group = ["item_code as code", *more], ", ".join(["item_code", *more])
         for before, ms in ((True, [svl.year_before(m) for m in months]), (False, months)):
             for kind in ("till", "invoices") if ask.lines else ():
                 for a, b in ([(m, svl.month_end(m)) for m in ms] if days_sold is None else svl.spans(days_sold[kind], ms, SALES_A_READ, by_month)):
@@ -521,11 +518,11 @@ class Service:
         t = Clock(max(seconds - PASS_SPARE_S, 1.0), PASS_READ_S, self.clock)
         claimed = function.Claimed(self.store, seconds) if self.app else None
         sites = claimed.sites() if claimed else [self.site]
-        for i, site in enumerate(sites):
+        for site in sites:
             try:
                 _, _, door = self.retailer(site, claimed) if self.app else self.retailer(site)
-                # each retailer its share of what is left, so one large comparison never leaves a later retailer no time
-                share = Clock(max(t.rest() / (len(sites) - i), 1.0), PASS_READ_S, self.clock)
+                # a comparison starts afresh each pass, so each retailer gets the time one may take, not a share: it ends Done or too much
+                share = Clock(max(min(t.rest(), RETAILER_S + PASS_READ_S), 1.0), PASS_READ_S, self.clock)
                 out[site] = self.pass_site(door, share) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"error": str(e)}

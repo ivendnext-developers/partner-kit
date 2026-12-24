@@ -35,8 +35,8 @@ class MonthsTest(unittest.TestCase):
         self.assertEqual(self.ask(last_month="2027-02-17").months, months((2027, 2)))
 
     def test_what_cannot_be_asked_is_said_in_words(self):
-        self.assertEqual(self.ask(first_month="2027-05-10"), "May 2027 is not over yet. Compare it from 2 June, or choose an earlier month.")
-        self.assertEqual(self.ask(first_month="2027-12-10"), "December 2027 is not over yet. Compare it from 2 January, or choose an earlier month.")
+        self.assertEqual(self.ask(first_month="2027-05-10"), "May 2027 is not over yet. Compare it from 2 June.")
+        self.assertEqual(self.ask(first_month="2027-12-10"), "December 2027 is not over yet. Compare it from 2 January.")
         self.assertEqual(self.ask(first_month="2027-03-10", last_month="2027-02-10"), "First month is after Last month. Put them in order, then press Compare.")
         self.assertEqual(self.ask(first_month="2026-03-10", last_month="2027-03-10"), "That is 13 months. Choose at most 12, then press Compare.")
         self.assertEqual(len(self.ask(first_month="2026-04-10", last_month="2027-03-10").months), 12)
@@ -72,7 +72,7 @@ class HeldTest(unittest.TestCase):
 
     def test_none_that_counts_says_what_to_do(self):
         self.assertEqual(svl.months_of(self.ask("2027-03-01", "2027-03-31"), self.totals(own=[(2027, 3)])),
-                         "Nothing is held for March 2026. Load it from your old system, or choose a later month.")
+                         "Nothing is held for March 2026 at the stores asked for. Load it from your old system, or choose a month with a year of sales behind it.")
         self.assertEqual(svl.months_of(self.ask("2027-03-01", "2027-03-31"), self.totals(old=[(2026, 3)])),
                          "No sales are held for March 2027 here. Choose another month or store.")
 
@@ -115,8 +115,9 @@ class SpansTest(unittest.TestCase):
 
     def test_a_left_out_month_is_never_inside_a_run_and_a_huge_day_stands_alone(self):
         days = {D(2027, 1, 31): 5, D(2027, 2, 10): 5, D(2027, 3, 1): 5000, D(2027, 3, 2): 5}
-        self.assertEqual(svl.spans({D(2027, 1, 31): 5, D(2027, 3, 1): 5}, months((2027, 1), (2027, 3)), 1000, False), [(D(2027, 1, 31), D(2027, 1, 31)), (D(2027, 3, 1), D(2027, 3, 1))])
-        self.assertEqual(svl.spans(days, months((2027, 1), (2027, 3)), 1000, False), [(D(2027, 1, 31), D(2027, 1, 31)), (D(2027, 3, 1), D(2027, 3, 1)), (D(2027, 3, 2), D(2027, 3, 2))])
+        self.assertEqual(svl.spans({D(2027, 1, 31): 5, D(2027, 3, 1): 5}, months((2027, 1), (2027, 3)), 1000, False), [(D(2027, 1, 1), D(2027, 1, 31)), (D(2027, 3, 1), D(2027, 3, 31))])
+        self.assertEqual(svl.spans(days, months((2027, 1), (2027, 3)), 1000, False), [(D(2027, 1, 1), D(2027, 1, 31)), (D(2027, 3, 1), D(2027, 3, 1)), (D(2027, 3, 2), D(2027, 3, 31))])
+        self.assertEqual(svl.spans(days, months((2027, 4)), 1000, False), [])
 
 
 class PressTest(unittest.TestCase):

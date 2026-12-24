@@ -6,7 +6,7 @@ A retailer that changes system loses last year: no past sale can come into iVend
 |---|---|
 | **Old system sales** | one row a store, item and month: the quantity and the sales before tax. A System Manager loads the file with Data Import. A second row for the same three is refused, so a file loaded twice counts once |
 | **Sales against last year** | a buyer or a store manager picks a store or a group of stores and presses **Compare**: each item's quantity and sales beside the same month a year before, the largest fall first |
-| **Sales vs last year lines** | the lines of every comparison, to filter, sort and export |
+| **Sales vs last year lines** | the lines of every comparison, to filter, sort and export. Filter it to one comparison before you add it up |
 
 ![A comparison on our test bench: a group of three stores, November 2026 against November 2025, the sales of both, and the sentence that says what was compared](screenshots/01_comparison.png)
 
@@ -40,8 +40,8 @@ More: the [recipe](../../recipes/sales_vs_last_year.md).
 
 **The customer sets, in this order:**
 
-1. In System Settings, set **Max File Size (MB)** to 500. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops: at about 48,000 old rows, or 19 comparisons of 1,000 lines.
-2. After the old system's last sale, make a CSV or Excel file with the columns *Store code*, *Item code*, *Month* (`2026-07`), *Quantity sold* and *Net sales*, one row a store, item and month. Keep the items that are no longer sold.
+1. In System Settings, set **Max File Size (MB)** to 500, and add 600 for every million rows you load. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops: at about 48,000 old rows, or 19 comparisons of 1,000 lines.
+2. After the old system's last sale, make a CSV or Excel file with the columns *Store code*, *Item code*, *Month* (`2026-07`), *Quantity sold* and *Net sales*, one row a store, item and month. Include the month you changed over, up to the old system's last sale, and keep the items that are no longer sold.
 3. As a System Manager, load it into *Old system sales* with Data Import, outside store hours: 100,000 rows took 6 minutes on our test bench.
 4. Check each month's total by store against the old system's own report, before that system is switched off.
 5. The role profiles *Buyer*, *Store Manager*, *Accounts* and *Stock Controller* can compare. Give a store manager a user permission on their store, for all document types, or they see every store.

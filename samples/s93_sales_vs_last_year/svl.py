@@ -34,7 +34,8 @@ NOT_SOLD = ("Order", "Delivery", "Quotation")      # S68's: what an order sold i
 NO_STORE = "No store"           # an invoice with no Set Source Warehouse, nor on the invoice it credits
 ITEM, GROUP, STORE, MONTH = "Item", "Item group", "Store", "Month"
 DRAFT, WORKING, DONE = "Draft", "Working", "Done"
-NEW, GONE, NO_ITEM = "Not sold a year before", "Not sold now", "No item here"
+NEW, GONE, NO_ITEM, NO_CODE = "Not sold a year before", "Not sold now", "No item here", "No item code"
+LATE_START = 4                  # a year before that begins later than this day of the month is said to
 THREE_DECIMALS = {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}
 NAMED_MAX = 5                   # stores or months the sentence names before it only counts them
 
@@ -167,7 +168,7 @@ def asked(doc: dict, today: datetime.date) -> Ask | str:
     if n > MONTHS_MAX:
         return f"That is {n} months. Choose at most {MONTHS_MAX}, then press Compare."
     if first > over:
-        return f"{words(first)} is not over yet. Compare it from 2 {calendar.month_name[month_on(first, 1).month]}, or choose an earlier month."
+        return f"{words(first)} is not over yet. Compare it from 2 {calendar.month_name[month_on(first, 1).month]}."
     show = text(doc.get("show_by")) or ITEM
     return Ask(doc.get("name") or "", store, text(doc.get("item_group")), show if show in (ITEM, GROUP, STORE, MONTH) else ITEM,
                [month_on(first, i) for i in range(n)], today)
@@ -232,6 +233,7 @@ class Totals:
         self.own: dict = {}         # {(month, store): sales}
         self.old: dict = {}
         self.sales: dict = {"till": {}, "invoices": {}}        # {day: how many}, to size the reads that follow
+        self.first: dict = {}       # {month: iVendNext's first day of sales in it}
 
     def add_own(self, kind: str, day, store: str | None, sales, count) -> None:
         d = _date(day)
@@ -241,6 +243,7 @@ class Totals:
         if store is not None:
             k = (month_on(d), store)
             self.own[k] = self.own.get(k, 0.0) + num(sales)
+            self.first[k[0]] = min(d, self.first.get(k[0], d))
 
     def add_old(self, month: str, store: str, sales) -> None:
         d = _date(text(month) + "-01")
@@ -267,8 +270,8 @@ def months_of(ask: Ask, totals: Totals) -> tuple[list, list] | str:
     good = [m for m in rest if m not in no_before and m not in no_now]
     if not good:
         if no_before:
-            return (f"Nothing is held for {period([year_before(m) for m in no_before])}. Load it from your old system, or choose a "
-                    "later month.")
+            return (f"Nothing is held for {period([year_before(m) for m in no_before])} at the stores asked for. Load it from your old "
+                    "system, or choose a month with a year of sales behind it.")
         return f"No sales are held for {period(no_now)} here. Choose another month or store."
     return good, [(why, ms) for why, ms in (("not over yet", late), ("nothing is held for the year before", no_before),
                                             ("no sales are held", no_now)) if ms]
@@ -276,14 +279,15 @@ def months_of(ask: Ask, totals: Totals) -> tuple[list, list] | str:
 
 def spans(days: dict, months: list, most: int, by_month: bool) -> list:
     """The days of ``months`` cut into runs [(first, last)] of at most ``most`` sales each (a day is never cut), so that no read
-    is long however big the chain. ``by_month``: a run never crosses a month's end. A run with no sale is not read."""
+    is long however big the chain. ``by_month``: a run never crosses a month's end. A month with no sale is not read; in any other
+    every day is, because a day that sold only gifts and even swaps has a total of 0 and is not counted in ``days``."""
     out: list = []
     for m in sorted(months):
-        for i in range(calendar.monthrange(m.year, m.month)[1]):
-            d = m + datetime.timedelta(days=i)
+        every = [m + datetime.timedelta(days=i) for i in range(calendar.monthrange(m.year, m.month)[1])]
+        if not any(days.get(d) for d in every):
+            continue
+        for d in every:
             n = days.get(d, 0)
-            if not n:
-                continue
             last = out[-1] if out else None
             joined = last and month_on(last[1], 1) >= m and not (by_month and last[1] < m)
             if joined and last[2] + n <= most:
@@ -356,7 +360,8 @@ def result(ask: Ask, at: Place, tally: Tally, totals: Totals, months: list, left
         if ask.show_by == ITEM:
             item = items.get(what)
             code = (item or {}).get("name") or tally.codes.get(what, what)
-            lines.append(_line((item or {}).get("item_name") or code, code, s, "" if item else NO_ITEM, item=True))
+            # an invoice's typed line names no item; an old code that is none is said so
+            lines.append(_line((item or {}).get("item_name") or code or NO_CODE, code, s, "" if item or not what else NO_ITEM, item=True))
         elif ask.show_by == GROUP:
             lines.append(_line(what or NO_ITEM, "", s, "" if what else NO_ITEM))
         elif ask.show_by == STORE:
@@ -405,7 +410,10 @@ def sentence(ask, at, tally, totals, months, left_out, items, now, before, curre
         out.append("All of the year before came from the old system.")
     elif old:
         out.append("The year before came partly from the old system.")
-    both = sorted((totals.months(totals.old) & totals.months(totals.own)) & {*months, *was})
+    part = [m for m in was if m in own and m not in old and totals.first[m].day > LATE_START]
+    if part:                    # the month of the change, with no old rows for its first days
+        out += [f"The sales held for {words(m)} begin on {totals.first[m].day} {calendar.month_name[m.month]}." for m in part]
+    both = sorted({m for m, _ in totals.old.keys() & totals.own.keys()} & {*months, *was})          # at one store, never two that changed apart
     if both:
         out.append(f"Both systems sold in {period(both)}: right for the month you changed over, a sign of a wrong file in any other.")
     if len(at.stores) > 1 and ask.show_by != STORE:
@@ -415,7 +423,7 @@ def sentence(ask, at, tally, totals, months, left_out, items, now, before, curre
     unknown = [k for k in tally.old if k not in items]
     if unknown:
         n, worth = len(unknown), money(sum(tally.old[k] for k in unknown), currency)
-        what = f"{n:,} old code{'' if n == 1 else 's'} ({worth}) {'is no item' if n == 1 else 'are no items'} here"
+        what = f"{n:,} old code{'' if n == 1 else 's'} ({worth}) {'is not an item' if n == 1 else 'are not items'} in iVendNext"
         out.append(f"{what}, so {'it has' if n == 1 else 'they have'} no item group and {'is' if n == 1 else 'are'} not counted." if ask.item_group else f"{what}.")
     if left_out:
         out.append("Left out: " + "; ".join(f"{period(ms)}, {why}" for why, ms in left_out) + ".")
