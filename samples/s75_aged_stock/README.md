@@ -22,7 +22,7 @@ For the day's old items the service reads, once for the whole site, what every s
 - **Room** is what a store sold, less what it holds and has coming, up to its maximum, less what is promised to it: open transfers, and every line marked *Transfer*, in a draft review too.
 - **It is given out once** (`share` in `ags.py`): the oldest stock first, each line to the store that sold the most of those with room left. Ten stores with the same slow item are not each told the same store could take it. When that store is full the line names the next best, or none.
 - **A store that sells what it has itself is told to send none,** or two stores with a remainder each would be told to swap them.
-- **A line marked *Transfer* keeps the store and the figure it was marked with** on the nights that follow; the lines not decided are worked out again.
+- **A decided line keeps the store and the figure it was decided on** on the nights that follow; the lines not decided are worked out again. Only a line marked *Transfer* holds that room.
 - Goods sold at the till count on the day the stock leaves: an order paid now counts when it is handed over.
 
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones

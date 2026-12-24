@@ -184,6 +184,15 @@ class TwoNightsTest(Chain):
         self.reviewed()
         self.assertEqual((self.says("Store B"), self.says("Store A")), (("Best", 50, 15, 0), ("Best", 50, 30, 0)))
 
+    def test_a_line_decided_another_way_keeps_its_suggestion_and_holds_no_room(self):
+        self.reviewed()
+        self.line("Store A")["treatment"] = ags.MARK_DOWN                               # its 30 go to the next in line
+        self.reviewed()
+        self.assertEqual((self.says("Store A")[:3], self.says("Store B")[:3]), (("Best", 50, 30), ("Best", 50, 45)))
+        self.line("Store A")["treatment"] = ags.TRANSFER                                # a change of mind: there is a store to send to
+        self.reviewed()
+        self.assertEqual((self.says("Store A")[:3], self.says("Store B")[:3]), (("Best", 50, 30), ("Best", 50, 15)))
+
     def test_room_is_held_by_a_proposed_review_an_approved_one_and_an_open_transfer(self):
         self.reviewed()
         self.line("Store A")["treatment"] = ags.TRANSFER                                # 30 of the 45

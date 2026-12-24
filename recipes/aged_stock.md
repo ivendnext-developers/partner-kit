@@ -48,13 +48,13 @@ Both workflows are the retailer's to change. A state of their own, *Area manager
 - **A step the site refuses leaves its record where it is, and the pass goes on** (`moved`: iVendNext answers 417 for a step it does not have, and for a state an update took away).
 - **The app's own *Done* asks for a mark** (`checked_move`), so no person is offered it, the administrator included. The site reads a step's condition from the record as it was last saved, so the service saves the mark first and takes the step in a second save.
 
-To add a check before *Approved*: search Desk for **Workflow** and open the one for *Aged stock review*. Under **Document States** add a row, type *Area manager checked* as its **State** and pick **Create a new Workflow State**, with the role that checks under **Only Allow Edit For**. Under **Transitions**:
+To add a check before *Approved*: search Desk for **Workflow** and open the one for *Aged stock review*. Under **Document States** add a row, type *Area manager checked* as its **State** and pick **Create a new Workflow State**, with *Aged stock approver* under **Only Allow Edit For** (head office writes its note there). Give the role that checks *Read* and *Write* on *Aged stock review* in **Role Permissions Manager**. Under **Transitions**:
 
-1. Add a row from *Proposed*, **Approve** to *Area manager checked*, for the role that checks (a role of your own also needs *Read* and *Write* on *Aged stock review* in **Role Permissions Manager**).
-2. Add a row back: *Area manager checked*, **Reject**, *Sent back*, for the same role. *Sent back* gives the store manager a new to-do; *Draft* would not.
-3. On the app's own *Approve* row, change the **State** from *Proposed* to *Area manager checked*. Left as it is, it is a way round the check.
+1. Add a row from *Proposed*, **Approve** to *Area manager checked*, for the role that checks.
+2. Add a row from *Proposed*, **Reject** to *Sent back*, for the same role. *Sent back* gives the store manager a new to-do; *Draft* would not.
+3. On both of the app's own rows that start from *Proposed* (to *Approved* and to *Sent back*), change the **State** to *Area manager checked*. Left as it is, the first is a way round the check; without the second, head office could only approve.
 
-For *Aged stock action*, the same with every row that leads to *Done* (one is the app's own), and the row back to *Open*. For a state after *Approved*, *Done* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. Every step added leads on to the app's last state or back to *Sent back* (*Open* for an action): a review left anywhere else is still being decided, and its store gets no new one. Never rename or delete the app's own states and actions.
+For *Aged stock action*: a row from *Open*, **Approve** to the check; a row from the check, **Reject** back to *Open*; and the **State** changed to the check on both rows that lead to *Done* (one is the app's own). For a state after *Approved*, *Done* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. Every step added before the app's last one leads on to it or back to *Sent back* (*Open* for an action): a review left anywhere else is still being decided, and its store gets no new one. Never rename or delete the app's own states and actions.
 
 ## Make it your own
 

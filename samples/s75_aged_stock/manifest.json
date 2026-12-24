@@ -399,7 +399,7 @@
    "in_list_view": 1,
    "columns": 2,
    "read_only": 1,
-   "description": "A store of the same company that sells this item and has room for more. Blank: none has."
+   "description": "A store of the same company that sells this item and has room for more. Blank: none has, or this store sells what it has itself."
   },
   {
    "dt": "PP AGS Line",

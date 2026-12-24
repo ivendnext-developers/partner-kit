@@ -123,7 +123,7 @@ def filled(line: dict) -> tuple:
 def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, first: bool = False) -> list:
     """A draft review's lines refreshed: the store's decisions kept on the items still aged, the figures brought up to
     date, items no longer aged dropped, newly aged ones added (a fortnight to act). ``new``: the site has 0.2.0's fields,
-    so a new line's quantity comes blank and a line marked *Transfer* keeps the store and the figure it was marked with
+    so a new line's quantity comes at 0 and a decided line keeps the suggestion it was decided on
     (0.1.0 wrote all of the old stock there). ``first``: the first night after that update: the quantities 0.1.0 wrote
     itself are cleared, a manager's own kept."""
     was = {ln.get("item"): ln for ln in kept}
@@ -139,8 +139,7 @@ def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, fi
             elif num(line.get("qty")) > c["stock"] or not (new or num(line.get("qty"))):
                 line["qty"] = c["aged_qty"]
             if new:
-                keeps = line.get("treatment") == TRANSFER
-                line.update({k: old.get(k) if keeps else None for k in SUGGESTED})
+                line.update({k: old.get(k) if line.get("treatment") else None for k in SUGGESTED})
         else:
             line.update(treatment="", qty=0 if new else c["aged_qty"], to_store="", note="")
         if not line.get("treatment"):           # not decided yet: a fortnight from today, never already past

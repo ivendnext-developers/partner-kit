@@ -178,7 +178,7 @@ CANARIES = [
      "            if new and (by_app or",
      RU + "FirstNightTest.test_a_line_not_decided_and_a_transfer_of_all_the_old_stock_lose_their_quantity_once"),
     ("a marked transfer keeps its figure", R,
-     "                line.update({k: old.get(k) if keeps else None for k in SUGGESTED})",
+     "                line.update({k: old.get(k) if line.get(\"treatment\") else None for k in SUGGESTED})",
      "                pass",
      T2 + "TwoNightsTest.test_a_line_marked_transfer_keeps_its_store_and_figure_and_no_other_store_is_offered_that_room"),
     ("a marked transfer holds its room", S,
