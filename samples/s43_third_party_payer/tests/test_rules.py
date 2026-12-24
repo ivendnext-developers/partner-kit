@@ -183,10 +183,10 @@ class EveryCombination(unittest.TestCase):
 class LimitOverTheWholeSale(unittest.TestCase):
     """*Most units on a sale* is over the sale: two lots of a medicine, or two units of it, are two lines of the till."""
 
-    def answer(self, *lines, rows=None, **pkw):
+    def answer(self, *lines, rows=None, costs=None, **pkw):
         """Each line (stock units, conversion factor, what it costs) of item A at 10.00 a unit, a limit of 3."""
         req = shaped_sale(lines=[dict(line_id=str(i), item_code=code, item_group="Medicine", qty=Decimal(n) / cf, conversion_factor=cf,
-                                      amount=Decimal(n) * 10, discount=0) for i, (code, n, cf) in enumerate(lines, 1)])
+                                      amount=Decimal(costs[i - 1]) if costs else Decimal(n) * 10, discount=0) for i, (code, n, cf) in enumerate(lines, 1)])
         a = C.coverage(req, plan(formulary=rows or [{"item_code": "A", "covered": 1, "max_qty": 3}], **pkw), MEMBER, False)
         return a["totals"], [(l["covered"], l["covered_qty"], l["payer_share"], l["patient_share"], l["reason"]) for l in a["lines"]]
 
@@ -207,6 +207,14 @@ class LimitOverTheWholeSale(unittest.TestCase):
         self.assertEqual(self.answer(*sale, copay_percent=20, invoice_upper_limit=20)[0]["payer_share"], "16.00")
         row = [{"item_code": "A", "covered": 1, "max_qty": 3, "extra_pay": 2}]
         self.assertEqual(self.answer(*sale, rows=row)[0]["payer_share"], "24.00")           # 2.00 on each of three units
+
+    def test_a_line_is_never_paid_more_than_it_costs(self):
+        """Full pay, one unit of four paid twice: 100.00 + 1.0025 + 1.0025 is 102.005, so 102.01 to spread. The cent left over
+        went to the 100.00 line, 100.01 of it, and the till refused the whole answer."""
+        t, lines = self.answer(("A", 1, 1), ("B", 4, 1), ("C", 4, 1), costs=("100.00", "4.01", "4.01"),
+                               rows=[{"item_code": c, "covered": 1, "max_qty": 1} for c in "BC"] + [{"item_group": "Medicine", "covered": 1}])
+        self.assertEqual([(l[2], l[3]) for l in lines], [("100.00", "0.00"), ("1.01", "3.00"), ("1.00", "3.01")])
+        self.assertEqual((t["payer_share"], t["patient_share"]), ("102.01", "6.01"))
 
     def test_a_group_rows_limit_is_each_items_own(self):
         rows = [{"item_group": "Medicine", "covered": 1, "max_qty": 3}]
