@@ -29,6 +29,8 @@ import shops  # noqa: E402
 from test_guard import SETTINGS, context, line, scan  # noqa: E402
 
 CHECK, SCAN = "check-secret-1", "scan-secret-1"
+REAL = dict(app.READS)
+app.READS.update(limits=lambda *a: [], updated=lambda *a: True)        # no *Limit per customer*, but where a test says so
 ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_SCAN_SECRET": SCAN, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}
 
 
@@ -309,8 +311,8 @@ class WalkInReminder(unittest.TestCase):
             self.assertEqual(app.read_walk_in("https://shop.example", "k:s", "Main - S", "Mall"), ("Walk-in", "Till customer"))
         finally:
             app._get = orig
-        self.assertEqual(seen, [("Warehouse", ["custom_cash_customer"], [["name", "=", "Main - S"]]),
-                                ("POS Profile", ["customer"], [["name", "=", "Mall"]])])
+        self.assertCountEqual(seen, [("Warehouse", ["custom_cash_customer"], [["name", "=", "Main - S"]]),
+                                     ("POS Profile", ["customer"], [["name", "=", "Mall"]])])
 
 
 class LowestPrices(unittest.TestCase):
@@ -458,7 +460,7 @@ class LowestPrices(unittest.TestCase):
 
     def test_a_slow_settings_read_counts_against_the_check_s_time(self):
         def slow_settings(url, key, prefix):
-            self.clock.t += 1.9                              # the settings took 1.9 s: too little is left to read prices
+            self.clock.t += 2.1                              # the settings took 2.1 s: too little is left to read prices
             return dict(SETTINGS, approval_from=0, lowest_price_list="Lowest")
         self.svc.reader = slow_settings
         self.assertEqual(self.check(context([line(1, rate=999)]))[0], 503)

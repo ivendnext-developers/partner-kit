@@ -3,9 +3,9 @@
  "app": "pp_tgr",
  "prefix": "PP TGR",
  "title": "Checkout limits",
- "version": "0.8.0",
+ "version": "0.9.0",
  "publisher": "Partner Programme sample",
- "description": "The common checks before payment, in one app. A check before payment: when the cashier presses Pay, the shop's server sends its priced basket and the service refuses a line priced at or below the shop's placeholder price (a free line is never refused) or a line holding more of one item than the shop allows, or a sale selling more lines than the retailer allows, and asks the cashier (or calls a manager) for a line priced below its item's lowest price, in the retailer's own price list of lowest prices (each item, each unit), or a sale at or above the shop's approval amount; and, if the shop sets a question, asks it for a sale to the store's walk-in that nothing else stops (a sale with a named customer is not asked). A return is judged only for the items it sells (an exchange), by the line rules; the approval amount reads the total the customer pays. A capture on scan: an item whose 'Confirm at the till when scanned' is ticked beeps and asks a yes/no question before its line goes on the sale. If the shop ticks 'Warn of a shorter-dated batch instead of asking', a ticked item is answered with a notice instead, when the store holds a batch of it that expires sooner: the item goes on with no tap and the till shows which batch to sell first. The rules are the shop's own, in the record 'Default' of Checkout limits settings, each off until set; the service reads that record, and the lowest prices' Item Price rows when that list is set, with the app's integration user and writes nothing. Of a batch it asks for the expiry date alone, of the store for its walk-in customer's name and its time zone (a lowest price starts and ends on the store's own day), and of the till's POS Profile for its default customer's name: never a supplier, the store's phone or the people assigned to the till. The till's own call names the cashier and the sale's customer. The install makes the app's own role and the user that holds it, gives the role read on Checkout limits settings (the record its feed follows) and, from role_rights, read on Item Price, Batch, Warehouse and POS Profile (the last two to know which customer is the store's walk-in, when the shop sets 'Question to ask at Pay for a walk-in sale', and Warehouse for the store's time zone). Both services are on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The common checks before payment, in one app. A check before payment: when the cashier presses Pay, the shop's server sends its priced basket and the service refuses a line priced at or below the shop's placeholder price (a free line is never refused) or a line holding more of one item than the shop allows, or a sale selling more lines than the retailer allows, and asks the cashier (or calls a manager) for a line priced below its item's lowest price, in the retailer's own price list of lowest prices (each item, each unit), or a sale at or above the shop's approval amount; refuses a sale that takes a customer over a Limit per customer (the most of each item the retailer lists that one customer may buy in so many days, at all its tills, less what came back; a walk-in is held to it on each sale alone); and, if the shop sets a question, asks it for a sale to the store's walk-in that nothing else stops (a sale with a named customer is not asked). A return is judged only for the items it sells (an exchange), by the line rules; the approval amount reads the total the customer pays. A capture on scan: an item whose 'Confirm at the till when scanned' is ticked beeps and asks a yes/no question before its line goes on the sale. If the shop ticks 'Warn of a shorter-dated batch instead of asking', a ticked item is answered with a notice instead, when the store holds a batch of it that expires sooner: the item goes on with no tap and the till shows which batch to sell first. The rules are the shop's own, in the record 'Default' of Checkout limits settings, each off until set; the service reads that record, the Limit per customer records, and the lowest prices' Item Price rows when that list is set, with the app's integration user and writes nothing. Of a batch it asks for the expiry date alone, of the store for its walk-in customer's name and its time zone (a lowest price starts and ends on the store's own day, or the site's when the store has no time zone), and of the till's POS Profile for its default customer's name: never a supplier, the store's phone or the people assigned to the till. When a sale holds an item of a Limit per customer, it reads what that customer bought of the listed items, from the till's sales of the limit's days, the numbers and dates of that customer's till orders, and which customer is the store's walk-in: no payment, no price and no other item, and it keeps none of what a customer bought. The till's own call names the cashier and the sale's customer. The install makes the app's own role and the user that holds it, gives the role read on Checkout limits settings (the record its feed follows) and, from role_rights, read on POS Invoice (every till sale) and Item, for a Limit per customer, and on Item Price, Batch, Warehouse and POS Profile (the last two to know which customer is the store's walk-in, when the shop sets 'Question to ask at Pay for a walk-in sale' or a Limit per customer, and Warehouse for the store's time zone). Both services are on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": ["https://host.docker.internal:8125/tgr/check", "https://host.docker.internal:8125/tgr/scan"],
  "doctypes": [
   {
@@ -18,7 +18,7 @@
     {"fieldname": "lowest_unit_price", "fieldtype": "Float", "label": "A line priced at or below this is refused (0 = off)",
      "description": "For a placeholder price such as 0.01, in the sale's own currency (one number for every currency; a value smaller than the currency's smallest unit switches the rule off). A free line, priced 0, is never refused."},
     {"fieldname": "lowest_price_list", "fieldtype": "Link", "label": "Lowest prices", "options": "Price List",
-     "description": "A price list with each item's lowest price, one row per unit you sell it in, in the sale's currency. A line below it (after its own discount and any discount on the sale), or sold in a unit with no row, needs the cashier's answer or a manager, as chosen below. A free line is never judged. Its dates are the store's own day, by Time Zone on the store's Warehouse; blank there, they are read in UTC. A price with a Packing Unit counts for whole packs only. Blank = off."},
+     "description": "A price list with each item's lowest price, one row per unit you sell it in, in the sale's currency. A line below it (after its own discount and any discount on the sale), or sold in a unit with no row, needs the cashier's answer or a manager, as chosen below. A free line is never judged. Its dates are the store's own day, by Time Zone on the store's Warehouse; blank there, the site's own day. A price with a Packing Unit counts for whole packs only. Blank = off."},
     {"fieldname": "max_qty_per_line", "fieldtype": "Float", "label": "Most of one item on a line (0 = no limit)", "description": "Counted line by line: a promotion may split one item across two lines."},
     {"fieldname": "max_lines_per_sale", "fieldtype": "Int", "label": "Most lines on one sale (0 = no limit)", "description": "A sale selling more lines than this is refused at Pay. Up to 499: the check is sent at most 500 lines."},
     {"fieldname": "approval_from", "fieldtype": "Float", "label": "Sales of this amount or more need a manager (0 = off)", "description": "In the sale's own currency; one number for every currency."},
@@ -33,7 +33,40 @@
     {"fieldname": "confirm_question", "fieldtype": "Data", "label": "The question on a flagged item",
      "description": "Asked when an item whose 'Confirm at the till when scanned' is ticked is scanned. Blank: 'Check this item before it goes on the sale. Add it?'"},
     {"fieldname": "warn_shorter_shelf_life", "fieldtype": "Check", "label": "Warn of a shorter-dated batch instead of asking",
-     "description": "From POS build 2.0.0.654. A ticked item scanned while the store holds a batch of it that expires sooner goes on with no tap, and the till shows which batch to sell first; otherwise nothing is shown. The question above is then not asked."}
+     "description": "From POS build 2.0.0.654. A ticked item scanned while the store holds a batch of it that expires sooner goes on with no tap, and the till shows which batch to sell first; otherwise nothing is shown. The question above is then not asked."},
+    {"fieldname": "with_limits", "fieldtype": "Check", "label": "With limits per customer", "hidden": 1, "default": "0",
+     "description": "Not a setting: a site that has this field has Limit per customer."}
+   ],
+   "permissions": [
+    {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1, "export": 1, "share": 0, "print": 1, "email": 0},
+    {"role": "PP TGR Integration", "read": 1, "write": 0, "create": 0, "delete": 0, "report": 0, "export": 0, "share": 0, "print": 0, "email": 0}
+   ]
+  },
+  {
+   "name": "PP TGR Limited Item",
+   "istable": 1,
+   "fields": [
+    {"fieldname": "item_code", "fieldtype": "Link", "label": "Item", "options": "Item", "reqd": 1, "in_list_view": 1, "columns": 4},
+    {"fieldname": "item_name", "fieldtype": "Data", "label": "Item name", "fetch_from": "item_code.item_name", "read_only": 1, "in_list_view": 1, "columns": 6}
+   ]
+  },
+  {
+   "name": "PP TGR Customer Limit",
+   "autoname": "field:limit_name",
+   "track_changes": 1,
+   "fields": [
+    {"fieldname": "limit_name", "fieldtype": "Data", "label": "Name", "reqd": 1, "unique": 1, "description": "Such as Weekend offer."},
+    {"fieldname": "items", "fieldtype": "Table", "label": "Items", "options": "PP TGR Limited Item", "reqd": 1,
+     "description": "A style covers all its sizes and colors, counted as one item."},
+    {"fieldname": "most", "fieldtype": "Float", "label": "Most per customer", "reqd": 1, "in_list_view": 1,
+     "description": "Of each item, in its stock unit: a case of 12 counts as 12. Free units count: on buy one, get one free, set 2. Over it, the item is not sold at any price."},
+    {"fieldname": "days", "fieldtype": "Int", "label": "In how many days", "in_list_view": 1,
+     "description": "Blank: the whole offer, since From; with no From, today alone. 1 is today alone. 3 is today and the two days before. 7 is any seven days, not a calendar week."},
+    {"fieldname": "together", "fieldtype": "Check", "label": "Count all the items together", "default": "0",
+     "description": "On: the most is for all of them together, not for each."},
+    {"fieldname": "from_date", "fieldtype": "Date", "label": "From", "in_list_view": 1,
+     "description": "The offer's own dates. Sales before From are not counted. Blank: every day, until you delete this limit."},
+    {"fieldname": "to_date", "fieldtype": "Date", "label": "To", "in_list_view": 1}
    ],
    "permissions": [
     {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1, "export": 1, "share": 0, "print": 1, "email": 0},
@@ -47,7 +80,9 @@
  ],
  "property_setters": [
   {"doc_type": "PP TGR Settings", "property": "documentation", "property_type": "Data",
-   "value": "https://developer.ivendnext.com/recipes/till_guard.html#settings"}
+   "value": "https://developer.ivendnext.com/recipes/till_guard.html#settings"},
+  {"doc_type": "PP TGR Customer Limit", "property": "documentation", "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/till_guard.html#limit-per-customer"}
  ],
  "registered_applications": [
   {"name": "PP TGR Guard", "description": "Reads the Checkout limits settings record", "events": ["PP TGR Settings"], "reads_events": false}
@@ -59,6 +94,8 @@
    "timeout_seconds": 1.5, "down_answer": "allow_and_flag", "settings": {"event": "scan", "item_field": "pp_tgr_confirm_at_scan"}}
  ],
  "role_rights": [
+  {"doctype": "POS Invoice", "role": "PP TGR Integration", "rights": ["read"]},
+  {"doctype": "Item", "role": "PP TGR Integration", "rights": ["read"]},
   {"doctype": "Item Price", "role": "PP TGR Integration", "rights": ["read"]},
   {"doctype": "Batch", "role": "PP TGR Integration", "rights": ["read"]},
   {"doctype": "Warehouse", "role": "PP TGR Integration", "rights": ["read"]},
@@ -71,6 +108,8 @@
     "PP TGR": "Checkout limits",
     "PP TGR Integration": "Checkout limits service",
     "PP TGR Settings": "Checkout limits settings",
+    "PP TGR Customer Limit": "Limit per customer",
+    "PP TGR Limited Item": "Limited item",
     "PP TGR Guard": "Checkout limits feed"
    }
   }
