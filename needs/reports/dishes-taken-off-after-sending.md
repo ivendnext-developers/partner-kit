@@ -20,7 +20,7 @@ A saved report in iVendNext Desk, with no app: open *Retail Kitchen Order* in th
 ## Limits
 - It gives the dish, the quantity, the station and the time, and it leaves out the dishes given free. The App library's Kitchen screen lists both kinds each morning, with the reason typed for a free one.
 - The till asks for no reason when a dish is taken off, so no list can give one.
-- A dish taken off is not always bad cooking: a slip at the till is on the list too.
+- A dish taken off is not always bad cooking: a mistake at the till is on the list too.
 - Who allowed each one is in the approvals list (the card *manager-approvals-kept*).
 
 ## Tell the customer

@@ -54,6 +54,8 @@ A kitchen screen shows the tickets a station must make, and a cook taps each one
 
 ### Kitchen times
 
+![A kitchen day in Desk: tickets, how many were timed, the average minutes, how many were late, and the same by station and hour](../samples/s59_kitchen_screen/screenshots/04_kitchen_day.png)
+
 12. Every hour the service looks for a store whose day has ended and has no **PP KSC Kitchen Day** yet, and makes it. A day runs from 05:00 to 05:00 on the store's own clock (the Warehouse's *Time Zone*, else the site's), so a kitchen that closes at one in the morning has one Friday. The record is made from 06:00: the last tickets have an hour to be tapped. A day missed in an outage is made afterwards, up to seven days back. On CitiXsys hosting the clock is `app.json`'s `schedule`; on a server of your own, run `python3 service/app.py --pass <settings file>` every hour.
 13. **Count from the orders, time from the taps.** `Retail Kitchen Order` holds what each ticket carried (its `lines`: *kind*, *ticket*, *station*, *sent at*); `Retail Kitchen Ticket` exists only once a cook has tapped it. So a ticket nobody tapped has no record: count the tickets from the orders, and say how many were timed (*48 of 60*). A station with only a printer reads *0 timed*, and its minutes stay blank. On the day's own record the average is a number, so that a chain can sort its stores by it: it is 0 when nothing was timed, so show *Timed* beside it.
 14. **Four things that are not a ticket to time.** A line of kind *Void* is the slip that takes a dish off: it has a ticket number of its own, and a cook may tap it. Ticket number 0 is a dish sent while the till was offline. State *failed* is a ticket the till's printer reported unprinted: its dishes go on the next one. And a ticket is late by its tap on *Ready*, never by its *Bump*.
@@ -77,7 +79,7 @@ Day to day the tills send as before; the kitchen taps tickets on its screens; th
 - A line of a sold-out dish that reaches an open check by another way (an app adding to a check) is refused when the check is paid, not when it is added.
 - Kitchen times are as good as the taps: a cook who taps ten tickets *Ready* at the end of the rush makes them read long. Dishes sent together share one ticket and one tap, so a main held back for the starters reads late.
 - Dishes a till sent while offline are counted on the day the till is back online, and are never timed.
-- *Dishes taken off* is not a list of bad cooking: a slip at the till and a birthday are on it.
+- *Dishes taken off* is not a list of bad cooking: a mistake at the till and a birthday are on it.
 - On a weekend when the clocks change, a store whose zone changes on another day than the site's reads an hour off in *Hour*, and a ticket open across the change is not timed right.
 - Allergens show only where the store's receipt theme shows them on the item.
 
