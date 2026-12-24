@@ -75,6 +75,18 @@ class TillEventsTest(unittest.TestCase):
         self.assertEqual((e["kind"], e["amount"]), (lpc.PRICE, 60.0))
         self.assertIsNone(lpc.price_event(SALE, [], PROFILES))
 
+    def test_the_typed_price_is_the_lines_own_price_on_a_till_of_today(self):
+        """Release 26.12.0 writes the typed price as the line's price and leaves ``custom_mpos_typed_rate`` at 0."""
+        line = {"custom_mpos_list_rate": 80, "custom_mpos_typed_rate": 0, "price_list_rate": 70, "qty": 2}
+        self.assertEqual(lpc.price_event(SALE, [line], PROFILES)["amount"], 20.0)
+        self.assertEqual(lpc.price_event(SALE, [dict(line, price_list_rate=95)], PROFILES)["amount"], 0.0)
+        self.assertEqual(lpc.price_event(SALE, [dict(line, custom_mpos_list_rate=0)], PROFILES)["amount"], 0.0)
+
+    def test_the_sites_short_times_are_read(self):
+        for t, want in (("9:05:00.123", "09:05:00"), ("1:5:2.514707", "01:05:02"), ("0:00:01", "00:00:01"), ("21:00:00", "21:00:00")):
+            self.assertEqual(lpc.sale_at(dict(SALE, posting_time=t)), f"2026-12-10 {want}")
+        self.assertEqual(lpc.sale_at(dict(SALE, posting_time="noon", creation="2026-12-10 11:59:00.5")), "2026-12-10 11:59:00")
+
     def test_a_no_sale_open_takes_its_tills_store(self):
         e = lpc.drawer_event({"name": "CDL-1", "cashier": "ana@x", "pos_terminal": "T1", "modified": "m",
                               "cash_drawer_opening_date": "2026-12-10 10:00:00"}, {"T1": "Store 1 - QM"})
@@ -106,9 +118,133 @@ class TillEventsTest(unittest.TestCase):
                          (lpc.LOYALTY, "C1", 50.0, "SINV-1", "ana@x", "Store 1 - QM"))
         self.assertIsNone(lpc.loyalty_event(row, dict(SALE, is_return=1), PROFILES))     # a return's clawback
 
+    def test_an_order_counts_when_it_is_placed_and_its_change_only_for_what_is_new(self):
+        line = lambda item, off, qty=1: {"item_code": item, "discount_amount": off, "qty": qty}  # noqa: E731
+        order = dict(SALE, name="ORD-1", transaction_mode="Order")
+        changed = dict(order, name="ORD-2", custom_pos_recall_reference="ORD-1")
+        self.assertTrue(lpc.handed_over(dict(order, transaction_mode="Delivery")))
+        self.assertFalse(lpc.handed_over(dict(order, transaction_mode="Delivery", is_return=1)))
+        self.assertEqual((lpc.replaces(order), lpc.replaces(changed)), ("", "ORD-1"))
+        self.assertEqual(lpc.replaces(dict(changed, transaction_mode="Carryout")), "")      # a held sale's own mark
+        was = (order, [line("A", 10)])
+        self.assertEqual(lpc.discount_event(order, was[1], PROFILES)["amount"], 10.0)
+        self.assertIsNone(lpc.discount_event(changed, [line("A", 10)], PROFILES, was))      # the same discount again
+        self.assertIsNone(lpc.discount_event(changed, [line("A", 10, 3)], PROFILES, was))   # more units of it
+        self.assertEqual(lpc.discount_event(changed, [line("A", 15)], PROFILES, was)["amount"], 5.0)
+        e = lpc.discount_event(changed, [line("A", 10), line("B", 4)], PROFILES, was)
+        self.assertEqual((e["amount"], e["detail"]), (4.0, "Manual discount: 1 line discounted by hand"))
+
+    def test_a_whole_sale_discount_kept_on_a_changed_order_counts_once(self):
+        order = dict(SALE, custom_mpos_sale_discount_pct=5, discount_amount=6, transaction_mode="Order")
+        self.assertIsNone(lpc.discount_event(dict(order, discount_amount=9), [], PROFILES, (order, [])))  # a bigger basket
+        e = lpc.discount_event(dict(order, custom_mpos_sale_discount_pct=10, discount_amount=12), [], PROFILES, (order, []))
+        self.assertEqual(e["amount"], 6.0)
+
+    def test_a_typed_price_kept_on_a_changed_order_counts_once(self):
+        line = lambda typed: {"item_code": "A", "custom_mpos_list_rate": 50, "custom_mpos_typed_rate": typed, "qty": 1}  # noqa: E731
+        was = (dict(SALE, transaction_mode="Order"), [line(30)])
+        self.assertIsNone(lpc.price_event(SALE, [line(30)], PROFILES, was))
+        self.assertEqual(lpc.price_event(SALE, [line(25)], PROFILES, was)["amount"], 5.0)
+
+    def test_a_quantity_is_never_money(self):
+        row = {"name": "ROR-1", "request_type": "Action", "status": "Consumed", "requested_by": "ana@x", "line_amount": 3,
+               "resolved_on": "2026-12-10 11:00:00"}
+        for capability in ("check-comp", "void-sent-line"):
+            self.assertEqual(lpc.request_event(dict(row, capability=capability))["amount"], 0.0, capability)
+        self.assertEqual(lpc.request_event(dict(row, capability="cash-out"))["amount"], 3.0)
+
+    def test_a_comp_names_who_allowed_it_and_holds_no_amount(self):
+        e = lpc.comp_event({"name": "ROR-1", "line_amount": 10, "requested_by": "waiter@x", "resolved_approver": "mgr@x",
+                            "store": "S", "resolved_on": "2026-12-10 11:00:00"})
+        self.assertEqual((e["kind"], e["cashier"], e["amount"], e["detail"]),
+                         (lpc.COMP, "mgr@x", 0.0, "10 given free, asked by waiter@x"))
+
+    def test_only_points_a_sale_earned_are_earned(self):
+        row = {"name": "LJ-1", "customer": "C1", "loyalty_points": 50, "creation": "2026-12-10 12:00:00"}
+        e = lpc.earned_event(row, SALE, PROFILES)
+        self.assertEqual((e["kind"], e["customer"], e["amount"], e["sale"], e["cashier"]), (lpc.EARNED, "C1", 50.0, "SINV-1", "ana@x"))
+        self.assertIsNone(lpc.earned_event(row, dict(SALE, is_return=1), PROFILES))
+        self.assertIsNone(lpc.earned_event(row, None, PROFILES))
+        self.assertIsNone(lpc.earned_event(dict(row, customer="A friend"), SALE, PROFILES))          # a referral's bonus
+        self.assertIsNone(lpc.earned_event(dict(row, loyalty_points=-50), SALE, PROFILES))
+
+    def test_a_receipt_printed_again_counts_once_a_day_for_each_person_and_never_for_a_jam(self):
+        log = lambda n, at, who="ana@x", **m: dict({"name": n, "pos_invoice": "SINV-1", "cashier": who, "printed_on": at}, **m)  # noqa: E731
+        logs = [log("R1", "2026-12-10 09:34:59"), log("R2", "2026-12-10 09:35:00", manager="mgr@x"),
+                log("R3", "2026-12-10 12:00:00"), log("R4", "2026-12-10 12:00:00", "ben@x"), log("R5", "2026-12-11 08:00:00"),
+                dict(log("R6", "2026-12-11 08:00:00"), pos_invoice="GONE")]
+        ev = lpc.reprint_events(logs, {"SINV-1": SALE}, PROFILES)
+        self.assertEqual([(e["cashier"], e["at"][:16], e["amount"], e["sale"]) for e in ev],
+                         [("ana@x", "2026-12-10 09:35", 120.5, "SINV-1"), ("ben@x", "2026-12-10 12:00", 120.5, "SINV-1"),
+                          ("ana@x", "2026-12-11 08:00", 120.5, "SINV-1")])
+        self.assertEqual(ev[0]["detail"], "Reprint pressed, allowed by mgr@x")
+        self.assertNotIn("till", ev[0])                                           # it may have been printed at another till
+        alone = lpc.reprint_events([log("R7", "2026-12-10 12:00:00", manager="ana@x")], {"SINV-1": SALE}, PROFILES)
+        self.assertEqual(alone[0]["detail"], "Reprint pressed")
+        self.assertEqual(len({e["event_key"] for e in ev}), 3)
+
     def test_a_walk_in_customer_is_no_customer(self):
         self.assertEqual(lpc.without_walk_in(dict(SALE, customer="Walk-in"), {"Walk-in"})["customer"], "")
         self.assertEqual(lpc.without_walk_in(SALE, {"Walk-in"})["customer"], "C1")
+
+
+class StockTest(unittest.TestCase):
+    ENTRY = {"name": "STE-1", "store": "S1", "posting_date": "2026-12-10", "posting_time": "9:05:00.5", "owner": "sup@x",
+             "stock_entry_type": "Material Issue", "remarks": "", "value": 150}
+
+    def test_a_write_offs_reason_is_a_short_list_and_its_words_go_in_detail(self):
+        for more, note, reason, detail in (
+                ({}, "", "Not given", "Entered by sup@x"),
+                ({}, "broken in the stockroom", "See note", "broken in the stockroom; entered by sup@x"),
+                ({"remarks": "Dropped"}, "", "See note", "Dropped; entered by sup@x"),
+                ({"stock_entry_type": "Write-off (damaged)"}, "", "Write-off (damaged)", "Entered by sup@x"),
+                ({"remarks": "Disposal DR-1: issued by Expiry and recall."}, "", "Disposal",
+                 "Disposal DR-1: issued by Expiry and recall.; entered by sup@x"),
+                ({"remarks": "Aged stock written off at S1 (R-1)"}, "", "Old stock", "Aged stock written off at S1 (R-1); entered by sup@x")):
+            e = lpc.write_off_event(dict(self.ENTRY, **more), note, {})
+            self.assertEqual((e["reason"], e["detail"]), (reason, detail))
+        self.assertEqual((e["at"], e["amount"], e["loss"], e["document"], e["event_key"]),
+                         ("2026-12-10 09:05:00", 150.0, 150.0, "STE-1", "Stock Entry/STE-1/S1"))
+        long = lpc.write_off_event(dict(self.ENTRY, remarks="x" * 400), "", {})["detail"]
+        self.assertTrue(len(long) <= 140 and long.endswith("…; entered by sup@x"), long)
+
+    def test_nobody_is_named_on_a_stock_loss(self):
+        for e in (lpc.write_off_event(self.ENTRY, "", {}), lpc.count_event(dict(self.ENTRY, short=1, over=0), {})):
+            self.assertFalse({"cashier", "customer", "till"} & set(e))
+
+    def test_ingredients_repair_parts_and_a_ticked_type_are_no_losses(self):
+        self.assertTrue(lpc.is_loss(self.ENTRY, set()))
+        for more in ({"remarks": "IVENDNEXT RBO: the ingredients of 31 sales at S1 on 2026-12-10"}, {"repair": "RPR-1"},
+                     {"stock_entry_type": "Cleaning goods"}):
+            self.assertFalse(lpc.is_loss(dict(self.ENTRY, **more), {"Cleaning goods"}), more)
+
+    def test_a_count_holds_what_was_short_and_what_was_over(self):
+        rows = [dict(self.ENTRY, value=-5000), dict(self.ENTRY, value=4800), dict(self.ENTRY, store="S2", value=70)]
+        got = [lpc.count_event(p, {}) for p in lpc.counted(rows)]
+        self.assertEqual([(e["store"], e["short"], e["over"], e["amount"], e["loss"]) for e in got],
+                         [("S1", 5000.0, 4800.0, 200.0, 200.0), ("S2", 0.0, 70.0, -70.0, -70.0)])
+        self.assertEqual({e["reason"] for e in got}, {"Count"})
+
+    def test_a_loss_in_a_returns_store_belongs_to_the_one_store_that_names_it(self):
+        self.assertEqual(lpc.write_off_event(dict(self.ENTRY, store="R"), "", {"R": {"S1"}})["store"], "S1")
+        self.assertEqual(lpc.write_off_event(dict(self.ENTRY, store="R"), "", {"R": {"S1", "S2"}})["store"], "R")
+
+    def test_a_night_reads_this_month_and_the_one_before_a_week_at_a_time(self):
+        weeks = lpc.months(datetime.datetime(2027, 1, 9, 2, 0))
+        self.assertEqual((weeks[0], weeks[-1][0]), (("2027-01-03", "2027-01-09"), "2026-12-01"))
+        for (first, _), (_, last) in zip(weeks, weeks[1:]):                  # no day missed, none read twice
+            self.assertEqual(datetime.date.fromisoformat(first) - datetime.date.fromisoformat(last), datetime.timedelta(days=1))
+
+    def test_a_night_writes_the_new_puts_right_the_moved_and_leaves_the_rest(self):
+        e = lpc.write_off_event(self.ENTRY, "", {})
+        kept = dict(e, name="E1", short=0, over=None)
+        self.assertEqual(lpc.night_changes({e["event_key"]: e}, [], set()), ([e], []))
+        self.assertEqual(lpc.night_changes({e["event_key"]: e}, [kept], set()), ([], []))
+        self.assertEqual(lpc.night_changes({e["event_key"]: dict(e, amount=140.0, loss=140.0)}, [kept], set()),
+                         ([], [("E1", {"amount": 140.0, "loss": 140.0})]))
+        self.assertEqual(lpc.night_changes({}, [kept], {"STE-1"}), ([], [("E1", {"amount": 0.0, "loss": 0.0, "reason": "Canceled"})]))
+        self.assertEqual(lpc.night_changes({}, [kept], set())[1][0][1]["reason"], "Not a loss")
+        self.assertEqual(lpc.night_changes({}, [dict(kept, amount=0, loss=0, reason="Canceled")], {"STE-1"}), ([], []))
 
 
 class RuleTest(unittest.TestCase):

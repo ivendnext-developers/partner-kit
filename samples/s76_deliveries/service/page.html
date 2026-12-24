@@ -26,10 +26,12 @@
     <div class="dlv-card">
       <p id="s-who" class="dlv-who" dir="auto"></p>
       <p id="s-where" class="dlv-where" dir="auto"></p>
+      <p id="s-hours" class="dlv-hours" dir="auto" hidden></p>
       <p id="s-call" class="dlv-call"></p>
       <ul id="s-items" class="dlv-items"></ul>
     </div>
-    <div class="dlv-outcomes" role="group" aria-label="What happened">
+    <div id="kept" class="dlv-card" hidden></div>
+    <div id="outcomes" class="dlv-outcomes" role="group" aria-label="What happened">
       <button type="button" class="ivn-btn dlv-out" data-outcome="Delivered">Delivered</button>
       <button type="button" class="ivn-btn dlv-out" data-outcome="Refused in part">Refused in part</button>
       <button type="button" class="ivn-btn dlv-out" data-outcome="Not delivered">Not delivered</button>

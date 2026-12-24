@@ -1,0 +1,14 @@
+/* S76 — the till's Delivery slot page: a sheet at most 560 pixels wide, one window a line, drawn with the kit's tokens. */
+body.dls { margin: 0; background: var(--ivn-bg); color: var(--ivn-text); font-family: var(--ivn-font); }
+.dls-note { margin: var(--ivn-s3) var(--ivn-s4) 0; position: sticky; inset-block-start: var(--ivn-s2); z-index: 1; }
+.dls-note.is-calm { background: var(--ivn-surface); border: 1px solid var(--ivn-border); color: var(--ivn-text); }
+.dls-main { padding: var(--ivn-s3) var(--ivn-s4) var(--ivn-s4); max-inline-size: 560px; margin-inline: auto; }
+.dls-day { margin: 0 0 var(--ivn-s4); }
+.dls-day h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 var(--ivn-s2); }
+.dls-window { inline-size: 100%; min-block-size: 3.25rem; margin-block-end: var(--ivn-s2); display: flex; align-items: center;
+  justify-content: space-between; gap: var(--ivn-s3); font-size: 1.05rem; text-align: start; white-space: normal; }
+.dls-words { overflow-wrap: anywhere; font-weight: 600; }
+.dls-left { flex: none; }
+.dls-window[disabled] { background: transparent; color: var(--ivn-text-muted); border-style: dashed; cursor: default; opacity: 1; }
+.dls-more { inline-size: 100%; min-block-size: 3rem; font-size: 1rem; margin-block-end: var(--ivn-s4); }
+[hidden] { display: none !important; }

@@ -1,5 +1,5 @@
 """A stand-in for the retailer's iVendNext, for S67's service tests: the record API (filters, a sale's lines read through
-the sale, a grouped count and sum, ``modified`` checks on a write, a unique key) over the records the service reads and
+the sale, a grouped count and sum, a stock document's lines summed by store, ``modified`` checks on a write, a unique key) over the records the service reads and
 writes, and a press signed the way the retailer's Desk signs it (``press``)."""
 
 from __future__ import annotations
@@ -24,7 +24,10 @@ ANA, BEN = "ana@chain.example.com", "ben@chain.example.com"
 LP = "lp@chain.example.com"
 APP_USER = "pp_lpc@integration.example"
 CHILD = re.compile(r"^`tab(?P<dt>[^`]+)`\.(?P<f>\w+) as (?P<alias>\w+)$")
-AGG = re.compile(r"^(?P<fn>count|sum)\((?P<f>\w+)\) as (?P<alias>\w+)$")
+AGG = re.compile(r"^(?P<fn>count|sum)\((?P<f>[^)]+)\) as (?P<alias>\w+)$")
+OWN = re.compile(r"^`tab[^`]+`\.name$")
+ROWS_OF = {"POS Invoice Item": "items", "Stock Entry Detail": "items", "Stock Reconciliation Item": "items",
+           "Item Reason Code": "custom_reasons"}
 
 
 def press(body: dict, secret: str = OPEN_SECRET, now: float | None = None) -> tuple[dict, bytes]:
@@ -49,6 +52,7 @@ class Shop:
         self.hooks: dict = {}
         self.fail: dict = {}
         self.unique = {"PP LPC Event": "event_key"}
+        self.lacks: set = set()                 # (record type, field) this site does not have: a read naming one is HTTP 417
         self.put("System Settings", "System Settings", time_zone=zone)
         self.put("POS Profile", "Store 1 — R1", warehouse=STORE)
         self.put("POS Profile", "Store 2 — R1", warehouse=STORE2)
@@ -123,29 +127,47 @@ class Shop:
         self._hook(("rows", doctype))
         if doctype not in self.db and doctype not in ("PP LPC Event", "PP LPC Case", "PP LPC Rule", "POS Invoice",
                                                       "Cash Drawer Log", "Retail Override Request",
-                                                      "Manager Override Log", "Loyalty Journal", "POS Opening Entry"):
+                                                      "Manager Override Log", "Loyalty Journal", "POS Opening Entry",
+                                                      "Reprint Transaction Log", "Stock Entry", "Stock Entry Type",
+                                                      "Stock Reconciliation", "Comment"):
             raise app.TenantError(f"GET {doctype} -> HTTP 404", 404, "DoesNotExistError")
         own = [f for f in filters if len(f) == 3]
         child = [f[1:] for f in filters if len(f) == 4]
+        for f in [*fields, *(x[0] for x in own)]:
+            if (doctype, f.split(" as ")[0]) in self.lacks:
+                raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
+        tables = {f[0] for f in filters if len(f) == 4} | {t for f in fields for t in re.findall(r"`tab([^`]+)`", f)} - {doctype}
+        assert len(tables) <= 1, "one table a read"
+        rows_in = ROWS_OF[tables.pop()] if tables else ""
         out = []
         for r in self.db.get(doctype, {}).values():
             if not all(self._match(r, f) for f in own):
                 continue
-            lines = [ln for ln in r.get("items") or [] if all(self._match(ln, f) for f in child)]
+            lines = [ln for ln in r.get(rows_in) or [] if all(self._match(ln, f) for f in child)]
             if child and not lines:
                 continue
-            for ln in (lines if child else [None]):
+            for ln in (lines or [None]):
                 row = {}
                 for f in fields:
                     m = CHILD.match(f)
                     if m:
                         row[m.group("alias")] = (ln or {}).get(m.group("f"))
                     elif not AGG.match(f):
-                        row[f] = r.get(f)
-                out.append((row, r))
+                        name, _, alias = f.partition(" as ")
+                        row[alias or name] = r.get(name)
+                out.append((row, r, ln))
+        if group_by and "`" in group_by:         # a document's lines, summed by document and store
+            keys = [k.strip() for k in group_by.split(",")]
+            made: dict = {}
+            for row, r, ln in out:
+                key = tuple(r["name"] if OWN.match(k) else ln.get(k.split(".")[1]) for k in keys)
+                at = made.setdefault(key, dict(row))
+                for m in filter(None, map(AGG.match, fields)):
+                    at[m.group("alias")] = at.get(m.group("alias"), 0) + float(ln.get(m.group("f").split(".")[1]) or 0)
+            return list(made.values())
         if group_by:
             groups: dict = {}
-            for row, r in out:
+            for row, r, _ in out:
                 groups.setdefault(r.get(group_by), []).append(r)
             res = []
             for key, recs in groups.items():
@@ -158,7 +180,7 @@ class Shop:
                         row[m.group("alias")] = sum(float(x.get(m.group("f")) or 0) for x in recs)
                 res.append(row)
             return res
-        rows = [row for row, _ in out]
+        rows = [row for row, _, _ in out]
         if order_by:
             f, _, way = order_by.partition(" ")
             rows.sort(key=lambda x: str(x.get(f) or ""), reverse=way.strip().lower() == "desc")
@@ -202,7 +224,7 @@ class Shop:
     # ── the retailer's records, as the till makes them ──
     def sale(self, name, cashier=ANA, till=TILL1, store=STORE, at=None, total=100.0, **more):
         at = at or self.now()
-        return self.put("POS Invoice", name, owner=cashier, docstatus=1, is_return=more.pop("is_return", 0),
+        return self.put("POS Invoice", name, owner=cashier, docstatus=more.pop("docstatus", 1), is_return=more.pop("is_return", 0),
                         posting_date=at.date().isoformat(), posting_time=at.time().isoformat(),
                         pos_profile="Store 1 — R1" if store == STORE else "Store 2 — R1", set_warehouse=store,
                         custom_pos_terminal=till, customer=more.pop("customer", "Walk-in"),
@@ -216,6 +238,30 @@ class Shop:
         at = at or self.now()
         return self.put("Cash Drawer Log", name, cashier=cashier, pos_terminal=till, operation="Manual",
                         cash_drawer_opening_date=at.isoformat(sep=" "), reason_code="Change for customer")
+
+    def voided(self, name, reasons=(), **more):
+        """A sale voided whole, kept as a draft while *Save Voided Transaction* is on."""
+        return self.sale(name, **dict(more, docstatus=0, custom_void_transaction=1, custom_reasons=list(reasons)))
+
+    def approval(self, name, capability, amount=0.0, **more):
+        at = self.stamp()
+        return self.put("Retail Override Request", name, **{
+            "request_type": "Action", "capability": capability, "verb": capability.replace("-", "_"), "status": "Consumed",
+            "requested_by": ANA, "resolved_approver": BEN, "store": STORE, "line_amount": amount, "resolved_on": at, **more})
+
+    def stock_entry(self, name, lines, day=None, kind="Material Issue", remarks="", **more):
+        """A submitted stock issue: ``lines`` = [(store, value)]."""
+        return self.put("Stock Entry", name, **{
+            "docstatus": 1, "purpose": "Material Issue", "stock_entry_type": kind, "remarks": remarks, "owner": BEN,
+            "posting_date": day or self.now().date().isoformat(), "posting_time": "9:05:00.123",
+            "items": [{"s_warehouse": s, "amount": v} for s, v in lines], **more})
+
+    def count(self, name, lines, day=None, **more):
+        """A submitted stock count: ``lines`` = [(store, quantity moved, value moved)]."""
+        return self.put("Stock Reconciliation", name, **{
+            "docstatus": 1, "purpose": "Stock Reconciliation", "owner": BEN, "posting_time": "21:00:00",
+            "posting_date": day or self.now().date().isoformat(),
+            "items": [{"warehouse": s, "quantity_difference": str(float(q)), "amount_difference": v} for s, q, v in lines], **more})
 
     def rule(self, title, kind, per="Cashier", at_least=3, within_hours=8, score=1, **more):
         return self.put("PP LPC Rule", title, title=title, kind=kind, per=per, at_least=at_least,

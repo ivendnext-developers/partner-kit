@@ -5,7 +5,8 @@
       "s30_units_as_serials",
       "s31_parent_groups",
       "s38_expiry_markdown",
-      "s48_customer_code_check"
+      "s48_customer_code_check",
+      "s88_returned_goods"
     ],
     "Electronics and phones": [
       "s1_warranty",
@@ -26,6 +27,7 @@
       "s77_bought_together",
       "s79_customer_segments",
       "s86_compare_items",
+      "s88_returned_goods",
       "s90_digital_codes"
     ],
     "Fashion and footwear": [
@@ -61,7 +63,8 @@
       "s80_competitor_prices",
       "s81_supplier_returns",
       "s82_cycle_count_planner",
-      "s87_missing_prices"
+      "s87_missing_prices",
+      "s88_returned_goods"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -127,7 +130,8 @@
     ],
     "Travel retail": [
       "s36_duty_free",
-      "s37_age_check"
+      "s37_age_check",
+      "s88_returned_goods"
     ],
     "Distribution and warehousing": [
       "s2_bins",

@@ -339,7 +339,7 @@
  "s76_deliveries": [
   {
    "app": "ivendnext_dlv",
-   "title": "Store deliveries"
+   "title": "Customer deliveries"
   }
  ],
  "s77_bought_together": [
@@ -412,6 +412,12 @@
   {
    "app": "ivendnext_cmp",
    "title": "Compare items"
+  }
+ ],
+ "s88_returned_goods": [
+  {
+   "app": "ivendnext_rgc",
+   "title": "Returned goods check"
   }
  ]
 }
