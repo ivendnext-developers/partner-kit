@@ -281,7 +281,7 @@ class Prefix(unittest.TestCase):
         self.assertEqual(left, [])
         manifest = json.load(open(os.path.join(os.path.dirname(HERE), "manifest.json")))
         route.use_prefix(manifest["prefix"])
-        self.assertEqual([f["fieldname"] for f in manifest["custom_fields"] if f["dt"] == "Territory"], [route.FIELD, route.FROM])
+        self.assertEqual([f["fieldname"] for f in manifest["custom_fields"] if f["dt"] == "Territory"], [route.FIELD, route.FROM, route.FEE])
 
 
 class AsAFunction(unittest.TestCase):

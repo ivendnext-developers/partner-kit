@@ -408,10 +408,28 @@
    "title": "Tool rental"
   }
  ],
+ "s93_sales_vs_last_year": [
+  {
+   "app": "ivendnext_svl",
+   "title": "Sales vs last year"
+  }
+ ],
  "s90_digital_codes": [
   {
    "app": "ivendnext_dgc",
    "title": "Digital codes"
+  }
+ ],
+ "s92_loyalty_wallet_card": [
+  {
+   "app": "ivendnext_wlc",
+   "title": "Loyalty wallet card"
+  }
+ ],
+ "s91_gold_rate": [
+  {
+   "app": "ivendnext_gld",
+   "title": "Gold-rate pricing"
   }
  ],
  "s86_compare_items": [
