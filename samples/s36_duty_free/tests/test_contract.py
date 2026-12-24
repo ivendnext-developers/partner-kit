@@ -20,7 +20,9 @@ RUN = os.path.join(os.environ.get("BENCH_RUNS", "/nonexistent"), "appf_dfa.json"
 @unittest.skipUnless(check.available(), "the contracts folder is missing from this copy of the kit")
 class ContractTest(unittest.TestCase):
     def test_the_test_calls_are_valid_requests(self):
-        for ctx in (context(), context(pass_text=""), context([line("X", "Whisky", -1)], stage="return")):
+        swap = {"invoice": "POS-1", "channel": "pos", "paid_by": ["Cash"], "lines": [line("X", "Whisky", -1)]}
+        for ctx in (context(), context(pass_text=""), context([line("X", "Whisky", -1)], stage="return"),
+                    dict(context(), exchange_of=swap), dict(context(), changes_order="POS-1")):
             self.assertEqual(check.errors("partner_check", "request", {"point": "check/1", "context": ctx}), [])
 
     def test_every_answer_the_service_gives_holds(self):

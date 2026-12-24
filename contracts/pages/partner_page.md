@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner page
 
 **Contract:** [`partner_page.v1.schema.json`](../extension_contracts/partner_page.v1.schema.json)
@@ -94,9 +94,15 @@ keys).
 ```
 
 - On the till: `store`, `pos_profile`, and `sale` (the [remote till key's](remote_till_key.md) moneyless
-  picture) when declared. In Desk: `doctype` and `name` when opened for a record. At its short address: nothing
+  picture, and each planned line's `delivery_date`, below) when declared. In Desk: `doctype` and `name` when opened for a record. At its short address: nothing
   of the kind, the person opened the page itself. On the Handheld: `store`, the store the person chose there, and no
   `pos_profile`. `user` when declared.
+- **`delivery_date`**, on a line of `sale.lines`: the day that line is handed over, `YYYY-MM-DD`, where the
+  cashier has planned it on the till (a delivery, or a collection at the store). Open your slot page on that
+  day. A line that goes home now has none, nor has a sale whose plan the cashier only looked at. When the
+  items change after the day was set, the till may drop the plan: the lines then carry no day until the cashier
+  plans them again. It comes on a partner's page only, never to a remote till key. ⚠ Added after version 1 first shipped (release 27.1.0): a server that
+  validates the context against an older copy of this contract refuses it until it takes this copy.
 - **Your duties:** send the fragment to your own server; there, recompute HMAC-SHA256 of the decoded
   payload bytes with the secret and compare in constant time, and refuse an `exp` in the past. A page
   reloaded inside its time opens again; iVendNext takes one answer.
@@ -142,7 +148,7 @@ sale changed while the confirm sheet was open) · *"⟨label⟩ did not send an 
 the sale."* (your page posted `ivendnext:done` before your server's answer was stored: the pick-up closes
 the context, so ⚠ post `done` only after `submit` returned `{"ok": 1}`) · *"⟨label⟩ could not be checked.
 Nothing was added to the sale."* (the pick-up itself failed) · a page that has not loaded in 10 seconds:
-*"⟨label⟩ isn't answering."* with Close.
+*"⟨label⟩ isn't answering."* with Close; the words go if the page then loads.
 
 **In Desk:** *"Your role can't open this page. Ask your administrator to add your role to the
 page's Retail Extension Subscription, under Who may open the page."* (the user holds none of the page's roles) · *"This page is switched off, waiting for consent on its
@@ -188,7 +194,8 @@ The consent text is built from the declaration, word for word, from these parts:
 > What the page receives in its address each time it opens, signed with the secret: the page's id, a
 > one-time number, when it was made and when it runs out, the screen's language and its colours.
 
-then *"On the till: the store and the POS Profile."* (with the sale, the sale's fields in words) when it
+then *"On the till: the store and the POS Profile."* (with the sale, the sale's fields in words, the day a
+line is handed over among them; a consent given before that word is carried over by the update) when it
 opens on the till, *"In Desk: the record type and name the page is opened for."* when it opens in Desk,
 *"On the Handheld: the store."* when it opens there,
 *"The signed-in user's id (personal data)."* when the user is sent, and always *"No price, total or

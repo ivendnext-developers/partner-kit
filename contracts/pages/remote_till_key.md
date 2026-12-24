@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/remote_till_key.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/remote_till_key.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Remote till key
 
 **Contract:** [`remote_till_key.v1.schema.json`](../extension_contracts/remote_till_key.v1.schema.json)
@@ -115,6 +115,7 @@ never promises a row the sale would lose.
 | The till could not reach our server | *"This button could not be reached. Nothing was added to the sale."* |
 | No answer inside the time to answer (lookup, connection, TLS, request and reading share one deadline) | *"⟨label⟩ did not answer in time. Nothing was added to the sale."* |
 | The address does not resolve, resolves to a private address the site does not allow, refuses, fails TLS, answers a non-2xx, or redirects (never followed) | *"⟨label⟩ could not finish. Nothing was added to the sale."* |
+| An app hosted by CitiXsys answers 401: it does not know this site, or the signature did not match (a 401 from any other address reads as the row above) | *"⟨label⟩ is not connected to this site. Ask an administrator to open the app's Details in the App library and press Connect again, then try again."* |
 | An answer over 64 KB, shorter than its stated length, not JSON, or refused by the checks below | *"⟨label⟩ answered in a way this till cannot use. Nothing was added to the sale."* |
 | The record was switched off, lost its consent, or its address stopped being callable after the key was drawn | *"This button's app is not available right now. Nothing was added to the sale."* (you are not called) |
 | The key is not switched on for this till's theme | *"This button is not switched on for this till. Nothing was added to the sale."* |

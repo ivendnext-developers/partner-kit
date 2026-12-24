@@ -1842,7 +1842,7 @@
   },
   "item_prices_answer": {
    "type": "object",
-   "description": "item_prices' answer: the items asked for, in the order asked, once each, under each item's own code. price_list_rate is the register's price list's rate for the item's default selling unit, for the store's walk-in; 0 when the list holds no price. No pricing rule applies and no price row is written.",
+   "description": "item_prices' answer: the items asked for, in the order asked, once each, under each item's own code. price_list is the list the till would use for the store's walk-in customer: the customer's own, else its customer group's, else the register's. price_list_rate is the list price of one of the item's default selling unit, before promotions and added tax, in currency (the till's): a price from a list in another money is converted, where the site has an exchange rate. An item that list lacks is answered at the price the till falls back to; 0 when there is none. No pricing rule applies and no price row is written.",
    "required": [
     "pos_profile",
     "price_list",
@@ -1854,6 +1854,17 @@
      "type": "string"
     },
     "price_list": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "price_list_currency": {
+     "description": "The money of price_list; null when there is no list. The figures are in currency, not in this. An answer without this key comes from an earlier version, which starts from the register's own list and converts nothing.",
      "anyOf": [
       {
        "type": "string"

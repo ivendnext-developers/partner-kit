@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Event feed
 
 **Contract:** [`event_feed.v1.schema.json`](../extension_contracts/event_feed.v1.schema.json)
@@ -109,10 +109,26 @@ One event:
 | anything else | `<record type in lower case, spaces as _>.<raw event>` |
 | a record deleted since the event was written | `<record type in lower case, spaces as _>.deleted` (`pos_invoice.deleted`); a virtual record type's reads by its raw event |
 
-⚠ **Two things that book sales twice if missed.** The day's roll-up Sales Invoices (`is_consolidated = 1`)
-produce events too and read `invoice.booked`: if you follow both POS Invoice and Sales Invoice, skip the
-roll-ups. And `at` is when the change committed: an offline sale's events appear when the till drains it,
-which can be hours after the customer left.
+⚠ **Three things that book sales twice if missed.**
+
+- **The day's roll-up Sales Invoices** (`is_consolidated = 1`) produce events too and read `invoice.booked`: if you
+  follow both POS Invoice and Sales Invoice, skip the roll-ups.
+- **`at` is when the change committed:** an offline sale's events appear when the till drains it, which can be hours
+  after the customer left.
+- **One till order is several documents,** a layaway plan too, each submitted and each naming the same goods: the order
+  (a POS Invoice whose `transaction_mode` is *Order*) and its Sales Order; then, for each hand-over, a POS Invoice in
+  mode *Delivery* and a Sales Invoice of its own (`is_consolidated = 0`), both with what was handed over that time. An
+  order the customer changed stays submitted too, and the new order names it in `custom_pos_recall_reference`. To count
+  each item line once, on the day it sold, add up the lines of the POS Invoices whose mode is not *Order*, *Delivery*
+  or *Quotation*, and of the Sales Invoices with `is_consolidated = 0`. An order then counts when it is handed over, as
+  it was last changed; one still waiting, or canceled, does not. Those Sales Invoices include the ones made in Desk and
+  for a web store's orders: leave out what you already count from there. The two lists, 20 names at a time unless you
+  send `limit`:
+
+```text
+/api/resource/POS Invoice?filters=[["docstatus","=",1],["transaction_mode","not in",["Order","Delivery","Quotation"]]]
+/api/resource/Sales Invoice?filters=[["docstatus","=",1],["is_consolidated","=",0]]
+```
 
 ## 4. Every refusal, in the product's words
 

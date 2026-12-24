@@ -57,7 +57,7 @@ Write your app on the template and keep this check. A retailer's site checks onl
 The retailer keeps selling. The cashier reads one of these, and nothing is added to the sale:
 
 - *"⟨key⟩ did not answer in time. Nothing was added to the sale."* (slow)
-- *"⟨key⟩ could not finish. Nothing was added to the sale."* (down, an error, or a bad signature)
+- *"⟨key⟩ could not finish. Nothing was added to the sale."* (down, an error, or a bad signature). From release 27.1.0, a 401 from an app that CitiXsys hosts reads *"⟨key⟩ is not connected to this site. Ask an administrator to open the app's Details in the App library and press Connect again, then try again."* That is a site your app does not know, or a signature that does not match.
 
 Your reconciliation pull catches up on what happened while you were down. [The till key page](../../contracts/pages/remote_till_key.md) lists every message the cashier can read.
 

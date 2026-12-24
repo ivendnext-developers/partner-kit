@@ -60,7 +60,7 @@ More: the [recipe](../../recipes/deliveries.md).
 
 **The customer sets, in this order:**
 
-1. Install the app, then on its pages **Today's deliveries** and **Delivery slot** (*Retail Extension Subscription*) tick the consent and **Enabled**: the kit's install leaves them switched off. (The App library's install records the consent and switches them on.)
+1. Install the app. The consent given at the install switches its pages **Today's deliveries** and **Delivery slot** on.
 2. A **Vehicle** for each van: its plate, make and model, and the other details Desk asks for. A Vehicle is made by a **Fleet Manager**; with System Manager alone, a new Vehicle answers *Page vehicle not found*.
 3. A login for each driver: a **User** with **Is Limited User** ticked and the role **PP DLV Driver** and nothing else, so they never reach the Desk. Then a **Driver** record with **User** set to that login. One login a driver: a second phone signing in ends the first one's session.
 4. The role **PP DLV Planner** for whoever plans the runs and books back returns, with **Stock User** and **Delivery User**: Delivery User reads the driver and the vehicle on a trip (with Stock User alone, picking the driver answers *Cannot Fetch Values*), Stock User books the return. If they plan for one store only, a User Permission on their store with **Applicable For** *PP DLV Proof* (left on every document type, it also bars them from the company record, and a return answers *Not permitted*).

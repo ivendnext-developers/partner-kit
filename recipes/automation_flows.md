@@ -121,7 +121,7 @@ At install, the consent names each flow in words: what starts it, what each step
 
 ## Release 27.1.0 or later, version 16 only
 
-A flow in a package runs on version 16 sites from release 27.1.0; release 26.12.0 installs the rest of the package without its flows, and warns *'automation_flows' is not a kind this product installs*. A version 15 site refuses the whole package with one line: *automation_flows needs iVendNext on version 16: this site's version has no automation flows*. `ivn check` reads a flow anywhere. If your app must also install on version 15, keep the service until those customers move.
+A flow in a package runs on version 16 sites from release 27.1.0; release 26.12.0 installs the rest of the package without its flows, and warns *'automation_flows' is not a kind this product installs*. Your app's first update after the site moves to 27.1.0 adds the flow, the same or changed, and asks for consent. So publish a higher version then: without one the site stays without the flow. A version 15 site refuses the whole package with one line: *automation_flows needs iVendNext on version 16: this site's version has no automation flows*. `ivn check` reads a flow anywhere. If your app must also install on version 15, keep the service until those customers move.
 
 ## What it may not do
 

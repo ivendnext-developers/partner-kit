@@ -16,8 +16,9 @@ with the app's integration key and kept one minute (``KEPT_TTL``). The pass is j
 the sale holds an item of a limited group, the basket's items are read (their stock unit and *Counts toward the allowance
 as*; the units of those rung in another one; never an item's own record), and what the passenger already bought: the lines of every submitted POS Invoice whose pass is this passenger's for this
 flight (``dutyfree.same_passenger``), in one read that asks for no customer and no payment. The pass goes in that read's body,
-never in its address: web servers keep addresses in their logs. Before an order's change is saved, the names of the customer's open
-orders are read too. ``dutyfree.counted`` makes one sale of each order. The service writes nothing to the shop.
+never in its address: web servers keep addresses in their logs. ``dutyfree.counted`` makes one sale of each order. From release 27.1.0
+the till says which order a change replaces (``changes_order``) and what an exchange gives back (``exchange_of``); before it, the names of
+the customer's open orders are read when an order is changed. The service writes nothing to the shop.
 
 When the shop cannot be read, or has not handed over its integration user's key yet, the service answers 503 and the till
 applies the subscription's down answer (``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the
@@ -64,6 +65,7 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 KEY, ROUTE = "allowance", "/dfa/check"   # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
+STOP_S = 8                               # at SIGTERM, how long a call in hand is waited for: the platform kills at about 10
 KEPT_TTL, READ_TIMEOUT = 60, 1.3         # three steps of reads at most (settings and groups; items and earlier sales; the
                                          # rest of the items), each read 1.3 s per wait on its connection, inside the
                                          # check's 5 s; a slower shop gets the down answer
@@ -215,22 +217,27 @@ class Service:
         """(``(item_group, amount)`` rows for this sale's lines and what the passenger already bought, one list for each of
         ``dutyfree.counted``'s; the limited groups this sale's own lines fall under). Amounts are in each allowance's measure: stock units times *Counts toward*."""
         url, key = shop["url"], shop["key"]
-        mine = [x for x in ctx["lines"] if dutyfree.limited_groups(x["item_group"], groups)]
+        def limited(lines):
+            return [x for x in lines if dutyfree.limited_groups(x["item_group"], groups)]
+        mine, changes = limited(ctx["lines"]), ctx.get("changes_order") or ""
         touched = {g for x in mine if x["qty_milli"] > 0 for g in dutyfree.limited_groups(x["item_group"], groups)}
         if not touched:
             return [], touched
-        codes = sorted({x["item_code"] for x in mine})
+        swapped = limited((ctx.get("exchange_of") or {}).get("lines") or [])         # read with the rest; used once we know its sale
+        codes = sorted({x["item_code"] for x in mine + swapped})
         with ThreadPoolExecutor(max_workers=8) as pool:
             items_f = pool.submit(self.api.items, url, key, self.prefix, codes)
             earlier_f = pool.submit(self.api.earlier, url, key, f"{self.prefix} {dutyfree.PASS}",
                                     dutyfree.same_passenger(pass_text)) if settings["earlier"] else None
             open_f = pool.submit(self.api.open_orders, url, key, str(ctx.get("customer") or "")) \
-                if earlier_f and str(ctx.get("sale_ref") or "").startswith(dutyfree.CHANGE) else None
+                if earlier_f and not changes and str(ctx.get("sale_ref") or "").startswith(dutyfree.CHANGE) else None
             items = {r.get("name"): r for r in items_f.result() if isinstance(r, dict)}
             if set(codes) - set(items):
                 raise ShopUnreadable("an item on the sale could not be read")
-            bought = [[r for r in rows if dutyfree.limited_groups(r["line_item_group"], groups)] for rows in dutyfree.counted(
-                earlier_f.result() if earlier_f else [], open_f.result() if open_f else None)]
+            earlier = earlier_f.result() if earlier_f else []
+            mine += limited(dutyfree.coming_back(ctx, earlier))
+            bought = [[r for r in rows if dutyfree.limited_groups(r["line_item_group"], groups)]
+                      for rows in dutyfree.counted(earlier, open_f.result() if open_f else None, changes)]
             more = sorted({r["line_item_code"] for rows in bought for r in rows} - set(items))
             other_units = sorted({x["item_code"] for x in mine if x["uom"] != items[x["item_code"]].get("stock_uom")})
             more_f = pool.submit(self.api.items, url, key, self.prefix, more) if more else None
@@ -364,9 +371,18 @@ def main():
         raise SystemExit("set IVN_CHECK_SECRET, IVN_SHOP_URL and IVN_SHOP_KEY (one shop), "
                          "or IVN_LIBRARY_APP with a store (many shops): the app does not start without a way to check a call")
     srv = make_server(Service(conf), int(conf.get("PORT") or 8080))
-    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    srv.daemon_threads = False                          # server_close() waits for the calls in hand
+
+    def stop(*_):
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+        limit = threading.Timer(STOP_S, os._exit, (0,))         # a caller that never finishes is not waited for past this
+        limit.daemon = True
+        limit.start()
+
+    signal.signal(signal.SIGTERM, stop)     # a platform stops a container with SIGTERM: finish the call in hand, then exit 0
     print(json.dumps({"listening": srv.server_address[1]}), flush=True)
     srv.serve_forever()
+    srv.server_close()
 
 
 if __name__ == "__main__":

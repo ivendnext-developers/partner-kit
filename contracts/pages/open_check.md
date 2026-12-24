@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/open_check.md @ 46216aad2d31, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/open_check.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Open check — a table's running order, paid once (`open_check/1`)
 
 **Who this is for:** a partner building a front-of-house app (reservations, a waiting list) or a guest
@@ -119,12 +119,30 @@ a permission error. GET or POST (use POST for a long list: a GET address has a l
 language, and refresh it when the menu or the store's translations change. Schema: `item_names_request` and
 `item_names_answer`.
 
-**`item_prices(pos_profile, items)`** answers the list prices of the items you list (1 to 500 item codes, a JSON
-list) in one read, for a guest page that prices a whole menu:
-`{pos_profile, price_list, currency, items: [{item_code, price_list_rate}]}`. The price list and currency are the
-register's POS Profile's, and the price is the rate for the item's default selling unit for the store's walk-in customer, the same as
-`get_item_details` answers without a pricing rule. No pricing rule, lot or quantity break applies and no price
-row is written. An item the list holds no price for answers `price_list_rate` 0 (read 0 as *no price*). It needs
+**`item_prices(pos_profile, items)`** answers the prices of the items you list (1 to 500 item codes, a JSON
+list) in one read, for a guest page that prices a whole menu or an app that prints shelf labels:
+`{pos_profile, price_list, price_list_currency, currency, items: [{item_code, price_list_rate}]}`. Each price is
+the list price the register `pos_profile` rings for its store's walk-in customer (the *Cash Customer* on the
+store's Warehouse), for one of the item's default selling unit, before any promotion and any tax added on top:
+
+- `price_list` is the list the till uses for the walk-in: the customer's own price list, else its customer
+  group's, else the POS Profile's. Two stores on one POS Profile list can ring different prices, because one
+  store's walk-in has a list of its own (an airport or trade store). Ask once for each store, with that store's
+  own POS Profile, and never print one store's answer at another.
+- Every `price_list_rate` is already in `currency`, the till's money: never convert it again.
+  `price_list_currency` is the money of `price_list`, for information; an item priced from another list may have
+  come from another money. A price is converted through the company's currency at the site's selling rates, so
+  the list's currency and the till's each need a *Currency Exchange* row to the company's, unless they are the
+  company's own. Where no rate is found the figure comes back as the list holds it, and nothing marks it.
+- An item that list lacks is looked for on the default list, where *Use prices from Default Price List as
+  fallback* is ticked in Selling Settings, then on the POS Profile's list. An item with no price on any of them
+  answers `price_list_rate` 0 (read 0 as *no price*).
+- An answer with no `price_list_currency` key comes from an earlier version of iVendNext POS. That version
+  starts from the POS Profile's list, whoever the walk-in is, and converts nothing.
+
+To know when to ask again, watch *Item Price* on the answered `price_list` and on the lists it falls back to.
+
+No pricing rule, lot or quantity break applies and no price row is written. It needs
 Item read. The answer keeps your order, lists each item once under its own code, and leaves out an item that does
 not exist or that your user may not read. Refusals: *"Name 1 to 500 item codes."* (the same words as `item_names`) · *"Outlet profile … not found."* · no Item read →
 a permission error. GET or POST (use POST for a long list). Schema: `item_prices_request` and `item_prices_answer`.

@@ -34,10 +34,10 @@ def back(name, of, qty, mode="Sale Return", **k):
     return doc(name, mode, -qty, "Consolidated", return_against=of, custom_pos_recall_reference=of if mode == "Sale Return" else None, **k)
 
 
-def litres(rows, change=False, elsewhere=()):
-    """``change``: as asked before a change is saved, with the open orders the shop answers: those on the pass, and ``elsewhere``."""
+def litres(rows, change=False, elsewhere=(), changes=""):
+    """``changes``: the order the till names (release 27.1.0). ``change``: as asked before a change is saved, with the open orders the shop answers: those on the pass, and ``elsewhere``."""
     is_open = [r["name"] for r in rows if r["transaction_mode"] == "Order" and not r["return_against"] and r["status"] not in ("Closed", "Cancelled")]
-    return [sum(r["line_stock_qty"] for r in lines) for lines in dutyfree.counted(rows, [*dict.fromkeys(is_open), *elsewhere] if change else None)]
+    return [sum(r["line_stock_qty"] for r in lines) for lines in dutyfree.counted(rows, [*dict.fromkeys(is_open), *elsewhere] if change else None, changes)]
 
 
 class Counted(unittest.TestCase):
@@ -135,6 +135,43 @@ class BeforeAChange(unittest.TestCase):
         self.assertEqual(litres([order("1", 3)], change=True, elsewhere=["7"]), [0, 3])
         self.assertEqual(litres([doc("9", "Sale", 3)], change=True, elsewhere=["7"]), [3])
         self.assertEqual(litres([order("1", 2), hand_over("2", "1", 1)], change=True, elsewhere=["7"]), [2])
+
+
+class TheOrderNamed(unittest.TestCase):
+    """From release 27.1.0 the till names the order that a change replaces: that one is left out, and nothing is guessed."""
+
+    def test_the_named_order_alone_is_left_out(self):
+        self.assertEqual(litres([doc("9", "Sale", 1), order("1", 3)], changes="1"), [1])
+        self.assertEqual(litres([order("1", 1), order("2", 2)], changes="2"), [1])
+
+    def test_with_what_was_canceled_on_it_and_the_order_it_replaced(self):
+        self.assertEqual(litres([doc("9", "Sale", 1), order("1", 3), back("2", "1", 1, "Order")], changes="1"), [1])
+        self.assertEqual(litres([order("1", 3, status="Closed"), order("2", 2, "1")], changes="2"), [0])
+
+    def test_an_order_that_is_not_on_the_pass_leaves_nothing_out(self):
+        self.assertEqual(litres([order("1", 3)], changes="7"), [3])
+
+    def test_no_name_is_any_other_question(self):
+        self.assertEqual(litres([order("1", 3)], changes=""), [3])
+
+
+class ComingBack(unittest.TestCase):
+    """An exchange's lines come off the count only while the count still holds the sale they come from."""
+
+    def of(self, rows, invoice="1"):
+        lines = [{"item_code": "WHISKY-1L", "item_group": "Whisky", "uom": "Nos", "qty_milli": -1000}]
+        return len(dutyfree.coming_back({"exchange_of": {"invoice": invoice, "lines": lines}}, rows))
+
+    def test_a_sale_on_this_pass_gives_its_lines_back(self):
+        self.assertEqual(self.of([doc("1", "Sale", 4)]), 1)
+        self.assertEqual(self.of([order("1", 2), hand_over("2", "1", 2)], "2"), 1)       # brought back on its hand-over
+
+    def test_a_sale_on_another_pass_or_never_read_gives_nothing(self):
+        self.assertEqual(self.of([doc("2", "Sale", 4)]), 0)
+        self.assertEqual(self.of([]), 0)
+
+    def test_a_question_with_no_exchange_gives_nothing(self):
+        self.assertEqual(dutyfree.coming_back({}, [doc("1", "Sale", 4)]), [])
 
 
 def matches(like, text):
