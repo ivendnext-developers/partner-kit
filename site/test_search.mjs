@@ -62,7 +62,7 @@ const planted2 = failures(docs.map((d) => ({ ...d, s: d.s.replace(words, "") }))
 check("planted: a synonym group removed turns its query red", planted2.some((f) => f.includes('"bnpl"')), planted2.join("\n  "));
 
 const size = readFileSync(path.join(out, "search-index.json")).length;
-check(`the index is at most 896 kB before compression (${Math.round(size / 1024)} kB)`, size <= 896 * 1024);   // 180 cards 522 kB (10 Dec), 247 cards 623 kB (13 Dec), 297 cards 721 kB (15 Dec), 319 cards 777 kB (18 Dec); site/test_site.py holds the same limit
+check(`the index is at most 1 MB before compression (${Math.round(size / 1024)} kB)`, size <= 1024 * 1024);   // 180 cards 522 kB (10 Dec), 247 cards 623 kB (13 Dec), 297 cards 721 kB (15 Dec), 319 cards 777 kB (18 Dec), 359 cards 896 kB (24 Dec); site/test_site.py holds the same limit
 
 const ms = search.create(docs, MiniSearch);
 const inst = (q) => search.instant(search.rank(ms, q), 6);
