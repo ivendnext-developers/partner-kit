@@ -1,6 +1,6 @@
 """S50 — *Required sale details*: the pure core (no framework, no network), shared by the service and its tests.
 
-A **check before payment** (``check/1``): when the cashier presses Pay, the retailer's server sends its own priced basket,
+A **check before payment** (``check/1``): when the cashier taps Checkout, the retailer's server sends its own priced basket,
 whose ``customer_group`` is the sale's customer's group, whose ``pos_profile`` is the till's, and whose ``sale_attributes``
 are the sale's details as the cashier filled them (``[{"name": <Sale Attribute>, "value": <text>}]``). The retailer keeps
 one rule record per customer group (``<prefix> Rule``, named by the group): the sale details that group's customers must
@@ -18,7 +18,7 @@ a check judge those lines, and a partner's version may). The store's
 walk-in customer is in a group like any customer: a rule on its group asks it too.
 
 ⛔ No answer moves money: no price, no line, no amount, no payment method. The cashier fills the detail on the sale and
-presses Pay again; the check is asked again.
+taps Checkout again; the check is asked again.
 
 ``verify``, ``plain``, ``tree_of`` and ``deciding`` are S46's (``samples/s46_payment_method_rules/payrules.py``), copied:
 a defect there is a defect here.
@@ -34,6 +34,9 @@ import time
 SKEW_S = 300          # a request stamped further than this from our clock is refused (a replay window, not a clock)
 TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 characters (the extension points' rule)
 RULE_FIELDS = ("name", "customer_group", "words", "details.sale_attribute", "profiles.pos_profile")   # a left join: one row
+# a hidden field the rule record gained with Account buyers (manifest 0.3): a site not yet updated answers 417 to a read that
+# names it, with or without a rule, so the service knows that site has no lists and answers it as before (``buyers.py``)
+MARK = "with_buyers"
 TREE_FIELDS = ("name", "lft", "rgt")                                                                # per detail and profile
 
 
@@ -148,8 +151,8 @@ def _reason(group: str, rule: dict, gaps: list) -> str:
     own = plain(rule["words"])          # words that come out empty (a mark alone) fall back to the app's own
     if own.strip(MARKS):
         return own
-    names = plain(", ".join(gaps), 52)  # 58 characters of sentence + a group of 30 + the details' 52: at most 140 (asserted)
-    return plain(f"Customers in {plain(group, 30)} need {names}. Fill in the sale's details, then Pay.")
+    names = plain(", ".join(gaps), 47)  # 63 characters of sentence + a group of 30 + the details' 47: at most 140 (asserted)
+    return plain(f"Customers in {plain(group, 30)} need {names}. Fill in the sale's details, then Checkout.")
 
 
 def on_check(ctx: dict, rules: dict, tree: dict) -> dict:

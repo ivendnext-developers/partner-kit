@@ -2,6 +2,7 @@
 """S50 — *Required sale details*: the service behind the retailer's check before payment (standard library only).
 
     POST /rsd/check   the retailer's signed check (``check/1``)   →  200 {"verdict": "allow"} | {"verdict": "refuse", "reason"}
+                      | {"verdict": "allow", "exclude_tenders", "reason"} | {"verdict": "ask", "question", "buttons"}
     GET  /health      200 {"status": "ok"}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -14,6 +15,14 @@ returned lines (``stage: "return"``) are allowed at once, without reading the re
 retailer's switched-on rule records (``<prefix> Rule``, every one, one row per detail and POS Profile) and its Customer
 Group tree are read at the same time with the app's integration key and kept one minute (``RULES_TTL``) for that retailer
 and that key. The service writes nothing to the retailer's iVendNext.
+
+**Account buyers** (``buyers.py``): when that rule lets the sale go on and the retailer has chosen the detail the buyer is typed
+in, a sale to a customer who has a list, at a till that offers a method of type *On Account*, is judged on that list. Kept one
+minute beside the rules: the setting (with the site's time zone), the *On Account* methods, which customers have a list. Read at each
+such sale and never kept: that one customer's list, and the store's time zone. A retailer that chose no detail waits for one
+step of reads, as before, and nothing about buyers is read; so is one whose site is not yet updated (it refuses a read naming
+the rule's hidden field, 417): the answer is the rule's alone. When the setting cannot be read, the last one kept stands if it
+was empty; else the service cannot answer.
 
 When the retailer's iVendNext cannot be read, has not handed over its integration user's key yet, or refuses the key (401
 or 403: a key withdrawn, a user disabled, a right not given), the service answers 503 and the till applies the
@@ -35,6 +44,7 @@ RSD_PREFIX (default PP RSD; IVENDNEXT RSD for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import datetime
 import http.client
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +56,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zoneinfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +64,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import buyers  # noqa: E402
 import details  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
@@ -60,7 +72,8 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 KEY, ROUTE = "details", "/rsd/check"   # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
-RULES_TTL, READ_TIMEOUT = 60, 0.9      # one step (the rules and the tree at once) inside the check's 3 s
+RULES_TTL, READ_TIMEOUT = 60, 0.9      # two steps inside the check's 3 s: the rules and the tree at once, then the lists' reads
+SITE_DEFAULT_ZONE = "Asia/Kolkata"     # the clock a site keeps when its setup never set one
 
 
 class ShopUnreadable(Exception):
@@ -70,6 +83,18 @@ class ShopUnreadable(Exception):
 class KeyRefused(ShopUnreadable):
     """The retailer answered 401 or 403 to the app's user key (a key withdrawn, a user disabled, a right not given): judged as
     the retailer unreadable, but logged by its own name, so a partner can tell it from an outage."""
+
+
+class FieldMissing(ShopUnreadable):
+    """The retailer refused a read naming a field its record type lacks: a site not yet updated to Account buyers."""
+
+
+def _missing_field(err) -> bool:
+    """A 417 for a field that is not there, told by its kind, never by its words: they are in the site's own language."""
+    try:
+        return err.code == 417 and json.loads(err.read(64 * 1024) or b"{}").get("exc_type") == "DataError"
+    except (ValueError, AttributeError, OSError, http.client.HTTPException):
+        return False
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -87,30 +112,76 @@ class ShopApi:
             with urllib.request.build_opener(_NoRedirect).open(req, timeout=READ_TIMEOUT) as r:
                 return json.loads(r.read() or b"{}") or {}
         except urllib.error.HTTPError as e:
+            missing = _missing_field(e)
             e.close()
-            raise (KeyRefused if e.code in (401, 403) else ShopUnreadable)(f"the retailer answered {e.code}") from None
+            raise (KeyRefused if e.code in (401, 403) else FieldMissing if missing else ShopUnreadable)(
+                f"the retailer answered {e.code}") from None
         except (OSError, http.client.HTTPException, ValueError) as e:   # OSError: URLError, timeouts, TLS, a cut
             raise ShopUnreadable(type(e).__name__) from None             # connection; HTTPException: a cut answer
 
-    def _list(self, url: str, key: str, doctype: str, fields, filters: list):
+    def _list(self, url: str, key: str, doctype: str, fields, filters: list, limit: int = 0):
         out = self._get(url, key, "/api/resource/" + urllib.parse.quote(doctype),
-                        {"fields": json.dumps(list(fields)), "filters": json.dumps(filters), "limit_page_length": 0})
+                        {"fields": json.dumps(list(fields)), "filters": json.dumps(filters), "limit_page_length": limit})
         return out.get("data") if isinstance(out, dict) else None
 
     def rules(self, url: str, key: str, prefix: str) -> list:
         """The retailer's switched-on Rule records, one row per detail and POS Profile (every one: ``limit_page_length`` 0)."""
         return self._list(url, key, prefix + " Rule", details.RULE_FIELDS, [["enabled", "=", 1]])
 
+    def updated(self, url: str, key: str, prefix: str) -> bool:
+        """Whether the site has Account buyers: one that has not updated refuses a read naming the rule's hidden field (or, should
+        a release leave an unknown field out instead, answers a rule without it)."""
+        try:
+            rows = self._list(url, key, prefix + " Rule", [details.MARK], [], limit=1)
+        except FieldMissing:
+            return False
+        return not rows or details.MARK in rows[0]
+
     def tree(self, url: str, key: str) -> list:
         """The retailer's Customer Group tree: every group's ``lft`` and ``rgt``."""
         return self._list(url, key, "Customer Group", details.TREE_FIELDS, [])
 
+    def _doc(self, url: str, key: str, doctype: str, name: str) -> dict:
+        out = self._get(url, key, f"/api/resource/{urllib.parse.quote(doctype)}/{urllib.parse.quote(name, safe='')}", {})
+        if not isinstance(out, dict) or not isinstance(out.get("data"), dict):
+            raise ShopUnreadable("the retailer's answer is not a record")
+        return out["data"]
+
+    def _names(self, url: str, key: str, doctype: str, field: str, filters: list) -> frozenset:
+        rows = self._list(url, key, doctype, [field], filters)
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ShopUnreadable("the retailer's answer is not a list of records")
+        return frozenset(r[field] for r in rows if r.get(field))
+
+    def setting(self, url: str, key: str, prefix: str) -> tuple[str, str]:
+        """The sale detail the buyer is typed in (``""``: none chosen), and the site's time zone, which iVendNext copies onto this
+        record as it is saved: so the app needs no right on the site's own settings, which are read whole or not at all."""
+        doc = self._doc(url, key, *[prefix + " Account Buyers Settings"] * 2)
+        return doc.get("buyer_detail") or "", doc.get("time_zone") or SITE_DEFAULT_ZONE
+
+    def methods(self, url: str, key: str) -> frozenset:
+        """Every payment method of type *On Account*, however it is named."""
+        return self._names(url, key, "Mode of Payment", "name", [["type", "=", "On Account"]])
+
+    def listed(self, url: str, key: str, prefix: str) -> frozenset:
+        """The customers who have a list, by the record's *Customer*: its own name stays the old one when a customer is renamed."""
+        return self._names(url, key, prefix + " Account Buyers", "customer", [])
+
+    def people(self, url: str, key: str, prefix: str, customer: str) -> list:
+        """One customer's list, every row."""
+        return self._list(url, key, prefix + " Account Buyers", buyers.FIELDS, [["customer", "=", customer]])
+
+    def store_zone(self, url: str, key: str, store: str) -> str:
+        """The store's own time zone, on its Warehouse, and nothing else of that record; ``""`` when it has none."""
+        return next(iter(self._names(url, key, "Warehouse", "custom_mpos_time_zone", [["name", "=", store]])), "")
+
 
 class Service:
-    def __init__(self, conf: dict, store=None, api=None, clock=time.monotonic):
+    def __init__(self, conf: dict, store=None, api=None, clock=time.monotonic, now=time.time):
         self.prefix = (conf.get("RSD_PREFIX") or "PP RSD").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
-        self.api, self.clock, self.kept, self.lock = api or ShopApi(), clock, {}, threading.Lock()
+        self.api, self.clock, self.now, self.lock = api or ShopApi(), clock, now, threading.Lock()
+        self.kept, self.lists = {}, {}
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
@@ -129,23 +200,70 @@ class Service:
         shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
-    def rules(self, name: str, shop: dict | None) -> tuple[dict, dict]:
-        """The retailer's rules and its group tree, read at the same time (each read has its own timeout, so two in a row could
+    def rules(self, name: str, shop: dict | None) -> tuple[dict, dict, tuple | None]:
+        """The retailer's rules, its group tree and its setting (``ShopApi.setting``; no detail on a site not yet updated;
+        ``None``: it could not be read), read at the same time (each read has its own timeout, so two in a row could
         outrun the check's 3 s) and kept RULES_TTL seconds for that retailer and that key."""
         if not shop:
             raise ShopUnreadable("the retailer has not handed over its integration user's key")
-        now = self.clock()
+        url, key, now = shop["url"], shop["key"], self.clock()
         with self.lock:
             hit = self.kept.get(name)
-        if hit and hit[1] == shop["key"] and now - hit[0] < RULES_TTL:
+        if hit and hit[1] == key and now - hit[0] < RULES_TTL:
             return hit[2]
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            rows = pool.submit(self.api.rules, shop["url"], shop["key"], self.prefix)
-            groups = pool.submit(self.api.tree, shop["url"], shop["key"])
+        older = bool(hit) and hit[1] == key and not hit[3]      # a site known not to be updated is not asked for its setting
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            rows, groups = pool.submit(self.api.rules, url, key, self.prefix), pool.submit(self.api.tree, url, key)
+            updated = pool.submit(self.api.updated, url, key, self.prefix)
+            asked = None if older else pool.submit(self.api.setting, url, key, self.prefix)
             kept = (details.rules_of(rows.result()), details.tree_of(groups.result()))
+            try:
+                has = updated.result()
+                setting = ("", "") if not has else asked.result() if asked else self.api.setting(url, key, self.prefix)
+            except ShopUnreadable:                      # nothing is kept: the rules may still answer, and a retailer whose
+                return *kept, hit[2][2] if hit and hit[1] == key and not hit[2][2][0] else None      # setting was empty is answered as before
         with self.lock:
-            self.kept[name] = (now, shop["key"], kept)
-        return kept
+            self.kept[name] = (now, key, (*kept, setting), has)
+        return *kept, setting
+
+    def buyers(self, name: str, shop: dict, ctx: dict, detail: str, zone: str) -> dict:
+        """The answer of the customer's list (``buyers.judge``), for a sale the rules let go on, at a retailer that chose the
+        buyer's ``detail``; ``zone`` is its site's. Reads side by side: what is kept a minute when it is not, and with it this customer's list."""
+        url, key, now, customer = shop["url"], shop["key"], self.clock(), ctx.get("customer") or ""
+        with self.lock:
+            hit = self.lists.get(name)
+        kept = hit[2] if hit and hit[1] == key and now - hit[0] < RULES_TTL else None
+        if kept and customer not in kept[1]:
+            return {"verdict": "allow"}                 # a customer with no list
+        pool = ThreadPoolExecutor(max_workers=4)
+        try:
+            people = pool.submit(self.api.people, url, key, self.prefix, customer)
+            store = pool.submit(self.api.store_zone, url, key, ctx["store"]) if ctx.get("store") else None
+            if not kept:
+                methods, listed = pool.submit(self.api.methods, url, key), pool.submit(self.api.listed, url, key, self.prefix)
+                kept = (methods.result(), listed.result())
+                with self.lock:
+                    self.lists[name] = (now, key, kept)
+            methods, listed = kept
+            if customer not in listed:
+                return {"verdict": "allow"}
+            offered = buyers.on_account(buyers.check_context(ctx), methods)
+            if not offered:                             # nothing on account at this till: nothing to judge
+                return {"verdict": "allow"}
+            rows = buyers.people_of(people.result(), customer)
+            if rows is None:                            # the whole list was deleted a moment ago
+                return {"verdict": "allow"}
+            return buyers.judge(ctx, detail, rows, offered, lambda: self.today((store.result() if store else "") or zone))
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)      # a read nobody needs is not waited for
+
+    def today(self, zone: str) -> datetime.date:
+        """The calendar day in ``zone``; the framework's own clock for a zone it cannot read."""
+        try:
+            at = zoneinfo.ZoneInfo(zone)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            at = zoneinfo.ZoneInfo(SITE_DEFAULT_ZONE)
+        return datetime.datetime.fromtimestamp(self.now(), at).date()
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:
@@ -166,8 +284,13 @@ class Service:
         if ctx["stage"] != "sale":
             return 200, {"verdict": "allow"}            # a refund: nothing to read
         try:
-            rules, tree = self.rules(name, shop)
-            return 200, details.on_check(ctx, rules, tree)
+            rules, tree, setting = self.rules(name, shop)
+            out = details.on_check(ctx, rules, tree)
+            if out != {"verdict": "allow"} or setting and not setting[0]:     # the rule's own answer, or no lists to ask
+                return 200, out
+            if setting is None:
+                raise ShopUnreadable("whether the retailer lists its buyers could not be read")
+            return 200, self.buyers(name, shop, ctx, *setting)
         except (ShopUnreadable, ValueError) as e:       # the retailer did not answer, or not with records: nothing was judged
             print(json.dumps({"error": type(e).__name__}), file=sys.stderr, flush=True)   # the class only: no retailer data
             return 503, {"error": "the retailer cannot be read"}

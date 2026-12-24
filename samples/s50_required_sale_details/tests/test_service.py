@@ -47,9 +47,11 @@ def signed(raw, secret, ts=None, site=None):
 
 
 class Api:
-    """A stand-in for the retailer's reads: rules and trees from dicts keyed by the retailer's address; records every call."""
+    """A stand-in for the retailer's reads: rules and trees from dicts keyed by the retailer's address; records every call.
+    ``updated``: the site has Account buyers, with the setting ``detail`` and the lists ``people`` ({customer: rows})."""
 
-    def __init__(self, rules=None, trees=None):
+    def __init__(self, rules=None, trees=None, updated=False, detail="Buyer", people=None, zones=("Asia/Dubai", "")):
+        self.is_updated, self.detail, self.people_by, self.zones, self.broken = updated, detail, people or {}, zones, set()
         self.rules_by = rules if rules is not None else {"https://shop.example": RECORDS}
         self.trees_by = trees if trees is not None else {"https://shop.example": TREE_ROWS}
         self.calls, self.down, self.tree_down = [], False, False
@@ -60,11 +62,40 @@ class Api:
             raise app.ShopUnreadable("down")
         return self.rules_by.get(url)
 
+    def updated(self, url, key, prefix):
+        self._new("updated", url, key, prefix)
+        return self.is_updated
+
     def tree(self, url, key):
         self.calls.append(("tree", url, key))
         if self.down or self.tree_down:
             raise app.ShopUnreadable("down")
         return self.trees_by.get(url, [])
+
+    def _new(self, name, url, key, *more):
+        self.calls.append((name, url, key, *more))
+        if name in self.broken:
+            raise app.ShopUnreadable("down")
+
+    def setting(self, url, key, prefix):
+        self._new("setting", url, key, prefix)
+        return self.detail, self.zones[0]
+
+    def methods(self, url, key):
+        self._new("methods", url, key)
+        return frozenset({"On Account", "House account"})
+
+    def listed(self, url, key, prefix):
+        self._new("listed", url, key, prefix)
+        return frozenset(self.people_by)
+
+    def people(self, url, key, prefix, customer):
+        self._new("people", url, key, prefix, customer)
+        return self.people_by.get(customer, [])
+
+    def store_zone(self, url, key, store):
+        self._new("store_zone", url, key, store)
+        return self.zones[1]
 
 
 class Clock:
@@ -87,7 +118,7 @@ class OneShop(unittest.TestCase):
     def test_a_needed_detail_left_empty_is_refused_in_words(self):
         code, out = self.check(context())
         self.assertEqual((code, out), (200, {"verdict": "refuse", "reason": "Customers in Account customers need Purchase "
-                                                                             "order number. Fill in the sale's details, then Pay."}))
+                                                                             "order number. Fill in the sale's details, then Checkout."}))
 
     def test_the_detail_filled_lets_the_sale_go_on(self):
         self.assertEqual(self.check(context(attrs={"Purchase order number": "PO-4471"})), (200, {"verdict": "allow"}))
@@ -100,8 +131,8 @@ class OneShop(unittest.TestCase):
         self.check(context())
         self.clock.t += 59
         self.check(context(group="Insured"))
-        self.assertEqual(sorted(self.api.calls), [("rules", "https://shop.example", "k:s", "PP RSD"),
-                                                  ("tree", "https://shop.example", "k:s")])
+        self.assertEqual(sorted(c for c in self.api.calls if c[0] in ("rules", "tree")), [("rules", "https://shop.example", "k:s", "PP RSD"),
+                                                                                          ("tree", "https://shop.example", "k:s")])
         self.clock.t += 2
         self.check(context())
         self.assertEqual(len([c for c in self.api.calls if c[0] == "rules"]), 2)
@@ -151,6 +182,129 @@ class OneShop(unittest.TestCase):
         self.assertIn(("rules", "https://shop.example", "k:s", "IVENDNEXT RSD"), self.api.calls)
 
 
+def person(name, customer="CUST-1", **more):
+    return {"customer": customer, "buyer": name, "number": None, "until": None, "largest_sale": 0, **more}
+
+
+class AccountBuyers(unittest.TestCase):
+    """The customer's list, asked after the rules: what is read, what is kept, and what a failed read does."""
+    WITHOUT = {"verdict": "allow", "exclude_tenders": ["On Account"]}
+
+    def setUp(self):
+        self.api = Api(updated=True, people={"CUST-1": [person("Joana Perez", number="1042"), person("Last Day", until="2026-12-24")]})
+        self.clock, self.at = Clock(), 1798048800.0           # 23 December 2026, 22:00 in Dubai (18:00 UTC)
+        self.svc = app.Service(ONE, api=self.api, clock=self.clock, now=lambda: self.at)
+
+    def ask(self, buyer=None, customer="CUST-1", **more):
+        raw = raw_of({**context(group="Retail", customer=customer, attrs={"Buyer": buyer} if buyer else None), **more})
+        return self.svc.answer("/rsd/check", signed(raw, CHECK), raw)
+
+    def names(self):
+        return [c[0] for c in self.api.calls]
+
+    def test_a_stranger_loses_on_account_alone_and_a_buyer_nothing(self):
+        code, out = self.ask("Jo Perez")
+        self.assertEqual((code, {k: out[k] for k in self.WITHOUT}), (200, self.WITHOUT))
+        self.assertEqual(self.ask("Joana Perez"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.ask("1042")[1]["verdict"], "ask")
+
+    def test_the_rule_answers_first(self):
+        raw = raw_of(context(attrs={"Buyer": "Jo Perez"}))
+        for self.api.broken in (set(), {"updated"}, {"setting"}):      # and still, when what the lists need cannot be read
+            self.svc.kept.clear()
+            self.assertEqual(self.svc.answer("/rsd/check", signed(raw, CHECK), raw)[1]["verdict"], "refuse")
+        self.assertNotIn("people", self.names())
+
+    def test_a_site_not_updated_is_answered_as_before_and_nothing_new_is_read(self):
+        self.api.is_updated, self.api.broken = False, {"setting"}
+        self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
+        self.assertEqual(sorted(self.names()), ["rules", "setting", "tree", "updated"])
+        self.clock.t += 61
+        self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
+        self.assertEqual(sorted(self.names()[4:]), ["rules", "tree", "updated"])       # known by then: its setting is not asked for
+        self.clock.t += 61
+        self.api.is_updated, self.api.broken = True, set()                             # it updates
+        self.assertEqual(self.ask("Jo Perez")[1]["exclude_tenders"], ["On Account"])
+
+    def test_with_the_setting_empty_nothing_changes_whatever_else_fails(self):
+        self.api.detail, self.api.broken = "", {"methods", "listed", "people", "store_zone"}
+        self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
+        self.assertEqual(sorted(self.names()), ["rules", "setting", "tree", "updated"])      # one step, side by side
+
+    def test_a_retailer_whose_setting_was_empty_is_answered_as_before_when_it_cannot_be_read(self):
+        self.api.detail = ""
+        self.ask("Jo Perez")
+        self.clock.t += 61
+        self.api.broken = {"setting"}
+        self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
+        self.api.broken, self.api.detail = set(), "Buyer"
+        self.assertEqual(self.ask("Jo Perez")[1]["exclude_tenders"], ["On Account"])       # and nothing of it was kept
+        self.clock.t += 61
+        self.api.broken = {"setting"}
+        self.assertEqual(self.ask("Jo Perez")[0], 503)
+
+    def test_the_first_reads_of_a_minute_are_made_side_by_side(self):
+        together = threading.Barrier(4, timeout=5)
+        for name in ("rules", "tree", "updated", "setting"):
+            real = getattr(self.api, name)
+            setattr(self.api, name, lambda *a, real=real: (together.wait(), real(*a))[1])
+        self.api.detail = ""
+        self.assertEqual(self.ask("Jo Perez")[0], 200)
+
+    def test_a_customer_with_no_list_costs_no_read_once_kept(self):
+        self.ask("Joana Perez")
+        n = len(self.api.calls)
+        self.assertEqual(self.ask(customer="CUST-2"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.ask(customer=None), (200, {"verdict": "allow"}))
+        self.assertEqual(len(self.api.calls), n)
+
+    def test_the_list_is_read_at_each_sale_and_never_kept(self):
+        self.assertEqual(self.ask("Joana Perez")[1], {"verdict": "allow"})
+        self.api.people_by["CUST-1"] = [person("Other")]
+        self.assertEqual(self.ask("Joana Perez")[1]["exclude_tenders"], ["On Account"])
+
+    def test_a_first_list_counts_within_a_minute(self):
+        self.ask(customer="CUST-2")
+        self.api.people_by["CUST-2"] = [person("Someone", customer="CUST-2")]
+        self.clock.t += 61
+        self.assertEqual(self.ask(customer="CUST-2")[1]["exclude_tenders"], ["On Account"])
+
+    def test_a_list_with_no_rows_lets_nobody_buy_and_a_deleted_one_everybody(self):
+        self.api.people_by["CUST-1"] = [person(None)]
+        self.assertEqual(self.ask("Joana Perez")[1]["exclude_tenders"], ["On Account"])
+        self.api.people = lambda *a: []                 # deleted since the customers with a list were read
+        self.assertEqual(self.ask("Jo Perez"), (200, {"verdict": "allow"}))
+
+    def test_a_till_without_on_account_is_not_judged(self):
+        self.assertEqual(self.ask("Jo Perez", offered_tenders=["Cash"]), (200, {"verdict": "allow"}))
+
+    def test_a_needed_read_that_fails_is_no_answer_never_no_list(self):
+        for name, kept in (("updated", 0), ("setting", 0), ("methods", 0), ("listed", 0), ("people", 1)):
+            with self.subTest(name):
+                self.svc.lists.clear()
+                self.svc.kept.clear()
+                self.api.broken = {name}
+                self.assertEqual(self.ask("Joana Perez")[0], 503)
+                self.assertEqual((len(self.svc.kept), len(self.svc.lists)), (int(name not in ("updated", "setting")), kept))   # nothing half-read
+
+    def test_the_last_day_counts_on_the_stores_clock_else_the_sites(self):
+        for hours, zones, stays in ((0, ("Asia/Dubai", ""), True), (25, ("Asia/Dubai", ""), True), (27, ("Asia/Dubai", ""), False),
+                                    (27, ("Asia/Dubai", "America/New_York"), True), (25, ("Asia/Dubai", "Asia/Tokyo"), False)):
+            with self.subTest((hours, zones)):
+                self.svc.kept.clear()
+                self.at, self.api.zones = 1798048800.0 + hours * 3600, zones
+                self.assertEqual("exclude_tenders" not in self.ask("Last Day")[1], stays)
+
+    def test_a_time_zone_that_cannot_be_read_stops_only_a_buyer_with_a_last_day(self):
+        self.api.broken = {"store_zone"}
+        self.assertEqual(self.ask("Joana Perez"), (200, {"verdict": "allow"}))
+        self.assertEqual(self.ask("Last Day")[0], 503)
+
+    def test_a_call_without_the_amount_is_a_503_only_where_a_list_is_judged(self):
+        self.assertEqual(self.ask("Joana Perez", totals={})[0], 503)
+        self.assertEqual(self.ask(customer="CUST-2", totals={})[0], 200)
+
+
 class ManyShops(unittest.TestCase):
     A, B = "shop-a.ivendnext.com", "shop-b.ivendnext.com"
 
@@ -194,12 +348,24 @@ class ManyShops(unittest.TestCase):
         self.check("check-a", self.A)
         self.assertEqual(len([c for c in self.api.calls if c[0] == "rules"]), 2)
 
+    def test_one_retailers_lists_never_answer_for_another(self):
+        self.api.is_updated = True
+        self.api.people = lambda url, key, prefix, customer: [person("Ann" if url.endswith(self.A) else "Bob", customer=customer)]
+        self.api.listed = lambda url, *a: frozenset({"CUST-1"} | ({"CUST-9"} if url.endswith(self.A) else set()))
+        self.assertIn("exclude_tenders", self.check("check-a", self.A, context(group="Retail", customer="CUST-9"))[1])
+        self.assertEqual(self.check("check-b", self.B, context(group="Retail", customer="CUST-9"))[1], {"verdict": "allow"})
+        for secret, site, name, ok in (("check-a", self.A, "Ann", True), ("check-b", self.B, "Ann", False), ("check-b", self.B, "Bob", True), ("check-a", self.A, "Bob", False)):
+            out = self.check(secret, site, context(group="Retail", attrs={"Buyer": name}))[1]
+            self.assertEqual("exclude_tenders" not in out, ok, (site, name))
+
     def test_a_new_key_reads_the_rules_again(self):
-        self.check("check-a", self.A)
+        self.api.is_updated, self.api.people_by = True, {"CUST-1": [person("Ann")]}
+        self.check("check-a", self.A, context(group="Retail"))
         self.store.put(self.A, {"site": self.A, "url": f"https://{self.A}", "secrets": {
             "ivendnext_rsd:sub:details": "check-a", "user:rsd@x": "key-a2:sec-a2"}})
-        self.check("check-a", self.A)
-        self.assertEqual([c[2] for c in self.api.calls if c[0] == "rules"], ["key-a:sec-a", "key-a2:sec-a2"])
+        self.check("check-a", self.A, context(group="Retail"))
+        for name in ("rules", "listed"):
+            self.assertEqual([c[2] for c in self.api.calls if c[0] == name], ["key-a:sec-a", "key-a2:sec-a2"])
 
 
 class ShopApi(unittest.TestCase):
@@ -218,8 +384,17 @@ class ShopApi(unittest.TestCase):
                     h.send_header("Location", f"http://{h.headers['Host']}/api/resource/PP%20RSD%20Rule?{q}")
                     h.end_headers()
                     return
-                code, body = {"/api/resource/PP%20RSD%20Rule": (200, {"data": RECORDS}),
+                code, body = {"/api/resource/PP%20RSD%20Rule": (200, {"data": [{"with_buyers": 0}] if "with_buyers" in q else RECORDS}),
                               "/api/resource/Customer%20Group": (200, {"data": TREE_ROWS}),
+                              "/api/resource/Listed%20Rule": (417, {"exc_type": "DataError"}) if "with_buyers" in q else (200, {"data": RECORDS}),
+                              "/api/resource/Quiet%20Rule": (200, {"data": [{}]}),
+                              "/api/resource/None%20Rule": (200, {"data": []}),
+                              "/api/resource/Odd%20Rule": (417, {"exc_type": "ValidationError"}),
+                              "/api/resource/PP%20RSD%20Account%20Buyers": (200, {"data": [{"customer": "CUST-1", "buyer": "Joana Perez"}]}),
+                              "/api/resource/PP%20RSD%20Account%20Buyers%20Settings/PP%20RSD%20Account%20Buyers%20Settings": (200, {"data": {"name": "x"}}),
+                              "/api/resource/Mode%20of%20Payment": (200, {"data": [{"name": "On Account"}, {"name": "House account"}]}),
+                              "/api/resource/Warehouse": (200, {"data": [{"custom_mpos_time_zone": None}]}),
+                              "/api/resource/Set%20Account%20Buyers%20Settings/Set%20Account%20Buyers%20Settings": (200, {"data": {"buyer_detail": "Buyer", "time_zone": "Africa/Nairobi"}}),
                               "/api/resource/Gone%20Rule": (404, {"exc_type": "DoesNotExistError"}),
                               "/api/resource/Locked%20Rule": (403, {"exc_type": "PermissionError"}),
                               "/api/resource/Broken%20Rule": (500, {"exc_type": "x"}),
@@ -259,6 +434,35 @@ class ShopApi(unittest.TestCase):
         self.assertEqual((json.loads(args["filters"]), args["limit_page_length"]), ([["enabled", "=", 1]], "0"))
         self.assertEqual(json.loads(args["fields"]), list(app.details.RULE_FIELDS))
         self.assertIn("details.sale_attribute", json.loads(args["fields"]))
+
+    def asked(self, n=-1):
+        path = self.seen[n][0]
+        return path.split("?", 1)[0], {k: json.loads(v) for k, v in urllib.parse.parse_qsl(path.split("?", 1)[1])}
+
+    def test_a_site_without_the_field_is_not_updated(self):
+        self.assertIs(self.api.updated(self.url, "k:s", "Listed"), False)
+        self.assertIs(self.api.updated(self.url, "k:s", "Quiet"), False)         # a release that leaves an unknown field out
+        self.assertIs(self.api.updated(self.url, "k:s", "None"), True)           # updated, and no rule yet
+        self.assertIs(self.api.updated(self.url, "k:s", "PP RSD"), True)
+        self.assertEqual(self.asked()[1], {"fields": ["with_buyers"], "filters": [], "limit_page_length": 1})
+
+    def test_another_417_is_no_answer_never_an_older_site(self):
+        n = len(self.seen)
+        with self.assertRaises(app.ShopUnreadable):
+            self.api.updated(self.url, "k:s", "Odd")
+        self.assertEqual(len(self.seen), n + 1)
+
+    def test_the_reads_of_account_buyers(self):
+        self.assertEqual(self.api.people(self.url, "k:s", "PP RSD", "CUST-1"), [{"customer": "CUST-1", "buyer": "Joana Perez"}])
+        self.assertEqual(self.asked()[1], {"fields": list(app.buyers.FIELDS), "filters": [["customer", "=", "CUST-1"]], "limit_page_length": 0})
+        self.assertEqual(self.api.listed(self.url, "k:s", "PP RSD"), {"CUST-1"})       # by the field, never the record's name
+        self.assertEqual(self.asked()[1], {"fields": ["customer"], "filters": [], "limit_page_length": 0})
+        self.assertEqual(self.api.methods(self.url, "k:s"), {"On Account", "House account"})
+        self.assertEqual(self.asked()[1]["filters"], [["type", "=", "On Account"]])
+        self.assertEqual(self.api.store_zone(self.url, "k:s", "Main - S"), "")
+        self.assertEqual(self.asked()[1], {"fields": ["custom_mpos_time_zone"], "filters": [["name", "=", "Main - S"]], "limit_page_length": 0})
+        self.assertEqual(self.api.setting(self.url, "k:s", "PP RSD"), ("", app.SITE_DEFAULT_ZONE))     # chosen by nobody: the site leaves both out
+        self.assertEqual(self.api.setting(self.url, "k:s", "Set"), ("Buyer", "Africa/Nairobi"))
 
     def test_reads_the_whole_group_tree(self):
         self.assertEqual(self.api.tree(self.url, "k:s"), TREE_ROWS)

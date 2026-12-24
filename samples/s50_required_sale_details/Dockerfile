@@ -8,6 +8,7 @@ RUN useradd --system --create-home --uid 10001 app
 WORKDIR /app
 COPY tools/app_template/service/ /app/tools/app_template/service/
 COPY samples/s50_required_sale_details/details.py /app/samples/s50_required_sale_details/details.py
+COPY samples/s50_required_sale_details/buyers.py /app/samples/s50_required_sale_details/buyers.py
 COPY samples/s50_required_sale_details/service/app.py /app/samples/s50_required_sale_details/service/app.py
 
 USER app
