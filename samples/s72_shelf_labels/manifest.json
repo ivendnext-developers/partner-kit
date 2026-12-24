@@ -618,7 +618,7 @@
    "label": "Shelf label file",
    "insert_after": "pp_slp_label_format",
    "default": "0",
-   "description": "Keeps a price file (CSV) of everything this store has a label for, for an electronic shelf label system. Search for Price file to see it. The lists to print go on as before."
+   "description": "Keeps a price file (CSV) of everything this store has a label for, for an electronic shelf label system. Search for Price file to see it. The lists to print go on as before. Before release 27.1.0, do not tick it for a store whose Cash Customer has a price list of its own: its tills charge that list, and the file would not."
   },
   {
    "dt": "Warehouse",

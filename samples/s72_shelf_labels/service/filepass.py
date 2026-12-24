@@ -22,7 +22,7 @@ import slp
 HEAD = ["name", "store", "kind", "made_at", "item_rows", "left_out", "changes_to", "state"]     # never the text, never ``tell``
 PAGE = 5000                          # rows a read of a whole table takes at once
 ITEMS_MAX = 50_000                   # items on sale a site may have for a label file: a function has 512 MB
-WHOLE = 1                            # whole label files at once: 40,000 items took 315 MB one at a time, 607 MB four at once
+WHOLE = 1                            # whole label files at once: four at once at 40,000 items go past the function's memory
 MANY = 2000                          # price rows changed since a label file was written: past it the file is made anew
 NAMED = 150                          # items named in a label file's *Left out*
 
