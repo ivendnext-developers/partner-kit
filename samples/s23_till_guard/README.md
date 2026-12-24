@@ -5,12 +5,13 @@ This sample puts the common checks that a retailer wants before the till takes m
 - no line at a placeholder price;
 - a maximum quantity of one item on a line;
 - a maximum number of lines on one sale;
+- the most of each listed item that one customer may buy in so many days, at all the retailer's tills;
 - no line below its lowest price;
 - a yes or a manager's approval for a large sale;
 - a question at Pay for a walk-in sale;
 - a question or a shelf-life warning when the cashier scans a flagged item.
 
-Each rule is off until the retailer sets it in the app's settings record in Desk. At the till, the cashier sees a refusal in the app's words, a question, or a manager's sign-in.
+Each rule is off until the retailer sets it in the app's settings record in Desk; a limit per customer is a record of its own, one for each offer. At the till, the cashier sees a refusal in the app's words, a question, or a manager's sign-in.
 
 ![The settings record with Warn of a shorter-dated batch instead of asking ticked](screenshots/till-guard-rules-settings.png)
 
@@ -30,6 +31,7 @@ What a partner usually changes:
 
 - **The rules:** `on_check` and `on_scan` in `guard.py`, and the retailer's settings, which `settings_of` reads.
 - **The settings:** the fields of `PP TGR Settings` in `manifest.json` (`max_qty_per_line`, `max_lines_per_sale`, `lowest_unit_price`, `lowest_price_list`, `approval_from`, `approval_answer`, `walk_in_question`, `walk_in_yes`, `walk_in_no`, `confirm_question`, `warn_shorter_shelf_life`).
+- **A limit per customer:** the fields of `PP TGR Customer Limit` in `manifest.json`, `over_limit` in `guard.py` for the rule and its words, and `held` for what counts as bought. If your app limits something else for each customer, copy `held`: it knows orders, hand-overs, changes and returns.
 - **Which items are asked about at the scan:** the field `pp_tgr_confirm_at_scan` on Item in `manifest.json`.
 - **The words the cashier reads:** the messages in `guard.py`.
 - **What it reads of the retailer's records:** one field at a time, by name (`read_field` in `service/app.py`). Never open a POS Profile or a batch by its name: the whole record holds the sign-in name of everyone assigned to the till, or the batch's supplier.
@@ -44,7 +46,8 @@ More: the [recipe](../../recipes/till_guard.md).
 
 - the rules they want, in the `Default` record of *Checkout limits settings* (`PP TGR Settings`); 0 or blank is off. Among them is the question to ask at Pay when the sale is the walk-in's, for example *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.* Once every till runs POS build 2.1.0.749 or later (every release from 26.12.0 has it), the question can have its two buttons, *Pay as walk-in* and *Add club number*;
 - the items to confirm at the scan;
-- a price list of lowest prices. A store's *Time Zone* on its Warehouse says when a dated price starts and ends: blank there, the dates are read in UTC;
+- a price list of lowest prices. A store's *Time Zone* on its Warehouse says when a dated price starts and ends: blank there, the site's own day is used;
+- for an offer or a scarce product, a *Limit per customer* (`PP TGR Customer Limit`): its items, the most, in how many days, and the offer's own dates;
 - for a manager's approval, who may approve.
 
 ## Run it
@@ -61,6 +64,17 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.8.0
+
+- **A limit per customer.** A new record, *Limit per customer* (`PP TGR Customer Limit`), holds an offer's items, the most of each that one customer may buy, in how many days, and the offer's own dates. At Checkout the service adds what this customer already bought of them at any till, less what came back, and refuses what goes over, saying what to take off: *Air Fryer 4 L: 1 per customer in 3 days, and this customer has bought 1. Take 1 off.* A walk-in is held to it on each sale alone, since every walk-in is one record. The refusal comes after the other refusals and before the approvals, and nobody can approve past it.
+  - **What counts** (`held` in `guard.py`): till sales; an order on the day it was first placed, however often it is changed; what was handed over before a change; free units; a case as what it holds. A return comes off when its sale counts, and so does a piece brought back with no receipt. A quotation, a sale on hold and an invoice made in Desk do not count.
+  - **The days are the site's own.** An app has no right to the site's time zone, so the service asks for one till sale of *today*, which iVendNext works out on its own clock (`read_day` in `service/app.py`).
+  - **From release 27.1.0** the till names the sale an exchange gives back (`exchange_of`) and the order a change replaces (`changes_order`), and both are judged. On release 26.12.0 an exchange of a limited item is refused (a return first, then a new sale), and a change to an order is not judged.
+- **The app's user reads two more record types,** POS Invoice and Item (`role_rights`), so an update asks for the retailer's consent. The service asks for the listed items' lines alone: no payment, no price, no other item. The customer's name goes in the request's body, never in its address.
+- **One hosted service answers the sites that have updated and those that have not.** A site without the new record type refuses it as it refuses a record type the app has no right to, so the service asks for a hidden field of the settings beside it (`read_updated`): a site without that field has no limits, and no sale of its is flagged.
+- **A lowest price in a store with no *Time Zone*** starts and ends on the site's own day. Up to 1.7.0 it went by UTC, and it still does on a site that has not updated.
+- The check has 2.2 seconds of its own (2.0 before), and its reads run side by side. Manifest 0.9.0.
 
 ### 1.7.0
 

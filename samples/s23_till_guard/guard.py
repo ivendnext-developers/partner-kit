@@ -8,6 +8,8 @@ Two extension points, one app:
   lines), refuses a sale selling more lines than the shop allows, and asks the cashier (``ask``, the default) — or calls
   a manager (``approve``), if the shop chose it — for a line priced below its item's lowest price (the retailer's own
   price list of lowest prices, per item and unit: ``lowest_prices``) or a sale at or above the shop's approval amount.
+  Between the two comes *Limit per customer* (1.8.0): the most of each listed item that one customer may buy in so many days, at
+  all the retailer's tills (``over_limit``; what the customer holds already is ``held``).
   Otherwise, if the shop set a question for the walk-in (``walk_in_question``) and the sale's customer is the store's walk-in,
   it asks that (``ask``); else it allows.
 - **a capture on scan** (``capture/1``): the product calls it only for an item whose *Confirm at the till when scanned*
@@ -28,6 +30,7 @@ and the door before any money refuses a sale without an allowing answer for exac
 from __future__ import annotations
 
 import base64
+import datetime
 import hashlib
 import hmac
 import math
@@ -207,10 +210,10 @@ def refusal(ctx: dict, rules: dict) -> dict | None:
     return None
 
 
-def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: bool = False) -> dict:
+def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: str = "") -> dict:
     """The answer for one check: the first refusal (``refusal``), then the approvals (a line below its lowest price, from
     ``lowest_prices``, or sold in a unit the item has no lowest price for; the large-sale rule on the total paid), else allow.
-    ``unchecked``: the retailer's lowest prices could not be read, and a large sale's approval says so."""
+    ``unchecked``: what could not be read (*Its lowest prices*), and a large sale's approval says so."""
     refused = refusal(ctx, rules)
     if refused:
         return refused
@@ -254,8 +257,211 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: bool
                 return {"verdict": "approve", "reason": plain(f"Sales of {amount} or more need a manager's approval.")}
             why.append(f"The sale is {amount} or more.")
     if why and unchecked:
-        why.append("Its lowest prices could not be checked.")
+        why.append(f"{unchecked} could not be checked.")
     return _approval(rules, " ".join(why)) if why else {"verdict": "allow"}
+
+
+# ---- Limit per customer (1.8.0) ----------------------------------------------------------------------------------------
+
+LIMIT_FIELDS = ("name", "most", "days", "together", "from_date", "to_date")
+CHANGE = "foc-"       # the till's own reference (``sale_ref``) for a change to an order. From release 27.1.0 the context names that
+                      # order too (``changes_order``); before it nothing says which one it is, and the change is not judged
+
+
+def day_before(day: str, n: int) -> str:
+    """The ISO date ``n`` days before ``day``."""
+    return (datetime.date.fromisoformat(day) - datetime.timedelta(days=n)).isoformat()
+
+
+def limits_of(rows: list) -> list[dict]:
+    """The retailer's *Limit per customer* records, from a list read with a row for each listed item: ``{"name", "most", "days",
+    "together", "from", "to", "items": {item: key}}``, by name. ``key`` is what a unit of the item counts toward: the item
+    itself, or ``""`` when *Count all the items together* is ticked. A record with no most, or none above 0, limits nothing."""
+    out: dict = {}
+    for r in rows:
+        most, code = _number(r.get("most")), str(r.get("item_code") or "")
+        if not most or not code:
+            continue
+        lim = out.setdefault(r["name"], {"name": str(r["name"]), "most": most, "days": max(1, int(_number(r.get("days")))),
+                                         "together": bool(r.get("together")), "from": str(r.get("from_date") or "")[:10],
+                                         "to": str(r.get("to_date") or "")[:10], "items": {}})
+        lim["items"][code] = "" if lim["together"] else code
+    return [out[n] for n in sorted(out)]
+
+
+def with_sizes(limits: list, sizes: list) -> list[dict]:
+    """The limits with every size of a listed style (``sizes``: rows of ``name`` and ``variant_of``) beside it, counted as the
+    style: a style on the list is one item, whatever its size and color, even when one of its sizes is listed too."""
+    return [{**lim, "items": {**lim["items"], **{r["name"]: "" if lim["together"] else r["variant_of"]
+                                                 for r in sizes if r.get("variant_of") in lim["items"]}}} for lim in limits]
+
+
+def is_live(limit: dict, day: str) -> bool:
+    """Whether a limit holds on ``day``: its *From* and *To* are the offer's own dates; blank is open."""
+    return (not limit["from"] or limit["from"] <= day) and (not limit["to"] or day <= limit["to"])
+
+
+def start_of(limit: dict, day: str) -> str:
+    """The first day a limit counts from: so many days, today among them, and never before its *From*."""
+    return max(limit["from"], day_before(day, limit["days"] - 1))
+
+
+def touches(limit: dict, ctx: dict) -> bool:
+    """Whether this sale sells an item of the limit."""
+    return any(line.get("item_code") in limit["items"] for line in sold_lines(ctx))
+
+
+def first_day(placed: dict, name: str) -> str:
+    """The day an order was first placed, however often it was changed since: a change is a new document with a day of its own.
+    ``placed``: the customer's till orders by name, each with the document it was made from. ``""`` when that is before the
+    days that were read."""
+    seen: set = set()
+    while name in placed and name not in seen:
+        seen.add(name)
+        r = placed[name]
+        if r.get("from_mode") != "Order":       # made from nothing, or from a quotation
+            return str(r["posting_date"])[:10]
+        name = r["custom_pos_recall_reference"]
+    return ""
+
+
+def held(docs: list, placed: dict, start: str, changes: str = ""):
+    """What a customer has bought since ``start``: ``(the lines that count, stands)``. ``docs`` are the listed items' lines of the
+    customer's submitted till documents, each with its document's head. ``changes`` names the order that the sale asked about
+    replaces.
+
+    - a sale counts on its own day, an order on the day it was first placed;
+    - an order that a change replaced does not count, nor does what was canceled on it: the change keeps only what was left;
+    - a hand-over does not count, since its order or sale does, but for goods handed over before their order was changed: the
+      change no longer has those;
+    - what comes back is taken off when the sale it was bought on counts. With no sale named, its lines stand as they are;
+    - a quotation sells nothing.
+
+    ``stands(name)`` says whether the goods of a document are in the count: an exchange gives back only what is."""
+    heads = {r["name"]: r for r in docs}
+    replaced = {r["custom_pos_recall_reference"] for r in placed.values() if r.get("from_mode") == "Order"} | {changes}
+
+    def stands(name: str, handed_over: bool = False) -> bool:
+        if name in placed:
+            return (handed_over or name not in replaced) and first_day(placed, name) >= start
+        h = heads.get(name)
+        if not h or h.get("transaction_mode") in ("Quotation", "Order"):
+            return False
+        if h.get("transaction_mode") == "Delivery" and h.get("custom_deliver_against"):
+            return stands(h["custom_deliver_against"], True)
+        return str(h["posting_date"])[:10] >= start
+
+    def counts(h: dict) -> bool:
+        if h.get("return_against"):             # brought back, or (mode Order) an order's line canceled before it was handed over
+            return stands(h["return_against"], h.get("transaction_mode") != "Order")
+        if h.get("transaction_mode") == "Delivery" and h.get("custom_deliver_against"):
+            return h["custom_deliver_against"] in replaced and stands(h["name"])
+        return stands(h["name"])
+    return [r for r in docs if counts(r)], stands
+
+
+def in_stock_units(line: dict, units: dict) -> float:
+    """A line's quantity in its item's stock unit. ``units``: ``{item: (stock unit, {unit: how many stock units it holds})}``. A
+    unit the item does not have is ``ValueError``: nothing is judged."""
+    stock, holds = units[line["item_code"]]
+    factor = 1.0 if line.get("uom") == stock else holds.get(line.get("uom"), 0.0)
+    if not factor:
+        raise ValueError("a line's unit is not one of its item's")
+    return line["qty_milli"] / 1000 * factor
+
+
+def over_limit(ctx: dict, limits: list, day: str, units: dict, docs: list = (), orders: list = ()) -> dict | None:
+    """The refusal of a sale that goes over a *Limit per customer*, or ``None``. ``docs`` and ``orders`` are what the customer
+    bought before (``held``): none for a walk-in, who is held to the limit on each sale by itself, since every walk-in is the
+    same record. What the customer holds, less what this sale brings back, is never below nothing; then what it sells is added.
+    An order first placed before the limit's days is not judged when it is changed: it does not count then either."""
+    placed, changes, over = {r["name"]: r for r in orders}, ctx.get("changes_order") or "", []
+    swap = ctx.get("exchange_of") or {}
+    for lim in limits:
+        if not is_live(lim, day) or not touches(lim, ctx):
+            continue
+        start, items = start_of(lim, day), lim["items"]
+        if changes and first_day(placed, changes) < start:
+            continue
+        rows, stands = held(list(docs), placed, start, changes)
+        had: dict = {}
+        for r in rows:
+            if r["line_item_code"] in items:
+                had[items[r["line_item_code"]]] = had.get(items[r["line_item_code"]], 0.0) + float(r["line_stock_qty"] or 0)
+        back = [line for line in ctx["lines"] if line["qty_milli"] < 0] + (list(swap.get("lines") or []) if swap and stands(swap["invoice"]) else [])
+        for line in back:
+            if line.get("item_code") in items:
+                had[items[line["item_code"]]] = had.get(items[line["item_code"]], 0.0) + in_stock_units(line, units)
+        sold: dict = {}
+        for line in sold_lines(ctx):
+            if line.get("item_code") in items:
+                sold.setdefault(items[line["item_code"]], []).append(line)
+        for key, lines in sold.items():
+            before, now = max(0.0, had.get(key, 0.0)), sum(in_stock_units(line, units) for line in lines)
+            extra = round(before + now - lim["most"], 6)
+            if extra > 0:
+                over.append({"limit": lim, "lines": lines, "had": round(before, 6), "take": min(extra, now)})
+    over.sort(key=lambda v: ctx["lines"].index(v["lines"][0]))       # as the cashier rang them
+    return {"verdict": "refuse", "reason": over_words(over, units)} if over else None
+
+
+def _amount(x: float) -> str:
+    return f"{x:.3f}".rstrip("0").rstrip(".")
+
+
+def _name(line: dict) -> str:
+    return str(line.get("item_name") or line.get("item_code") or "")
+
+
+def _fitted(name: str, words) -> str:
+    """``words(name)``, the name cut until the whole sentence fits: never a number, nor what to do."""
+    return next((t for n in range(60, 7, -2) if len(t := plain(words(plain(name, n)), 400)) <= TEXT_MAX), plain(words(plain(name, 8))))
+
+
+def _off(v: dict, units: dict) -> tuple[str, str]:
+    """``(what to take off, the case it sits in)`` for one item over its limit: *1*, or, when single units cannot make up what is
+    over, whole cases (*1 Case*, *a Case holds 12*)."""
+    cases = [line for line in v["lines"] if line.get("uom") != units[line["item_code"]][0]]
+    single = sum(in_stock_units(line, units) for line in v["lines"]) - sum(in_stock_units(line, units) for line in cases)
+    if not cases or single >= v["take"]:
+        return _amount(v["take"]), ""
+    line = max(cases, key=lambda x: units[x["item_code"]][1][x["uom"]])
+    holds, unit = units[line["item_code"]][1][line["uom"]], plain(line["uom"], 15)
+    return f"{math.ceil(round(v['take'] / holds, 6))} {unit}", f"a {unit} holds {_amount(holds)}"
+
+
+def _listed(head: str, parts: list, end: str = ".") -> str:
+    """``head`` and as many of ``parts`` as the till's sentence holds; the rest as *and 2 more*."""
+    for n in range(len(parts), 0, -1):
+        rest = len(parts) - n
+        text = head + ", ".join(parts[:n]) + (f" and {rest} more" if rest else "") + end
+        if len(text) <= TEXT_MAX or n == 1:
+            return plain(text)
+    return plain(head)
+
+
+def over_words(over: list, units: dict) -> str:
+    """What the cashier reads when a sale is over a limit per customer: the item, the limit, what the customer has bought, and
+    what to take off. With several items over, each and what to take off."""
+    alone: dict = {}
+    for v in over:
+        if not v["limit"]["together"]:          # one item over two limits: the one that takes more off
+            name = _name(v["lines"][0])
+            alone[name] = v if name not in alone or v["take"] > alone[name]["take"] else alone[name]
+    if len(alone) > 1:
+        return _listed("Over the limit per customer. Take off: ", [f"{plain(n, 30)} ({_off(v, units)[0]})" for n, v in alone.items()])
+    v = next(iter(alone.values()), over[0])
+    lim, had, (off, case) = v["limit"], v["had"], _off(v, units)
+    rule = f"{_amount(lim['most'])} per customer"
+    if had and lim["days"] == 1:
+        rule += f" a day, and this customer has bought {_amount(had)} today"
+    elif had:
+        rule += f" in {lim['days']} days, and this customer has bought {_amount(had)}"
+    if lim["together"]:
+        return _listed(f"{plain(lim['name'], 30)}: {rule}. Take {off} off: ", list(dict.fromkeys(plain(_name(x), 30) for x in v["lines"])))
+    room = lim["most"] - had
+    singly = f" and ring up to {_amount(room)} singly" if case and room > 0 and [x["qty_milli"] for x in v["lines"]] == [1000] else ""
+    return _fitted(_name(v["lines"][0]), lambda name: f"{name}: {rule}{', and ' + case if case else ''}. Take {off} off{singly}.")
 
 
 def is_walk_in(customer, cash_customer, profile_customer) -> bool:

@@ -41,17 +41,37 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(app.ROUTES[path][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
 
-    def test_the_integration_role_only_reads_the_settings(self):
-        (dt,) = MANIFEST["doctypes"]
-        self.assertEqual(dt["name"], MANIFEST["prefix"] + " Settings")
-        row = next(p for p in dt["permissions"] if p["role"] != "System Manager")
-        self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
-        self.assertTrue(row["role"].startswith(MANIFEST["prefix"] + " "))   # so the install makes it (the product's install rule)
+    def test_the_integration_role_only_reads(self):
+        kinds = {d["name"].removeprefix(MANIFEST["prefix"] + " "): d for d in MANIFEST["doctypes"]}
+        self.assertEqual(sorted(kinds), ["Customer Limit", "Limited Item", "Settings"])
+        for kind in ("Customer Limit", "Settings"):
+            row = next(p for p in kinds[kind]["permissions"] if p["role"] != "System Manager")
+            self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
+            self.assertTrue(row["role"].startswith(MANIFEST["prefix"] + " "))   # so the install makes it (the product's install rule)
+        self.assertEqual({(r["doctype"], tuple(r["rights"])) for r in MANIFEST["role_rights"]},
+                         {(d, ("read",)) for d in ("POS Invoice", "Item", "Item Price", "Batch", "Warehouse", "POS Profile")})
+
+    def test_the_checks_own_entry_never_changes(self):
+        """An update that changes it takes *May ask for a manager's approval* off the check, on both releases."""
+        self.assertEqual(MANIFEST["extension_subscriptions"][0], {
+            "key": "guard", "point": "check", "label": "Till guard rules", "endpoint_url": "https://host.docker.internal:8125/tgr/check",
+            "timeout_seconds": 3, "down_answer": "allow_and_flag"})
+
+    def test_a_limit_asks_for_three_things_and_a_site_that_has_it_can_be_told(self):
+        import app
+        import guard
+        kinds = {d["name"].removeprefix(MANIFEST["prefix"] + " "): {f["fieldname"]: f for f in d["fields"]} for d in MANIFEST["doctypes"]}
+        limit = kinds["Customer Limit"]
+        self.assertEqual([k for k, f in limit.items() if f.get("reqd")], ["limit_name", "items", "most"])
+        self.assertLessEqual(set(guard.LIMIT_FIELDS) - {"name"}, set(limit))
+        self.assertEqual((limit["days"]["default"], limit["items"]["options"]), ("1", MANIFEST["prefix"] + " Limited Item"))
+        self.assertEqual((kinds["Settings"]["with_limits"]["fieldtype"], kinds["Settings"]["with_limits"]["hidden"]), ("Check", 1))
+        self.assertIn('"with_limits"', Path(app.__file__).read_text())
 
     def test_the_walk_in_is_read_with_warehouse_and_pos_profile_rights_only(self):
         rights = {(r["doctype"], tuple(r["rights"])) for r in MANIFEST["role_rights"] if r["role"] == MANIFEST["prefix"] + " Integration"}
         self.assertLessEqual({("Warehouse", ("read",)), ("POS Profile", ("read",))}, rights)
-        (dt,) = MANIFEST["doctypes"]
+        dt = MANIFEST["doctypes"][0]
         (f,) = [f for f in dt["fields"] if f["fieldname"] == "walk_in_question"]
         self.assertEqual((f["fieldtype"], f.get("reqd"), f.get("default")), ("Data", None, None))   # blank: off
         for name in ("walk_in_yes", "walk_in_no"):       # blank: the till's own Yes / No (and no older till is sent them)
@@ -59,10 +79,10 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual((b["fieldtype"], b.get("reqd"), b.get("default"), b.get("length")), ("Data", None, None, 30))
             self.assertIn("2.1.0.749", b["description"])
 
-    def test_the_settings_record_type_opens_its_help(self):
-        (ps,) = MANIFEST["property_setters"]
-        self.assertEqual((ps["doc_type"], ps["property"]), (MANIFEST["prefix"] + " Settings", "documentation"))
-        self.assertTrue(ps["value"].startswith("https://"))
+    def test_each_record_type_opens_its_help(self):
+        self.assertEqual([(ps["doc_type"], ps["property"]) for ps in MANIFEST["property_setters"]],
+                         [(MANIFEST["prefix"] + kind, "documentation") for kind in (" Settings", " Customer Limit")])
+        self.assertTrue(all(ps["value"].startswith("https://") for ps in MANIFEST["property_setters"]))
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json"), encoding="utf-8") as f:

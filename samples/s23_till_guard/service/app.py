@@ -23,6 +23,16 @@ check of a sale that every other rule allows, when its customer is the store's w
 POS Profile's customer, each read by that one field's name (Warehouse and POS Profile, kept one minute). When those cannot be read the sale is
 allowed: it is a reminder, not a gate. A named customer is never asked.
 
+*Limit per customer* (records of their own, ``<prefix> Customer Limit``, read with the settings and kept as long) judges a sale
+that sells a listed item, after the refusals above and before the approvals. For a named customer it reads that customer's
+submitted till sales of the listed items since the limit's first day, and their till orders (``read_sales``, ``read_orders``:
+the customer's name goes in the request's body, never in its address), the units of the sale's items, and the site's own
+day (``read_day``). It asks for no payment, no price and no other item, and keeps nothing of what a customer bought. A walk-in is
+judged on the sale alone. With no listed item on the sale nothing more is read. When something cannot be read, the other
+rules still answer, a large sale's approval says that the limit was not checked, and any other sale gets 503. A site that
+has not updated to this version has no such record type: that means no limits (``NotUpdated``), never *cannot be read*.
+The integration user needs read on POS Invoice and Item (the manifest's ``role_rights``).
+
 *Lowest prices* (the settings record names one of the retailer's price lists) reads the shop at a check that sells a
 priced line and is not refused: that list's Item Price rows of the basket's items in the sale's currency that name no
 customer, supplier or batch (a price by the pack counts for whole packs, and dates are the store's: ``dated``), about ``PRICE_CHUNK`` bytes of item codes a call, none started once less than ``READ_LEAST`` is left of
@@ -60,6 +70,7 @@ import datetime
 import json
 import os
 import signal
+import ssl
 import sys
 import threading
 import time
@@ -67,6 +78,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zoneinfo
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as TooLate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,7 +99,13 @@ SCAN_BUDGET, EXPIRY_TTL, EXPIRY_MAX = 1.0, 86400, 5000       # the shelf-life an
 PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto", "packing_unit"]
 ZONE = "custom_mpos_time_zone"                # the store's time zone on its Warehouse (*Time Zone*); blank: a price's dates are read in UTC
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
-CHECK_BUDGET, READ_LEAST = 2.0, 0.2           # a check's own time, from its arrival, inside the till's 3 s; the least a read is given
+CHECK_BUDGET, READ_LEAST = 2.2, 0.2           # a check's own time, from its arrival, inside the till's 3 s; the least a read is given
+TLS = ssl.create_default_context()            # one for every read: making it for each costs more than the read
+TLS.set_alpn_protocols(["http/1.1"])
+SALE_FIELDS = ["name", "posting_date", "transaction_mode", "custom_deliver_against", "return_against", "items.name as line_name",
+               "items.item_code as line_item_code", "items.stock_qty as line_stock_qty"]
+ORDER_FIELDS = ["name", "posting_date", "custom_pos_recall_reference", "custom_pos_recall_reference.posting_date as from_day",
+                "custom_pos_recall_reference.transaction_mode as from_mode"]
 #        route          (secret key, read the context,     answer)
 ROUTES = {"/tgr/check": ("guard", guard.check_context, guard.on_check),
           "/tgr/scan": ("on_scan", guard.scan_context, guard.on_scan)}
@@ -94,6 +113,10 @@ ROUTES = {"/tgr/check": ("guard", guard.check_context, guard.on_check),
 
 class ShopUnreadable(Exception):
     pass
+
+
+class NotUpdated(ShopUnreadable):
+    """The shop refused a read naming a field its record type lacks: a site that has not taken this version yet."""
 
 
 READ_ERRORS = (urllib.error.URLError, OSError, http.client.HTTPException, ValueError)   # a cut answer or TLS too
@@ -112,13 +135,25 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _open(req, timeout: float):
+    return urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=TLS)).open(req, timeout=timeout)
+
+
+def _no_such_field(e) -> bool:
+    """A refusal of a field that is not there, told by its kind: its words are in the site's own language."""
+    try:
+        return e.code == 417 and json.loads(e.read() or b"{}").get("exc_type") == "DataError"
+    except (ValueError, AttributeError, OSError, http.client.HTTPException):
+        return False
+
+
 def read_settings(url: str, key: str, prefix: str, timeout: float = READ_TIMEOUT) -> dict | None:
     """The shop's ``<prefix> Settings`` record ``Default`` over the record API; ``None`` when the shop says that record does
     not exist yet. Any other 404 (no such record type: a wrong prefix; a wrong address) is unreadable, never "rules off"."""
     path = "/api/resource/" + urllib.parse.quote(f"{prefix} Settings") + "/Default"
     req = urllib.request.Request(url.rstrip("/") + path, headers={"Authorization": f"token {key}", "Accept": "application/json"})
     try:
-        with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
+        with _open(req, timeout) as r:
             data = _object(r.read()).get("data")
             if not isinstance(data, dict) or not data:
                 raise ValueError("the answer carries no record")    # a missing record is the 404 above, never a 200
@@ -133,16 +168,86 @@ def read_settings(url: str, key: str, prefix: str, timeout: float = READ_TIMEOUT
         raise ShopUnreadable(type(e).__name__) from None
 
 
-def _get(url: str, key: str, path: str, timeout: float):
-    req = urllib.request.Request(url.rstrip("/") + path, headers={"Authorization": f"token {key}", "Accept": "application/json"})
+def _get(url: str, key: str, path: str, timeout: float, body: dict | None = None):
+    """``body`` goes in the request's body, which the shop reads as it reads the address: for a customer's name, which no web
+    server's log should keep, and for a list of any length (a shop refuses a request line over 4,094 bytes)."""
+    req = urllib.request.Request(url.rstrip("/") + path, method="GET", data=json.dumps(body).encode() if body else None,
+                                 headers={"Authorization": f"token {key}", "Accept": "application/json",
+                                          **({"Content-Type": "application/json"} if body else {})})
     try:
-        with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
+        with _open(req, timeout) as r:
             return _object(r.read())
     except urllib.error.HTTPError as e:
+        kind = NotUpdated if _no_such_field(e) else ShopUnreadable
         e.close()
-        raise ShopUnreadable(f"the shop answered {e.code}") from None
+        raise kind(f"the shop answered {e.code}") from None
     except READ_ERRORS as e:
         raise ShopUnreadable(type(e).__name__) from None
+
+
+def _rows(url: str, key: str, doctype: str, fields: list, filters: list, timeout: float, must: str, limit: int = 0) -> list[dict]:
+    """A list read asked for in the request's body. Every row must carry ``must``, a field that was asked for: a shop whose request
+    lost its body on the way answers the names of any records, never to be counted."""
+    rows = _get(url, key, "/api/resource/" + urllib.parse.quote(doctype), timeout,
+                {"fields": json.dumps(fields), "filters": json.dumps(filters), "limit_page_length": limit}).get("data")
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and must in r for r in rows):
+        raise ShopUnreadable("the shop's answer is not what was asked for")
+    return rows
+
+
+def read_limits(url: str, key: str, prefix: str, timeout: float) -> list[dict]:
+    """The *Limit per customer* records, a row for each listed item (``guard.limits_of``)."""
+    return _rows(url, key, f"{prefix} Customer Limit", [*guard.LIMIT_FIELDS, "items.item_code as item_code"], [], timeout, "item_code")
+
+
+def read_updated(url: str, key: str, prefix: str, timeout: float) -> bool:
+    """Whether the site has *Limit per customer*: one that has not updated refuses a read naming the settings' hidden field. (It
+    refuses the record type it lacks as it refuses one the app has no right to, so that answer alone says neither.)"""
+    try:
+        _get(url, key, "/api/resource/" + urllib.parse.quote(f"{prefix} Settings") + "?" + urllib.parse.urlencode(
+            {"fields": json.dumps(["name", "with_limits"]), "limit_page_length": 1}), timeout)
+    except NotUpdated:
+        return False
+    return True
+
+
+def read_sizes(url: str, key: str, items: list, timeout: float) -> list[dict]:
+    """Every size of the styles among ``items``."""
+    return _rows(url, key, "Item", ["name", "variant_of"], [["variant_of", "in", items]], timeout, "variant_of")
+
+
+def read_units(url: str, key: str, items: list, timeout: float) -> dict:
+    """The items' units, ``{item: (stock unit, {unit: how many stock units it holds})}``: those columns by name, never an item's own
+    record, which carries its cost and its suppliers."""
+    out: dict = {}
+    for r in _rows(url, key, "Item", ["name", "stock_uom", "uoms.uom as unit", "uoms.conversion_factor as holds"], [["name", "in", items]], timeout, "holds"):
+        out.setdefault(r["name"], (r.get("stock_uom"), {}))[1][r.get("unit")] = float(r["holds"] or 0)
+    return out
+
+
+def read_sales(url: str, key: str, customer: str, items: list, since: str, timeout: float) -> list[dict]:
+    """The lines of ``items`` in the customer's submitted till documents dated ``since`` or later, each with its document's head."""
+    rows = _rows(url, key, "POS Invoice", SALE_FIELDS, [["customer", "=", customer], ["docstatus", "=", 1], ["posting_date", ">=", since],
+                                                        ["POS Invoice Item", "item_code", "in", items]], timeout, "line_name")
+    return list({r["line_name"]: r for r in rows if r["line_name"]}.values())
+
+
+def read_orders(url: str, key: str, customer: str, since: str, timeout: float) -> list[dict]:
+    """The customer's till orders dated ``since`` or later, each with the document it was made from: an order that was changed is
+    a new document, dated the day of the change."""
+    return _rows(url, key, "POS Invoice", ORDER_FIELDS, [["customer", "=", customer], ["docstatus", "=", 1], ["posting_date", ">=", since],
+                                                         ["transaction_mode", "=", "Order"], ["is_return", "=", 0]], timeout, "from_mode")
+
+
+def read_day(url: str, key: str, timeout: float) -> str:
+    """The site's own day, on which its sales are dated, or ``""`` when no sale can say. The app has no right to the site's time
+    zone, so it asks for one till sale of *today*, which the site works out on its own clock; before the first sale of
+    a day, for one of *yesterday*."""
+    for word, days in (("today", 0), ("yesterday", 1)):
+        rows = _rows(url, key, "POS Invoice", ["posting_date"], [["posting_date", "Timespan", word]], timeout, "posting_date", 1)
+        if rows:
+            return (datetime.date.fromisoformat(str(rows[0]["posting_date"])[:10]) + datetime.timedelta(days=days)).isoformat()
+    return ""
 
 
 def read_batches(url: str, key: str, item: str, store: str, timeout: float) -> list[tuple[str, float]]:
@@ -185,16 +290,18 @@ def read_lowest(url: str, key: str, price_list: str, items: list[str], currency:
 def read_walk_in(url: str, key: str, store: str, profile: str, left=lambda: READ_TIMEOUT) -> tuple[str, str]:
     """The store's walk-in names, as the till decides them: ``(the warehouse's cash customer, the POS Profile's customer)``,
     each ``""`` when blank, and that field alone (``read_field``). ``left()`` is the time the check has left, asked again
-    before each read, so both reads share one deadline. The integration user needs read on Warehouse and POS Profile
+    before each read, so both reads share one deadline, side by side. The integration user needs read on Warehouse and POS Profile
     (the manifest's ``role_rights`` give it)."""
-    def one(doctype: str, name: str, field: str) -> str:
-        if not name:
-            return ""
-        time_left = left()
-        if time_left < READ_LEAST:
-            raise ShopUnreadable("the walk-in took too long")
-        return read_field(url, key, doctype, name, field, min(time_left, READ_TIMEOUT))
-    return one("Warehouse", store, "custom_cash_customer"), one("POS Profile", profile, "customer")
+    pool, jobs = ThreadPoolExecutor(max_workers=2), []
+    try:
+        for doctype, name, field in (("Warehouse", store, "custom_cash_customer"), ("POS Profile", profile, "customer")):
+            time_left = left()
+            if name and time_left < READ_LEAST:
+                raise ShopUnreadable("the walk-in took too long")
+            jobs.append(pool.submit(read_field, url, key, doctype, name, field, min(time_left, READ_TIMEOUT)) if name else None)
+        return tuple(job.result() if job else "" for job in jobs)
+    finally:
+        pool.shutdown(wait=False)
 
 
 def read_zone(url: str, key: str, store: str, timeout: float) -> str:
@@ -220,9 +327,14 @@ def _chunks(items: list[str]):
         yield chunk
 
 
+READS = {"limits": read_limits, "updated": read_updated, "sizes": read_sizes, "units": read_units, "sales": read_sales,
+         "orders": read_orders, "day": read_day}
+
+
 class Service:
     def __init__(self, conf: dict, store=None, reader=read_settings, clock=time.monotonic,
-                 batches=read_batches, expiry=read_expiry, prices=read_lowest, now=utc_now, zone=read_zone, walk=read_walk_in):
+                 batches=read_batches, expiry=read_expiry, prices=read_lowest, now=utc_now, zone=read_zone, walk=read_walk_in,
+                 reads=None):
         self.prefix = (conf.get("TGR_PREFIX") or "PP TGR").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.reader, self.clock, self.cache, self.lock = reader, clock, {}, threading.Lock()
@@ -230,6 +342,8 @@ class Service:
         self.prices, self.now, self.lowest_cache = prices, now, {}
         self.zone, self.zone_cache = zone, {}
         self.walk, self.walk_cache = walk, {}
+        self.reads = {**READS, **(reads or {})}         # *Limit per customer*'s reads
+        self.limits_cache, self.units_cache, self.day_cache = {}, {}, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
@@ -266,6 +380,128 @@ class Service:
         with self.lock:
             self.cache[name] = (now, rules)
         return rules
+
+    def left(self, t0: float) -> float:
+        """The time this check has left, for a read about to start."""
+        left = CHECK_BUDGET - (self.clock() - t0)
+        if left < READ_LEAST:
+            raise ShopUnreadable("the check ran out of time")
+        return left
+
+    def side_by_side(self, t0: float, calls: dict) -> dict:
+        """Every call's answer, all started at once: ``{name: its answer, or the ShopUnreadable it raised}``. None is waited for
+        past the check's own time: a read still waiting then is left behind, and never holds the answer back."""
+        pool, out = ThreadPoolExecutor(max_workers=len(calls)), {}
+        try:
+            jobs = {k: pool.submit(*call) for k, call in calls.items()}
+            for k, job in jobs.items():
+                try:
+                    out[k] = job.result(max(0.0, CHECK_BUDGET - (self.clock() - t0)))
+                except TooLate:
+                    out[k] = ShopUnreadable("the shop did not answer in time")
+                except ShopUnreadable as e:
+                    out[k] = e
+            return out
+        finally:
+            pool.shutdown(wait=False)
+
+    def all_of(self, t0: float, calls: dict) -> dict:
+        """``side_by_side`` where every answer is needed."""
+        out = self.side_by_side(t0, calls)
+        for v in out.values():
+            if isinstance(v, ShopUnreadable):
+                raise v
+        return out
+
+    def limits(self, name: str, shop: dict | None, t0: float) -> list:
+        """The shop's *Limit per customer* records with every size of a listed style, kept as the settings are. Those whose dates
+        are past, or still to come, are left out. A site that has not updated has none."""
+        now = self.clock()
+        with self.lock:
+            hit = self.limits_cache.get(name)
+        if hit and now - hit[0] < SETTINGS_TTL:
+            return hit[1]
+        try:
+            if not shop:
+                raise ShopUnreadable("the shop has not handed over its integration user's key")
+            at, left = (shop["url"], shop["key"]), self.left(t0)
+            got = self.side_by_side(t0, {k: (self.reads[k], *at, self.prefix, left) for k in ("limits", "updated")})
+            found = []
+            if got["updated"] is not False:
+                if isinstance(got["limits"], ShopUnreadable):
+                    raise got["limits"]
+                found = [lim for lim in guard.limits_of(got["limits"]) if any(guard.is_live(lim, d) for d in self.days())]
+            if found:
+                items = sorted({it for lim in found for it in lim["items"]})
+                sizes = self.all_of(t0, {"sizes": (self.reads["sizes"], *at, items, self.left(t0))})["sizes"]
+                found = guard.with_sizes(found, sizes)
+        except ShopUnreadable:
+            if hit and now - hit[0] < SETTINGS_STALE:
+                return hit[1]
+            raise
+        with self.lock:
+            self.limits_cache[name] = (now, found)
+        return found
+
+    def days(self) -> list[str]:
+        """UTC's own day, the one before and the one after: the site's is one of them."""
+        return [(self.now() + datetime.timedelta(days=n)).date().isoformat() for n in (0, -1, 1)]
+
+    def day(self, name: str, shop: dict, t0: float) -> str:
+        """The site's own day, kept a minute; UTC's when no till sale of today or yesterday can say it."""
+        now = self.clock()
+        with self.lock:
+            hit = self.day_cache.get(name)
+        if not hit or now - hit[0] >= WALK_TTL:
+            hit = (now, self.reads["day"](shop["url"], shop["key"], self.left(t0)) or self.days()[0])
+            with self.lock:
+                self.day_cache[name] = hit
+        return hit[1]
+
+    def units(self, name: str, shop: dict, items: list, t0: float) -> dict:
+        """The items' units, each kept a minute."""
+        now = self.clock()
+        with self.lock:
+            out = {it: hit[1] for it in items if (hit := self.units_cache.get((name, it))) and now - hit[0] < SETTINGS_TTL}
+        missing = [it for it in items if it not in out]
+        if missing:
+            read = self.reads["units"](shop["url"], shop["key"], missing, self.left(t0))
+            if set(missing) - set(read):
+                raise ShopUnreadable("an item could not be read")
+            with self.lock:
+                if len(self.units_cache) >= EXPIRY_MAX:
+                    self.units_cache.clear()
+                self.units_cache.update({(name, it): (now, read[it]) for it in missing})
+            out.update(read)
+        return out
+
+    def limited(self, name: str, shop: dict | None, ctx: dict, limits: list, t0: float) -> dict | None:
+        """*Limit per customer*: the refusal of a sale that goes over one, else ``None``. Raises ``ShopUnreadable`` when it could
+        not be judged: with the walk-in's names unread too, or the walk-ins' own sales would be added up as one person's."""
+        changes = ctx.get("changes_order") or ""
+        if str(ctx.get("sale_ref") or "").startswith(guard.CHANGE) and not changes:
+            return None                                 # before release 27.1.0 nothing says which order is changed
+        limits = [lim for lim in limits if guard.touches(lim, ctx)]
+        if not limits:
+            return None
+        if not shop:
+            raise ShopUnreadable("the shop has not handed over its integration user's key")
+        customer, swap = ctx.get("customer") or "", (ctx.get("exchange_of") or {}).get("lines") or []
+        listed = sorted({ln["item_code"] for ln in [*ctx["lines"], *swap] if any(ln.get("item_code") in lim["items"] for lim in limits)})
+        got = self.all_of(t0, {"day": (self.day, name, shop, t0), "units": (self.units, name, shop, listed, t0),
+                               **({"names": (self.walk_ins, name, shop, ctx, t0)} if customer else {})})
+        limits, sales, orders = [lim for lim in limits if guard.is_live(lim, got["day"])], [], []
+        if limits and customer and not guard.is_walk_in(customer, *got["names"]):
+            keys = {(lim["name"], lim["items"][ln["item_code"]]) for lim in limits for ln in guard.sold_lines(ctx) if ln.get("item_code") in lim["items"]}
+            items = sorted({it for lim in limits for it, key in lim["items"].items() if (lim["name"], key) in keys})
+            since, at = min(guard.start_of(lim, got["day"]) for lim in limits), (shop["url"], shop["key"], customer)
+            bought = self.all_of(t0, {"sales": (self.reads["sales"], *at, items, since, self.left(t0)),
+                                      "orders": (self.reads["orders"], *at, since, self.left(t0))})
+            sales, orders = bought["sales"], bought["orders"]
+        try:
+            return guard.over_limit(ctx, limits, got["day"], got["units"], sales, orders)
+        except (ValueError, KeyError, TypeError) as e:
+            raise ShopUnreadable(type(e).__name__) from None
 
     def lowest(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
         """*Lowest prices*: ``guard.lowest_prices`` of the basket's priced sold items, read in chunks (``_chunks``) for the
@@ -310,10 +546,9 @@ class Service:
 
     def dated(self, name: str, shop: dict | None, ctx: dict, rows: list, t0: float) -> dict:
         """The lowest prices on the store's own day. Its time zone is read (and kept a minute) only when a price that starts or
-        ends about today makes the day matter; the last one read stands in while it cannot be. With none set, or none read yet, the day
-        is UTC's."""
-        now = self.now()
-        days = [(now + datetime.timedelta(days=n)).date().isoformat() for n in (0, -1, 1)]
+        ends about today makes the day matter; the last one read stands in while it cannot be. With none set, the day is the
+        site's own (``day``); when that cannot be read either, UTC's."""
+        now, days = self.now(), self.days()
         lowest = [guard.lowest_prices(rows, ctx.get("currency") or "", d) for d in days]
         if lowest[0] == lowest[1] == lowest[2]:
             return lowest[0]
@@ -331,9 +566,31 @@ class Service:
             except ShopUnreadable:
                 pass
         try:
-            return lowest[days.index(now.astimezone(zoneinfo.ZoneInfo(hit[1])).date().isoformat())] if hit and hit[1] else lowest[0]
+            if hit and hit[1]:
+                return lowest[days.index(now.astimezone(zoneinfo.ZoneInfo(hit[1])).date().isoformat())]
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            pass
+        try:
+            return lowest[days.index(self.all_of(t0, {"day": (self.day, name, shop, t0)})["day"])] if shop else lowest[0]
+        except (ShopUnreadable, ValueError):            # a site that has not updated gives the app no right to a sale
             return lowest[0]
+
+    def walk_ins(self, name: str, shop: dict | None, ctx: dict, t0: float) -> tuple[str, str]:
+        """The store's walk-in names (``read_walk_in``), kept a minute for each store and POS Profile."""
+        store, profile, now = ctx.get("store") or "", ctx.get("pos_profile") or "", self.clock()
+        key = (name, store, profile)
+        with self.lock:
+            hit = self.walk_cache.get(key)
+        if hit and now - hit[0] < WALK_TTL:
+            return hit[1]
+        if not shop:
+            raise ShopUnreadable("the shop has not handed over its integration user's key")
+        names = self.walk(shop["url"], shop["key"], store, profile, lambda: CHECK_BUDGET - (self.clock() - t0))
+        with self.lock:
+            if len(self.walk_cache) >= EXPIRY_MAX:
+                self.walk_cache.clear()
+            self.walk_cache[key] = (now, names)
+        return names
 
     def reminder(self, name: str, shop: dict | None, ctx: dict, rules: dict, t0: float) -> dict:
         """*Question to ask at Pay for a walk-in sale*, for a sale the other rules allow. The store's walk-in is read once a
@@ -341,23 +598,7 @@ class Service:
         down, the key is gone, the time is spent) the answer is allow, never a refusal and never a 503."""
         customer = ctx.get("customer") or ""
         try:
-            if customer:
-                store, profile, now = ctx.get("store") or "", ctx.get("pos_profile") or "", self.clock()
-                key = (name, store, profile)
-                with self.lock:
-                    hit = self.walk_cache.get(key)
-                if hit and now - hit[0] < WALK_TTL:
-                    names = hit[1]
-                else:
-                    if not shop:
-                        return {"verdict": "allow"}
-                    names = self.walk(shop["url"], shop["key"], store, profile, lambda: CHECK_BUDGET - (self.clock() - t0))
-                    with self.lock:
-                        if len(self.walk_cache) >= EXPIRY_MAX:
-                            self.walk_cache.clear()
-                        self.walk_cache[key] = (now, names)
-            else:
-                names = ("", "")
+            names = self.walk_ins(name, shop, ctx, t0) if customer else ("", "")
             return guard.walk_in_question(ctx, rules, guard.is_walk_in(customer, *names))
         except Exception as e:                      # whatever goes wrong with the walk-in: allow, it is a reminder
             print(json.dumps({"route": "/tgr/check", "walk_in": "unread", "error": type(e).__name__}), flush=True)
@@ -414,24 +655,34 @@ class Service:
             return 400, {"error": str(e)}
         if path == "/tgr/check" and ctx["stage"] != "sale" and not guard.sold_lines(ctx):
             return 200, {"verdict": "allow"}            # a plain return sells nothing: no need to read the shop
+        pool = ThreadPoolExecutor(max_workers=1)        # the limits are read beside the settings, for a check alone
         try:
+            limits = pool.submit(self.limits, name, shop, t0) if path == "/tgr/check" else None
             rules = self.rules(name, shop)
         except ShopUnreadable:
             return 503, {"error": "the shop's settings cannot be read"}
+        finally:
+            pool.shutdown(wait=False)
         if path == "/tgr/scan" and rules["shelf_warning"]:
             return 200, self.shelf(name, shop, ctx, t0)
         if path == "/tgr/check":
             refused = guard.refusal(ctx, rules)          # first, and from the settings alone: never lost to a price read
             if refused:
                 return 200, refused
+            unread, lowest = [], {}
+            try:
+                refused = self.limited(name, shop, ctx, limits.result(max(0.0, CHECK_BUDGET - (self.clock() - t0))), t0)
+                if refused:
+                    return 200, refused
+            except (ShopUnreadable, TooLate):
+                unread.append("limit per customer")
             try:
                 lowest = self.lowest(name, shop, ctx, rules, t0)
             except ShopUnreadable:
-                plain = guard.on_check(ctx, rules, {}, unchecked=True)   # a large sale still goes to its approval, saying so
-                if plain["verdict"] != "allow":
-                    return 200, plain
-                return 503, {"error": "the shop's lowest prices cannot be read"}
-            out = guard.on_check(ctx, rules, lowest)
+                unread.append("lowest prices")
+            out = guard.on_check(ctx, rules, lowest, unchecked="Its " + " and ".join(unread) if unread else "")
+            if unread:                                   # a large sale still goes to its approval, saying so
+                return (200, out) if out["verdict"] != "allow" else (503, {"error": f"the shop's {' and '.join(unread)} cannot be read"})
             if out["verdict"] == "allow" and rules["walk_in_question"] and ctx["stage"] == "sale":
                 return 200, self.reminder(name, shop, ctx, rules, t0)     # last: after every refusal and approval
             return 200, out
