@@ -4,6 +4,8 @@ This app makes a customer group give some sale details before they pay. The reta
 
 ![The sale refused at Pay in the rule's words](screenshots/required-sale-details-refused.png)
 
+It can also check who buys on account (*Account buyers*). The retailer keeps a list of people for each account customer, and the till leaves **On Account** out when the buyer named on the sale is not on that customer's list. Cash and cards stay.
+
 **Industries:** every industry
 
 **When to use it:** a sale detail matters for some customers only. The *Required* switch on a Sale Attribute applies to every customer on every till; this app applies it only to the groups and tills the retailer names.
@@ -21,6 +23,7 @@ What a partner usually changes:
 - **What is checked:** `missing` and `on_check` in `details.py` (the value and not only its presence; a detail per line, which the check sends as `line_attributes`).
 - **The rule's reach:** `deciding` in `details.py` (a rule per customer, from a field you add to Customer, or per terminal, which the check sends as `pos_terminal`).
 - **The rule's fields:** `PP RSD Rule`, `PP RSD Rule Detail` and `PP RSD Rule Profile` in `manifest.json`.
+- **Who may buy on account:** `judge` in `buyers.py` (a limit for each day, a list for each branch) and the `PP RSD Account Buyer` row in `manifest.json`.
 - **Your address:** `allowed_urls` in `manifest.json`.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 
@@ -32,7 +35,8 @@ More: the [recipe](../../recipes/required_sale_details.md).
 
 - the sale details themselves: one **Sale Attribute** for each, switched on, with no default value and its *Required* switch left off;
 - one *Required sale details rule* (`PP RSD Rule`) for each customer group that needs one;
-- who may change a customer's group.
+- who may change a customer's group;
+- for account buyers: a sale detail for the buyer, such as *Buyer*, chosen in *Account buyers settings*; the role *Account buyers* for the clerk who keeps the lists; and one *Account buyers* record for each customer that sends a list.
 
 ## Run it
 
@@ -46,9 +50,15 @@ ivn try
 - First, in Desk: if the site has no *Sale Attribute* for the detail, make one (switched on, *Required* off, no default). Then make a *Required sale details rule*: *Customer group*, the detail under *Sale details needed*, your till under *Only at these POS Profiles*, and *Words the cashier reads*. The app installs no rule, so until then every sale goes through.
 - Choose a customer in that group and press Checkout; the till stops it with your words.
 - Fill the detail in Sale details and press Checkout again.
+- For account buyers: make a *Sale Attribute* named *Buyer*, choose it in *Account buyers settings*, and make an *Account buyers* record for a customer with one name on it. Your till needs a payment method of type *On Account*. Wait a minute, then sell to that customer: with another name in *Buyer*, the payment screen dims **On Account** and says why.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.2.0
+
+- *Account buyers*: a list for each customer of who may buy on its account, by name or number, with a last day and a largest sale if wanted. The till leaves the *On Account* methods out for anyone else. New: `buyers.py`, two record types and a setting, two save rules, the role `PP RSD Account Buyers`, and read on Mode of Payment, Warehouse and System Settings for the app's user. Nothing changes until the retailer chooses the buyer's detail, or on a site that has not updated. Manifest 0.3.0.
+- The app's own refusal ends *then Checkout*, as the till's button reads (it said *then Pay*).
 
 ### 1.1.3
 

@@ -10,7 +10,7 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 
 ## What the cashier sees
 
-- A sale whose customer's group needs a detail left empty: *"This sale can't be paid"* and the retailer's sentence, or *"Customers in ⟨group⟩ need ⟨details⟩. Fill in the sale's details, then Pay."*
+- A sale whose customer's group needs a detail left empty: *"This sale can't be paid"* and the retailer's sentence, or *"Customers in ⟨group⟩ need ⟨details⟩. Fill in the sale's details, then Checkout."*
 - The detail filled, and Checkout again: the payment screen as always.
 - Any other sale: the payment screen as always. Every refund: the refund choices as always.
 
@@ -36,7 +36,7 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 
 3. **Check every call with the check's secret** (`<app>:sub:<key>`; the sample's key is `details`), and refuse a timestamp more than five minutes from yours.
 
-4. **Answer a refund at once.** `stage` is `"return"` for every refund, the returned items of an exchange and a return without its sale: allow, and read nothing. The new items of an exchange come as `stage: "sale"`, and your service judges them. One exception: an exchange rung without its sale, when nothing is owed, comes as `"return"` with its sold lines (positive `qty_milli`). The sample allows it. To judge those lines, answer with a sentence for the refund screen, never *then Pay*.
+4. **Answer a refund at once.** `stage` is `"return"` for every refund, the returned items of an exchange and a return without its sale: allow, and read nothing. The new items of an exchange come as `stage: "sale"`, and your service judges them. One exception: an exchange rung without its sale, when nothing is owed, comes as `"return"` with its sold lines (positive `qty_milli`). The sample allows it. To judge those lines, answer with a sentence for the refund screen, never *then Checkout*.
 
 5. **Read the rules and the group tree** at the same time, with your integration user's key, and keep them a minute: `GET /api/resource/<PREFIX> Rule` with `fields` `["name","customer_group","words","details.sale_attribute","profiles.pos_profile"]` (iVendNext answers one row per detail and POS Profile, a left join: count each detail once), `filters` `[["enabled","=",1]]` and `limit_page_length` 0; and `GET /api/resource/Customer Group` with `["name","lft","rgt"]`. iVendNext gives your role a plain **read on Customer Group**, and your manifest gives it read on the rule records. If either read fails, answer 503, so that the till applies your down answer. Never decide on half the rules.
 
@@ -44,13 +44,52 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 
 7. **Refuse while a needed detail is empty.** `sale_attributes` has the sale's details as the cashier filled them, `[{"name", "value"}]`, by the Sale Attribute's name. A detail that the rule needs is missing if it is absent, empty or only spaces. Answer `{"verdict":"refuse","reason":"…"}` with the rule's words, or with a sentence that names the missing details and what to do. Use plain text of 1 to 140 characters: cut the list, never the instruction. Nothing missing: `{"verdict":"allow"}`.
 
+## Account buyers
+
+An account customer gives the retailer a list of the people who may buy on its account. At Checkout the till leaves **On Account** out unless the buyer named on the sale is on that customer's list; cash and cards stay. The buyer is a sale detail like any other, so the sale keeps the name or number that the cashier typed.
+
+**What the retailer keeps:**
+- one *Account buyers* record (`<PREFIX> Account Buyers`) for each customer that sends a list, named by the customer, with a row for each person: *Name*, and if wanted *Number*, *Until* (the last day) and *Largest sale*. The clerk pastes the rows from Excel. A customer with no record buys as before. A record with no rows means that nobody may buy;
+- *Account buyers settings* (`<PREFIX> Account Buyers Settings`), one field: the sale detail that the buyer is typed in. Empty after the install, and while it is empty nothing is checked.
+
+**What the cashier sees**, when a customer with a list is on the sale (`buyers.py`, `judge`):
+
+| What is in the detail | The till |
+|---|---|
+| A name on the list | The payment screen, as always |
+| A number on the list | Asks *"1042 is Joana Perez on this account. Is that the name on their card?"* **No** goes back to the basket |
+| Nothing | **On Account** is dimmed: *"This account lists who may buy on it. Go back, fill Buyer in Sale details, and tap Checkout again."* |
+| Anyone else | **On Account** is dimmed: *"Jo Perez is not on this account's list. Check the name or type their number, or take another payment."* |
+| A buyer past their last day, or over their largest sale | **On Account** is dimmed, with the date or the amounts |
+
+If the till offers nothing but **On Account**, the sale is refused with the same sentence.
+
+**Build it like this:**
+
+1. **Leave out only methods that this till offers.** Read every *Mode of Payment* of type *On Account*, and name those in the call's `offered_tenders`. One name the till does not offer voids your whole answer, and the down answer leaves **On Account** open.
+2. **Read the list by its *Customer* field,** never by the record's name: a renamed customer's record keeps its old name. Use no row that names another customer.
+3. **Compare whole texts,** tidied the same way on both sides: spaces, capitals and invisible marks do not count; an accent does, and *0042* is not *42*. Accept nothing near. Two rows that match stop the sale on account: your service cannot tell which person it is.
+4. **Count the last day on the store's own calendar:** the **Time Zone** on its Warehouse, else the site's (*System Settings*). Compare the largest sale with `totals.grand_minor`.
+5. **Read the list at each such sale and never keep it,** so a person taken off it cannot buy at the next Checkout. Keep for a minute only which customers have a list: a customer's first list takes up to a minute to count.
+6. **A read that fails is no answer (503), never *no list*.**
+7. **Serve the sites that have not updated.** Your service changes for every retailer at once, their manifest only when they update. Give a record type that you already read a new hidden field (the sample's `with_buyers` on the rule) and name it in that read: a site without it answers 417 with `exc_type` *DataError*. Read again without the field and answer as before. Do not change the check's address or name in the manifest: an update that changes a check clears the retailer's *May ask for a manager's approval*.
+8. **Refuse doubles as the clerk saves,** with two save rules of kind `unique_in_rows`, on the name and on the number.
+9. **Give the clerk's role *Select* on Customer** (`role_rights`), or the form cannot find one.
+
+**What it does not do:**
+- It checks the name on the sale. The cashier still checks that the person is that buyer, also when a quote or a held sale already carries a name.
+- If your service does not answer, the sale goes on with every payment method and is flagged, unless the retailer sets the check to refuse, which stops cash sales too.
+- Refunds, a Sales Invoice made in Desk, and an order that head office bills later are not checked.
+- The till's own box *Verify the buyer* on the On account screen keeps nothing: leave it empty.
+- A deleted row stays in the record's change history, and a deleted record in *Deleted Document*, until an administrator clears them. Never ask for a national ID number.
+
 ## Limits
 
 - Sales only. Your service does not judge refunds or an exchange's returned items. It judges an exchange's new items as a sale, except for an exchange rung without its sale when nothing is owed.
 - A detail switched off, or hidden by a field rule, cannot be filled at the till: take it off the rules first.
 - After a refusal, four screens each show a *Sale details* row: the exchange screen, a sale made from a quote, an order made from a quote, and an order's change screen. The cashier fills the detail there and presses that screen's own button again. (A quote converted while the till is offline shows none.) The till also checks an order and a layaway plan when they are placed, as a sale (`stage: "sale"`): your rule applies there too.
 - The sale's details, not a line's (`line_attributes`): a line rule is your version.
-- The rule checks that a value is present, not that it is right. The Sale Attribute's *Regex Pattern* checks the value's shape.
+- The rule checks that a value is present, not that it is right (Account buyers compares one detail with a list, for **On Account** alone). The Sale Attribute's *Regex Pattern* checks the value's shape.
 - One rule for each customer group. To give one customer a rule, put that customer in a separate group.
 - Offline, the till does not call your service: iVendNext flags the sale when it syncs, and never refuses it.
 - **Where the check runs:** online, every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit, and again when an order's change is saved. An account collection and a gift card's balance paid out in cash are not checked. With the check on, a sale booked anywhere but the till (the POS screen of iVendNext Desk, the API) is refused (the check page, section 7); a Sales Invoice made in Desk is not checked.

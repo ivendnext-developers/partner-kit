@@ -27,4 +27,4 @@ A rule record per customer group naming the sale details it needs (Sale Attribut
 - Offline sales are flagged when they reach iVendNext, never refused.
 
 ## Tell the customer
-At Pay the till asks for the details your rule needs for that customer's group, in your words; other customers are never asked.
+At Checkout the till asks for the details your rule needs for that customer's group, in your words; other customers are never asked.
