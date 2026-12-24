@@ -5,7 +5,7 @@
  "title": "Supplier returns",
  "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Follows each return to a supplier, and each claim for a short, damaged or overcharged delivery, until its credit arrives, in Desk, with nothing outside the site. When a return to a supplier (a Purchase Receipt marked as a return, made on the handheld or with Purchase Return in Desk) is submitted, the app's flow makes one return follow-up, or the buyer adds it on a release that cannot install an app's flow. It has its own number and shows the return's supplier, the store of the goods receipt the goods came on, the date, the value and the return's remarks. A workflow a person moves with Actions, each step once its field is typed and saved: Raised; Collected (Collected by, store staff or the buyer); Disputed (the dispute); Credited (the supplier's credit note number, or the debit note your accounts made); Closed, without credit (why). The workflow marks a follow-up that was credited or closed, so a step the retailer adds, before or after, keeps the open ones right. The report Waiting for credit lists the returns still open, oldest first, and the buyer gets one bell in Desk on the 14th day after a return if it is still open. Store staff, an accounts clerk or the buyer make a claim from the goods receipt, under Connections: what is wrong and which goods. The buyer types the amount, takes it to Disputed, Credited or Closed, without credit, and may open a closed one again. Claims waiting for credit lists the open ones, oldest first, and the buyer gets one bell on the 14th day after a claim was made if it is still open. Rejected at receipt lists the rejected quantities entered on goods receipts in Desk. The app books nothing: the return posts the stock as before, and your accounts book the credit. It needs iVendNext on version 16.",
+ "description": "Follows each return to a supplier, and each claim for a short, damaged or overcharged delivery, until its credit arrives, in Desk, with nothing outside the site. When a return to a supplier (a Purchase Receipt marked as a return, made on the handheld or with Purchase Return in Desk) is submitted, the app's flow makes one return follow-up, or the buyer adds it on a release that cannot install an app's flow. It has its own number and shows the return's supplier, the store of the goods receipt the goods came on, the date, the value and the return's remarks. A workflow a person moves with Actions, each step once its field is typed and saved: Raised; Collected (Collected by, store staff or the buyer); Disputed (the dispute); Credited (the supplier's credit note number, or the debit note your accounts made); Closed, without credit (why). The workflow marks a follow-up that was credited or closed, so a step the retailer adds, before or after, keeps the open ones right. The report Waiting for credit lists the returns still open, oldest first, and the buyer gets one bell in Desk on the 14th day after a return if it is still open. Store staff, an accounts clerk or the buyer make a claim from the submitted goods receipt, under Connections: what is wrong and which goods. The buyer types the amount, takes it to Disputed, Credited or Closed, without credit, and may open a closed one again. Claims waiting for credit lists the open ones, oldest first, and the buyer gets one bell on the 14th day after a claim was made if it is still open. Rejected at receipt lists the rejected quantities entered on goods receipts in Desk. The app books nothing: the return posts the stock as before, and your accounts book the credit. It needs iVendNext on version 16.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -278,7 +278,7 @@
      "in_list_view": 1,
      "columns": 2,
      "bold": 1,
-     "description": "The goods receipt of the delivery. One delivery can have several claims: make one for each thing that is wrong."
+     "description": "The goods receipt of the delivery. One delivery can have several claims: make one for each kind of fault."
     },
     {
      "fieldname": "problem",
@@ -289,14 +289,14 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 1,
-     "description": "Short: less came than their note says. Damaged: it came broken or spoiled. Overcharged: their invoice asks more than you agreed."
+     "description": "Short: less came than their note says. Damaged: it came broken or spoiled (if the goods go back, make a return instead). Overcharged: their invoice asks more than you agreed."
     },
     {
      "fieldname": "goods",
      "fieldtype": "Small Text",
      "label": "Which goods, and what came",
      "reqd": 1,
-     "description": "One line for each item, for example: Cola 330 ml: 12 on their note, 10 came. Save, then add a photo of the marked delivery note under Attachments."
+     "description": "One line for each item, for example: Cola 330 ml: 12 on their note, 10 came. For an overcharge: Cola 330 ml: agreed 8.00, invoiced 8.50. Save, then add a photo of the marked delivery note under Attachments."
     },
     {
      "fieldname": "their_invoice",
@@ -337,7 +337,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 2,
-     "description": "The store of the goods receipt, filled in when you save. If that receipt names its store on its lines only, this stays blank: pick the store, and save."
+     "description": "The store of the goods receipt. If it is blank, or is not that receipt's store, pick the right one and save."
     },
     {
      "fieldname": "received_on",
@@ -417,7 +417,7 @@
      "fieldtype": "Data",
      "label": "Credit note number",
      "no_copy": 1,
-     "description": "The number on the supplier's credit note. Type it and save: Actions then offers Credited."
+     "description": "The number on the supplier's credit note, or of the debit note your accounts made. Type it and save: Actions then offers Credited."
     },
     {
      "fieldname": "credit_note_date",
@@ -465,7 +465,7 @@
      "export": 1,
      "share": 0,
      "print": 1,
-     "email": 0
+     "email": 1
     },
     {
      "role": "PP SRT Store",
@@ -1118,6 +1118,7 @@
     "store",
     "problem",
     "goods",
+    "their_invoice",
     "claim_amount",
     "currency",
     "supplier_reference"
@@ -1244,7 +1245,7 @@
     {
      "type": "paragraph",
      "data": {
-      "text": "Each return to a supplier, and each claim for a short, damaged or overcharged delivery, is followed here until its credit arrives. The two waiting lists show the open ones, oldest first. To make a claim, open the goods receipt and press + beside Delivery claim, under Connections.",
+      "text": "Each return to a supplier, and each claim for a short, damaged or overcharged delivery, is followed here until its credit arrives. The two waiting lists show the open ones, oldest first. To make a claim, open the submitted goods receipt and press + beside Delivery claim, under Connections.",
       "col": 12
      }
     },

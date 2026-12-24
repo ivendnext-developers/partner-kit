@@ -65,12 +65,12 @@ class ClaimTest(unittest.TestCase):
 
     def test_store_staff_and_the_buyer_make_claims_and_delete_none(self):
         self.assertEqual(rights(STORE), {"read", "write", "create", "report", "print"})
-        self.assertEqual(rights(BUYER), {"read", "write", "create", "report", "export", "print"})
+        self.assertEqual(rights(BUYER), {"read", "write", "create", "report", "export", "print", "email"})      # e-mail: the claim, to the supplier
         self.assertNotIn(f"{P} Integration", [p["role"] for p in DT["permissions"]])       # no flow makes a claim
 
     def test_the_report_the_count_and_the_bell_read_the_open_claims_from_the_day_they_were_made(self):
         self.assertEqual((REPORT["ref_doctype"], REPORT["filters"], REPORT["order_by"]), (CLAIM, OPEN, "raised_on asc"))
-        self.assertIn("currency", REPORT["columns"])
+        self.assertLessEqual({"their_invoice", "currency"}, set(REPORT["columns"]))      # the invoice the buyer quotes; Desk adds the state itself
         card, bell = MANIFEST["number_cards"][1], MANIFEST["notifications"][1]
         self.assertEqual((card["document_type"], card["filters"]), (CLAIM, OPEN))
         self.assertEqual((bell["document_type"], bell["event"], bell["date_changed"], bell["days_in_advance"]), (CLAIM, "Days After", "raised_on", 14))
