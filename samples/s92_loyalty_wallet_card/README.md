@@ -11,6 +11,10 @@ iVendNext does most of the work by itself. The till puts a customer on the sale 
 - **One button on the customer**, *Send phone wallet card*, for a lost phone or a wrong address. The earlier card stops working at the till at once.
 - **A service**, every 15 minutes, and **one public page**.
 
+![iVendNext POS after a scan of the card: the member is on the sale, with their loyalty points](screenshots/01_scanned.png)
+
+![The member's page on an iPhone: the programme's name and Add to Apple Wallet](screenshots/02_page.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer with iVendNext Loyalty whose members should be found by a scan. It is also the pattern for any service that gives a customer a page through a signed link, or that saves many customer records without reading one.
@@ -40,7 +44,7 @@ More: the [recipe](../../recipes/loyalty_wallet_card.md).
 2. **The wallet accounts.** In their own Apple developer account, a pass type ID with its certificate. In their own Google Wallet issuer account, a service account with access to the issuer. Until Google gives the issuer *publishing access*, only the retailer's own test accounts can add the card, so they leave the Google details empty until then.
 3. **The settings:** the programme's name for the card, a PNG logo with **Private** unticked, and the Apple and Google details ([in this form](../../recipes/loyalty_wallet_card.md#the-wallet-details)).
 4. **The card e-mail:** a notification on Customer ([the text to paste](../../recipes/loyalty_wallet_card.md#the-card-e-mail)).
-5. **Allow Customer Scanning** ticked in the Retail Setting.
+5. **Allow Customer Scanning** ticked in the Retail Setting. (**Email** is on the customer's *Sales Team* tab. The *Email Id* on *Address & Contact* is another field, and the app does not read it.)
 6. **A first card to themselves,** with the button, opened from the e-mail and scanned at a till.
 7. **Send cards to members** ticked, once every wallet they want is filled in: a member is sent one e-mail, and its link lasts 30 days.
 
@@ -78,7 +82,7 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 ## What it does not do
 
 - It reads nothing by itself: the store needs a counter scanner that reads QR codes (a 2D scanner), or the till's camera, where the cashier taps **Attach** after the scan. Or the cashier types the number.
-- A card scanned on the home screen, or on a finished sale, starts the **next** sale with that member. Scan it before the payment.
+- A card is scanned on the sale, before the payment. Scanned after it, the card does not add the member to the sale just paid.
 - **It does not scan offline.** The till's offline list of customers holds no app's field, so the cashier finds the member by phone or name.
 - For up to 15 minutes after an update of the site, no card scans: every update writes the till's scan settings again, and the next pass puts the app's row back.
 - A card on a phone never changes: no points, no level, no new logo. A replaced card stays in Apple Wallet, looking as before, until the member deletes it.
