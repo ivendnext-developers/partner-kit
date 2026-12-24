@@ -2,6 +2,8 @@
 
 This app lets a retailer sell codes it bought in batches: top-up PINs, game cards, another brand's vouchers. The codes are records in the retailer's own iVendNext. When a code item is paid at iVendNext POS, the app's service gives that line one code from the stock, and the receipt prints it under the item. It is the kit's first sample of the *fulfil at sale* extension point.
 
+![A code batch: the item, its face value and currency, the use-by date, the vendor's reference, the code length, and the lines printed under each code](screenshots/01_code_batch.png)
+
 The till does its half by itself: it asks once for each paid line, holds the receipt, tries again, prints the code on every copy, and refuses a refund while a code may still be used. The app is the source of codes that the till has no other place for.
 
 The service keeps one rule, whatever is cut short: **a code a customer may hold is never on sale again, and a line never gets two codes.**
@@ -10,6 +12,8 @@ The service keeps one rule, whatever is cut short: **a code a customer may hold 
 - **Every write carries the record's `modified`** from the service's own last read, and counts only when the reply shows the values sent. If not, the service reads the record again before it does anything else.
 - **No answer is better than a wrong one.** Where a read or a write is not clear, the service answers nothing. The till waits, and asks again with the same key.
 - **A refund waits for the vendor.** The first **Cancel code** makes a *Code refund request*. Head office asks the vendor to block the code and records the answer as a step of a workflow. Only then does **Cancel code** go through.
+
+![A code refund request at Asked, with the vendor's reference typed and the two steps under Actions](screenshots/02_refund_request.png)
 
 **Industries:** Electronics and phones
 
@@ -84,6 +88,7 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 - A sale that is cancelled and made again in iVendNext Desk draws a new code.
 - An update and an uninstall each leave a private file on the app's package record (*Retail Extension Package*) with every code in it: delete it once the update is checked. Every code adds to that file, and it passes the 25 MB a site allows at about 20,000 sold codes: raise *Max File Size (MB)* in System Settings before then, or the next update stops.
 - A line sold with a discount still gets a code of full value. The nightly check adds up what was given away.
+- After an uninstall the till cannot cancel a code, so it refuses a return of any line whose code is still *Issued*: finish open refunds first.
 - It books nothing, and keeps no cost of a code.
 
 ## Make it your own

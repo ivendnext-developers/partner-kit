@@ -49,6 +49,7 @@ The till refuses a refund while a line's code may still be used, and its **Cance
 So the first **Cancel code** makes a request and is refused with a sentence that says what happens next. A person asks the vendor, and takes a step of the workflow: *Vendor blocked it*, or *Vendor will not block it*.
 
 - **The workflow writes a mark**, a hidden field (`finished_as`), on the two ended states, and empties it on the first. The service reads the mark and never a state's name. The retailer can then add a step before or after: a state with no **Update Field** keeps the mark it arrived with.
+- **A role the retailer adds needs two rights rows:** Read and Write at level 0, and Read at level 1. With the first alone it sees neither the item nor the sale.
 - **The service makes the request and never moves it.** Its role has no *write* at level 0 there, so it cannot touch the mark.
 - Ask for the vendor's reference with a save rule (`required_when`), not with a condition on the step: a condition would hide the step until the field is saved.
 
