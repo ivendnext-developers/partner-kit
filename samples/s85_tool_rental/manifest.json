@@ -1,0 +1,860 @@
+{
+ "manifest_version": 2,
+ "app": "pp_rnt",
+ "prefix": "PP RNT",
+ "title": "Tool rental",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A store's rental tools and who has them, kept in Desk. The tools are a list of their own, outside stock: each has its tag code, what it is, its store and the item the till rings for its rental. Each time a tool goes out the counter makes one rental: the tool, the customer with their phone, when it went out and when it is due back, its condition and what went with it, whether ID was seen, and a note of the deposit. A workflow takes it from Out to Returned, Not returned or Cancelled, and a manager can reopen it; the steps are the retailer's to change. A tool is taken back once the time it came back is filled in, and Days late counts the days past the day it was due. A closed rental keeps its tool, customer, dates and condition. The report Tools out lists every rental not yet closed, by the day its tool is due. If a tool is still out the day after it was due, the person who made the rental gets one bell in Desk. The rental agreement prints under the retailer's own letter head. The letter head's footer, where the retailer's rental terms go, stands above the signature. Rentals show under their tool, their customer and the till sale that paid for them. The app moves no money and no stock, and calls nothing outside: no service, no outside address.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP RNT Tool",
+   "autoname": "field:tool_code",
+   "allow_rename": 1,
+   "allow_import": 1,
+   "quick_entry": 0,
+   "track_changes": 1,
+   "search_fields": "what,store",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Retail Cashier",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 1,
+     "print": 1,
+     "email": 1,
+     "import": 1
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "tool_code",
+     "fieldtype": "Data",
+     "label": "Tag code",
+     "reqd": 1,
+     "unique": 1,
+     "description": "The code on the tool's tag. Scan it or type it."
+    },
+    {
+     "fieldname": "what",
+     "fieldtype": "Data",
+     "label": "What it is",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Such as Floor sander, 8 inch."
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "The store that rents it out."
+    },
+    {
+     "fieldname": "col1",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "charge_item",
+     "fieldtype": "Link",
+     "label": "Rental charge item",
+     "options": "Item",
+     "description": "The item your till sells for a day's rental, with Maintain Stock off: never the tool itself. For a half day or a week, ring that rate's own item instead."
+    },
+    {
+     "fieldname": "disabled",
+     "fieldtype": "Check",
+     "label": "No longer rented out",
+     "in_standard_filter": 1,
+     "description": "Ticked, the tool is not offered on a new rental."
+    },
+    {
+     "fieldname": "notes",
+     "fieldtype": "Small Text",
+     "label": "Notes"
+    }
+   ]
+  },
+  {
+   "name": "PP RNT Rental",
+   "autoname": "RNT-.#####",
+   "track_changes": 1,
+   "quick_entry": 0,
+   "title_field": "tool",
+   "search_fields": "tool,what,customer_name,customer_phone,customer_mobile",
+   "sort_field": "out_at",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Retail Cashier",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 1,
+     "print": 1,
+     "email": 1
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "tool",
+     "fieldtype": "Link",
+     "label": "Tool",
+     "options": "PP RNT Tool",
+     "reqd": 1,
+     "bold": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "Scan the tool's tag, or search for what it is."
+    },
+    {
+     "fieldname": "what",
+     "fieldtype": "Data",
+     "label": "What it is",
+     "fetch_from": "tool.what",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "fetch_from": "tool.store",
+     "fetch_if_empty": 1,
+     "no_copy": 1,
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "charge_item",
+     "fieldtype": "Link",
+     "label": "Ring at the till",
+     "options": "Item",
+     "fetch_from": "tool.charge_item",
+     "fetch_if_empty": 1,
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col1",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "reqd": 1,
+     "in_standard_filter": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "The person renting, not your walk-in customer."
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "customer_phone",
+     "fieldtype": "Data",
+     "label": "Customer's phone",
+     "options": "Phone",
+     "fetch_from": "customer.custom_phone_no",
+     "read_only": 1
+    },
+    {
+     "fieldname": "customer_mobile",
+     "fieldtype": "Data",
+     "label": "Customer's mobile",
+     "options": "Phone",
+     "fetch_from": "customer.mobile_no",
+     "read_only": 1
+    },
+    {
+     "fieldname": "out_section",
+     "fieldtype": "Section Break",
+     "label": "Going out"
+    },
+    {
+     "fieldname": "out_at",
+     "fieldtype": "Datetime",
+     "label": "Out",
+     "default": "Now",
+     "reqd": 1,
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as"
+    },
+    {
+     "fieldname": "due_back",
+     "fieldtype": "Datetime",
+     "label": "Due back",
+     "reqd": 1,
+     "in_list_view": 1,
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "Kept longer? Change it here, and ring the extra days then."
+    },
+    {
+     "fieldname": "condition_out",
+     "fieldtype": "Small Text",
+     "label": "Condition, and what went with it",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "Such as: scratched guard. Case, two blades, hose."
+    },
+    {
+     "fieldname": "col2",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "id_seen",
+     "fieldtype": "Check",
+     "label": "ID seen",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "No ID number is kept."
+    },
+    {
+     "fieldname": "deposit_note",
+     "fieldtype": "Small Text",
+     "label": "Deposit",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "Type what you took and how, as on the till receipt or card slip."
+    },
+    {
+     "fieldname": "back_section",
+     "fieldtype": "Section Break",
+     "label": "Coming back"
+    },
+    {
+     "fieldname": "returned_at",
+     "fieldtype": "Datetime",
+     "label": "Came back",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as",
+     "description": "Press Now when the tool is back, save, then press Take back. Reopened, and the tool is still out? Empty this and the condition, then save."
+    },
+    {
+     "fieldname": "col3",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "condition_back",
+     "fieldtype": "Small Text",
+     "label": "Condition when it came back",
+     "no_copy": 1,
+     "read_only_depends_on": "eval:doc.finished_as"
+    },
+    {
+     "fieldname": "till_section",
+     "fieldtype": "Section Break",
+     "label": "At the till"
+    },
+    {
+     "fieldname": "paid_by",
+     "fieldtype": "Link",
+     "label": "Paid by sale",
+     "options": "POS Invoice",
+     "no_copy": 1,
+     "description": "Optional: the till sale of the rental."
+    },
+    {
+     "fieldname": "settled_by",
+     "fieldtype": "Link",
+     "label": "Settled by sale",
+     "options": "POS Invoice",
+     "no_copy": 1,
+     "description": "Optional: the till sale or return at the end, for extra days, damage or the deposit."
+    },
+    {
+     "fieldname": "col4",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "notes",
+     "fieldtype": "Small Text",
+     "label": "Notes",
+     "no_copy": 1,
+     "description": "For the store only: never printed."
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "PP RNT Rental",
+   "fieldname": "pp_rnt_days_late",
+   "fieldtype": "Int",
+   "label": "Days late",
+   "insert_after": "returned_at",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "returned_at",
+   "description": "Counts dates, not hours, when you save. 0: back on the day it was due. Below 0: back early."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP RNT Rental",
+   "document_type": "PP RNT Rental",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP RNT Out",
+     "allow_edit": "Retail Cashier",
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
+    },
+    {
+     "state": "PP RNT Returned",
+     "allow_edit": "Retail Cashier",
+     "workflow_builder_id": "2",
+     "update_field": "finished_as",
+     "update_value": "Returned"
+    },
+    {
+     "state": "PP RNT Not returned",
+     "allow_edit": "Retail Cashier",
+     "workflow_builder_id": "3",
+     "update_field": "finished_as",
+     "update_value": "Not returned"
+    },
+    {
+     "state": "PP RNT Cancelled",
+     "allow_edit": "Retail Cashier",
+     "workflow_builder_id": "4",
+     "update_field": "finished_as",
+     "update_value": "Cancelled"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP RNT Out",
+     "action": "PP RNT Take back",
+     "next_state": "PP RNT Returned",
+     "allowed": "Retail Cashier",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP RNT Out",
+     "action": "PP RNT Close as not returned",
+     "next_state": "PP RNT Not returned",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP RNT Out",
+     "action": "PP RNT Cancel",
+     "next_state": "PP RNT Cancelled",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP RNT Returned",
+     "action": "PP RNT Reopen",
+     "next_state": "PP RNT Out",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP RNT Not returned",
+     "action": "PP RNT Reopen",
+     "next_state": "PP RNT Out",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP RNT Cancelled",
+     "action": "PP RNT Reopen",
+     "next_state": "PP RNT Out",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 400
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 1000,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1000,
+      "y": 400
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1000,
+      "y": 720
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "top",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": 400
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": 720
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "bottom",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-4",
+     "type": "transition",
+     "source": "action-3",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": -80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-4",
+     "type": "transition",
+     "source": "2",
+     "target": "action-4",
+     "sourceHandle": "top",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-1",
+     "type": "transition",
+     "source": "action-4",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": 560
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-3-action-5",
+     "type": "transition",
+     "source": "3",
+     "target": "action-5",
+     "sourceHandle": "bottom",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-1",
+     "type": "transition",
+     "source": "action-5",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 480,
+      "y": 880
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-4-action-6",
+     "type": "transition",
+     "source": "4",
+     "target": "action-6",
+     "sourceHandle": "bottom",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-1",
+     "type": "transition",
+     "source": "action-6",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "bottom",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP RNT days late",
+   "record_type": "PP RNT Rental",
+   "kind": "derived",
+   "mode": "refuse",
+   "field": "pp_rnt_days_late",
+   "formula": "days_between",
+   "source": "due_back",
+   "source_b": "returned_at"
+  },
+  {
+   "rule_name": "PP RNT came back before it closes",
+   "record_type": "PP RNT Rental",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "returned_at",
+   "conditions": [
+    {
+     "field": "finished_as",
+     "operator": "=",
+     "value": "Returned"
+    }
+   ],
+   "message": "Fill in Came back, save, then press Take back."
+  },
+  {
+   "rule_name": "PP RNT rental locked once closed",
+   "record_type": "PP RNT Rental",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP RNT Returned",
+    "PP RNT Not returned",
+    "PP RNT Cancelled"
+   ],
+   "locked_fields": [
+    "tool",
+    "customer",
+    "store",
+    "out_at",
+    "due_back",
+    "condition_out",
+    "id_seen",
+    "deposit_note",
+    "returned_at",
+    "condition_back"
+   ],
+   "message": "This rental is closed: its tool, customer, dates and condition stay as they were. A manager can reopen it."
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP RNT Rental agreement",
+   "doc_type": "PP RNT Rental",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% if doc.finished_as == \"Cancelled\" %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Cancelled: this tool was not rented.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Rental agreement\") }} · {{ doc.name }}</h2>\n<p style=\"margin: 0;\">{{ doc.what or \"\" }} · {{ _(\"Tag code\") }} {{ doc.tool }}</p>\n<p style=\"margin: 0 0 8px;\">{{ _(\"Out\") }} {{ doc.get_formatted(\"out_at\") }} · <b>{{ _(\"Due back\") }} {{ doc.get_formatted(\"due_back\") }}</b></p>\n<p style=\"margin: 0;\"><b>{{ _(\"Customer\") }}:</b> {{ doc.customer_name or doc.customer }}{% if doc.customer_phone or doc.customer_mobile %} · {{ doc.customer_phone or doc.customer_mobile }}{% endif %}</p>\n{% if doc.condition_out %}<p style=\"margin: 0; white-space: pre-line;\"><b>{{ _(\"Condition, and what went with it\") }}:</b> {{ doc.condition_out }}</p>{% endif %}\n{% if doc.deposit_note %}<p style=\"margin: 0; white-space: pre-line;\"><b>{{ _(\"Deposit noted at the counter\") }}:</b> {{ doc.deposit_note }}</p>{% endif %}\n{% if doc.id_seen %}<p style=\"margin: 0;\">{{ _(\"ID seen\") }}</p>{% endif %}\n{% if footer and not no_letterhead %}<div style=\"margin-top: 16px;\">{{ footer }}</div>{% endif %}\n<p style=\"margin: 40px 0 0; border-top: 1px solid #000; width: 60%; padding-top: 2px;\">{{ _(\"Customer's signature and date\") }}</p>\n</div>"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP RNT Late",
+   "document_type": "PP RNT Rental",
+   "event": "Days After",
+   "date_changed": "due_back",
+   "days_in_advance": 1,
+   "channel": "System Notification",
+   "condition": "not doc.finished_as and not doc.returned_at",
+   "subject": "Late: {{ doc.what }}, {{ doc.tool }}. Open the rental for the customer's phone.",
+   "message": "<p>{{ doc.what }}, tag code {{ doc.tool }}, was due back {{ doc.get_formatted('due_back') }}.</p><p>Open the rental for the customer's phone. If they keep it longer, change Due back.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "owner"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP RNT Tools out",
+   "ref_doctype": "PP RNT Rental",
+   "report_type": "Report Builder",
+   "columns": [
+    "name",
+    "tool",
+    "what",
+    "due_back",
+    "customer_name",
+    "customer_phone",
+    "customer_mobile",
+    "returned_at",
+    "out_at",
+    "store"
+   ],
+   "filters": [
+    [
+     "finished_as",
+     "is",
+     "not set"
+    ]
+   ],
+   "order_by": "due_back asc",
+   "roles": [
+    "Retail Cashier",
+    "Retail Manager",
+    "System Manager"
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP RNT Tool",
+   "link_doctype": "PP RNT Rental",
+   "link_fieldname": "tool",
+   "group": "Rentals"
+  },
+  {
+   "doctype": "Customer",
+   "link_doctype": "PP RNT Rental",
+   "link_fieldname": "customer",
+   "group": "Rentals"
+  },
+  {
+   "doctype": "POS Invoice",
+   "link_doctype": "PP RNT Rental",
+   "link_fieldname": "paid_by",
+   "group": "Rentals"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP RNT Rental",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/tool_rental.html#the-rental"
+  },
+  {
+   "doc_type": "PP RNT Tool",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/tool_rental.html#the-tools"
+  },
+  {
+   "doc_type": "PP RNT Rental",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP RNT Rental agreement"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP RNT": "Tool rental",
+    "PP RNT Rental": "Rental",
+    "PP RNT Tool": "Rental tool",
+    "PP RNT Tools out": "Tools out",
+    "PP RNT Rental agreement": "Rental agreement",
+    "PP RNT Late": "Tool late back",
+    "PP RNT Out": "Out",
+    "PP RNT Returned": "Returned",
+    "PP RNT Not returned": "Not returned",
+    "PP RNT Cancelled": "Cancelled",
+    "PP RNT Take back": "Take back",
+    "PP RNT Close as not returned": "Close as not returned",
+    "PP RNT Cancel": "Cancel",
+    "PP RNT Reopen": "Reopen"
+   }
+  }
+ ]
+}
