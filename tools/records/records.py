@@ -302,6 +302,8 @@ SKIP = {
                   "master with a name and a website, not a business record",
     "Sales Taxes and Charges Template": "a store's tax rates and whether each is in the price, set up once in Desk (S80 reads its "
                                         "rows to take the tax out of a shelf price); a setting, not a business record",
+    "Item Alternative": "the items a retailer offers in place of another, set up once in Desk (S86 reads them to open beside the item "
+                        "scanned); a setting, not a business record",
     "Item Tax Template": "the tax an item or an item group carries, set up once in Desk (S80 reads its rates for the same reason); "
                          "a setting, not a business record",
     "Retail Time Clock Entry": "the till's time clock, one row a shift, which the till writes from the *Me* screen and a manager "

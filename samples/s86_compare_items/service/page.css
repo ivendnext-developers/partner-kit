@@ -1,0 +1,39 @@
+/* S86 — the compare page. On the counter the till shows it in a side panel of at most 560 pixels, so each row's name
+   stands on a line of its own above the values, and three columns fit. Drawn with the kit's tokens (ivn-kit.css). */
+body.cmp { margin: 0; background: var(--ivn-surface); color: var(--ivn-text); font-family: var(--ivn-font); }
+.cmp-find { position: sticky; inset-block-start: 0; z-index: 2; padding: var(--ivn-s3) var(--ivn-s4);
+  background: var(--ivn-surface); border-block-end: 1px solid var(--ivn-border); }
+.cmp-ask { display: block; margin-block-end: var(--ivn-s2); font-size: .9rem; color: var(--ivn-text-muted); }
+.cmp-find-row { display: flex; gap: var(--ivn-s2); }
+.cmp-box { flex: 1 1 8rem; min-inline-size: 0; min-block-size: 3rem; font-size: 1.05rem; }
+.cmp-find .ivn-btn { min-block-size: 3rem; }
+.cmp-note { margin: var(--ivn-s3) var(--ivn-s4) 0; }
+.cmp-found { display: flex; flex-direction: column; gap: var(--ivn-s2); padding: var(--ivn-s3) var(--ivn-s4); }
+.cmp-found p { margin: 0; }
+.cmp-pick { flex-direction: column; align-items: flex-start; inline-size: 100%; min-block-size: 3.2rem;
+  padding: var(--ivn-s2) var(--ivn-s3); text-align: start; font-size: 1rem; white-space: normal; overflow-wrap: anywhere; }
+.cmp-code { font-size: .86rem; font-weight: 400; color: var(--ivn-text-muted); }
+.cmp-table { inline-size: 100%; max-inline-size: 960px; margin-inline: auto; table-layout: fixed; border-collapse: collapse; }
+.cmp-table th, .cmp-table td { padding: 0 var(--ivn-s2); text-align: start; vertical-align: top; font-weight: 400;
+  overflow-wrap: anywhere; }
+.cmp-table :is(th, td):first-child { padding-inline-start: var(--ivn-s4); }
+.cmp-table :is(th, td):last-child { padding-inline-end: var(--ivn-s4); }
+.cmp-table .cmp-row { padding-block-start: var(--ivn-s2); font-size: .82rem; color: var(--ivn-text-muted);
+  border-block-start: 1px solid var(--ivn-border); }
+.cmp-table td { padding-block: 2px var(--ivn-s2); font-size: 1rem; font-weight: 600; }
+.cmp-table td.cmp-line { font-weight: 400; padding-block-end: var(--ivn-s2); font-size: .8rem; color: var(--ivn-text-muted); }
+.cmp-head { position: relative; }
+.cmp-table td.cmp-head { padding-block: var(--ivn-s3) 0; }
+.cmp-names th { position: sticky; inset-block-start: var(--cmp-top, 6.5rem); z-index: 1; background: var(--ivn-surface); }
+.cmp-table .cmp-names th { padding-block: var(--ivn-s1) var(--ivn-s2); border-block-end: 1px solid var(--ivn-border); }
+.cmp-pic { display: flex; align-items: center; justify-content: center; block-size: 96px; margin-block-end: var(--ivn-s2);
+  border-radius: var(--ivn-radius); background: #fff; }
+.cmp-pic img { max-inline-size: 100%; max-block-size: 96px; object-fit: contain; }
+.cmp-pic.is-none { background: var(--ivn-surface-2); color: var(--ivn-text-muted); font-size: .8rem; }
+.cmp-name { display: block; font-weight: 700; }
+.cmp-none { display: block; margin-block-start: 2px; font-size: .82rem; color: var(--ivn-text-muted); }
+.cmp-off { position: absolute; inset-block-start: var(--ivn-s2); inset-inline-end: 2px; inline-size: 2.6rem; min-inline-size: 0; block-size: 2.6rem;
+  padding: 0; font-size: 1.2rem; line-height: 1; border-radius: var(--ivn-radius-pill); }
+.cmp-unit { display: block; font-size: .82rem; font-weight: 400; color: var(--ivn-text-muted); }
+.cmp-small { max-inline-size: 960px; margin: var(--ivn-s2) auto var(--ivn-s5); padding-inline: var(--ivn-s4); font-size: .8rem; color: var(--ivn-text-muted); }
+[hidden] { display: none !important; }

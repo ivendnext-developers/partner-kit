@@ -372,6 +372,12 @@
    "title": "Supplier returns"
   }
  ],
+ "s87_missing_prices": [
+  {
+   "app": "ivendnext_msp",
+   "title": "Missing prices"
+  }
+ ],
  "s82_cycle_count_planner": [
   {
    "app": "ivendnext_ccp",
@@ -396,10 +402,10 @@
    "title": "Tool rental"
   }
  ],
- "s88_returned_goods": [
+ "s86_compare_items": [
   {
-   "app": "ivendnext_rgc",
-   "title": "Returned goods check"
+   "app": "ivendnext_cmp",
+   "title": "Compare items"
   }
  ]
 }
