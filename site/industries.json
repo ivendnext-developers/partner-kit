@@ -28,7 +28,8 @@
       "s79_customer_segments",
       "s86_compare_items",
       "s88_returned_goods",
-      "s89_trade_in"
+      "s89_trade_in",
+      "s90_digital_codes"
     ],
     "Fashion and footwear": [
       "s2_bins",

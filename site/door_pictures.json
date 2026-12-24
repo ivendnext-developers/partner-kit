@@ -18,7 +18,7 @@
   "label-layout": null,
   "wallet": null,
   "fiscal-reader": null,
-  "fulfil-at-sale": null,
+  "fulfil-at-sale": "samples/s90_digital_codes/screenshots/01_code_batch.png",
   "payer": "samples/s43_third_party_payer/screenshots/01_payer_split.png",
   "register-books": "samples/s41_regulated_register/screenshots/01_purchasers_slip.png",
   "open-check": "samples/s55_front_of_house/screenshots/05_floor_counter.png",
