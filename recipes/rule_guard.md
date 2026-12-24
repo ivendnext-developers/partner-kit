@@ -43,7 +43,15 @@ A check before payment is the last decision on a sale before the till takes mone
    - the sale details the cashier captured;
    - the tenders offered.
 
-   It never carries the till's figures, and never a card. It also names the POS day and its terminal (`pos_opening`, `pos_terminal`), so one rule can apply to one terminal without a POS Profile for each terminal.
+   From release 27.1.0 two more facts come with a sale that needs them:
+   - `exchange_of`, on an exchange: what the customer gives back for these goods. It has the original sale's `invoice`, `channel` and `paid_by`, and the `lines` coming back, with quantities and amounts below zero. The till asks about the new goods first and about the return a moment later, so without it a fair swap by a customer at a limit looks like one item too many. It is there only while that return is still to be booked.
+   - `changes_order`, when an order is changed: the name of the order (its POS Invoice) that this one replaces. That order still stands when you are asked.
+
+   A site on release 26.12.0 sends neither, so do not depend on them. **Ignore a key that you do not know:** a service that holds the call to a strict copy of an older contract rejects exchanges and changed orders from release 27.1.0 on, and the till goes by your down answer.
+
+   **A limit for each customer.** Judge what your records say the customer holds, plus the lines of `exchange_of`, plus this sale's lines: a customer who holds 4 bottles of an allowance of 4 and swaps one is at 4 − 1 + 1 = 4. Take a line off only when your count still holds the sale that `exchange_of.invoice` names: a bottle from an earlier trip makes no room on this one. For goods handed over later, that invoice is the hand-over (mode `Delivery`): if you count the order, match the hand-over's `custom_deliver_against`. Leave out the order that `changes_order` names, or you count it twice. S36's `dutyfree.py` does both ([its recipe](duty_free_allowance.md)).
+
+   The call never carries the till's figures, and never a card. It also names the POS day and its terminal (`pos_opening`, `pos_terminal`), so one rule can apply to one terminal without a POS Profile for each terminal.
 
    ```python
    if not member and any(line["item_code"] in members_only for line in ctx["lines"]):
@@ -76,7 +84,7 @@ A check before payment is the last decision on a sale before the till takes mone
 
 6. **When your service is down or slow.** The till waits your timeout, then applies your declared down answer. With `refuse` the cashier reads *"⟨label⟩ did not answer. This sale can't be paid until it does. Try again, or get a manager."*; with `allow_and_flag` the sale books, and iVendNext flags the round on the *Extension Log*. Offline, the till applies the down answer from its start-of-day snapshot. iVendNext flags the sale when it syncs, and never refuses it.
 
-   **A sale or a refund sent to another till.** A sale parked to a till is not checked when it is parked: the till that rings it up asks you when it takes the payment, like any sale. A refund parked to a till never reaches you: that till does not pay it out while your check is on, and the cashier refunds the sale from Returns, where you are asked.
+   **A sale or a refund sent to another till.** The till that rings the sale up asks you when it takes the payment, like any sale, if your check covers that till's POS Profile. The till that sends the sale asks you too where your check is on, because it sends the sale from its payment screen. So one sale can reach you twice. A refund sent to a till never reaches you there: that till does not pay it out while your check is on. The cashier voids it and refunds the sale from Returns, where you are asked.
 
 7. **Test it.** Unit-test your rule and your service on your laptop with calls signed the way iVendNext signs them (`samples/s18_rule_guard/tests/`), and check every answer against the contract. Then press Checkout on a sandbox. The money kit (`tools/moneykit/`) rings every test sale through your check: an allowed sale must book exactly as without it, and a refused one must book nothing.
 

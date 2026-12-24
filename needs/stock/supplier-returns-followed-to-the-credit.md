@@ -18,7 +18,7 @@ A follow-up record of your manifest's own, made by an automation flow when a ret
 
 ## Limits
 - A person makes each claim: a delivery that comes in parts looks short.
-- Version 16 only. An app brings its own automation flow from release 27.1.0: on 26.12.0 the install leaves the flow out, and the buyer adds each follow-up by hand.
+- Version 16 only. An app brings its own automation flow from release 27.1.0: on 26.12.0 the install leaves the flow out, and the buyer adds each follow-up by hand. After the site moves to 27.1.0, the app's next update adds the flow and asks for consent.
 - It books nothing: the accounts book the supplier's credit as before (a debit note made from the return), and the buyer picks it on the follow-up.
 - A return made before the install gets its follow-up by hand.
 

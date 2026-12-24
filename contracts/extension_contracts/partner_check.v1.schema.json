@@ -276,6 +276,43 @@
               }
             }
           }
+        },
+        "exchange_of": {
+          "description": "On an exchange, at stage sale: what the customer gives back for these lines, while that return is still to be booked. invoice, channel and paid_by are return_of's; lines are the lines coming back as the return's own question sends them a moment later, qty_milli and amount_minor below zero, rate_minor the unit price, never a lot or serial number. Absent on any other sale, on a return, and once the return is booked. Not part of the fingerprint; never read by a module. Added after version 1 first shipped.",
+          "type": "object",
+          "required": [
+            "invoice",
+            "channel",
+            "paid_by",
+            "lines"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "invoice": {
+              "type": "string"
+            },
+            "channel": {
+              "enum": [
+                "pos",
+                "order"
+              ]
+            },
+            "paid_by": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "lines": {
+              "$ref": "#/$defs/context/properties/lines"
+            }
+          }
+        },
+        "changes_order": {
+          "description": "When an order is changed: the name of the order (its POS Invoice) that still stands and that this one replaces; the question at placement could not name it. Absent on everything else. Not part of the fingerprint; never read by a module. Added after version 1 first shipped.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
         }
       }
     },

@@ -6,7 +6,9 @@ stand-in shop over HTTP.
     python3 -m unittest discover -s samples/s24_price_checker/tests -p 'test_*.py'
 """
 
+import contextlib
 import http.client
+import io
 import json
 import os
 import sys
@@ -326,15 +328,20 @@ class ShopApi(unittest.TestCase):
         self.assertEqual(self.api.kiosk(self.url, "k:s", "PP PRC", CODE), KIOSK)
         self.assertEqual(FakeShop.seen[0][:3], ("GET", self.K, "token k:s"))
 
-    def test_a_404_naming_the_record_is_no_kiosk(self):
-        FakeShop.script = {self.K: (404, {"exception": f"exceptions.DoesNotExistError: PP PRC Kiosk {CODE} not found"})}
-        self.assertIsNone(self.api.kiosk(self.url, "k:s", "PP PRC", CODE))
+    def test_a_404_naming_the_record_is_no_kiosk_in_any_words_the_shop_has_for_the_record_type(self):
+        for name in ("PP PRC Kiosk", "Price-checker kiosk", "Terminal de precios"):       # the shop translates the record type's name
+            FakeShop.script = {self.K: (404, {"exc_type": "DoesNotExistError", "_server_messages": json.dumps([json.dumps(
+                {"message": f"{name} {CODE} not found"})])})}
+            self.assertIsNone(self.api.kiosk(self.url, "k:s", "PP PRC", CODE), name)
+        self.assertEqual(self.scan()[:2], (403, app.price.refusal("not_set_up")))
 
-    def test_a_404_that_does_not_name_the_record_is_unreadable_never_no_kiosk(self):
-        FakeShop.script = {self.K: (404, {"exception": "DocType PP PRC Kiosk not found"})}
-        with self.assertRaises(app.ShopUnreadable):
-            self.api.kiosk(self.url, "k:s", "PP PRC", CODE)
-        FakeShop.script = {self.K: (403, {"exc_type": "PermissionError"})}
+    def test_a_404_that_does_not_name_the_record_is_the_shop_refusing_never_no_kiosk(self):
+        for code, out in ((404, {"exception": "DocType PP PRC Kiosk not found"}), (403, {"exc_type": "PermissionError"}),
+                          (401, {"exc_type": "AuthenticationError"})):
+            FakeShop.script = {self.K: (code, out)}
+            with self.assertRaises(app.ShopRefused):
+                self.api.kiosk(self.url, "k:s", "PP PRC", CODE)
+        FakeShop.script = {self.K: (502, {})}
         with self.assertRaises(app.ShopUnreadable):
             self.api.kiosk(self.url, "k:s", "PP PRC", CODE)
 
@@ -350,10 +357,44 @@ class ShopApi(unittest.TestCase):
         FakeShop.script = {app.PRICE_CHECK: (417, {"exc_type": "ValidationError"})}
         with self.assertRaises(app.NotPriced):                       # the shop will not price what it found
             self.api.check(self.url, "k:s", "OLD", {"qty": 1})
-        for code in (404, 500):                                      # anything else is the shop unreadable, never "not on sale"
-            FakeShop.script = {app.PRICE_CHECK: (code, {})}
-            with self.assertRaises(app.ShopUnreadable):
-                self.api.check(self.url, "k:s", "x", {"qty": 1})
+        for codes, meant in (((401, 403, 404), "ShopRefused"),       # the store's to put right
+                             ((429, 500, 502, 503), "ShopUnreadable")):        # never "not on sale", never the store's fault
+            for code in codes:
+                FakeShop.script = {app.PRICE_CHECK: (code, {})}
+                with self.assertRaises(getattr(app, meant)):
+                    self.api.check(self.url, "k:s", "x", {"qty": 1})
+
+    def scan(self, url=None):
+        """One scan through the service's own entry against this stand-in: (its status, its answer, its log line)."""
+        svc, out = app.Service({"IVN_SHOP_URL": url or self.url, "IVN_SHOP_KEY": "k:s"}, today=lambda: TODAY), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code, data, _ = app.handle(svc, "POST", "/prc/price", {}, body())
+        line = json.loads(out.getvalue())
+        self.assertEqual({k: line[k] for k in ("route", "status")}, {"route": "/prc/price", "status": code})
+        return code, json.loads(data), line
+
+    def test_a_shop_that_refuses_is_a_store_to_set_up_and_the_log_names_its_code(self):
+        for code in (401, 403, 404):
+            for script in ({self.K: (code, {})},                                                  # refused at the kiosk
+                           {self.K: (200, {"data": KIOSK}), app.PRICE_CHECK: (code, {})}):        # refused at the price
+                FakeShop.script = script
+                got, said, line = self.scan()
+                self.assertEqual((got, said["status"], line.get("site")), (403, "refused", code))
+                self.assertIn("not set up for price checks", said["message"])
+
+    def test_a_shop_that_is_down_is_unavailable_and_the_log_names_its_code_if_it_gave_one(self):
+        FakeShop.script = {self.K: (502, {})}
+        got, said, line = self.scan()
+        self.assertEqual((got, said, line.get("site")), (503, app.price.refusal("unavailable"), 502))
+        got, said, line = self.scan("http://127.0.0.1:9")            # nobody answers; and the code of the call before is gone
+        self.assertEqual((got, said), (503, app.price.refusal("unavailable")))
+        self.assertNotIn("site", line)
+
+    def test_a_good_scan_logs_no_code_of_the_shop(self):
+        FakeShop.script = {self.K: (200, {"data": KIOSK}),
+                           app.PRICE_CHECK: (200, {"message": {"scan": {"item_code": "PEN-01"}, "price": details()}})}
+        got, said, line = self.scan()
+        self.assertEqual((got, said["status"], said["price"], "site" in line), (200, "found", 10.0, False))
 
     def test_never_a_rate(self):
         with self.assertRaises(ValueError):
@@ -390,6 +431,13 @@ def cut_answer(*args, **kwargs):
 
 class AnswerCutShort(unittest.TestCase):
     """An answer cut short (``http.client.IncompleteRead``) is handled on the path a refused connection already takes."""
+
+    def test_an_error_answer_cut_short_still_says_what_its_code_means(self):
+        for code, meant in ((502, app.ShopUnreadable), (403, app.ShopRefused), (404, app.ShopRefused)):
+            err = urllib.error.HTTPError("https://shop.example", code, "", {}, None)
+            with mock.patch.object(err, "read", side_effect=http.client.IncompleteRead(b"")), mock.patch.object(err, "close"), \
+                    mock.patch.object(app, "_call", side_effect=err), self.assertRaises(meant):
+                app.ShopApi().kiosk("https://shop.example", "k:s", "PP PRC", CODE)
 
     def test_a_shop_answer_cut_short_is_the_shop_unreadable_never_a_crash(self):
         with mock.patch.object(app.urllib.request, "build_opener", return_value=mock.Mock(open=cut_answer)):

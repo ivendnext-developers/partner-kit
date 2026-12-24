@@ -5,7 +5,7 @@ This sample is a check before payment for an airport store. The store sells only
 - a sale with no pass;
 - a code that is not a boarding pass;
 - a flight from another airport, or on another day;
-- more of an item group than the allowance, counting what the passenger already bought for the same flight. An order counts once, as it stands now.
+- more of an item group than the allowance, counting what the passenger already bought for the same flight. An order counts once, as it stands now. What an exchange gives back comes off, from release 27.1.0.
 
 The app allows everything else, and never judges a refund.
 
@@ -57,9 +57,23 @@ ivn try
 
 ## An exchange
 
-The till asks about an exchange's new goods before it books the return, and does not say that goods are coming back. So the original sale still counts in full, and a passenger at the allowance is refused a fair swap. The way round: return the items first, then ring the new ones as a new sale with the same pass.
+The till asks about an exchange's new goods before it books the return.
+
+- **From release 27.1.0** the question names what is coming back (`exchange_of`): the original sale and its lines. The service takes those lines off the count, so a passenger with 4 bottles of an allowance of 4 may swap one. It does so only when the original sale is on this passenger's pass for this flight: a bottle from an earlier trip makes no room on this one.
+- **On release 26.12.0** the question does not say that goods are coming back. The original sale still counts in full, and a passenger at the allowance is refused a fair swap. The way round there: return the items first, then ring the new ones as a new sale with the same pass.
+
+On both, the cashier scans the pass into **Sale details** again, on the exchange. An exchange rung without its original sale takes what comes back off the count whichever flight it was bought for: ask for the receipt.
+
+The same service answers both releases, and the retailer sets nothing.
 
 ## Versions
+
+### 1.3.0
+
+- **A fair swap at the allowance goes through, from release 27.1.0.** The check now receives what an exchange gives back (`exchange_of`), and the service takes it off the count when the original sale is on the same pass. An exchange on release 26.12.0 is answered as before.
+- **A changed order is judged without a guess, from release 27.1.0.** The check names the order that the change replaces (`changes_order`), and the service leaves out that one. Before, it could not tell which of two open orders was meant, and refused a fair change. It no longer reads the names of the customer's open orders there. On release 26.12.0 it works as in 1.2.0.
+- As a container, the service finishes the call in hand before it stops for an update.
+- The service alone: take `dutyfree.py` and `service/app.py`. The manifest is unchanged (0.2.6).
 
 ### 1.2.2
 

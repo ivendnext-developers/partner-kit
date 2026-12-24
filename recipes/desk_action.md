@@ -67,6 +67,7 @@ A Desk action is a button on a record in iVendNext Desk. When a user presses it,
 
    ![the pick task, opened](../samples/s16_pick_route/screenshots/04_pick_task.png)
 
+   **A file attached to the record is never sent.** To work on one (a file of barcodes, a supplier's price sheet), read the record's attachments with your key (`/api/method/ivendnext_mpos.api.v1.get_docinfo`), then download the file from its address on the site with the same key. Your app's user needs Read on that record type. Not run on a site.
 5. **Answer in Desk's closed vocabulary.** A `message` (title ≤ 60, body ≤ 280, level `info` · `success` · `warning`) plus **at most one** next step: `open_record` (it must exist and the user must be allowed to read it), `open_page` (an address under a partner page placed on Desk) or `refresh: true`. One bad part refuses the whole answer. The contract is `desk_action.v1.schema.json` in [`contracts/`](../contracts/README.md); S16 checks every answer it gives against it (`tests/test_contract.py`).
 
    Desk shows your message as if it were the retailer's:

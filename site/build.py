@@ -1093,7 +1093,7 @@ HOME_SECTIONS = (
       ("Which way in, and the rules", "The ladder", "guide/03_ladder_and_never_list.html"), ("Look up the detail", "Recipes", "recipes/index.html")),
      (("Learn the kit", "learn.html"),)),
     ("publish-your-app", "Make it, try it, send it to your customer", "Publish your app",
-     (("Make my first app from a sample", "Build your first app", "first_app.html"), ("Try it on my sandbox", "My apps", "apps.html"),
+     (("Make my first app from a sample", "Build your first app", "first_app.html"), ("Try it on my sandbox", "My apps", "apps.html"), ("Fill my sandbox with a demo chain", "Demo data", "demo_data.html"),
       ("Send it to my customer", "Publish to a customer", "publish.html#the-steps"), ("List it for every retailer", "List it in the App library", "publish.html#the-steps"),
       ("Sell a copy of one of iVendNext's apps", "Build your business", "business.html"), ("Publish from a build server", "Tokens", "publish.html#more-you-can-do")),
      (("Publish your app", "publish.html"), ("My apps", "apps.html"))),

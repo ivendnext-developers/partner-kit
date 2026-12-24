@@ -9,15 +9,18 @@ answering the same route): those are made from the kit's samples in a scratch sa
 import base64
 import copy
 import hashlib
+import http.client
 import io
 import json
 import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import urllib.parse
+import urllib.request
 import tempfile
 import unittest
 import unittest.mock
@@ -825,6 +828,31 @@ class ReviewFolds(Base):
         r = subprocess.run([sys.executable, "-I", "-c", probe, self.tmp.name], capture_output=True, text=True, timeout=120)
         out = json.loads(r.stdout.strip().splitlines()[-1])
         self.assertEqual(out, {"left": [], "parts": ["lyl", "tgr"]}, r.stderr[-1500:])
+
+    @unittest.skipIf(os.name == "nt", "a platform's SIGTERM is not a Windows signal")
+    def test_a_call_in_hand_at_sigterm_is_answered_and_the_exit_is_0(self):
+        """As the app template does (tools/app_template/tests/test_app.py, Stop): a container is told to stop at each update."""
+        folder, _ = self.make(["s23_till_guard"])
+        proc = subprocess.Popen([sys.executable, str(folder / "service" / "app.py")], stdout=subprocess.PIPE, text=True,
+                                env={**os.environ, "PORT": "0", "IVN_LIBRARY_APP": "acme_hk", "IVN_SHOPS_FILE": str(self.into / "s.json")})
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        port = json.loads(proc.stdout.readline())["listening"]
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.putrequest("POST", "/tgr/check")
+        conn.putheader("Content-Length", "2")
+        conn.endheaders()
+        conn.send(b"{")                             # the call is in hand: the service is reading it
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
+            r.read()                                # a later connection was answered, so the service has taken the first
+        proc.send_signal(signal.SIGTERM)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(1.5)                          # it waits for the call
+        conn.send(b"}")
+        self.assertEqual(conn.getresponse().status, 401)        # answered: the call carries no signature
+        self.assertEqual(proc.wait(5), 0)
 
     def test_the_one_sample_command_makes_an_app_folder_add_can_extend(self):
         rc = start.main(["s23_till_guard", "--prefix", "ACME HK", "--into", str(self.into)])

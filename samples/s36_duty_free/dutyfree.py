@@ -2,7 +2,7 @@
 tests.
 
 A **check before payment** (``check/1``) for an airport shop. The cashier scans the customer's boarding pass into the sale
-detail ``<prefix> Boarding Pass`` (the basket's *Sale details* row). When the cashier presses Pay, the shop's server sends
+detail ``<prefix> Boarding Pass`` (the basket's *Sale details* row). When the cashier presses Checkout, the shop's server sends
 its own priced basket, and ``judge`` answers:
 
 - **no pass** on the sale: refused, *scan it into Sale details*;
@@ -36,7 +36,8 @@ import time
 SKEW_S = 300          # a request stamped further than this from our clock is refused (a replay window, not a clock)
 TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 characters (the extension points' rule)
 PASS = "Boarding Pass"                      # the sale detail is "<prefix> Boarding Pass"
-CHANGE = "foc-"       # the till's own reference (the context's ``sale_ref``) for an order's change, asked before it is saved
+CHANGE = "foc-"       # the till's own reference (the context's ``sale_ref``) for an order's change, asked before it is saved: how a
+                      # site before release 27.1.0 says it; from 27.1.0 the context names the order (``changes_order``)
 LEG = 37              # each leg's fixed part, from its booking reference to its variable-size field
 SETTINGS_FIELDS = ("airports", "direction", "hours_from_utc", "count_earlier_sales")
 
@@ -68,6 +69,12 @@ def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def _lines(rows) -> bool:
+    return isinstance(rows, list) and all(
+        isinstance(x, dict) and isinstance(x.get("item_code"), str) and isinstance(x.get("item_group"), str)
+        and isinstance(x.get("uom"), str) and _number(x.get("qty_milli")) for x in rows)
+
+
 def check_context(body: dict) -> dict:
     """The check's context, or ``ValueError`` — only the shape this app reads, checked before any decision."""
     if not isinstance(body, dict) or body.get("point") != "check/1":
@@ -75,11 +82,13 @@ def check_context(body: dict) -> dict:
     ctx = body.get("context")
     if not isinstance(ctx, dict) or ctx.get("v") != 1 or ctx.get("stage") not in ("sale", "return"):
         raise ValueError("no context")
-    lines, attrs = ctx.get("lines"), ctx.get("sale_attributes")
-    if not isinstance(lines, list) or not all(
-            isinstance(x, dict) and isinstance(x.get("item_code"), str) and isinstance(x.get("item_group"), str)
-            and isinstance(x.get("uom"), str) and _number(x.get("qty_milli")) for x in lines):
+    lines, attrs, swap = ctx.get("lines"), ctx.get("sale_attributes"), ctx.get("exchange_of")
+    if not _lines(lines):
         raise ValueError("lines are rows of item_code, item_group, uom and qty_milli")
+    if swap is not None and not (isinstance(swap, dict) and isinstance(swap.get("invoice"), str) and _lines(swap.get("lines"))):
+        raise ValueError("exchange_of names the original sale and the lines coming back")
+    if not isinstance(ctx.get("changes_order") or "", str):
+        raise ValueError("changes_order names an order")
     if not isinstance(attrs, list) or not all(
             isinstance(a, dict) and isinstance(a.get("name"), str) and isinstance(a.get("value"), str) for a in attrs):
         raise ValueError("sale_attributes are rows of name and value")
@@ -169,7 +178,7 @@ def same_passenger(text: str) -> str:
     return f"M_{exact(text[2:22])}_{exact(text[23:47])}{'_' * 5}{exact(text[52:57])}%"
 
 
-def counted(rows: list[dict], open_orders: list[str] | None = None) -> list[list[dict]]:
+def counted(rows: list[dict], open_orders: list[str] | None = None, changes: str = "") -> list[list[dict]]:
     """What a passenger already bought: ``rows`` are the lines of every submitted till document on the pass, each with
     its document's head (the service's ``ShopApi.earlier``). An order counts once, as it stands now:
 
@@ -178,13 +187,16 @@ def counted(rows: list[dict], open_orders: list[str] | None = None) -> list[list
       keeps only the lines that were left);
     - a return or a cancel takes its goods off (its quantities are negative); a quotation sells nothing.
 
-    ``open_orders``: the names of the customer's open orders, when the till asks about a changed order before it saves the
-    change (else ``None``). The order as it was is then still here, and the till does not say which one it is. So: one list
+    ``changes``: the order that the sale asked about replaces, as the till names it from release 27.1.0. It still stands, and
+    is left out as if the change were booked. One list.
+
+    ``open_orders``: the names of the customer's open orders, when a till before that release asks about a changed order before
+    it saves the change (else ``None``). The order as it was is then still here, and the till does not say which one it is. So: one list
     for each open order on the pass (nothing of it handed over), that order left out; and one with nothing left out when an
     open order is not on this pass, since the change may be adding the pass to that one. The sale must fit them all."""
     heads = {r["name"]: r for r in rows}
     orders = [n for n, h in heads.items() if h.get("transaction_mode") == "Order" and not h.get("return_against")]
-    replaced = {heads[n].get("custom_pos_recall_reference") for n in orders} - {None, ""}
+    replaced = {changes, *(heads[n].get("custom_pos_recall_reference") for n in orders)} - {None, ""}
 
     def counts(h: dict) -> bool:
         mode, source = h.get("transaction_mode"), h.get("custom_deliver_against")
@@ -196,6 +208,14 @@ def counted(rows: list[dict], open_orders: list[str] | None = None) -> list[list
     asked = [n for n in open_orders or [] if n not in begun and n not in replaced]
     left_out = [[r for r in kept if n not in (r["name"], r.get("return_against"))] for n in asked if n in heads]
     return left_out if left_out and len(left_out) == len(asked) else [*left_out, kept]
+
+
+def coming_back(ctx: dict, rows: list[dict]) -> list[dict]:
+    """The lines an exchange gives back (``exchange_of``, from release 27.1.0; their quantities are below zero), when the sale
+    they come from is one of ``rows``: only then does the count still hold them. A bottle bought on another pass, or one the
+    count never read, gives nothing back. Once the return is booked the till sends none: the return is in ``rows``."""
+    swap = ctx.get("exchange_of") or {}
+    return swap["lines"] if swap and swap["invoice"] in {r["name"] for r in rows} else []
 
 
 def today_at(hours: float, now: float | None = None) -> datetime.date:
