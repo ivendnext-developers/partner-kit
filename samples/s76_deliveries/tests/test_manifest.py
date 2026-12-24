@@ -1,7 +1,8 @@
 """S76's manifest: the kit's copy of the site's checker takes it whole; the proof holds what the service writes; only the
 delivery roles see it (the planner reads it, the driver records through the page and opens no record); the service
-takes the proof's first steps and the planner its last; the page opens for the driver's role with their login; the
-proofs show under each delivery note and trip; the app's role reads and changes nothing of the engine's.
+takes the proof's first steps, which no person is offered, and the planner its last; the page opens for the driver's role
+with their login; the proofs show under each delivery note and trip; the slots hold what the service writes and the site
+fetches the customer; the app's role reads and changes nothing of the engine's.
 
     python3 -m unittest discover -s samples/s76_deliveries/tests -p 'test_*.py'
 """
@@ -13,8 +14,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
-sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+import app  # noqa: E402
 import dlv  # noqa: E402
+import slots  # noqa: E402
 from site_rules import refusals  # noqa: E402
 from validate import validate  # noqa: E402
 
@@ -55,8 +58,43 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(by, {(dlv.S_RECORDED, dlv.S_DELIVERED): dlv.INTEGRATION, (dlv.S_RECORDED, dlv.S_BACK): dlv.INTEGRATION,
                               (dlv.S_DELIVERED, dlv.S_BACK): dlv.INTEGRATION, (dlv.S_BACK, dlv.S_DELIVERED): dlv.INTEGRATION,
                               (dlv.S_BACK, dlv.S_BOOKED): dlv.PLANNER})
+        for t in self.wf["transitions"]:               # a step with no condition is offered to whoever holds every role
+            if t["allowed"] == dlv.INTEGRATION:
+                self.assertEqual(t["condition"], f'doc.checked_move == "{dlv.step_of(t["next_state"])}" and (doc.modified_by or "").lower().endswith(("@integration.example", "@integration.invalid"))')
+            else:
+                self.assertNotIn("condition", t)
         self.assertEqual(self.wf["states"][0]["state"], dlv.S_RECORDED)
         self.assertEqual({s["state"]: s["allow_edit"] for s in self.wf["states"]}[dlv.S_BOOKED], dlv.PLANNER)
+
+    def test_goods_stay_listed_until_they_are_booked_back_whatever_steps_the_retailer_adds(self):
+        mark = {s["state"]: (s.get("update_field"), s.get("update_value")) for s in self.wf["states"]}
+        self.assertEqual((mark[dlv.S_RECORDED], mark[dlv.S_BOOKED], mark[dlv.S_BACK]), (("finished_as", None), ("finished_as", "Booked back"), (None, None)))
+        r = next(r for r in self.m["reports"] if r["name"].endswith("Refused and not delivered"))
+        self.assertEqual(r["filters"], [["outcome", "!=", dlv.DELIVERED], ["finished_as", "is", "not set"], ["workflow_state", "!=", dlv.S_BOOKED]])
+
+    def test_the_slots_hold_what_the_service_writes_and_the_site_fetches_the_customer(self):
+        for dt, fields in ((slots.WINDOW, slots.WINDOW_FIELDS), (slots.CHANGED, slots.CHANGED_FIELDS), (slots.SLOT, [*slots.SLOT_FIELDS, *slots.FETCHED, "window_words"])):
+            self.assertLessEqual(set(fields) - {"name"}, set(self.f[dt]), dt)
+        order = list(self.f[slots.SLOT])
+        for name in slots.FETCHED:
+            link = self.f[slots.SLOT][name]["fetch_from"].split(".")[0]
+            self.assertLess(order.index(link), order.index(name), name)               # the site fetches in the order of the fields
+            self.assertEqual(self.f[slots.SLOT][name]["fetch_if_empty"], 1)
+        self.assertEqual(self.f[slots.SLOT]["status"]["options"].split("\n"), [slots.HELD, slots.BOOKED, slots.NO_SLOT, slots.FREED])
+        self.assertEqual((self.f[slots.SLOT]["status"]["default"], self.dt[slots.SLOT]["autoname"]), (slots.BOOKED, "DS-.#####"))
+        self.assertEqual([a["name"] for a in self.m["sale_attributes"]], [slots.DETAIL])
+        self.assertEqual(self.m["custom_fields"][0]["fieldname"], slots.NO_SLOT_TICK)
+
+    def test_the_planner_keeps_the_slots_and_the_service_only_reads_the_windows(self):
+        may = lambda dt, role: {k for p in self.dt[dt]["permissions"] if p["role"] == role for k in ("read", "write", "create", "delete") if p[k]}      # noqa: E731
+        self.assertEqual((may(slots.WINDOW, dlv.INTEGRATION), may(slots.CHANGED, dlv.INTEGRATION), may(slots.SLOT, dlv.INTEGRATION)), ({"read"}, {"read"}, {"read", "write", "create"}))
+        self.assertEqual((may(slots.WINDOW, dlv.PLANNER), may(slots.SLOT, dlv.PLANNER)), ({"read", "write", "create", "delete"}, {"read", "write", "create"}))
+
+    def test_the_tills_page_sends_the_sale_and_no_user(self):
+        p = self.m["extension_subscriptions"][1]
+        self.assertEqual((p["key"], p["page_placement"], p["page_send_sale"], p["page_send_user"], p["page_returns_message"], p["page_returns_sale_attributes"]), ("slot", "Till key", 1, 0, 1, 1))
+        self.assertIn(p["endpoint_url"], self.m["allowed_urls"])
+        self.assertEqual(app.PAGES, {"/dlv/today": "today", "/dlv/slot": "slot"})
 
     def test_the_page_opens_for_the_drivers_role_with_their_login(self):
         p = self.m["extension_subscriptions"][0]
@@ -77,7 +115,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_apps_role_only_reads_the_engines_records(self):
         self.assertEqual({(r["doctype"], tuple(r["rights"])) for r in self.m["role_rights"]},
-                         {(d, ("read",)) for d in ("Driver", "Delivery Trip", "Delivery Note", "System Settings")})
+                         {(d, ("read",)) for d in ("Driver", "Delivery Trip", "Delivery Note", "System Settings",
+                                                       "POS Invoice", "Fulfillment Plan", "Retail Layaway Plan")})
 
 
 if __name__ == "__main__":

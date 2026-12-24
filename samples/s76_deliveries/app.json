@@ -1,6 +1,6 @@
 {
  "app": "deliveries",
- "version": "0.2.0",
+ "version": "0.3.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -16,14 +16,21 @@
   "tools/app_template/service/dynamo.py",
   "tools/app_template/service/ed25519.py",
   "samples/s76_deliveries/dlv.py",
+  "samples/s76_deliveries/slots.py",
   "samples/s76_deliveries/service/app.py",
   "samples/s76_deliveries/service/page.html",
   "samples/s76_deliveries/service/page.js",
   "samples/s76_deliveries/service/page.css",
+  "samples/s76_deliveries/service/slot.html",
+  "samples/s76_deliveries/service/slot.js",
+  "samples/s76_deliveries/service/slot.css",
   "samples/s76_deliveries/service/ivn-kit.css",
   "samples/s76_deliveries/service/ivn-kit.js"
  ],
- "timeout": 30,
+ "schedule": {
+  "pass": "rate(15 minutes)"
+ },
+ "timeout": 900,
  "env": [
   {
    "name": "IVN_LIBRARY_APP",

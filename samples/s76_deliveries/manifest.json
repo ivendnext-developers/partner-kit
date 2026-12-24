@@ -2,12 +2,13 @@
  "manifest_version": 2,
  "app": "pp_dlv",
  "prefix": "PP DLV",
- "title": "Store deliveries",
- "version": "0.2.0",
+ "title": "Customer deliveries",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Each driver's stops on a phone, and proof at the door: who took the goods, a signature or a photo, and what came back. The day's run is planned on iVendNext's own Delivery Trip (its stops from the day's delivery notes, in the order the van goes, its driver and its vehicle). A driver is a Limited user: a named person who opens app pages on their own phone and never the Desk. Signed in as themselves and named on their Driver record (User), they land on /delivery, Today's deliveries: their own submitted trips leaving today, each stop with the customer, the address, a phone to call and the items. At each stop they record Delivered (who took it, a signature or a photo), Refused in part (who took the rest, a signature or a photo, and the lines that came back, and why) or Not delivered (why); with no signal the proof is kept on the phone and goes when the signal is back. Each stop gets one PP DLV Proof, the app's own record, with its signature and photo as private files, read only by PP DLV Planner (a planner limited to a store by a User Permission sees only its proofs): its workflow is Delivered, or To book back when goods came back, then Booked back, the planner's own step once the store has booked the return from the delivery note. The proofs are listed under each delivery note and trip. The service reads the driver's trips, their stops and delivery notes with the app's own user, and writes only the proofs and their files: it never changes a delivery note or a trip, and moves no stock.",
+ "description": "A delivery slot booked at the till, each driver's stops on a phone, and proof at the door: who took the goods, a signature or a photo, and what came back. Slots: the planner writes each store's delivery windows (the hours, how many deliveries on each weekday, and until when they can be booked) and the days that differ, such as a holiday. At iVendNext POS the cashier presses Delivery slot, sees the places left and taps a window: it is held for two hours, and the sale gets the detail Delivery slot with the day, the hours and the slot's number. Every 15 minutes the service ties each slot to its paid sale or order, however often the order changes, frees the ones not paid for, and lists the ones to look at: a delivery sold with no slot, one planned for another day, a window with more than it takes. The site itself puts the customer's name, phone and town on the slot, for the planner. The day's run is planned on iVendNext's own Delivery Trip. A driver is a Limited user: a named person who opens app pages on their own phone and never the Desk. Signed in as themselves and named on their Driver record (User), they land on /delivery, Today's deliveries: their own submitted trips leaving today, each stop with the customer, the address, the hours booked, a phone to call and the items. At each stop they record Delivered (who took it, a signature or a photo), Refused in part (who took the rest, a signature or a photo, and the lines that came back, and why) or Not delivered (why); with no signal it is kept on the phone and goes when the signal is back. Each stop gets one proof of delivery, with its signature and photo as private files, read by the Delivery planner: Delivered, or To book back when goods came back, then Booked back, the planner's own step once the store has booked the return from the delivery note. The steps are the retailer's to add to. The service reads, with the app's own user, the sales that carry a delivery or a slot (no customer, address or price), the drivers' trips and their delivery notes; it writes only the slots, the proofs and their files. It changes no sale, delivery note or trip, and moves no stock.",
  "allowed_urls": [
-  "https://host.docker.internal:8125/dlv/today/"
+  "https://host.docker.internal:8125/dlv/today/",
+  "https://host.docker.internal:8125/dlv/slot/"
  ],
  "doctypes": [
   {
@@ -169,13 +170,22 @@
      "label": "Trip stop",
      "unique": 1,
      "set_only_once": 1,
-     "read_only": 1
+     "read_only": 1,
+     "hidden": 1
     },
     {
      "fieldname": "driver",
      "fieldtype": "Link",
      "label": "Driver",
      "options": "Driver",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "driver_name",
+     "fieldtype": "Data",
+     "label": "Driver",
+     "fetch_from": "driver.full_name",
      "in_standard_filter": 1,
      "read_only": 1
     },
@@ -202,7 +212,15 @@
      "fieldname": "signature",
      "fieldtype": "Attach Image",
      "label": "Signature",
-     "read_only": 1
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "signature_view",
+     "fieldtype": "Image",
+     "label": "Signature",
+     "options": "signature",
+     "depends_on": "eval:doc.signature"
     },
     {
      "fieldname": "photo",
@@ -216,6 +234,499 @@
      "label": "Refused or not delivered",
      "options": "PP DLV Refused Line",
      "read_only": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the app's service just before it moves a proof: Delivered or Came back. The app's own steps need it, so no person is offered them."
+    }
+   ]
+  },
+  {
+   "name": "PP DLV Window",
+   "autoname": "DW-.####",
+   "title_field": "window",
+   "show_title_field_in_link": 1,
+   "search_fields": "window,store",
+   "sort_field": "starts_at",
+   "sort_order": "ASC",
+   "allow_import": 1,
+   "track_changes": 1,
+   "description": "The hours a store delivers in, and how many deliveries it takes in them on each weekday. A store with a window of its own uses only its own; any other store uses the ones for every store.",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP DLV Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP DLV Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "window",
+     "fieldtype": "Data",
+     "label": "Window",
+     "reqd": 1,
+     "in_list_view": 1,
+     "description": "As the cashier and the customer read it, for example 09:00 to 13:00, or North side, 09:00 to 13:00."
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "mandatory_depends_on": "eval:doc.every_store==0"
+    },
+    {
+     "fieldname": "every_store",
+     "fieldtype": "Check",
+     "label": "Every store",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "For one depot that delivers for the whole chain: every store shares these places. Leave Store empty."
+    },
+    {
+     "fieldname": "column_when",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "starts_at",
+     "fieldtype": "Time",
+     "label": "Starts at",
+     "reqd": 1,
+     "description": "Puts the windows in order."
+    },
+    {
+     "fieldname": "days_before",
+     "fieldtype": "Int",
+     "label": "Book until: days before",
+     "default": "1",
+     "non_negative": 1,
+     "description": "1: the day before. 0: the day itself."
+    },
+    {
+     "fieldname": "book_until",
+     "fieldtype": "Time",
+     "label": "Book until: at",
+     "default": "15:00:00",
+     "description": "The till's own clock. Blank: until midnight."
+    },
+    {
+     "fieldname": "section_places",
+     "fieldtype": "Section Break",
+     "label": "How many deliveries",
+     "description": "Blank or 0: none on that day. To stop using a window, empty all seven."
+    },
+    {
+     "fieldname": "monday",
+     "fieldtype": "Int",
+     "label": "Monday",
+     "non_negative": 1
+    },
+    {
+     "fieldname": "tuesday",
+     "fieldtype": "Int",
+     "label": "Tuesday",
+     "non_negative": 1
+    },
+    {
+     "fieldname": "wednesday",
+     "fieldtype": "Int",
+     "label": "Wednesday",
+     "non_negative": 1
+    },
+    {
+     "fieldname": "thursday",
+     "fieldtype": "Int",
+     "label": "Thursday",
+     "non_negative": 1
+    },
+    {
+     "fieldname": "column_places",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "friday",
+     "fieldtype": "Int",
+     "label": "Friday",
+     "non_negative": 1
+    },
+    {
+     "fieldname": "saturday",
+     "fieldtype": "Int",
+     "label": "Saturday",
+     "non_negative": 1
+    },
+    {
+     "fieldname": "sunday",
+     "fieldtype": "Int",
+     "label": "Sunday",
+     "non_negative": 1
+    }
+   ]
+  },
+  {
+   "name": "PP DLV Day",
+   "autoname": "DD-.####",
+   "title_field": "day",
+   "search_fields": "day,store",
+   "sort_field": "day",
+   "sort_order": "DESC",
+   "allow_import": 1,
+   "track_changes": 1,
+   "description": "A day that takes another number of deliveries than its weekday: a holiday, or a van off the road.",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP DLV Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP DLV Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Date",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "mandatory_depends_on": "eval:doc.every_store==0",
+     "description": "A row for one store wins over one for every store."
+    },
+    {
+     "fieldname": "every_store",
+     "fieldtype": "Check",
+     "label": "Every store",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "This day is changed at every store. Leave Store empty."
+    },
+    {
+     "fieldname": "column_places",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "places",
+     "fieldtype": "Int",
+     "label": "Deliveries in each window",
+     "default": "0",
+     "non_negative": 1,
+     "in_list_view": 1,
+     "description": "0 closes the day. A number also opens a day that normally has none."
+    }
+   ]
+  },
+  {
+   "name": "PP DLV Slot",
+   "autoname": "DS-.#####",
+   "title_field": "customer_name",
+   "search_fields": "customer_name,phone,town,day",
+   "sort_field": "day",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "One delivery booked into a window. The day here is what the vans follow: a change of Day moves the delivery, and the sale keeps its own.",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP DLV Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP DLV Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Day",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "window",
+     "fieldtype": "Link",
+     "label": "Window",
+     "options": "PP DLV Window",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "link_filters": "[[\"PP DLV Window\", \"store\", \"in\", \"eval:[doc.store, '']\"]]"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "read_only_depends_on": "eval:doc.till_sale"
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "State",
+     "options": "Held\nBooked\nNo slot\nFreed",
+     "default": "Booked",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "not_needed",
+     "fieldtype": "Check",
+     "label": "Not needed any more",
+     "no_copy": 1,
+     "description": "Frees the place for another delivery."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note"
+    },
+    {
+     "fieldname": "column_look",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "Why to look",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sale_day",
+     "fieldtype": "Date",
+     "label": "Day on the sale",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "till_sale",
+     "fieldtype": "Link",
+     "label": "Till sale",
+     "options": "POS Invoice",
+     "read_only": 1,
+     "no_copy": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "section_customer",
+     "fieldtype": "Section Break",
+     "label": "Customer"
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "till_sale.customer_name",
+     "fetch_if_empty": 1,
+     "read_only_depends_on": "eval:doc.till_sale"
+    },
+    {
+     "fieldname": "phone",
+     "fieldtype": "Data",
+     "label": "Phone",
+     "fetch_from": "till_sale.custom_phone_no",
+     "fetch_if_empty": 1,
+     "read_only_depends_on": "eval:doc.till_sale"
+    },
+    {
+     "fieldname": "sales_order",
+     "fieldtype": "Link",
+     "label": "Sales Order",
+     "options": "Sales Order",
+     "fetch_from": "till_sale.custom_sale_order_reference_number",
+     "fetch_if_empty": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "column_address",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "address",
+     "fieldtype": "Link",
+     "label": "Address",
+     "options": "Address",
+     "fetch_from": "till_sale.shipping_address_name",
+     "fetch_if_empty": 1,
+     "read_only_depends_on": "eval:doc.till_sale"
+    },
+    {
+     "fieldname": "town",
+     "fieldtype": "Data",
+     "label": "Town",
+     "fetch_from": "address.city",
+     "fetch_if_empty": 1,
+     "read_only_depends_on": "eval:doc.till_sale"
+    },
+    {
+     "fieldname": "postcode",
+     "fieldtype": "Data",
+     "label": "Postcode",
+     "fetch_from": "address.pincode",
+     "fetch_if_empty": 1,
+     "read_only_depends_on": "eval:doc.till_sale"
+    },
+    {
+     "fieldname": "window_words",
+     "fieldtype": "Data",
+     "label": "Hours",
+     "fetch_from": "window.window",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "starts_at",
+     "fieldtype": "Time",
+     "label": "Starts at",
+     "fetch_from": "window.starts_at",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "first_day",
+     "fieldtype": "Date",
+     "label": "Day first booked",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "held_until",
+     "fieldtype": "Datetime",
+     "label": "Held until",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sale_ref",
+     "fieldtype": "Data",
+     "label": "The till's sale reference",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ]
   }
@@ -230,7 +741,8 @@
     {
      "state": "PP DLV Recorded",
      "allow_edit": "PP DLV Integration",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP DLV Delivered",
@@ -245,7 +757,9 @@
     {
      "state": "PP DLV Booked back",
      "allow_edit": "PP DLV Planner",
-     "workflow_builder_id": "4"
+     "workflow_builder_id": "4",
+     "update_field": "finished_as",
+     "update_value": "Booked back"
     }
    ],
    "transitions": [
@@ -255,6 +769,7 @@
      "next_state": "PP DLV Delivered",
      "allowed": "PP DLV Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Delivered\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-1"
     },
     {
@@ -263,6 +778,7 @@
      "next_state": "PP DLV To book back",
      "allowed": "PP DLV Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Came back\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-2"
     },
     {
@@ -271,6 +787,7 @@
      "next_state": "PP DLV To book back",
      "allowed": "PP DLV Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Came back\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-3"
     },
     {
@@ -279,6 +796,7 @@
      "next_state": "PP DLV Delivered",
      "allowed": "PP DLV Integration",
      "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Delivered\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
      "workflow_builder_id": "action-4"
     },
     {
@@ -398,14 +916,24 @@
     "store",
     "outcome",
     "reason",
-    "driver",
+    "driver_name",
     "delivery_trip"
    ],
    "filters": [
     [
+     "outcome",
+     "!=",
+     "Delivered"
+    ],
+    [
+     "finished_as",
+     "is",
+     "not set"
+    ],
+    [
      "workflow_state",
-     "=",
-     "PP DLV To book back"
+     "!=",
+     "PP DLV Booked back"
     ]
    ],
    "order_by": "recorded_at desc"
@@ -417,7 +945,7 @@
    "columns": [
     "recorded_at",
     "delivery_trip",
-    "driver",
+    "driver_name",
     "delivery_note",
     "customer_name",
     "store",
@@ -426,6 +954,65 @@
    ],
    "filters": [],
    "order_by": "recorded_at desc"
+  },
+  {
+   "name": "PP DLV Tomorrow's delivery slots",
+   "ref_doctype": "PP DLV Slot",
+   "report_type": "Report Builder",
+   "columns": [
+    "day",
+    "window_words",
+    "store",
+    "customer_name",
+    "phone",
+    "town",
+    "postcode",
+    "sales_order",
+    "note"
+   ],
+   "filters": [
+    [
+     "day",
+     "Timespan",
+     "tomorrow"
+    ],
+    [
+     "status",
+     "=",
+     "Booked"
+    ],
+    [
+     "not_needed",
+     "=",
+     0
+    ]
+   ],
+   "order_by": "starts_at asc"
+  },
+  {
+   "name": "PP DLV Delivery slots to look at",
+   "ref_doctype": "PP DLV Slot",
+   "report_type": "Report Builder",
+   "columns": [
+    "why",
+    "day",
+    "window_words",
+    "store",
+    "customer_name",
+    "phone",
+    "town",
+    "postcode",
+    "sales_order",
+    "note"
+   ],
+   "filters": [
+    [
+     "why",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "day asc"
   }
  ],
  "links": [
@@ -457,11 +1044,41 @@
    "page_send_sale": 0,
    "page_returns_message": 0,
    "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "slot",
+   "point": "page",
+   "label": "Delivery slot",
+   "endpoint_url": "https://host.docker.internal:8125/dlv/slot/",
+   "page_placement": "Till key",
+   "page_height": 80,
+   "page_send_user": 0,
+   "page_send_sale": 1,
+   "page_returns_message": 1,
+   "page_returns_sale_attributes": 1
   }
  ],
  "property_setters": [
   {
    "doc_type": "PP DLV Proof",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s76_deliveries/index.html"
+  },
+  {
+   "doc_type": "PP DLV Slot",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s76_deliveries/index.html"
+  },
+  {
+   "doc_type": "PP DLV Window",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s76_deliveries/index.html"
+  },
+  {
+   "doc_type": "PP DLV Day",
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/samples/s76_deliveries/index.html"
@@ -505,6 +1122,27 @@
    "rights": [
     "read"
    ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Fulfillment Plan",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Layaway Plan",
+   "role": "PP DLV Integration",
+   "rights": [
+    "read"
+   ]
   }
  ],
  "translations": [
@@ -519,8 +1157,33 @@
     "PP DLV Booked back": "Booked back",
     "PP DLV Came back": "Came back",
     "PP DLV Refused and not delivered": "Refused and not delivered",
-    "PP DLV Deliveries by day": "Deliveries by day"
+    "PP DLV Deliveries by day": "Deliveries by day",
+    "PP DLV": "Customer deliveries",
+    "PP DLV Planner": "Delivery planner",
+    "PP DLV Driver": "Delivery driver",
+    "PP DLV Integration": "Customer deliveries app",
+    "PP DLV Slot": "Delivery slot",
+    "PP DLV Window": "Delivery window",
+    "PP DLV Day": "Changed delivery day",
+    "PP DLV Tomorrow's delivery slots": "Tomorrow's delivery slots",
+    "PP DLV Delivery slots to look at": "Delivery slots to look at"
    }
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Fulfillment Plan",
+   "fieldname": "pp_dlv_no_slot",
+   "fieldtype": "Check",
+   "label": "Goes without a delivery slot",
+   "insert_after": "lead_days",
+   "depends_on": "eval:doc.delivery_mode=='Home Delivery'",
+   "description": "For a plan your own vans do not carry, such as a courier: its deliveries are not listed as sold with no slot."
+  }
+ ],
+ "sale_attributes": [
+  {
+   "name": "Delivery slot"
   }
  ]
 }

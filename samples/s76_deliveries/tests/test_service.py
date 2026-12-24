@@ -1,6 +1,7 @@
 """S76's service against a stand-in retailer: the page opens only for a signed context and a user who is a driver;
 the driver sees only their own submitted trips of today; a proof is kept once per stop with its signature and photo as
-private files and its workflow step; another driver's stop, a forged session and a booked-back stop are refused.
+private files and its workflow step; another driver's stop, a forged session and a stop the store is dealing with, at a
+step of the retailer's own too, are refused before anything is written.
 
     python3 -m unittest discover -s samples/s76_deliveries/tests -p 'test_*.py'
 """
@@ -50,7 +51,8 @@ class Retailer:
                        "stops": [("s4", 1, "DN4", "C4")]}]
         self.notes = {"DN1": [("r1", "TABLE", 1)], "DN2": [("r2", "CHAIR", 4)], "DN3": [("r3", "SOFA", 1)],
                       "DN0": [("r0", "LAMP", 1)], "DN4": [("r4", "RUG", 1)]}
-        self.n = 0
+        self.n, self.booked, self.writes = 0, None, 0
+        self.refs = {"DN1": ("SINV-1", None), "DN2": (None, "SO-2")}
 
     def doc(self, doctype, name):
         if doctype == "System Settings":
@@ -72,16 +74,26 @@ class Retailer:
         if doctype == "Delivery Note":
             names = [f for f in filters if f[0] == "name"][0][2]
             return [{"name": dn, "customer_name": dn + " customer", "contact_mobile": "+1", "set_warehouse": "Store 1",
-                     "warehouse": "Store 1", "row": r, "item_code": it, "item_name": it.title(), "qty": q, "uom": "Nos"}
+                     "warehouse": "Store 1", "row": r, "item_code": it, "item_name": it.title(), "qty": q, "uom": "Nos",
+                     "till_sale": self.refs.get(dn, (None, None))[0], "sales_order": self.refs.get(dn, (None, None))[1]}
                     for dn in names for r, it, q in self.notes.get(dn, [])]
         if doctype == dlv.PROOF:
             k, op, v = filters[0]
             vals = v if op == "in" else [v]
-            return [dict(p) for p in self.db[dlv.PROOF].values() if p["stop"] in vals]
+            got = [dict(p) for p in self.db[dlv.PROOF].values() if p["stop"] in vals]
+            if not any("back_item" in f for f in fields):
+                return got
+            return [dict(p, back_item=(x or {}).get("item"), back_qty=(x or {}).get("qty")) for p in got for x in p.get("refused") or [None]]
+        if doctype == dlv.slots.SLOT:
+            if self.booked is None:                       # a site not updated yet
+                raise app.TenantError("GET Slot -> HTTP 404", 404, "DoesNotExistError")
+            field, _, names = filters[0]
+            return [dict(b) for b in self.booked if b.get(field) in names]
         raise AssertionError(doctype)
 
     def insert(self, doctype, body):
         self.n += 1
+        self.writes += 1
         name = f"{doctype[:3]}-{self.n}"
         rec = dict(body, name=name)
         if doctype == dlv.PROOF:
@@ -92,7 +104,13 @@ class Retailer:
         return dict(rec)
 
     def update(self, doctype, name, body):
-        self.db[doctype][name].update(body)
+        self.writes += 1
+        rec = self.db[doctype][name]
+        state = body.get("workflow_state")
+        if doctype == dlv.PROOF and state and state != rec["workflow_state"]:      # the site's own check of a step, on the record as it was
+            if rec["workflow_state"] not in dlv.OWN or rec.get("checked_move") != dlv.step_of(state):
+                raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowPermissionError")
+        rec.update(body)
         return dict(self.db[doctype][name])
 
 
@@ -152,6 +170,26 @@ class StopsTest(Base):
         self.assertEqual([s["stop"] for s in got], ["s4"])
 
 
+class BookedTest(Base):
+    HOURS = {"day": "2025-12-16", "window_words": "09:00 to 13:00", "phone": "+254711"}
+
+    def test_a_stop_shows_the_hours_booked_for_a_sale_and_for_an_order(self):
+        self.site.booked = [dict(self.HOURS, till_sale="SINV-1"), dict(self.HOURS, sales_order="SO-2", window_words="13:00 to 18:00")]
+        got = self.call("stops", t=self.open()["t"])["stops"]
+        self.assertEqual([(s["hours"], s["phone"]) for s in got], [("09:00 to 13:00", "+1"), ("13:00 to 18:00", "+1")])      # the note's own phone first
+
+    def test_a_slot_moved_to_another_day_shows_no_hours_but_its_phone_helps(self):
+        self.site.booked = [dict(self.HOURS, till_sale="SINV-1", day="2025-12-17")]
+        real = self.site.rows
+        self.site.rows = lambda dt, *a, **k: [dict(r, contact_mobile="") if dt == "Delivery Note" else r for r in real(dt, *a, **k)]
+        got = self.call("stops", t=self.open()["t"])["stops"][0]
+        self.assertEqual((got["hours"], got["phone"]), ("", "+254711"))
+
+    def test_a_site_with_no_slots_shows_what_it_showed_before(self):
+        got = self.call("stops", t=self.open()["t"])["stops"]
+        self.assertEqual([(s["stop"], s["hours"], s["phone"]) for s in got], [("s1", "", "+1"), ("s2", "", "+1")])
+
+
 class RecordTest(Base):
     def test_delivered_keeps_one_proof_with_its_signature_and_photo_as_private_files(self):
         t = self.open()["t"]
@@ -197,6 +235,29 @@ class RecordTest(Base):
         self.call("record", t=t, stop="s1", outcome="Not delivered", reason="Nobody home")
         self.proof("s1")["workflow_state"] = dlv.S_BOOKED
         self.assertIn("booked", self.call("record", t=t, stop="s1", outcome="Delivered", received_by="A", photo=JPG)["why"])
+
+    def test_a_correction_at_a_step_of_the_retailers_own_is_refused_before_anything_is_written(self):
+        t = self.open()["t"]
+        self.call("record", t=t, stop="s1", outcome="Not delivered", reason="Nobody home")
+        for state in ("Stockroom checked", "PP DLV Filed", dlv.S_BOOKED):
+            self.proof("s1")["workflow_state"] = state
+            was, writes = json.dumps(self.proof("s1"), sort_keys=True), self.site.writes
+            a = self.call("record", t=t, stop="s1", outcome="Delivered", received_by="A", photo=JPG)
+            self.assertEqual((a["state"], json.dumps(self.proof("s1"), sort_keys=True), self.site.writes), ("refused", was, writes), state)
+        self.proof("s1")["workflow_state"] = "PP DLV Filed"
+        a = self.call("record", t=t, stop="s1", outcome="Delivered", received_by="A", photo=JPG)
+        self.assertEqual(a["why"], "The store is already dealing with this stop (Filed). Tell your planner what changed.")
+        s = self.call("stops", t=t)["stops"][0]["proof"]                                       # what the page shows of it: kept, with no Save
+        self.assertEqual((s["closed"], s["outcome"], s["reason"], s["back"]), (a["why"], "Not delivered", "Nobody home", [{"item_name": "TABLE", "qty": 1.0}]))
+
+    def test_the_finished_mark_follows_the_apps_own_steps(self):
+        t = self.open()["t"]
+        self.call("record", t=t, stop="s1", outcome="Delivered", received_by="A", photo=JPG)
+        self.assertEqual((self.proof("s1")["finished_as"], self.proof("s1")["checked_move"]), ("Delivered", None))
+        self.call("record", t=t, stop="s1", outcome="Not delivered", reason="Wrong address")
+        self.assertEqual((self.proof("s1")["workflow_state"], self.proof("s1")["finished_as"], self.proof("s1")["checked_move"]), (dlv.S_BACK, None, None))
+        self.call("record", t=t, stop="s1", outcome="Not delivered", reason="Damaged")          # the same state: no step, no mark left behind
+        self.assertEqual((self.proof("s1")["reason"], self.proof("s1")["checked_move"]), ("Damaged", None))
 
     def test_a_picture_that_is_not_one_is_refused(self):
         t = self.open()["t"]
