@@ -101,6 +101,7 @@ OTHER_STEP = ("Not sent. If another step comes before Sent on, have it taken und
               "administrator to start the Send on step at {0}.")
 SEND_BACK = " Have the sheet sent back to Open to change it."
 UNKNOWN = ("The site did not answer. Reload the page. If the sheet says Sent on, the stock entries follow. If it does not, press Send on again.")
+LOOKS = " The return beside {0} of them is added within 5 minutes: reload the page then, before you check them."
 FOLLOWS = "Sent on. The stock entries and your new list follow within 15 minutes."
 
 
@@ -581,7 +582,9 @@ class Service:
             print(json.dumps({"left_to_the_pass": str(e)[:200]}), flush=True)
             return FOLLOWS, "success"
         titles = {n: w.get("warehouse_name") or n for n, w in stores.items()}
-        return rgc.sent_words(done, refused, titles, new["name"], new["pieces"]), "warning" if refused else "success"
+        said = rgc.sent_words(done, refused, titles, new["name"], new["pieces"])
+        late = LOOKS.format(rgc.g(new["looking"])) if new["looking"] else ""
+        return said + (late if len(said + late) <= 280 else ""), "warning" if refused else "success"
 
     @staticmethod
     def last_picked(door, store: str, outcomes: set, t: Clock) -> dict:
@@ -623,8 +626,8 @@ class Service:
         plan = rgc.drafts_of(sheet["name"], sheet["store"], company, sheet.get("pieces") or [])
         if not plan:
             return [], [], False
-        have: dict = {}
-        for e in door.rows("Stock Entry", ["name", "creation", "stock_entry_type", "items.t_warehouse as t_warehouse"], [[rgc.LINK, "=", sheet["name"]]], timeout=t.left(), order_by="creation asc"):
+        have: dict = {}         # the app's own alone: a person can add an entry to the sheet too, under Stock Entry
+        for e in door.rows("Stock Entry", ["name", "creation", "stock_entry_type", "items.t_warehouse as t_warehouse"], [[rgc.LINK, "=", sheet["name"]], ["owner", "like", "%@integration.%"]], timeout=t.left(), order_by="creation asc"):
             have.setdefault("" if e.get("stock_entry_type") == rgc.OFF else e.get("t_warehouse") or "", e["name"])
         done, refused, by, waits = [], [], {}, False
         for to, body, rows in plan:
@@ -688,7 +691,7 @@ class Service:
         now, tills = self.together(lambda: self.site_now(door, t), lambda: self.tills(door, t))
         got = self.refresh(door, sheet["store"], sheet, tills, now, t)
         more = f" {got['rows']} of {got['rows'] + got['more']} rows shown." if got["more"] else ""
-        late = f" The return beside {rgc.g(got['looking'])} of them is added within 5 minutes: reload the page then, before you check them." if got["looking"] else ""
+        late = LOOKS.format(rgc.g(got["looking"])) if got["looking"] else ""
         return f"The list is up to date: {rgc.pieces(got['pieces'])}.{more}{late}", "success"
 
     # ---- the scheduled pass ----------------------------------------------------------------------------------------

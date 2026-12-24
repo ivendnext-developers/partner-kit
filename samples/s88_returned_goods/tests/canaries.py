@@ -51,6 +51,7 @@ CANARIES = [
     ("a promise is no return", R, '            r["return_no"] = None ', '            pass ', L + "test_sent_on_before_its_return_was_found"),
     ("expired and recalled lots are asked for", S, '"for_stock_levels": 1', '"for_stock_levels": 0', "test_service.Wire.test_the_lot_read_asks_for_expired_and_recalled_lots_too"),
     ("a piece comes back once", S, "            if not any(rgc.key(x) == rgc.key(r)", "            if True or not any(rgc.key(x) == rgc.key(r)", C + "test_a_piece_back_once_however_often_the_note_on_the_old_sheet_fails"),
+    ("a person's own entry is not the app's", S, ', ["owner", "like", "%@integration.%"]]', "]", D + "test_an_entry_a_person_added_to_the_sheet_is_not_the_apps"),
     ("each write carries what was read", S, '{"checked_move": rgc.MOVE, "modified": sheet.get("modified")}', '{"checked_move": rgc.MOVE}', D + "test_a_save_while_the_press_works_wins"),
     ("a draft is looked for before it is made", S, "made = have.get(to) or door.insert(", "made = door.insert(", D + "test_an_answer_lost_while_a_draft_is_made"),
     ("the pass waits ten minutes", S, "LEFT_S = 600 ", "LEFT_S = 0 ", D + "test_the_pass_leaves_a_press_that_is_still_at_work"),

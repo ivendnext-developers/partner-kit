@@ -309,6 +309,8 @@ def problem(rows: list, free: dict, drafted: dict, lots: dict, stores: dict, sto
         return "Pick an outcome for at least one piece."
     for i, r in mine:
         o, to, lot = r["outcome"], text(r.get("goes_to")), text(r.get("lot"))
+        if not text(r.get("item")):
+            return f"Row {i} names no item. Remove it: the list follows the stock the store holds."
         if num(r.get("qty")) <= 0:
             return f"Row {i}: type how many, or clear its outcome."
         if (lots.get(lot) or {}).get("is") == "recalled":

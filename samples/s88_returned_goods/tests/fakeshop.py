@@ -30,7 +30,7 @@ KNOWN = {
     "Item Reason Code": {"reason_code", "reason_type", "item_row_reference"},
     "Reason Code Master": {"name", "description"},
     "Serial and Batch Bundle": {"name", "entries"}, "Serial and Batch Entry": {"serial_no", "batch_no", "qty"},
-    "Stock Entry": {"name", "docstatus", "creation", "stock_entry_type", "items", "pp_rgc_sheet"},
+    "Stock Entry": {"name", "owner", "docstatus", "creation", "stock_entry_type", "items", "pp_rgc_sheet"},
     "Stock Entry Detail": {"item_code", "transfer_qty", "s_warehouse", "t_warehouse", "serial_no", "batch_no", "serial_and_batch_bundle"},
 }
 TABLES = {("POS Invoice", "custom_reasons"): "Item Reason Code", ("Serial and Batch Bundle", "entries"): "Serial and Batch Entry", ("Stock Entry", "items"): "Stock Entry Detail",
@@ -167,6 +167,8 @@ class Shop:
         x = row.get(f)
         if op == "is":
             return (x not in (None, "")) == (v == "set")
+        if op == "like":
+            return v.strip("%") in (x or "")
         if op == "in":
             return x in v
         if op == "!=":
@@ -238,7 +240,7 @@ class Shop:
             name = f"STE-{len([c for c in self.calls if c[:2] == ('insert', 'Stock Entry')]):03d}"
             for r in body["items"]:
                 r["transfer_qty"] = r["qty"] * r["conversion_factor"]
-            self.t["Stock Entry"].append({**body, "name": name, "docstatus": 0, "creation": self._now()})
+            self.t["Stock Entry"].append({**body, "name": name, "owner": APP_USER, "docstatus": 0, "creation": self._now()})
             return {"name": name, "docstatus": 0, "total_outgoing_value": 41.5}
         name = f"{body['store']} {body['sheet_number']}"
         if any(s["name"] == name for s in self.t[rgc.SHEET]):

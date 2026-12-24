@@ -43,7 +43,7 @@ Read the till's lines **by item**, with the store and the mode as filters: the i
 
 Leave out a line whose sale line has the mode *FulFillment* and was never handed over: its refund brought no goods in.
 
-On our test bench, among a million till sales, this read took 0.8 seconds for 20 items, 2 for 100 and 7 for 500. A press waits 10 seconds at most. So the press looks for 2.5 seconds, lists what it could not name all the same, and the next pass adds the return.
+On our test bench, among a million till sales, this read took under a second for 20 items, 2 to 5 for 100 and 5 to 10 for 500. A press waits 10 seconds at most. So the press looks for 2.5 seconds, lists what it could not name all the same, and the next pass adds the return.
 
 The site can round a weight as it posts: 0.345 kg came back and the store held 0.35. Put such a crumb on the same row, or the person sees a second row of 0.005.
 
@@ -51,7 +51,7 @@ The site can round a weight as it posts: 0.345 kg came back and the store held 0
 
 1. Check every decided row first. If one cannot go, change nothing and name it.
 2. Write a hidden mark, then take the step to *Sent on* with the time in the same save. The workflow's condition looks for the mark and for your app's user as the last saver, so **Actions** offers the step to nobody, the administrator included.
-3. Draft one entry a destination. Before each, look for one of that sheet to that store, in any state. Make the store's next sheet once every draft has answered: a draft whose answer was lost would count twice, and take a like piece off the list.
+3. Draft one entry a destination. Before each, look for one of that sheet to that store, in any state, **that your app's user made**: a person can add an entry to the sheet too, with the **+** beside *Stock Entry*. Make the store's next sheet once every draft has answered: a draft whose answer was lost would count twice, and take a like piece off the list.
 4. **No answer is not a refusal.** After a timeout the site may still have made the entry. Leave the row without a result, and let the pass look again once the press and the site's slow insert are surely over: ten minutes.
 5. When the site refuses an entry, put its own words on the row and give the piece back to the person, with what they found, but not with where it was going: another outcome would send it there.
 
@@ -61,6 +61,7 @@ The service never lists the open states. A sheet with no *Sent at* is the store'
 
 ## Limits
 
+- The reason is there only where the retailer ticked **Sale Return** and **Item Return** under *Reason Code Required* on Retail Setting. Both are off at first.
 - The app submits nothing, so the stock is right only once somebody has submitted. Show them how many wait: a number card on Stock Entry with your field set and *docstatus* 0.
 - A stock entry typed by hand with no sheet on it does not count as waiting, until it is submitted.
 - When a stock entry is made, the site's answer holds each item's cost. Say so in the consent, and keep only the number.

@@ -362,7 +362,8 @@ class Late(Case):
         self.slow()
         self.refresh(ONE)
         self.shop.person(ONE, ("CUP", OFF))
-        self.send(ONE)
+        self.shop.came_back(("LAMP", 1))
+        self.assertTrue(self.send(ONE).endswith("The return beside 1 of them is added within 5 minutes: reload the page then, before you check them."))
         self.assertEqual(self.rows(ONE, "return_no", "result"), [(None, "Drafted")])
         self.assertNotIn("5 minutes", self.shop.drafts()[0]["remarks"])
 
@@ -578,6 +579,17 @@ class Sending(Case):
         self.run_pass()
         self.assertEqual((self.rows(TWO, "item", "qty", "note"), len(self.shop.drafts())), ([("JACKET", 1, "box torn, ask the buyer")], 1))
 
+    def test_an_entry_a_person_added_to_the_sheet_is_not_the_apps(self):
+        """The + beside Stock Entry on the sheet makes one that names it."""
+        self.shop.came_back(("CUP", 3), ("LAMP", 1))
+        self.run_pass()
+        self.shop.t["Stock Entry"].append({"name": "STE-HAND", "owner": "mia@shop.example", "docstatus": 0, "creation": "2026", "stock_entry_type": rgc.TRANSFER, "pp_rgc_sheet": ONE,
+                                           "items": [{"item_code": "LAMP", "transfer_qty": 1, "s_warehouse": BACK, "t_warehouse": MAIN}]})
+        self.shop.person(ONE, ("CUP", SHELF))
+        self.assertIn("1 stock entry drafted: 3 to Main store.", self.send(ONE))
+        self.assertEqual([[i["item_code"] for i in e["items"]] for e in self.shop.drafts()], [["LAMP"], ["CUP"]])
+        self.assertEqual(self.qty(TWO), 0)
+
     def test_a_second_sheet_while_the_first_ones_draft_is_late(self):
         self.shop.came_back(("CUP", 2))
         self.run_pass()
@@ -715,6 +727,10 @@ class Refusals(Case):
         for to in ("Other - OC", BACK, "All - DR", "Closed - DR"):
             self.shop.sheet(ONE)["pieces"][3].pop("outcome", None)
             self.no(f"Row 4: pick a store of {CO}, other than this one.", (4, {**FIXED, "goes_to": to}))
+
+    def test_a_row_added_by_hand(self):
+        self.shop.sheet(ONE)["pieces"].append({"name": "x", "idx": 6, "qty": 1, "outcome": rgc.SHELF})
+        self.no("Row 6 names no item. Remove it: the list follows the stock the store holds.")
 
     def test_nothing_of_it(self):
         self.no("Row 4: type how many, or clear its outcome.", (4, {**OFF, "qty": 0}))
