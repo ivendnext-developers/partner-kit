@@ -14,7 +14,7 @@ Your service adds them from outside iVendNext, through the check before payment.
 
 ![On a demo site: a rule with Sale needed for each use set to 50.00](../samples/s32_coupon_rules/screenshots/coupon-rules-sale-needed-rule.png)
 
-![On a demo site: the coupon refused at Pay on a sale of USD 42.77](../samples/s32_coupon_rules/screenshots/coupon-rules-sale-needed-refused.png)
+![On a demo site: the coupon refused at Pay on a sale of USD 42.97](../samples/s32_coupon_rules/screenshots/coupon-rules-sale-needed-refused.png)
 
 **Who needs a licence** for *Coupon rules*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
