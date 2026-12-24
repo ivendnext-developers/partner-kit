@@ -414,6 +414,12 @@
    "title": "Digital codes"
   }
  ],
+ "s91_gold_rate": [
+  {
+   "app": "ivendnext_gld",
+   "title": "Gold-rate pricing"
+  }
+ ],
  "s86_compare_items": [
   {
    "app": "ivendnext_cmp",
