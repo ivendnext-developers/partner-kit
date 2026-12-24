@@ -106,7 +106,7 @@ class ShareTest(unittest.TestCase):
     def setUp(self):
         ags.use_prefix("PP AGS")
         self.sold = {90: {("SHIRT", "B"): 50, ("SHIRT", "E"): 20, ("SHIRT", "A"): 70}}
-        self.held = {("SHIRT", "B"): 5, ("SHIRT", "E"): 0, ("SHIRT", "A"): 70}          # A sells the most and is full
+        self.held = {("SHIRT", "B"): 5, ("SHIRT", "E"): 0, ("SHIRT", "A"): 90}          # A sells the most and is full
         self.of, self.most, self.taken = {s: "Co" for s in "ABCDE"}, {}, {}
 
     def line(self, aged, oldest, **more):
@@ -123,12 +123,17 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(got, [("E", 20, 20), ("B", 50, 15), ("B", 50, 30), (None, None, None)])
 
     def test_never_its_own_store_nor_one_of_another_company_nor_a_warehouse_that_is_no_store(self):
-        self.held[("SHIRT", "A")] = 60
-        self.assertEqual(self.share(("B", self.line(9, 200))), [("A", 70, 9)])            # A sold the most: 70 - 60 = 10, 9 are old
-        self.of["A"] = "Other Co"
-        self.assertEqual(self.share(("B", self.line(9, 200))), [("E", 20, 9)])
+        self.assertEqual(self.share(("A", self.line(9, 200))), [("B", 50, 9)])            # A sold the most: it is not told to send to itself
+        self.of["B"] = "Other Co"
+        self.assertEqual(self.share(("A", self.line(9, 200))), [("E", 20, 9)])
         del self.of["E"]                                                                  # the web orders' warehouse
-        self.assertEqual(self.share(("B", self.line(9, 200))), [(None, None, None)])
+        self.assertEqual(self.share(("A", self.line(9, 200))), [(None, None, None)])
+
+    def test_two_stores_that_sell_what_they_have_are_not_told_to_swap(self):
+        self.sold = {90: {("SHIRT", "B"): 20, ("SHIRT", "E"): 18}}
+        self.held = {("SHIRT", "B"): 5, ("SHIRT", "E"): 4}
+        self.assertEqual(self.share(("B", self.line(5, 200)), ("E", self.line(4, 200))), [(None, None, None)] * 2)
+        self.assertEqual(self.share(("C", self.line(60, 200))), [("B", 20, 15)])
 
     def test_the_stores_maximum_and_what_is_promised_come_off_its_room(self):
         self.most[("SHIRT", "B")] = 25                                                    # 25 - 5 = 20
@@ -161,6 +166,7 @@ class BlankTest(unittest.TestCase):
         self.assertEqual(self.got(to_store="E"), ("E", 60))
         self.assertEqual(self.got(treatment="Mark down"), ("", 60))
         self.assertEqual((self.got(qty=7), self.got(to_store="E", qty=7)), (("B", 7), ("E", 7)))
+        self.assertEqual(self.got(aged_qty=8), ("B", 8))                                  # some was sold since the line was marked
 
     def test_a_draft_is_for_no_more_than_is_there_and_with_none_left_there_is_no_action(self):
         review = {"name": "AGS-1", "store": "A", "lines": [
@@ -178,6 +184,7 @@ class BlankTest(unittest.TestCase):
         self.assertIn("checks the quantity on the shelf, then submits", ags.subject(a))
         self.assertIn("check the quantity on the shelf, then submit", ags.subject(dict(a, treatment="Write off", to_store="")))
         self.assertNotIn("submit", ags.subject(dict(a, treatment="Mark down", to_store="")))
+        self.assertIn("no draft could be made, so do it the usual way", ags.subject(a, drafted=False))
 
 
 class FirstNightTest(unittest.TestCase):

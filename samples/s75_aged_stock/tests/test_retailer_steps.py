@@ -53,6 +53,18 @@ class ReviewStepsTest(Chain):
         new = [r for r in self.shop.all(ags.REVIEW).values() if r["store"] == "Store A" and r["workflow_state"] == ags.R_DRAFT]
         self.assertEqual([ln["item"] for r in new for ln in r["lines"]], ["SAW"])
 
+    def test_a_step_cancelled_after_the_review_was_brought_back_is_decided_anew(self):
+        self.step(ags.R_APPROVED)
+        self.svc.pass_site(self.shop)
+        self.step(ags.R_SENT_BACK)
+        self.shop.person(ags.ACTION, self.actions()["Store A"]["name"], ags.A_CANCELLED)
+        self.svc.pass_site(self.shop)
+        self.line("Store A").update(treatment=ags.WRITE_OFF, qty=10)
+        self.step(ags.R_APPROVED)
+        self.svc.pass_site(self.shop)
+        open_ = [(a["treatment"], a["qty"]) for a in self.shop.all(ags.ACTION).values() if a["workflow_state"] == ags.A_OPEN]
+        self.assertEqual((open_, len(self.shop.all("Stock Entry"))), ([(ags.WRITE_OFF, 10)], 2))
+
     def test_a_review_brought_back_after_it_was_filed_is_open_again_and_makes_nothing_twice(self):
         self.step(ags.R_APPROVED)
         self.svc.pass_site(self.shop)

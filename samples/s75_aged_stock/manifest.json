@@ -73,7 +73,7 @@
      "label": "Quantity",
      "in_list_view": 1,
      "columns": 1,
-     "description": "Blank: for a transfer to the suggested store, what it could take (Could send); for anything else, all of the old stock."
+     "description": "Left at 0: for a transfer to the suggested store, what it could take (Could send); for anything else, all of the old stock. Changed the treatment? Set it back to 0."
     },
     {
      "fieldname": "to_store",
@@ -83,7 +83,7 @@
      "ignore_user_permissions": 1,
      "in_list_view": 1,
      "columns": 2,
-     "description": "For a transfer: the store it goes to. Blank: the suggested store."
+     "description": "For a transfer: the store it goes to. Blank: the suggested store; where none is suggested, name one."
     },
     {
      "fieldname": "act_by",
@@ -421,7 +421,7 @@
    "in_list_view": 1,
    "columns": 1,
    "read_only": 1,
-   "description": "How many more it could take: what it sold, less what it holds, has coming and is promised by other stores, up to its maximum and your old stock."
+   "description": "How many more it could take: what it sold, less what it has, has on the way or is already being sent. Never more than its maximum or your old stock."
   },
   {
    "dt": "Warehouse",
@@ -483,7 +483,7 @@
      "allow_self_approval": 1,
      "workflow_builder_id": "action-1",
      "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not (l.to_store or l.suggested_store)]",
-     "condition_words": "Every transfer line has a store to go to: its own, or the suggested one"
+     "condition_words": "Every transfer line shows a store in To store or in Suggested store"
     },
     {
      "state": "PP AGS Proposed",
@@ -509,7 +509,7 @@
      "allow_self_approval": 1,
      "workflow_builder_id": "action-4",
      "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not (l.to_store or l.suggested_store)]",
-     "condition_words": "Every transfer line has a store to go to: its own, or the suggested one"
+     "condition_words": "Every transfer line shows a store in To store or in Suggested store"
     }
    ],
    "workflow_data": [

@@ -145,7 +145,7 @@ class Shop:
             if doctype == ags.REVIEW:
                 rec.setdefault("workflow_state", ags.R_DRAFT)
                 rec["actions_made"] = 0
-                rec["lines"] = [dict(ln, name=ln.get("name") or f"l{i}") for i, ln in enumerate(rec.get("lines", []))]
+                rec["lines"] = [dict(ln, name=ln.get("name") or f"n{self.n}-{i}") for i, ln in enumerate(rec.get("lines", []))]
             if doctype == "ToDo":
                 rec["status"] = "Open"
             self.all(doctype)[name] = rec
@@ -164,6 +164,8 @@ class Shop:
                 if key not in self.steps or not (self.steps[key] is None or eval(self.steps[key], {}, {"doc": types.SimpleNamespace(**dict({"checked_move": "", "draft": ""}, **rec))})):
                     raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowPermissionError")
             self.n += 1
+            for i, ln in enumerate(new.get("lines") or []):
+                ln.setdefault("name", f"r{self.n}-{i}")                                  # a new row gets its name from the site
             rec.update(new, modified=f"m{self.n}")
             return dict(rec)
 

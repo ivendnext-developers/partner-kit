@@ -111,12 +111,12 @@ def approved(r: dict) -> bool:
 
 def filled(line: dict) -> tuple:
     """(the store, the quantity) a decided line stands for. *To store* left blank is the suggested store. *Quantity* left
-    blank is what that store could take, or, for anything else, all of the old stock."""
+    at 0 is what that store could take, or, for anything else, all of the old stock."""
     suggested = line.get("suggested_store") or ""
     to = (line.get("to_store") or suggested) if line.get("treatment") == TRANSFER else ""
     qty = num(line.get("qty"))
     if qty <= 0:
-        qty = num(line.get("could_send")) if to and to == suggested else 0
+        qty = min(num(line.get("could_send")), num(line.get("aged_qty"))) if to and to == suggested else 0
     return to, qty if qty > 0 else num(line.get("aged_qty"))
 
 
@@ -173,7 +173,8 @@ def share(wants: list, days: dict, sold: dict, held: dict, most: dict, company_o
     counted: {(item, store): units}}; ``held`` {(item, store): on hand, requested and on order}; ``most`` {(item, store):
     the store's maximum}; ``company_of`` {a store that sells: its company}; ``taken`` {(item, store): units already
     promised}. A line gets the store that sold the most of those with room left (then the one holding less, then by
-    name), at most its old stock; with no room anywhere, none. A line that names its own *To store* is only offered it."""
+    name), at most its old stock; with no room anywhere, none. A store that sells what it has itself sends none: two stores
+    would each be told to send to the other. A line that names its own *To store* is only offered it."""
     left, sellers = {}, {}
     for d, by in sold.items():
         for (item, store), units in by.items():
@@ -182,6 +183,8 @@ def share(wants: list, days: dict, sold: dict, held: dict, most: dict, company_o
     for store, company, line in sorted(wants, key=lambda w: (-num(w[2].get("oldest_days")), w[0], w[2]["item"])):
         item, d = line["item"], counted(days.get(line.get("item_group")) or 0)
         line.update(dict.fromkeys(SUGGESTED))
+        if 0 < held.get((item, store), 0) <= sold.get(d, {}).get((item, store), 0):
+            continue
         for units, has, to in sorted(sellers.get((d, item)) or []):
             if to == store or company_of[to] != company or line.get("to_store") not in (None, "", to):
                 continue
@@ -250,14 +253,19 @@ def drafts_of(store: str, company: str, review: str, actions: list, today: str) 
     return out
 
 
-def subject(action: dict) -> str:
+def subject(action: dict, drafted: bool = True) -> str:
     """The action's to-do. A draft can wait while the item goes on selling, so whoever submits it checks the shelf first;
-    a transfer moves stock into another store, which a stock user who may see both submits."""
+    a transfer moves stock into another store, which a stock user who may see both submits. ``drafted``: the site took it."""
     what = f"{action['treatment']}: {action['qty']:g} of {action['item']} at {action['store']}"
     if action.get("to_store"):
-        return (f"Transfer {action['qty']:g} of {action['item']} from {action['store']} to {action['to_store']}: a stock "
-                "user who may see both stores checks the quantity on the shelf, then submits the draft")
-    return what + (": check the quantity on the shelf, then submit the draft" if action["treatment"] == WRITE_OFF else "")
+        what = f"Transfer {action['qty']:g} of {action['item']} from {action['store']} to {action['to_store']}"
+    if action["treatment"] not in (TRANSFER, WRITE_OFF):
+        return what
+    if not drafted:
+        return what + ": no draft could be made, so do it the usual way, then take Done on the step"
+    if action.get("to_store"):
+        return what + ": a stock user who may see both stores checks the quantity on the shelf, then submits the draft"
+    return what + ": check the quantity on the shelf, then submit the draft"
 
 
 def order_of(stores: list, last: dict) -> list:

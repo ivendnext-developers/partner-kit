@@ -320,21 +320,22 @@ class Service:
             last[r["store"]] = max(str(last.get(r["store"]) or ""), str(r.get("modified") or ""))
             if ags.deciding(r):
                 mine.setdefault(r["store"], []).append(r)
+        line = f"`tab{ags.LINE}`"
+        # every line of a review whose actions are not made yet: approved a moment ago, it keeps its item off a new review;
+        # marked *Transfer*, it holds the other store's room. Read before the open actions: a pass that ends between the two
+        # reads leaves the item in both, never in neither
+        waiting = door.rows(ags.REVIEW, ["name", "store", "workflow_state"] + (["finished_as"] if new else [])
+                            + [f"{line}.{f} as {f}" for f in ["item", "treatment", "qty", "to_store", "aged_qty"]
+                               + (["suggested_store", "could_send"] if new else [])],
+                            [["actions_made", "=", 0], [ags.LINE, "item", "is", "set"]])
         lately = (today - datetime.timedelta(days=ags.DONE_DAYS)).isoformat()
         acting = door.rows(ags.ACTION, ["store", "item", "treatment", "qty", "to_store"], self.unfinished(new))
         skip = [(a["store"], a["item"]) for a in acting]
         for done in [["workflow_state", "=", ags.A_DONE]] + ([["finished_as", "=", ags.DONE]] if new else []):
             skip += [(a["store"], a["item"]) for a in door.rows(ags.ACTION, ["store", "item"], [done, ["act_by", ">=", lately]])]
-        line = f"`tab{ags.LINE}`"
         skip += [(k["store"], k["item"]) for k in door.rows(
             ags.REVIEW, ["store", f"{line}.item as item"],
             [["actions_made", "=", 1], [ags.LINE, "treatment", "=", ags.KEEP], [ags.LINE, "act_by", ">=", today.isoformat()]])]
-        # every line of a review whose actions are not made yet: approved a moment ago, it keeps its item off a new review;
-        # marked *Transfer*, it holds the other store's room
-        waiting = door.rows(ags.REVIEW, ["name", "store", "workflow_state"] + (["finished_as"] if new else [])
-                            + [f"{line}.{f} as {f}" for f in ["item", "treatment", "qty", "to_store", "aged_qty"]
-                               + (["suggested_store", "could_send"] if new else [])],
-                            [["actions_made", "=", 0], [ags.LINE, "item", "is", "set"]])
         skip += [(w["store"], w["item"]) for w in waiting if ags.approved(w) and w.get("treatment")]
         left_off = {}
         for st, item in skip:
@@ -394,7 +395,7 @@ class Service:
         if doc:
             if not ags.changed(doc.get("lines") or [], lines) and (not new or doc.get("quantity_rule")):
                 return "same"
-            door.update(ags.REVIEW, doc["name"], {"lines": lines, **rule})
+            door.update(ags.REVIEW, doc["name"], {"lines": lines, "modified": doc["modified"], **rule})   # not over a manager's save
             return "refreshed"
         if not lines:
             return "same"
@@ -481,7 +482,7 @@ class Service:
         out["dropped"] = self.dropped(door)
         out["moved"] = self.new_owner(door, new)
         out["todos_closed"] = self.close_todos(door, new)
-        out["sent_back"] = self.sent_back(door)
+        out["sent_back"] = self.sent_back(door, new)
         return out
 
     def blanks(self, door, names: set) -> set:
@@ -519,40 +520,51 @@ class Service:
         doc = door.doc(ags.REVIEW, name)
         s = stores.get(doc["store"]) or {}
         owner = s.get("reviewer") or ""
-        have = {a.get("line"): a for a in door.rows(ags.ACTION, ["name", "line", "draft", "qty"], [["review", "=", doc["name"]]])}
+        have = {a.get("line"): a for a in door.rows(ags.ACTION, ["name", "line", "draft", "qty", "workflow_state"], [["review", "=", doc["name"]]])
+                if a.get("workflow_state") != ags.A_CANCELLED}      # a review brought back and approved again: a cancelled step is decided anew
         wanted, gone = ags.actions_of(doc, owner, blanks=new, day=f"{today.day} {today:%b %Y}",
                                       stock=self.on_hand(door, doc["store"], doc.get("lines") or []) if new else None)
         for a in wanted:                       # made on an earlier pass that did not finish: as it was made
             a["qty"] = ags.num((have.get(a["line"]) or a)["qty"])
-        names = []
+        made, none = [], set()
         for a in wanted:
-            made = have.get(a["line"]) or door.insert(ags.ACTION, a)
-            names.append(made["name"])
+            made.append(have.get(a["line"]) or door.insert(ags.ACTION, a))
             out["actions"] += a["line"] not in have
-            self.todo(door, ags.ACTION, made["name"], owner, a["act_by"], ags.subject(a))
         company = s.get("company") or doc.get("company") or ""
         for doctype, body, idx in ags.drafts_of(doc["store"], company, doc["name"], wanted, today.isoformat()):
-            if any((have.get(wanted[i]["line"]) or {}).get("draft") for i in idx):
-                continue                       # made on an earlier pass
+            draft = next((made[i]["draft"] for i in idx if made[i].get("draft")), None)
             try:
-                draft = (door.rows(doctype, ["name"], [["remarks", "=", body["remarks"]], ["docstatus", "=", 0]], limit=1) if have else [])
-                draft = draft[0] if draft else door.insert(doctype, body)
-                change = {"draft": draft["name"]}
-                out["drafts"] += 1
+                if not draft:
+                    was = (door.rows(doctype, ["name"], [["remarks", "=", body["remarks"]], ["docstatus", "=", 0]], limit=1)
+                           if any(wanted[i]["line"] in have for i in idx) else [])
+                    draft = (was[0] if was else door.insert(doctype, body))["name"]
+                    out["drafts"] += 1
+                change = {"draft": draft}
             except TenantError as e:
                 if e.code is None or e.code >= 500:    # no answer is no refusal: it may be made. The next pass looks for it
                     raise
-                print(json.dumps({"draft_failed": doctype, "error": str(e)}), flush=True)
-                change = {"note": f"No draft {doctype} could be made ({e.kind or e.code or 'refused'}): do it the usual way, "
-                                  "then take Done."}
+                print(json.dumps({"draft_failed": doctype, "error": str(e), "kind": e.kind}), flush=True)
+                change = {"note": "No draft could be made: do it the usual way, then take Done."}
+                none.update(idx)
                 out["failed"] += 1
             for i in idx:
-                door.update(ags.ACTION, names[i], change)
+                if not made[i].get("draft"):
+                    door.update(ags.ACTION, made[i]["name"], change)
+        for i, a in enumerate(wanted):
+            self.todo(door, ags.ACTION, made[i]["name"], owner, a["act_by"], ags.subject(a, i not in none))
         lines = [dict(ln, note=f"{gone[ln['name']]} {ln.get('note') or ''}".strip()[:140]) if ln.get("name") in gone and ln["name"] not in have
                  else ln for ln in doc.get("lines") or []]
         door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **({"lines": lines, "modified": doc["modified"]} if gone else {})})
 
-    def sent_back(self, door) -> int:
+    def unfill(self, door, name: str) -> None:
+        """A review sent back: the quantities the app wrote in are 0 again, so a line given another treatment is worked out anew."""
+        doc = door.doc(ags.REVIEW, name)
+        for ln in doc.get("lines") or []:
+            if ln.get("treatment") in ags.ACTIONABLE and ags.num(ln.get("qty")) == ags.filled(dict(ln, qty=0))[1]:
+                ln["qty"] = 0
+        self.moved(door, ags.REVIEW, name, {"lines": doc.get("lines") or [], "modified": doc["modified"]})
+
+    def sent_back(self, door, new: bool) -> int:
         """A review head office sent back is the store's again: its reviewer gets a new to-do."""
         back = door.rows(ags.REVIEW, ["name", "store"], [["workflow_state", "=", ags.R_SENT_BACK]])
         if not back:
@@ -563,6 +575,8 @@ class Service:
                                               ["status", "=", "Open"]], limit=1):
                 user = (stores.get(r["store"]) or {}).get("reviewer") or ""
                 if user:
+                    if new:
+                        self.unfill(door, r["name"])
                     door.insert(TODO, {"allocated_to": user, "reference_type": ags.REVIEW, "reference_name": r["name"],
                                        "priority": "Medium", "description": f"Head office sent back the aged stock review "
                                                                            f"at {r['store']}: change it and propose it again"})
@@ -580,14 +594,22 @@ class Service:
 
     def drafts_submitted(self, door, new: bool) -> int:
         """An action whose draft was submitted with its item on it is Done (the workflow's Done, which the app's role may
-        take). A deleted draft's number goes to the next entry anyone makes, so the entry must hold this store's item."""
+        take). One whose item was taken off, none being on the shelf, lets go of the draft and says so: its owner takes *Done*
+        or *Cancel*."""
         acts = door.rows(ags.ACTION, ["name", "draft", "store", "item"] + (["checked_move"] if new else []), self.unfinished(new) + [["draft", "is", "set"]])
         row = "`tabStock Entry Detail`"
-        sent = {(d["name"], d.get("store"), d.get("item")) for d in self.batched(lambda b: door.rows(
-            "Stock Entry", ["name", f"{row}.s_warehouse as store", f"{row}.item_code as item"],
-            [["name", "in", b], ["docstatus", "=", 1]]), [a["draft"] for a in acts])}
-        return sum(self.finish(door, a, f"Stock Entry {a['draft']} submitted", new)
-                   for a in acts if (a["draft"], a.get("store"), a.get("item")) in sent)
+        on = {}
+        for d in self.batched(lambda b: door.rows("Stock Entry", ["name", f"{row}.s_warehouse as store", f"{row}.item_code as item"],
+                                                  [["name", "in", b], ["docstatus", "=", 1]]), [a["draft"] for a in acts]):
+            on.setdefault(d["name"], set()).add((d.get("store"), d.get("item")))
+        done = 0
+        for a in acts:
+            if (a.get("store"), a.get("item")) in on.get(a["draft"], ()):
+                done += self.finish(door, a, f"Stock Entry {a['draft']} submitted", new)
+            elif a["draft"] in on:
+                self.moved(door, ags.ACTION, a["name"], {"draft": None, "note": f"Stock Entry {a['draft']} was submitted without this item: "
+                                                                                 "take Done if there is nothing left to do, or Cancel."})
+        return done
 
     def closed_todos(self, door, new: bool) -> int:
         """An open action with no draft whose to-do its owner closed in Desk is Done (S66's close_findings); one with a
@@ -604,7 +626,7 @@ class Service:
         waiting = {d["name"] for d in self.batched(
             lambda b: door.rows("Stock Entry", ["name"], [["name", "in", b], ["docstatus", "=", 0]]), [a["draft"] for a in acts])}
         return sum(self.moved(door, ags.ACTION, a["name"], {"draft": None, "done_note": (
-            f"Cancelled: before anyone submits the draft {a['draft']}, take this item off it, or delete it")}) for a in acts if a["draft"] in waiting)
+            f"Cancelled. Take this item off the draft {a['draft']} before anyone submits it.")}) for a in acts if a["draft"] in waiting)
 
     def new_owner(self, door, new: bool) -> int:
         """An open action follows its store's reviewer: a store that named someone new hands them its open actions and

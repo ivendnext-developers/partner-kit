@@ -107,6 +107,46 @@ class ShareTest(Chain):
         self.reviewed()
         self.assertEqual([self.says(s)[:3] for s in ("Store A", "Store B")], [("Best", 50, 20), (None, None, None)])
 
+    def test_a_closed_till_or_a_closed_store_is_no_store_that_sells(self):
+        for how in ("till", "warehouse"):
+            with self.subTest(how):
+                self.setUp()
+                if how == "till":
+                    for t in self.shop.tills:
+                        t["disabled"] = int(t["warehouse"] == "Best")
+                else:
+                    self.shop.stores["Best"]["disabled"] = 1
+                self.reviewed()
+                self.assertEqual(self.says("Store A"), (None, None, None, 0))
+
+    def test_each_item_groups_sales_are_counted_over_its_own_days(self):
+        self.shop.groups.append({"name": "Season", "lft": 4, "rgt": 5, "pp_ags_days": 30})
+        self.shop.ageing["Store A"].append(dict(old("COAT", 9, 100), item_group="Season"))
+        self.shop.sell("COAT", "Best", 6, on="2025-12-01")
+        self.shop.sell("COAT", "Best", 20, on="2025-10-20")                             # 57 days ago: before its 30, within the drills' 90
+        self.shop.sell("DRILL", "Best", 4, on="2025-10-20")
+        self.reviewed()
+        got = {ln["item"]: (ln["sold_there"], ln["could_send"]) for ln in self.of("Store A")["lines"]}
+        self.assertEqual(got, {"DRILL": (54, 30), "COAT": (6, 6)})
+
+    def test_stock_below_zero_is_no_extra_room(self):
+        self.shop.bins[("DRILL", "Best")] = -20                                         # sold before its receipt was booked
+        self.shop.ageing["Store A"] = [old("DRILL", 90, 400)]
+        self.reviewed()
+        self.assertEqual(self.says("Store A")[:3], ("Best", 50, 50))
+
+    def test_a_managers_save_in_the_middle_of_the_night_is_never_written_over(self):
+        self.reviewed()
+        real = self.svc.suggest
+
+        def meanwhile(*a):
+            real(*a)
+            self.shop.update(ags.REVIEW, self.of("Store A")["name"], {"lines": [dict(self.line("Store A"), treatment=ags.WRITE_OFF, qty=5)]})
+        self.svc.suggest = meanwhile
+        self.shop.ageing["Store A"] = [old("DRILL", 29, 401)]
+        self.assertEqual(self.reviewed()["failed"], 1)
+        self.assertEqual((self.line("Store A")["treatment"], self.line("Store A")["qty"]), (ags.WRITE_OFF, 5))
+
     def test_a_read_the_site_refuses_leaves_the_review_without_a_suggestion(self):
         self.shop.silent.add("Stock Ledger Entry")
         out = self.reviewed()
@@ -157,6 +197,13 @@ class TwoNightsTest(Chain):
             self.reviewed()
             self.assertEqual(self.says("Store B")[:3], ("Best", 50, 15), step)
         self.assertEqual(len([r for r in self.shop.all(ags.REVIEW).values() if r["store"] == "Store A"]), 1)     # nothing listed twice
+
+    def test_what_a_store_not_read_tonight_still_shows_holds_its_room(self):
+        self.reviewed()
+        self.shop.broken.add("Store B")                                                 # its lines still offer 15 at Best
+        self.shop.ageing["Store A"] = [old("DRILL", 60, 401)]
+        self.reviewed()
+        self.assertEqual((self.says("Store B")[:3], self.says("Store A")[:3]), (("Best", 50, 15), ("Best", 50, 30)))
 
     def test_a_line_not_decided_when_another_store_takes_the_room_shows_what_is_left(self):
         self.reviewed()
@@ -211,17 +258,76 @@ class SoldMeanwhileTest(Chain):
         name = a["draft"]
         self.shop.person(ags.ACTION, a["name"], ags.A_CANCELLED)
         self.assertEqual(self.svc.pass_site(self.shop)["dropped"], 1)
-        self.assertEqual((a["draft"], a["done_note"]), (None, f"Cancelled: before anyone submits the draft {name}, take this item off it, or delete it"))
+        self.assertEqual((a["draft"], a["done_note"]), (None, f"Cancelled. Take this item off the draft {name} before anyone submits it."))
         self.assertEqual(self.svc.pass_site(self.shop)["dropped"], 0)
 
-    def test_a_strangers_entry_with_a_deleted_drafts_number_finishes_nothing(self):
+    def test_an_item_taken_off_the_submitted_draft_is_not_done_and_is_not_left_stuck(self):
         self.approved(ags.TRANSFER, 30)
-        name = self.actions()["Store A"]["draft"]
+        a = self.actions()["Store A"]
+        name = a["draft"]
         self.shop.all("Stock Entry")[name].update(docstatus=1, items=[{"item_code": "SOAP", "s_warehouse": "Store A", "qty": 1}])
         self.assertEqual(self.svc.pass_site(self.shop)["done"], 0)
-        self.shop.all("Stock Entry")[name]["items"] = [{"item_code": "DRILL", "s_warehouse": "Store A", "qty": 28}]
-        self.assertEqual(self.svc.pass_site(self.shop)["done"], 1)                      # 28 on the shelf, not 30: done all the same
+        self.assertEqual((a["workflow_state"], a["draft"]), (ags.A_OPEN, None))         # Done is offered again: the step has no draft
+        self.assertTrue(a["note"].startswith(f"Stock Entry {name} was submitted without this item"))
+
+    def test_a_smaller_quantity_on_the_submitted_draft_is_done_all_the_same(self):
+        self.approved(ags.TRANSFER, 30)
+        d = self.shop.all("Stock Entry")[self.actions()["Store A"]["draft"]]
+        d["docstatus"], d["items"][0]["qty"] = 1, 28
+        self.assertEqual(self.svc.pass_site(self.shop)["done"], 1)
         self.assertEqual((self.actions()["Store A"]["workflow_state"], self.actions()["Store A"]["finished_as"]), (ags.A_DONE, ags.DONE))
+
+    def test_a_closed_todo_finishes_a_step_with_no_draft(self):
+        self.approved(ags.MARK_DOWN, 30)
+        next(t for t in self.shop.all("ToDo").values() if t["reference_type"] == ags.ACTION)["status"] = "Closed"
+        self.assertEqual(self.svc.pass_site(self.shop)["done"], 1)
+
+    def test_an_answer_lost_while_the_drafts_number_was_written_is_put_right_on_the_next_pass(self):
+        self.shop.ageing["Store A"].append(old("SAW", 4, 390))
+        self.shop.bins[("SAW", "Store A")] = 4
+        self.reviewed()
+        for ln in self.of("Store A")["lines"]:
+            ln.update(treatment=ags.WRITE_OFF)
+        self.approve("Store A")
+        real, lost = self.shop.update, []
+
+        def update(doctype, name, body):
+            if doctype == ags.ACTION and "draft" in body and len(lost) < 2:
+                lost.append(name)
+                if len(lost) == 2:                                                      # the second one's
+                    raise app.TenantError("PUT -> TimeoutError")
+            return real(doctype, name, body)
+        self.shop.update = update
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.of("Store A")["actions_made"], 0)
+        self.svc.pass_site(self.shop)
+        self.assertEqual((len(self.shop.all("Stock Entry")), len({a["draft"] for a in self.shop.all(ags.ACTION).values()}), len(self.shop.all(ags.ACTION))), (1, 1, 2))
+
+
+class SentBackTest(Chain):
+    def test_a_line_given_another_treatment_after_a_send_back_is_worked_out_anew(self):
+        self.reviewed()
+        self.line("Store B")["treatment"] = ags.TRANSFER
+        self.shop.person(ags.REVIEW, self.of("Store B")["name"], ags.R_PROPOSED)
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.line("Store B")["qty"], 15)                               # written in for head office
+        self.shop.person(ags.REVIEW, self.of("Store B")["name"], ags.R_SENT_BACK)
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.line("Store B")["qty"], 0)
+        self.line("Store B")["treatment"] = ags.WRITE_OFF
+        self.shop.person(ags.REVIEW, self.of("Store B")["name"], ags.R_PROPOSED)
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.line("Store B")["qty"], 60)
+
+    def test_a_figure_the_manager_typed_stays(self):
+        self.reviewed()
+        self.line("Store B").update(treatment=ags.TRANSFER, qty=9, to_store="")
+        self.shop.person(ags.REVIEW, self.of("Store B")["name"], ags.R_PROPOSED)
+        self.assertEqual(self.svc.pass_site(self.shop)["filled"], 1)                    # the store alone was blank
+        self.assertEqual((self.line("Store B")["to_store"], self.line("Store B")["qty"]), ("Best", 9))
+        self.shop.person(ags.REVIEW, self.of("Store B")["name"], ags.R_SENT_BACK)
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.line("Store B")["qty"], 9)
 
 
 class UpdateTest(Chain):
