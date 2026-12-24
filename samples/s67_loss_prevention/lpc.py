@@ -45,8 +45,9 @@ OVERLAP_H = 1                    # it reads again this far behind its newest eve
 EVIDENCE_H_MAX = 168             # an open case gathers its subject's events from at most a week back
 RESOLVED = ("Approved", "Consumed", "Denied")   # a manager's answer to an approval request
 # the till's void line, in whichever language the cashier's till wrote it (its own words: es *Anulación:*, fr
-# *Annulation :*, ar *إلغاء:*): read by its shape, ``<word>: <item> ×<qty> (<list amount | unpriced …>): <reason>…``
-VOID_LINE = re.compile(r"^[^:×\n]{1,30}?\s?:\s(?P<item>.+?) ×(?P<qty>[\d.]+) \((?P<note>.*?)\)\s?:\s(?P<rest>.*)$")
+# *Annulation :*, ar *إلغاء:*): read by its shape, ``<word>: <item> ×<qty> (<list amount | unpriced …>): <reason>…``.
+# No comma before the first colon: from release 27.1.0 *Taken off, coming back: …* is an item the customer was handing back
+VOID_LINE = re.compile(r"^[^:×,،\n]{1,30}?\s?:\s(?P<item>.+?) ×(?P<qty>[\d.]+) \((?P<note>.*?)\)\s?:\s(?P<rest>.*)$")
 NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 FMT = "%Y-%m-%d %H:%M:%S"
 CENT = Decimal("0.01")
