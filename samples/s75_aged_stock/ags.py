@@ -1,10 +1,12 @@
-"""S75 — *Aged stock decisions by store*: the pure core (no network), shared by the service and its tests.
+"""S75 — *Aged stock*: the pure core (no network), shared by the service and its tests.
 
 Each store with a reviewer named on its warehouse gets one *Review* a day at most: its lines are the items that have sat
 longer than their item group's *Aged after (days)* (the item's group, else the nearest group above it with a figure),
 with the store's stock, the quantity older than that and the oldest unit's age, read from the site's own *Stock Ageing*
-report run with one age boundary (``range2`` is the quantity past it). The store manager picks a treatment per line and
-takes *Propose*; head office takes *Approve* or *Send back* (the workflow, never the service). Each approved line that
+report run with one age boundary (``range2`` is the quantity past it). Each line also suggests a store that sells the
+item (``share``): what it sold in the item group's own days (at most MOST_DAYS), less what it holds and has coming, is
+its room, and each store's room is given out once over the whole chain, the oldest stock first. The store manager picks a treatment per line and
+takes *Propose* (a blank quantity or store is worked out: ``filled``); head office takes *Approve* or *Send back* (the workflow, never the service). Each approved line that
 needs doing becomes an *Action* with an owner, an act-by date and a to-do (S66's finding, made once); a transfer is
 drafted as a Stock Entry (Material Transfer) per destination store, a write-off as one Stock Entry (Material Issue) per
 review: both stay drafts for a person to submit, and submitting moves the stock. An action closes when its draft is
@@ -18,10 +20,12 @@ The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP AGS
 from __future__ import annotations
 
 import datetime
+import math
 
 MAX_LINES = 200                    # a review lists at most this many items, oldest first; the rest come as these clear
 ACT_BY_DAYS = 14                   # a proposed line's act-by date, unless the store changes it
 DONE_DAYS = 30                     # an item whose step was done is left off the review this long after its act-by date
+MOST_DAYS = 90                     # sales are counted over the item group's days, at most this many
 REVIEW_HOUR = 2                    # the scheduled review runs once a day, at this hour on the site's own clock
 ROUND = 6
 TRANSFER, WRITE_OFF, MARK_DOWN, RETURN, KEEP = "Transfer", "Write off", "Mark down", "Return to supplier", "Keep"
@@ -29,6 +33,9 @@ TREATMENTS = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF, KEEP)
 ACTIONABLE = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF)
 LINE_FIELDS = ["item", "item_group", "stock", "aged_qty", "oldest_days"]          # what the service writes on a line
 DECIDED = ["treatment", "qty", "to_store", "act_by", "note"]                       # what the store writes
+SUGGESTED = ["suggested_store", "sold_there", "could_send"]                        # a store that sells the item (0.2.0)
+SALES = ["Sales Invoice", "Delivery Note"]                                         # what a sale is in the stock ledger
+APPROVED, DONE, CANCELLED = "Approved", "Done", "Cancelled"                        # the finished marks, ``finished_as``
 
 PREFIX = "PP AGS"
 REVIEW = LINE = ACTION = REVIEWER = APPROVER = INTEGRATION = APP_ID = ""
@@ -90,9 +97,35 @@ def candidates(by_days: dict, days: dict, skip: set) -> list:
     return sorted(out.values(), key=lambda x: (-x["oldest_days"], x["item"]))[:MAX_LINES]
 
 
-def refresh(kept: list, fresh: list, today: datetime.date) -> list:
+def deciding(r: dict) -> bool:
+    """A review not approved yet, in one of the app's states or in one the retailer added to the workflow."""
+    return r.get("workflow_state") in (R_DRAFT, R_PROPOSED, R_SENT_BACK) or not (approved(r) or num(r.get("actions_made")))
+
+
+def approved(r: dict) -> bool:
+    """Head office approved it: it stands at *Approved*, or at a state the retailer added after it (the workflow wrote the
+    mark, and clears it on the way back)."""
+    state = r.get("workflow_state")
+    return state == R_APPROVED or (r.get("finished_as") == APPROVED and state not in (R_DRAFT, R_PROPOSED, R_SENT_BACK))
+
+
+def filled(line: dict) -> tuple:
+    """(the store, the quantity) a decided line stands for. *To store* left blank is the suggested store. *Quantity* left
+    blank is what that store could take, or, for anything else, all of the old stock."""
+    suggested = line.get("suggested_store") or ""
+    to = (line.get("to_store") or suggested) if line.get("treatment") == TRANSFER else ""
+    qty = num(line.get("qty"))
+    if qty <= 0:
+        qty = num(line.get("could_send")) if to and to == suggested else 0
+    return to, qty if qty > 0 else num(line.get("aged_qty"))
+
+
+def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, first: bool = False) -> list:
     """A draft review's lines refreshed: the store's decisions kept on the items still aged, the figures brought up to
-    date, items no longer aged dropped, newly aged ones added (the quantity past the age proposed, a fortnight to act)."""
+    date, items no longer aged dropped, newly aged ones added (a fortnight to act). ``new``: the site has 0.2.0's fields,
+    so a new line's quantity comes blank and a line marked *Transfer* keeps the store and the figure it was marked with
+    (0.1.0 wrote all of the old stock there). ``first``: the first night after that update: the quantities 0.1.0 wrote
+    itself are cleared, a manager's own kept."""
     was = {ln.get("item"): ln for ln in kept}
     out = []
     for c in fresh:
@@ -100,10 +133,16 @@ def refresh(kept: list, fresh: list, today: datetime.date) -> list:
         line = dict(c)
         if old:
             line.update({k: old.get(k) for k in DECIDED}, name=old.get("name"))
-            if not num(line.get("qty")) or num(line["qty"]) > c["stock"]:
+            by_app = num(line.get("qty")) == num(old.get("aged_qty")) and line.get("treatment") == TRANSFER
+            if new and first and (by_app or not line.get("treatment")):
+                line["qty"] = 0
+            elif num(line.get("qty")) > c["stock"] or not (new or num(line.get("qty"))):
                 line["qty"] = c["aged_qty"]
+            if new:
+                keeps = line.get("treatment") == TRANSFER
+                line.update({k: old.get(k) if keeps else None for k in SUGGESTED})
         else:
-            line.update(treatment="", qty=c["aged_qty"], to_store="", note="")
+            line.update(treatment="", qty=0 if new else c["aged_qty"], to_store="", note="")
         if not line.get("treatment"):           # not decided yet: a fortnight from today, never already past
             line["act_by"] = (today + datetime.timedelta(days=ACT_BY_DAYS)).isoformat()
         out.append(line)
@@ -111,21 +150,81 @@ def refresh(kept: list, fresh: list, today: datetime.date) -> list:
 
 
 def changed(kept: list, lines: list) -> bool:
-    keys = LINE_FIELDS + DECIDED
-    return [{k: ln.get(k) for k in keys} for ln in kept] != [{k: ln.get(k) for k in keys} for ln in lines]
+    keys = LINE_FIELDS + DECIDED + SUGGESTED
+    return [{k: ln.get(k) or "" for k in keys} for ln in kept] != [{k: ln.get(k) or "" for k in keys} for ln in lines]
 
 
-def actions_of(review: dict, owner: str) -> list:
-    """The actions an approved review makes: one per line that needs doing, owned by the store's reviewer, with the
-    line's act-by date."""
-    out = []
+def unplaced(line: dict, first: bool = False) -> bool:
+    """The line may still be given a suggestion: it is not decided, or it is a *Transfer* that names no store yet (or, on
+    ``first``, one whose quantity was just cleared). Every other *Transfer* stands as it was marked."""
+    if line.get("treatment") != TRANSFER:
+        return not line.get("treatment")
+    return not (line.get("suggested_store") or (line.get("to_store") and not (first and num(line.get("qty")) <= 0)))
+
+
+def add(taken: dict, item: str, store: str, qty: float) -> None:
+    taken[(item, store)] = taken.get((item, store), 0) + qty
+
+
+def share(wants: list, days: dict, sold: dict, held: dict, most: dict, company_of: dict, taken: dict) -> None:
+    """Each store's room for an item given out once over the whole chain, the oldest stock first; written on the lines.
+
+    ``wants``: [(the sending store, its company, the line)]; ``days`` {item group: Aged after (days)}; ``sold`` {days
+    counted: {(item, store): units}}; ``held`` {(item, store): on hand, requested and on order}; ``most`` {(item, store):
+    the store's maximum}; ``company_of`` {a store that sells: its company}; ``taken`` {(item, store): units already
+    promised}. A line gets the store that sold the most of those with room left (then the one holding less, then by
+    name), at most its old stock; with no room anywhere, none. A line that names its own *To store* is only offered it."""
+    left, sellers = {}, {}
+    for d, by in sold.items():
+        for (item, store), units in by.items():
+            if units > 0 and store in company_of:
+                sellers.setdefault((d, item), []).append((-units, held.get((item, store), 0), store))
+    for store, company, line in sorted(wants, key=lambda w: (-num(w[2].get("oldest_days")), w[0], w[2]["item"])):
+        item, d = line["item"], counted(days.get(line.get("item_group")) or 0)
+        line.update(dict.fromkeys(SUGGESTED))
+        for units, has, to in sorted(sellers.get((d, item)) or []):
+            if to == store or company_of[to] != company or line.get("to_store") not in (None, "", to):
+                continue
+            key = (item, to)
+            if key not in left:
+                room = min(-units, most[key]) if most.get(key) else -units
+                left[key] = room - has - taken.get(key, 0)
+            can = math.floor(round(min(left[key], num(line.get("aged_qty"))), ROUND))
+            if can > 0:
+                left[key] -= can
+                line.update(suggested_store=to, sold_there=round(-units, ROUND), could_send=can)
+                break
+
+
+def counted(days: int) -> int:
+    """The days sales are counted over: long enough for goods that are slow by nature, never past MOST_DAYS."""
+    return min(days, MOST_DAYS)
+
+
+def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "") -> tuple:
+    """(the actions an approved review makes, {line: why it makes none}): one per line that needs doing, owned by the
+    store's reviewer, with the line's act-by date. ``blanks``: a blank quantity or store is worked out (0.2.0's rule; on
+    0.1.0 a line with no quantity made nothing). ``stock`` {item: on hand now}: a transfer or a write-off is for no more
+    than that, and for none left there is no action."""
+    out, gone = [], {}
     for ln in review.get("lines") or []:
-        if ln.get("treatment") not in ACTIONABLE or num(ln.get("qty")) <= 0:
+        if ln.get("treatment") not in ACTIONABLE:
             continue
+        to, qty = filled(ln) if blanks else (ln.get("to_store") or "", num(ln.get("qty")))
+        if qty <= 0:
+            continue
+        note = ""
+        if stock is not None and ln["treatment"] in (TRANSFER, WRITE_OFF):
+            now = max(0.0, num(stock.get(ln["item"])))
+            if now <= 0:
+                gone[ln.get("name")] = f"None left on {day}."
+                continue
+            if now < qty:
+                note, qty = f"{qty:g} approved, {now:g} in stock on {day}.", now
         out.append({"store": review["store"], "review": review["name"], "line": ln.get("name"), "item": ln["item"],
-                    "treatment": ln["treatment"], "qty": num(ln["qty"]), "to_store": ln.get("to_store") or "",
+                    "treatment": ln["treatment"], "qty": qty, "to_store": to, "note": note,
                     "action_owner": owner, "act_by": ln.get("act_by") or "", "workflow_state": A_OPEN})
-    return out
+    return out, gone
 
 
 def drafts_of(store: str, company: str, review: str, actions: list, today: str) -> list:
@@ -152,11 +251,13 @@ def drafts_of(store: str, company: str, review: str, actions: list, today: str) 
 
 
 def subject(action: dict) -> str:
-    """The action's to-do: a transfer moves stock into another store, which a stock user who may see both submits."""
+    """The action's to-do. A draft can wait while the item goes on selling, so whoever submits it checks the shelf first;
+    a transfer moves stock into another store, which a stock user who may see both submits."""
+    what = f"{action['treatment']}: {action['qty']:g} of {action['item']} at {action['store']}"
     if action.get("to_store"):
         return (f"Transfer {action['qty']:g} of {action['item']} from {action['store']} to {action['to_store']}: a stock "
-                "user who may see both stores submits the draft")[:140]
-    return f"{action['treatment']}: {action['qty']:g} of {action['item']} at {action['store']}"[:140]
+                "user who may see both stores checks the quantity on the shelf, then submits the draft")
+    return what + (": check the quantity on the shelf, then submit the draft" if action["treatment"] == WRITE_OFF else "")
 
 
 def order_of(stores: list, last: dict) -> list:

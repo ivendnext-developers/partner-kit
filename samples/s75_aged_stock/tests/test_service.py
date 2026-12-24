@@ -5,9 +5,14 @@ and a closed to-do finish an action; a refused draft says so; a store whose repo
     python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'test_*.py'
 """
 
+import datetime
+import json
 import os
 import sys
+import threading
+import types
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
@@ -18,78 +23,162 @@ import app  # noqa: E402
 NOW = 1765880000.0          # 2025-12-16, a fixed clock
 
 
+MANIFEST = json.load(open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8"))
+NEW = {ags.REVIEW: {"finished_as", "quantity_rule"}, ags.ACTION: {"finished_as", "checked_move"}, ags.LINE: set(ags.SUGGESTED)}
+
+
 class Shop:
-    def __init__(self):
+    """A stand-in retailer. ``new``: the app is updated there (0.2.0's fields, rights and steps); without it a read that names
+    one of the new fields answers 417, a read of the sales, the stock or the tills 403, and a write's new fields are dropped, as
+    the site does. A record read alone leaves its empty fields out. A step is taken only as the workflow allows the app's user,
+    its condition read on the record as it was last saved, as the site does."""
+
+    def __init__(self, new=True):
+        self.new, self.lock = new, threading.RLock()
         self.docs = {}                       # doctype -> {name: doc}
         self.n = 0
         self.stores = {"Store A": {"company": "Co", "pp_ags_reviewer": "mgr@a"}, "Store B": {"company": "Co", "pp_ags_reviewer": "mgr@b"}}
         self.groups = [{"name": "All", "lft": 1, "rgt": 10, "pp_ags_days": None}, {"name": "Tools", "lft": 2, "rgt": 3, "pp_ags_days": 180}]
         self.ageing = {"Store A": [{"item_code": "SAW", "item_group": "Tools", "qty": 4, "range2": 3, "earliest": 400}],
                        "Store B": []}
-        self.reports, self.refuse, self.broken = [], set(), set()
+        self.tills = []                      # POS Profile rows
+        self.ledger, self.bins, self.maxima = [], {}, {}
+        self.reports, self.refuse, self.broken, self.reads, self.silent = [], set(), set(), [], set()
         self.zone = "America/Los_Angeles"                                   # 02:13 there at NOW: the review's hour
+        self.steps, self.gone = {}, set()                                   # ``gone``: states the workflow lost, a save there is refused
+        for w in MANIFEST["workflows"]:
+            for t in w["transitions"]:
+                if t["allowed"] == ags.INTEGRATION:
+                    self.steps[(w["document_type"], t["state"], t["next_state"])] = t.get("condition") if new else None
 
     def all(self, dt):
         return self.docs.setdefault(dt, {})
 
-    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
+    def sell(self, item, store, qty, on="2025-12-01", kind="Sales Invoice", **more):
+        self.ledger.append(dict({"item_code": item, "warehouse": store, "actual_qty": -qty, "posting_date": on, "voucher_type": kind,
+                                 "is_cancelled": 0}, **more))
+
+    def _records(self, doctype):
         if doctype == "Warehouse":
-            return [dict(v, name=k) for k, v in self.stores.items()]
+            return [dict({"is_group": 0, "disabled": 0}, **v, name=k) for k, v in self.stores.items()]
         if doctype == "Item Group":
             return self.groups
-        if doctype == ags.ACTION and any(f[0] == "act_by" for f in filters):    # done lately
-            return [dict(a) for a in self.all(ags.ACTION).values() if a["workflow_state"] == ags.A_DONE
-                    and a["act_by"] >= [f for f in filters if f[0] == "act_by"][0][2]]
-        if doctype == ags.REVIEW and any(len(f) == 4 for f in filters):      # approved reviews' Keep lines
-            since = [f for f in filters if len(f) == 4 and f[1] == "act_by"][0][3]
-            return [{"store": r["store"], "item": ln["item"]} for r in self.all(ags.REVIEW).values()
-                    if r["workflow_state"] == ags.R_APPROVED for ln in r.get("lines", [])
-                    if ln.get("treatment") == ags.KEEP and ln.get("act_by", "") >= since]
-        out = list(self.all(doctype).values())
-        for f in filters:
-            k, op, v = f
-            if op == "=":
-                out = [r for r in out if (r.get(k) or (0 if isinstance(v, int) else "")) == v]
-            elif op == "in":
-                out = [r for r in out if r.get(k) in v]
-            elif op == "is":
-                out = [r for r in out if bool(r.get(k)) == (v == "set")]
-        return [dict(r) for r in out]
+        if doctype == "POS Profile":
+            return [dict({"disabled": 0}, **t) for t in self.tills]
+        if doctype == "Stock Ledger Entry":
+            return self.ledger
+        if doctype == "Bin":
+            return [dict({"item_code": i, "warehouse": w}, **(b if isinstance(b, dict) else {"actual_qty": b})) for (i, w), b in self.bins.items()]
+        if doctype == "Item":
+            return [{"name": i, "warehouse": w, "custom_mpos_max_stock_level": m} for (i, w), m in self.maxima.items()]
+        return list(self.all(doctype).values())
+
+    CHILD = {ags.REVIEW: (ags.LINE, "lines"), "Stock Entry": ("Stock Entry Detail", "items"), "Item": ("Item Reorder", None)}
+
+    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
+        with self.lock:
+            self.reads.append((doctype, fields, filters))
+            if doctype in self.silent:
+                raise app.TenantError(f"GET {doctype} -> TimeoutError")
+            named = {f.split(".")[-1].split(" as ")[0] for f in fields} | {f[-3] for f in filters}
+            if not self.new:
+                if doctype in ("Stock Ledger Entry", "Bin", "POS Profile"):
+                    raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
+                if named & (NEW.get(doctype, set()) | (NEW[ags.LINE] if doctype == ags.REVIEW else set())):
+                    raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
+            child, table = self.CHILD.get(doctype, (None, None))
+            joined = table and (any("`" in f for f in fields) or any(len(f) == 4 for f in filters))
+            out = []
+            for r in self._records(doctype):
+                for c in (r.get(table) or [] if joined else [r]):
+                    if all(self._holds(c if len(f) == 4 or child is None or not joined else r, f[-3:]) for f in filters):
+                        out.append({f.split(" as ")[-1].split(".")[-1]: (c if "`" in f else r).get(f.split(" as ")[0].split(".")[-1]) for f in fields
+                                    if not f.startswith("sum(")} | ({"_qty": r.get("actual_qty")} if group_by else {}))
+            if group_by:
+                by = {}
+                for r in out:
+                    k = (r["item_code"], r["warehouse"])
+                    by[k] = by.get(k, 0) + r["_qty"]
+                out = [{"item_code": i, "warehouse": w, "moved": q} for (i, w), q in by.items()]
+            if joined and not any("`" in f for f in fields):        # the site answers a parent once
+                out = [dict(t) for t in {tuple(sorted(r.items())) for r in out}]
+            return out[:limit] if limit else out
+
+    @staticmethod
+    def _holds(r, f):
+        k, op, v = f
+        have = r.get(k)
+        if op == "=":
+            return (have or (0 if isinstance(v, (int, float)) else "")) == v
+        if op == "is":
+            return bool(have) == (v == "set")
+        return {"in": lambda: have in v, "not in": lambda: have not in v, ">=": lambda: (have or "") >= v, ">": lambda: (have or 0) > v}[op]()
 
     def report(self, name, filters):
-        self.reports.append(filters)
-        if filters["warehouse"] in self.broken:
-            raise app.TenantError("Stock Ageing was made a prepared report")
-        return [dict(r) for r in self.ageing.get(filters["warehouse"], [])]
+        with self.lock:
+            self.reports.append(filters)
+            if filters["warehouse"] in self.broken:
+                raise app.TenantError("Stock Ageing was made a prepared report")
+            return [dict(r) for r in self.ageing.get(filters["warehouse"], [])]
 
     def doc(self, doctype, name):
         if doctype == "System Settings":
             return {"time_zone": self.zone}
-        return dict(self.all(doctype)[name])
+        with self.lock:
+            return json.loads(json.dumps({k: v for k, v in self.all(doctype)[name].items() if v not in (None, "")}))
+
+    def _kept(self, doctype, body):
+        """What the site keeps of a write: a field it does not have is dropped without a word."""
+        drop = set() if self.new else NEW.get(doctype, set())
+        out = {k: v for k, v in body.items() if k not in drop}
+        if "lines" in out:
+            out["lines"] = [{k: v for k, v in ln.items() if self.new or k not in NEW[ags.LINE]} for ln in out["lines"]]
+        return out
 
     def insert(self, doctype, body):
-        if doctype in self.refuse:
-            raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "ValidationError")
-        self.n += 1
-        name = f"{doctype[:3].upper()}-{self.n}"
-        rec = dict(body, name=name, docstatus=body.get("docstatus", 0))
-        if doctype == ags.REVIEW:
-            rec.setdefault("workflow_state", ags.R_DRAFT)
-            rec["actions_made"] = 0
-            rec["lines"] = [dict(ln, name=ln.get("name") or f"l{i}") for i, ln in enumerate(body.get("lines", []))]
-        if doctype == "ToDo":
-            rec["status"] = "Open"
-        self.all(doctype)[name] = rec
-        return dict(rec)
+        with self.lock:
+            if doctype in self.refuse:
+                raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "ValidationError")
+            self.n += 1
+            name = f"{doctype[:3].upper()}-{self.n}"
+            rec = dict(self._kept(doctype, json.loads(json.dumps(body))), name=name, docstatus=body.get("docstatus", 0), modified=f"m{self.n}")
+            if doctype == ags.REVIEW:
+                rec.setdefault("workflow_state", ags.R_DRAFT)
+                rec["actions_made"] = 0
+                rec["lines"] = [dict(ln, name=ln.get("name") or f"l{i}") for i, ln in enumerate(rec.get("lines", []))]
+            if doctype == "ToDo":
+                rec["status"] = "Open"
+            self.all(doctype)[name] = rec
+            return dict(rec)
 
     def update(self, doctype, name, body):
-        self.all(doctype)[name].update(body)
-        return dict(self.all(doctype)[name])
+        with self.lock:
+            rec = self.all(doctype)[name]
+            new = dict(rec, **self._kept(doctype, json.loads(json.dumps(body))))
+            if "modified" in body and body["modified"] != rec.get("modified"):
+                raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "TimestampMismatchError")
+            if rec.get("workflow_state") in self.gone:
+                raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "ValidationError")
+            if new.get("workflow_state") != rec.get("workflow_state"):
+                key = (doctype, rec.get("workflow_state"), new["workflow_state"])
+                if key not in self.steps or not (self.steps[key] is None or eval(self.steps[key], {}, {"doc": types.SimpleNamespace(**dict({"checked_move": "", "draft": ""}, **rec))})):
+                    raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowPermissionError")
+            self.n += 1
+            rec.update(new, modified=f"m{self.n}")
+            return dict(rec)
+
+    def person(self, doctype, name, state):
+        """A person's step under Actions: the state's mark is written, as the workflow says."""
+        rec = self.all(doctype)[name]
+        states = {st["state"]: st for w in MANIFEST["workflows"] if w["document_type"] == doctype for st in w["states"]}
+        rec["workflow_state"] = state
+        if state in states and self.new:
+            rec["finished_as"] = states[state].get("update_value") or ""
 
 
 class ReviewTest(unittest.TestCase):
     def setUp(self):
-        self.shop = Shop()
+        self.shop = Shop(new=False)
         self.svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=self.shop, now=lambda: NOW)
 
     def review(self):
@@ -152,7 +241,7 @@ class ReviewTest(unittest.TestCase):
 
 class SkipTest(unittest.TestCase):
     def test_an_item_whose_step_was_done_lately_is_left_off(self):
-        shop = Shop()
+        shop = Shop(new=False)
         shop.all(ags.ACTION)["A1"] = {"name": "A1", "store": "Store A", "item": "SAW", "workflow_state": ags.A_DONE,
                                       "act_by": "2025-12-01"}
         svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=shop, now=lambda: NOW)
@@ -163,7 +252,7 @@ class SkipTest(unittest.TestCase):
 
 class KeepTest(unittest.TestCase):
     def test_a_kept_item_stays_off_until_its_date_then_comes_back(self):
-        shop = Shop()
+        shop = Shop(new=False)
         shop.all(ags.REVIEW)["AGS-0"] = {"name": "AGS-0", "store": "Store A", "workflow_state": ags.R_APPROVED, "actions_made": 1,
                                          "lines": [{"item": "SAW", "treatment": "Keep", "act_by": "2025-12-30"}]}
         svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=shop, now=lambda: NOW)
@@ -174,7 +263,7 @@ class KeepTest(unittest.TestCase):
 
 class SentBackTest(unittest.TestCase):
     def test_a_review_sent_back_gives_its_reviewer_a_new_todo_once(self):
-        shop = Shop()
+        shop = Shop(new=False)
         svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=shop, now=lambda: NOW)
         svc.review_site(shop)
         r = list(shop.all(ags.REVIEW).values())[0]
@@ -189,7 +278,7 @@ class SentBackTest(unittest.TestCase):
 
 class PassTest(unittest.TestCase):
     def setUp(self):
-        self.shop = Shop()
+        self.shop = Shop(new=False)
         self.svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=self.shop, now=lambda: NOW)
         self.shop.all(ags.REVIEW)["AGS-1"] = {"name": "AGS-1", "store": "Store A", "workflow_state": ags.R_APPROVED,
                                               "actions_made": 0, "lines": [
@@ -213,6 +302,14 @@ class PassTest(unittest.TestCase):
         self.assertEqual(self.svc.pass_site(self.shop)["actions"] + self.svc.pass_site(self.shop)["drafts"], 0)
         self.assertEqual(len(self.shop.all("Stock Entry")), 2)
         self.assertEqual(len([t for t in self.shop.all("ToDo").values() if t["reference_type"] == ags.ACTION]), 3)
+
+    def test_a_retry_after_the_draft_was_submitted_makes_no_second_one(self):
+        self.svc.pass_site(self.shop)
+        for d in self.shop.all("Stock Entry").values():
+            d["docstatus"] = 1
+        self.shop.all(ags.REVIEW)["AGS-1"]["actions_made"] = 0
+        self.svc.pass_site(self.shop)
+        self.assertEqual(len(self.shop.all("Stock Entry")), 2)
 
     def test_a_submitted_draft_finishes_its_action_and_its_todo_closes(self):
         self.svc.pass_site(self.shop)

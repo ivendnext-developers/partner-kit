@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_ags",
  "prefix": "PP AGS",
- "title": "Aged stock decisions by store",
- "version": "0.1.0",
+ "title": "Aged stock",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's PP AGS Review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; head office takes Approve or Send back. Each approved line that needs doing becomes a PP AGS Action with an owner (the store's reviewer), an act-by date and a to-do; a transfer is drafted as a Stock Entry (Material Transfer) per destination store and a write-off as one Stock Entry (Material Issue), both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or its owner takes Done, and an open action the day after its act-by date e-mails its owner. Fields on Warehouse (Aged stock reviewed by) and Item Group (Aged after (days)). The service reads stores, item groups, items and the Stock Ageing report with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values the report's rows carry.",
+ "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. Each line also suggests a store that sells the item, with what it sold there in the group's own days (at most 90) and how many more it could take; each store's room is given out once over the whole chain. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; a transfer goes to the suggested store, for that many, unless the store manager says otherwise. Head office takes Approve or Send back. Each approved line that needs doing becomes an action with an owner (the store's reviewer), an act-by date and a to-do; a transfer is drafted as a stock entry per destination store and a write-off as one stock entry, for no more than the store still has, both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or, with no draft, when its owner takes Done, and an open action the day after its act-by date e-mails its owner. Fields on Warehouse (Aged stock reviewed by) and Item Group (Aged after (days)). The service reads stores, item groups, items, the Stock Ageing report, the units sold and the stock by store with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values those rows carry.",
  "doctypes": [
   {
    "name": "PP AGS Line",
@@ -72,7 +72,8 @@
      "fieldtype": "Float",
      "label": "Quantity",
      "in_list_view": 1,
-     "columns": 1
+     "columns": 1,
+     "description": "Blank: for a transfer to the suggested store, what it could take (Could send); for anything else, all of the old stock."
     },
     {
      "fieldname": "to_store",
@@ -82,7 +83,7 @@
      "ignore_user_permissions": 1,
      "in_list_view": 1,
      "columns": 2,
-     "description": "For a transfer: the store it goes to."
+     "description": "For a transfer: the store it goes to. Blank: the suggested store."
     },
     {
      "fieldname": "act_by",
@@ -176,6 +177,23 @@
      "fieldtype": "Check",
      "label": "Actions made",
      "read_only": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the workflow at Approved and cleared at the steps before it, so a review moved on to a step you added stays approved."
+    },
+    {
+     "fieldname": "quantity_rule",
+     "fieldtype": "Int",
+     "label": "Blank quantities worked out",
+     "hidden": 1,
+     "read_only": 1,
+     "description": "1 once the app's service has listed this review with the suggested stores; a review an earlier version made has 0 until its next daily refresh."
     },
     {
      "fieldname": "head_office_note",
@@ -347,11 +365,64 @@
      "fieldtype": "Data",
      "label": "How it was done",
      "read_only": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "How the step ended: written by the workflow, or by the app's service with its own Done."
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "Written by the app's service once it saw the draft submitted or the to-do closed. The app's own Done needs it, so no person is offered that step."
     }
    ]
   }
  ],
  "custom_fields": [
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "suggested_store",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "label": "Suggested store",
+   "insert_after": "oldest_days",
+   "ignore_user_permissions": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "read_only": 1,
+   "description": "A store of the same company that sells this item and has room for more. Blank: none has."
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "sold_there",
+   "fieldtype": "Float",
+   "label": "Sold there",
+   "insert_after": "suggested_store",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1,
+   "description": "Units the suggested store sold in the item group's own days, at most 90."
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "could_send",
+   "fieldtype": "Float",
+   "label": "Could send",
+   "insert_after": "sold_there",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1,
+   "description": "How many more it could take: what it sold, less what it holds, has coming and is promised by other stores, up to its maximum and your old stock."
+  },
   {
    "dt": "Warehouse",
    "fieldname": "pp_ags_reviewer",
@@ -380,22 +451,27 @@
     {
      "state": "PP AGS Draft",
      "allow_edit": "PP AGS Reviewer",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP AGS Proposed",
      "allow_edit": "PP AGS Approver",
-     "workflow_builder_id": "2"
+     "workflow_builder_id": "2",
+     "update_field": "finished_as"
     },
     {
      "state": "PP AGS Approved",
      "allow_edit": "PP AGS Approver",
-     "workflow_builder_id": "3"
+     "workflow_builder_id": "3",
+     "update_field": "finished_as",
+     "update_value": "Approved"
     },
     {
      "state": "PP AGS Sent back",
      "allow_edit": "PP AGS Reviewer",
-     "workflow_builder_id": "4"
+     "workflow_builder_id": "4",
+     "update_field": "finished_as"
     }
    ],
    "transitions": [
@@ -406,8 +482,8 @@
      "allowed": "PP AGS Reviewer",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-1",
-     "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not l.to_store]",
-     "condition_words": "Every transfer line names the store it goes to"
+     "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not (l.to_store or l.suggested_store)]",
+     "condition_words": "Every transfer line has a store to go to: its own, or the suggested one"
     },
     {
      "state": "PP AGS Proposed",
@@ -432,8 +508,8 @@
      "allowed": "PP AGS Reviewer",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-4",
-     "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not l.to_store]",
-     "condition_words": "Every transfer line names the store it goes to"
+     "condition": "not [l for l in doc.lines if l.treatment == 'Transfer' and not (l.to_store or l.suggested_store)]",
+     "condition_words": "Every transfer line has a store to go to: its own, or the suggested one"
     }
    ],
    "workflow_data": [
@@ -528,17 +604,22 @@
     {
      "state": "PP AGS Open",
      "allow_edit": "PP AGS Reviewer",
-     "workflow_builder_id": "1"
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
     },
     {
      "state": "PP AGS Done",
      "allow_edit": "PP AGS Reviewer",
-     "workflow_builder_id": "2"
+     "workflow_builder_id": "2",
+     "update_field": "finished_as",
+     "update_value": "Done"
     },
     {
      "state": "PP AGS Cancelled",
      "allow_edit": "PP AGS Approver",
-     "workflow_builder_id": "3"
+     "workflow_builder_id": "3",
+     "update_field": "finished_as",
+     "update_value": "Cancelled"
     }
    ],
    "transitions": [
@@ -548,7 +629,9 @@
      "next_state": "PP AGS Done",
      "allowed": "PP AGS Reviewer",
      "allow_self_approval": 1,
-     "workflow_builder_id": "action-1"
+     "workflow_builder_id": "action-1",
+     "condition": "not doc.draft",
+     "condition_words": "The step has no draft to submit"
     },
     {
      "state": "PP AGS Open",
@@ -556,7 +639,9 @@
      "next_state": "PP AGS Done",
      "allowed": "PP AGS Integration",
      "allow_self_approval": 1,
-     "workflow_builder_id": "action-1"
+     "workflow_builder_id": "action-1",
+     "condition": "doc.checked_move == 'Done'",
+     "condition_words": "The app's service saw the draft submitted or the to-do closed"
     },
     {
      "state": "PP AGS Open",
@@ -635,9 +720,9 @@
    "date_changed": "act_by",
    "days_in_advance": 1,
    "channel": "Email",
-   "condition": "doc.workflow_state == \"PP AGS Open\"",
+   "condition": "doc.workflow_state != \"PP AGS Done\" and doc.workflow_state != \"PP AGS Cancelled\" and not doc.finished_as",
    "subject": "Overdue: {{ doc.treatment }} {{ doc.item_name or doc.item }} at {{ doc.store }}",
-   "message": "<p>The step agreed for aged stock at {{ doc.store }} was to be done by {{ doc.act_by }}: {{ doc.treatment }}, {{ doc.qty|int if doc.qty == doc.qty|int else doc.qty }} of {{ doc.item_name or doc.item }}{% if doc.to_store %} to {{ doc.to_store }}{% endif %}.</p><p>{% if doc.draft and doc.to_store %}A stock user who may see both stores opens the draft {{ doc.draft }}, checks it and submits it.{% elif doc.draft %}Open the draft {{ doc.draft }}, check it and submit it.{% else %}Do it the usual way, then open the action and take <b>Done</b>.{% endif %}</p>",
+   "message": "<p>The step agreed for aged stock at {{ doc.store }} was to be done by {{ doc.act_by }}: {{ doc.treatment }}, {{ doc.qty|int if doc.qty == doc.qty|int else doc.qty }} of {{ doc.item_name or doc.item }}{% if doc.to_store %} to {{ doc.to_store }}{% endif %}.</p><p>{% if doc.draft and doc.to_store %}A stock user who may see both stores opens the draft {{ doc.draft }}, checks the quantity on the shelf, then submits it.{% elif doc.draft %}Open the draft {{ doc.draft }}, check the quantity on the shelf, then submit it.{% else %}Do it the usual way, then open the action and take <b>Done</b>.{% endif %}</p>",
    "recipients": [
     {
      "receiver_by_document_field": "action_owner"
@@ -707,6 +792,27 @@
    ]
   },
   {
+   "doctype": "Stock Ledger Entry",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "report": "Stock Ageing",
    "role": "PP AGS Integration"
   },
@@ -752,6 +858,7 @@
   {
    "language": "en",
    "words": {
+    "PP AGS": "Aged stock",
     "PP AGS Review": "Aged stock review",
     "PP AGS Action": "Aged stock action",
     "PP AGS Line": "Aged item",
@@ -766,7 +873,9 @@
     "PP AGS Approve": "Approve",
     "PP AGS Send back": "Send back",
     "PP AGS Cancel": "Cancel",
-    "PP AGS Action overdue": "Aged stock step overdue"
+    "PP AGS Action overdue": "Aged stock step overdue",
+    "PP AGS Reviewer": "Aged stock reviewer",
+    "PP AGS Approver": "Aged stock approver"
    }
   }
  ],
