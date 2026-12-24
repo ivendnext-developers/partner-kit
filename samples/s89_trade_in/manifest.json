@@ -237,16 +237,16 @@
     {
      "fieldname": "own_item",
      "fieldtype": "Check",
-     "label": "Came back under its own item",
+     "label": "Came back",
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "iVendNext knew this serial number. If a till sold it before, the till does not sell it again: the back office sells it or sends it on.",
+     "description": "iVendNext knew this serial number, so the device came back under its own item. If a till sold it before, the till does not sell it again: the back office sells it or sends it on.",
      "read_only": 1
     },
     {
      "fieldname": "sold_return",
      "fieldtype": "Check",
-     "label": "First sale returned after the trade-in",
+     "label": "Sale returned",
      "in_list_view": 1,
      "in_standard_filter": 1,
      "depends_on": "sold_return",
@@ -256,7 +256,8 @@
     {
      "fieldname": "sold_return_no",
      "fieldtype": "Data",
-     "label": "That return",
+     "label": "The return of its first sale",
+     "description": "Its first sale was returned after this trade-in: the first price was paid back, and the device went into stock a second time. Check the stock.",
      "depends_on": "sold_return_no",
      "no_copy": 1,
      "read_only": 1

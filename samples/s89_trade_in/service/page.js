@@ -88,7 +88,7 @@
     var working = a.state === "working";
     $("wait-title").textContent = working ? "Taking it in…" : !a.own_step && a.at_step === "Waiting for a manager" ? "Waiting for a manager" : !a.own_step && a.at_step === "Approved" ? "Approved. Taking it in…" : "Waiting at the step " + a.at_step;
     $("wait-what").textContent = working ? "Device " + a.serial + " at " + money(a.value, a) + ". If this stays, close the page, press Trade-in again in a few minutes and scan the device: the credit's number shows then. Keep the device." :
-      "Device " + a.serial + " at " + money(a.value, a) + ". Fetch a store manager: they approve it in iVendNext Desk, under Trade-in. You may close this page meanwhile: press Trade-in again and scan the device to go on.";
+      "Device " + a.serial + " at " + money(a.value, a) + ". Ask a manager to approve it in iVendNext Desk, under Trade-in. You may close this page meanwhile: press Trade-in again and scan the device to go on.";
     show("cancel", !working); $("cancel").disabled = false;
     state.timer = setTimeout(function () { post("look", { trade: a.trade }).then(function (b) { if (state.trade === a.trade && !state.busy) go(b, true); }); }, LOOK_MS);
   }
