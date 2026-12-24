@@ -92,6 +92,10 @@ POST /api/resource/PP%20LPC%20Event
 
 ## Versions
 
+### 0.3.1
+
+- **An item a customer was handing back, taken off the basket again, is no longer counted as a *Void*.** From release 27.1.0 the till writes a remark for it (*Taken off, coming back: MILK ×1.0 …*), and the app read that remark as a sold item voided, with an amount. Release 26.12.0 writes no such remark, so nothing changes there. In a copy, take the one line `VOID_LINE` in `lpc.py`.
+
 ### 0.3.0
 
 - **A rule per customer no longer adds up every sale to nobody.** Up to 0.2.0 only the customer named on a POS Profile was taken for nobody, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, a store's anonymous sales together met the rule and opened a case on that customer. Such an event now names no customer, at each pass and at **Open a case**. Its cashier, till and store stay, so no other rule counts otherwise.

@@ -45,6 +45,18 @@ class TillEventsTest(unittest.TestCase):
         self.assertEqual([v["amount"] for v in lpc.void_lines("\n".join(lines))], [250.0, 65.0, 65.0, 65.0])
         self.assertEqual(lpc.void_lines("Markdown −5% on X (r; by a)\nWhole-sale discount 10 %: authorized by m"), [])
 
+    def test_an_item_coming_back_that_is_taken_off_the_basket_is_no_void(self):
+        """From release 27.1.0 the till remarks an item the customer was handing back, taken off again: nothing sold was
+        voided. In each of the till's languages that remark has a comma before its colon, and *Void* has none."""
+        back = ["Taken off, coming back: MILK ×1.0 (list KES 65.0): Kept it; by a; within authority",
+                "Retirada, devuelto: LECHE ×1.0 (list KES 65.0): Error; por a; within",
+                "Retiré, rendu : LAIT ×1.0 (list KES 65.0) : Erreur ; par a ; x",
+                "أُزيل، مُرتجع: حليب ×1.0 (list KES 65.0): خطأ؛ من a؛ x"]
+        self.assertEqual(lpc.void_lines("\n".join(back)), [])
+        real = "Void: BREAD, SLICED ×2.0 (list KES 130.0): Wrong item; by a; within authority"
+        ev = lpc.void_events(dict(SALE, remarks="\n".join([*back, real])), PROFILES)      # a real void on the same sale
+        self.assertEqual([(e["amount"], e["event_key"]) for e in ev], [(130.0, "POS Invoice/SINV-1/void/1")])
+
     def test_a_manual_discount_counts_the_cashiers_sale_discount_and_the_lines_marked_by_hand(self):
         e = lpc.discount_event(dict(SALE, discount_amount=10, custom_mpos_sale_discount_pct=5),
                                [{"discount_amount": 2.5, "qty": 2}], PROFILES)
