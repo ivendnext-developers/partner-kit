@@ -10,9 +10,13 @@ The till asks your service for a code after the sale is paid, once for each line
 
 One file from a vendor is one *Code batch*: the item, the face value and its currency, the last day of use, the vendor's reference, how many characters a code has, and up to three lines that tell the customer how to use it. Its number has no letters and no leading zero, so a spreadsheet keeps it when it is filled down the *Batch* column.
 
+Make one item for each face value and currency. The price a till rings is one price, and only batches of that face value may answer it.
+
 **Stop selling** holds a batch back. A person ticks it, or the service does when a load looks damaged, and *Note for head office* says why. A batch past its *Use by* date does not sell either. Nothing is written on its codes, so a corrected date sells them again.
 
 A batch sells only after the service has looked at it. The service reads up to 50 of the newest codes, and stops the batch when they do not have the length the batch says, when every long number ends in 0, or when one reads as an exponent. All three are what a spreadsheet does to a column of numbers.
+
+A file loaded under the wrong batch is not something the service can see: tick **Stop selling**, and have an administrator delete the batch's *Available* codes.
 
 ## A digital code
 
@@ -66,6 +70,7 @@ At night the service compares the last three days' sale lines with the codes giv
 ## Limits
 
 - One code for each line, sold and paid at the till, online.
+- iVendNext exports an app's records before each update and uninstall, to a private file on the app's package record. Here that file holds every code: have an administrator delete it. An unsold code takes about 500 bytes of it, and a sold one with its *Code sale* about 1,200, so it passes the 25 MB a site allows at about 20,000 sold codes. The next update then stops, until *Max File Size (MB)* in System Settings is raised. The records are kept on purpose: a code that was deleted could be loaded and sold again.
 - The till waits 10 seconds. A first ask is seven calls to the site, so keep one connection open for all of them.
 - iVendNext prints a code on its own receipts and gift receipt. A retailer's own print format needs the line `receipt_partner_code(item)` under each item.
 

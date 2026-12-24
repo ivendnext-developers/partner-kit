@@ -39,9 +39,9 @@ More: the [recipe](../../recipes/digital_codes.md).
 
 1. **The roles.** *Digital codes manager* for the people who buy codes, *Digital codes reader* for finance. A reader sees the stock counts, each sale's record and the nightly check, and never a code.
 2. **The right to load a file.** In *Role Permissions Manager*, give *Digital codes manager* Create, Read, Write and Delete on *Data Import*, with **Only If Creator** ticked. Without this step an administrator loads each file.
-3. **The items.** For each code item: **Maintain Stock** unticked, *Sold from code stock* ticked, and an *Item Price* at the code's face value on every price list that the tills sell from.
-4. **A code batch for each file:** the item, the face value, the use-by date, how many characters a code has, and up to three lines for the customer.
-5. **The codes.** Load the file into *Digital code* with Data Import, with the columns *Batch*, *Code* and *Serial*, read as text. Then delete the import: its file holds every code.
+3. **The items.** For each code item: **Maintain Stock** unticked, *Sold from code stock* ticked, and an *Item Price* at the code's face value on every price list that the tills sell from. Make one item for each face value and currency. Leave these items out of promotions and coupons.
+4. **A code batch for each file:** the item, the face value and its currency, the use-by date, how many characters a code has, and up to three lines for the customer.
+5. **The codes.** For a retailer that will sell more than 20,000 codes, raise *Max File Size (MB)* in System Settings first (see below). Load the file into *Digital code* with Data Import, with the columns *Batch*, *Code* and *Serial*, read as text. Then delete the import: its file holds every code.
 
 What the app's role may do, and no more: read POS Invoice, Item, POS Profile and System Settings, and keep its own records. A right covers the whole record; the service asks only for named fields, and never for a customer or a cashier. The till sends the customer's id with each call, and the service does not read it.
 
@@ -82,7 +82,8 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 - A line is refused after it is paid when no code is left, or when its list price is not the face value. The cashier then refunds the line. The app tells head office of both before that, when it can.
 - Two codes that differ only by capital letters count as one, and the second is refused at the load.
 - A sale that is cancelled and made again in iVendNext Desk draws a new code.
-- An uninstall leaves a private file on the app's package record with every code in it: delete it. Above about 40,000 codes that file passes the size a site allows, and the uninstall stops until *Max File Size* in System Settings is raised.
+- An update and an uninstall each leave a private file on the app's package record (*Retail Extension Package*) with every code in it: delete it once the update is checked. Every code adds to that file, and it passes the 25 MB a site allows at about 20,000 sold codes: raise *Max File Size (MB)* in System Settings before then, or the next update stops.
+- A line sold with a discount still gets a code of full value. The nightly check adds up what was given away.
 - It books nothing, and keeps no cost of a code.
 
 ## Make it your own
