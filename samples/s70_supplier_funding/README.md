@@ -44,6 +44,8 @@ More: the [recipe](../../recipes/supplier_funding.md).
    ![A Supplier claim: 25.00 a unit on 7 units, one returned unit taken off, 150.00 with the cap applied, and the credit note number](screenshots/04_claim.png)
 5. After a coupon's campaign, a **Coupon result**: the coupon, **From** and **To**. Save it and press **Work out**. For other days, or another coupon, add another result: the list keeps each beside the last.
 
+   ![A coupon result on a demo site after Work out: used on 4 sales, 126.50 before tax, 8.50 taken off; 7 given out, 4 of them used (57%), 1 taken back, 2 still out](screenshots/06_coupon_result.png)
+
 What the app's role may do, and no more:
 
 - on the record types the app adds, read and write the fundings and the coupon results, and read, write and create the claims (`permissions` in `manifest.json`);
@@ -101,7 +103,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - The app does not add up a promotion whose stores keep two currencies: give each currency's stores a separate promotion. A coupon result shows such stores' amounts by store, each in its own currency, with no total.
 - A coupon result has no lift and no margin, and no figure of it goes into a claim. A sale with two coupons is in both coupons' results, so two results are not added together.
 - A coupon result holds 10,000 sales at most: past that it asks for fewer days. It follows 20,000 coupons at most: with more given out in the days, or more used since, the sales and amounts are there and the share says *Not counted*. Once it is worked out, its coupon and days stay as they are, because its figures are theirs.
-- Sales rung on iVendNext's older sale screen in Desk keep a coupon's cut for one piece, and none on an order, so *What it took off* reads low for them.
+- Sales rung on iVendNext's older sale screen in Desk keep a coupon's cut for one piece, so *What it took off* reads low for them. An order taken there keeps no coupon row, so it is not in the result.
 - It does not change a promotion or a price, and adds nothing to the till.
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
