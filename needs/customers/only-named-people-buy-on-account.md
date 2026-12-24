@@ -21,7 +21,7 @@ A record for each account customer with the people who may buy on it, and a serv
 - The largest sale is for one sale, not one day.
 - When the service does not answer, the sale goes on and is flagged, unless the retailer sets the check to refuse.
 - Refunds, a Sales Invoice made in Desk and an order billed later are not checked.
-- People who are customers themselves, whose employer pays: a [third-party payer](../../recipes/third_party_payer.md) instead.
+- People who are customers themselves, whose employer pays: use *Third-party payer* instead.
 
 ## Tell the customer
 Send us your list. Only the people on it can buy on your account; anyone else can still pay by cash or card.
