@@ -136,7 +136,7 @@ class BothYearsTest(Base):
     def test_the_month_of_the_change_is_both_systems_together_and_is_named(self):
         self.d.old("Quay Road - A", "SHOE-42", "2026-04", 4, 400)
         self.d.sale("2026-04-20", "Q1", ("SHOE-42", 6, 600))
-        self.d.sale("2027-04-20", "Q1", ("SHOE-42", 5, 500))
+        self.d.sale("2027-04-02", "Q1", ("SHOE-42", 5, 500))
         r = self.press()
         self.assertEqual(self.lines(r), {"SHOE-42": (5, 500, 10, 1000)})
         self.assertEqual((r["change"], r["change_pct"], r["has_change_pct"]), (-500, -50.0, 1))
@@ -152,13 +152,29 @@ class BothYearsTest(Base):
         self.d.sale("2026-04-12", "Q1", ("SHOE-42", 6, 600))
         self.d.sale("2026-04-20", "Q1", ("SHOE-42", 6, 600))
         self.d.sale("2027-04-20", "Q1", ("SHOE-42", 5, 500))
-        self.assertIn("The sales held for April 2026 begin on 12 April.", self.press()["compared"])
+        self.assertIn("A part of a month is held for Quay Road from 12 April 2026 and Quay Road from 20 April 2027.", self.press()["compared"])
+        self.d.sale("2027-04-02", "Q1", ("SHOE-42", 5, 500))
+        self.d.old("Mill Street - A", "SHOE-42", "2026-04", 4, 400)                # another store's old rows hide nothing
+        self.assertIn("A part of a month is held for Quay Road from 12 April 2026.", self.press()["compared"])
         self.d.old("Quay Road - A", "SHOE-42", "2026-04", 4, 400)
-        self.assertNotIn("begin on", self.press()["compared"])
+        self.assertNotIn("A part of a month", self.press()["compared"])
+
+    def test_the_first_month_after_the_change_says_it_is_a_part(self):
+        self.d.old("Quay Road - A", "SHOE-42", "2026-04", 30, 3000)
+        self.d.sale("2027-04-20", "Q1", ("SHOE-42", 11, 1100))
+        self.assertIn("A part of a month is held for Quay Road from 20 April 2027.", self.press()["compared"])
+
+    def test_a_store_whose_old_rows_begin_late_is_named_with_its_months(self):
+        for m in (2, 3, 4):
+            self.d.old("Mill Street - A", "SHOE-42", f"2026-{m:02}", 1, 100)
+            for t in ("Q1", "M1"):
+                self.d.sale(f"2027-{m:02}-02", t, ("SHOE-42", 1, 100))
+        self.d.old("Quay Road - A", "SHOE-42", "2026-04", 1, 100)
+        self.assertIn("Sold in only one of the two years: Quay Road (February to March 2027).", self.press(first_month="2027-02-01", last_month="2027-04-30")["compared"])
 
     def test_the_second_year_is_iVendNexts_own_on_both_sides(self):
         self.d.sale("2026-04-03", "Q1", ("SHOE-42", 6, 600))
-        self.d.sale("2027-04-20", "Q1", ("SHOE-42", 5, 500))
+        self.d.sale("2027-04-02", "Q1", ("SHOE-42", 5, 500))
         r = self.press()
         self.assertEqual(r["compared"], "April 2027 against April 2026, all stores. Sales 500.00 against 600.00 USD.")
         self.assertEqual((r["first_month"], r["last_month"], r["status"], r["currency"]), ("2027-04-01", "2027-04-30", "Done", "USD"))
@@ -211,7 +227,7 @@ class BothYearsTest(Base):
         self.d.old("Mill Street - A", "SHOE-42", "2026-04", 1, 100)
         self.d.sale("2027-04-20", "Q1", ("SHOE-42", 5, 500))
         self.d.sale("2027-04-20", "A1", ("SHOE-42", 5, 500))
-        self.assertIn("Airport and Mill Street sold in only one of the two years.", self.press()["compared"])
+        self.assertIn("Sold in only one of the two years: Airport and Mill Street.", self.press()["compared"])
         self.assertNotIn("only one of the two", self.press(store="Quay Road - A")["compared"])
 
     def test_months_that_cannot_be_compared_are_on_neither_side(self):

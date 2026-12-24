@@ -20,11 +20,12 @@ A past sale cannot come into iVendNext as a sale: it would need an open POS day,
 | Column | What goes in it |
 |---|---|
 | **Store code** | the store as Desk names it: its code, a dash and the company's short code (`S01 - ABC`) |
-| **Item code** | the old system's code, as text |
+| **Item code** | the item's code in iVendNext, as text; the old system's code for an item that is not there |
 | **Month** | `2026-07`, as text |
 | **Quantity sold** | in the item's stock unit, returns taken off |
 | **Net sales** | after discounts and before tax, returns taken off, in the company's currency |
 
+- **One row a store, item and month.** A second row for the same three is refused, not added. So an export with a row a sale or a day must be added up first, or its other rows are missing.
 - **An item code is text, not a link.** Last year holds items that are no longer sold. As a link, Data Import stops until each unknown code is matched to another item or its rows are skipped, and last year comes out too low.
 - **A month is text with a save rule** (`pattern`). A spreadsheet turns `2026-07` into 1 July or *Jul-26*. Without the rule those rows load and are never counted. With it, Data Import refuses them in your own words: *Write the month as 2026-07.* In a spreadsheet, `=TEXT(C2,"yyyy-mm")` puts one right.
 - **Stores by their bare code** (`S01`) load too: Data Import lists each store it does not know, and a person matches it once a file.
@@ -41,9 +42,9 @@ A past sale cannot come into iVendNext as a sale: it would need an open POS day,
 
 **Compare only what can be compared.** A month counts when it is over, and when sales are held for it **and** for the same month a year before, at the stores asked for. Take *over* from the 2nd of the next month by UTC, and it holds in every time zone. April read on 10 April against a whole April is a false fall. Twelve months asked for in the third month on a new system, against the three the old file still covers, is a false boom. Name every month left out and why.
 
-**Include the month of the change in the file,** up to the old system's last sale. Without it, that month holds iVendNext's part alone, and a year later it reads as growth. The app can only say so (*The sales held for April 2026 begin on 12 April*).
+**Include the month of the change in the file,** up to the old system's last sale. Without it, that month holds iVendNext's part alone, and a year later it reads as growth. The app can only say so: *A part of a month is held for Quay Road from 12 April 2026.*
 
-**Say what was compared, in the record.** The sentence names the months, the stores, where last year came from, a store that sold in one year only, a year before that begins late in its month, the old codes that are not items in iVendNext with their amount, and the months left out. It stays true when somebody changes the store and has not pressed again.
+**Say what was compared, in the record.** The sentence names the months, the stores, where last year came from, each store that sold in one year only and each that holds a part of a month, the old codes that are not items in iVendNext with their amount, and the months left out. It stays true when somebody changes the store and has not pressed again.
 
 **The lines add up to the figures above them.** Show the 999 largest changes either way, and add up the rest in one line.
 
@@ -51,7 +52,7 @@ A past sale cannot come into iVendNext as a sale: it would need an open POS day,
 
 ## Who sees which store
 
-*Store* is required, and is a real link to Warehouse. So a user permission on a store keeps a person to that store's comparisons and that store's old rows, with no code of yours: to open, list, save and export. A blank store that meant *every store* would have opened the whole company to everyone. The user permission must apply to all document types, and a store manager without one sees every store: say both.
+*Store* is required, and is a real link to Warehouse. So a user permission on a store keeps a person to that store's comparisons and that store's old rows, with no code of yours: to open, list, save and export. A blank store that meant *every store* would have opened the whole company to everyone. Untick *Apply To All Document Types* and make one for each of the two record types: a user permission for every document type also limits the manager at the till, where they hand over another store's orders. A store manager without one sees every store: say so.
 
 The staff profiles iVendNext ships give the roles to name: *Buyer* (`Purchase User`), *Store Manager* (`Retail Manager`), *Accounts* (`Accounts User`) and *Stock Controller* (`Stock Manager`).
 

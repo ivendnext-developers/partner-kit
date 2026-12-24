@@ -12,7 +12,7 @@ at the stores asked for. Any other month is left out of both sides and named, so
 grouped answers as they come; ``result`` makes the lines and the sentence that says what was compared.
 
 What counts as a sale is S68's (``samples/s68_daily_flash/fls.py``, ``NOT_SOLD`` and the invoices' store), so the two apps
-agree: a till order counts when it is handed over or billed, never when it is placed. ``verify`` and ``message`` are S54's
+agree, but for opening invoices, which the flash counts: a till order counts when it is handed over or billed, never when it is placed. ``verify`` and ``message`` are S54's
 (``samples/s54_sell_through/sst.py``). A defect in either is a defect there: report it on the Partner Programme's board.
 """
 
@@ -35,7 +35,7 @@ NO_STORE = "No store"           # an invoice with no Set Source Warehouse, nor o
 ITEM, GROUP, STORE, MONTH = "Item", "Item group", "Store", "Month"
 DRAFT, WORKING, DONE = "Draft", "Working", "Done"
 NEW, GONE, NO_ITEM, NO_CODE = "Not sold a year before", "Not sold now", "No item here", "No item code"
-LATE_START = 4                  # a year before that begins later than this day of the month is said to
+LATE_START = 4                  # a store whose month begins later than this day, with no old rows in it, holds a part of it
 THREE_DECIMALS = {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}
 NAMED_MAX = 5                   # stores or months the sentence names before it only counts them
 
@@ -233,7 +233,7 @@ class Totals:
         self.own: dict = {}         # {(month, store): sales}
         self.old: dict = {}
         self.sales: dict = {"till": {}, "invoices": {}}        # {day: how many}, to size the reads that follow
-        self.first: dict = {}       # {month: iVendNext's first day of sales in it}
+        self.first: dict = {}       # {(month, store): iVendNext's first day of sales in it}
 
     def add_own(self, kind: str, day, store: str | None, sales, count) -> None:
         d = _date(day)
@@ -243,7 +243,7 @@ class Totals:
         if store is not None:
             k = (month_on(d), store)
             self.own[k] = self.own.get(k, 0.0) + num(sales)
-            self.first[k[0]] = min(d, self.first.get(k[0], d))
+            self.first[k] = min(d, self.first.get(k, d))
 
     def add_old(self, month: str, store: str, sales) -> None:
         d = _date(text(month) + "-01")
@@ -256,8 +256,9 @@ class Totals:
     def held(self) -> set:
         return self.months(self.own) | self.months(self.old)
 
-    def stores(self, months) -> set:
-        return {s for d in (self.own, self.old) for m, s in d if m in months}
+    def stores(self, month) -> set:
+        """The stores that sold in ``month``, in either system."""
+        return {s for d in (self.own, self.old) for m, s in d if m == month} - {NO_STORE}
 
 
 def months_of(ask: Ask, totals: Totals) -> tuple[list, list] | str:
@@ -410,16 +411,20 @@ def sentence(ask, at, tally, totals, months, left_out, items, now, before, curre
         out.append("All of the year before came from the old system.")
     elif old:
         out.append("The year before came partly from the old system.")
-    part = [m for m in was if m in own and m not in old and totals.first[m].day > LATE_START]
-    if part:                    # the month of the change, with no old rows for its first days
-        out += [f"The sales held for {words(m)} begin on {totals.first[m].day} {calendar.month_name[m.month]}." for m in part]
+    # a store that changed or opened within the month, with no old rows for its first days: the month it has is a part of one
+    part = [f"{at.called.get(s, s)} from {d.day} {words(m)}" for (m, s), d in sorted(totals.first.items(), key=lambda x: (x[1], x[0][1]))
+            if m in {*months, *was} and (m, s) not in totals.old and d.day > LATE_START and s != NO_STORE]
+    if part:
+        out.append(f"A part of a month is held for {_some(part, 'stores')}.")
     both = sorted({m for m, _ in totals.old.keys() & totals.own.keys()} & {*months, *was})          # at one store, never two that changed apart
     if both:
         out.append(f"Both systems sold in {period(both)}: right for the month you changed over, a sign of a wrong file in any other.")
-    if len(at.stores) > 1 and ask.show_by != STORE:
-        one = (totals.stores(set(months)) ^ totals.stores(set(was))) - {NO_STORE}
-        if one:
-            out.append(f"{_some([at.called.get(s, s) for s in one], 'stores')} sold in only one of the two years.")
+    one: dict = {}
+    for m in months:            # month by month: a store whose old rows begin late sold in both years, and still reads as growth
+        for s in totals.stores(m) ^ totals.stores(year_before(m)):
+            one.setdefault(at.called.get(s, s), []).append(m)
+    if one:
+        out.append(f"Sold in only one of the two years: {_some([s + (f' ({period(ms)})' if len(ms) < len(months) else '') for s, ms in one.items()], 'stores')}.")
     unknown = [k for k in tally.old if k not in items]
     if unknown:
         n, worth = len(unknown), money(sum(tally.old[k] for k in unknown), currency)

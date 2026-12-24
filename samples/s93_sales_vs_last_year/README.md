@@ -28,7 +28,7 @@ ivn new acme_last_year --from s93
 
 What a partner usually changes:
 
-- **What counts as a sale:** `sold` and `invoiced` in `service/app.py`, and `svl.NOT_SOLD`. They are S68's rules (*Daily flash report*), so the two apps agree: change both or neither.
+- **What counts as a sale:** `sold` and `invoiced` in `service/app.py`, and `svl.NOT_SOLD`. They are S68's rules (*Daily flash report*), so the two apps agree: change both or neither. One differs: S68 0.3.0 still counts opening invoices, and this app leaves them out.
 - **Which months can be compared:** `svl.months_of`. A retail calendar (4-4-5 weeks) is a version of your own.
 - **More columns from the old system,** such as the cost of sales: a field on *Old System Sales* and a sum in `by_item`. Everyone who reads the record sees it, so choose who may.
 - **How much one press or one pass takes on:** `READ_BUDGET_S`, `SALES_A_READ` and `RETAILER_S`.
@@ -41,10 +41,10 @@ More: the [recipe](../../recipes/sales_vs_last_year.md).
 **The customer sets, in this order:**
 
 1. In System Settings, set **Max File Size (MB)** to 500, and add 600 for every million rows you load. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops: at about 48,000 old rows, or 19 comparisons of 1,000 lines.
-2. After the old system's last sale, make a CSV or Excel file with the columns *Store code*, *Item code*, *Month* (`2026-07`), *Quantity sold* and *Net sales*, one row a store, item and month. Include the month you changed over, up to the old system's last sale, and keep the items that are no longer sold.
+2. After the old system's last sale, make a CSV or Excel file with the columns *Store code*, *Item code*, *Month* (`2026-07`), *Quantity sold* and *Net sales*, added up to one row a store, item and month: a second row is refused, not added. Where an item has a new code in iVendNext, use the new one. Include the month you changed over, up to the old system's last sale, and keep the items that are no longer sold.
 3. As a System Manager, load it into *Old system sales* with Data Import, outside store hours: 100,000 rows took 6 minutes on our test bench.
 4. Check each month's total by store against the old system's own report, before that system is switched off.
-5. The role profiles *Buyer*, *Store Manager*, *Accounts* and *Stock Controller* can compare. Give a store manager a user permission on their store, for all document types, or they see every store.
+5. The role profiles *Buyer*, *Store Manager*, *Accounts* and *Stock Controller* can compare. Give a store manager two user permissions on their store, one for each of the app's two record types, or they see every store. A user permission for all document types would limit them at the till too, where they hand over another store's orders.
 
 What the app's role may do, and no more:
 
