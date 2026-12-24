@@ -23,7 +23,7 @@ This recipe reads them after the sale and scores them by rules that the team wri
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the roles *Loss-prevention investigator* (`PP LPC Investigator`) and *Security system* (`PP LPC Outside System`), a separate user for the app, and the button *Open a case*, and hands the service the button's secret. The fifteen example rules come switched off.
 2. **Give *Loss-prevention investigator*** to the loss-prevention team and the store managers (it may also change the rules). The retailer may already limit a store manager to one store with a user permission. That manager sees the cases and events of that store, and those with no store.
 3. **Change the rules** (below) to your counts, windows and scores, set *Cases go to*, and tick *Enabled*. The first pass reads back about a day.
-4. **Stock losses:** finance opens the dashboard and the report with *Accounts Manager*, a role they hold (to open a count or a write-off from there, a stock role too). Where stores book goods they use themselves as a *Material Issue*, make a Stock Entry Type for them and tick **Not a loss** on it.
+4. **Stock losses:** finance types *Stock losses* in Desk's search bar, for the dashboard (the totals) or the report (the list), with *Accounts Manager*, a role they hold (to open a count or a write-off from there, a stock role too). Where stores book goods they use themselves as a *Material Issue*, make a Stock Entry Type for them and tick **Not a loss** on it.
 5. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *Security system* alone, and its API key (*Generate Keys*), as below.
 
 ### Rules
@@ -55,11 +55,11 @@ An event (*PP LPC Event*) is one thing that happened: its kind, where it came fr
 | Manual discount | a sale with a whole-sale discount that the cashier gave, or lines discounted manually (one event per sale; not promotions, coupons or a Desk POS sale discount) |
 | Price typed | a sale with a price the cashier typed (one event per sale); its amount is what the typed prices took off the list |
 | No-sale drawer open | each drawer opened with *No sale* |
-| Manager approval | a manager's answer to the till's approval request (approved, used or refused), and an approval given on a till's day when an offline till's sales were posted. While a rule counts *Sale voided*, *Receipt reprint* or *Comp*, their approvals count there instead, from the day it is switched on. A quantity (dishes given free, or voided after the order went to the kitchen) is never an amount |
-| Receipt reprint | a receipt somebody printed again more than 30 minutes after the sale, once for each sale, person and day; the till logs each press, whether paper came out or not |
+| Manager approval | a manager's answer to the till's approval request (approved, used or refused), and an approval given on a till's day when an offline till's sales were posted. While a rule counts *Sale voided*, *Receipt reprint* or *Comp*, their approvals count there instead, from the day it is switched on, in every store, even when the rule names one. A quantity (dishes given free, or voided after the order went to the kitchen) is never an amount |
+| Receipt reprint | a receipt somebody printed again more than 30 minutes after the sale, once for each sale, person and day; the till logs each press, whether paper came out or not. It names no till: the log does not say which one printed it |
 | Comp | items given free on an open check. It names the person who allowed it, and holds no amount |
 | Loyalty redemption | points taken out of a customer's loyalty account on a sale (a return's take-back of earned points is not one) |
-| Loyalty points earned | points a sale put into a customer's account (points that a return gives back are none) |
+| Loyalty points earned | points a sale put into a customer's account (points that a return gives back are none, and nor is a referral's bonus on a friend's sale) |
 
 Every quarter of an hour the pass reads each kind's records changed since that kind's newest event (less an hour, so a record saved late is not missed; at most 26 hours back, so a rule switched on mid-day reads its kind from a day back) and writes each event once. A sale to a store's walk-in customer names no customer: the *Cash Customer* on its Warehouse, where the till rings a sale with no customer on it, and the customer a POS Profile names ([why both](customer_segments.md#a-stores-walk-in-customer)).
 
@@ -77,18 +77,18 @@ At the first pass from 02:00 on, on the site's clock, the app reads this month's
 - **What is no loss:** the ingredients that *Recipes and food cost* issues for the dishes sold, the parts that *Repairs* issues, a type with **Not a loss** ticked, a store's opening stock, and a cost price put right.
 - **The figures follow the site's.** When a supplier's receipt arrives late, the site works out the value of a loss again. The next night puts the event right. A canceled document goes to 0, and no rule counts it. A case keeps the amount it was opened with.
 - **The store:** a write-off or a count in a returns store belongs to the store that took the goods back, where one POS Profile's store alone names that returns store.
-- **Nobody is named:** *Cashier* stays blank, and *Detail* says who posted it. A supervisor who posts the month's count would otherwise get the store's whole shortage on their case.
+- **Nobody is named:** *Cashier* stays blank, and *Detail* says who entered it. A supervisor who enters the month's count would otherwise get the store's whole shortage on their case.
 - **The dashboard** *Stock losses* adds up last month on the site: the total, by reason, and by store. **The report** is the list behind it. Its *Totals* row adds the rows on the screen, 2,500 at most, so read a large chain's total on the dashboard.
 
 ### Cases
 
-The app opens a case (*PP LPC Case*) when a cashier, till, store or customer meets a rule and has no open case. If a case is already open, it gets the new events and the rule's score instead. While a cashier's or a customer's case is open, it gathers that person's other events within its rules' windows as they come: the no-sale drawer open joins the three refunds. A till's case gathers only the kinds it met and the outside events at that till; a store's case gathers none (every event in a store is no evidence). A rule adds its score to a case once.
+The app opens a case (*PP LPC Case*) when a cashier, till, store or customer meets a rule and has no open case. If a case is already open, it gets the new events and the rule's score instead. While a cashier's or a customer's case is open, it gathers that person's other events within its rules' windows as they come (points that customers earned are no evidence on their cashier): the no-sale drawer open joins the three refunds. A till's case gathers only the kinds it met and the outside events at that till; a store's case gathers none (every event in a store is no evidence). A rule adds its score to a case once.
 
 ![A case: its owner, store and why, the sale flagged manually and the CCTV event on it, each with its clip](../samples/s67_loss_prevention/screenshots/case.png)
 
 *A case on a demo site: a sale flagged manually, and the CCTV system's event for the same sale with its clip.*
 
-The team works the case in Desk: *Open*, *Investigating*, *Closed*. Closing needs the **finding** (the form asks for it). After a case closes, a new one for the same subject counts only events after the close (its time is stamped from the save that closed it, on the next pass).
+The team works the case in Desk: *Open*, *Investigating*, *Closed*. Closing needs the **finding** (the form asks for it). After a case closes, a new one for the same subject counts only events after the close (its time is stamped from the save that closed it, on the next pass). A stock loss counts from the night it was read, because nobody had seen it when the case was closed.
 
 
 ### Open a case manually
@@ -118,6 +118,7 @@ POST /api/resource/PP%20LPC%20Event
 - A record the site refuses to take as an event is skipped and named in the pass's log line (`failed`); a record type the app may not read is named there as `missed`.
 - A sale voided whole leaves nothing to read in three cases: *Save Voided Transaction* is off and the cashier may void a sale alone (or it is voided at the Desk POS); the last item is voided, which ends the sale; a held sale is canceled at the till, which deletes it.
 - iVendNext Handheld offers no type for goods taken out of stock, so goods a store used itself and took out there count as a loss, with the reason *See note*. Book them in Desk.
+- The dashboard adds up the values as they were booked. Where companies keep their books in different currencies, read the report for one store at a time.
 - A stock loss posted today shows tomorrow. A loss older than last month is not put right any more.
 - The app keeps no loyalty account and changes no sale.
 

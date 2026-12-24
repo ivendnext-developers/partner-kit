@@ -412,9 +412,10 @@ def reprint_events(logs: list[dict], sales: dict, profiles: dict) -> list[dict]:
         who = r.get("cashier") or ""
         key = f"Reprint/{sale['name']}/{who}/{at[:10]}"
         if key not in out:
-            v = dict(_sale_values(sale, profiles), cashier=who)
+            v = dict(_sale_values(sale, profiles), cashier=who, till="")     # the till that rang it, not the one that printed
+            mgr = r.get("manager") if r.get("manager") != who else ""         # the Desk POS names the cashier where none signed in
             out[key] = _event(REPRINT, key, at, r.get("modified"), amount=as_number(abs(money(sale.get("grand_total")))),
-                              detail=_fit("Reprint pressed" + (f", allowed by {r['manager']}" if r.get("manager") else ""),
+                              detail=_fit("Reprint pressed" + (f", allowed by {mgr}" if mgr else ""),
                                           140), **v)
     return list(out.values())
 
@@ -434,7 +435,8 @@ def earned_event(row: dict, sale: dict | None, profiles: dict) -> dict | None:
     """Points put into a customer's account by a sale: the redemption's reader with the sign turned round. Points a return
     gives back are none, and points with no till sale behind them are not the till's."""
     points = money(row.get("loyalty_points"))
-    if points <= 0 or not row.get("customer") or not sale or sale.get("is_return"):
+    if points <= 0 or not row.get("customer") or not sale or sale.get("is_return") \
+            or row["customer"] != sale.get("customer"):       # a referral's bonus sits on the friend's sale: nobody's own
         return None
     where = {k: v for k, v in _sale_values(sale, profiles).items() if k != "customer"}
     return _event(EARNED, f"Loyalty Journal/{row['name']}", str(row.get("creation") or "")[:19], row.get("modified"),
@@ -513,8 +515,8 @@ def _stock_event(kind: str, doctype: str, doc: dict, store: str, **values) -> di
 
 def write_off_event(entry: dict, note: str, returns: dict) -> dict:
     """What one write-off took out of one store, at the value the site gave it. *Cashier* stays blank on every stock event:
-    a case gathers what names its person, and a store's losses are not its poster's."""
-    by = f"posted by {entry.get('owner') or 'the site'}"
+    a case gathers what names its person, and a store's losses are not those of whoever entered them."""
+    by = f"entered by {entry.get('owner') or 'the site'}"
     words = plain(entry.get("remarks") or note)
     return _stock_event(WRITE_OFF, "Stock Entry", entry, selling_store(entry["store"], returns),
                         amount=as_number(money(entry.get("value"))), loss=as_number(money(entry.get("value"))),
@@ -528,7 +530,7 @@ def count_event(part: dict, returns: dict) -> dict:
     return _stock_event(COUNT, "Stock Reconciliation", part, selling_store(part["store"], returns),
                         amount=as_number(short - over), loss=as_number(short - over), short=as_number(short),
                         over=as_number(over), reason=COUNTED,
-                        detail=_fit(f"Counted; posted by {part.get('owner') or 'the site'}", 140))
+                        detail=_fit(f"Counted; entered by {part.get('owner') or 'the site'}", 140))
 
 
 def counted(rows: list[dict]) -> list[dict]:
@@ -668,10 +670,11 @@ def subject_store(events: list[dict]) -> str:
 
 
 def after_close(events: list[dict], closed_at: str | None) -> list[dict]:
-    """The events a new case may count: those after the subject's last case closed."""
+    """The events a new case may count: those after the subject's last case closed. A stock loss is read the night after it
+    was booked, so it counts from the time it was written: nobody had seen it when the case was closed."""
     if not closed_at:
         return events
-    return [e for e in events if str(e.get("at") or "") > str(closed_at)]
+    return [e for e in events if str(e.get("creation" if e.get("kind") in STOCK_KINDS else "at") or "") > str(closed_at)]
 
 
 def totals(events: list[dict]) -> tuple[int, Decimal]:

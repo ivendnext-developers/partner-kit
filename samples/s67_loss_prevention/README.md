@@ -93,7 +93,7 @@ POST /api/resource/PP%20LPC%20Event
 - It counts the discount a cashier gives on the whole sale, and lines the cashier discounts manually. It does not count a promotion (on the whole transaction or on a line), a coupon, or a sale discount given at the Desk POS, which carries no cashier's mark.
 - A till order counts once, when it is placed, for a discount or a typed price: not at its hand-over, not on its invoice, and at a change only for what is new.
 - A sale voided whole leaves nothing to read when *Save Voided Transaction* is off and the cashier may void it alone, when its last item is voided, or when it is voided at the Desk POS.
-- A stock loss names no person: *Detail* says who posted it. The ingredients that *Recipes and food cost* issues, and the parts that *Repairs* issues, are no losses.
+- A stock loss names no person: *Detail* says who entered it. The ingredients that *Recipes and food cost* issues, and the parts that *Repairs* issues, are no losses.
 - A loss older than last month is not put right any more.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
 - A sale to a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names) names no customer, so a rule per customer never counts the anonymous sales together.
@@ -106,8 +106,10 @@ POST /api/resource/PP%20LPC%20Event
 ### 0.4.0
 
 - **The report and the dashboard *Stock losses*.** Once a night the app reads this month's and last month's stock counts and write-offs: one event for each document and store, with its value, its reason and the document. A count shows what was short and what was over. A value that the site works out again later is put right, and a canceled document goes to 0. Finance opens both with *Accounts Manager*. The type of a stock entry has a new tick, *Not a loss*.
-- **New kinds for rules:** *Sale voided* (a sale voided whole), *Receipt reprint*, *Comp* (items given free on an open check), *Loyalty points earned*, *Count difference* and *Write-off*, with six more example rules, switched off. While a rule counts sales voided, reprints or comps, their approvals are no longer *Manager approvals* too.
+- **New kinds for rules:** *Sale voided* (a sale voided whole), *Receipt reprint*, *Comp* (items given free on an open check), *Loyalty points earned*, *Count difference* and *Write-off*, with six more example rules, switched off. While a rule counts sales voided, reprints or comps, their approvals are no longer *Manager approvals* too, in every store, even when the rule names one.
 - **A till order counts once.** A discount or a typed price on an order counted again at its hand-over and at each change. It now counts when the order is placed, and at a change only for what is new.
+- **A typed price counts what it took off the list.** On the tills of release 26.12.0, 70 typed over a list price of 80 counted as 80. It is now 10, so look again at the *Amount at least* of a rule on typed prices. Events already written keep their amount.
+- **A *Void* rule can count more:** it now also finds the items taken off before a kept sale was voided whole.
 - **A quantity is never money.** Three dishes given free were a *Manager approval* of 3.00. They now have no amount.
 - **New rights,** agreed once at the update: the app's role reads Reprint Transaction Log, Stock Entry, Stock Entry Type, Stock Reconciliation and Comment; *Loss-prevention investigator* reads Stock Entry and Stock Reconciliation. On a site not updated, the pass works as before. In a copy, take `lpc.py`, `service/app.py` and the manifest again.
 

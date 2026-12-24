@@ -61,7 +61,8 @@ ROUTES = {"/lpc/open": "open"}
 STALE = "TimestampMismatchError"       # the site's refusal of a write whose ``modified`` is not the record's own
 TWICE = ("UniqueValidationError", "DuplicateEntryError")   # an event written once already (its key is unique)
 RIGHTS_KINDS = ("PermissionError",)
-READ_S = 8.0
+READ_S = 8.0                           # a read while somebody waits (*Open a case*)
+PASS_READ_S = 30.0                     # a read in the pass, where nobody waits: a month-end count has a great many lines
 CHUNK_BYTES = 2000                     # a long ``in`` list is read in parts, so the request line stays short
 ZONE_KEEP_S = 3600
 KEPT_VOID = [["docstatus", "=", 0], ["custom_void_transaction", "=", 1]]   # a sale voided whole, kept as a draft
@@ -388,9 +389,10 @@ class Service:
                 r, sales.get(r.get("transaction_id")) if r.get("transaction_type") == "POS Invoice" else None, profiles))]
         return []
 
-    def collect(self, door, now: datetime.datetime, kinds: set[str]) -> dict:
+    def collect(self, door, now: datetime.datetime, kinds: set[str], deadline: float) -> dict:
         """Each watched kind's till records changed since that kind's newest event (a rule switched on mid-day reads its
-        kind from 26 hours back), written as events (each once), oldest first."""
+        kind from 26 hours back), written as events (each once), oldest first. When the time is up the rest waits for the
+        next pass, which goes on from the newest one written."""
         profiles, terminals, walk_ins = self.lookups(door)
         found, missed, starts = {}, {}, {}
         for kind in [k for k in lpc.READ_KINDS if k in kinds]:
@@ -412,6 +414,9 @@ class Service:
         written, failed = 0, {}
         for e in sorted((e for k, e in found.items() if k not in have),
                         key=lambda e: (e.get("source_modified") or "", e["event_key"])):
+            if time.monotonic() > deadline:
+                failed["the time ran out"] = f"{len([k for k in found if k not in have]) - written} events wait for the next pass"
+                break
             try:
                 door.insert(lpc.EVENT, e)
                 written += 1
@@ -501,7 +506,7 @@ class Service:
             key = (field, value, hours, kind, (rule or {}).get("name"))
             if key not in events_of:
                 events_of[key] = door.rows(lpc.EVENT, ["name", "kind", "at", "amount", "sale", "clip", "detail",
-                                                       "store"], f, order_by="at asc")
+                                                       "store", "creation"], f, order_by="at asc")
             return events_of[key]
 
         opened = met = 0
@@ -541,9 +546,11 @@ class Service:
             if per == "Store" or not hours:
                 continue
             got = subject_events(per, value, hours)
+            kinds = {r["kind"] for r in met_rules} | {lpc.OUTSIDE}
             if per == "Till":
-                kinds = {r["kind"] for r in met_rules} | {lpc.OUTSIDE}
                 got = [e for e in got if e.get("kind") in kinds]
+            elif per == "Cashier" and lpc.EARNED not in kinds:       # every member she serves earns points: no evidence
+                got = [e for e in got if e.get("kind") != lpc.EARNED]
             case.add(lpc.after_close(got, closed.get((per, value))))
         # an outside event naming a sale lands on every open case holding that sale, whenever it arrives
         outside = door.rows(lpc.EVENT, ["name", "kind", "at", "amount", "sale", "clip", "detail", "store"],
@@ -604,6 +611,8 @@ class Service:
             returns.setdefault(r["custom_mpos_return_warehouse"], set()).add(r.get("warehouse"))
         repairs, failed = [REPAIR], []
         for first, last in lpc.months(now):
+            if time.monotonic() > deadline:
+                return dict(out, done=False)
             found = {e["event_key"]: e for e in self.write_offs(door, first, last, not_losses, returns, repairs)
                      + self.counts(door, first, last, returns)}
             events = door.rows(lpc.EVENT, ["name", "event_key", "document_type", "document", *lpc.KEPT],
@@ -707,7 +716,7 @@ class Service:
         now = self.site_now(door, site)
         kinds = {r.get("kind") for r in door.rows(lpc.RULE, ["kind"], [["enabled", "=", 1]])}
         out = {"closed": self.stamp_closed(door, now)}
-        out.update(self.collect(door, now, kinds))
+        out.update(self.collect(door, now, kinds, deadline))
         out["outside_completed"] = self.complete_outside(door, now)
         out.update(self.losses(door, site, now, deadline, by_hand))
         out.update(self.score(door, now))
@@ -727,6 +736,7 @@ class Service:
                 if door is None:
                     out[site] = {"state": "not_set_up"}
                     continue
+                door.timeout = PASS_READ_S
                 out[site] = self.pass_site(door, site, deadline, by_hand)
             except TenantError as e:
                 out[site] = {"error": str(e)}

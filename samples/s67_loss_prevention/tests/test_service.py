@@ -52,6 +52,14 @@ class PassTest(Base):
         self.assertEqual(case["why"], "Refunds by one cashier: 3 in 8 h (+3)")
         self.assertEqual(case["opened_at"], "2026-12-10 18:00:00")
 
+    def test_a_pass_out_of_time_leaves_the_rest_to_the_next_and_still_scores(self):
+        for i in range(4):
+            self.shop.refund(f"RET-{i}", at=self.at(4 - i), against="S")
+        out = self.svc.pass_all(seconds=0)["-"]
+        self.assertEqual((out["events"], out["failed"], out["rules"]), (0, {"the time ran out": "4 events wait for the next pass"}, 2))
+        self.later(15)
+        self.assertEqual(self.run_pass()["events"], 4)
+
     def test_a_second_pass_writes_nothing_twice(self):
         for i in range(3):
             self.shop.refund(f"RET-{i}", at=self.at(1), against="S")
@@ -115,7 +123,7 @@ class PassTest(Base):
         self.shop.sale("S-LINE", items=[{"custom_discount_source": "Manual Discount", "discount_amount": 5, "qty": 2}])
         self.shop.sale("S-PROMO", items=[{"custom_discount_source": "Promotion Discount", "discount_amount": 5, "qty": 1}])
         self.shop.sale("S-PRICE", items=[{"custom_mpos_price_intent": "Open Price", "custom_mpos_list_rate": 80,
-                                          "custom_mpos_typed_rate": 60, "qty": 1}])
+                                          "custom_mpos_typed_rate": 0, "price_list_rate": 60, "qty": 1}])
         self.shop.put("Retail Override Request", "ROR-1", request_type="Markdown", status="Approved",
                       requested_by=fs.ANA, resolved_approver="mgr@x", store=fs.STORE, discount_value=15)
         self.shop.put("Retail Override Request", "ROR-2", request_type="Markdown", status="Pending",
@@ -337,13 +345,26 @@ class VoidedTest(Base):
         self.shop.put("POS Profile", "Store 1 — R1", warehouse=fs.STORE, customer="Walk-in")
         self.shop.rule("Earned", lpc.EARNED, per="Customer", at_least=2)
         self.shop.sale("S-1", customer="C1")
+        self.shop.sale("S-2", customer="Walk-in")
         self.shop.refund("RET-1", against="S-1", customer="C1")
         row = lambda n, points, sale, c="C1": self.shop.put("Loyalty Journal", n, customer=c, loyalty_points=points,  # noqa: E731
                                                             transaction_type="POS Invoice", transaction_id=sale)
-        row("LJ-1", 40, "S-1"), row("LJ-2", 5, "S-1"), row("LJ-3", 7, "RET-1"), row("LJ-4", 9, "S-1", "Walk-in"), row("LJ-5", -3, "S-1")
+        row("LJ-1", 40, "S-1"), row("LJ-2", 5, "S-1"), row("LJ-3", 7, "RET-1"), row("LJ-4", 9, "S-2", "Walk-in"), row("LJ-5", -3, "S-1")
         self.run_pass()
         self.assertEqual([e["amount"] for e in self.shop.events() if e["kind"] == lpc.EARNED], [40.0, 5.0])
         self.assertEqual([c["customer"] for c in self.shop.cases()], ["C1"])
+
+
+    def test_an_open_cashiers_case_gathers_no_points_her_customers_earned(self):
+        self.shop.rule("Earned", lpc.EARNED, per="Customer", at_least=99)
+        self.shop.sale("S-1", customer="C1")
+        self.shop.put("Loyalty Journal", "LJ-1", customer="C1", loyalty_points=40, transaction_type="POS Invoice", transaction_id="S-1")
+        for i in range(3):
+            self.shop.refund(f"RET-{i}", at=self.at(1), against="S")
+        self.run_pass()
+        [case] = self.shop.cases()
+        self.assertIn(lpc.EARNED, [e["kind"] for e in self.shop.events()])
+        self.assertEqual({x["kind"] for x in case["events"]}, {lpc.REFUND})
 
 
 class NightTest(Base):
@@ -373,7 +394,7 @@ class NightTest(Base):
             f"STE-1/{fs.STORE2}": (fs.STORE2, "Write-off (damaged)", 5.0, None, None),
             "STE-2/Returns - QM": (fs.STORE2, "See note", 30.0, None, None),
             f"REC-1/{fs.STORE}": (fs.STORE, "Count", 200.0, 5000.0, 4800.0)})
-        self.assertEqual(self.stock()["STE-2/Returns - QM"]["detail"], f"broken in the stockroom; posted by {fs.BEN}")
+        self.assertEqual(self.stock()["STE-2/Returns - QM"]["detail"], f"broken in the stockroom; entered by {fs.BEN}")
 
     def test_the_stock_is_read_once_a_day_from_two_in_the_morning(self):
         self.shop.stock_entry("STE-1", [(fs.STORE, 10)])
@@ -449,12 +470,29 @@ class NightTest(Base):
         self.assertEqual(self.run_pass()["stock"], {"done": True, "new": 3, "put_right": 0, "failed": ["POST -> HTTP 417"]})
         self.assertEqual(len(self.stock()), 2)
 
+    def test_a_loss_booked_before_a_stores_case_was_closed_and_read_after_counts_for_a_new_one(self):
+        self.shop.rule("Write-offs", lpc.WRITE_OFF, per="Store", at_least=1, within_hours=168)
+        self.shop.stock_entry("STE-1", [(fs.STORE, 10)])
+        self.run_pass()
+        [case] = self.shop.cases()
+        self.later(120)
+        self.shop.stock_entry("STE-2", [(fs.STORE, 7)])                       # booked at 09:05, on no night yet
+        self.shop.update("PP LPC Case", case["name"], {"status": "Closed", "finding": "x"})
+        self.next_night()
+        self.run_pass()
+        self.assertEqual([[r["amount"] for r in c["events"]] for c in self.shop.cases()], [[10.0], [7.0]])
+
     def test_a_night_that_runs_out_of_time_goes_on_at_the_next_pass(self):
         for i in range(90):
             self.shop.stock_entry(f"STE-{i:02d}", [(fs.STORE, 10)])
         self.assertEqual(self.svc.pass_all(seconds=0)["-"]["stock"], {"done": False, "new": 0, "put_right": 0})
+        whole = self.svc.write_all
+        self.svc.write_all = lambda jobs, deadline, failed: whole(jobs[:40], deadline, failed)        # the time ends part-way
         self.later(15)
-        self.assertEqual(self.run_pass()["stock"], {"done": True, "new": 90, "put_right": 0})
+        self.assertEqual(self.run_pass()["stock"], {"done": False, "new": 40, "put_right": 0})
+        self.svc.write_all = whole
+        self.later(15)
+        self.assertEqual(self.run_pass()["stock"], {"done": True, "new": 50, "put_right": 0})
 
     def test_many_retailers_a_night_is_claimed_once_and_yesterdays_claim_goes(self):
         class Store:

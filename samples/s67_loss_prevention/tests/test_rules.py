@@ -165,6 +165,7 @@ class TillEventsTest(unittest.TestCase):
         self.assertEqual((e["kind"], e["customer"], e["amount"], e["sale"], e["cashier"]), (lpc.EARNED, "C1", 50.0, "SINV-1", "ana@x"))
         self.assertIsNone(lpc.earned_event(row, dict(SALE, is_return=1), PROFILES))
         self.assertIsNone(lpc.earned_event(row, None, PROFILES))
+        self.assertIsNone(lpc.earned_event(dict(row, customer="A friend"), SALE, PROFILES))          # a referral's bonus
         self.assertIsNone(lpc.earned_event(dict(row, loyalty_points=-50), SALE, PROFILES))
 
     def test_a_receipt_printed_again_counts_once_a_day_for_each_person_and_never_for_a_jam(self):
@@ -177,6 +178,9 @@ class TillEventsTest(unittest.TestCase):
                          [("ana@x", "2026-12-10 09:35", 120.5, "SINV-1"), ("ben@x", "2026-12-10 12:00", 120.5, "SINV-1"),
                           ("ana@x", "2026-12-11 08:00", 120.5, "SINV-1")])
         self.assertEqual(ev[0]["detail"], "Reprint pressed, allowed by mgr@x")
+        self.assertNotIn("till", ev[0])                                           # it may have been printed at another till
+        alone = lpc.reprint_events([log("R7", "2026-12-10 12:00:00", manager="ana@x")], {"SINV-1": SALE}, PROFILES)
+        self.assertEqual(alone[0]["detail"], "Reprint pressed")
         self.assertEqual(len({e["event_key"] for e in ev}), 3)
 
     def test_a_walk_in_customer_is_no_customer(self):
@@ -190,19 +194,19 @@ class StockTest(unittest.TestCase):
 
     def test_a_write_offs_reason_is_a_short_list_and_its_words_go_in_detail(self):
         for more, note, reason, detail in (
-                ({}, "", "Not given", "Posted by sup@x"),
-                ({}, "broken in the stockroom", "See note", "broken in the stockroom; posted by sup@x"),
-                ({"remarks": "Dropped"}, "", "See note", "Dropped; posted by sup@x"),
-                ({"stock_entry_type": "Write-off (damaged)"}, "", "Write-off (damaged)", "Posted by sup@x"),
+                ({}, "", "Not given", "Entered by sup@x"),
+                ({}, "broken in the stockroom", "See note", "broken in the stockroom; entered by sup@x"),
+                ({"remarks": "Dropped"}, "", "See note", "Dropped; entered by sup@x"),
+                ({"stock_entry_type": "Write-off (damaged)"}, "", "Write-off (damaged)", "Entered by sup@x"),
                 ({"remarks": "Disposal DR-1: issued by Expiry and recall."}, "", "Disposal",
-                 "Disposal DR-1: issued by Expiry and recall.; posted by sup@x"),
-                ({"remarks": "Aged stock written off at S1 (R-1)"}, "", "Old stock", "Aged stock written off at S1 (R-1); posted by sup@x")):
+                 "Disposal DR-1: issued by Expiry and recall.; entered by sup@x"),
+                ({"remarks": "Aged stock written off at S1 (R-1)"}, "", "Old stock", "Aged stock written off at S1 (R-1); entered by sup@x")):
             e = lpc.write_off_event(dict(self.ENTRY, **more), note, {})
             self.assertEqual((e["reason"], e["detail"]), (reason, detail))
         self.assertEqual((e["at"], e["amount"], e["loss"], e["document"], e["event_key"]),
                          ("2026-12-10 09:05:00", 150.0, 150.0, "STE-1", "Stock Entry/STE-1/S1"))
         long = lpc.write_off_event(dict(self.ENTRY, remarks="x" * 400), "", {})["detail"]
-        self.assertTrue(len(long) <= 140 and long.endswith("…; posted by sup@x"), long)
+        self.assertTrue(len(long) <= 140 and long.endswith("…; entered by sup@x"), long)
 
     def test_nobody_is_named_on_a_stock_loss(self):
         for e in (lpc.write_off_event(self.ENTRY, "", {}), lpc.count_event(dict(self.ENTRY, short=1, over=0), {})):

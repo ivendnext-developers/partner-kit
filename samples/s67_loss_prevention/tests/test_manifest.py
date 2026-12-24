@@ -78,7 +78,7 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue({"loss", "short", "over", "reason", "store", "document"} <= set(report["columns"]))
         last_month = [["source", "=", lpc.STOCK], ["at", "Timespan", "last month"]]
         for x in (report, *self.m["number_cards"], *self.m["dashboard_charts"]):        # the same losses, so the same total
-            self.assertEqual(x["filters"][:2], last_month, x["name"])
+            self.assertEqual(x["filters"], last_month + [["reason", "not in", ", ".join(lpc.OUT)]], x["name"])
         for x in (*self.m["number_cards"], *self.m["dashboard_charts"]):
             self.assertEqual(x["aggregate_function_based_on"], "loss", x["name"])
 
