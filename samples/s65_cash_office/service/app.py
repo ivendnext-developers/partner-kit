@@ -6,11 +6,12 @@ on 1.0, whose two extra routes it keeps serving) (standard library only).
     POST /cof/banking    *Work out the banking* on a prepared banking
     POST /cof/handover   *Hand over* (1.0 only): worked out again, checked, handed over
     POST /cof/audit      *Work out the audit* on a cash audit
+    a schedule ``pass`` (every 5 minutes, 0.5): the cash limit alerts of every connected retailer (``pass_site``)
     GET  /health         200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
-On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "function"; ``lambda_handler`` below): it only
-answers presses.
+On CitiXsys hosting it runs as a FUNCTION with a schedule, paid per call (app.json "runs": "function", "schedule";
+``lambda_handler`` below).
 
 It reads with the app's own integration user's key (that user's rights, never the pressing user's): the pressed
 record; the store's POS Profiles; its submitted till days (POS Opening Entry) with their opening amounts and cash
@@ -32,6 +33,7 @@ MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.p
 COF_PREFIX (default PP COF; IVENDNEXT COF for the library's app) · PORT (default 8080)
 
     python3 service/app.py service/.env.local
+    python3 service/app.py --pass service/.env.local     # one pass, as the hosting's schedule runs it
 """
 
 from __future__ import annotations
@@ -71,6 +73,12 @@ READ_S = 6                           # one read may take this long, within BUDGE
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 SIDE = 8                             # reads (and the reviews' writes) made side by side
 CHUNK = 100                          # names a read: the address stays short
+# 0.5, the cash limit pass: nobody waits for it, so a read may take longer
+PASS_READ_S = 30
+DAYS_A_READ = 60                     # till days a read (a site refuses an address over 4,094 bytes)
+VERSIONS = "ivendnext_mpos.api.v1.get_versions"
+VERSIONS_S = 3600                    # the site's version is read once an hour
+TILL_APP = "ivendnext_mpos"
 # 0.2: the till's store expenses of the safe day's till days, one row a line (the till writes one line an expense)
 EXPENSE_FIELDS = ["name", "posting_date", "owner", "pos_opening_entry", "`tabStore Expense Detail`.expense_type as expense_type",
                   "`tabStore Expense Detail`.base_amount as amount"]
@@ -131,6 +139,9 @@ class Tenant:
         if query:
             url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v
                                                  for k, v in query.items()})
+        return self._open(method, url, path.split("/")[0], body, timeout)
+
+    def _open(self, method: str, url: str, what: str, body: dict | None, timeout: float | None) -> dict:
         req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method=method,
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/json"})
@@ -140,9 +151,9 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
+            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
-            raise TenantError(f"{method} {path.split('/')[0]} -> {type(e).__name__}") from None   # the outcome is unknown
+            raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
 
     def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict,
               timeout: float | None = None):
@@ -157,14 +168,26 @@ class Tenant:
     def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
         return self._data("GET", f"{doctype}/{name}", timeout=timeout)
 
+    def versions(self, timeout: float | None = None) -> dict:
+        """The site's apps and their versions."""
+        try:
+            out = self._open("GET", f"{self.base}/api/method/{VERSIONS}", "versions", None, timeout)["message"]
+        except (KeyError, TypeError):
+            out = None
+        if not isinstance(out, dict):
+            raise TenantError("GET versions -> an answer with no data")
+        return out
+
     def rows(self, doctype: str, fields: list, filters: list, parent: str | None = None, order_by: str | None = None,
-             limit: int = 0, timeout: float | None = None) -> list:
+             limit: int = 0, timeout: float | None = None, group_by: str | None = None) -> list:
         """A list read; a table's rows are read through their record type (``parent``), with its read check."""
         q = {"fields": fields, "filters": filters, "limit_page_length": limit}
         if parent:
             q["parent"] = parent
         if order_by:
             q["order_by"] = order_by
+        if group_by:
+            q["group_by"] = group_by
         return [r for r in self._data("GET", doctype, query=q, kind=list, timeout=timeout) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
@@ -180,18 +203,24 @@ def tenant_of(url: str, key: str) -> Tenant:
     return Tenant(url, api_key, api_secret)
 
 
+def d_mark(day: dict) -> bool:
+    """The till's own mark on a day that opened with a drawer."""
+    return str(day.get("custom_mpos_drawered_open") or 0) not in ("0", "")
+
+
 def _warning(body: str, refresh: bool = False) -> dict:
     return cof.message(body, "warning", refresh)
 
 
 class Service:
-    def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, clock=time.monotonic):
+    def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, clock=time.monotonic, wall=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("COF_PREFIX") or "").strip()
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but COF_PREFIX is not (IVENDNEXT COF for the App library's app)")
         cof.use_prefix(prefix or "PP COF")
-        self.tenants, self.clock = tenants, clock
+        self.tenants, self.clock, self.wall = tenants, clock, wall
+        self._versions: dict[str, tuple] = {}            # 0.5: each site's till counts change or not, kept an hour
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
@@ -212,6 +241,11 @@ class Service:
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
         door = self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
         return site or "", secrets, door
+
+    def door(self, record):
+        """A connected retailer's door for the pass; None until its site handed over the app's user's key."""
+        users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
+        return self.tenants(record["url"], record["secrets"][users[0]]) if users else None
 
     def left(self, t0: float) -> float:
         """The time a read may still take; past the press's budget, nothing more is read and nothing is written."""
@@ -493,6 +527,179 @@ class Service:
                                                               modified=a.get("modified"))), timeout=self.left(t0))
         return cof.message(words, "success", refresh=True)
 
+    # ── the cash limit alerts (0.5): a pass, no press ──
+
+    def _pass_reads(self, **calls) -> dict:
+        """The pass's reads side by side: {name: a callable} → {name: answer}; the first failure is raised."""
+        futs = {k: self._pool.submit(fn) for k, fn in calls.items()}
+        return {k: f.result() for k, f in futs.items()}
+
+    def _of_days(self, door, doctype: str, fields: list, names: list, filters=(), parent=None, by="parent", **more) -> list:
+        """A read for a list of till days, ``DAYS_A_READ`` at a time."""
+        out = []
+        for i in range(0, len(names), DAYS_A_READ):
+            out += door.rows(doctype, fields, list(filters) + [[by, "in", names[i:i + DAYS_A_READ]]], parent=parent,
+                             timeout=PASS_READ_S, **more)
+        return out
+
+    def before_change(self, site: str, door) -> bool:
+        """Whether this site's till counts its cash before change (its version, read once an hour)."""
+        kept = self._versions.get(site)
+        if not kept or self.clock() - kept[0] > VERSIONS_S:
+            app = door.versions(PASS_READ_S).get(TILL_APP)
+            kept = self._versions[site] = (self.clock(), cof.counts_change((app or {}).get("version")))
+        return kept[1]
+
+    def pass_site(self, site: str, door) -> dict:
+        """One retailer: each open till's cash against its levels, and a row for each till that is over."""
+        rows = lambda dt, fields, filters=(), parent=None: door.rows(dt, fields, list(filters), parent=parent,
+                                                                     timeout=PASS_READ_S)
+        try:
+            first = self._pass_reads(
+                profiles=lambda: rows("POS Shift Profile", ["name", "warning_level", "lock_out_level"]),
+                kept=lambda: rows(cof.ALERT, ["name", "till_day", "state", "over_since", "seen_at", "most", "taken_out",
+                                              "taken_out_at", "moves_before"], [["state", "!=", cof.ENDED]]))
+        except TenantError as e:
+            if e.code in (403, 404, 417):        # a site not yet updated: neither the right nor the record
+                return {"state": "not_updated", "code": e.code}
+            raise
+        shift = {p["name"]: p for p in first["profiles"] if p.get("name")
+                 and (cof.exact(p.get("warning_level")) > 0 or cof.exact(p.get("lock_out_level")) > 0)}
+        kept: dict[str, list[dict]] = {}          # one open row a day; two only if a write landed after it timed out
+        for r in first["kept"]:
+            if r.get("till_day"):
+                kept.setdefault(r["till_day"], []).append(r)
+        if not shift and not kept:
+            return {"state": "no_levels"}
+        fields = ["name", "pos_profile", "posting_date", "user", "status", "docstatus", "custom_current_cashier",
+                  "custom_active_pos_terminal", "custom_mpos_drawered_open", cof.FIELD + "cashier_profile",
+                  cof.FIELD + "team_profile"]
+        got = self._pass_reads(
+            opened=lambda: rows("POS Opening Entry", fields, [["docstatus", "=", 1], ["status", "=", "Open"]]),
+            shops=lambda: rows("POS Profile", ["name", "warehouse", "company"]),
+            default=lambda: rows("POS Payment Method", ["parent", "mode_of_payment"], [["default", "=", 1]],
+                                 parent="POS Profile"),
+            cash=lambda: rows("Mode of Payment", ["name"], [["type", "=", "Cash"], ["custom_affects_tipple_point", "=", 1]]),
+            people=lambda: rows(cof.PERSON, ["parent", "user"], [["parenttype", "=", "Warehouse"]], parent="Warehouse"),
+            before=lambda: self.before_change(site, door),
+        )
+        shops = {p["name"]: p for p in got["shops"] if p.get("name")}
+        cash = {m["name"] for m in got["cash"] if m.get("name")}
+        method = {r.get("parent"): r.get("mode_of_payment") for r in got["default"] if r.get("mode_of_payment") in cash}
+        days = {d["name"]: d for d in got["opened"] if d.get("name")}
+        now = self.wall()
+        today = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
+        old = {n for n, d in days.items() if (today - (cof.date_of(d.get("posting_date")) or today)).days > cof.FOLLOW_DAYS}
+        levels = {n: cof.levels_of(d, shift) for n, d in days.items()}
+        follow = [n for n, d in days.items() if n not in old and (n in kept or max(levels[n]) > 0)
+                  and d.get("pos_profile") in method]
+        unmarked = [n for n in follow if not d_mark(days[n])]
+        more = self._pass_reads(
+            shut=lambda: self._of_days(door, "POS Closing Entry", ["pos_opening_entry"], sorted({*follow, *(kept.keys() & days)}),
+                                       [["docstatus", "=", 1]], by="pos_opening_entry"),
+            counted=lambda: self._of_days(door, "Currency Denomination Count", ["parent"], unmarked,
+                                          [["parenttype", "=", "POS Opening Entry"]], parent="POS Opening Entry"),
+        )
+        shut = {r.get("pos_opening_entry") for r in more["shut"]}
+        counted = {r.get("parent") for r in more["counted"]}
+        follow = [n for n in follow if n not in shut and (d_mark(days[n]) or n in counted)]
+        # the rows of a day that closed are read too: a pick-up just before the close is on its alert
+        listed = sorted({*follow, *(n for n in kept if n not in old)})
+        sums = self.day_sums(door, [days[n] for n in follow], {method[days[n]["pos_profile"]] for n in follow})
+        side = self._pass_reads(
+            floats=lambda: self._of_days(door, "POS Opening Entry Detail", ["parent", "mode_of_payment", "opening_amount"],
+                                         follow, parent="POS Opening Entry"),
+            moves=lambda: self._of_days(door, "Cash In Out", ["parent", "idx", "transaction_type", "amount", "created_by",
+                                                              "modified"], listed, parent="POS Opening Entry"),
+        )
+        by_day = lambda found: {n: [r for r in found if r.get("parent") == n] for n in {r.get("parent") for r in found}}
+        floats, moves = by_day(side["floats"]), by_day(side["moves"])
+        people: dict[str, list[str]] = {}
+        for r in got["people"]:
+            if r.get("user") and r["user"] not in people.setdefault(r.get("parent"), []):
+                people[r["parent"]].append(r["user"])
+        make, write = [], []
+        for n in sorted({*follow, *kept}):
+            fig = None
+            if n in follow:
+                m = method[days[n]["pos_profile"]]
+                fig = cof.drawer_of(floats.get(n, []), moves.get(n, []), m, sums["paid"].get((n, m)), sums["change"].get(n),
+                                    got["before"])
+            if n in kept:
+                if n in old and n not in shut:       # a day left open for over a week: its row waits for the close
+                    continue
+                for row in kept[n]:
+                    change = cof.alert_next(row, fig, levels.get(n, (0, 0)), moves.get(n, []), n not in days or n in shut, now)
+                    if change:
+                        write.append((row["name"], change))
+                continue
+            state = cof.limit_state(fig["counted"], levels[n])
+            if state:
+                shop = shops.get(days[n]["pos_profile"]) or {}
+                store = shop.get("warehouse")
+                make.append(cof.alert_new(days[n], store, shop.get("company"), state, fig, levels[n], moves.get(n, []),
+                                          people.get(store, []), now))
+        out = {"followed": len(follow), "made": 0, "written": 0, "failed": 0}
+
+        def step(kind, call):
+            try:
+                call()
+                return kind
+            except TenantError as e:             # one row the site refuses never holds the others
+                print(json.dumps({"row_failed": kind, "error": str(e)}), flush=True)
+                return "failed"
+        futs = [self._pool.submit(step, "made", lambda b=b: door.insert(cof.ALERT, cof.as_written(b), timeout=PASS_READ_S))
+                for b in make]
+        futs += [self._pool.submit(step, "written", lambda n=n, b=b: door.update(cof.ALERT, n, cof.as_written(b),
+                                                                                 timeout=PASS_READ_S)) for n, b in write]
+        for f in futs:
+            out[f.result()] += 1
+        return out
+
+    def day_sums(self, door, days: list[dict], methods: set) -> dict:
+        """Two totals a till day from the site's own sums, and nothing of any sale: each cash method's payments, and the
+        change given. Apart, because a sale with two payment rows would count its change twice. The sale's till day has no
+        index, its date has one: the newest days are one read, the older ones another from their own first date."""
+        paid, change = {}, {}
+        if not days:
+            return {"paid": paid, "change": change}
+        dates = {d["name"]: cof.date_of(d.get("posting_date")) for d in days}
+        newest = max(dates.values())
+        line = "`tabSales Invoice Payment`"
+        for group in ([n for n, d in dates.items() if (newest - d).days <= 1], [n for n, d in dates.items() if (newest - d).days > 1]):
+            if not group:
+                continue
+            sale = [["docstatus", "=", 1], ["posting_date", ">=", str(min(dates[n] for n in group))]]
+            got = self._pass_reads(
+                paid=lambda: self._of_days(door, "POS Invoice", ["custom_pos_opening_entry as till_day",
+                                                                 f"{line}.mode_of_payment as method",
+                                                                 f"sum({line}.base_amount) as paid"], sorted(group),
+                                           sale + [["Sales Invoice Payment", "mode_of_payment", "in", sorted(methods)]],
+                                           by="custom_pos_opening_entry",
+                                           group_by=f"custom_pos_opening_entry, {line}.mode_of_payment"),
+                change=lambda: self._of_days(door, "POS Invoice", ["custom_pos_opening_entry as till_day",
+                                                                   "sum(base_change_amount) as given"], sorted(group),
+                                             sale, by="custom_pos_opening_entry", group_by="custom_pos_opening_entry"))
+            paid.update({(r.get("till_day"), r.get("method")): r.get("paid") for r in got["paid"]})
+            change.update({r.get("till_day"): r.get("given") for r in got["change"]})
+        return {"paid": paid, "change": change}
+
+    def pass_all(self, seconds: float = 900) -> dict:
+        """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
+        out = {}
+        claimed = function.Claimed(self.store, seconds) if self.app else None
+        for site in (claimed.sites() if claimed else ["-"]):
+            try:
+                door = self.tenant if not claimed else self.door(claimed.get(site))
+                out[site] = self.pass_site(site, door) if door else {"state": "not_set_up"}
+            except TenantError as e:
+                out[site] = {"error": str(e)}
+            finally:
+                if claimed:
+                    claimed.release(site)
+        print(json.dumps({"pass": out}), flush=True)
+        return out
+
     # ── one press ──
 
     DOCTYPE = {"safe": "SAFE", "close": "SAFE", "banking": "BANK", "handover": "BANK", "audit": "AUDIT"}
@@ -607,7 +814,8 @@ def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[i
 
 
 # As a function on CitiXsys hosting (app.json "runs": "function"; guide chapter 1a): settings from the environment.
-lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle)
+lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle,
+                                scheduled=lambda svc, name, seconds: svc.pass_all(seconds))
 
 
 def env(path: str) -> dict:
@@ -629,7 +837,10 @@ def one_retailer(conf: dict) -> bool:
 
 
 def main():
-    conf = dict(os.environ, **(env(sys.argv[1]) if len(sys.argv) > 1 else {}))
+    args = sys.argv[1:]
+    once = args[:1] == ["--pass"]
+    args = args[1:] if once else args
+    conf = dict(os.environ, **(env(args[0]) if args else {}))
     if oneshop.many(conf):
         svc = Service(conf)
     elif one_retailer(conf):
@@ -637,6 +848,9 @@ def main():
     else:
         raise SystemExit("set " + ", ".join(ONE) + " (one retailer), or IVN_LIBRARY_APP with a store (many "
                          "retailers): the app does not start without a way to check a press")
+    if once:                            # one pass, as the hosting's schedule runs it
+        svc.pass_all()
+        return
     srv = ThreadingHTTPServer(("0.0.0.0", int(conf.get("PP_PORT") or conf.get("PORT") or 8165)), make_handler(svc))
     print(f"s65 cash office on :{srv.server_port} ({'many retailers, ' + svc.app if svc.app else 'one retailer'}, "
           f"prefix {cof.PREFIX})", flush=True)

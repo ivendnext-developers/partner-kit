@@ -1,6 +1,6 @@
 {
  "app": "cash-office",
- "version": "1.3.0",
+ "version": "1.4.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -8,6 +8,10 @@
  "shops": true,
  "runs": "function",
  "handler": "samples/s65_cash_office/service/app.lambda_handler",
+ "schedule": {
+  "pass": "rate(5 minutes)"
+ },
+ "timeout": 300,
  "package": [
   "tools/app_template/service",
   "samples/s65_cash_office/cof.py",

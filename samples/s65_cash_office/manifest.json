@@ -3,9 +3,9 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Since 0.5, every five minutes the service works out each open till's cash as the till does for its own warning (the opening float, the cash payments of the day's sales as one total a till day and their change as another, the cash movements; POS Shift Profile's Warning Level and Lock Out Level) and keeps a Cash limit alert for each time a till is over: the people named on the store (Cash alerts go to) get an e-mail and a Desk notification, once each time. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
   "https://host.docker.internal:8125/cof/banking",
@@ -1304,6 +1304,290 @@
      "no_copy": 1
     }
    ]
+  },
+  {
+   "name": "PP COF Alert Person",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "user",
+     "fieldtype": "Link",
+     "label": "Person",
+     "options": "User",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP COF Cash Limit Alert",
+   "autoname": "COF-LIM-.#####",
+   "title_field": "till",
+   "search_fields": "till,store,state",
+   "sort_field": "over_since",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "Accounts User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "email": 0,
+     "print": 1
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "email": 0,
+     "print": 1
+    },
+    {
+     "role": "Accounts Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "email": 0,
+     "print": 1
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "email": 0,
+     "print": 1
+    },
+    {
+     "role": "PP COF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "email": 0,
+     "print": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "read_only": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "till_day",
+     "fieldtype": "Link",
+     "label": "Till day",
+     "options": "POS Opening Entry",
+     "read_only": 1
+    },
+    {
+     "fieldname": "on_till",
+     "fieldtype": "Link",
+     "label": "On the till (login)",
+     "options": "User",
+     "read_only": 1,
+     "description": "Who was on the till when it was first seen over."
+    },
+    {
+     "fieldname": "on_till_name",
+     "fieldtype": "Data",
+     "label": "On the till",
+     "read_only": 1,
+     "fetch_from": "on_till.full_name"
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "state",
+     "fieldtype": "Select",
+     "label": "State",
+     "options": "Over the limit\nTakes no cash\nEnded",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "over_since",
+     "fieldtype": "Datetime",
+     "label": "Over since",
+     "default": "Now",
+     "read_only": 1,
+     "in_list_view": 1,
+     "no_copy": 1,
+     "description": "When it was first seen, up to five minutes after the sale."
+    },
+    {
+     "fieldname": "told",
+     "fieldtype": "Table MultiSelect",
+     "label": "Told",
+     "options": "PP COF Alert Person",
+     "read_only": 1,
+     "description": "The store's people at that moment (Cash alerts go to, on the store)."
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "sb_cash",
+     "fieldtype": "Section Break",
+     "label": "The cash"
+    },
+    {
+     "fieldname": "warning_level",
+     "fieldtype": "Currency",
+     "label": "Warning Level",
+     "options": "Company:company:default_currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "lock_out_level",
+     "fieldtype": "Currency",
+     "label": "Lock Out Level",
+     "options": "Company:company:default_currency",
+     "read_only": 1,
+     "description": "At this level the till takes no more cash until some is taken out."
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Small Text",
+     "label": "What the message said",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb_2",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "counted",
+     "fieldtype": "Currency",
+     "label": "Cash counted",
+     "options": "Company:company:default_currency",
+     "read_only": 1,
+     "description": "What the till counts against its levels, when it was first seen over."
+    },
+    {
+     "fieldname": "in_drawer",
+     "fieldtype": "Currency",
+     "label": "In the drawer",
+     "options": "Company:company:default_currency",
+     "read_only": 1,
+     "description": "The same less the change given."
+    },
+    {
+     "fieldname": "most",
+     "fieldtype": "Currency",
+     "label": "Most counted",
+     "options": "Company:company:default_currency",
+     "read_only": 1,
+     "description": "The highest seen while it was over.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "sb_end",
+     "fieldtype": "Section Break",
+     "label": "How it ended"
+    },
+    {
+     "fieldname": "how",
+     "fieldtype": "Select",
+     "label": "How it ended",
+     "options": "\nCash taken out\nBack under the limit\nDay closed",
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "ended_at",
+     "fieldtype": "Datetime",
+     "label": "Ended at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "minutes",
+     "fieldtype": "Int",
+     "label": "Minutes over",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "Written when it ends."
+    },
+    {
+     "fieldname": "cb_3",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "taken_out",
+     "fieldtype": "Currency",
+     "label": "Cash taken out",
+     "options": "Company:company:default_currency",
+     "read_only": 1,
+     "description": "Every Cash Out at this till since it went over. The reasons are on the till day."
+    },
+    {
+     "fieldname": "taken_out_at",
+     "fieldtype": "Datetime",
+     "label": "First taken out at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "recorded_by",
+     "fieldtype": "Link",
+     "label": "Recorded by",
+     "options": "User",
+     "read_only": 1,
+     "description": "Who recorded the last one."
+    },
+    {
+     "fieldname": "moves_before",
+     "fieldtype": "Int",
+     "label": "Cash movements before",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "seen_at",
+     "fieldtype": "Int",
+     "label": "Seen at",
+     "read_only": 1,
+     "hidden": 1
+    }
+   ]
   }
  ],
  "custom_fields": [
@@ -1331,6 +1615,37 @@
    "label": "Till expenses above",
    "insert_after": "pp_cof_treasury_above",
    "description": "A safe day whose till expenses add up to more than this asks for a reason before it closes, and shows in Safe days over the expense limit. Leave at 0 for no limit."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_cof_alerts_to",
+   "fieldtype": "Table MultiSelect",
+   "label": "Cash alerts go to",
+   "options": "PP COF Alert Person",
+   "insert_after": "pp_cof_expenses_above",
+   "description": "Who gets an e-mail and a Desk notification when a till of this store reaches its cash limit (Warning Level or Lock Out Level on the POS Shift Profile). Each needs a Desk login. Blank: nobody is told, and Cash limit alerts still lists it."
+  },
+  {
+   "dt": "POS Opening Entry",
+   "fieldname": "pp_cof_cashier_profile",
+   "fieldtype": "Data",
+   "label": "Cashier's shift profile",
+   "fetch_from": "user.custom_shift_profile",
+   "insert_after": "user",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "dt": "POS Opening Entry",
+   "fieldname": "pp_cof_team_profile",
+   "fieldtype": "Data",
+   "label": "Team's shift profile",
+   "fetch_from": "custom_team.shift_profile",
+   "insert_after": "pp_cof_cashier_profile",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
   }
  ],
  "workflows": [
@@ -2183,6 +2498,12 @@
    "group": "Cash office"
   },
   {
+   "doctype": "POS Opening Entry",
+   "link_doctype": "PP COF Cash Limit Alert",
+   "link_fieldname": "till_day",
+   "group": "Cash office"
+  },
+  {
    "doctype": "PP COF Safe Day",
    "link_doctype": "PP COF Banking",
    "link_fieldname": "safe_day",
@@ -2219,6 +2540,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/cash_office.html#variance-reviews"
+  },
+  {
+   "doc_type": "PP COF Cash Limit Alert",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/cash_office.html#cash-limit-alerts"
   },
   {
    "doc_type": "PP COF Banking",
@@ -2385,6 +2712,20 @@
    "rights": [
     "read"
    ]
+  },
+  {
+   "doctype": "POS Shift Profile",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP COF Integration",
+   "rights": [
+    "read"
+   ]
   }
  ],
  "translations": [
@@ -2417,7 +2758,13 @@
     "PP COF Send to treasury": "Send to treasury",
     "PP COF Expense Line": "Till expense line",
     "PP COF Safe days over the expense limit": "Safe days over the expense limit",
-    "PP COF Reviews for treasury": "Reviews for treasury"
+    "PP COF Reviews for treasury": "Reviews for treasury",
+    "PP COF Cash Limit Alert": "Cash limit alert",
+    "PP COF Alert Person": "Person told",
+    "PP COF Till over its cash limit (e-mail)": "Till over its cash limit (e-mail)",
+    "PP COF Till takes no more cash (e-mail)": "Till takes no more cash (e-mail)",
+    "PP COF Till over its cash limit (bell)": "Till over its cash limit (bell)",
+    "PP COF Till takes no more cash (bell)": "Till takes no more cash (bell)"
    }
   }
  ],
@@ -2483,6 +2830,64 @@
    "order_by": "close_date asc",
    "roles": [
     "Accounts Manager"
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP COF Till over its cash limit (e-mail)",
+   "document_type": "PP COF Cash Limit Alert",
+   "event": "New",
+   "channel": "Email",
+   "subject": "{{ doc.till }} at {{ doc.store }} is over its cash limit",
+   "message": "<p>{{ doc.summary }}</p>{% if doc.on_till_name %}<p>On the till: {{ doc.on_till_name }}.</p>{% endif %}<p>To bring it down, take cash out at that till (Cash Out). This is alert {{ doc.name }} in Cash limit alerts.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP COF Till takes no more cash (e-mail)",
+   "document_type": "PP COF Cash Limit Alert",
+   "event": "Value Change",
+   "value_changed": "state",
+   "channel": "Email",
+   "condition": "doc.state == \"Takes no cash\"",
+   "subject": "{{ doc.till }} at {{ doc.store }} takes no more cash",
+   "message": "<p>{{ doc.summary }}</p>{% if doc.on_till_name %}<p>On the till: {{ doc.on_till_name }}.</p>{% endif %}<p>To bring it down, take cash out at that till (Cash Out). This is alert {{ doc.name }} in Cash limit alerts.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP COF Till over its cash limit (bell)",
+   "document_type": "PP COF Cash Limit Alert",
+   "event": "New",
+   "channel": "System Notification",
+   "subject": "{{ doc.till }} at {{ doc.store }} is over its cash limit",
+   "message": "<p>{{ doc.summary }}</p>{% if doc.on_till_name %}<p>On the till: {{ doc.on_till_name }}.</p>{% endif %}<p>To bring it down, take cash out at that till (Cash Out). This is alert {{ doc.name }} in Cash limit alerts.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP COF Till takes no more cash (bell)",
+   "document_type": "PP COF Cash Limit Alert",
+   "event": "Value Change",
+   "value_changed": "state",
+   "channel": "System Notification",
+   "condition": "doc.state == \"Takes no cash\"",
+   "subject": "{{ doc.till }} at {{ doc.store }} takes no more cash",
+   "message": "<p>{{ doc.summary }}</p>{% if doc.on_till_name %}<p>On the till: {{ doc.on_till_name }}.</p>{% endif %}<p>To bring it down, take cash out at that till (Cash Out). This is alert {{ doc.name }} in Cash limit alerts.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
    ]
   }
  ]

@@ -6,7 +6,7 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
 **When to use it.** The retailer takes cash at many tills and keeps a safe in each store. The tills do their part as they do today: a float at the day's opening, a *Cash out* with a reason for each pick-up, the count at the close, a manager's spot count during the day. The app reads all of that.
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers three Desk buttons. It reads and writes through the record API as the app's user. It reads the tills' days and closes and never changes them. It books nothing: the banking reaches the ledger from the bank statement, as it does today.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One service, a function paid per call, answers three Desk buttons and looks at the open tills every five minutes. It reads and writes through the record API as the app's user. It reads the tills' days and closes and never changes them. It books nothing: the banking reaches the ledger from the bank statement, as it does today.
 
 **Who needs a licence** for *Cash office*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
@@ -48,6 +48,35 @@ The app reads each line from the store's records dated from the last closed safe
 
 ![A safe day's till expenses on a demo site: 30.00 against the store's limit of 25.00, over by 5.00, with its reason](../samples/s65_cash_office/screenshots/04_till_expenses.png)
 
+## Cash limit alerts
+
+The till already has two cash limits, on the **POS Shift Profile**: at the *Warning Level* it asks the cashier to have some cash moved to the safe, and at the *Lock Out Level* it takes no more cash. Only the cashier sees that. The app tells the people who carry the cash.
+
+- **Who is told.** The retailer names them on each store (Warehouse, **Cash alerts go to**): one or more Desk users. They get an e-mail and a Desk notification when a till goes over, and once more if it reaches the *Lock Out Level*. With nobody named, nobody is told and the list still fills.
+- **The list.** **PP COF Cash Limit Alert** has one row each time a till goes over: since when, the count, the most counted, how it ended (*Cash taken out*, *Back under the limit*, *Day closed*), the minutes, and the cash taken out with who recorded it. Head office sorts it by *Minutes over* or *Most counted*. The three roles of the cash office read it; nobody types in it, and no workflow moves it.
+- **Once each time.** A row stays open while the till is over, and the pass writes nothing while nothing changes. A till emptied and over again later is a new row and a new message. A till over and emptied between two passes leaves no row: the cashier dealt with it.
+- **Which tills.** Every open till day with a drawer, opened since the app was installed or updated and at most a week ago, whose POS Profile's default method is a *Cash* one with **Affects Tipple Point** ticked. Without that tick the till does not warn either.
+
+**Count as the till counts.** An alert that disagrees with the till's own warning is worse than none:
+
+| Part | Where from |
+|---|---|
+| The float | the day's opening amount in the default cash method |
+| The sales | that method's payments on the day's submitted sales, in the company's currency; money given back on a return is a negative row |
+| The movements | every *Cash In*, less every *Cash Out* and *Expense* |
+| The change given | taken off from the release after 26.12.0; 26.12.0 counts the cash before change, so its till can warn early, and go on warning after a pick-up |
+| The levels | the team's POS Shift Profile, else the cashier's |
+
+The message gives both figures where they differ. The rule is `cof.py` `counts_change`: one build number, never a list of versions.
+
+**Five things to copy.**
+
+1. **Two sums, and no sale.** The list API adds up on the site (`sum(…)` with `group_by` the till day), so the service gets two totals a till day. The payments and the change are two reads: joined, a sale with two payment rows would count its change twice. Both name `posting_date`, which has an index; the sale's till day has none.
+2. **Levels with no right on staff records.** The cashier's shift profile is on their User record. Two hidden fields on the till day fetch its name as the day opens (`fetch_from` `user.custom_shift_profile` and `custom_team.shift_profile`). They are **Data** fields: a Link to a profile somebody has deleted would stop the day from opening.
+3. **A cash movement keeps no time of its own.** The site gives each row the day's opening time as *creation*, and every row the time of the day's last save as *modified*. The service counts the rows by their place, and takes *modified* at the first pass that sees a new one.
+4. **Times on the site's clock.** *Over since* is a Datetime with the default *Now*, which the site stamps. The end is that time plus the seconds since, so the service needs no time zone.
+5. **Several people in one message.** A `Table MultiSelect` on the store and the same one on the alert, copied when the row is made, and the recipient `user,told`: the field in the row, then the table.
+
 ## Variance reviews
 
 Each till close of the date with a difference on any method gets one review, made by *Work out the safe* (once per close, however often it is pressed): the till, the cashier, each method's difference and their size without sign. The store manager explains and accepts it, or sends it to treasury; above the store's *Treasury above* the store manager's *Accept* is not offered (a condition on that step): they explain it and send it to treasury, in **Reviews for treasury**.
@@ -62,21 +91,23 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 
 ## Steps
 
-1. **Add the record types** to your manifest (`doctypes`, their tables with `"istable": 1`, every worked-out field `read_only`), the two fields on Reason Code Master and Warehouse (`custom_fields`), and `allow_auto_repeat` on the audit.
+1. **Add the record types** to your manifest (`doctypes`, their tables with `"istable": 1`, every worked-out field `read_only`), the fields on Reason Code Master, Warehouse and POS Opening Entry (`custom_fields`), and `allow_auto_repeat` on the audit.
 2. **Add the workflows** (`workflows`): closing a safe day and handing a banking over are steps the people's roles take, each with a `condition` on the record's own fields that holds what your service would have checked (counted, worked out with that count, a reason for a difference), and `condition_words` the administrator reads. Treasury's reviews are a `condition` on the store manager's *Accept*. Give the last state of each workflow an `update_field` that marks the record as finished, and the first state the same field with no value, so the service still knows a finished record when the retailer adds a step ([approvals](approvals.md#your-app-must-still-work-after-the-change)). Your service only works figures out and makes a review in its first state; it takes no step. The retailer's administrator can then change who closes and who accepts, and add steps of their own, in the workflow's form ([approvals](approvals.md#when-the-customers-administrator-changes-it)).
 3. **Add the locks and the review's rule** (`save_rules`, `locked_in_state` and `required_when`).
 4. **Add the three buttons** (`desk_actions`, `send_fields` `name`, `conditions` on the state) and their services (`extension_subscriptions`, point `desk_action`). Read the store's POS Profiles, then that date's till days and closes, then their rows through each record's table (`parent`), side by side so a store far from your service pays three waits, not fifteen. Each write of the pressed record carries its `modified` as read.
-5. **Add the receipt** (`print_formats`, Jinja, placing the letter head itself), the Connections (`links`), and a `documentation` property setter per record type.
-6. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s65_cash_office`.
+5. **Add the pass** for the cash limit alerts: a `schedule` in `app.json`, `scheduled` in `function.entry`, a claim for each retailer (`function.Claimed`), and the `notifications` on the alert.
+6. **Add the receipt** (`print_formats`, Jinja, placing the letter head itself), the Connections (`links`), and a `documentation` property setter per record type.
+7. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s65_cash_office`.
 
 ## What the retailer does
 
-1. **Install the app.** It adds the four records, the two fields, the workflows, the rules, the receipt and the buttons, and makes the role `PP COF Integration` and a separate user for the app, with that role alone. The role's reads are in the manifest (`role_rights`): POS Opening Entry, POS Closing Entry, POS Profile, Reason Code Master, Mode of Payment, Retail Drawer Spot Count, Warehouse and Store Expense. The rules, the services and the buttons are on from the install.
+1. **Install the app.** It adds the five records, their fields, the workflows, the rules, the receipt and the buttons, and makes the role `PP COF Integration` and a separate user for the app, with that role alone. The role's reads are in the manifest (`role_rights`): POS Opening Entry, POS Closing Entry, POS Profile, Reason Code Master, Mode of Payment, Retail Drawer Spot Count, Warehouse, Store Expense, POS Shift Profile and POS Invoice (two totals a till day). The rules, the services and the buttons are on from the install.
 2. Tick the reasons that move cash to or from the safe (Reason Code Master, *Cash to or from the safe*), and set each store's **Treasury above** and **Till expenses above** (Warehouse). A warehouse opens for whoever may change it on the site, often **Item Manager**: *System Manager* alone meets *Page warehouse not found*.
-3. **Give the cash method its notes and coins** (Mode of Payment, *Currency Denomination*), if it has none.
-4. **Give Select on Warehouse** to Retail Manager and Accounts Manager (Role Permissions Manager) where your site has not: whoever chooses a store on a safe day or an audit needs it.
-5. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
-6. **Make a workspace of the shop's own, *Cash office*,** with *Safe day* and *Banking* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own), so a clerk finds them without searching: an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them. From release 26.12.0 Desk already gives the app's module a side menu of its own (the records and, under *Reports*, the two lists), so this step is for a shop that wants a workspace named *Cash office*.
+3. **For cash limit alerts:** name the people on each store (Warehouse, **Cash alerts go to**), set **Warning Level** and **Lock Out Level** on each cashier's or team's POS Shift Profile (0 switches a level off), and tick **Affects Tipple Point** on the cash Mode of Payment. Name nobody who counts blind at a till: the message gives the expected cash.
+4. **Give the cash method its notes and coins** (Mode of Payment, *Currency Denomination*), if it has none.
+5. **Give Select on Warehouse** to Retail Manager and Accounts Manager (Role Permissions Manager) where your site has not: whoever chooses a store on a safe day or an audit needs it.
+6. **Decide who does what:** the safe and the banking (Accounts User), the reviews and the audits (Retail Manager), treasury's reviews and reopening a closed day (Accounts Manager).
+7. **Make a workspace of the shop's own, *Cash office*,** with *Safe day* and *Banking* (a Workspace Manager: *+ New Workspace*, its **Module** the app's own), so a clerk finds them without searching: an app cannot add to the engine's own workspaces, and an update may write those again, dropping a card added to them. From release 26.12.0 Desk already gives the app's module a side menu of its own (the records and, under *Reports*, the two lists), so this step is for a shop that wants a workspace named *Cash office*.
 
 ## Limits
 
@@ -86,6 +117,7 @@ An audit has a store and a date, and is a spot audit or a scheduled one. A sched
 - **A banking needs a closed safe day.** The app does not work out a banking without one: close the day first.
 - **The counts are typed as totals** (the safe) and by notes and coins (the banking). A second count by another person is a version that you build.
 - **The app posts nothing.** Cash in transit on the ledger, and the bank's confirmation matched to the banking, are versions that you build. They book money, so review them as money changes.
+- **A cash limit alert comes up to five minutes late,** and for a till with no connection once its sales are sent. It is a message and a list: no amount on it goes into the safe's day.
 - **Offline:** the tills are unaffected. The cash office works in Desk; while the store is offline the clerk counts on paper and works the day out when the connection is back.
 - Desk shows the steps **with the app's prefix** where a translation does not cover them.
 - **Uninstalling** removes the cash office's records; the install's export keeps a copy.

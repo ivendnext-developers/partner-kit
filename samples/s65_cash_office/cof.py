@@ -13,6 +13,10 @@ makes a variance review for each close with a difference; ``notes_of`` and ``wor
 banking's notes and coins; ``audit_of`` reads the till's spot counts. ⛔ The answer never writes anything: the service
 writes the record itself, with its own API key and its own rights, BEFORE it answers.
 
+**Cash limit alerts** (0.5) need no press: a pass every five minutes works out each open till's cash as the till itself does
+for its warning, and keeps one row for each time a till is over its level (``drawer_of``, ``limit_state``, ``alert_new``,
+``alert_next``).
+
 **The safe's day** for a store and date: *Opening* (the store's last closed safe day's count) plus what came in, less
 what went out, read from the store's records dated from that closed day's date to this one's, less what it counted:
   - *Float issued* (out): each till day's cash opening amount, and each *Cash In* whose reason is ticked *Cash to or
@@ -36,7 +40,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 PREFIX = "PP COF"
 FIELD = "pp_cof_"
-SAFE = SLINE = MTOT = BANK = BNOTE = AUDIT = ALINE = REV = ""
+SAFE = SLINE = MTOT = BANK = BNOTE = AUDIT = ALINE = REV = ALERT = PERSON = ""
 S_OPEN = S_CLOSED = B_PREP = B_HANDED = B_CANC = R_OPEN = R_TREAS = R_ACC = ""
 FLOAT, PICKUP, CLOSE, BANKING = "Float issued", "Pick-up", "Till close", "Banking"
 OWN = ("Petty cash", "Other in", "Other out")          # the clerk's own lines: never replaced by a work-out
@@ -59,12 +63,13 @@ ZERO = Decimal("0")
 
 def use_prefix(prefix: str):
     """Every name under another prefix: *IVENDNEXT COF Safe Day* and ``ivendnext_cof_pickup`` for the library's app."""
-    global PREFIX, FIELD, SAFE, SLINE, MTOT, BANK, BNOTE, AUDIT, ALINE, REV
+    global PREFIX, FIELD, SAFE, SLINE, MTOT, BANK, BNOTE, AUDIT, ALINE, REV, ALERT, PERSON
     global S_OPEN, S_CLOSED, B_PREP, B_HANDED, B_CANC, R_OPEN, R_TREAS, R_ACC
     PREFIX, FIELD = prefix, prefix.lower().replace(" ", "_") + "_"
     SAFE, SLINE, MTOT = f"{prefix} Safe Day", f"{prefix} Safe Line", f"{prefix} Method Total"
     BANK, BNOTE = f"{prefix} Banking", f"{prefix} Banking Note"
     AUDIT, ALINE, REV = f"{prefix} Cash Audit", f"{prefix} Audit Line", f"{prefix} Variance Review"
+    ALERT, PERSON = f"{prefix} Cash Limit Alert", f"{prefix} Alert Person"
     S_OPEN, S_CLOSED = f"{prefix} Open", f"{prefix} Closed"
     B_PREP, B_HANDED, B_CANC = f"{prefix} Prepared", f"{prefix} Handed over", f"{prefix} Cancelled"
     R_OPEN, R_TREAS, R_ACC = f"{prefix} To review", f"{prefix} With treasury", f"{prefix} Accepted"
@@ -398,6 +403,154 @@ def audit_of(counts: list[dict], days: dict[str, dict], safe_expected, safe_coun
     compared = safe_expected is not None and counted          # no safe day, or no count: nothing to compare
     return {"tills": tills, "tills_difference": sum((t["difference"] for t in tills), ZERO),
             "safe_expected": expected, "safe_difference": (counted - expected) if compared else ZERO}
+
+
+# ── 0.5: cash limit alerts ──────────────────────────────────────────────────────────────────────────────────────────
+#
+# The figure is the till's own. For its warning (*Warning Level*, *Lock Out Level* on the POS Shift Profile) the till
+# counts, for the POS Profile's default method when that is Cash and ticked *Affects Tipple Point*:
+#     the opening float + that method's payments on the day's sales + Cash In - Cash Out - Expense
+# and, from the release that has NETS_CHANGE, less the change given. A till at or over a level that is more than 0 is over.
+
+OVER, STOPPED, ENDED = "Over the limit", "Takes no cash", "Ended"
+TAKEN, UNDER, DAY_CLOSED = "Cash taken out", "Back under the limit", "Day closed"
+# The first build of the till's release 3.0.0 that takes the change off. None until that release is cut: until then every
+# released 3.0.0 build counts cash before change. One number, never a list of builds: the next update of the older release
+# would be missed.
+NETS_CHANGE: int | None = None
+FOLLOW_DAYS = 7                          # a till day opened longer ago than this was left open: it is not followed
+
+
+def exact(v) -> Decimal:
+    """An amount as the till compares it: not rounded to the cent (a currency may have three places)."""
+    if v is None or v == "" or isinstance(v, bool):
+        return ZERO
+    try:
+        d = Decimal(str(v))
+    except (InvalidOperation, ValueError):
+        return ZERO
+    return d.quantize(Decimal("0.000001"), ROUND_HALF_UP) if d.is_finite() else ZERO
+
+
+def counts_change(version) -> bool:
+    """True where the till's warning counts the cash handed over, before the change it gave back. A till with no build
+    number (a test site, on the code after the release) and every later version take the change off."""
+    try:
+        parts = [int(x) for x in str(version or "").split(".")]
+    except ValueError:
+        return False
+    if len(parts) < 4 or parts[:3] > [3, 0, 0]:
+        return False
+    if parts[:3] < [3, 0, 0]:
+        return True
+    return parts[3] > 0 and (NETS_CHANGE is None or parts[3] < NETS_CHANGE)
+
+
+def levels_of(day: dict, profiles: dict[str, dict]) -> tuple[Decimal, Decimal]:
+    """(Warning Level, Lock Out Level) of a till day: its team's shift profile, else its opener's, as the till picks it.
+    (0, 0) when none is known: a day opened before the app noted it, or a profile since deleted, which the till skips too."""
+    name = day.get(FIELD + "team_profile") or day.get(FIELD + "cashier_profile")
+    p = profiles.get(name) or {}
+    return exact(p.get("warning_level")), exact(p.get("lock_out_level"))
+
+
+def limit_state(cash: Decimal, levels: tuple[Decimal, Decimal]) -> str:
+    """*Takes no cash*, *Over the limit* or "" (under)."""
+    warning, lock = levels
+    if lock > 0 and cash >= lock:
+        return STOPPED
+    return OVER if warning > 0 and cash >= warning else ""
+
+
+def drawer_of(floats: list[dict], moves: list[dict], method: str, paid, change, before_change: bool) -> dict:
+    """The day's cash by its rows: ``counted``, what the till compares with its levels, and ``drawer``, less the change."""
+    cash = sum((exact(r.get("opening_amount")) for r in floats if r.get("mode_of_payment") == method), ZERO) + exact(paid)
+    for m in moves:
+        sign = {"Cash In": 1, "Cash Out": -1, "Expense": -1}.get(m.get("transaction_type"), 0)
+        cash += sign * exact(m.get("amount"))
+    drawer = cash - exact(change)
+    return {"counted": cash if before_change else drawer, "drawer": drawer}
+
+
+def taken_since(moves: list[dict], seen: int) -> dict:
+    """The *Cash Out* rows after the first ``seen`` of the day: their sum, when the day was last saved and who recorded the
+    last one. Counted by the row's place, so no clock is compared. ⚠ A movement keeps no time of its own: the site gives
+    each row the day's own opening time as its creation, and every row the time of the day's last save as ``modified``. Read
+    at the first pass that sees a new Cash Out, that is its time, or within the five minutes since the last pass."""
+    outs = [m for m in sorted(moves, key=lambda x: int(x.get("idx") or 0))[seen:] if m.get("transaction_type") == "Cash Out"]
+    if not outs:
+        return {}
+    return {"taken_out": sum((exact(m.get("amount")) for m in outs), ZERO), "at": _stamp(outs[-1].get("modified")),
+            "recorded_by": outs[-1].get("created_by") or None}
+
+
+def _stamp(v) -> str | None:
+    """A date and time to the second, in the site's own form."""
+    return str(v)[:19].replace("T", " ") if v else None
+
+
+def _when(v) -> datetime.datetime | None:
+    try:
+        return datetime.datetime.fromisoformat(str(v)[:19]) if v else None
+    except ValueError:
+        return None
+
+
+def limit_words(state: str, fig: dict, levels: tuple[Decimal, Decimal]) -> str:
+    """What the message says: the count, the level and, where it differs, the cash in the drawer."""
+    warning, lock = levels
+    text = (f"The till has counted {_amt(fig['counted'])} in cash. Its Lock Out Level is {_amt(lock)}: it takes no more cash "
+            "until some is taken out." if state == STOPPED else
+            f"The till has counted {_amt(fig['counted'])} in cash. Its Warning Level is {_amt(warning)}"
+            + (f", and at {_amt(lock)} it takes no more cash." if lock > 0 else "."))
+    if fig["drawer"] != fig["counted"]:
+        text += f" The till counts cash before change: less the change given, the drawer holds {_amt(fig['drawer'])}."
+    return text
+
+
+def alert_new(day: dict, store: str, company: str, state: str, fig: dict, levels, moves: list[dict], people: list[str],
+              now: float) -> dict:
+    """The row for a till that is over with no row open for its day. The site stamps *Over since* on its own clock
+    (the field's default); ``seen_at`` is the same moment on the service's, so a later time needs no time zone."""
+    return {"store": store, "company": company, "till": till_of(day), "till_day": day["name"],
+            "on_till": day.get("custom_current_cashier") or day.get("user"), "state": state,
+            "warning_level": levels[0], "lock_out_level": levels[1], "counted": fig["counted"], "in_drawer": fig["drawer"],
+            "most": fig["counted"], "summary": limit_words(state, fig, levels), "moves_before": len(moves),
+            "seen_at": int(now), "told": [{"user": u} for u in people]}
+
+
+def alert_next(row: dict, fig: dict | None, levels, moves: list[dict], closed: bool, now: float) -> dict:
+    """What changes on an open row, or {}: nothing is written while nothing changed. ``fig`` None: the day closed (or its
+    levels are gone). A till back under its level because of a new *Cash Out* ended when that was recorded."""
+    out, took = {}, taken_since(moves, int(row.get("moves_before") or 0))
+    state = limit_state(fig["counted"], levels) if fig and not closed else ""
+    fresh = took and exact(took["taken_out"]) != exact(row.get("taken_out"))
+    if fresh:
+        out.update(taken_out=took["taken_out"], recorded_by=took["recorded_by"])
+        if not row.get("taken_out_at"):              # the first one's time, written once
+            out["taken_out_at"] = took["at"]
+    if fig and exact(fig["counted"]) > exact(row.get("most")) and state:
+        out["most"] = fig["counted"]
+    if state:
+        if state != row.get("state"):
+            out["state"] = state
+            if state == STOPPED:
+                out["summary"] = limit_words(state, fig, levels)
+        return out
+    since = _when(row.get("over_since"))
+    gone = max(now - float(row.get("seen_at") or now), 0)
+    end = since + datetime.timedelta(seconds=int(gone)) if since else None
+    if closed:
+        how = DAY_CLOSED
+    elif fresh:
+        how, end = TAKEN, _when(took["at"]) or end
+    else:
+        how = UNDER
+    if since and end:
+        end = max(end, since)
+        out.update(ended_at=_stamp(end.isoformat()), minutes=int((end - since).total_seconds() // 60))
+    out.update(state=ENDED, how=how)
+    return out
 
 
 def as_written(obj):

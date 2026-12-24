@@ -1,6 +1,6 @@
 # S65: Cash office (`pp_cof`)
 
-This app runs the cash office in iVendNext Desk: the safe, the banking, cash audits and till differences, everything between the till drawer and the bank. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**. The app adds up the day from the retailer's till days and closes: the floats issued, the pick-ups to the safe (cash taken out of a till during the day) and the change given out of it, the cash each cashier counted at the close, and the banking handed over. It adds the clerk's petty cash lines and shows the difference. It also adds up the store expenses the tills paid out that day against the store's limit. The same press makes a **variance review** for each till close that is over or short; one above the store's limit is treasury's to accept. The clerk closes the day, and later hands the banking over, with the workflow's own steps, which the retailer's administrator can change. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. The app books nothing to the ledger.
+This app runs the cash office in iVendNext Desk: the safe, the banking, cash audits and till differences, everything between the till drawer and the bank. The cash-office clerk opens the day's **safe day**, counts the safe and presses **Work out the safe**. The app adds up the day from the retailer's till days and closes: the floats issued, the pick-ups to the safe (cash taken out of a till during the day) and the change given out of it, the cash each cashier counted at the close, and the banking handed over. It adds the clerk's petty cash lines and shows the difference. It also adds up the store expenses the tills paid out that day against the store's limit. The same press makes a **variance review** for each till close that is over or short; one above the store's limit is treasury's to accept. The clerk closes the day, and later hands the banking over, with the workflow's own steps, which the retailer's administrator can change. The clerk then prepares the **banking** by notes and coins, prints the **Cash collection receipt** and hands it to the cash-in-transit crew, who sign it. A **cash audit** reads the managers' spot counts of the tills and checks the safe. Every five minutes it also works out each open till's cash, as the till does for its own warning, and tells the people a store names when a till reaches its cash limit; a list keeps how long, how much and the cash taken out. The app books nothing to the ledger.
 
 ![A safe day worked out on a demo site (release 26.12.0): the floats issued, a pick-up and the till closes of one store's day](screenshots/01_safe_day.png)
 
@@ -24,7 +24,8 @@ What a partner usually changes:
 - **The banking:** a second count by another person before the hand-over, several bags per banking, or the crew's receipt number (`cof.py` `handover_refusal`, the print *PP COF Cash collection receipt* in `manifest.json`).
 - **Posting:** cash in transit booked to the ledger when the banking is handed over, and cleared from the bank statement. That books money: review it as such.
 - **Who closes, hands over and accepts:** the workflows in `manifest.json` (each step's role and `condition`); the retailer's administrator can change them, and add steps of their own, in the workflow's form or the Workflow Builder. Keep each state's `update_field`: it is how the service knows that a record finished.
-- **The fields:** `pp_cof_pickup` on Reason Code Master and `pp_cof_treasury_above` and `pp_cof_expenses_above` on Warehouse, and the records `PP COF Safe Day`, `PP COF Banking`, `PP COF Cash Audit` and `PP COF Variance Review` in `manifest.json`. `COF_PREFIX` names them for the service.
+- **Who is told, and what the message says:** the four notifications in `manifest.json` (an e-mail and a Desk notification, for a till over its limit and for one that takes no more cash) and `cof.py` `limit_words`. How often the tills are looked at is the `schedule` in `app.json`.
+- **The fields:** `pp_cof_pickup` on Reason Code Master, `pp_cof_treasury_above`, `pp_cof_expenses_above` and `pp_cof_alerts_to` on Warehouse, two hidden ones on POS Opening Entry, and the records `PP COF Safe Day`, `PP COF Banking`, `PP COF Cash Audit`, `PP COF Variance Review` and `PP COF Cash Limit Alert` in `manifest.json`. `COF_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/cash_office.md).
 
@@ -34,6 +35,8 @@ More: the [recipe](../../recipes/cash_office.md).
 
 - which cash-out and cash-in reasons move cash to or from the safe (tick *Cash to or from the safe* on each Reason Code Master);
 - each store's *Treasury above* and *Till expenses above* (on the Warehouse; whoever sets them needs the role that may change a warehouse, often *Item Manager*: *System Manager* alone meets *Page warehouse not found*);
+- who is told when a till reaches its cash limit (*Cash alerts go to*, on the Warehouse: people with a Desk login);
+- the limits themselves, which are the till's own: *Warning Level* and *Lock Out Level* on the cashier's or the team's *POS Shift Profile*, with *Affects Tipple Point* ticked on the cash Mode of Payment, the default one on the POS Profile;
 - the cash method's notes and coins (on its Mode of Payment, *Currency Denomination*);
 - how far a cashier's count may be off at the close (the cashier's *POS Shift Profile*, *Variance Allowed*): at 0 the till refuses any close whose count differs, so no review is made;
 - the roles: Accounts Users keep the safe and the banking; Retail Managers accept the reviews and run the audits; Accounts Managers accept the reviews sent to treasury and reopen a closed safe day.
@@ -53,9 +56,18 @@ ivn try
 - In Desk, make a safe day for the store and today, type the count, press Work out the safe, then choose Close the day from Actions.
 - Make a banking from the safe day, press Work out the banking, type the counts and press it again, fill in the crew and the receipt, save, then choose Hand over from Actions.
 - Pay an expense at a till over the store's *Till expenses above*: Work out the safe shows it and asks for a reason before the day closes; *Safe days over the expense limit* lists the day.
+- Set a *Warning Level* on the cashier's POS Shift Profile, name somebody in *Cash alerts go to* on the store, open a till day and sell for cash until the till warns. Run one pass (`python3 service/app.py --pass service/.env.local`): one row in Cash limit alert, one message. Take cash out, run it again: the row says how it ended.
 - Open Variance review: every review starts in *To review*; the store manager accepts the store's, and explains and sends the ones above the limit to treasury, who accepts them (their list *Reviews for treasury*).
 
 ## Versions
+
+### 1.4.0
+
+- **Cash limit alerts:** when a till's cash reaches the *Warning Level* or the *Lock Out Level* of its cashier's or team's POS Shift Profile, the people named on the store (*Cash alerts go to*) get an e-mail and a Desk notification, once each time, within about five minutes. **Cash limit alert** keeps one row each time: since when, how much, how it ended, for how many minutes, and the cash taken out.
+- **The figure is the till's own,** to the cent (`cof.py` `drawer_of`): the float, the cash payments of the day's sales, *Cash In* less *Cash Out* and *Expense*, for the POS Profile's default cash method. On release 26.12.0 the till counts the cash handed over, before the change it gives back; a later release takes the change off. The service reads the till's version once an hour and counts as that till does.
+- **It needs two more rights for the app's own user:** *Read* on POS Shift Profile and on POS Invoice, so the update asks for a consent. From the sales it reads two totals a till day, never a sale, an item or a customer.
+- **A till day opened before the update is not followed:** the day notes its shift profiles as it opens (two hidden fields).
+- The three buttons and their services stay as they were, byte for byte: an update keeps them on and consented.
 
 ### 1.3.0
 
