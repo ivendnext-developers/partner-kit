@@ -52,10 +52,12 @@ The app reads each line from the store's records dated from the last closed safe
 
 The till already has two cash limits, on the **POS Shift Profile**: at the *Warning Level* it asks the cashier to have some cash moved to the safe, and at the *Lock Out Level* it takes no more cash. Only the cashier sees that. The app tells the people who carry the cash.
 
-- **Who is told.** The retailer names them on each store (Warehouse, **Cash alerts go to**): one or more Desk users, each with the role Accounts User, Retail Manager or Accounts Manager, or they get the message and cannot open the alert. They get an e-mail and a Desk notification when a till goes over, and once more if it reaches the *Lock Out Level*. With nobody named, nobody is told and the list still fills.
+- **Who is told.** The retailer names them on each store (Warehouse, **Cash alerts go to**): one or more Desk users, each with the role Accounts User, Retail Manager or Accounts Manager, or they get the message and cannot open the alert. They get an e-mail and a Desk notification when a till goes over, and again if it reaches the *Lock Out Level*. With nobody named, nobody is told and the list still fills.
 - **The list.** **PP COF Cash Limit Alert** has one row each time a till goes over: since when, the count, the most counted, how it ended (*Cash taken out*, *Back under the limit*, *Day closed*), the minutes, and the cash taken out with who recorded it. Head office sorts it by *Minutes over* or *Most counted*. The three roles of the cash office read it; nobody types in it, and no workflow moves it.
 - **Once each time.** A row stays open while the till is over, and the pass writes nothing while nothing changes. A till back under its level and over again later is a new row and a new message. A till over and emptied between two passes leaves no row: the cashier dealt with it.
 - **Which tills.** Every open till day with a drawer, opened since the app was installed or updated and at most three days ago, whose POS Profile's default method is a *Cash* one with **Affects Tipple Point** ticked. Without that tick the till does not warn either.
+
+![The list on a demo site (release 26.12.0): one row for each time a till went over, with its store, state, since when, the most counted and the minutes](../samples/s65_cash_office/screenshots/06_limit_list.png)
 
 **Count as the till counts.** An alert that disagrees with the till's own warning is worse than none:
 
