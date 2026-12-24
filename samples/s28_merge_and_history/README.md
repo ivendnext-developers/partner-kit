@@ -40,6 +40,10 @@ ivn try
 
 ## Versions
 
+### 0.3.4
+
+- **A request to count is not merged.** A draft that asks a store to count (*Cycle count planner* makes them) has made-up quantities at a rate of 0, and a merge would add them. If one is ticked, the press is refused and says which draft and row. Goods of no value keep their *Allow Zero Valuation Rate* in the merged draft. The manifest is unchanged.
+
 ### 0.3.3
 
 - **An order is one visit on the history page.** The page showed an order, each change of it, a payment on it, its hand-over and the invoice that bills it as separate visits. It now shows the order as it was last changed. The app reads the lines of the back office's invoices to find the ones that bill a till order, with the Read the role already has. The manifest is unchanged.

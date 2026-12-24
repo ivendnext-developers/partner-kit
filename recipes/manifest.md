@@ -84,7 +84,7 @@ A manifest is one file that adds **your record types and fields** to a retailer'
    **What leaves the retailer's iVendNext.** Nothing leaves that the retailer did not grant. A partner sees a retailer's data only through what the retailer grants: the integration key's permissions, the event feed, the remote till key's fixed context. A manifest cannot open another channel:
    - a **webhook** sends only its fixed, thin body (record type, name, event, time); the service reads the record with its key;
    - a **print format** loads nothing from outside the retailer's iVendNext (an image address can carry data out, so embed images as files or `data:` URIs);
-   - a **notification** goes to the retailer's people (by role, or by a field of the record), never to an address the manifest names.
+   - a **notification** goes to a role, or to the address in a field of the record (a customer's too, if the field has one), and the consent shows which. It never goes to an address the manifest names.
 
    Templates that read other retailer data (a receipt reading the company's tax number) are allowed where the output stays with the retailer's staff.
 

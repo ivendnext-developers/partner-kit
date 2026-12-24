@@ -84,6 +84,20 @@ class Refusals(unittest.TestCase):
         self.assertIn("serial numbers", merge.refusal([ok, count("B", row("X", 1, serial_no="SN1"))]))
         self.assertIn("bundle", merge.refusal([ok, count("B", row("X", 1, serial_and_batch_bundle="SABB-1"))]))
 
+    def test_a_request_to_count_is_refused(self):
+        """A draft that asks for a count (S82 makes them) has placeholder quantities at a rate of 0."""
+        ok = count("A", row("X", 5))
+        self.assertIn("B, row 2, has a quantity and no valuation rate",
+                      merge.refusal([ok, count("B", row("Y", 3), row("X", 1, rate=0))]))
+        self.assertEqual(merge.refusal([ok, count("B", row("X", 0, rate=0))]), "")            # counted: none left
+        self.assertEqual(merge.refusal([ok, count("B", row("X", 2, rate=0, allow_zero_valuation_rate=1))]), "")
+        self.assertEqual(merge.refusal([ok, count("B", row("X", 2, rate=0, batch_no="L1"))]), "")   # a lot of no value is a count
+
+    def test_goods_of_no_value_keep_their_tick(self):
+        free = row("X", 2, rate=0, allow_zero_valuation_rate=1)
+        self.assertEqual(merge.merge_rows([count("A", free), count("B", free)], merge.SUM)[0]["allow_zero_valuation_rate"], 1)
+        self.assertNotIn("allow_zero_valuation_rate", merge.merge_rows([count("A", free), count("B", row("X", 1))], merge.SUM)[0])
+
     def test_submitted_cancelled_company_purpose_and_serials_are_refused(self):
         ok = count("A", row("X", 1))
         cases = {"is submitted": count("B", row("X", 1), docstatus=1),

@@ -34,7 +34,7 @@ A hosted function has no crypto package. `signing.py` signs with the standard li
 
 ## The card e-mail
 
-The kit's rule is that a manifest's notification goes to the retailer's own people, so the retailer makes the one that goes to a member. A new **Notification**:
+*Customer* is one of the till's records, where a manifest's notification can only be a reminder before or after a date. So the retailer makes the one that goes to a member. A new **Notification**:
 
 - *Name*: anything you like, such as **Loyalty wallet card e-mail**
 - *Channel* **Email**, *Document Type* **Customer**, *Send Alert On* **Value Change**, *Value Changed* **pp_wlc_link (Phone wallet card link)**

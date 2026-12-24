@@ -13,6 +13,30 @@
   - So give your service's user the reports and the stores it needs, and nothing more.
 - **On an older site** (version 15), three things differ: `run_report` reads as a `user` named in the call; a named run is read whole, whoever made it; and `prepare_report` checks no right. Never pass a `user` or a run name that iVendNext did not give you.
 
+<a id="change-a-report"></a>
+## Change a report, and keep the change after an update
+
+The retailer wants one of iVendNext's reports with a column of their own. You cannot edit the report itself: Desk opens its record read-only, because each update brings that report again. So the change goes in the retailer's own copy. Choose the first way that fits:
+
+| The retailer wants | Do this | After an update |
+|---|---|---|
+| more columns, fewer columns or saved filters | **Add Column** and **Save** on the report's screen (the example below) | the copy keeps its columns and filters. Its figures come from iVendNext's report, so a correction we make there reaches the copy too |
+| a list of records, such as open orders by store | a report of your own in your manifest (`reports`, [the manifest recipe](manifest.md)) | it is part of your app. An update of iVendNext does not touch it |
+| a report that an app brought, changed | **Save As** on the report's screen, under the retailer's name, then change the copy. If you change the app's own report, a new version of the app can write over your change | the copy stays |
+| a new figure or another calculation | your service reads the report with `run_report` (below) and shows the figure on its own page or writes it to your own record | your code reads the columns by name, and says so if one is gone |
+
+**A worked example: the supplier's tax ID on *Accounts Payable Summary*.**
+
+1. In Desk, sign in as a user with the role *System Manager* or *Report Manager*, and a role that opens the report (here *Accounts User*), and open **Accounts Payable Summary**.
+2. Set the filters, so that the report shows rows.
+3. In the menu (⋯), press **Add Column**. In **From Document Type** choose *Supplier*, in **Field** choose *Tax ID*, and in **Insert After** the column it follows. Press **Submit**.
+4. In the menu, press **Save**. Type a name of the retailer's own, such as *Payables with tax ID*. The copy opens. It is in the *Report* list, of type *Custom Report*.
+5. Give the retailer that name. They open it by search, and a scheduled e-mail or `run_report` can use it by that name.
+
+**Add Column** offers any field of a record that the report's rows name, one you added in your manifest included. So a figure that the retailer keeps on the item or the customer goes on that record as a field first, and then into the report. A column that iVendNext adds to its report later does not appear in the copy: make the copy again to get it. The retailer's own steps are on the help site: [Add columns in Standard Report and Export](https://docs.ivendnext.com/docs/user/manual/en/how-to-add-columns-in-the-standard-report-and-export).
+
+Read in release 26.12.0's code; not run across an update.
+
 <a id="sell-through-by-size-and-colour"></a>
 ## Sell-through by size and color
 

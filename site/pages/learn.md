@@ -37,3 +37,8 @@ This page shows what you can build on iVendNext, and how: the ways in, the needs
 ## Your sandbox
 
 {{card: Request a sandbox | sandbox.md | A hosted site where you build and test your app.}}
+{{card: Demo data for your sandbox | demo_data.md | A made-up retail chain for your sandbox, ready to sell and to show a customer: stores, tills, people, items, stock and past sales.}}
+
+## Learn the product
+
+The help site has [training films for each role](https://docs.ivendnext.com/docs/training/training): the cashier, the store manager, the stockroom, the back office, the administrator and the partner developer. They are open to everyone.
