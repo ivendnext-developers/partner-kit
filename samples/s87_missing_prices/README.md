@@ -61,7 +61,7 @@ The tests: `python3 -m unittest discover -s samples/s87_missing_prices/tests -p 
 
 - Make an item with no price, receive one at a store, then run `python3 service/app.py --check service/.env.local`: it is in **Missing price**, *No price on this list*.
 - Open the line and click the address under **Add the price**. Type the rate, save, then run `--pass`: the line is gone.
-- Add a price for the case only to another listed item and run `--pass`: its line now reads *Another unit or pack*.
+- Add a price for the case only to another listed item and run `--pass`: its line now reads *Other unit or pack*.
 
 ## What it does not do
 
@@ -80,7 +80,7 @@ The app's prefix is a setting (`MSP_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.1.1
 
-- The help names the role that works beside *Sales Master Manager* (*Stock User*), and what to do when a tap rings a case priced only by several. The link names no unit: iVendNext's price form fills in the item's stock unit over it.
+- The help names the role that works beside *Sales Master Manager* (*Stock User*), and what to do when a tap rings a case priced only by several. The link names no unit: iVendNext's price form fills in the item's stock unit over it. Two of the *Why* texts are shorter (*Other unit or pack*, *Outside its dates*), so that the list shows them whole.
 
 ### 0.1.0
 

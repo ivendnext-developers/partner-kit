@@ -68,7 +68,7 @@
      "fieldname": "why",
      "fieldtype": "Select",
      "label": "Why",
-     "options": "No price on this list\nEnded or not started\nAnother unit or pack\nOnly for some lots",
+     "options": "No price on this list\nOutside its dates\nOther unit or pack\nOnly for some lots",
      "read_only": 1,
      "in_list_view": 1,
      "in_standard_filter": 1,

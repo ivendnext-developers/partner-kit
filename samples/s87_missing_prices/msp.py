@@ -29,8 +29,8 @@ CHUNK_BYTES = 2600                                # an `in` list stays under thi
 STAMP = "%Y-%m-%d %H:%M:%S.%f"
 
 NONE = "No price on this list"                    # short enough to read whole in the list
-DATES = "Ended or not started"
-UNIT = "Another unit or pack"
+DATES = "Outside its dates"
+UNIT = "Other unit or pack"
 LOTS = "Only for some lots"
 NOT_CHECKED = "Not finished last night. It goes first tonight."
 FULL = "500 are listed. The rest follow at the next night's check, as these are priced."
