@@ -1,0 +1,807 @@
+{
+ "manifest_version": 2,
+ "app": "pp_rgc",
+ "prefix": "PP RGC",
+ "title": "Returned goods check",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "The goods in a store's returns store on one sheet, checked and sent on. A returns store is one that a till's POS Profile names for returned goods and no till sells from. Each piece shows the return it came from, when, and the reason the cashier picked. The person who checks picks an outcome (Back to shelf, Repair, Back to supplier or Write off) and what they found, and presses Send on: the app drafts one stock entry for each store the goods go to, and one write-off. A person submits each one, and only then does stock move. A piece nobody has looked at stays on the next sheet. Every night, and at Refresh list, the app brings the sheet up to date with the stock the store holds. The steps are the retailer's to change. The service reads, as the app's user, till sales and returns (number, date, till, items, serial and lot numbers, reasons), item names, lot expiry dates, stock quantities, its own stock entries, and store, till and company names. It never asks for the customer. When it drafts a stock entry, the site's answer holds the items' cost: it is not used and not kept.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/rgc/refresh",
+  "https://host.docker.internal:8125/rgc/send"
+ ],
+ "doctypes": [
+  {
+   "name": "PP RGC Piece",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Quantity",
+     "non_negative": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "In the item's stock unit. Three and only one is damaged: type 1, decide it, save and press Refresh list. The other two get a row of their own."
+    },
+    {
+     "fieldname": "serial_or_lot",
+     "fieldtype": "Data",
+     "label": "Serial or lot",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Data",
+     "label": "Reason",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The reason the cashier picked at the return."
+    },
+    {
+     "fieldname": "outcome",
+     "fieldtype": "Select",
+     "label": "Outcome",
+     "options": "\nBack to shelf\nRepair\nBack to supplier\nWrite off",
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "Blank: the piece stays on the list."
+    },
+    {
+     "fieldname": "finding",
+     "fieldtype": "Select",
+     "label": "Finding",
+     "options": "\nAs new\nOpened\nDamaged\nFaulty\nIncomplete\nExpired\nOther",
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "What you found. Needed for any outcome but Back to shelf."
+    },
+    {
+     "fieldname": "column_more",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "goes_to",
+     "fieldtype": "Link",
+     "label": "Goes to",
+     "options": "Warehouse",
+     "ignore_user_permissions": 1,
+     "link_filters": "[[\"Warehouse\",\"is_group\",\"=\",0],[\"Warehouse\",\"disabled\",\"=\",0]]",
+     "description": "Blank: back to the store of the till that took the return; for Repair and Back to supplier, the store last picked here for the same outcome."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note"
+    },
+    {
+     "fieldname": "return_no",
+     "fieldtype": "Data",
+     "label": "Return",
+     "read_only": 1,
+     "description": "The return at the till that brought it in. Two like pieces with no serial number cannot be told apart."
+    },
+    {
+     "fieldname": "here_since",
+     "fieldtype": "Date",
+     "label": "Here since",
+     "read_only": 1,
+     "description": "The day of the return. Blank where the goods came in another way."
+    },
+    {
+     "fieldname": "result",
+     "fieldtype": "Select",
+     "label": "Result",
+     "options": "\nDrafted\nMoved\nNot moved",
+     "read_only": 1,
+     "description": "Drafted: a stock entry waits for someone to submit it. Moved: it was submitted."
+    },
+    {
+     "fieldname": "draft",
+     "fieldtype": "Data",
+     "label": "Stock entry",
+     "read_only": 1
+    },
+    {
+     "fieldname": "not_moved_because",
+     "fieldtype": "Small Text",
+     "label": "Not moved because",
+     "read_only": 1,
+     "depends_on": "not_moved_because"
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item code",
+     "options": "Item",
+     "read_only": 1,
+     "ignore_user_permissions": 1
+    },
+    {
+     "fieldname": "uom",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "read_only": 1
+    },
+    {
+     "fieldname": "till_line",
+     "fieldtype": "Data",
+     "label": "Till line",
+     "read_only": 1,
+     "hidden": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "serial_no",
+     "fieldtype": "Data",
+     "label": "Serial number",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "lot",
+     "fieldtype": "Data",
+     "label": "Lot",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "home_store",
+     "fieldtype": "Data",
+     "label": "Till's store",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "settled",
+     "fieldtype": "Check",
+     "label": "Settled",
+     "read_only": 1,
+     "hidden": 1,
+     "default": "0"
+    }
+   ],
+   "permissions": []
+  },
+  {
+   "name": "PP RGC Sheet",
+   "autoname": "format:{store} {sheet_number}",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sheet_date",
+     "fieldtype": "Date",
+     "label": "Date",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_head",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "refreshed_on",
+     "fieldtype": "Datetime",
+     "label": "Refreshed on",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "description": "A return appears once its sale has posted. Where sales post at the close of day, that is after the close."
+    },
+    {
+     "fieldname": "sent_at",
+     "fieldtype": "Datetime",
+     "label": "Sent at",
+     "read_only": 1,
+     "no_copy": 1,
+     "in_list_view": 1,
+     "search_index": 1,
+     "depends_on": "sent_at"
+    },
+    {
+     "fieldname": "section_top",
+     "fieldtype": "Section Break",
+     "depends_on": "top_line"
+    },
+    {
+     "fieldname": "top_line",
+     "fieldtype": "Small Text",
+     "label": "Worth knowing",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_pieces",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "pieces",
+     "fieldtype": "Table",
+     "label": "Returned goods",
+     "options": "PP RGC Piece"
+    },
+    {
+     "fieldname": "sheet_number",
+     "fieldtype": "Int",
+     "label": "Number",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "more",
+     "fieldtype": "Int",
+     "label": "Rows not listed",
+     "read_only": 1,
+     "hidden": 1,
+     "default": "0"
+    },
+    {
+     "fieldname": "checked_move",
+     "fieldtype": "Data",
+     "label": "Checked move",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "PP RGC Checker",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP RGC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Stock Entry",
+   "fieldname": "pp_rgc_sheet",
+   "fieldtype": "Link",
+   "label": "Returned goods sheet",
+   "options": "PP RGC Sheet",
+   "insert_after": "stock_entry_type",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1,
+   "depends_on": "pp_rgc_sheet",
+   "description": "The sheet whose goods this entry sends on."
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP RGC Sheet",
+   "link_doctype": "Stock Entry",
+   "link_fieldname": "pp_rgc_sheet",
+   "group": "Stock entries"
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP RGC Sheet",
+   "document_type": "PP RGC Sheet",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP RGC Open",
+     "allow_edit": "PP RGC Checker",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP RGC Sent on",
+     "allow_edit": "PP RGC Integration",
+     "workflow_builder_id": "2"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP RGC Open",
+     "action": "PP RGC Send on",
+     "next_state": "PP RGC Sent on",
+     "allowed": "PP RGC Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.checked_move == \"Send on\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "Only the app's service takes it, right after Send on checks the sheet: offered to no person",
+     "workflow_builder_id": "action-1"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 80
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP RGC Waiting",
+   "ref_doctype": "PP RGC Sheet",
+   "report_type": "Report Builder",
+   "columns": [
+    "store",
+    "pieces.item_name",
+    "pieces.qty",
+    "pieces.serial_or_lot",
+    "pieces.return_no",
+    "pieces.reason",
+    "pieces.here_since",
+    "pieces.outcome",
+    "more",
+    "name"
+   ],
+   "filters": [
+    [
+     "sent_at",
+     "is",
+     "not set"
+    ],
+    [
+     "pieces.qty",
+     ">",
+     0
+    ]
+   ],
+   "order_by": "store asc",
+   "roles": [
+    "PP RGC Checker",
+    "Stock Manager",
+    "System Manager"
+   ]
+  },
+  {
+   "name": "PP RGC Findings",
+   "ref_doctype": "PP RGC Sheet",
+   "report_type": "Report Builder",
+   "columns": [
+    "store",
+    "sent_at",
+    "pieces.item_name",
+    "pieces.qty",
+    "pieces.outcome",
+    "pieces.finding",
+    "pieces.goes_to",
+    "pieces.return_no",
+    "pieces.result",
+    "name"
+   ],
+   "filters": [
+    [
+     "sent_at",
+     "is",
+     "set"
+    ],
+    [
+     "pieces.outcome",
+     "is",
+     "set"
+    ],
+    [
+     "pieces.result",
+     "!=",
+     "Not moved"
+    ]
+   ],
+   "order_by": "sent_at desc",
+   "roles": [
+    "PP RGC Checker",
+    "Stock Manager",
+    "System Manager"
+   ]
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP RGC Moves to submit",
+   "document_type": "Stock Entry",
+   "function": "Count",
+   "filters": [
+    [
+     "pp_rgc_sheet",
+     "is",
+     "set"
+    ],
+    [
+     "docstatus",
+     "=",
+     0
+    ]
+   ],
+   "color": "#b26a00"
+  }
+ ],
+ "workspaces": [
+  {
+   "name": "PP RGC Returned goods check",
+   "blocks": [
+    {
+     "type": "header",
+     "data": {
+      "text": "<span class=\"h4\">Returned goods check</span>",
+      "col": 12
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Name the returns store on each till's POS Profile. A sheet appears here within 5 minutes for each store a till names for returns and no till sells from.",
+      "col": 12
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Returned goods sheets",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Returned goods waiting",
+      "col": 4
+     }
+    },
+    {
+     "type": "shortcut",
+     "data": {
+      "shortcut_name": "Returned goods findings",
+      "col": 4
+     }
+    },
+    {
+     "type": "number_card",
+     "data": {
+      "number_card_name": "PP RGC Moves to submit",
+      "col": 4
+     }
+    }
+   ],
+   "shortcuts": [
+    {
+     "type": "DocType",
+     "link_to": "PP RGC Sheet",
+     "label": "Returned goods sheets"
+    },
+    {
+     "type": "Report",
+     "link_to": "PP RGC Waiting",
+     "label": "Returned goods waiting"
+    },
+    {
+     "type": "Report",
+     "link_to": "PP RGC Findings",
+     "label": "Returned goods findings"
+    }
+   ],
+   "number_cards": [
+    {
+     "number_card_name": "PP RGC Moves to submit"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP RGC Sheet",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/returned_goods.html#the-sheet"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP RGC Returned goods feed",
+   "description": "the returned goods service reads returns and stock, writes the sheets and drafts the stock entries as this user",
+   "events": [
+    "PP RGC Sheet"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "refresh",
+   "point": "desk_action",
+   "label": "Returned goods check: refresh list",
+   "endpoint_url": "https://host.docker.internal:8125/rgc/refresh",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "send",
+   "point": "desk_action",
+   "label": "Returned goods check: send on",
+   "endpoint_url": "https://host.docker.internal:8125/rgc/send",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP RGC Sheet",
+   "label": "Refresh list",
+   "placement": "form",
+   "service": "refresh",
+   "roles": [
+    "PP RGC Checker"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "sent_at",
+     "operator": "is not set"
+    }
+   ]
+  },
+  {
+   "record_type": "PP RGC Sheet",
+   "label": "Send on",
+   "placement": "form",
+   "service": "send",
+   "roles": [
+    "PP RGC Checker",
+    "Stock Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "sent_at",
+     "operator": "is not set"
+    }
+   ]
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Stock Entry",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read",
+    "create"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Serial No",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Batch",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Serial and Batch Bundle",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Reason Code Master",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Setting",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Settings",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP RGC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP RGC Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "UOM",
+   "role": "PP RGC Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Stock Entry Type",
+   "role": "PP RGC Integration",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RGC Checker",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP RGC": "Returned goods check",
+    "PP RGC Sheet": "Returned goods sheet",
+    "PP RGC Piece": "Returned goods piece",
+    "PP RGC Checker": "Returns checker",
+    "PP RGC Integration": "Returned goods check (the app's own user)",
+    "PP RGC Open": "Open",
+    "PP RGC Sent on": "Sent on",
+    "PP RGC Send on": "Send on",
+    "PP RGC Waiting": "Returned goods waiting",
+    "PP RGC Findings": "Returned goods findings",
+    "PP RGC Moves to submit": "Moves to submit",
+    "PP RGC Returned goods check": "Returned goods check",
+    "PP RGC Returned goods feed": "Returned goods check"
+   }
+  }
+ ]
+}
