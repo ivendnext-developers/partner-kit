@@ -70,7 +70,7 @@ WORDS = {
     "over_limit": "{plan} covers {limit} of {item} on one sale: the customer pays the rest.",
     "partial_return": "A sale {payer} paid part of is returned whole: return every line it paid for.",
     "pays_nothing": "{plan} pays nothing on this sale: the customer pays it all.",
-    "no_allowance": "{plan} has no allowance left this month: the customer pays it all.",
+    "no_allowance": "{plan} has no allowance left for this customer this month: they pay it all.",
     "allowance": "{left} {currency} left this month on {plan}: the customer pays the rest.",      # on a cover, never a refusal
 }
 MESSAGE_MAX = 140           # the door takes a message of at most 140 characters

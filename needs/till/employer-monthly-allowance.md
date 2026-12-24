@@ -1,6 +1,6 @@
 ---
 id: employer-monthly-allowance
-title: Staff purchases the employer pays for, up to a sum each month
+title: Staff purchases the employer pays for, up to a sum a month each
 area: till
 topic: payment
 asks: Staff buy against a monthly limit; the employer pays up to an allowance and the person pays the rest
@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/third_party_payer.md
 sample: samples/s43_third_party_payer
 request: -
-verified: VERIFIED_LINE
+verified: run by kit sample S43 0.6.0 on test benches of release 26.12.0's code (2026-12-24, through the till's own calls: a share cut to what was left, nothing left, a return in part, a canceled sale and a canceled return, the month's last evening, two plans of one employer, an invoice made in Desk, two sales open at once)
 related: insurance-co-payment, staff-discount-monthly-allowance, account-customers-and-credit-limits
 ---
 ## What you build
@@ -25,4 +25,4 @@ A payer service, from sample S43 (`samples/s43_third_party_payer`). The employer
 - No allowance per day, per shift or per year.
 
 ## Tell the customer
-Your staff buy at the till, their employer pays up to a sum each month, and each person pays the rest on the same sale.
+Your staff buy at the till, their employer pays up to a sum each month for each of them, and the person pays the rest on the same sale.

@@ -367,7 +367,7 @@
      "fieldname": "allowance",
      "fieldtype": "Currency",
      "label": "Monthly allowance per customer",
-     "description": "0: none. The most this plan's payer pays for one customer in a calendar month, at all your stores together, over all the payer's plans. The payer pays up to what is left; the customer pays the rest."
+     "description": "0: none. The most the payer pays for one customer on this plan in a calendar month, at all your stores. What it has already paid for them this month counts, on any of its plans. It pays up to what is left; the customer pays the rest."
     },
     {
      "fieldname": "cb2",

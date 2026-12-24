@@ -119,7 +119,6 @@ class FakeShop:
         if values.get("modified") and values["modified"] != r.get("modified"):
             raise app.ShopUnreadable("the shop answered 417")       # saved since it was read
         r.update(copy.deepcopy(values), modified=f"2026-10-23 12:00:00.{next(self.seq):06d}")
-        return {"data": copy.deepcopy(r)}
 
     def feed(self, url, key, call, body):
         self._down(("feed", call))

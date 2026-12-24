@@ -414,9 +414,11 @@ class Allowance(Base):
     def sold(self, name, share, day="2026-10-05", **kw):
         return self.shop.book(name, [{"name": f"{name}-1", "item_code": "PHD-AMOX-500", "qty": 1, "payer_share": str(share), "patient_share": "0"}], posting_date=day, **kw)
 
-    def gave_back(self, name, of, back, day="2026-10-06", **kw):
-        return self.shop.book(name, [{"name": f"{name}-1", "item_code": "PHD-AMOX-500", "qty": -1, "payer_back": str(back)}], posting_date=day, is_return=1,
+    def gave_back(self, name, of, back, day="2026-10-06", billed=0, **kw):
+        doc = self.shop.book(name, [{"name": f"{name}-1", "item_code": "PHD-AMOX-500", "qty": -1, "payer_back": str(back)}], posting_date=day, is_return=1,
                               payer_claim_ref=kw.pop("payer_claim_ref", f"GEN-INS-{of}"), **kw)
+        self.shop.record_of(name, doc.get("doctype") or kw.get("doctype", "POS Invoice"))["back_billed"] = str(billed)
+        return doc
 
     def pays(self, amount=1000, **kw):
         """(what the payer pays of a sale of ``amount``, its code). With 1,000 to pay and no rule but the allowance, what is left."""
@@ -453,7 +455,7 @@ class Allowance(Base):
 
     def test_used_up_and_over_it_pay_nothing_and_say_so(self):
         self.sold("S1", 500)
-        words = "Generic Silver has no allowance left this month: the customer pays it all."
+        words = "Generic Silver has no allowance left for this customer this month: they pay it all."
         self.assertEqual((self.pays(), self.said), ((0, "no_allowance"), words))
         self.plan["allowance"] = 300                                                # lowered in the month: what was used stays used
         self.assertEqual((self.pays(), self.said), ((0, "no_allowance"), words))
@@ -472,8 +474,16 @@ class Allowance(Base):
 
     def test_a_return_whose_share_was_billed_back_carries_no_journal_and_gives_back(self):
         self.sold("S1", 300)
-        self.gave_back("R1", "S1", 300, payer_journal=None)
+        self.gave_back("R1", "S1", 300, payer_journal=None, billed=300)
         self.assertEqual(self.pays()[0], 500.0)
+
+    def test_a_return_whose_closing_was_cancelled_gives_nothing_back(self):
+        """The payer owes the sale's share again. Of 300, 100 had been billed to the customer before the return: that part stands."""
+        self.sold("S1", 300)
+        self.gave_back("R1", "S1", 300, payer_journal=None)
+        self.assertEqual(self.pays()[0], 200.0)
+        self.shop.record_of("R1")["back_billed"] = "100"
+        self.assertEqual(self.pays()[0], 300.0)
 
     def test_a_cancelled_sale_and_a_cancelled_return_are_not_counted(self):
         """Cancelled before its day was posted, a sale keeps its journal's number on its record: the sale itself says it is cancelled."""
@@ -583,7 +593,8 @@ class Allowance(Base):
             self.svc.left(self.svc.shop, self.plan, "C1", "2026-10-23", clock[0] - 4.1)
 
     def test_a_store_that_has_not_taken_the_update_keeps_its_payer(self):
-        """It has no such field: it says so (a refusal of its own kind), or answers the plan's row without it."""
+        """It has no such field, and says so by a refusal of its own kind. A plan that comes without the field is another thing: its
+        level was raised, and nothing is paid on a limit that cannot be read."""
         self.sold("S1", 400)
         read = self.shop.get_list
 
@@ -594,9 +605,28 @@ class Allowance(Base):
 
         def leaves_out(url, key, doctype, fields, *a, **k):
             return [{k_: v for k_, v in r.items() if k_ != "allowance"} for r in read(url, key, doctype, fields, *a, **k)]
-        for older in (refuses, leaves_out):
-            self.shop.get_list = older
-            self.assertEqual((self.pays(), self.said), ((1000.0, None), None))
+        self.shop.get_list = refuses
+        self.assertEqual((self.pays(), self.said), ((1000.0, None), None))
+        self.shop.get_list = leaves_out
+        self.assertEqual(self.coverage()[0], 503)
+
+    def test_the_stores_refusal_of_a_read_reaches_the_service_as_a_missing_field(self):
+        """Through the real reader: a store that has not taken the update keeps its payer; a refused bill-back keeps its words."""
+        import urllib.error
+        import urllib.request
+        kinds = ["DataError", "PermissionError"]
+
+        class Opener:
+            def open(self, req, timeout=None):
+                raise urllib.error.HTTPError(req.full_url, 417, "E", {}, io.BytesIO(json.dumps({"exc_type": kinds[0]}).encode()))
+        self.addCleanup(setattr, urllib.request, "build_opener", urllib.request.build_opener)
+        urllib.request.build_opener = lambda *a: Opener()
+        svc = app.Service(conf())
+        self.assertEqual(svc.allowance(svc.shop, {"name": "P"}), 0)
+        kinds.pop(0)
+        with self.assertRaises(app.ShopUnreadable) as e:
+            svc.allowance(svc.shop, {"name": "P"})
+        self.assertNotIsInstance(e.exception, app.NoSuchField)
 
     def test_a_field_the_store_does_not_have_is_told_by_its_kind_not_its_words(self):
         def got(body):
@@ -611,7 +641,7 @@ class Allowance(Base):
         self.sold("S1", 300, contact_mobile="0700 000 001")
         self.pays()
         self.assertEqual({k for d, r in self.shop.sent if d == "POS Invoice" for k in r}, {"name", "posting_date", "is_return", app.LINK})
-        self.assertEqual({k for d, r in self.shop.sent if d == app.RECORD for k in r}, {"name", "sale_doctype", "sale", "payer_code", "claim_ref", "payer_share", "back", "journal"})
+        self.assertEqual({k for d, r in self.shop.sent if d == app.RECORD for k in r}, {"name", "sale_doctype", "sale", "payer_code", "claim_ref", "payer_share", "back", "back_billed", "journal"})
         self.assertEqual({k for d, r in self.shop.sent if d == "PP ICP Member" for k in r}, {*app.COVER_FIELDS})   # no policy, card or member number at the press
         mine = [c[2] for c in self.shop.calls if c[0] == "list" and c[1] == "Sales Invoice"]
         self.assertEqual(mine, [[["customer", "=", "C1"], ["docstatus", "=", 1], ["posting_date", ">=", "2026-10-01"], [app.LINK, "is", "set"]]])
@@ -629,7 +659,7 @@ class Allowance(Base):
         self.assertTrue(self.said.startswith("123456.78 KES left this month on Monthly meals") and self.said.endswith("…: the customer pays the rest."), self.said)
         self.plan["allowance"] = "0.001"
         self.pays()
-        self.assertTrue(self.said.endswith("… has no allowance left this month: the customer pays it all.") and len(self.said) == 140, self.said)
+        self.assertTrue(self.said.endswith("… has no allowance left for this customer this month: they pay it all.") and len(self.said) == 140, self.said)
 
     def test_random_months_never_pass_the_allowance_and_every_split_adds_up(self):
         """Two hundred months of one customer: each sale asked, booked as answered, some returned in part or whole, some cancelled. What
@@ -1361,6 +1391,17 @@ class Claims(Base):
         finally:
             urllib.request.build_opener = keep
         self.assertEqual(got, {"refused": "Bill back an amount above zero."})
+
+    def test_a_save_receives_nothing_of_the_record_and_a_refused_one_is_no_save(self):
+        """A ``PUT`` is answered with the whole record, who made it too. ``bulk_update`` answers 200 to a refusal."""
+        api, sent = app.ShopApi(), []
+        api._call = lambda url, key, method, path, query=None, body=None, **k: sent.append((method, path, query, json.loads(body["docs"]), k)) or {"message": {"failed_docs": []}}
+        self.assertIsNone(api.update("https://x", "k", "PP ICP Remittance", "R 1", {"status": "Matched", "lines": [{"name": "l1"}]}, wait=7))
+        self.assertEqual(sent, [("POST", "/api/method/ivendnext_mpos.api.v1.bulk_update", None,
+                                 [{"doctype": "PP ICP Remittance", "docname": "R 1", "status": "Matched", "lines": [{"name": "l1"}]}], {"wait": 7})])
+        for answer in ({"message": {"failed_docs": [{"doc": {}, "exc": "TimestampMismatchError"}]}}, {}, {"message": None}, {"message": {}}):
+            api._call = lambda *a, **k: answer
+            self.assertRaises(app.ShopUnreadable, api.update, "https://x", "k", "PP ICP Claim", "C", {})
 
     def test_a_lines_price_is_asked_in_the_calls_body_and_an_answer_without_one_is_no_answer(self):
         api, sent = app.ShopApi(), []

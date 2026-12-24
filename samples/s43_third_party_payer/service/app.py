@@ -95,6 +95,7 @@ ROUTES = {"/icp/payer": ("payer", "payer"),
           "/icp/press/billback": ("billback", "desk_action")}
 NOW = ("payer", "claims", "file", "remit", "ready", "settle", "billback")      # the subscriptions this version installs
 DOOR_METHOD = "/api/method/ivendnext_mpos.api.v1.payer_bill_back"
+SAVE_METHOD = "/api/method/ivendnext_mpos.api.v1.bulk_update"
 DETAILS_METHOD = "/api/method/ivendnext_mpos.api.v1.get_item_details"
 # What the payer door stores for a sale and its lines (payer.md §4b; a return's give-back, §4c): on the sale's payer
 # record, which the sale names in LINK; each record line names its sale line by position (``line``, the line's idx).
@@ -131,7 +132,7 @@ REMIT_FIELDS = ["name", "payer", "status", "creation"]
 REMIT_LINES = ["idx", "name", "claim_ref", "paid", "rejected", "reason", "expected", "result"]
 # what the month's count reads of a payer sale and of its payer record
 USED_SALES = ["name", "posting_date", "is_return", LINK]
-USED_RECORDS = ["name", "sale_doctype", "sale", *(DOOR[k] for k in ("payer", "claim_ref", "line_payer", "line_back", "journal"))]
+USED_RECORDS = ["name", "sale_doctype", "sale", *(DOOR[k] for k in ("payer", "claim_ref", "line_payer", "line_back", "journal")), "back_billed"]
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
@@ -218,8 +219,12 @@ class ShopApi:
     def insert(self, url, key, doctype, doc):
         return self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc)
 
-    def update(self, url, key, doctype, name, values, wait=READ_TIMEOUT):
-        return self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values, wait=wait)
+    def update(self, url, key, doctype, name, values, wait=READ_TIMEOUT) -> None:
+        """Save these fields of a record and receive nothing of it: a ``PUT`` is answered with the whole record, the sign-in
+        name of who made and last changed it too. The shop answers 200 to a refusal, and names it in ``failed_docs``."""
+        out = self._call(url, key, "POST", SAVE_METHOD, body={"docs": json.dumps([dict(values, doctype=doctype, docname=name)])}, wait=wait)
+        if (out.get("message") or {}).get("failed_docs") != []:
+            raise ShopUnreadable("the shop refused a save")
 
     def feed(self, url, key, call, body):
         """The event feed's door (tools/feed_client's DoorFeed: events · done · failed, each a POST)."""
@@ -464,9 +469,9 @@ class Service:
             rows = self._list(shop, self.dt("Plan"), ["name", "allowance"], [["name", "=", plan["name"]]])
         except NoSuchField:
             return C.ZERO
-        if not rows:
-            raise ShopUnreadable("the plan did not come")
-        return C.D(rows[0].get("allowance"))
+        if not rows or "allowance" not in rows[0]:          # the store leaves out a field that this user may not read
+            raise ShopUnreadable("the plan's allowance did not come")
+        return C.D(rows[0]["allowance"])
 
     def left(self, shop, plan, customer, day, t0=None) -> C.Decimal | None:
         """What is left of the plan's allowance for this customer in the sale's calendar month, or None when it has none."""
@@ -478,7 +483,8 @@ class Service:
         """What this payer has paid for this customer in the calendar month of ``day``, over all its plans, less what returns of
         those sales gave back. Counted from the customer's own booked sales (submitted: a cancelled one is not read) and the payer
         record each names. A sale without its journal had its day's closing cancelled, and the payer owes nothing for it. A return
-        gives back to its own sale, whatever its own day: the return of last month's sale gives nothing to this month."""
+        gives back to its own sale, whatever its own day: the return of last month's sale gives nothing to this month. A return
+        without its journal gives back what had been billed to the customer before it (all of it, or its closing was cancelled)."""
         first = datetime.date.fromisoformat(day).replace(day=1)
         after = (first + datetime.timedelta(days=32)).replace(day=1).isoformat()
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -496,7 +502,7 @@ class Service:
                 continue                # another payer's, or an amended invoice that still names the cancelled one's record
             ref = rec.get(DOOR["claim_ref"])
             if int(s.get("is_return") or 0):
-                back[ref] = back.get(ref, C.ZERO) + abs(C.D(rec.get(DOOR["line_back"])))
+                back[ref] = back.get(ref, C.ZERO) + abs(C.D(rec.get(DOOR["line_back"] if rec.get(DOOR["journal"]) else "back_billed")))
             elif str(s["posting_date"]) < after and rec.get(DOOR["journal"]):
                 share[ref] = share.get(ref, C.ZERO) + C.D(rec.get(DOOR["line_payer"]))
         return sum((max(v - back.get(ref, C.ZERO), C.ZERO) for ref, v in share.items()), C.ZERO)
