@@ -6,6 +6,8 @@ This app makes a customer group give some sale details before they pay. The reta
 
 It can also check who buys on account (*Account buyers*). The retailer keeps a list of people for each account customer, and the till leaves **On Account** out when the buyer named on the sale is not on that customer's list. Cash and cards stay.
 
+![At the till: On Account left out, because the buyer typed is not on this account's list](screenshots/required-sale-details-buyers-till.png)
+
 **Industries:** every industry
 
 **When to use it:** a sale detail matters for some customers only. The *Required* switch on a Sale Attribute applies to every customer on every till; this app applies it only to the groups and tills the retailer names.
@@ -57,7 +59,7 @@ ivn try
 
 ### 1.2.0
 
-- *Account buyers*: a list for each customer of who may buy on its account, by name or number, with a last day and a largest sale if wanted. The till leaves the *On Account* methods out for anyone else. New: `buyers.py`, two record types and a setting, two save rules, the role `PP RSD Account Buyers`, and read on Mode of Payment and Warehouse for the app's user. Nothing changes until the retailer chooses the buyer's detail, or on a site that has not updated. Manifest 0.3.0.
+- *Account buyers*: a list for each customer of who may buy on its account, by name or number, with a last day and a largest sale if wanted. The till leaves the *On Account* methods out for anyone else. New: `buyers.py`, two record types and a setting, two save rules, the role `PP RSD Account Buyers`, and read on Mode of Payment and Warehouse for the app's user. Nothing changes until the retailer chooses the buyer's detail, or on a site that has not updated. Manifest 0.3.0; 0.3.1 gives the app's own left menu its plain heading.
 - The app's own refusal ends *then Checkout*, as the till's button reads (it said *then Pay*).
 
 ### 1.1.3

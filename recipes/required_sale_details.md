@@ -65,10 +65,14 @@ An account customer gives the retailer a list of the people who may buy on its a
 
 If the till offers nothing but **On Account**, the sale is refused with the same sentence.
 
+![The list of one customer in Desk: a name, a number, a last day and a largest sale](../samples/s50_required_sale_details/screenshots/required-sale-details-buyers-list.png)
+
+![At the till: On Account left out, because the buyer typed is not on this account's list](../samples/s50_required_sale_details/screenshots/required-sale-details-buyers-till.png)
+
 **Build it like this:**
 
 1. **Leave out only methods that this till offers.** Read every *Mode of Payment* of type *On Account*, and name those in the call's `offered_tenders`. One name the till does not offer voids your whole answer, and the down answer leaves **On Account** open.
-2. **Read the list by its *Customer* field,** never by the record's name: a renamed customer's record keeps its old name. Use no row that names another customer.
+2. **Read the list by its *Customer* field,** never by the record's name: a renamed customer's record keeps its old name. Give your prefix a plain name in `translations` too: it is the heading of your app's own left menu. Use no row that names another customer.
 3. **Compare whole texts,** tidied the same way on both sides: spaces, capitals and invisible marks do not count; an accent does, and *0042* is not *42*. Accept nothing near. Two rows that match stop the sale on account: your service cannot tell which person it is.
 4. **Count the last day on the store's own calendar:** the **Time Zone** on its Warehouse, else the site's. *System Settings* is read whole or not at all, so do not ask for a right on it: give your own settings record a hidden **Link** to it with that default, and a read-only field with `fetch_from` `site.time_zone`. iVendNext fills the field each time the record is saved. Compare the largest sale with `totals.grand_minor`.
 5. **Read the list at each such sale and never keep it,** so a person taken off it cannot buy at the next Checkout. Keep for a minute only which customers have a list: a customer's first list takes up to a minute to count. Measured on our bench: a list of 1,000 people, ten tills at once, answered in 0.1 s at the median and 1.6 s at the slowest, of the 3 s the till waits.
