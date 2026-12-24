@@ -372,6 +372,12 @@
    "title": "Supplier returns"
   }
  ],
+ "s89_trade_in": [
+  {
+   "app": "ivendnext_trd",
+   "title": "Trade-in"
+  }
+ ],
  "s87_missing_prices": [
   {
    "app": "ivendnext_msp",
