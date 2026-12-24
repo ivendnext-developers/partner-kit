@@ -4,6 +4,8 @@ This app runs the kitchen from screens instead of paper: a screen for each stati
 
 **The morning after,** the app writes one *Kitchen day* a store: how many tickets were sent, how many were timed, the average minutes from *Send* to *Ready*, how many were late, the same by station and hour, and the dishes taken off or given free after the kitchen had them. A ticket nobody tapped is counted, never timed, so an idle screen does not read as a fast kitchen.
 
+![A kitchen day in Desk: six tickets, all timed, 20.2 minutes on average, six late, and the same for the cold station and the hot line](screenshots/04_kitchen_day.png)
+
 ![A station screen on a tablet: the grill's tickets, oldest first, each with its timer](screenshots/01_station.png)
 
 **Industries:** Hospitality
@@ -57,7 +59,7 @@ ivn try
 
 ### 1.4.0
 
-Manifest 0.4.0. An update asks for *Read* on five record types of the retailer's (above).
+Manifest 0.4.1. An update asks for *Read* on five record types of the retailer's (above).
 
 - **Kitchen times.** A new record, *Kitchen day*, one a store and day, made each morning by a pass every hour (`app.json` `schedule`): tickets, how many were timed, the average minutes from *Send* to *Ready*, late tickets by the store's own *Late after*, the average of the last seven days, and the same by station and hour.
 - **Dishes taken off or given free after sending,** with the station, and the reason typed for a free one (the till asks for none when a dish is taken off), on the record and in a list of their own.
