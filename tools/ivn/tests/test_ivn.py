@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -988,6 +989,15 @@ class Try(Base):
 
 
 class TestLocal(Base):
+    def setUp(self):  # a free port for each test: another part of this folder's tests, run at the same time, answered on 8000
+        super().setUp()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        for p in (mock.patch.dict(os.environ, {"PORT": str(port)}), mock.patch.object(ivn, "LOCAL_URL", f"http://localhost:{port}")):
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_test_local_answers_on_the_laptop_with_the_test_secret(self):  # ⭐ UX-144 (J3-10)
         folder = combine.combine(["s23"], "ACME LOC", self.work)
         self.in_app(folder)
