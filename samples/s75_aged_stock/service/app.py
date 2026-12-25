@@ -438,7 +438,8 @@ class Service:
         if doc:
             if not ags.changed(doc.get("lines") or [], lines) and all(doc.get(k) == v for k, v in rule.items() if v):
                 return "same"
-            door.update(ags.REVIEW, doc["name"], {"lines": lines, "modified": doc["modified"], **rule})   # not over a manager's save
+            # dated as its figures are, so a review a store sat on for weeks is of the day it was decided; not over a manager's save
+            door.update(ags.REVIEW, doc["name"], {"review_date": today.isoformat(), "lines": lines, "modified": doc["modified"], **rule})
             return "refreshed"
         if not lines:
             return "same"

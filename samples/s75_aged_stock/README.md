@@ -41,11 +41,12 @@ For the day's old items the service reads, once for the whole site, what every s
 
 **The report *Aged stock, decided*** is the list for the trade meeting: every line that somebody decided on a review whose actions are made, with its quantity and worth, the newest review first. Its lines keep the worth they were approved at. A line nobody decided is not in it.
 
-- **For one meeting,** filter it first: *Review date*, the day the reviews were made, and *Company* where you have more than one, or two currencies are added together.
+- **For one meeting,** filter it first: *Review date* (the day the store proposed), and *Company* where you have more than one, or two currencies are added together.
 - **Moves apart from markdowns:** then **Add Group** on *Treatment*, *Sum* and *Value (Aged item)* gives each treatment's worth. Not the plain *Value* in that list: it is the whole review's, added once for every line.
 - **A *Keep* can show a *Qty* of 0:** its worth is then all of the item's old stock. A move drafted for fewer than were approved keeps the approved figure here; its action says how many went.
 - **A move cancelled later stays,** since it was decided; *Aged stock action* says what became of it. A line whose stock had gone when it was approved says so in its *Note*, and made no action.
-- It reads the reviews as they are: no field, no right and nothing in the service is new.
+- **Review date** moves with the review: each night's refresh of a *Draft* sets it to that day, so a review that a store sat on for three weeks is of the day it was decided, not of the day it was made.
+- It reads the reviews as they are: no field and no right is new.
 
 **A transfer that still waits:** approving a transfer drafts it, and the goods leave only when a person submits the draft. The day after, each transfer whose draft is still not submitted rings its owner's bell once. After its *Act by* date the overdue e-mail follows, as before.
 
@@ -144,7 +145,8 @@ Both workflows are the retailer's to change, and the service stays right when th
 - A new report, *Aged stock, decided*: what was decided over the reviews already made, with its worth.
 - A notice to the owner of a transfer whose draft still waits the day after it was made.
 - *To store* and *Sold there* stand beside *Qty* in *Aged stock in all stores*, before *Value*. *Sold there* is what the *Suggested store* sold, as before.
-- **To update a copy:** take `manifest.json`. The code is 0.5.1's. No new right and no new field, and neither workflow changes, so the retailer's own steps stay. A retailer who saved a copy of a report keeps it as saved.
+- **Review date** is the day of the review's last nightly refresh, so of the day the store decided. Until now it stayed at the day the review was made. Every site you serve gets this from the service, updated or not.
+- **To update a copy:** take `service/app.py` and `manifest.json`. No new right and no new field, and neither workflow changes, so the retailer's own steps stay. A retailer who saved a copy of a report keeps it as saved.
 
 ### 0.5.1
 

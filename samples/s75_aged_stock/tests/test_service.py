@@ -234,6 +234,16 @@ class ReviewTest(unittest.TestCase):
         ln = self.review()["lines"][0]
         self.assertEqual((ln["treatment"], ln["qty"], ln["stock"]), ("Write off", 2, 5))
 
+    def test_a_draft_a_store_sat_on_is_dated_the_day_it_is_decided_and_a_proposed_one_stays(self):
+        self.svc.review_site(self.shop)
+        self.review()["review_date"] = "2025-11-25"                        # made three weeks ago
+        self.shop.ageing["Store A"][0]["earliest"] += 1
+        self.svc.review_site(self.shop)
+        self.assertEqual(self.review()["review_date"], "2025-12-16")
+        self.review().update(review_date="2025-12-15", workflow_state=ags.R_PROPOSED)
+        self.svc.review_site(self.shop)
+        self.assertEqual(self.review()["review_date"], "2025-12-15")
+
     def test_a_proposed_review_is_left_as_the_store_proposed_it(self):
         self.svc.review_site(self.shop)
         self.review()["workflow_state"] = ags.R_PROPOSED
