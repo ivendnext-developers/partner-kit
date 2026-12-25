@@ -146,7 +146,7 @@ CANARIES = [
     ("no second first order while one is coming", BY, "                if (z, store) in self.open:\n", "                if False:\n", OL + "test_a_second_change_drafts_no_second_first_order"),
     ("nor of two approved side by side", OR, 'elif joins and (p["item"], store) in taken:', "elif False:", OL + "test_of_two_sent_side_by_side_the_second_approved_drafts_none"),
     ("a lost first order is said", BY, "(num(p.get(\"waits\")) or p.get(\"result\") in", "(p.get(\"result\") in", OL + "test_a_deleted_draft_starts_nothing_until_a_person_says_so"),
-    ("the press leaves what is coming", OR, "mine = [p for p in waits if buy.may_start(p, site.today)]", "mine = waits", OL + "test_a_press_leaves_the_levels_whose_goods_are_coming"),
+    ("the press leaves what is coming", OR, "waits, mine = found, [p for p in found if buy.may_start(p, site.today)]", "waits = mine = found", OL + "test_a_press_leaves_the_levels_whose_goods_are_coming"),
     ("a week with nothing arrived may be handed over", BY, "need and need <= today - datetime.timedelta(days=7))\n\n\ndef", "False)\n\n\ndef", OL + "test_sent_a_week_ago_with_nothing_arrived_may_be_handed_over"),
     ("no level where none was asked for", R, "            if not wants_level(line):\n                for p", "            if False:\n                for p", OL + "test_no_level_where_none_was_asked_for"),
     ("a first quantity at its level is said", BY, 'p["first_qty"] <= p["level"]', 'p["first_qty"] < p["level"]', OL + "test_a_first_quantity_at_its_level_is_said_before_the_approval"),
@@ -173,7 +173,7 @@ CANARIES = [
     ("and is not read over at the next send", OR, "or doc.get(\"item_group\"):      # picked", "or False:      # picked", OC + "test_a_lines_own_curve_read_from_the_whole_category_stands_at_the_next_send"),
     ("goods on the road hold the level back", OR, " and not buy.on_road(now):", ":", OM + "test_a_level_waits_while_some_of_its_goods_are_on_the_road"),
     ("a request part of which came is not silent", BY, "        some |= {p[\"request\"]} if num(p.get(\"arrived\")) else set()\n", "", OL + "test_a_request_of_which_one_size_came_is_not_called_silent"),
-    ("the press looks at the requests as they are now", OR, "            self.follow_change(door, site, c[\"name\"]", "            str((door, site, c[\"name\"]", OL + "test_the_press_finds_a_draft_deleted_the_same_day"),
+    ("the press looks at the requests as they are now", OR, "        if found and not any(buy.may_start(p, site.today) for p in found):", "        if False:", OL + "test_the_press_finds_a_draft_deleted_the_same_day"),
     ("a warehouse that sends nothing is said", BY, "        if direct and line.get(\"filled_from\"):", "        if False:", OD + "test_a_warehouse_named_for_stores_that_buy_direct_is_said"),
     ("Draft the order names what waits", S, "        if first := sum(bool(rng.num(ln.get(\"waits\"))) for ln in lines):", "        if first := 0:", OL + "test_draft_the_order_says_what_waits_for_a_first_order"),
     # the warehouse's buy
