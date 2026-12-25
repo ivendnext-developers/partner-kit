@@ -13,9 +13,12 @@ A *Customer segment* is a rule from a short list of conditions; a customer fits 
 | **Net spend** in the last 90 or 365 days, at least and at most | at least 500 in 90 days |
 | **Home store** is one of a list | the two city stores |
 | **Customer group** is one of a list | Gold |
+| **Loyalty member** | every member, one who never bought at a till too |
+| **Points about to expire** in the next days | members with points that expire in the next 30 days |
+| **Level** is one of a list | Gold and Platinum |
 | **Gave consent** for a purpose, on the channel the list is sent on, in the Consent app ([S69](../s69_consent/README.md)) | *Offers and news* by SMS |
 
-No birth date, gender or other personal attribute can be chosen. **Count** on the segment shows how many customers fit now. The segment moves by a workflow the retailer can change ([the recipe](../../recipes/customer_segments.md#when-the-retailer-changes-the-steps)):
+No birth date, gender or other personal attribute can be chosen. **Count** on the segment shows how many customers fit now. **What they buy** shows what they spend on, by item group: the last 365 days, beside this month or the next one as it was last year. The person picks a store or a group of stores, and a person kept to one store by a user permission can pick only that one. The segment moves by a workflow the retailer can change ([the recipe](../../recipes/customer_segments.md#when-the-retailer-changes-the-steps)):
 
 | State | What the app does |
 |---|---|
@@ -39,7 +42,7 @@ ivn new acme_segments --from s79
 
 What a partner usually changes:
 
-- **The conditions:** `seg.py` `filters_of` and the segment's fields in `manifest.json`; a partner adds a condition (an item group bought, a loyalty tier) as a field the night's work writes on *Customer activity* and a filter on it.
+- **The conditions:** `seg.py` `filters_of` and the segment's fields in `manifest.json`; a partner adds a condition (an item group bought) as a field the night's work writes on *Customer activity* and a filter on it.
 - **The periods:** `seg.py` `WINDOWS` (90 and 365 days) with the activity's fields, and the night's hour (`WORK_HOUR`).
 - **The steps:** the workflow in `manifest.json`; a partner adds an approval before **Activate**.
 - **The names:** the record types in `manifest.json`; `SEG_PREFIX` names them for the service, and `SEG_CONSENT_PREFIX` names the retailer's Consent app (`IVENDNEXT CNS`, the App library's, by default).
@@ -53,16 +56,18 @@ More: the [recipe](../../recipes/customer_segments.md).
 1. The role **PP SEG Manager** (*Segments manager*) for the people who build lists. Give them no store permission, so they see every customer.
 2. For a consent condition only: install the Consent app, and in **Role Permissions Manager** give the app's role **PP SEG Integration** (*Customer segments service*) **Read** on **Consent** and on **Consent purpose**. The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, a segment that names a purpose keeps its members as they were, a paused one too, and its *Note* says why.
 3. Open **Lapsing regulars**, change its figures, **Save**, press **Count**, then **Actions** → **Activate**. Make your own segments the same way.
+4. *Points about to expire* needs an expiry on the loyalty program (**Point Expiry Setup**): without one, points never expire and nobody fits.
 
 The first pass works out every named customer's activity at once; after that the night's work runs from 02:00 on the site's clock. *Customer segments settings* says when it last ran and how many rows it had no time for (the next pass writes them).
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read, write and create its records and delete its activity rows and members (`permissions` in `manifest.json`);
+- on the record types the app adds, read, write and create its records and delete its activity rows, members and *What they buy* answers (`permissions` in `manifest.json`);
 - from `role_rights`, read POS Invoice (the till's sales and returns, added up by customer, each order changed or cancelled, and the days of the sales of a customer whose last visit was an order cancelled whole), POS Profile (each till's store and its own customer), Warehouse (the store's *Cash Customer*, one field asked for by name), Customer (the group, the disabled tick and when it changed) and System Settings (the site's time zone);
+- from `role_rights`, read the loyalty records: Loyalty Journal (each member's points by expiry day), Loyalty Level (the levels' names and where they begin) and Loyalty Setup (the days of grace). *PP SEG Manager* may pick a level (*Select* on Loyalty Level);
 - read the Consent app's purposes and consents, once the retailer gives the role Read on them (setup step 2).
 
-It reads customers by their ID (on a site that names customers by their name, the ID is the name), never their phone or e-mail, an item or a sale's lines, and it changes no sale, no customer, no price and no customer group. *PP SEG Manager* writes segments and reads and exports the activity and the members, which only the app writes.
+It reads customers by their ID (on a site that names customers by their name, the ID is the name), never their phone or e-mail. For *What they buy* it adds up their sales' lines by item group, and never reads an item or a line by itself. It keeps nothing of a member's points or purchases after the pass or the press, and it changes no sale, no customer, no price and no customer group. *PP SEG Manager* writes segments, and reads and exports the activity, the members and the answers, which only the app writes.
 
 ## Run it
 
@@ -82,11 +87,18 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 - On a paused segment with a consent condition, set one member's consent to *Withdrawn* in Consent: after the night's work that member is gone and every other is still there.
 - On the members' list, tick any member, **Actions** → **Export**, **Export Type** *Filtered Records*, **Select All** fields (only *ID* is ticked at first).
 
+- Make a segment with **By points about to expire**, 30 days, and press **Count**. **Next points expire on** on each member's *Customer activity* says the day.
+- Press **What they buy** on any segment, pick the top group of stores: the answer opens, with a line for each item group. Its total for 365 days is the net spend of the segment's customers on *Customer activity*, as of now.
+
 ## What it does not do
 
 - It sends nothing: a sender (a marketing platform, a partner's app) reads *Segment member* with its own key and asks Consent before each send.
 - It never writes a customer group or a price: an offer for a segment is a partner's version.
-- Only customers who bought at a till have activity: a customer imported, signed up elsewhere or buying only on a web store is in no segment.
+- Only customers who bought at a till fit a segment, and loyalty members where a condition under *Loyalty* is ticked: a customer imported or buying only on a web store, who is no member, is in no segment.
+- Levels and points are last night's: a member who spends their points today leaves the list tonight.
+- *What they buy* counts till sales only, as visits and spend do: no invoice made in Desk and no web store. An order counts on the day it was made, at its last value, and not again when it is handed over. A return comes off on its own day.
+- *What they buy* on a list of many thousands can take longer than a press: it reads *Working* and the hourly pass finishes it.
+- A loyalty level that *Customer activity* names cannot be deleted: rename it, or wait until its members have moved to another one.
 - Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
 - An order cancelled in part is still a visit, at what is left of it. A sale brought back stays a visit, and its value comes off the spend.
 - A retailer who names a real customer as a store's *Cash Customer* takes that customer off every list.
@@ -104,6 +116,13 @@ A sale with no customer on it goes to the *Cash Customer* on the store's Warehou
 The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The activity and the members are worked out from the sales again, so a copy moves only its segments: copy them with `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.4.0
+
+- **Three loyalty conditions:** *Loyalty member*, *Level is one of* and *Points expire in the next (days)*. The night's work reads each member's level and points and writes them on *Customer activity*, with the last day the till takes the next points to expire, the program's days of grace included. A member who never bought at a till has an activity too, and fits only where a loyalty condition is ticked: no list made before changes.
+- **What they buy:** a second button on a segment. It adds up what the segment's customers bought by item group, for the last 365 days and for this month or the next one last year, at the stores picked. A Draft answers for the customers who fit now. The answer is a record that carries its store, so the site's own user permissions decide who reads it.
+- **New rights:** the app's role reads Loyalty Journal, Loyalty Level and Loyalty Setup, and *Segments manager* may pick a level. The retailer agrees to them once, at the update. **What they buy** has a service of its own, so **Count** keeps its consent.
+- The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py`, `service/app.py` and the manifest's new record types, rights, service and button; a service for one retailer also takes `IVN_BUYS_SECRET`.
 
 ### 0.3.0
 

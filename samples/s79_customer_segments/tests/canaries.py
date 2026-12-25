@@ -25,6 +25,7 @@ S, R, MF = "service/app.py", "seg.py", "manifest.json"
 T = "test_service.ServiceTest."
 RU = "test_rules."
 M = "test_manifest.ManifestTest."
+L, LR, B = "test_loyalty.LoyaltyTest.", "test_loyalty.RulesTest.", "test_loyalty.BoughtTest."
 
 CANARIES = [
     ("visits add up by period", R, '            a[f"visits_{days}"] += whole(r.get("sale_count"))', '            a[f"visits_{days}"] = whole(r.get("sale_count"))',
@@ -58,7 +59,7 @@ CANARIES = [
      T + "test_an_order_cancelled_whole_is_no_visit_and_gives_back_the_last_visit_before_it"),
     ("the last visit before a cancelled order", S, '        asked = seg.in_doubt(worked, void)', '        asked = set()',
      T + "test_an_order_cancelled_whole_is_no_visit_and_gives_back_the_last_visit_before_it"),
-    ("a customer of a cancelled order alone has no row", R, ' or (older or {}).get(c, "") is None:', ':',
+    ("a customer of a cancelled order alone has no row", R, 'no_visit = (older or {}).get(c, "") is None or (', 'no_visit = (',
      T + "test_an_order_cancelled_whole_is_no_visit_and_gives_back_the_last_visit_before_it"),
     ("a changed order, then cancelled, is not its last visit", S, "seg.seen_again(worked, asked, seen, gone_orders,", "seg.seen_again(worked, asked, seen, {o['name'] for o in void},",
      T + "test_an_order_changed_and_then_cancelled_is_no_visit_either"),
@@ -93,7 +94,7 @@ CANARIES = [
      RU + "SegmentTest.test_each_ticked_condition_is_a_filter_and_an_unticked_one_none"),
     ("0 sets no upper limit", R, '            if cast(seg.get(f"{what}_max")) > 0:', '            if True:',
      RU + "SegmentTest.test_each_ticked_condition_is_a_filter_and_an_unticked_one_none"),
-    ("a store condition", R, '        out.append(["home_store", "in", stores])', '        pass',
+    ("a store condition", R, '(("home_stores", "store", "home_store"), ', '(',
      T + "test_an_active_segment_gets_its_members_within_the_pass_and_a_change_of_its_figures_moves_them"),
     ("an unticked condition is none", R, '    if tick(seg.get("by_last_visit")):', '    if True:',
      RU + "SegmentTest.test_each_ticked_condition_is_a_filter_and_an_unticked_one_none"),
@@ -128,8 +129,8 @@ CANARIES = [
     ("the workflow is the manager's", MF, '"allowed": "PP SEG Manager",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1"',
      '"allowed": "PP SEG Integration",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1"',
      M + "test_the_workflow_is_the_managers_and_the_default_segment_starts_in_draft"),
-    ("the library copy's names", R, '    ACTIVITY, SEGMENT, MEMBER, SETTINGS = (f"{PREFIX} Activity", f"{PREFIX} Segment", f"{PREFIX} Member",',
-     '    ACTIVITY, SEGMENT, MEMBER, SETTINGS = ("PP SEG Activity", f"{PREFIX} Segment", f"{PREFIX} Member",',
+    ("the library copy's names", R, '    ACTIVITY, SEGMENT, MEMBER, SETTINGS, BOUGHT = (f"{PREFIX} Activity", f"{PREFIX} Segment", f"{PREFIX} Member",',
+     '    ACTIVITY, SEGMENT, MEMBER, SETTINGS, BOUGHT = ("PP SEG Activity", f"{PREFIX} Segment", f"{PREFIX} Member",',
      T + "test_the_library_copy_reads_its_own_names"),
     ("a changed order is one visit", S, '        off = [o for o in orders if o["name"] in changed] + void', '        off = void',
      T + "test_an_order_changed_twice_is_one_visit_at_its_last_value_and_one_made_from_a_quotation_counts"),
@@ -173,6 +174,38 @@ CANARIES = [
      '    return []', RU + "PressTest.test_counts_words"),
     ("count says it is not set up", S, '        if door is None:\n            return 200, seg.message(NOT_SET_UP, "warning")', '        if False:\n            pass',
      T + "test_count_says_when_the_app_is_not_connected_or_the_site_is_slow"),
+    # 0.4.0: the loyalty conditions and What they buy
+    ("points spent take nothing twice", R, '        gone += points\n', '        gone += max(points, 0)\n', LR + "test_the_next_day_a_member_has_fewer_points_than_now"),
+    ("nothing held, nothing to lose", R, '    if sum(num(p) for _, p in lots) < 0.005:\n        return None\n', '', LR + "test_the_next_day_a_member_has_fewer_points_than_now"),
+    ("grace only where it is allowed", R, ' if tick(\n        program.get("points_expiry_override_allowed")) else 0', '', LR + "test_days_of_grace_count_only_where_the_program_allows_them"),
+    ("the last day of the days typed is in, the next is out", R, 'days=max(0, whole(seg.get("points_expire_days"))))', 'days=1 + max(0, whole(seg.get("points_expire_days"))))', L + "test_the_three_conditions_by_hand"),
+    ("points already gone are not about to go", R, 'out += [["points_expire_on", ">=", today.isoformat()], [', 'out += [[', LR + "test_the_loyalty_conditions_as_filters"),
+    ("the levels are a condition", R, ',\n                             ("loyalty_levels", "loyalty_level", "loyalty_level")):', '):', L + "test_the_three_conditions_by_hand"),
+    ("loyalty member is a condition", R, '        out.append(["loyalty_member", "=", 1])', '        pass', LR + "test_the_loyalty_conditions_as_filters"),
+    ("who never bought is on no list without a loyalty condition", R, ' else [["last_visit", "is", "set"]]', ' else []', L + "test_the_three_conditions_by_hand"),
+    ("a member who never bought has an activity", R, 'sorted(set(worked) | set(rows) | set(loyal or {}))', 'sorted(set(worked) | set(rows))', L + "test_the_three_conditions_by_hand"),
+    ("the members with points spent are read day by day", S, ' and seg.num(r.get("smallest")) < 0]', ' and False]', L + "test_the_three_conditions_by_hand"),
+    ("points of the customer's own program alone", S, '            mine = [["loyalty_program", "=", program["name"]], ["loyalty_points", "!=", 0]]', '            mine = [["loyalty_points", "!=", 0]]', L + "test_points_of_a_program_left_behind_are_not_counted"),
+    ("a renamed level is the one the activity's link moved to", S, '                level = was.get(n) if was.get(n) in known else None', '                level = None', L + "test_a_renamed_level_keeps_its_members_before_and_after_the_night"),
+    ("a level renamed before the app came", S, '                    out[n]["loyalty_level"] = seg.level_by_points(', '                    seg.level_by_points(', L + "test_a_level_renamed_before_the_app_came_is_the_one_the_points_reach"),
+    ("a site not updated is asked nothing new", S, '        ours = seg.updated(settings)', '        ours = True', L + "test_a_site_not_updated_is_asked_for_nothing_new"),
+    ("a site just updated is worked out the same day", R, '    if updated(settings) and not tick(settings["loyalty_read"]) and not settings.get("loyalty_note"):\n        return True\n', '', L + "test_a_site_just_updated_is_worked_out_again_the_same_day_and_a_list_waits_until_then"),
+    ("a list with a loyalty condition waits while they are not read", S, '        if wait and seg.asks_loyalty(doc):', '        if False:', L + "test_loyalty_records_that_cannot_be_read_leave_those_lists_as_they_were_and_the_others_go_on"),
+    ("a slow site is not no loyalty", S, '                if e.code not in (403, 404, 417): ', '                if False: ', L + "test_a_slow_site_is_asked_again_at_the_next_pass"),
+    ("customers named in the body", S, '        asked = {"body": query} if named else {"query": query}', '        asked = {"query": query}', L + "test_no_customer_is_named_in_an_address"),
+    ("an order counts once", S, '(([["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES]], sorted(gone))', '(([["is_return", "=", 0]], sorted(gone))', B + "test_by_hand_over_every_store"),
+    ("a return comes off", S, ', ([["is_return", "=", 1]], cancels)):', ',):', B + "test_by_hand_over_every_store"),
+    ("a changed order counts at its last value", S, '        gone = {o["name"] for o in orders if o["name"] in changed} | {', '        gone = {', B + "test_by_hand_over_every_store"),
+    ("a cancelled order goes with its cancel", S, ' | {o["name"] for o in seg.cancelled(orders, back)}\n        cancels', '\n        cancels', B + "test_by_hand_over_every_store"),
+    ("a store's own tills alone", S, '        at = [] if tills is None else [["pos_profile", "in", tills]]', '        at = []', B + "test_a_store_and_a_group_of_stores_count_their_own_tills_alone"),
+    ("a group of stores is every store under it", R, ' or lo <= tree[t["warehouse"]][0] and tree[t["warehouse"]][1] <= hi))', '))', B + "test_a_store_and_a_group_of_stores_count_their_own_tills_alone"),
+    ("the month is last year's", R, '(choice == MONTHS[1]) - 12\n', '(choice == MONTHS[1])\n', LR + "test_the_month_a_year_ago_over_the_turn_of_the_year"),
+    ("the lines past 99 are added up", R, 'got = got[:GROUPS_SHOWN] + [(', 'got = got[:GROUPS_SHOWN] + [][:0] and [(', LR + "test_the_lines_add_up_to_the_totals_the_largest_first_and_past_99_the_others_are_one"),
+    ("one answer a segment and store", S, '            name = had[0]["name"] if had else None', '            name = None', B + "test_pressed_twice_it_is_one_answer_and_the_same"),
+    ("the press stops in time", S, '            if self.clock() >= until:\n                raise TooLong\n            return', '            return', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
+    ("the pass finishes it", S, '                elif r.get("status") == "Working":', '                elif False:', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
+    ("an answer goes with its segment", S, '                if r["segment"] not in there:', '                if False:', B + "test_the_answers_of_a_segment_deleted_go_with_it"),
+    ("a person kept to a store reads its answers alone", MF, '"label": "Store, or group of stores",\n     "options": "Warehouse"', '"label": "Store, or group of stores",\n     "options": "Customer Group"', M + "test_what_they_buy_is_a_press_of_its_own_that_asks_for_a_store_the_person_may_see"),
 ]
 
 

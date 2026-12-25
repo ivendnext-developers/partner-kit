@@ -90,7 +90,7 @@ class ManifestTest(unittest.TestCase):
         rec = self.m["records"][0]
         self.assertEqual((rec["doctype"], rec["name"]), (seg.SEGMENT, "Lapsing regulars"))
         self.assertEqual(seg.filters_of(rec["values"], seg.datetime.date(2026, 12, 16)),
-                         [["last_visit", "<=", "2026-10-17"], ["last_visit", ">=", "2026-06-19"], ["visits_365", ">=", 6]])
+                         [["last_visit", "is", "set"], ["last_visit", "<=", "2026-10-17"], ["last_visit", ">=", "2026-06-19"], ["visits_365", ">=", 6]])
 
     def test_count_is_a_press_on_the_segment_for_the_manager(self):
         sub, act = self.m["extension_subscriptions"][0], self.m["desk_actions"][0]
@@ -98,11 +98,35 @@ class ManifestTest(unittest.TestCase):
                          ("count", "desk_action", "count", seg.SEGMENT, "Count"))
         self.assertEqual(set(act["roles"]), {seg.MANAGER, "System Manager"})
         self.assertTrue(sub["endpoint_url"].endswith("/seg/count"))
-        self.assertEqual(self.m["allowed_urls"], [sub["endpoint_url"]])
+        self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
+
+    def test_what_they_buy_is_a_press_of_its_own_that_asks_for_a_store_the_person_may_see(self):
+        sub, act = self.m["extension_subscriptions"][1], self.m["desk_actions"][1]
+        self.assertEqual((sub["key"], act["service"], act["record_type"], act["label"], act["send_fields"]),
+                         ("buys", "buys", seg.SEGMENT, "What they buy", "name"))        # a service of its own: Count keeps its consent
+        self.assertTrue(sub["endpoint_url"].endswith("/seg/buys"))
+        store, month = act["inputs"]
+        self.assertEqual((store["fieldname"], store["fieldtype"], store["options"], store["reqd"]), ("store", "Link", "Warehouse", 1))
+        self.assertEqual((month["fieldname"], month["options"].split("\n"), month["default"]), ("month", list(seg.MONTHS), seg.MONTHS[0]))
+        b, line = self.f[seg.BOUGHT], self.f[f"{seg.BOUGHT} Line"]
+        self.assertEqual((b["store"]["fieldtype"], b["store"]["options"]), ("Link", "Warehouse"))    # a person kept to a store reads its answers alone
+        self.assertEqual(b["segment"]["fieldtype"], "Data")               # a link would stop the segment's deletion
+        self.assertEqual(set(line), {"item_group", "spent_year", "share_pct", "spent_month"})
+        self.assertNotIn("customer", {f.get("options", "").lower() for f in [*b.values(), *line.values()]})
+        perms = {p["role"]: p for p in self.types[seg.BOUGHT]["permissions"]}
+        self.assertEqual((perms[seg.MANAGER]["read"], perms[seg.MANAGER]["write"], perms[seg.MANAGER]["create"]), (1, 0, 0))
+
+    def test_the_three_loyalty_conditions_and_the_fields_they_read(self):
+        s, act = self.f[seg.SEGMENT], self.f[seg.ACTIVITY]
+        self.assertTrue({"loyalty_member", "by_points_expiring", "points_expire_days", "loyalty_levels"} <= set(s))
+        self.assertEqual(s["loyalty_levels"]["options"], f"{seg.PREFIX} Level")
+        self.assertEqual((self.f[f"{seg.PREFIX} Level"]["loyalty_level"]["options"], act["loyalty_level"]["options"]), ("Loyalty Level", "Loyalty Level"))
+        self.assertTrue(set(seg.LOYALTY_FIELDS) <= set(act))
+        self.assertEqual(self.f[seg.SETTINGS]["loyalty_read"]["fieldtype"], "Check")       # answers 0 on an updated site, is absent before
 
     def test_the_apps_user_reads_the_retailers_records_and_writes_only_its_own(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in self.m["role_rights"]}
-        self.assertEqual({d for d, r in rights if r == seg.INTEGRATION}, {"POS Invoice", "POS Profile", "Warehouse", "Customer", "System Settings"})
+        self.assertEqual({d for d, r in rights if r == seg.INTEGRATION}, {"POS Invoice", "POS Profile", "Warehouse", "Customer", "System Settings", "Loyalty Journal", "Loyalty Level", "Loyalty Setup"})
         self.assertTrue(all(v == ["read"] for (d, r), v in rights.items() if r == seg.INTEGRATION))
         self.assertTrue(all(v == ["select"] for (d, r), v in rights.items() if r == seg.MANAGER))
         perms = {n: {p["role"]: p for p in d.get("permissions", [])} for n, d in self.types.items()}

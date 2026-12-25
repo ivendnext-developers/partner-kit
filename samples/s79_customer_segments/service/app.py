@@ -5,7 +5,8 @@ members and answers Count (standard library only).
     a schedule ``pass`` (hourly): for each connected retailer,
                         the night's work, from 02:00 on the site's clock once a day (``seg.night_due``): reads the till's
                         sales and returns of the last 90 and 365 days grouped by customer and till (never a store's walk-in
-                        customer), every customer's group, disabled tick and change time, the activity rows and every
+                        customer), every customer's group, disabled tick and change time, on an updated site each loyalty
+                        member's level and the day their next points expire (``loyalty``), the activity rows and every
                         segment's members; writes only the activity rows that changed (``seg.plan_activity``), deletes an
                         erased customer's activity and memberships, and saves again a member whose customer changed
                         (``seg.plan_refresh``), and takes a customer who withdrew consent off a Paused segment that
@@ -13,21 +14,26 @@ members and answers Count (standard library only).
                         is left;
                         every pass: each Active segment's members kept equal to the activity rows its conditions filter
                         (and, where it names one, the customers who gave consent in the Consent app); a segment taken
-                        back to Draft loses its members. Writes stop before the pass's time is up; the next pass goes on.
+                        back to Draft loses its members; a *What they buy* too large for a press is finished. Writes stop
+                        before the pass's time is up; the next pass goes on.
     POST /seg/count     the retailer's signed press of *Count* on one segment (``desk_action/1``): one filtered count
+    POST /seg/buys      the retailer's signed press of *What they buy*: the segment's customers' sales at the tills of the
+                        store picked, added up by item group, written on the site and opened
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
 Every read and write is made with the app's own integration user's key (that user's rights): read on POS Invoice, POS
 Profile, Warehouse, Customer and System Settings, the Consent app's purposes and consents once the retailer gives the app's role
-Read on them, and the app's own records. It reads per-customer counts and net totals, and the days of the
-sales of a customer whose last visit was an order cancelled whole, by customer ID (on a site that names
-customers by their name, the ID is the name), never a phone, e-mail, item or sale line; the members' names and phones are
-fetched by the retailer's own site.
+Read on them, the Loyalty Journal, Loyalty Level and Loyalty Setup, and the app's own records. It reads per-customer
+counts and net totals, the days of the sales of a customer whose last visit was an order cancelled whole, and each
+loyalty member's tick, program, level and points by expiry day, by customer ID (on a site that names customers by their
+name, the ID is the name); and, for *What they buy*, net totals by item group. Never a phone, an e-mail, an item or a
+sale line by itself; the members' names and phones are fetched by the retailer's own site. Nothing it reads is kept here
+after the pass or the press.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_COUNT_SECRET (handed back at
-    install as pp_seg:sub:count)
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_COUNT_SECRET and IVN_BUYS_SECRET
+    (handed back at install as pp_seg:sub:count and pp_seg:sub:buys)
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_seg), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 SEG_PREFIX (default PP SEG; IVENDNEXT SEG for the library's app)
@@ -71,7 +77,7 @@ import seg  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 
-SUB = "count"                        # the manifest's extension_subscriptions[].key
+COUNT, BUYS = "count", "buys"        # the manifest's extension_subscriptions[].key
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
 READ_S = 30.0                        # one read in the pass, where nobody waits
 PRESS_READ_S = 3.0                   # one read in a press: the retailer waits 10 seconds at most, a cold start first
@@ -80,10 +86,12 @@ READERS = 8                          # reads at once
 WRITERS = 4                          # record writes at once
 NAMES_BYTES = 1500                   # the names in one read's filter, as its address carries them: a site refuses a
                                      # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
+NAMES_A_READ = 1000                  # customers named in one read of sales or points: they go in the request's body
+ADDING_S = 4.5                       # *What they buy* starts no new read this long after the press; the pass finishes it
 PAGE = int(os.environ.get("SEG_PAGE") or 5000)   # rows in one page of a long read (SEG_PAGE: a test bench only)
 NOT_SET_UP = ("Customer segments is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
-REFUSED = ("Customer segments may not read the customers' activity. Ask whoever looks after iVendNext to check the "
+REFUSED = ("Customer segments may not read the records it needs. Ask whoever looks after iVendNext to check the "
            "app's user and its role.")
 SLOW = "Your iVendNext was slow to answer, so nothing was counted. Press again in a minute."
 CONSENT_UNREAD = ("Consent could not be read ({0}): the members were left as they were. Ask whoever looks after iVendNext "
@@ -92,6 +100,12 @@ NO_PURPOSE = ("Consent has no purpose {0!r}: the members were left as they were.
               "save.")
 NOT_TAKEN_OFF = ("Some customers without that consent could not be taken off this list: the next night tries again. Do not send "
                  "to it before then.")
+LOYALTY_UNREAD = ("The loyalty records could not be read ({0}), so lists with a loyalty condition stay as they were. Ask whoever "
+                  "looks after iVendNext to give the app's role Read on Loyalty Journal, Loyalty Level and Loyalty Setup.")
+LOYALTY_WAIT = "Levels and points are still being worked out for the first time: look again in an hour."
+NOBODY = "No customer is on {0} now, so there is nothing to add up."
+NO_TILL = "No till sells at {0}. Pick a store, or a group of stores: the top one is every store."
+WORKING = "This list is too long to add up in one press. It is finished within the hour: open it again then."
 NO_CHANNEL = "Name the channel the customers gave consent on: the members were left as they were."
 
 
@@ -100,6 +114,10 @@ class TenantError(Exception):
         super().__init__(msg)
         self.code = code            # the retailer's HTTP status, when it answered one
         self.kind = kind            # the retailer's error type (exc_type), never its message
+
+
+class TooLong(Exception):
+    """*What they buy* did not fit in the press's time."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -157,7 +175,9 @@ class Tenant:
         return self._data("GET", f"{doctype}/{name}")
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0,
-             group_by: str = "", start: int = 0) -> list:
+             group_by: str = "", start: int = 0, named: bool = False) -> list:
+        """``named``: the filters name customers, so the question goes in the request's body: no list of names is too long
+        for it, and none is in an address a log keeps (S36's ``_get``)."""
         query = {"fields": fields, "filters": filters, "limit_page_length": limit}
         if order_by:
             query["order_by"] = order_by
@@ -165,7 +185,8 @@ class Tenant:
             query["group_by"] = group_by
         if start:
             query["limit_start"] = start
-        return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        asked = {"body": query} if named else {"query": query}
+        return [r for r in self._data("GET", doctype, kind=list, **asked) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, body)
@@ -215,6 +236,12 @@ def parts(names) -> list:
     return out
 
 
+def by_name(names) -> list:
+    """The names, sorted, in lists of at most NAMES_A_READ."""
+    names = sorted({n for n in names if n})
+    return [names[i:i + NAMES_A_READ] for i in range(0, len(names), NAMES_A_READ)]
+
+
 def in_parts(filters: list) -> list:
     """The same conditions as one read or several that share no row: each list of names cut to an address's length."""
     return [list(c) for c in itertools.product(*[[[f[0], "in", p] for p in parts(f[2])] if f[1] == "in" else [f] for f in filters])]
@@ -235,7 +262,7 @@ class Service:
         else:                                           # one retailer, from the settings
             one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_COUNT_SECRET"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
-            self.secret = one["IVN_COUNT_SECRET"]
+            self.secrets = {COUNT: one["IVN_COUNT_SECRET"], BUYS: (conf.get("IVN_BUYS_SECRET") or "").strip()}
             self.url, self.key = one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"]
             self.tenant = tenant
 
@@ -311,7 +338,51 @@ class Service:
                 raise
             return set()
 
-    def night(self, door, today: datetime.date, until: float, out: dict) -> None:
+    def loyalty(self, door, customers: dict, rows: list, today: datetime.date) -> dict:
+        """{loyalty member: their level and the last day the till takes their next points to expire}. A level the retailer
+        renamed is on the customer by its old name until their next points: the activity's own link moved with it, and a
+        member with no activity yet gets the level their points reach, as the till will give it."""
+        members = {n: c for n, c in customers.items() if seg.tick(c.get("custom_loyalty_member")) and not seg.tick(c.get("disabled"))}
+        levels, programs = together([
+            lambda: door.rows("Loyalty Level", ["name", "loyalty_program", "minimum_value_to_attain_this_level"], []),
+            lambda: door.rows("Loyalty Setup", ["name", "points_expiry_override_allowed",
+                                                "grace_period_allowed_for_points_expiry_date_override"], [])])
+        known, was, out, lost = {x["name"] for x in levels}, {r.get("customer"): r.get("loyalty_level") for r in rows}, {}, set()
+        for n, c in members.items():
+            level = c.get("custom_current_level") or None
+            if level and level not in known:
+                level = was.get(n) if was.get(n) in known else None
+                lost |= set() if level else {n}
+            out[n] = {"loyalty_level": level, "points_expire_on": None}
+
+        def points(program, names):
+            grace = seg.grace_of(program)
+            mine = [["loyalty_program", "=", program["name"]], ["loyalty_points", "!=", 0]]
+            live = [*mine, ["expiry_date", ">=", (today - datetime.timedelta(days=grace)).isoformat()]]
+            first = door.rows("Loyalty Journal", ["customer", "min(expiry_date) as first_day", "min(loyalty_points) as smallest"],
+                              [*live, ["customer", "in", names]], group_by="customer", named=True)
+            ends = {r["customer"]: r["first_day"] for r in first if str(r.get("first_day") or seg.NEVER) < seg.NEVER}
+            spent = [r["customer"] for r in first if r["customer"] in ends and seg.num(r.get("smallest")) < 0]
+            lots: dict = {n: [] for n in spent}
+            for r in door.rows("Loyalty Journal", ["customer", "expiry_date", "sum(loyalty_points) as points_left"],
+                               [*live, ["customer", "in", spent]], group_by="customer, expiry_date", named=True) if spent else []:
+                lots[r["customer"]].append((r["expiry_date"], r["points_left"]))
+            ends.update({n: seg.next_to_expire(x) for n, x in lots.items()})
+            for n, day in ends.items():
+                out[n]["points_expire_on"] = seg.last_day(day, grace)
+            old = [n for n in names if n in lost]
+            if old:
+                held = {r["customer"]: r["points_held"] for r in door.rows(
+                    "Loyalty Journal", ["customer", "sum(loyalty_points) as points_held"],
+                    [*mine, ["expiry_date", ">=", today.isoformat()], ["customer", "in", old]], group_by="customer", named=True)}
+                for n in old:
+                    out[n]["loyalty_level"] = seg.level_by_points(held.get(n), [x for x in levels if x.get("loyalty_program") == program["name"]])
+
+        together([lambda p=p, names=names: points(p, names) for p in programs
+                  for names in by_name(n for n, c in members.items() if c.get("custom_loyaltyprogram") == p["name"])], WRITERS)
+        return out
+
+    def night(self, door, today: datetime.date, until: float, out: dict, settings: dict) -> None:
         tills = door.rows("POS Profile", ["name", "customer", "warehouse"], [])
         walk_ins = sorted({t["customer"] for t in tills if t.get("customer")} | self.store_walk_ins(door))
         store_of = {t["name"]: t.get("warehouse") for t in tills if t.get("name")}
@@ -342,8 +413,10 @@ class Service:
                    ["return_against", "is", "set"], ["posting_date", ">", since_of[max(seg.WINDOWS)]]]
             return paged(lambda s: door.rows("POS Invoice", seg.CANCEL_FIELDS, flt, "name asc", PAGE, "", s))
 
+        ours = seg.updated(settings)
         reads = together([sales(d, False) for d in seg.WINDOWS] + [sales(d, True) for d in seg.WINDOWS] + [
-            every("Customer", seg.CUSTOMER_FIELDS), every(seg.ACTIVITY, seg.ACTIVITY_FIELDS),
+            every("Customer", seg.CUSTOMER_FIELDS + (seg.MEMBER_OF if ours else [])),
+            every(seg.ACTIVITY, seg.ACTIVITY_FIELDS + (seg.LOYALTY_FIELDS if ours else [])),
             every(seg.MEMBER, seg.MEMBER_FIELDS), changes, cancels])
         n = len(seg.WINDOWS)
         members = reads[2 * n + 2]
@@ -365,7 +438,15 @@ class Service:
             "POS Invoice", seg.SEEN_FIELDS, [["customer", "in", p]] + flt, "name asc", PAGE, "", s))
             for p in parts(asked)]) for r in rows]
         older = seg.seen_again(worked, asked, seen, gone_orders, since_of[max(seg.WINDOWS)])
-        inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today, older)
+        loyal, unread_loyalty = None, ""
+        if ours:
+            try:
+                loyal = self.loyalty(door, customers, reads[2 * n + 1], today)
+            except TenantError as e:
+                if e.code not in (403, 404, 417):       # slow or down: the next pass asks again
+                    raise
+                unread_loyalty = LOYALTY_UNREAD.format(e.code)
+        inserts, updates, deletes, kept = seg.plan_activity(worked, reads[2 * n + 1], customers, today, older, loyal)
         left = self.writes(door, seg.ACTIVITY, deletes, [], [], until, out, "activity")
         left += out["failed"]                       # a row that could not go is asked for again at the next pass, or ``keep`` lists it
         left += self.writes(door, seg.ACTIVITY, [], updates, inserts, until, out, "activity")
@@ -382,7 +463,9 @@ class Service:
         mark = {"customers": len(kept), "still_to_write": left}
         if not left:
             mark["worked_out_on"] = today.isoformat()
+            mark.update({"loyalty_read": int(loyal is not None), "loyalty_note": unread_loyalty} if ours else {})
         door.update(seg.SETTINGS, seg.SETTINGS, mark)
+        settings.update(mark)
         out["night"] = "done" if not left else f"{left} still to write"
 
     def held(self, door, members: list) -> tuple[list, set, int]:
@@ -428,9 +511,18 @@ class Service:
             return None, CONSENT_UNREAD.format(e.code or e.kind or "no answer")
         return (seg.consented(found[0], rows), "") if found else (None, NO_PURPOSE.format(purpose))
 
-    def keep(self, door, name: str, today: datetime.date, until: float, out: dict) -> None:
-        """One Active segment's members kept equal to the customers who fit."""
+    @staticmethod
+    def loyalty_wait(settings: dict) -> str:
+        """Why the activity has no loyalty figures to go by on an updated site; blank when it has them."""
+        return "" if not seg.updated(settings) or seg.tick(settings["loyalty_read"]) else settings.get("loyalty_note") or LOYALTY_WAIT
+
+    def keep(self, door, name: str, today: datetime.date, until: float, out: dict, wait: str = "") -> None:
+        """One Active segment's members kept equal to the customers who fit; one with a loyalty condition is left as it is
+        while the loyalty records are not read (``wait``)."""
         doc = door.doc(seg.SEGMENT, name)
+        if wait and seg.asks_loyalty(doc):
+            self.mark(door, doc, int(doc.get("size_now") or 0), int(doc.get("still_to_come") or 0), wait, out)
+            return
         want = {r["customer"] for flt in in_parts(seg.filters_of(doc, today)) for r in paged(
             lambda s: door.rows(seg.ACTIVITY, ["customer"], flt, "name asc", PAGE, "", s)) if r.get("customer")}
         yes, note = self.consenting(door, doc)
@@ -470,7 +562,8 @@ class Service:
         out: dict = {"failed": 0}
         settings = door.doc(seg.SETTINGS, seg.SETTINGS)
         if seg.night_due(settings, clock):
-            self.night(door, today, until, out)
+            self.night(door, today, until, out, settings)
+        wait = self.loyalty_wait(settings)
         segments = door.rows(seg.SEGMENT, ["name", "workflow_state"],
                              [["workflow_state", "in", [seg.ACTIVE, seg.DRAFT]]], "name asc")
         for s in segments:
@@ -479,12 +572,14 @@ class Service:
                 continue
             try:
                 if s.get("workflow_state") == seg.ACTIVE:
-                    self.keep(door, s["name"], today, until, out)
+                    self.keep(door, s["name"], today, until, out, wait)
                 else:
                     self.empty(door, s["name"], until, out)
             except TenantError as e:            # one segment's failure never stops the others
                 print(json.dumps({"segment_failed": s.get("name"), "error": str(e)}), flush=True)
                 out["failed"] += 1
+        if seg.updated(settings):
+            self.finish(door, clock, until, out)
         return out
 
     def pass_all(self, seconds: float = 900) -> dict:
@@ -504,36 +599,160 @@ class Service:
         print(json.dumps({"pass": out}), flush=True)
         return out
 
-    # ---- the press: Count ----------------------------------------------------------------------------------------
+    # ---- What they buy -------------------------------------------------------------------------------------------
 
-    def retailer(self, site) -> tuple[list, object | None]:
+    @staticmethod
+    def on_list(door, doc: dict, today: datetime.date) -> set:
+        """The segment's members; in Draft, which has none, the customers who fit now."""
+        if (doc.get("workflow_state") or seg.DRAFT) != seg.DRAFT:
+            return {r["customer"] for r in paged(lambda s: door.rows(seg.MEMBER, ["customer"], [["segment", "=", doc["name"]]], "name asc", PAGE,
+                                                                     "", s)) if r.get("customer")}
+        return {r["customer"] for flt in in_parts(seg.filters_of(doc, today)) for r in paged(
+            lambda s: door.rows(seg.ACTIVITY, ["customer"], flt, "name asc", PAGE, "", s)) if r.get("customer")}
+
+    def bought_by(self, door, names: list, tills: list | None, periods: list, until: float) -> list:
+        """[(the period's place, a read's rows)]: what these customers bought at the tills (None: every till), by item group.
+        The same sales as their visits and spend: an order counts when it is made, not again when it is handed over, one
+        replaced or cancelled whole is left out with its cancels, and a return comes off."""
+        def ask(fields, flt, group=""):
+            if self.clock() >= until:
+                raise TooLong
+            return door.rows("POS Invoice", fields, [["customer", "in", names], ["docstatus", "=", 1], *flt], group_by=group, named=True)
+        since = min(first for first, _ in periods).isoformat()
+        order = ["transaction_mode", "=", "Order"]
+        changes, back = together([
+            lambda: ask([seg.PREVIOUS], [["is_return", "=", 0], order, [seg.PREVIOUS, "is", "set"], ["posting_date", ">=", since]]),
+            lambda: ask(["name", *seg.CANCEL_FIELDS], [["is_return", "=", 1], order, ["return_against", "is", "set"], ["posting_date", ">=", since]])])
+        changed = {r[seg.PREVIOUS] for r in changes}
+        cut = sorted(changed | {r["return_against"] for r in back})
+        orders = ask(seg.ORDER_FIELDS, [["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES], ["name", "in", cut]]) if cut else []
+        gone = {o["name"] for o in orders if o["name"] in changed} | {o["name"] for o in seg.cancelled(orders, back)}
+        cancels = [r["name"] for r in back if r["return_against"] in gone]
+        at = [] if tills is None else [["pos_profile", "in", tills]]
+        reads = []
+        for place, (first, last) in enumerate(periods):
+            days = [["posting_date", ">=", first.isoformat()], ["posting_date", "<=", last.isoformat()], *at]
+            for only, out in (([["is_return", "=", 0], ["transaction_mode", "in", seg.SALE_MODES]], sorted(gone)), ([["is_return", "=", 1]], cancels)):
+                flt = days + only + ([["name", "not in", out]] if out else [])
+                reads.append(lambda place=place, flt=flt: (place, ask(seg.BOUGHT_FIELDS, flt, f"{seg.LINE}.item_group")))
+        return together(reads)
+
+    def add_up(self, door, doc: dict, store: str, first: datetime.date, clock: datetime.datetime, until: float) -> dict:
+        """*What they buy* of one segment at a store or a group of stores, as the record it is written on: its status
+        reads *Working* where ``until`` came first. ``ValueError`` for a store no till sells at."""
+        today = clock.date()
+        stores, tills, names = together([lambda: door.rows("Warehouse", ["name", "lft", "rgt"], []),
+                                         lambda: door.rows("POS Profile", ["name", "warehouse"], []),
+                                         lambda: self.on_list(door, doc, today)])
+        mine, every = seg.tills_under(store, stores, tills)
+        if not mine:
+            raise ValueError(NO_TILL.format(store))
+        out = {"segment": doc["name"], "store": store, "month_first": first.isoformat(), "month_shown": seg.month_name(first),
+               "customers": len(names), "status": "Working", "note": WORKING, "worked_out_at": None, "spent_year": 0, "spent_month": 0, "lines": []}
+        # the year is the activity's own: a customer's lines add up to their net spend
+        periods, tally = [(today - datetime.timedelta(days=max(seg.WINDOWS) - 1), today), (first, seg.month_end(first))], {}
+        chunks = by_name(names)
+        try:
+            for i in range(0, len(chunks), WRITERS):
+                if self.clock() >= until:
+                    raise TooLong
+                for got in together([lambda c=c: self.bought_by(door, c, None if every else mine, periods, until) for c in chunks[i:i + WRITERS]]):
+                    for place, rows in got:
+                        seg.add_up(tally, rows, place)
+        except TooLong:
+            return out
+        except TenantError as e:
+            if e.code is not None:
+                raise
+            return out                              # no answer in time: the pass asks again, with more time
+        lines, year, month = seg.spent(tally)
+        who = "customers who fit it now, before consent" if (doc.get("workflow_state") or seg.DRAFT) == seg.DRAFT else "members"
+        return dict(out, status="Done", lines=lines, spent_year=year, spent_month=month, worked_out_at=clock.strftime("%Y-%m-%d %H:%M:%S"),
+                    note=f"The till sales of its {who}, less returns, before tax. An order counts on the day it was made.")
+
+    @staticmethod
+    def write_bought(door, name: str | None, body: dict) -> str:
+        """The one record of this segment at this store, written over by each press."""
+        if name is None:
+            had = door.rows(seg.BOUGHT, ["name"], [["segment", "=", body["segment"]], ["store", "=", body["store"]]], "name asc", 1)
+            name = had[0]["name"] if had else None
+        if name is None:
+            return door.insert(seg.BOUGHT, body)["name"]
+        door.update(seg.BOUGHT, name, body)
+        return name
+
+    def finish(self, door, clock: datetime.datetime, until: float, out: dict) -> None:
+        """What a press had no time for; and the answers of a segment that is no longer there go."""
+        rows = door.rows(seg.BOUGHT, ["name", "segment", "store", "month_first", "status"], [], "name asc")
+        there = {s["name"] for s in door.rows(seg.SEGMENT, ["name"], [])} if rows else set()
+        for r in rows:
+            if self.clock() >= until:
+                return
+            try:
+                if r["segment"] not in there:
+                    door.delete(seg.BOUGHT, r["name"])
+                elif r.get("status") == "Working":
+                    doc = door.doc(seg.SEGMENT, r["segment"])
+                    self.write_bought(door, r["name"], self.add_up(door, doc, r["store"], seg.day_of(r["month_first"]), clock, until))
+                    out["added_up"] = out.get("added_up", 0) + 1
+            except (TenantError, ValueError) as e:  # one answer's failure never stops the others
+                print(json.dumps({"bought_failed": r["name"], "error": str(e)}), flush=True)
+                out["failed"] += 1
+
+    def buys(self, door, body: dict, name: str) -> dict:
+        """The press of *What they buy*: added up, written on the site and opened there, where the site itself judges who may
+        read what a store sold: the dialog takes a store the person may see, and the record carries it."""
+        store, choice = seg.asked_of_press(body)
+        until = self.clock() + ADDING_S
+        doc, settings, clock = together([lambda: door.doc(seg.SEGMENT, name), lambda: door.doc(seg.SETTINGS, seg.SETTINGS), lambda: self.local(door)])
+        try:
+            got = self.add_up(door, doc, store, seg.month_asked(choice, clock.date()), clock, until)
+        except ValueError as e:
+            return seg.message(str(e), "info", "What they buy")
+        if not got["customers"]:
+            why = self.loyalty_wait(settings) if seg.asks_loyalty(doc) else ""
+            return seg.message(why or NOBODY.format(name), "info", "What they buy")
+        record = self.write_bought(door, None, got)
+        words = seg.bought_words(got) if got["status"] == "Done" else WORKING
+        return dict(seg.message(words, "success" if got["status"] == "Done" else "info", "What they buy"),
+                    open_record={"doctype": seg.BOUGHT, "name": record})
+
+    # ---- the presses ---------------------------------------------------------------------------------------------
+
+    def retailer(self, site, sub: str) -> tuple[list, object | None]:
         """(the secrets a press from the site may be signed with, newest first; its door, None until it handed over a
         user's key). A site the service does not know has no secrets."""
         if not self.app:
-            return ([self.secret.encode()], self.door(self.site, timeout=PRESS_READ_S)) if site == self.site else ([], None)
+            return ([self.secrets[sub].encode()] if self.secrets[sub] else [],
+                    self.door(self.site, timeout=PRESS_READ_S)) if site == self.site else ([], None)
         site = shops.site_of(site)
         record = self.store.get(site) if site else None
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
         door = self.tenants(record["url"], record["secrets"][users[0]], PRESS_READ_S) if record and users else None
-        return shops.secrets_for(record, f"{self.app}:sub:{SUB}"), door
+        return shops.secrets_for(record, f"{self.app}:sub:{sub}"), door
 
-    def press(self, headers, raw: bytes) -> tuple[int, dict]:
+    def press(self, headers, raw: bytes, sub: str) -> tuple[int, dict]:
         try:
-            secrets, door = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site)
+            secrets, door = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site, sub)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
             return 503, {"error": "unavailable"}
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(seg.verify(ts, sig, raw, s.decode()) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
         if testcall.is_test(headers):               # checked as a real call; the extension point itself does not run
-            return testcall.answer(SUB)
+            return testcall.answer(sub)
         try:
-            name = seg.segment_of_press(json.loads(raw))
+            body = json.loads(raw)
+            name = seg.segment_of_press(body)
+            if sub == BUYS:
+                seg.asked_of_press(body)
         except ValueError as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e)}
         if door is None:
             return 200, seg.message(NOT_SET_UP, "warning")
         try:
+            if sub == BUYS:
+                return 200, self.buys(door, body, name)
             doc, settings, clock = together([lambda: door.doc(seg.SEGMENT, name),
                                              lambda: door.doc(seg.SETTINGS, seg.SETTINGS),
                                              lambda: self.local(door)])
@@ -543,10 +762,11 @@ class Service:
             if e.code in (401, 403):    # the retailer refused the app's user: say so
                 return 200, seg.message(REFUSED, "warning")
             if e.code == 404:
-                return 200, seg.message(f"{name} was not found. Save the segment, then press Count.", "warning")
+                return 200, seg.message(f"{name} was not found. Save the segment, then press again.", "warning")
             return 200, seg.message(SLOW, "warning")
         n = sum(int((rows[0] if rows else {}).get("customer_count") or 0) for rows in got)
-        return 200, seg.message(seg.count_words(name, n, doc, (settings or {}).get("worked_out_on")))
+        return 200, seg.message(seg.count_words(name, n, doc, (settings or {}).get("worked_out_on"),
+                                                self.loyalty_wait(settings) if seg.asks_loyalty(doc) else ""))
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
         """Every call: (status, body, headers). The web server and the function entry both use it."""
@@ -557,8 +777,8 @@ class Service:
             return _json(404, {"error": "not found"})
         if self.app and path in (shops.CONNECT, shops.DISCONNECT):
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
-        if path == "/seg/count":
-            return _json(*self.press(headers, raw))
+        if path in ("/seg/count", "/seg/buys"):
+            return _json(*self.press(headers, raw, path.rpartition("/")[2]))
         return _json(404, {"error": "not found"})
 
 

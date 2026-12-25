@@ -110,11 +110,11 @@ class SegmentTest(unittest.TestCase):
              "by_spend": 1, "spend_period": "90 days", "spend_min": "100", "spend_max": "500.5",
              "home_stores": [{"store": "Store B"}, {"store": "Store A"}], "customer_groups": [{"customer_group": "Gold"}]}
         self.assertEqual(seg.filters_of(s, TODAY), [
-            ["last_visit", "<=", "2026-10-17"], ["last_visit", ">=", "2026-06-19"],
+            ["last_visit", "is", "set"], ["last_visit", "<=", "2026-10-17"], ["last_visit", ">=", "2026-06-19"],
             ["visits_365", ">=", 6], ["spend_90", ">=", 100.0], ["spend_90", "<=", 500.5],
             ["home_store", "in", ["Store A", "Store B"]], ["customer_group", "in", ["Gold"]]])
         self.assertEqual(seg.filters_of(dict(s, by_last_visit=0, by_visits="0", by_spend=None, home_stores=[],
-                                             customer_groups=[]), TODAY), [])
+                                             customer_groups=[]), TODAY), [["last_visit", "is", "set"]])
 
     def test_a_period_is_90_or_365_days_and_anything_else_the_year(self):
         self.assertEqual([seg.period_of(v) for v in ("90 days", "365 days", "", None, "30 days", "x")],
