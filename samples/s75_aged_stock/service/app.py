@@ -280,7 +280,7 @@ class Service:
         """(the app's version there: 3 with 0.3.0's fields, 2 with 0.2.0's, 0 before; its reviews). A site not updated yet
         refuses a read that names a field it does not have, whether or not it has a review."""
         fields = ["name", "store", "workflow_state", "modified", "actions_made"]
-        for new, more in ((3, ["finished_as", "quantity_rule", "currency", "in_all_stores"]), (2, ["finished_as", "quantity_rule"])):
+        for new, more in ((3, ["finished_as", "quantity_rule", "currency"]), (2, ["finished_as", "quantity_rule"])):
             try:
                 return new, door.rows(ags.REVIEW, fields + more, filters)
             except TenantError as e:
@@ -412,9 +412,6 @@ class Service:
             if kind in out:
                 out[kind] += 1
         if new >= 3:
-            for r in door.rows(ags.REVIEW, ["name"], [["in_all_stores", "=", 1], ["actions_made", "=", 1], [
-                    "modified", "<", (today - datetime.timedelta(days=ags.LISTED_DAYS)).isoformat()]]):
-                self.moved(door, ags.REVIEW, r["name"], {"in_all_stores": 0})
             self.totals(door)
         return out
 
@@ -446,7 +443,7 @@ class Service:
     @staticmethod
     def head(company: str, currency: str, lines: list) -> dict:
         """What the review itself says of its lines: the store's company, the money it counts in and what they are worth."""
-        return {"company": company, "in_all_stores": 1, "value": round(sum(ags.num(ln.get("value")) for ln in lines), ags.ROUND),
+        return {"company": company, "value": round(sum(ags.num(ln.get("value")) for ln in lines), ags.ROUND),
                 **({"currency": currency} if currency else {})}
 
     def sold(self, door, lines: list, days: dict, today: datetime.date) -> dict:
@@ -548,10 +545,10 @@ class Service:
         return {st: money_of.get(plist) or homes.get((own.get(st) or {}).get("company")) or "" for st, plist in lists.items()}
 
     def totals(self, door) -> None:
-        """What the lines of the list of all stores come to, by company and currency and by treatment: added up by the site."""
+        """What the lines of the list of all stores come to (the reviews whose actions are not made yet), by company and currency and by treatment: added up by the site."""
         line, sums = f"`tab{ags.LINE}`", {}
         for r in door.rows(ags.REVIEW, ["company", "currency", f"{line}.treatment as treatment", f"sum({line}.value) as worth"],
-                           [["in_all_stores", "=", 1], ["currency", "is", "set"]], group_by=f"company, currency, {line}.treatment"):
+                           [["actions_made", "=", 0], ["currency", "is", "set"]], group_by=f"company, currency, {line}.treatment"):
             by = sums.setdefault((r.get("company") or "", r["currency"]), dict.fromkeys([*ags.WORTH.values(), "total"], 0))
             for k in (ags.WORTH.get(r.get("treatment") or "", "not_decided"), "total"):
                 by[k] = round(by[k] + ags.num(r.get("worth")), ags.ROUND)
@@ -578,11 +575,12 @@ class Service:
         proposed = {r["name"] for r in waiting if new and not ags.approved(r) and r["workflow_state"] not in (ags.R_DRAFT, ags.R_SENT_BACK)}
         blank = self.blanks(door, proposed) if proposed else set()
         if new >= 3 and proposed:
-            blank |= self.unvalued(door, proposed)
+            still = (self.local(door) - datetime.timedelta(minutes=ags.QUIET)).strftime("%Y-%m-%d %H:%M:%S")
+            blank |= self.unvalued(door, {r["name"] for r in waiting if r["name"] in proposed and str(r["modified"]) < still})
         approved = [r for r in waiting if ags.approved(r)]
         stores = self.stores(door) if approved else {}
         out["done"] += self.drafts_submitted(door, new)      # first: what a submitted draft took is not taken off a second time
-        for r in waiting:
+        for r in approved + [r for r in waiting if r not in approved]:      # what head office waits for comes first
             if r not in approved and r["name"] not in blank:
                 continue
             if time.monotonic() > stop:
@@ -602,7 +600,6 @@ class Service:
         out["todos_closed"] = self.close_todos(door, new)
         out["sent_back"] = self.sent_back(door, new)
         if new >= 3:
-            self.cancelled(door, today)
             self.totals(door)
         return out
 
@@ -616,8 +613,7 @@ class Service:
         return found
 
     def unvalued(self, door, names: set) -> set:
-        """Of these reviews, those with a line whose quantity changed since it was valued, one whose price was missing (it may
-        be there now), or never valued: proposed before the update."""
+        """Of these reviews, those with a line whose quantity changed since it was valued, or never valued: proposed before the update."""
         line = f"`tab{ags.LINE}`"
         return {r["name"] for r in self.batched(lambda b: door.rows(ags.REVIEW, ["name", "currency"] + [f"{line}.{f} as {f}" for f in [
             "treatment", "qty", "aged_qty", "to_store", "suggested_store", "could_send", "price", "value", "no_value"]],
@@ -716,8 +712,6 @@ class Service:
             blank = self.written_in(lines)
             if blank or not doc.get("currency") or any(ags.stale(ln) for ln in lines):
                 head = self.valued(door, dict(doc, lines=lines), today)
-            if ags.comes_back(lines, {ln["name"] for ln in lines if not ln.get("treatment")}, "Not decided"):
-                head = self.head(head.get("company") or doc.get("company") or s.get("company") or "", head.get("currency") or doc.get("currency") or "", lines)
         door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
 
     def unfill(self, door, name: str) -> None:
@@ -783,19 +777,6 @@ class Service:
             TODO, ["reference_name"], [["reference_type", "=", ags.ACTION], ["reference_name", "in", b],
                                        ["status", "=", "Closed"]]), acts)}
         return sum(self.finish(door, acts[name], "To-do closed by its owner", new) for name in sorted(finished))
-
-    def cancelled(self, door, today: datetime.date) -> None:
-        """A cancelled step's item is listed again in the store's next review, so its old line is worth nothing more here."""
-        since = (today - datetime.timedelta(days=ags.LISTED_DAYS + 1)).isoformat()
-        gone: dict = {}
-        for a in door.rows(ags.ACTION, ["review", "line"], [["finished_as", "=", ags.CANCELLED], ["modified", ">=", since]]):
-            gone.setdefault(a.get("review"), set()).add(a.get("line"))
-        line = f"`tab{ags.LINE}`"
-        for name in sorted({r["name"] for r in self.batched(lambda b: door.rows(ags.REVIEW, ["name", f"{line}.name as line"], [
-                ["name", "in", b], ["actions_made", "=", 1], ["in_all_stores", "=", 1], [ags.LINE, "value", ">", 0]]), gone) if r.get("line") in gone[r["name"]]}):
-            doc = door.doc(ags.REVIEW, name)
-            ags.comes_back(doc["lines"], gone[name], "Cancelled")
-            self.moved(door, ags.REVIEW, name, {"lines": doc["lines"], "modified": doc["modified"], **self.head(doc.get("company") or "", doc.get("currency") or "", doc["lines"])})
 
     def dropped(self, door) -> int:
         """A cancelled step lets go of its draft, or the site would let nobody delete it, and says what to do with it."""

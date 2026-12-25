@@ -227,14 +227,6 @@
      "description": "1 once the app's service has listed this review with the suggested stores; a review an earlier version made has 0 until its next daily refresh."
     },
     {
-     "fieldname": "in_all_stores",
-     "fieldtype": "Check",
-     "label": "In the list of all stores",
-     "hidden": 1,
-     "read_only": 1,
-     "description": "Written by the app's service: on until some days after the review's actions were made."
-    },
-    {
      "fieldname": "section_lines",
      "fieldtype": "Section Break"
     },
@@ -632,7 +624,7 @@
    "label": "Value",
    "insert_after": "price",
    "read_only": 1,
-   "description": "Qty at the shelf price; all of the aged stock while nothing is decided. Worked out each night while the review is a draft, and within a quarter of an hour of a change once it is proposed.",
+   "description": "Qty at the shelf price; all of the aged stock while nothing is decided. Worked out each night while the review is a draft, and within half an hour of a change once it is proposed.",
    "options": "currency",
    "in_list_view": 1,
    "columns": 2
@@ -644,7 +636,7 @@
    "label": "Why no value",
    "insert_after": "value",
    "read_only": 1,
-   "description": "Why the value is 0: the store has no price list, its list has no price for this quantity, or the line is listed again in the next review."
+   "description": "Why the value is 0: the store has no price list, or its list has no price for this quantity."
   },
   {
    "dt": "Warehouse",
@@ -982,9 +974,9 @@
    ],
    "filters": [
     [
-     "in_all_stores",
+     "actions_made",
      "=",
-     1
+     0
     ],
     [
      "lines.item",

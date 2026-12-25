@@ -35,7 +35,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_records_hold_what_the_service_writes(self):
         self.assertTrue(set(ags.LINE_FIELDS + ags.DECIDED) <= set(self.f[ags.LINE]))
-        self.assertTrue({"quantity_rule", "finished_as", "actions_made", "company", "currency", "value", "in_all_stores"} <= set(self.f[ags.REVIEW]))
+        self.assertTrue({"quantity_rule", "finished_as", "actions_made", "company", "currency", "value"} <= set(self.f[ags.REVIEW]))
         self.assertTrue({"company", "currency", "total", *ags.WORTH.values()} <= set(self.f[ags.VALUE]))
         a = {"store", "review", "line", "item", "treatment", "qty", "to_store", "action_owner", "act_by", "draft", "note",
              "done_note", "finished_as", "checked_move"}
@@ -90,7 +90,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_report_lists_every_stores_lines_in_each_stores_money(self):
         r = self.m["reports"][0]
-        self.assertEqual((r["ref_doctype"], r["filters"]), (ags.REVIEW, [["in_all_stores", "=", 1], ["lines.item", "is", "set"]]))
+        self.assertEqual((r["ref_doctype"], r["filters"]), (ags.REVIEW, [["actions_made", "=", 0], ["lines.item", "is", "set"]]))
         have = set(self.f[ags.LINE]) | {c["fieldname"] for c in self.m["custom_fields"] if c["dt"] == ags.LINE}
         self.assertTrue({c.split(".")[1] for c in r["columns"] if "." in c} <= have)
         self.assertLessEqual({"store", *(f"lines.{f}" for f in ["item_name", "item_group", "oldest_days", "stock", "aged_qty", "treatment", "qty", "value", "to_store", "sold_there", "sold_here", "weeks_left",

@@ -25,7 +25,7 @@ NOW = 1765880000.0          # 2025-12-16, a fixed clock
 
 MANIFEST = json.load(open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8"))
 NEW = {ags.REVIEW: {"finished_as", "quantity_rule"}, ags.ACTION: {"finished_as", "checked_move"}, ags.LINE: set(ags.SUGGESTED)}
-NEWEST = {ags.REVIEW: {"company", "currency", "value", "in_all_stores"}, ags.LINE: set(ags.FIGURES)}      # 0.3.0's
+NEWEST = {ags.REVIEW: {"company", "currency", "value"}, ags.LINE: set(ags.FIGURES)}      # 0.3.0's
 
 
 class Shop:
@@ -153,7 +153,7 @@ class Shop:
                 raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "ValidationError")
             self.n += 1
             name = f"{doctype[:3].upper()}-{self.n}"
-            rec = dict(self._kept(doctype, json.loads(json.dumps(body))), name=name, docstatus=body.get("docstatus", 0), modified=f"m{self.n}")
+            rec = dict(self._kept(doctype, json.loads(json.dumps(body))), name=name, docstatus=body.get("docstatus", 0), modified=f"2025-12-01 09:00:00.{self.n:06d}")
             if doctype == ags.REVIEW:
                 rec.setdefault("workflow_state", ags.R_DRAFT)
                 rec["actions_made"] = 0
@@ -178,7 +178,7 @@ class Shop:
             self.n += 1
             for i, ln in enumerate(new.get("lines") or []):
                 ln.setdefault("name", f"r{self.n}-{i}")                                  # a new row gets its name from the site
-            rec.update(new, modified=f"m{self.n}")
+            rec.update(new, modified=f"2025-12-01 09:00:00.{self.n:06d}")
             return dict(rec)
 
     def person(self, doctype, name, state):

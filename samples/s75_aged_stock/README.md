@@ -27,10 +27,10 @@ For the day's old items the service reads, once for the whole site, what every s
 
 ## Every store in one list, with its value
 
-- **The report *Aged stock in all stores*** lists every store's lines: status, treatment, quantity, value, where they go, their age, what this store and the suggested store sold. It holds the reviews still waiting and those decided in the last few days (`LISTED_DAYS`). A store manager with a user permission on one store sees that store.
+- **The report *Aged stock in all stores*** lists every store's lines: status, treatment, quantity, value, where they go, their age, what this store and the suggested store sold. It holds every review whose actions are not made yet: approved, a review leaves the list within a quarter of an hour, and its own form keeps its value. A store manager with a user permission on one store sees that store.
 - It opens with the store that holds the most first; press the head of *Value* to sort the lines.
 - **Value** is the quantity at the store's own shelf price; all of the aged stock while nobody has decided. The price is the general one in force on the price list the store's tills sell from, in the item's stock unit, and one with a *Packing Unit* only where the quantity fits it (`price_of`). With none, **Why no value** says so.
-- ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. A line that was not decided, or whose step was cancelled, comes back in the store's next review, so on the approved one its value is 0: no stock is counted twice. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
+- ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. Both hold only what still waits, so no stock is counted twice. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
 - **Sold here** and **Weeks left**: what the store itself sold in the same days as *Sold there*, and how long its stock lasts at that rate (999: it sold none). **Last sold there** is a date to read, and hides nothing: a season's line sold until October still counts in December.
 
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones
@@ -116,7 +116,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 - A second draft of the same stock takes only what the first leaves.
 - The store's page fits a normal window, with every column head whole. Three labels are shorter: *Aged* (was *Older than the group's days*), *Room* (*Could send*) and *Qty* (*Quantity*). *Stock here*, *Oldest unit (days)* and *Sold there* are in the row's own window and in the report.
 - The first night on a new site makes every store's review. Up to three of twelve were refused, and came a night later, because the site makes a record type's number series with its first record.
-- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves a site on 0.2.0 or 0.1.0. The update asks for consent once: the app's role gains *Read* on Item Price. Neither workflow changes, so the retailer's own steps stay. The new figures come the first night after the update, and within a quarter of an hour on a review that was proposed. One that was sent back that day is in the list again once it is proposed.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves a site on 0.2.0 or 0.1.0. The update asks for consent once: the app's role gains *Read* on Item Price. Neither workflow changes, so the retailer's own steps stay. The new figures come the first night after the update, within a quarter of an hour on a review that was proposed, and once it is proposed again on one that was sent back.
 
 ### 0.2.0
 

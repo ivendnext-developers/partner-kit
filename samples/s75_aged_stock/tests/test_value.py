@@ -4,6 +4,7 @@ the totals by company, and what is left of a part move listed again.
     python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'test_*.py'
 """
 
+import datetime
 import os
 import sys
 import time
@@ -55,7 +56,7 @@ class PriceTest(unittest.TestCase):
             self.assertEqual((ln["price"], ln["value"], ln["no_value"], ags.stale(ln)), (10, want, "", False))
         ln = dict(line)
         ags.value_line(ln, "Retail", [], "Nos", TODAY)
-        self.assertEqual((ln["value"], ln["no_value"], ags.stale(ln)), (0, "No price on Retail for a quantity of 18", True))
+        self.assertEqual((ln["value"], ln["no_value"], ags.stale(ln)), (0, "No price on Retail for a quantity of 18", False))
         ags.value_line(ln, "", [], "Nos", TODAY)
         self.assertEqual(ln["no_value"], "This store has no price list")
 
@@ -82,7 +83,7 @@ class ValueTest(chain.Chain):
         self.reviewed()
         self.assertEqual([(self.line(s)["price"], self.line(s)["value"]) for s in ("Store A", "Store B", "Store C")], [(10, 300), (10, 600), (10, 200)])
         r = self.of("Store B")
-        self.assertEqual((r["company"], r["currency"], r["value"], r["in_all_stores"]), ("Co", "USD", 600, 1))
+        self.assertEqual((r["company"], r["currency"], r["value"]), ("Co", "USD", 600))
         self.assertEqual(self.totals(), {"Co": {"not_decided": 1100, "total": 1100}})
         writes = self.shop.n
         self.reviewed()
@@ -111,25 +112,12 @@ class ValueTest(chain.Chain):
         self.reviewed()
         self.assertEqual([(self.line(s)["aged_qty"], self.line(s)["price"], self.line(s)["value"]) for s in ("Store A", "Store B")], [(30, 10, 300), (60, 8, 480)])
 
-    def test_stock_left_undecided_or_cancelled_is_never_counted_twice(self):
-        self.shop.ageing["Store A"].append(chain.old("HAMMER", 5, 300))
-        self.shop.prices.append(price("HAMMER", 7))
+    def test_a_decided_review_leaves_the_totals_and_its_own_value_stays(self):
         self.reviewed()
-        self.assertEqual(self.totals()["Co"]["total"], 1135)
-        r = self.of("Store A")
-        next(ln for ln in r["lines"] if ln["item"] == "DRILL")["treatment"] = ags.MARK_DOWN
-        self.approve("Store A")                                                         # the hammers left undecided
+        self.propose("Store A", treatment=ags.MARK_DOWN)
+        self.approve("Store A")
         self.svc.pass_site(self.shop)
-        self.assertEqual({ln["item"]: (ln["value"], ln["no_value"]) for ln in r["lines"]}, {"DRILL": (300, ""), "HAMMER": (0, "Not decided: listed again in the next review")})
-        self.reviewed()
-        self.assertEqual((self.totals()["Co"], r["value"]), ({"markdowns": 300, "not_decided": 835, "total": 1135}, 300))
-        self.shop.person(ags.ACTION, next(iter(self.shop.all(ags.ACTION))), ags.A_CANCELLED)
-        self.svc.pass_site(self.shop)
-        self.reviewed()
-        self.assertEqual((self.totals()["Co"], r["value"]), ({"not_decided": 1135, "total": 1135}, 0))
-        stamp = r["modified"]
-        self.svc.pass_site(self.shop)
-        self.assertEqual(r["modified"], stamp)
+        self.assertEqual((self.totals()["Co"], self.of("Store A")["value"]), ({"not_decided": 800, "total": 800}, 300))
 
     def test_a_review_proposed_before_the_update_gets_its_figures_at_the_next_pass(self):
         self.shop.new = 2
@@ -142,21 +130,54 @@ class ValueTest(chain.Chain):
         self.svc.pass_site(self.shop)
         ln, r = self.line("Store B"), self.of("Store B")
         self.assertEqual((ln["qty"], ln["value"], ln["weeks_left"], ln["last_sold_there"]), (15, 150, 85.7, "2025-12-01"))      # 60 / (9 / (90 / 7))
-        self.assertEqual((r["company"], r["currency"], r["value"], r["in_all_stores"], self.totals()["Co"]["transfers"]), ("Co", "USD", 150, 1, 150))
+        self.assertEqual((r["company"], r["currency"], r["value"], self.totals()["Co"]["transfers"]), ("Co", "USD", 150, 150))
 
-    def test_a_line_with_no_price_says_so_and_is_valued_once_there_is_one(self):
-        self.shop.prices = []
+    def test_a_line_with_no_price_says_so_and_another_quantity_may_have_one(self):
+        self.shop.prices = [price("DRILL", 4, packing_unit=20)]
         self.reviewed()
         self.assertEqual((self.line("Store A")["value"], self.line("Store A")["no_value"], self.of("Store A")["currency"]), (0, "No price on Retail for a quantity of 30", "USD"))
         self.propose("Store A", treatment=ags.MARK_DOWN, qty=30)
         writes = self.shop.n
         self.svc.pass_site(self.shop)
         self.svc.pass_site(self.shop)
-        self.assertEqual([t for t in self.shop.all("ToDo").values() if t["status"] == "Open" and "Store A" in t["description"]], [])
-        self.assertEqual(self.shop.n, writes + 1)                                       # the to-do closed; the review not written again
-        self.shop.prices = [price("DRILL", 4)]
+        self.assertEqual(self.shop.n, writes + 1)                                       # the to-do closed; the review not read or written again
+        self.line("Store A")["qty"] = 20
         self.svc.pass_site(self.shop)
-        self.assertEqual((self.line("Store A")["value"], self.line("Store A")["no_value"], self.totals()["Co"]["markdowns"]), (120, "", 120))
+        self.assertEqual((self.line("Store A")["value"], self.line("Store A")["no_value"], self.totals()["Co"]["markdowns"]), (80, "", 80))
+
+    def test_a_line_with_no_price_is_not_read_again(self):
+        self.shop.prices = []
+        self.reviewed()
+        self.propose("Store A", treatment=ags.MARK_DOWN, qty=30)
+        self.svc.pass_site(self.shop)
+        self.shop.reads.clear()
+        self.svc.pass_site(self.shop)
+        self.assertNotIn("Item Price", {dt for dt, _f, _w in self.shop.reads})
+
+    def test_a_review_somebody_saved_a_moment_ago_is_left_alone(self):
+        """Or whoever goes on typing on it is refused the next save."""
+        self.reviewed()
+        self.propose("Store B", treatment=ags.MARK_DOWN, qty=60)
+        self.svc.pass_site(self.shop)
+        self.line("Store B")["qty"] = 4
+        at = self.svc.local(self.shop)
+        self.of("Store B")["modified"] = f"{at - datetime.timedelta(minutes=5):%Y-%m-%d %H:%M:%S}.000001"
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.line("Store B")["value"], 600)
+        self.of("Store B")["modified"] = f"{at - datetime.timedelta(minutes=11):%Y-%m-%d %H:%M:%S}.000001"
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.line("Store B")["value"], 40)
+
+    def test_what_is_approved_is_done_before_a_proposed_review_is_valued(self):
+        self.reviewed()
+        self.propose("Store A", treatment=ags.TRANSFER)
+        self.propose("Store B", treatment=ags.MARK_DOWN)
+        self.approve("Store B")
+        done, act, fill = [], self.svc.act_on, self.svc.fill
+        self.svc.act_on = lambda *a: (done.append("approved"), act(*a))[1]
+        self.svc.fill = lambda *a: (done.append("proposed"), fill(*a))[1]
+        self.svc.pass_site(self.shop)
+        self.assertEqual(done, ["approved", "proposed"])
 
     def test_a_changed_quantity_is_valued_again_and_an_unchanged_review_is_left_alone(self):
         self.reviewed()
@@ -194,20 +215,9 @@ class ValueTest(chain.Chain):
         self.propose("Store A", treatment=ags.TRANSFER)
         self.assertEqual(self.svc.pass_site(self.shop)["failed"], 0)
         self.assertEqual(self.line("Store A")["qty"], 30)
-
-    def test_a_review_leaves_the_list_of_all_stores_some_days_after_its_actions_were_made(self):
-        self.reviewed()
-        self.propose("Store A", treatment=ags.MARK_DOWN)
-        self.approve("Store A")
+        stamp = self.of("Store A")["modified"]
         self.svc.pass_site(self.shop)
-        for st, day in (("Store A", "2025-12-11"), ("Store B", "2025-10-01")):
-            self.of(st)["modified"] = f"{day} 09:00:00"
-        self.reviewed()
-        self.assertEqual([self.of(s)["in_all_stores"] for s in ("Store A", "Store B")], [1, 1])      # five days; and one still waiting
-        self.of("Store A")["modified"] = "2025-12-09 09:00:00"
-        self.reviewed()
-        self.assertEqual([self.of(s)["in_all_stores"] for s in ("Store A", "Store B")], [0, 1])
-        self.assertNotIn("markdowns", self.totals()["Co"])
+        self.assertEqual(self.of("Store A")["modified"], stamp)                          # nothing changed: not written again
 
     def test_the_first_review_ever_is_made_alone(self):
         """The site makes the number series with it: made side by side, only one of them could."""

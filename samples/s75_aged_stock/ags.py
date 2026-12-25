@@ -33,7 +33,7 @@ MOST_DAYS = 90                     # sales are counted over the item group's day
 REVIEW_HOUR = 2                    # the scheduled review runs once a day, at this hour on the site's own clock
 ROUND = 6
 MOST_WEEKS = 999                   # what *Weeks left* says when the store sold none, so those sort first
-LISTED_DAYS = 6                    # a review stays in the list of all stores this long after its actions were made
+QUIET = 10                         # minutes since the last save before a proposed review is valued again: its reader may be typing
 TRANSFER, WRITE_OFF, MARK_DOWN, RETURN, KEEP = "Transfer", "Write off", "Mark down", "Return to supplier", "Keep"
 TREATMENTS = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF, KEEP)
 ACTIONABLE = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF)
@@ -245,19 +245,12 @@ def value_line(line: dict, plist: str, rows: list, unit: str, today: str) -> Non
     line.update(price=price or 0, value=round((price or 0) * qty, ROUND), no_value=why[:140])
 
 
-def comes_back(lines: list, names: set, why: str) -> bool:
-    """An approved review's lines that are listed again in the store's next one (not decided, or cancelled since) are worth
-    nothing here, or the list of all stores would count the same stock twice. Whether one changed."""
-    was = [dict(ln) for ln in lines]
-    for ln in lines:
-        if ln.get("name") in names:
-            ln.update(value=0, no_value=f"{why}: listed again in the next review")
-    return was != lines
-
-
 def stale(line: dict) -> bool:
-    """The quantity was changed since the line was valued; or it had no price, which may be there now."""
-    return bool(line.get("no_value")) or abs(num(line.get("price")) * filled(line)[1] - num(line.get("value"))) > 0.0001
+    """The quantity was changed since the line was valued."""
+    qty, why = filled(line)[1], line.get("no_value") or ""
+    if why:                                 # it had no price for that many: another quantity may fit a pack
+        return " for a quantity of " in why and not why.endswith(f" {qty:g}")
+    return abs(num(line.get("price")) * qty - num(line.get("value"))) > 0.0001
 
 
 def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "", going: dict | None = None) -> tuple:
