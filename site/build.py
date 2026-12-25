@@ -30,7 +30,8 @@ catalogue.json, which carries each card's build step (BUILD_ORDER) and blueprint
 site/test_plan.mjs tests it in node. Without script the page is its seven steps.
 
 Every sample gets a card (site/gallery.py) built from its README: `{{samples: cards}}` puts them on the samples page, grouped by
-the area of each sample's first need, with filters by words, industry and way in (site/assets-src/samples.js); a sample README
+the App library's job of each sample (site/sample_cards.json, gallery.place), with filters by words, job, industry and way in that
+the page's address keeps (site/assets-src/samples.js); `{{samples: industries}}` puts a link per industry on the home; a sample README
 without a run section or a door fails the build. A reference app's card is a hand-written
 `{{reference-app: name | one line | doors | status | repository}}` line. The same READMEs give
 samples/index.json, the published samples index (gallery.index); a README without an Industries line or with one that
@@ -309,8 +310,9 @@ def render(text: str, ctx: Ctx, seen: dict, toc: list | None, depth: int = 0) ->
     text = re.sub(r"^\{\{publish: button\}\}\s*$", lambda m: raw(  # the App library's Publish page (PUBLISHWEB)
         f'<p class="hero-cta"><a class="site-btn" href="{PUBLISH_PAGE}">Publish</a></p>'), text, flags=re.M)
     text = re.sub(r"^\{\{finder: needs\}\}\s*$", lambda m: raw(finder_tool(here)), text, flags=re.M)
-    text = re.sub(r"^\{\{samples: cards\}\}\s*$", lambda m: raw(gallery.grouped(
-        ctx.sample_index, here, catalogue.AREAS, {c.id: c.area for c in ctx.cards}, sample_script(here))), text, flags=re.M)
+    text = re.sub(r"^\{\{samples: cards\}\}\s*$", lambda m: raw(gallery.grouped(ctx.sample_index, here, sample_script(here))),
+                  text, flags=re.M)
+    text = re.sub(r"^\{\{samples: industries\}\}\s*$", lambda m: raw(gallery.industry_links(ctx.sample_index, here)), text, flags=re.M)
     text = re.sub(r"(?:^\{\{card: .+\}\}\s*$\n?)+", lambda m: raw('<ul class="cards">' + "".join(
         link_card(spec, ctx) for spec in re.findall(r"\{\{card: (.+)\}\}", m.group())) + "</ul>"), text, flags=re.M)
     text = re.sub(r"(?:^\{\{reference-app: .+\}\}\s*$\n?)+", lambda m: raw('<ul class="cards">' + "".join(
@@ -1712,6 +1714,8 @@ def build(out_dir: pathlib.Path) -> int:
     errors += gallery.door_picture_errors(ctx.samples, catalogue.DOORS, ROOT)    # a sample with no screenshot: its door's
     sample_index = gallery.index(ctx.samples, pages, served, catalogue.DOORS, ROOT)
     ctx.sample_index = sample_index["samples"]
+    for note in gallery.place(ctx.sample_index, ROOT, {c.id: c.area for c in need_cards}, errors):    # each sample's job
+        print(f"note: {note}")
     by_folder = {f"samples/{e['name']}": e for e in ctx.sample_index}
     sample_of = recipe_samples(pages, ctx.sample_index)
     errors += [f"site/build.py SPLIT: {src} is not a page of the site" for src in SPLIT if src not in registry]
@@ -1848,7 +1852,7 @@ def build(out_dir: pathlib.Path) -> int:
         elif p.out not in NO_OPENING:
             body = lead_first(p.html, next_buttons(nexts, up, primary=START_BUTTON not in p.html))
         if p.out == "samples/index.html":
-            toc = gallery.group_toc(ctx.sample_index, catalogue.AREAS, {c.id: c.area for c in need_cards}) + toc
+            toc = gallery.group_toc(ctx.sample_index) + toc
         write(p.out, shell(p.title, body, p.out, side=sidebar(p, pages, lists, up), toc=toc, hero=hero,
                            foot=served_html + prev_next(p, pages, up) + src_link, sha=sha, meta=meta,
                            crumbs=seo.crumbs_html(meta.trail, up), verify=seo_data))

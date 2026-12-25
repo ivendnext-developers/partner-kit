@@ -1,447 +1,546 @@
 {
- "_about": "The App library card of each sample that has one (a sample listed as an app). site/build.py puts a line with the card's link under the title of the sample's page and of each recipe that names the sample as its reference implementation. Add a line here when a card is listed from a sample, and a need that names the sample in its `sample:` line (`needs.py check` refuses a card no need reaches; the finder and the need's page name the app from it); the card's address is library.ivendnext.app/apps/<app>. S11 has none: the library's *Price approvals* was made from S11 before S11 became *Purchase Order approval*.",
+ "_about": "The App library card of each sample that has one (a sample listed as an app). site/build.py puts a line with the card's link under the title of the sample's page and of each recipe that names the sample as its reference implementation. Add a line here when a card is listed from a sample, and a need that names the sample in its `sample:` line (`needs.py check` refuses a card no need reaches; the finder and the need's page name the app from it); the card's address is library.ivendnext.app/apps/<app>. S11 has none: the library's *Price approvals* was made from S11 before S11 became *Purchase Order approval*. Each card also carries `job`, the app's job in the App library (Selling, Stock, Approvals, Customers, Reports, Integrations, Payments or Compliance), and `planning: true` when the app has a planning tool: the Samples page groups and filters the samples by it (site/gallery.py). `_jobs` gives the job of each sample that has no listed app. A sample with no job in either place still shows: gallery.py places it by the area of its first need.",
+ "_jobs": {
+  "s5_config_pack": "Selling",
+  "s6_ai_till_key": "Selling",
+  "s7_system_sync": "Integrations",
+  "s8_estate_rollout": "Integrations",
+  "s9_bi_feed": "Reports",
+  "s10_ai_manager": "Reports",
+  "s11_approvals": "Approvals",
+  "s12_release_gate": "Integrations",
+  "s13_portal": "Integrations",
+  "s17_partner_page": "Selling",
+  "s20_capture": "Selling",
+  "s27_stock_alerts": "Stock",
+  "s28_merge_and_history": "Stock",
+  "s29_print_pack": "Selling",
+  "s30_units_as_serials": "Stock",
+  "s31_parent_groups": "Selling",
+  "s34_po_check": "Integrations",
+  "s52_phone_plans": "Selling"
+ },
  "s1_warranty": [
   {
    "app": "ivendnext_wrc",
-   "title": "Warranty terms"
+   "title": "Warranty terms",
+   "job": "Selling"
   }
  ],
  "s2_bins": [
   {
    "app": "ivendnext_bln",
-   "title": "Bin locations"
+   "title": "Bin locations",
+   "job": "Stock"
   }
  ],
  "s3_price_audit": [
   {
    "app": "ivendnext_pda",
-   "title": "Below list price"
+   "title": "Below list price",
+   "job": "Reports"
   }
  ],
  "s4_receipt_pack": [
   {
    "app": "ivendnext_rcp",
-   "title": "UAE tax invoice receipt"
+   "title": "UAE tax invoice receipt",
+   "job": "Compliance"
   }
  ],
  "s14_approvals_stores": [
   {
    "app": "ivendnext_aps",
-   "title": "Store price requests"
+   "title": "Store price requests",
+   "job": "Approvals"
   }
  ],
  "s16_pick_route": [
   {
    "app": "ivendnext_pck",
-   "title": "Pick route"
+   "title": "Pick route",
+   "job": "Stock"
   }
  ],
  "s18_rule_guard": [
   {
    "app": "ivendnext_rgd",
-   "title": "Members-only check before payment"
+   "title": "Members-only check before payment",
+   "job": "Selling"
   }
  ],
  "s19_unit_codes": [
   {
    "app": "ivendnext_unc",
-   "title": "Unit codes at the scan"
+   "title": "Unit codes at the scan",
+   "job": "Stock"
   }
  ],
  "s21_field_rules": [
   {
    "app": "ivendnext_fld",
-   "title": "Till field rules"
+   "title": "Till field rules",
+   "job": "Selling"
   }
  ],
  "s22_customer_loyalty": [
   {
    "app": "ivendnext_lyl",
-   "title": "Cash-back loyalty"
+   "title": "Cash-back loyalty",
+   "job": "Customers"
   }
  ],
  "s23_till_guard": [
   {
    "app": "ivendnext_tgr",
-   "title": "Checkout limits"
+   "title": "Checkout limits",
+   "job": "Selling"
   }
  ],
  "s24_price_checker": [
   {
    "app": "ivendnext_prc",
-   "title": "Price-checker kiosk"
+   "title": "Price-checker kiosk",
+   "job": "Selling"
   }
  ],
  "s25_gift_on_spend": [
   {
    "app": "ivendnext_gcs",
-   "title": "Gift card on spend"
+   "title": "Gift card on spend",
+   "job": "Customers"
   }
  ],
  "s26_derived_prices": [
   {
    "app": "ivendnext_dpl",
-   "title": "Derived price lists"
+   "title": "Derived price lists",
+   "job": "Selling"
   }
  ],
  "s32_coupon_rules": [
   {
    "app": "ivendnext_cpn",
-   "title": "Coupon rules"
+   "title": "Coupon rules",
+   "job": "Selling"
   }
  ],
  "s33_click_and_collect": [
   {
    "app": "ivendnext_ccb",
-   "title": "Click and collect"
+   "title": "Click and collect",
+   "job": "Selling"
   }
  ],
  "s35_call_centre_orders": [
   {
    "app": "ivendnext_cco",
-   "title": "Call-centre orders"
+   "title": "Call-centre orders",
+   "job": "Selling"
   }
  ],
  "s36_duty_free": [
   {
    "app": "ivendnext_dfa",
-   "title": "Duty-free allowance"
+   "title": "Duty-free allowance",
+   "job": "Selling"
   }
  ],
  "s37_age_check": [
   {
    "app": "ivendnext_age",
-   "title": "Age-restricted sales"
+   "title": "Age-restricted sales",
+   "job": "Selling"
   }
  ],
  "s38_expiry_markdown": [
   {
    "app": "ivendnext_exm",
-   "title": "Expiry markdown"
+   "title": "Expiry markdown",
+   "job": "Selling"
   }
  ],
  "s39_pharmacy_counter": [
   {
    "app": "ivendnext_rxc",
-   "title": "Pharmacy counter"
+   "title": "Pharmacy counter",
+   "job": "Compliance"
   }
  ],
  "s40_expiry_recall": [
   {
    "app": "ivendnext_rcl",
-   "title": "Expiry and recall"
+   "title": "Expiry and recall",
+   "job": "Compliance"
   }
  ],
  "s41_regulated_register": [
   {
    "app": "ivendnext_rsr",
-   "title": "Drug register"
+   "title": "Drug register",
+   "job": "Compliance"
   }
  ],
  "s42_optical_prescriptions": [
   {
    "app": "ivendnext_opt",
-   "title": "Glasses and lenses"
+   "title": "Glasses and lenses",
+   "job": "Selling"
   }
  ],
  "s43_third_party_payer": [
   {
    "app": "ivendnext_icp",
-   "title": "Third-party payer"
+   "title": "Third-party payer",
+   "job": "Payments"
   }
  ],
  "s44_lucky_draw": [
   {
    "app": "ivendnext_ldw",
-   "title": "Lucky draw"
+   "title": "Lucky draw",
+   "job": "Customers"
   }
  ],
  "s45_restaurant_back_office": [
   {
    "app": "ivendnext_rbo",
-   "title": "Recipes and food cost"
+   "title": "Recipes and food cost",
+   "job": "Stock"
   }
  ],
  "s46_payment_method_rules": [
   {
    "app": "ivendnext_pmr",
-   "title": "Payment method rules"
+   "title": "Payment method rules",
+   "job": "Payments"
   }
  ],
  "s47_customers_by_store": [
   {
    "app": "ivendnext_cbs",
-   "title": "Customers by store"
+   "title": "Customers by store",
+   "job": "Customers"
   }
  ],
  "s48_customer_code_check": [
   {
    "app": "ivendnext_ccc",
-   "title": "One-time code check"
+   "title": "One-time code check",
+   "job": "Customers"
   }
  ],
  "s49_post_sale_feedback": [
   {
    "app": "ivendnext_psf",
-   "title": "Post-sale feedback"
+   "title": "Post-sale feedback",
+   "job": "Customers"
   }
  ],
  "s50_required_sale_details": [
   {
    "app": "ivendnext_rsd",
-   "title": "Required sale details"
+   "title": "Required sale details",
+   "job": "Selling"
   }
  ],
  "s51_refund_rules": [
   {
    "app": "ivendnext_rfr",
-   "title": "Refund rules"
+   "title": "Refund rules",
+   "job": "Selling"
   }
  ],
  "s53_alteration_tickets": [
   {
    "app": "ivendnext_alt",
-   "title": "Alterations and made-to-measure tickets"
+   "title": "Alterations and made-to-measure tickets",
+   "job": "Selling"
   }
  ],
  "s54_sell_through": [
   {
    "app": "ivendnext_sst",
-   "title": "Sell-through by size"
+   "title": "Sell-through by size",
+   "job": "Reports"
   }
  ],
  "s55_front_of_house": [
   {
    "app": "ivendnext_foh",
-   "title": "Front of house"
+   "title": "Front of house",
+   "job": "Customers"
   }
  ],
  "s56_guest_ordering": [
   {
    "app": "ivendnext_gor",
-   "title": "Guest ordering"
+   "title": "Guest ordering",
+   "job": "Customers"
   }
  ],
  "s57_donation_intake": [
   {
    "app": "ivendnext_don",
-   "title": "Donation intake"
+   "title": "Donation intake",
+   "job": "Selling"
   }
  ],
  "s58_repairs_by_serial": [
   {
    "app": "ivendnext_rpr",
-   "title": "Repairs"
+   "title": "Repairs",
+   "job": "Selling"
   }
  ],
  "s59_kitchen_screen": [
   {
    "app": "ivendnext_ksc",
-   "title": "Kitchen screen"
+   "title": "Kitchen screen",
+   "job": "Selling"
   }
  ],
  "s60_project_quotes": [
   {
    "app": "ivendnext_pqt",
-   "title": "Project quotes and deliveries by stage"
+   "title": "Project quotes and deliveries by stage",
+   "job": "Selling"
   }
  ],
  "s61_consignment_payouts": [
   {
    "app": "ivendnext_csg",
-   "title": "Consignment payouts"
+   "title": "Consignment payouts",
+   "job": "Selling"
   }
  ],
  "s62_liquor_excise_returns": [
   {
    "app": "ivendnext_exr",
-   "title": "Liquor excise returns"
+   "title": "Liquor excise returns",
+   "job": "Compliance"
   }
  ],
  "s63_room_charge": [
   {
    "app": "ivendnext_rmc",
-   "title": "Room charge"
+   "title": "Room charge",
+   "job": "Selling"
   }
  ],
  "s64_production_station": [
   {
    "app": "ivendnext_pst",
-   "title": "Production station"
+   "title": "Production station",
+   "job": "Stock",
+   "planning": true
   }
  ],
  "s65_cash_office": [
   {
    "app": "ivendnext_cof",
-   "title": "Cash office"
+   "title": "Cash office",
+   "job": "Payments"
   }
  ],
  "s66_store_tasks": [
   {
    "app": "ivendnext_tsk",
-   "title": "Store checklists"
+   "title": "Store checklists",
+   "job": "Compliance"
   }
  ],
  "s67_loss_prevention": [
   {
    "app": "ivendnext_lpc",
-   "title": "Loss prevention"
+   "title": "Loss prevention",
+   "job": "Compliance"
   }
  ],
  "s68_daily_flash": [
   {
    "app": "ivendnext_fls",
-   "title": "Daily flash report"
+   "title": "Daily flash report",
+   "job": "Reports",
+   "planning": true
   }
  ],
  "s69_consent": [
   {
    "app": "ivendnext_cns",
-   "title": "Consent"
+   "title": "Consent",
+   "job": "Customers"
   }
  ],
  "s70_supplier_funding": [
   {
    "app": "ivendnext_spf",
-   "title": "Promotion funding"
+   "title": "Promotion funding",
+   "job": "Selling"
   }
  ],
  "s71_till_monitor": [
   {
    "app": "ivendnext_tem",
-   "title": "Till estate monitor"
+   "title": "Till estate monitor",
+   "job": "Reports"
   }
  ],
  "s72_shelf_labels": [
   {
    "app": "ivendnext_slp",
-   "title": "Shelf labels"
+   "title": "Shelf labels",
+   "job": "Selling"
   }
  ],
  "s73_orders_waiting": [
   {
    "app": "ivendnext_wfs",
-   "title": "Customer back orders"
+   "title": "Customer back orders",
+   "job": "Selling"
   }
  ],
  "s74_lost_sales": [
   {
    "app": "ivendnext_lsr",
-   "title": "Lost sales report"
+   "title": "Lost sales report",
+   "job": "Reports"
   }
  ],
  "s75_aged_stock": [
   {
    "app": "ivendnext_ags",
-   "title": "Aged stock"
+   "title": "Aged stock",
+   "job": "Stock",
+   "planning": true
   }
  ],
  "s76_deliveries": [
   {
    "app": "ivendnext_dlv",
-   "title": "Customer deliveries"
+   "title": "Customer deliveries",
+   "job": "Stock"
   }
  ],
  "s77_bought_together": [
   {
    "app": "ivendnext_btg",
-   "title": "Bought together"
+   "title": "Bought together",
+   "job": "Selling",
+   "planning": true
   }
  ],
  "s78_repeat_reminders": [
   {
    "app": "ivendnext_rpt",
-   "title": "Refill reminders"
+   "title": "Refill reminders",
+   "job": "Customers"
   }
  ],
  "s79_customer_segments": [
   {
    "app": "ivendnext_seg",
-   "title": "Customer segments"
+   "title": "Customer segments",
+   "job": "Customers",
+   "planning": true
   }
  ],
  "s80_competitor_prices": [
   {
    "app": "ivendnext_cpc",
-   "title": "Competitor prices"
+   "title": "Competitor prices",
+   "job": "Selling"
   }
  ],
  "s81_supplier_returns": [
   {
    "app": "ivendnext_srt",
-   "title": "Supplier returns"
+   "title": "Supplier returns",
+   "job": "Stock"
   }
  ],
  "s89_trade_in": [
   {
    "app": "ivendnext_trd",
-   "title": "Trade-in"
+   "title": "Trade-in",
+   "job": "Selling"
   }
  ],
  "s87_missing_prices": [
   {
    "app": "ivendnext_msp",
-   "title": "Missing prices"
+   "title": "Missing prices",
+   "job": "Selling"
   }
  ],
  "s82_cycle_count_planner": [
   {
    "app": "ivendnext_ccp",
-   "title": "Cycle count planner"
+   "title": "Cycle count planner",
+   "job": "Stock"
   }
  ],
  "s83_tip_sharing": [
   {
    "app": "ivendnext_tip",
-   "title": "Tip sharing"
+   "title": "Tip sharing",
+   "job": "Payments"
   }
  ],
  "s84_store_groups": [
   {
    "app": "ivendnext_grp",
-   "title": "Store groups"
+   "title": "Store groups",
+   "job": "Selling"
   }
  ],
  "s85_tool_rental": [
   {
    "app": "ivendnext_rnt",
-   "title": "Tool rental"
+   "title": "Tool rental",
+   "job": "Selling"
   }
  ],
  "s93_sales_vs_last_year": [
   {
    "app": "ivendnext_svl",
-   "title": "Sales vs last year"
+   "title": "Sales vs last year",
+   "job": "Reports"
   }
  ],
  "s90_digital_codes": [
   {
    "app": "ivendnext_dgc",
-   "title": "Digital codes"
+   "title": "Digital codes",
+   "job": "Selling"
   }
  ],
  "s92_loyalty_wallet_card": [
   {
    "app": "ivendnext_wlc",
-   "title": "Loyalty wallet card"
+   "title": "Loyalty wallet card",
+   "job": "Customers"
   }
  ],
  "s91_gold_rate": [
   {
    "app": "ivendnext_gld",
-   "title": "Gold-rate pricing"
+   "title": "Gold-rate pricing",
+   "job": "Selling"
   }
  ],
  "s86_compare_items": [
   {
    "app": "ivendnext_cmp",
-   "title": "Compare items"
+   "title": "Compare items",
+   "job": "Selling"
   }
  ],
  "s88_returned_goods": [
   {
    "app": "ivendnext_rgc",
-   "title": "Returned goods check"
+   "title": "Returned goods check",
+   "job": "Stock"
   }
  ]
 }
