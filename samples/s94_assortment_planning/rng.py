@@ -21,7 +21,7 @@ import re
 import time
 from collections import namedtuple
 
-PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = ""
+PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = ""
 DRAFT = WAITING = APPROVED = REJECTED = CANCELED = SEND = ""
 YES, NO = "Approved", "Canceled"                       # the mark the workflow writes in ``decided``
 ADD, OUT = "Add", "Take out"
@@ -45,7 +45,7 @@ COLOR = re.compile(r"colou?r|couleur|farbe|\bcor\b|colore|لون", re.I)
 
 def use_prefix(prefix: str) -> None:
     names = {"CLUSTER": "Store Cluster", "CLUSTER_STORE": "Cluster Store", "RANGE": "Range Line", "CHANGE": "Range Change", "LINE": "Range Change Line",
-             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
+             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
              "REJECTED": "Rejected", "CANCELED": "Canceled", "SEND": "Send for approval"}
     globals().update({k: f"{prefix} {v}" for k, v in names.items()}, PREFIX=prefix)
 

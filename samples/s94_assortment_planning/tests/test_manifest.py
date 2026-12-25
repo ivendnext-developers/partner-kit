@@ -37,10 +37,11 @@ class ManifestTest(unittest.TestCase):
     def test_the_records_hold_every_field_the_service_writes(self):
         pair = {"item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already"}
         self.assertEqual(set(self.f[rng.NOTICE_LINE]) - {"item_name"}, pair)
-        self.assertTrue({"in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "pair_key", "was", "read_on"} <= set(self.f[rng.RANGE]))
+        self.assertTrue({"in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "pair_key", "was", "read_on", "sizes"} <= set(self.f[rng.RANGE]))
+        self.assertEqual(set(self.f[rng.READING]), {"store", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "pair_key"})
         self.assertTrue({"asked", "clusters_then", "asked_by", "begun", "decided", "approved_on", "canceled_on", "carried_out", "how_far", "progress", "needs_look", "totals", "what_it_does", "how_ordered", "starts_on", "stops_on"} <= set(self.f[rng.CHANGE]))
         figures = {"what_happens", "stores", "with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "sold", "stores_sold", "a_week", "in_stock", "on_order", "stores_ordering", "ran_out"}
-        self.assertTrue({"moved", "filled"} <= set(self.f[rng.LINE]))
+        self.assertTrue({"moved", "filled", "sizes"} <= set(self.f[rng.LINE]))
         self.assertTrue(figures <= {k for k, x in self.f[rng.LINE].items() if x.get("read_only")})
 
     def test_the_plan_is_written_by_approved_changes_alone(self):
@@ -56,12 +57,21 @@ class ManifestTest(unittest.TestCase):
         for name in (rng.LINE, rng.CLUSTER):
             self.assertEqual({r for r, p in self.may(name).items() if "import" in p}, {ADMIN, PLANNER})
             self.assertEqual((self.d[name]["allow_import"], self.may(name)[APPROVER], self.may(name)[READER]), (1, look, look))
-        self.assertEqual({a["label"]: (a["record_type"], a["roles"]) for a in self.m["desk_actions"]},
-                         {"Send for approval": (rng.CHANGE, [PLANNER]), "Read sales": (rng.CLUSTER, [PLANNER]), "Draft the order": (rng.NOTICE, [PLANNER, READER])})
+        self.assertEqual({(a["label"], a["record_type"], a["placement"]): a["roles"] for a in self.m["desk_actions"]},
+                         {("Send for approval", rng.CHANGE, "form"): [PLANNER], ("Read sales", rng.CLUSTER, "form"): [PLANNER], ("Draft the order", rng.NOTICE, "form"): [PLANNER, READER],
+                          ("Open the range plan", rng.CLUSTER, "form"): [PLANNER], ("Open the range plan", rng.CHANGE, "both"): [PLANNER]})
+        self.assertEqual(self.may(rng.LINE)[APP], {"read", "write", "create", "delete"})      # Undo takes a line off
+        self.assertEqual(self.may(rng.READING), {APP: {"read", "write", "create", "delete"}})      # a store's figures: nobody opens them past the page
+
+    def test_who_plans_and_who_reads_have_a_page_each(self):
+        pages = {s["key"]: s for s in self.m["extension_subscriptions"] if s["point"] == "page"}
+        self.assertEqual({k: (s["label"], s["page_roles"], s["page_placement"], s["page_send_user"], s["page_send_sale"]) for k, s in pages.items()},
+                         {"plan": ("Range plan", [PLANNER], "Desk page", 1, 0), "look": ("Range plan, to read", [APPROVER, READER], "Desk page", 1, 0)})
+        self.assertEqual({s["endpoint_url"] for s in self.m["extension_subscriptions"]}, set(self.m["allowed_urls"]))
 
     def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
         mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}
-        self.assertEqual(mine, {"Warehouse": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Material Request": ["read", "create"], "Purchase Order": ["read"], "Stock Settings": ["read"],
+        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Material Request": ["read", "create"], "Purchase Order": ["read"], "Stock Settings": ["read"],
                                 "System Settings": ["read"], "Retail AI Agents": ["read"], "Item Variant Settings": ["read", "write"], "Reorder Levels by Store": None})
 
     def test_the_planner_can_fill_the_forms(self):
@@ -111,8 +121,8 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("custom_is_retail_store", self.f[rng.CLUSTER_STORE]["store"]["link_filters"])
 
     def test_its_planning_screens_are_its_own(self):
-        tool, setup = self.m["planning_screens"]
-        self.assertEqual((tool["name"], setup), (rng.CHANGE, {"kind": "doctype", "name": rng.CLUSTER, "set_up": True}))
+        page, tool, setup = self.m["planning_screens"]
+        self.assertEqual((page, tool["name"], setup), ({"kind": "page", "name": "plan"}, rng.CHANGE, {"kind": "doctype", "name": rng.CLUSTER, "set_up": True}))
         (card,) = self.m["number_cards"]
         self.assertEqual((tool["line"]["number_card"], card["document_type"], card["filters"]), (card["name"], rng.CHANGE, [["workflow_state", "=", rng.WAITING]]))
         self.assertTrue(len(tool["line"]["text"]) <= 40 and tool["line"]["text"].count("{0}") == 1)

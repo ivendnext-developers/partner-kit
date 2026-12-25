@@ -1,0 +1,43 @@
+// S94's page under node: a small stand-in for the browser, page.js loaded with its functions exposed, one case run and what the planner would see printed as
+// JSON. Used by test_page_js.py; S80's harness is its model.      node page_harness.js '{"case": "tally", "grid": {...}}'
+"use strict";
+const fs = require("fs"), path = require("path"), opts = JSON.parse(fs.readFileSync(0, "utf8"));
+const els = {}, sent = [], toasts = [];
+function El(tag, id) {
+  const classes = new Set();
+  return { tag, id, hidden: false, children: [], className: "", dir: "", type: "", value: "", disabled: false, checked: false, style: {}, attrs: {}, handlers: {}, _text: "", scrollTop: 0, clientHeight: 600,
+    classList: { toggle(c, on) { on ? classes.add(c) : classes.delete(c); } },
+    get textContent() { return this._text + this.children.map((c) => c.textContent || "").join(""); }, set textContent(v) { this._text = String(v); this.children = []; },
+    get firstChild() { return this.children[0]; }, get lastChild() { return this.children[this.children.length - 1]; },
+    appendChild(c) { this.children.push(c); c.parentNode = this; return c; }, addEventListener(k, f) { (this.handlers[k] = this.handlers[k] || []).push(f); },
+    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; }, focus() {}, click() { (this.handlers.click || []).forEach((f) => f({ target: this })); } };
+}
+const all = (e, test, out = []) => { (e.children || []).forEach((c) => { if (test(c)) out.push(c); all(c, test, out); }); return out; };
+global.document = { getElementById: (id) => els[id] || (els[id] = El("div", id)), createElement: (t) => El(t), createTextNode: (s) => ({ textContent: s }), querySelectorAll: (q) => (q === "#m-clusters input" ? all(els["m-clusters"] || El("div"), (e) => e.tag === "input") : []) };
+global.window = { location: { hash: "", search: "", pathname: "/rng/plan/" }, history: {}, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
+global.ivnKit = { toast: (t) => toasts.push(t), openDialog: (d) => { d.open = true; }, closeDialog: (d) => { d.open = false; }, linkSearch() {}, applyTheme() {}, applyDir() {} };
+const answers = opts.answers || {};
+global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); };
+let src = fs.readFileSync(path.join(__dirname, "..", "service", "page.js"), "utf8"); const tail = "  start();\n})();";
+if (src.indexOf(tail) < 0) throw new Error("page.js's last lines moved: the harness cannot expose it");
+eval(src.replace(tail, "  start();\n  global.P = { S, tally, rowsShown, cellPill, cellLines, standing, parse, drawGrid, drawStore, openCell, openStoreCell, suggest, makeRange, save, openMany, manyLines, remember, know, levels, load, paste };\n})();"));
+const { S } = P, $ = document.getElementById; Object.assign(S, { t: "t", plans: true, user: "dana@ace.example", group: "Shoes", day: "2027-02-12", usual: 7, lasts: 28, ahead: 2, days: 90 }, opts.state || {});
+if (opts.grid) { S.grid = Object.assign({ from: "2026-08-03", to: "2027-01-31", stores: 40, drafts: [], moved: [] }, opts.grid); S.clusters = S.grid.clusters.map((c) => c[0]); S.index = {}; S.grid.rows.forEach((r) => { S.index[r[0]] = r; }); }
+if (opts.one) { S.one = Object.assign({ from: "2026-08-03", to: "2027-01-31", drafts: [], member: [], store: "Oak Street" }, opts.one); S.view = "store"; }
+P.remember(opts.lines || [], true);
+const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick = () => new Promise((r) => setTimeout(r, 15)), out = {};
+(async () => {
+  const c = opts.case;
+  if (c === "tally") { out.tally = P.tally(); out.rows = {}; for (const f of ["all", "in", "out", "new", "ending", "changed", ...Object.keys(out.tally)]) { S.filter = f; out.rows[f] = P.rowsShown().map((r) => r[0]); } }
+  if (c === "cells") out.cells = S.grid.rows.map((r) => r[8].map((_x, k) => [P.cellPill(r, k)[0], ...P.cellLines(r, k)]));
+  if (c === "parse") out.parsed = P.parse(opts.text);
+  if (c === "cell") { P.openCell(S.grid.rows[opts.row || 0], opts.at || 0); out.now = $("c-now").textContent; out.stores = $("c-stores").textContent; out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); out.help = [$("c-from-h").textContent, $("c-stop-h").textContent];
+    if (opts.last) { $("c-last").value = opts.last; $("c-last").oninput(); out.stop = $("c-stop").value; }
+    if (opts.press) { buttons("c-foot").find((b) => b.textContent === opts.press).click(); await tick(); } }
+  if (c === "store") { P.drawStore(); out.know = S.one.rows.map((r) => P.know(r)); out.levels = S.one.rows.map((r) => P.levels(r)); out.cards = $("cards").textContent; }
+  if (c === "first") { P.drawGrid(); out.first = [$("first").hidden, $("first").textContent]; P.suggest(); out.suggested = Object.keys(S.start).map((k) => JSON.parse(k).slice(0, 2)); P.makeRange(); await tick(); await tick(); }
+  if (c === "many") { opts.sel.forEach((i) => { S.sel[i] = 1; }); P.openMany(opts.does); all($("m-clusters"), (e) => e.tag === "input").forEach((e) => { e.checked = opts.at.includes(+e.value); e.handlers.change[0](); }); out.count = $("m-count").textContent; out.lines = P.manyLines()[1]; }
+  if (c === "paste") { $("p-text").value = opts.text; P.paste(); for (let i = 0; i < 6; i++) await tick(); }
+  out.sent = sent; out.said = [$("s-title").textContent, $("s-body").textContent]; out.note = $("note").textContent; out.toasts = toasts; out.mine = Object.values(S.mine).map((x) => x.name); out.change = S.change; out.panel = $("lines").textContent + $("warns").textContent;
+  process.stdout.write(JSON.stringify(out));
+})();

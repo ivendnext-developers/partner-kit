@@ -8,6 +8,8 @@ approved (standard library only).
                         for more than a few stores is worked out by the next pass.
     POST /rng/sales     *Read sales* on a store cluster: each store's sales of the category, as a week's sales.
     POST /rng/order     *Draft the order* on a notice: iVendNext's own draft of what the store's levels call for.
+    POST /rng/open      *Open the range plan* on a cluster or a change: Desk opens the page.
+    /rng/plan/ · /rng/look/ · /rng/api/…    the page *Range plan* and its calls (page.py)
     a schedule ``pass`` (every 5 minutes): works out what was sent; an approved change is written into the range; each level
                         starts and each ordering stops on its day, through the report's own writer (``set_reorder_levels``),
                         and only what is read back counts as done; a canceled change gives the range back; a store that
@@ -19,8 +21,8 @@ Every read and write is made as the app's own integration user. It works out no 
 nothing between passes: what is still to do is read from the retailer's records each time.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the three secrets handed back at
-    install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the six secrets handed back at
+    install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET, IVN_OPEN_SECRET, IVN_PLAN_SECRET, IVN_LOOK_SECRET
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_rng), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
@@ -29,58 +31,48 @@ RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
     python3 service/app.py service/.env.local            # the web server
 On CitiXsys hosting it runs as a FUNCTION with a schedule (app.json "runs": "function"; ``lambda_handler`` below).
 
-The door (``Tenant``) and the names read in batches are S75's (``samples/s75_aged_stock/service/app.py``), the press S93's
+The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s. The press is S93's
 (``samples/s93_sales_vs_last_year/service/app.py``), kit ``main`` ``b658b396``: a defect here is a defect there — report it
 on the Partner Programme's board.
 """
 
 from __future__ import annotations
 
-import concurrent.futures
+import base64
 import datetime
-import http.client
+import gzip
 import json
 import os
 import signal
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
-import zoneinfo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
-sys.path.insert(0, SAMPLE)
+sys.path[:0] = [HERE, SAMPLE]
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 import rng  # noqa: E402
+from page import API, PAGES, RangePlan  # noqa: E402
+from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
-READ_S, REPORT_S, WRITE_S = 30.0, 110.0, 110.0      # one read; one store's report; one write of many records
 PRESS_S = 7.5                        # a press: Desk waits 10 seconds
 FEW = 6                              # a change for this many stores is worked out while the planner waits
-READERS = 3                          # stores read at once: more is no faster (50,000 items a store: 3 in 17 s, 6 in 40 s)
-BATCH, NAMES_BYTES = 100, 2400       # names in one read's filter, and their length in its address: a site refuses a line over 4,094 bytes
-INSERTS, UPDATES = 200, 500          # records in one call: the site's own limit for new ones
 ITEMS = 200                          # items in one call to the report's writer: its own limit
 SPARE_S = 60                         # kept at the end of a pass, for what was read to be written
 CHANGE_S = 780                       # the longest one change may take to work out
 PAIRS_MAX = 150_000                  # pairs of store and size in one change: 149,500 took 440 MB, the stand-in retailer in it, of the function's 512
 DUE = 20_000                         # pairs read at once on the day they are due
 KEEP_DAYS = 400                      # how long the notices of a finished change stay
-REPORT, WRITER, DRAFTER = "Reorder Levels by Store", "set_reorder_levels", "replenishment_draft"
-API = "ivendnext_mpos.api.v1."
-SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
-AGENTS, REPLENISHMENT = "Retail AI Agents", "Replenishment"
-ITEM_FIELDS = ["name", "item_name", "item_group", "variant_of", "has_variants", "stock_uom", "disabled", "end_of_life", "is_stock_item", "lead_time_days", "min_order_qty"]
 PAIR = ["item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already"]
-ROUTES = {"/rng/send": "send", "/rng/sales": "sales", "/rng/order": "order"}
+ROUTES = {"/rng/send": "send", "/rng/sales": "sales", "/rng/order": "order", "/rng/open": "open"}
 
 NOT_SET_UP = "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."
 REFUSED = "iVendNext refused the app's user. In the App library open Assortment planning and press Connect again."
@@ -89,255 +81,7 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class TenantError(Exception):
-    def __init__(self, msg: str, code: int | None = None, kind: str = "", words: str = ""):
-        super().__init__(msg)
-        self.code = code            # the retailer's HTTP status, when it answered one
-        self.kind = kind            # the retailer's error type (exc_type)
-        self.words = words          # what the retailer's site says to a person, shown to that person and never logged
-
-
-class Late(Exception):
-    """The time this piece of work had is used up."""
-
-
-class Changed(Late):
-    """A line was changed while the change was worked out: it starts again."""
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):        # a key never travels to another host
-        return None
-
-
-def _refusal(e: urllib.error.HTTPError) -> tuple[str, str]:
-    """(the error's type, the site's own sentence) of a refusal."""
-    try:
-        body = json.loads(e.read(256 * 1024) or b"{}")
-        kind, said = body.get("exc_type"), json.loads(body.get("_server_messages") or "[]")
-        words = json.loads(said[-1]).get("message") if said else ""
-    except (OSError, ValueError, http.client.HTTPException, AttributeError, TypeError):
-        return "", ""
-    return (kind if isinstance(kind, str) and kind.isidentifier() else ""), (words[:200] if isinstance(words, str) else "")
-
-
-class Tenant:
-    """The service's only door into iVendNext: the record API and the wrapper names, as the integration user."""
-
-    def __init__(self, base: str, key: str, secret: str, timeout: float = READ_S):
-        self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
-
-    def _open(self, method: str, url: str, what: str, body: bytes | None, timeout: float | None = None) -> dict:
-        """One call. Two saves that met at the site's database: the site undid this one whole, so it is sent again."""
-        for left in (2, 1, 0):
-            try:
-                return self._once(method, url, what, body, timeout)
-            except TenantError as e:
-                if e.kind != "QueryDeadlockError" or not left:
-                    raise
-                time.sleep(0.2)
-        return {}
-
-    def _once(self, method: str, url: str, what: str, body: bytes | None, timeout: float | None) -> dict:
-        req = urllib.request.Request(url, data=body, method=method,
-                                     headers={"Authorization": self._auth, "Accept": "application/json", "Content-Type": "application/json"})
-        try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout or self.timeout) as r:
-                return json.loads(r.read() or b"{}")
-        except urllib.error.HTTPError as e:
-            kind, words = _refusal(e)
-            e.close()
-            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind, words) from None
-        except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
-            raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
-
-    def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict, timeout: float | None = None):
-        what = path.split("/")[0]
-        url = f"{self.base}/api/resource/" + "/".join(urllib.parse.quote(p, safe="") for p in path.split("/", 1))
-        if query:
-            url += "?" + urllib.parse.urlencode({k: json.dumps(v) if not isinstance(v, (str, int)) else v for k, v in query.items()})
-        data = self._open(method, url, what, json.dumps(body).encode() if body is not None else None, timeout).get("data")
-        if not isinstance(data, kind):
-            raise TenantError(f"{method} {what} -> an answer with no data")
-        return data
-
-    def doc(self, doctype: str, name: str) -> dict:
-        return self._data("GET", f"{doctype}/{name}")
-
-    def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0, group_by: str = "") -> list:
-        query = {"fields": fields, "filters": filters, "limit_page_length": limit, **({"order_by": order_by} if order_by else {}), **({"group_by": group_by} if group_by else {})}
-        return [r for r in self._data("GET", doctype, query=query, kind=list, timeout=REPORT_S) if isinstance(r, dict)]
-
-    def insert(self, doctype: str, body: dict) -> dict:
-        return self._data("POST", doctype, body, timeout=WRITE_S)
-
-    def update(self, doctype: str, name: str, body: dict) -> dict:
-        return self._data("PUT", f"{doctype}/{name}", body, timeout=WRITE_S)
-
-    def delete(self, doctype: str, name: str) -> None:
-        self._open("DELETE", f"{self.base}/api/resource/{urllib.parse.quote(doctype, safe='')}/{urllib.parse.quote(name, safe='')}", doctype, None)
-
-    def call(self, method: str, timeout: float = WRITE_S, **args):
-        """One of iVendNext's wrapper names; its answer's ``message``."""
-        return self._open("POST", f"{self.base}/api/method/{API}{method}", method, json.dumps(args).encode(), timeout).get("message")
-
-    def insert_many(self, docs: list) -> list:
-        out = []
-        for i in range(0, len(docs), INSERTS):
-            out += self.call("insert_many", docs=docs[i:i + INSERTS]) or []
-        return out
-
-    def update_many(self, doctype: str, docs: list) -> list:
-        """Many records saved, each on its own; the names of those the site refused."""
-        lost = []
-        for i in range(0, len(docs), UPDATES):
-            answer = self.call("bulk_update", docs=json.dumps([{"doctype": doctype, "docname": d["name"], **{k: v for k, v in d.items() if k != "name"}} for d in docs[i:i + UPDATES]]))
-            if not isinstance(answer, dict) or not isinstance(answer.get("failed_docs"), list):
-                raise TenantError(f"POST {doctype} -> an answer that says nothing of the save")
-            lost += [(f.get("doc") or {}).get("docname") for f in answer["failed_docs"]]
-        return lost
-
-    def report(self, name: str, filters: dict, timeout: float = REPORT_S) -> list:
-        msg = self.call("run_report", timeout, report_name=name, filters=filters)
-        if not isinstance(msg, dict) or msg.get("prepared_report") or not isinstance(msg.get("result"), list):
-            raise TenantError(f"POST {name} -> no rows")
-        return [r for r in msg["result"] if isinstance(r, dict) and r.get("item_code")]
-
-
-def tenant_of(url: str, key: str) -> Tenant:
-    """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
-    api_key, _, api_secret = key.partition(":")
-    return Tenant(url, api_key, api_secret)
-
-
-def together(calls: list, most: int = 8) -> list:
-    """Each call's answer, in order, the calls made side by side; the first failure is raised."""
-    if not calls:
-        return []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(most, len(calls))) as pool:
-        return list(pool.map(lambda f: f(), calls))
-
-
-def batches(names) -> list:
-    """The names in lists of at most BATCH, each no longer in an address than NAMES_BYTES."""
-    out, room = [], 0
-    for name in sorted({x for x in names if x}):
-        size = len(urllib.parse.quote_plus(json.dumps(name))) + 4
-        if not out or len(out[-1]) == BATCH or size > room:
-            out.append([])
-            room = NAMES_BYTES
-        out[-1].append(name)
-        room -= size
-    return out
-
-
-def by_names(read, names) -> list:
-    """One read for each batch of names, several at once, the rows together."""
-    return [r for part in together([lambda b=b: read(b) for b in batches(names)]) for r in part]
-
-
-def child(doctype: str, field: str) -> str:
-    return f"`tab{doctype}`.{field}"
-
-
-class Site:
-    """One retailer's facts, read once in a piece of work."""
-
-    def __init__(self, door, now: float):
-        self.door = door
-        clusters, stores, agents, stock, system = together([
-            lambda: door.rows(rng.CLUSTER, ["name", "item_group", "known_stores", f"{child(rng.CLUSTER_STORE, 'store')} as store"], []),
-            lambda: door.rows("Warehouse", ["name", "company", "email_id"], [["is_group", "=", 0], ["disabled", "=", 0]]),
-            lambda: door.doc(AGENTS, AGENTS), lambda: door.doc("Stock Settings", "Stock Settings"), lambda: door.doc("System Settings", "System Settings")])
-        self.stores = {w["name"]: w for w in stores}
-        self.clusters, self.known = {}, {}
-        for r in clusters:
-            self.known[r["name"]] = r.get("known_stores")
-            self.clusters.setdefault(r["name"], set()).update({r["store"]} & set(self.stores) if r.get("store") else set())
-        self.usual, self.lasts = int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME, int(rng.num(agents.get("days_each_order_lasts"))) or rng.ORDER_LASTS
-        self.submits = bool(rng.num(stock.get("auto_indent")))
-        self.drafts = any(a.get("agent") == REPLENISHMENT and rng.num(a.get("enabled")) for a in agents.get("agents") or [])
-        try:
-            zone = zoneinfo.ZoneInfo(system.get("time_zone") or SITE_DEFAULT_ZONE)
-        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-            zone = datetime.timezone.utc
-        self.today = datetime.datetime.fromtimestamp(now, zone).date()
-
-    # ---- reads ----
-
-    def items(self, names) -> rng.Items:
-        """The items named, with the sizes of the styles among them."""
-        door, names = self.door, set(names)
-        rows = by_names(lambda b: door.rows("Item", ITEM_FIELDS, [["name", "in", b]]), names)
-        styles = [r["name"] for r in rows if rng.num(r.get("has_variants"))]
-        rows += [r for r in by_names(lambda b: door.rows("Item", ITEM_FIELDS, [["variant_of", "in", b]]), styles) if r["name"] not in names]
-        every, sizes = [r["name"] for r in rows], [r["name"] for r in rows if r.get("variant_of")]
-        attr, home = "Item Variant Attribute", "Item Default"
-        return rng.Items(rows, by_names(lambda b: door.rows("Item", ["name", f"{child(attr, 'attribute')} as attribute", f"{child(attr, 'attribute_value')} as value"], [["name", "in", b]]), sizes),
-                         by_names(lambda b: door.rows("Item", ["name", f"{child(home, 'company')} as company", f"{child(home, 'default_warehouse')} as warehouse"], [["name", "in", b]]), every))
-
-    def levels(self, names, stores=None) -> dict:
-        """{item: [{store, level, qty, most, stop, kind}]}: the reorder rows as they are typed on each item."""
-        t, out = "Item Reorder", {}
-        fields = ["name", *(f"{child(t, f)} as {a}" for f, a in (("warehouse", "store"), ("warehouse_reorder_level", "level"), ("warehouse_reorder_qty", "qty"),
-                                                                 ("custom_mpos_max_stock_level", "most"), ("custom_mpos_not_ordered_from", "stop"), ("material_request_type", "kind")))]
-        for r in by_names(lambda b: self.door.rows("Item", fields, [["name", "in", b]]), names):
-            if r.get("store") and (stores is None or r["store"] in stores):
-                out.setdefault(r["name"], []).append(r)
-        return out
-
-    def held(self, names) -> dict:
-        """{(item, store): {in_stock, on_order}}, what a store asked for counted as on its way."""
-        return {(b["item_code"], b["warehouse"]): {"in_stock": rng.num(b.get("actual_qty")), "on_order": rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))}
-                for b in by_names(lambda b: self.door.rows("Bin", ["item_code", "warehouse", "actual_qty", "ordered_qty", "indented_qty"], [["item_code", "in", b]]), names)}
-
-    def orders(self, items, stores) -> dict:
-        """{(item, store): the numbers of the open requests and orders that hold it}. The app cancels none: a buyer decides."""
-        out: dict = {}
-        for kind, table, still in (("Material Request", "Material Request Item", [["docstatus", "<", 2], ["status", "not in", ["Stopped", "Cancelled", "Received", "Ordered", "Transferred", "Issued", "Manufactured"]]]),
-                                   ("Purchase Order", "Purchase Order Item", [["docstatus", "<", 2], ["status", "in", ["Draft", "On Hold", "To Receive", "To Receive and Bill"]]])):
-            for r in by_names(lambda b, k=kind, t=table, s=still: self.door.rows(k, ["name", f"{child(t, 'item_code')} as item", f"{child(t, 'warehouse')} as store"], s + [[t, "item_code", "in", b]]), items):
-                if r.get("store") in stores:
-                    out.setdefault((r["item"], r["store"]), set()).add(r["name"])
-        return out
-
-    def book(self, items) -> rng.Book:
-        fields = ["name", "item", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change"]
-        return rng.Book(self.clusters, by_names(lambda b: self.door.rows(rng.RANGE, fields, [["item", "in", b]]), items))
-
-    def group_of(self, groups: set) -> str:
-        """The smallest item group that holds all of these: the report takes one, and reads less with it."""
-        rows = {g["name"]: g for g in self.door.rows("Item Group", ["name", "lft", "rgt"], [])}
-        mine = [rows[g] for g in groups if g in rows]
-        if not mine:
-            return ""
-        low, high = min(g["lft"] for g in mine), max(g["rgt"] for g in mine)
-        return min((g for g in rows.values() if g["lft"] <= low and g["rgt"] >= high), key=lambda g: g["rgt"] - g["lft"], default={"name": ""})["name"]
-
-    def sold(self, stores, group: str, first, last, wanted: set | None, end: float, told=None) -> dict:
-        """{store: {item: the report's line}}, one run for each store."""
-        out, stores, lock = {}, sorted(stores), threading.Lock()
-
-        def run(store):
-            left = end - time.monotonic()
-            if left <= 1:
-                raise Late
-            f = {"store": [store], "show": ["All"], "from_date": first.isoformat(), "to_date": last.isoformat(), **({"item_group": group} if group else {})}
-            try:
-                got = self.door.report(REPORT, f, min(REPORT_S, left))
-            except TenantError as e:
-                if e.code is None and time.monotonic() >= end - 1:
-                    raise Late from None
-                raise
-            with lock:
-                out[store] = {r["item_code"]: r for r in got if wanted is None or r["item_code"] in wanted}
-                if told and len(out) % 10 == 0:
-                    told(len(out))
-        together([lambda s=s: run(s) for s in stores], READERS)
-        return out
-
-
-class Service:
+class Service(RangePlan):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()
@@ -348,10 +92,13 @@ class Service:
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
-            self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in ROUTES.values()}
+            self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in (*ROUTES.values(), *PAGES.values())}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
+
+    def page_sites(self) -> list:
+        return self.store.sites() if self.app else [self.site]
 
     def retailer(self, site, key: str = "", store=None) -> tuple[list, object | None]:
         """(the secrets a press on ``key`` may be signed with, the retailer's door: None until it handed over a key)."""
@@ -368,15 +115,16 @@ class Service:
     def lines(door, change: str) -> list:
         """The change's lines. A line that names a store is about that store alone: a cluster beside it counts only where the app
         put it there, for a store that joined the cluster or left it."""
-        fields = ["name", "item", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled", "modified"]
+        fields = ["name", "item", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled", "sizes", "modified"]
         rows = door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc")
         for x in rows:
             if x.get("store") and not rng.num(x.get("moved")):
                 x["cluster"] = ""
         return rows
 
-    def send(self, door, name: str, user: str) -> tuple[str, str]:
-        """The planner's press. The change waits for its approver once it is worked out."""
+    def send(self, door, name: str, user: str, within: float = PRESS_S) -> tuple[str, str]:
+        """The planner's press. The change waits for its approver once it is worked out: ``within`` the seconds she waits, or by the
+        next pass."""
         start, doc = time.monotonic(), door.doc(rng.CHANGE, name)
         state = rng.text(doc.get("workflow_state"))
         if state != rng.DRAFT:
@@ -395,17 +143,22 @@ class Service:
             return f"Put {rng.many(len(wrong), 'line')} right first. " + " ".join(wrong[:3]) + (" The rest are under Needs a look." if len(wrong) > 3 else ""), "warning"
         stores = {s for x in lines for s in rng.scope(x, site.clusters)}
         size = sum(len(rng.scope(x, site.clusters)) * len(items.opened(x["item"])) for x in lines)
-        if size > PAIRS_MAX:
+        if size > PAIRS_MAX and not self.noted(doc, lines):
             return f"It is about {size:,} pairs of a store and a size, too many for one change. Send it for fewer clusters or fewer items at a time.", "warning"
         # from here a pass that looks in leaves it alone: its notices are being written
         doc = {**doc, **door.update(rng.CHANGE, name, {"asked_by": user, "needs_look": "", "progress": f"Being worked out from the sales of {rng.many(len(stores), 'store')}"})}
-        if len(stores) <= FEW and time.monotonic() - start < PRESS_S / 2:
+        if (len(stores) <= FEW * within / PRESS_S or self.noted(doc, lines)) and time.monotonic() - start < within / 2:
             try:
-                return self.work_out(door, site, doc, lines, items, start + PRESS_S)
+                return self.work_out(door, site, doc, lines, items, start + within)
             except Late:
                 pass
         door.update(rng.CHANGE, name, {"asked": 1})
         return LATER.format(rng.many(len(stores), "store")), "info"
+
+    @staticmethod
+    def noted(doc: dict, lines: list) -> bool:
+        """A starting range the page made: each line has its figures from the reading the planner saw, so no sales are read."""
+        return bool(rng.num(doc.get("starting_range"))) and all(x.get("sizes") for x in lines)
 
     def work_out(self, door, site: Site, doc: dict, lines: list, items: rng.Items, end: float) -> tuple[str, str]:
         """The change opened into pairs, each store's notice written, and the change sent to its approver."""
@@ -434,8 +187,9 @@ class Service:
         told = (lambda k: door.update(rng.CHANGE, name, {"progress": f"Reading sales: {k} of {rng.many(len(stores), 'store')}"})) if len(stores) > FEW else None
         group = site.group_of({items.row[i].get("item_group") for i in codes if i in items.row})
         leaving = {z for x in lines if x["does"] == rng.OUT for z in items.opened(x["item"])}
-        held, levels, orders = together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
-        report = site.sold(stores, group, first, last, codes, end, told)
+        noted = self.noted(doc, lines)
+        held, levels, orders = ({}, {}, {}) if start else together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
+        report = {} if noted else site.sold(stores, group, first, last, codes, end, told)
         # a starting range writes down what the stores already sell: nothing starts, nothing stops, so it has no pairs
         plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last)
         if time.monotonic() >= end:
@@ -444,9 +198,9 @@ class Service:
             raise Changed
         self.drop_notices(door, name)
         body, look = [], []
-        for x in lines:
+        for x in [] if noted else lines:
             figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
-            row = {"name": x["name"], "cluster": x.get("cluster") or None, **days, "filled": json.dumps({k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}), "stores": len(rng.scope(x, site.clusters)), **figs}
+            row = {"name": x["name"], "cluster": x.get("cluster") or None, **days, "filled": json.dumps({k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"])), **figs}
             if plan:
                 y = plan.of_line[x["name"]]
                 look += y["look"]
@@ -504,7 +258,7 @@ class Service:
         """Everything a retailer has waiting, each piece on its own: one that fails is tried again by the next pass."""
         end, out = time.monotonic() + seconds, {}
         site = Site(door, self.now())
-        for job in (self.taken_back, self.canceled, self.approved, self.carry_out, self.past, self.moved_stores, self.read_asked, self.work_asked, self.old_notices):
+        for job in (self.taken_back, self.canceled, self.approved, self.carry_out, self.past, self.moved_stores, self.read_asked, self.work_asked, self.old_notices, self.old_readings):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = job.__name__
                 break
@@ -590,7 +344,7 @@ class Service:
     @staticmethod
     def before(line: dict) -> dict:
         """A range line as it stands, with what stood before it, five changes back: a cancel gives back one after the other."""
-        out = {k: line.get(k) for k in ("in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change")}
+        out = {k: line.get(k) for k in ("in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "sizes")}
         top, older = out, json.loads(line.get("was") or "null")
         top["was"] = older
         for _ in range(4):
@@ -602,9 +356,9 @@ class Service:
 
     def write_range(self, door, site: Site, change: str, lines: list) -> None:
         """The change's lines into the range, each once: a line this change wrote already is left."""
-        have = {(r["item"], r.get("cluster") or "", r.get("store") or ""): r for r in by_names(lambda b: door.rows(rng.RANGE, ["name", "item", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "was"],
+        have = {(r["item"], r.get("cluster") or "", r.get("store") or ""): r for r in by_names(lambda b: door.rows(rng.RANGE, ["name", "item", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "was", "sizes"],
                                                                         [["item", "in", b]]), {x["item"] for x in lines})}
-        figs = {r["name"]: r for r in door.rows(rng.LINE, ["name", "sold", "stores_sold", "a_week", "in_stock", "stores_ordering"], [["range_change", "=", change]])}
+        figs = {r["name"]: r for r in door.rows(rng.LINE, ["name", "sold", "stores_sold", "a_week", "in_stock", "stores_ordering", "sizes"], [["range_change", "=", change]])}
         new, old = [], []
         for x in lines:
             if x.get("cluster") and x.get("store"):
@@ -613,7 +367,7 @@ class Service:
             was = have.get(where)
             if was and was.get("range_change") == change:
                 continue
-            body = {**rng.after(was, x), **{k: figs[x["name"]].get(k) for k in ("sold", "stores_sold", "a_week", "in_stock", "stores_ordering")}, "read_on": site.today.isoformat(), "range_change": change,
+            body = {**rng.after(was, x), **{k: figs[x["name"]].get(k) for k in ("sold", "stores_sold", "a_week", "in_stock", "stores_ordering", "sizes")}, "read_on": site.today.isoformat(), "range_change": change,
                     "was": json.dumps(self.before(was)) if was else ""}
             body = {**{k: v for k, v in body.items() if k != "name"}, "pair_key": rng.key_of(*where)}
             old.append({"name": was["name"], **body}) if was else new.append({"doctype": rng.RANGE, **body})
@@ -949,9 +703,17 @@ class Service:
         if testcall.is_test(headers):               # checked as a real call; the extension point itself does not run
             return testcall.answer(key)
         try:
-            name, user = rng.pressed(json.loads(raw), {"send": rng.CHANGE, "sales": rng.CLUSTER, "order": rng.NOTICE}[key])
-        except ValueError as e:         # json's own errors are ValueErrors too
-            return 400, {"error": str(e)}
+            told = json.loads(raw)
+            if key == "open":
+                one = told["context"]["records"]
+                if len(one) != 1:
+                    return 200, rng.message("Tick one change, then press again.", "warning")
+                host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip()
+                name, _user = rng.pressed(told, rng.CLUSTER if one[0].get("doctype") == rng.CLUSTER else rng.CHANGE)
+                return 200, self.open_page(host, {"doctype": one[0]["doctype"], "name": name})
+            name, user = rng.pressed(told, {"send": rng.CHANGE, "sales": rng.CLUSTER, "order": rng.NOTICE}[key])
+        except (ValueError, KeyError, TypeError, AttributeError) as e:         # json's own errors are ValueErrors too
+            return 400, {"error": str(e) if isinstance(e, ValueError) else "not a press"}
         if door is None:
             return 200, rng.message(NOT_SET_UP, "warning")
         try:
@@ -991,16 +753,30 @@ class Service:
         """Every call: (status, body, headers). The web server and the function entry both use it."""
         path = path.split("?", 1)[0]
         if method == "GET":
-            return _json(200, {"ok": 1}) if path == "/health" else _json(404, {"error": "not found"})
+            if path == "/health":
+                return _json(200, {"ok": 1})
+            page = self.page_static(path)
+            return (200, *page) if page else _json(404, {"error": "not found"})
         if method == "POST" and self.app and path in (shops.CONNECT, shops.DISCONNECT):
             return _json(*shops.handle(self.store, self.app, path, headers, raw))
         if method == "POST" and path in ROUTES:
             return _json(*self.press(ROUTES[path], headers, raw))
+        if method == "POST" and path.rstrip("/") in PAGES and testcall.is_test(headers):
+            return _json(*self.page_test(PAGES[path.rstrip("/")], headers, raw))
+        if method == "POST" and path.startswith("/rng/api/") and path[9:] in ("open", *API):
+            return _zipped(*_json(200, self.api(path[9:], raw)), headers)
         return _json(404, {"error": "not found"})
 
 
 def _json(code: int, body: dict) -> tuple[int, bytes, dict]:
     return code, json.dumps(body).encode(), {"Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+def _zipped(code: int, body: bytes, hdrs: dict, headers) -> tuple[int, bytes, dict]:
+    """A large answer, zipped: a category of 5,000 items is over the 1 MB a function may answer with."""
+    if len(body) < 4096 or "gzip" not in (headers.get("Accept-Encoding") or ""):
+        return code, body, hdrs
+    return code, gzip.compress(body, 5), {**hdrs, "Content-Encoding": "gzip"}
 
 
 def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[int, bytes, dict]:
@@ -1050,7 +826,8 @@ def lambda_handler(event, context=None):
         return {"schedule": str(event["ivn_schedule"]), "shops": len(_KEPT["svc"].pass_all(left))}
     method, path, headers, raw = function.request(event)
     code, body, hdrs = handle(_KEPT["svc"], method, path, headers, raw)
-    return {"statusCode": code, "statusDescription": f"{code} {'OK' if code == 200 else 'Error'}", "isBase64Encoded": False, "headers": hdrs, "body": body.decode("utf-8")}
+    zipped = "Content-Encoding" in hdrs
+    return {"statusCode": code, "statusDescription": f"{code} {'OK' if code == 200 else 'Error'}", "isBase64Encoded": zipped, "headers": hdrs, "body": base64.b64encode(body).decode() if zipped else body.decode("utf-8")}
 
 
 def env_file(path: str) -> dict:

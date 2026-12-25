@@ -1,0 +1,584 @@
+"""S94 — the page *Range plan*: what it is served and every call it makes (``page.html``, ``page.js``). A part of the service
+(``app.Service``), in a file of its own.
+
+    GET  /rng/plan/ · /rng/look/     the page. Desk opens it with #ctx=<payload>.<signature>: *plan* for a planner, *look* for the
+                                     people who read. Which of the two a person may open is the site's own rule (page_roles).
+    POST /rng/api/open   {ctx}       a session of the page's own, and the item groups, clusters and stores this person may see
+    POST /rng/api/grid               one item group and up to eight clusters: every item's figures, how it stands, the change being made
+    POST /rng/api/store              one store's range beside its own sales, stock and levels
+    POST /rng/api/read               reads the next stores' sales; the page asks again until all are read
+    POST /rng/api/prices             the list prices of the rows on the screen
+    POST /rng/api/lines              lines put into the planner's change, or taken off it
+    POST /rng/api/paste              rows of a spreadsheet: each difference from the range becomes a line
+    POST /rng/api/start              the starting range of a category, from what its stores sold
+    POST /rng/api/send               *Send for approval*
+
+A person's store permissions are read at every call and kept to: the service signs in as the app's own user, so the site's
+fences do not stand here by themselves. The context check and the page's session are S66's (``samples/s66_store_tasks``) and
+S80's: a defect here is a defect there — report it on the Partner Programme's board.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import datetime
+import hashlib
+import hmac
+import json
+import os
+import threading
+import time
+import urllib.parse
+
+import shops
+import testcall
+
+import grid
+import rng
+from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PAGES = {"/rng/plan": "plan", "/rng/look": "look"}         # extension_subscriptions[].key, by route
+STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
+          "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
+API = ("grid", "store", "read", "prices", "lines", "paste", "start", "send")
+WRITES = ("lines", "paste", "start", "send")               # a planner's calls: the page *look* may not make them
+CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
+READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
+SEND_S = 25.0                                              # a change is worked out while the planner waits this long, then by the pass
+ROWS_MAX = 6000                                            # items the page shows at once
+CLUSTERS_MAX = 8
+PUT_MAX = 500                                              # lines in one call
+KEEP_READING_DAYS = 14
+ITEM = ["name", "item_name", "item_group", "brand", "image", "variant_of", "has_variants", "disabled", "end_of_life", "is_stock_item", "lead_time_days", "creation"]
+LINE = ["name", "range_change", "item", "item_name", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved"]
+RANGE = ["name", "item", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes"]
+CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
+
+LATE = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
+YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
+
+
+class Answer(Exception):
+    """An answer given at once, from wherever the call stands."""
+
+    def __init__(self, **body):
+        super().__init__(body.get("state"))
+        self.body = body
+
+
+def refuse(why: str):
+    raise Answer(state="refused", why=why)
+
+
+# ---- the site's context, and the page's own session ----------------------------------------------------------------------
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def read_context(ctx, secret: str, now: float) -> tuple[dict | None, str]:
+    """``(payload, "")`` for a context the site signed with ``secret`` that has not run out, else ``(None, why)``. The signature
+    is checked before the payload is parsed, over the bytes as they came."""
+    if not isinstance(ctx, str) or ctx.count(".") != 1 or len(ctx) > 16384:
+        return None, "unknown"
+    try:
+        raw, got = map(_unb64, ctx.split("."))
+    except (binascii.Error, ValueError):
+        return None, "unknown"
+    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):
+        return None, "unknown"
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return None, "unknown"
+    if not isinstance(payload, dict) or payload.get("v") != 1:
+        return None, "unknown"
+    if not isinstance(payload.get("exp"), int) or now > payload["exp"] or payload.get("iat", 0) > now + CONTEXT_SKEW_S:
+        return None, "late"
+    return payload, ""
+
+
+def _sign(secret: str, body: str) -> str:
+    return _b64(hmac.new(secret.encode(), SESSION_TAG + body.encode(), hashlib.sha256).digest())
+
+
+def make_session(secret: str, site: str, user: str, page: str, now: float) -> str:
+    body = _b64(json.dumps({"s": site, "u": user, "p": page, "x": int(now) + SESSION_S}, separators=(",", ":")).encode())
+    return f"{body}.{_sign(secret, body)}"
+
+
+def session_claims(token) -> dict | None:
+    """What a session says, read before its signature is checked, only to find the secret."""
+    if not isinstance(token, str) or token.count(".") != 1 or len(token) > 2048:
+        return None
+    try:
+        claims = json.loads(_unb64(token.split(".")[0]))
+    except (binascii.Error, ValueError):
+        return None
+    ok = isinstance(claims, dict) and all(isinstance(claims.get(k), str) for k in ("s", "u", "p")) and isinstance(claims.get("x"), int)
+    return claims if ok and claims["p"] in PAGES.values() else None
+
+
+# ---- the calls -----------------------------------------------------------------------------------------------------------
+
+
+class RangePlan:
+    """The page's calls. ``Service`` gives ``retailer``, ``sites``, ``now`` and ``send``."""
+
+    def page_static(self, path: str) -> tuple[bytes, dict] | None:
+        for route in PAGES:
+            if path == route or path.startswith(route + "/"):
+                name, kind = STATIC.get(path[len(route):].lstrip("/"), ("", ""))
+                if name:
+                    with open(os.path.join(HERE, name), "rb") as f:
+                        return f.read(), {"Content-Type": kind, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache",
+                                          "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https: http://*.localhost:*; "
+                                                                     "base-uri 'none'; form-action 'none'; frame-ancestors https: http://localhost:* http://*.localhost:*"}
+        return None
+
+    def page_test(self, page: str, headers, raw: bytes) -> tuple[int, dict]:
+        """The site's test call to a page: checked with that page's secret, answered without reading anything."""
+        secrets, _ = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site, page)
+        if not secrets or all(rng.verify(headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature"), raw, s.decode()) for s in secrets):
+            return 401, {"error": "the signature does not match"}
+        return testcall.answer(page)
+
+    def open_page(self, host: str, record: dict) -> dict:
+        """The button *Open the range plan*: the page's own address with the record in its query, framed by the site."""
+        query = urllib.parse.urlencode({"cluster" if record["doctype"] == rng.CLUSTER else "change": record["name"]})
+        return {"open_page": {"url": f"https://{host}/rng/plan/?{query}"}}
+
+    def api(self, verb: str, raw: bytes) -> dict:
+        try:
+            body = json.loads(raw or b"{}")
+            if not isinstance(body, dict):
+                return {"state": "unknown"}
+            if verb == "open":
+                return self.page_open(body)
+            user, page, door = self.page_session(body)
+            if verb in WRITES and page != "plan":
+                refuse("Changes are made by a range planner. You can read the plan.")
+            return {"state": "ok", **getattr(self, f"page_{verb}")(door, Seen(door, self.now(), user), body)}
+        except Answer as a:
+            return a.body
+        except Late:
+            return {"state": "slow", "why": "iVendNext did not answer in time. Try again in a minute."}
+        except TenantError as e:
+            print(json.dumps({"page_failed": verb, "error": str(e), "kind": e.kind}), flush=True)
+            if e.code in (401, 403):
+                return {"state": "refused", "why": "iVendNext refused the app's user. In the App library open Assortment planning and press Connect again."}
+            return {"state": "slow" if e.code is None or e.code >= 500 else "refused",
+                    "why": "iVendNext did not answer in time. Try again in a minute." if e.code is None or e.code >= 500 else f"iVendNext refused it: {e.words or f'HTTP {e.code}'}"}
+
+    def page_session(self, body: dict) -> tuple[str, str, object]:
+        """(the person, the page, the retailer's door) of a call's own session."""
+        token = body.get("t")
+        claims = session_claims(token)
+        secrets, door = self.retailer(claims["s"], claims["p"]) if claims else ([], None)
+        if not any(hmac.compare_digest(_sign(s.decode(), token.split(".")[0]), token.split(".")[1]) for s in secrets) or self.now() > claims["x"]:
+            raise Answer(state="late", why=LATE)
+        if door is None:
+            raise Answer(state="not_set_up", why="The app has no key to this site yet. In the App library open Assortment planning and press Connect again.")
+        return claims["u"], claims["p"], door
+
+    def page_open(self, body: dict) -> dict:
+        late = False
+        for page in PAGES.values():
+            for site in self.page_sites():
+                secrets, door = self.retailer(site, page)
+                for secret in secrets:
+                    payload, why = read_context(body.get("ctx"), secret.decode(), self.now())
+                    late = late or why == "late"
+                    if not payload:
+                        continue
+                    user = rng.text(payload.get("user"))
+                    if not user or user == "Guest":
+                        return {"state": "unknown"}
+                    if door is None:
+                        return {"state": "not_set_up", "why": "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."}
+                    return {"state": "ok", "t": make_session(secret.decode(), site, user, page, self.now()), "plans": page == "plan", "user": user, "lang": payload.get("lang") or "en",
+                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **self.first_facts(door, Seen(door, self.now(), user), body)}
+        return {"state": "late" if late else "unknown", "why": LATE if late else ""}
+
+    @staticmethod
+    def first_facts(door, seen: Seen, body: dict) -> dict:
+        """What the page needs before a category is picked. Opened from a cluster or a change, the category that one is about."""
+        groups, stack = [], []
+        for g in sorted(seen.groups.values(), key=lambda g: g["lft"]):
+            while stack and stack[-1] < g["lft"]:
+                stack.pop()
+            groups.append([g["name"], len(stack)])
+            stack.append(g["rgt"])
+        change, start = rng.text(body.get("change")), ""
+        if change:
+            got = door.rows(rng.LINE, ["item", "store", "cluster"], [["range_change", "=", change]], limit=1)
+            start = next((r.get("item_group") for r in door.rows("Item", ["item_group"], [["name", "=", got[0]["item"]]])), "") if got else ""
+        cluster = rng.text(body.get("cluster"))
+        return {"groups": groups, "group": start or (seen.site.about.get(cluster) or ""), "clusters": [[c, len(seen.site.clusters[c]), seen.site.about.get(c) or ""] for c in seen.clusters],
+                "stores": seen.selling, "elsewhere": YOURS_ELSEWHERE if seen.only is not None and not seen.clusters else "", "today": seen.site.today.isoformat(), "usual": seen.site.usual, "lasts": seen.site.lasts,
+                "days": rng.DAYS, "ahead": rng.AHEAD, "most": CLUSTERS_MAX}
+
+    # ---- a category's items and their figures ----
+
+    def page_grid(self, door, seen: Seen, body: dict) -> dict:
+        group, period, clusters = seen.group(body), seen.period(body), seen.named_clusters(body)
+        today = seen.site.today
+        stores = sorted({s for c in clusters for s in seen.site.clusters[c]})
+        rows, lines, readings, work = together([lambda: seen.styles(group), lambda: seen.lines_of(group), lambda: seen.readings(group, period, stores), lambda: seen.work(body)])
+        changes, open_lines, mine = work
+        book = rng.Book(seen.site.clusters, lines)
+        cells = grid.Cells(book, changes, open_lines, today, mine)
+        own: dict = {}
+        for (item, _c, store), x in book.lines.items():
+            if store:
+                own.setdefault(item, {})[store] = int(bool(cells.book.live(x, today)))
+        figs = [grid.figures(seen.site.clusters[c], readings["figs"], own) for c in clusters]
+        fresh = self.fresh(door, seen, clusters, rows, book)
+        busy = {x["item"] for x in open_lines}
+        out = []
+        for r in sorted(rows, key=lambda r: ((r.get("item_name") or r["name"]).casefold(), r["name"])):
+            i, row, any_ = r["name"], [], i_in(r["name"], book, clusters)
+            for c, f in zip(clusters, figs):
+                state, others = cells.cluster(i, c)
+                cell = [state, f.get(i, [0] * 8)[:8] if i in f else 0]
+                more = {**({"w": others} if others else {}), **({"own": {s: v for s, v in own[i].items() if s in seen.site.clusters[c]}} if i in own else {}), **({"parts": f[i][8]} if i in f and f[i][8] else {}),
+                        **({"fresh": fresh[(i, c)]} if (i, c) in fresh else {})}
+                row.append(cell + [{k: v for k, v in more.items() if v}] if any(more.values()) else cell)
+                any_ = any_ or i in f or bool(others)
+            if any_ or i in busy or seen.live(r):
+                out.append([i, r.get("item_name") or i, r.get("brand") or "", r.get("image") or "", int(str(r.get("creation"))[:10] >= period[1].isoformat()), int(rng.num(r.get("has_variants"))),
+                            next((x["similar_item"] for x in (book.lines.get((i, c, "")) for c in clusters) if x and x.get("similar_item")), ""), int(rng.num(r.get("lead_time_days"))), row])
+        started = {x["cluster"] for x in lines if x.get("cluster")}
+        return {"rows": out, "clusters": [[c, len(seen.site.clusters[c]), int(c in started)] for c in clusters], "stores": len(stores), **seen.dated(period), "read_at": readings["at"], "left": readings["left"],
+                **self.my_change(changes, open_lines, mine)}
+
+    @staticmethod
+    def fresh(door, seen: Seen, clusters: list, rows: list, book: rng.Book) -> dict:
+        """{(style, cluster): the sizes and colors made since its range was planned, that some of its stores have no level for}."""
+        made: dict = {}
+        for r in rows:
+            for c in clusters:
+                x = book.lines.get((r["name"], c, ""))
+                then = json.loads(x.get("sizes") or "null") if x and book.live(x, seen.site.today) else None
+                if then and (new := [z for z in seen.sizes.get(r["name"], ()) if z not in then]):
+                    made[(r["name"], c)] = new
+        if not made:
+            return {}
+        items, levels = seen.site.items({z for new in made.values() for z in new}), seen.site.levels({z for new in made.values() for z in new})
+        out = {}
+        for (style, c), new in made.items():
+            bare = [z for z in new if items.kept(z, seen.site.today) and {s for s in seen.site.clusters[c]} - {x["store"] for x in levels.get(z, ()) if rng.num(x["level"]) or rng.num(x["qty"])}]
+            if bare:
+                out[(style, c)] = [items.size_words(z) for z in bare]
+        return out
+
+    @staticmethod
+    def my_change(changes: dict, lines: list, mine: str) -> dict:
+        """The drafts a planner may go on with, and the lines of the one the page is on."""
+        drafts = [[c["name"], c.get("change_title") or c["name"], rng.text(c.get("asked_by")), int(rng.num(c.get("starting_range"))), int(rng.num(c.get("asked"))), rng.text(c.get("progress"))]
+                  for c in changes.values() if c["workflow_state"] == rng.DRAFT]
+        return {"drafts": drafts, "change": mine, "lines": [line_out(x) for x in lines if x["range_change"] == mine], "moved": sorted({x["store"] for x in lines if rng.num(x.get("moved")) and changes[x["range_change"]]["workflow_state"] == rng.DRAFT})}
+
+    def page_store(self, door, seen: Seen, body: dict) -> dict:
+        store, group, period = rng.text(body.get("store")), seen.group(body), seen.period(body)
+        if store not in seen.selling:
+            refuse("Pick one of your stores.")
+        rows, lines, readings, work = together([lambda: seen.styles(group), lambda: seen.lines_of(group), lambda: seen.readings(group, period, [store]), lambda: seen.work(body)])
+        changes, open_lines, mine = work
+        book = rng.Book(seen.site.clusters, lines)
+        cells, figs, out = grid.Cells(book, changes, open_lines, seen.site.today, mine), readings["figs"].get(store, {}), []
+        for r in sorted(rows, key=lambda r: ((r.get("item_name") or r["name"]).casefold(), r["name"])):
+            i = r["name"]
+            state, others = cells.store(i, store)
+            f = figs.get(i)
+            pending = any(x["item"] == i and (x.get("store") == store or not x.get("store") and x.get("cluster") in book.member.get(store, ())) for x in open_lines)
+            if state or f or pending:
+                rules = book.rules(store, i)
+                by = [x["cluster"] or "" for x in rules if grid.stands(x, seen.site.today)]
+                out.append([i, r.get("item_name") or i, r.get("image") or "", int(rng.num(r.get("has_variants"))), len(seen.sizes.get(i, ())) or 1, state, others, by, f or 0, int(rng.num(r.get("lead_time_days")))])
+        return {"rows": out, "store": store, "member": [c for c in book.member.get(store, ()) if c in seen.site.clusters], **seen.dated(period), "read_at": readings["at"], "left": readings["left"], **self.my_change(changes, open_lines, mine)}
+
+    def page_read(self, door, seen: Seen, body: dict) -> dict:
+        """The next stores' sales, for as long as one call may take. ``since``: read at or after this, a store is not read again."""
+        group, period = seen.group(body), seen.period(body)
+        store = rng.text(body.get("store"))
+        stores = [store] if store in seen.selling else sorted({s for c in seen.named_clusters(body) for s in seen.site.clusters[c]})
+        since = rng.text(body.get("since")) or (seen.clock() if body.get("again") else f"{seen.site.today.isoformat()} 00:00:00")
+        have = {r["store"]: r for r in seen.reading_rows(group, period, stores, ["name", "store", "read_at"])}
+        todo, start, lock = [s for s in stores if (have.get(s) or {}).get("read_at", "") < since], time.monotonic(), threading.Lock()
+        if todo:
+            seen.styles(group)
+            items, done = rng.Items(seen.item_rows), []
+
+            def one(s):
+                if done and time.monotonic() - start > READ_FOR_S:
+                    return
+                lines, held = {r["item_code"]: r for r in door.report(REPORT, {"store": [s], "show": ["All"], "from_date": period[1].isoformat(), "to_date": period[2].isoformat(), "item_group": group}, REPORT_MOST_S)}, seen.held_at(s)
+                figs = grid.pack(grid.reading(items, lines, held, period[1], period[2]))
+                row = {"store": s, "item_group": group, "compared": period[0], "sales_from": period[1].isoformat(), "sales_to": period[2].isoformat(), "read_at": seen.clock(), "figures": figs}
+                with lock:                                   # a site makes two of one record type at once wait for each other
+                    done.append(s)
+                    try:
+                        door.update(rng.READING, have[s]["name"], row) if s in have else door.insert(rng.READING, {**row, "pair_key": rng.key_of(s, group, period[0])})
+                    except TenantError as e:                 # somebody else read this store a moment ago
+                        if e.kind not in ("UniqueValidationError", "DuplicateEntryError", "DoesNotExistError") and e.code != 409:
+                            raise
+            together([lambda s=s: one(s) for s in todo], READERS)
+            todo = [s for s in todo if s not in done]
+        return {"since": since, "of": len(stores), "done": len(stores) - len(todo)}
+
+    def page_prices(self, door, seen: Seen, body: dict) -> dict:
+        """List prices, a style at its first size's, at the price list the till of one of these stores uses."""
+        codes = [c for c in body.get("items") or [] if isinstance(c, str)][:200]
+        stores = {s for c in seen.named_clusters(body) for s in seen.site.clusters[c]} if body.get("clusters") else set(seen.selling)
+        till = next((p["name"] for p in door.rows("POS Profile", ["name", "warehouse"], [["disabled", "=", 0]], order_by="name asc") if p["warehouse"] in stores), "")
+        if not till or not codes:
+            return {"prices": {}, "currency": ""}
+        first: dict = {}
+        for r in by_names(lambda b: door.rows("Item", ["name", "variant_of"], [["variant_of", "in", b], ["disabled", "=", 0]]), codes):
+            first[r["variant_of"]] = min(r["name"], first.get(r["variant_of"], r["name"]))
+        got = door.call("item_prices", pos_profile=till, items=[first.get(c, c) for c in codes]) or {}
+        price = {p["item_code"]: rng.num(p.get("price_list_rate")) for p in got.get("items") or []}
+        return {"prices": {c: price[first.get(c, c)] for c in codes if price.get(first.get(c, c))}, "currency": got.get("currency") or ""}
+
+    # ---- the change being made ----
+
+    def draft(self, door, seen: Seen, body: dict, title: str, **more) -> str:
+        """The planner's change, made at its first line. One that was sent meanwhile takes no more."""
+        name = rng.text(body.get("change"))
+        if name:
+            doc = door.doc(rng.CHANGE, name)
+            if doc.get("workflow_state") != rng.DRAFT or rng.num(doc.get("asked")):
+                refuse("This change was sent meanwhile. Pick A new change under This change, and add it there.")
+            return name
+        period = seen.period(body)
+        return door.insert(rng.CHANGE, {"change_title": title[:140], "asked_by": seen.user, "sales_from": period[1].isoformat(), "sales_to": period[2].isoformat(), **more})["name"]
+
+    def page_lines(self, door, seen: Seen, body: dict) -> dict:
+        """Lines into the change, or off it. A cell that is no longer as the page showed it is given back and not written."""
+        put, drop = [x for x in body.get("put") or [] if isinstance(x, dict)][:PUT_MAX], [x for x in body.get("drop") or [] if isinstance(x, str)][:PUT_MAX]
+        change = rng.text(body.get("change"))
+        clash, out = [], []
+        if put:
+            for x in put:
+                x.update(item=rng.text(x.get("item")), cluster=rng.text(x.get("cluster")), store=rng.text(x.get("store")), does=rng.ADD if x.get("does") == rng.ADD else rng.OUT)
+                if (x["store"] not in seen.selling if x["store"] else x["cluster"] not in seen.clusters):
+                    refuse(f"You cannot plan {x['store'] or x['cluster'] or 'a line with no store'}.")
+            cells = self.cells_of(door, seen, {x["item"] for x in put}, change)
+            now = [cells.of(x["item"], x["cluster"], x["store"]) for x in put]
+            clash = [{"item": x["item"], "cluster": x["cluster"], "store": x["store"], "now": n} for x, n in zip(put, now) if not grid.same(x.get("seen"), n)]
+            put = [x for x, n in zip(put, now) if grid.same(x.get("seen"), n)]
+        if put or drop:
+            change = self.draft(door, seen, body, f"{rng.text(body.get('group')) or 'Range'}, {rng.said(seen.site.today)}")
+            out = self.write_lines(door, change, put)
+        for name in drop:
+            try:
+                door.delete(rng.LINE, name)
+            except TenantError as e:
+                if e.code != 404:
+                    raise
+        return {"change": change, "title": (door.doc(rng.CHANGE, change).get("change_title") if change else ""), "put": out, "dropped": drop, "clash": clash}
+
+    @staticmethod
+    def cells_of(door, seen: Seen, items, change: str) -> grid.Cells:
+        changes, lines, _mine = seen.work({"change": change}, items)
+        return grid.Cells(seen.site.book(items), changes, lines, seen.site.today, change)
+
+    @staticmethod
+    def write_lines(door, change: str, put: list) -> list:
+        """Each line once: a second press on a cell changes the line the first one made."""
+        have = {(x["item"], "" if x.get("store") else x.get("cluster") or "", x.get("store") or ""): x for x in door.rows(rng.LINE, LINE, [["range_change", "=", change]])}
+        new, old = [], []
+        for x in put:
+            body = {"does": x["does"], "similar_item": rng.text(x.get("similar_item")) or None if x["does"] == rng.ADD else None, "from_date": day_of(x.get("from_date")) if x["does"] == rng.ADD else None, "stop_on": day_of(x.get("stop_on")), "last_day": day_of(x.get("last_day")), "filled": ""}
+            was = have.get((x["item"], "" if x["store"] else x["cluster"], x["store"]))
+            if was:
+                old.append({"name": was["name"], **body})
+            else:
+                new.append({"doctype": rng.LINE, "range_change": change, "item": x["item"], "cluster": None if x["store"] else x["cluster"], "store": x["store"] or None, **body})
+        names = [*door.insert_many(new)] if new else []
+        if old and (lost := door.update_many(rng.LINE, old)):
+            raise TenantError(f"{len(lost)} lines of {change} could not be saved", 417)
+        names += [x["name"] for x in old]
+        return [line_out(x) for x in by_names(lambda b: door.rows(rng.LINE, LINE, [["name", "in", b]]), names)]
+
+    def page_paste(self, door, seen: Seen, body: dict) -> dict:
+        """Rows of a spreadsheet, at most PUT_MAX a call: ``heads`` its columns' titles, ``rows`` [code, [answers], similar item, date]."""
+        rows = [r for r in body.get("rows") or [] if isinstance(r, list) and len(r) == 4 and isinstance(r[1], list)][:PUT_MAX]
+        clusters, stores, heads, keep, wrong = {c.casefold(): c for c in seen.clusters}, {s.casefold(): s for s in seen.selling}, [], [], []
+        for n, h in enumerate(body.get("heads") or []):
+            name = rng.text(h).casefold()
+            if name in clusters or name in stores:
+                heads.append((clusters.get(name, ""), "" if name in clusters else stores[name]))
+                keep.append(n)
+            elif name:
+                wrong.append(f"There is no cluster or store called {rng.text(h)[:60]}: its column was left out")
+        codes = {rng.text(c) for r in rows for c in (r[0], r[2]) if rng.text(c)}
+        items = {r["name"].casefold(): r for r in by_names(lambda b: door.rows("Item", ["name", "variant_of"], [["name", "in", b]]), codes)}
+        cells = self.cells_of(door, seen, {i["name"] for i in items.values()}, rng.text(body.get("change")))
+        got = grid.pasted([[r[0], [r[1][k] if k < len(r[1]) else "" for k in keep], r[2], r[3]] for r in rows], heads, items, cells, seen.site.today)
+        change = rng.text(body.get("change"))
+        if got["put"]:
+            change = self.draft(door, seen, body, f"{rng.text(body.get('group')) or 'Range'}, {rng.said(seen.site.today)}")
+        return {"change": change, "title": (door.doc(rng.CHANGE, change).get("change_title") if change else ""), "put": self.write_lines(door, change, got["put"]) if got["put"] else [], "same": got["same"], "wrong": wrong + got["wrong"]}
+
+    def page_start(self, door, seen: Seen, body: dict) -> dict:
+        """The starting range, at most PUT_MAX lines a call, each with the figures the planner saw: the sales are not read again."""
+        group, period = seen.group(body), seen.period(body)
+        put = [(rng.text(x[0]), rng.text(x[1])) for x in body.get("put") or [] if isinstance(x, list) and len(x) == 2][:PUT_MAX]
+        if any(c not in seen.clusters for _i, c in put):
+            refuse("Pick clusters whose stores you may plan.")
+        change = self.draft(door, seen, body, f"Starting range: {group}", starting_range=1, reason="What the stores already sell. No level starts, none stops, and no store gets a notice.")
+        clusters = sorted({c for _i, c in put})
+        readings = seen.readings(group, period, sorted({s for c in clusters for s in seen.site.clusters[c]}))
+        figs, have = {c: grid.figures(seen.site.clusters[c], readings["figs"], {}) for c in clusters}, {(x["item"], x.get("cluster")) for x in door.rows(rng.LINE, ["item", "cluster"], [["range_change", "=", change]])}
+        seen.styles(group)
+        door.insert_many([{"doctype": rng.LINE, "range_change": change, "does": rng.ADD, "item": i, "cluster": c, "from_date": seen.site.today.isoformat(), "stores": len(seen.site.clusters[c]), "sizes": json.dumps(sorted(seen.sizes.get(i) or [i])),
+                           "what_happens": "The starting range: no level starts and none stops.", **dict(zip(("sold", "stores_sold", "a_week", "in_stock", "on_order", "stores_ordering", "ran_out"), figs[c].get(i, [0] * 7)))} for i, c in put if (i, c) not in have])
+        return {"change": change, "made": len(put)}
+
+    def page_send(self, door, seen: Seen, body: dict) -> dict:
+        name, title, period = rng.text(body.get("change")), rng.text(body.get("title")), seen.period(body)
+        doc = door.doc(rng.CHANGE, name)
+        if doc.get("workflow_state") == rng.DRAFT and not rng.num(doc.get("asked")):
+            door.update(rng.CHANGE, name, {**({"change_title": title[:140]} if title else {}), "sales_from": period[1].isoformat(), "sales_to": period[2].isoformat()})
+        said, level = self.send(door, name, seen.user, SEND_S)
+        after = door.doc(rng.CHANGE, name)
+        return {"said": said, "level": level, "sent": int(after.get("workflow_state") != rng.DRAFT or bool(rng.num(after.get("asked")))), "waits": int(after.get("workflow_state") != rng.DRAFT), "look": rng.text(after.get("needs_look")).split("\n") if after.get("needs_look") else [],
+                "totals": after.get("totals") or "", "starts_on": after.get("starts_on"), "stops_on": after.get("stops_on"), "how_ordered": after.get("how_ordered") or ""}
+
+    @staticmethod
+    def old_readings(door, site: Site, end: float) -> int:
+        """Readings nobody opened again go: they are read anew in a minute."""
+        old = door.rows(rng.READING, ["name"], [["read_at", "<", (site.today - datetime.timedelta(days=KEEP_READING_DAYS)).isoformat()]], limit=100)
+        for r in old:
+            door.delete(rng.READING, r["name"])
+        return len(old)
+
+
+def i_in(item: str, book: rng.Book, clusters: list) -> bool:
+    return any((item, c, "") in book.lines for c in clusters)
+
+
+def day_of(v):
+    d = rng.day(v)
+    return d.isoformat() if d else None
+
+
+def line_out(x: dict) -> dict:
+    return {**{k: x.get(k) or "" for k in ("name", "item", "item_name", "cluster", "store", "does", "similar_item")}, **{k: str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")}, "moved": int(rng.num(x.get("moved")))}
+
+
+class Seen:
+    """What one person may see of one retailer, read for one call."""
+
+    def __init__(self, door, now: float, user: str):
+        self.door, self.user, self.now = door, user, now
+        self.site, fences, groups = together([lambda: Site(door, now), lambda: door.rows("User Permission", ["allow", "for_value", "apply_to_all_doctypes", "applicable_for"], [["user", "=", user], ["allow", "in", ["Warehouse", "Company"]]]),
+                                              lambda: door.rows("Item Group", ["name", "lft", "rgt"], [])])
+        self.groups = {g["name"]: g for g in groups}
+        self.only = self._fence(fences)                      # None: no limit
+        stores = self.site.stores
+        self.selling = sorted(s for s, w in stores.items() if rng.num(w.get("custom_is_retail_store")) and (self.only is None or s in self.only))
+        self.clusters = sorted(c for c, ss in self.site.clusters.items() if ss and (self.only is None or ss <= self.only))
+        self.item_rows, self.sizes = [], {}
+
+    def _fence(self, rows: list) -> set | None:
+        """The stores this person is kept to, by the site's own user permissions on stores and on companies; None: all."""
+        about = [r for r in rows if rng.num(r.get("apply_to_all_doctypes")) or r.get("applicable_for") in ("Warehouse", rng.NOTICE, rng.RANGE)]
+        named, firms, out = {r["for_value"] for r in about if r["allow"] == "Warehouse"}, {r["for_value"] for r in about if r["allow"] == "Company"}, None
+        if named:
+            trees = [w for w in by_names(lambda b: self.door.rows("Warehouse", ["name", "lft", "rgt"], [["name", "in", b]]), named) if w.get("lft")]
+            out = {s for s, w in self.site.stores.items() if s in named or any(t["lft"] <= (w.get("lft") or 0) and (w.get("rgt") or 0) <= t["rgt"] for t in trees)}
+        if firms:
+            mine = {s for s, w in self.site.stores.items() if w.get("company") in firms}
+            out = mine if out is None else out & mine
+        return out
+
+    def clock(self) -> str:
+        return datetime.datetime.fromtimestamp(self.now, self.site.zone).strftime("%Y-%m-%d %H:%M:%S")
+
+    # ---- what a call names ----
+
+    def group(self, body: dict) -> str:
+        g = rng.text(body.get("group"))
+        if g not in self.groups:
+            refuse("Pick an item group.")
+        return g
+
+    def named_clusters(self, body: dict) -> list:
+        got = [c for c in body.get("clusters") or [] if c in self.clusters][:CLUSTERS_MAX]
+        if not got:
+            raise Answer(state="refused", why=YOURS_ELSEWHERE if self.only is not None and not self.clusters else "Pick a cluster.")
+        return got
+
+    def period(self, body: dict) -> tuple:
+        """(its name, the first day, the last day) of the sales looked at: the report's own 90 days, or the days the planner picked."""
+        yesterday = self.site.today - datetime.timedelta(days=1)
+        first, last = rng.day(body.get("from")), rng.day(body.get("to"))
+        if first and last and first <= yesterday:
+            last = max(first, min(last, yesterday))
+            return f"{first.isoformat()} to {last.isoformat()}", first, last
+        return f"the last {rng.DAYS} days", yesterday - datetime.timedelta(days=rng.DAYS - 1), yesterday
+
+    @staticmethod
+    def dated(period: tuple) -> dict:
+        return {"compared": period[0], "from": period[1].isoformat(), "to": period[2].isoformat()}
+
+    # ---- reads ----
+
+    def under(self, group: str) -> list:
+        g = self.groups[group]
+        return [x["name"] for x in self.groups.values() if g["lft"] <= x["lft"] and x["rgt"] <= g["rgt"]]
+
+    def styles(self, group: str) -> list:
+        """The styles and single items of a category; their sizes are kept beside them."""
+        names = batches(self.under(group))
+        tops, sizes = together([lambda: [r for b in names for r in self.door.rows("Item", ITEM, [["item_group", "in", b], ["variant_of", "is", "not set"]], limit=ROWS_MAX + 1)],
+                                lambda: [r for b in names for r in self.door.rows("Item", ITEM, [["item_group", "in", b], ["variant_of", "is", "set"]])]])
+        if len(tops) > ROWS_MAX:
+            refuse(f"{group} holds more than {ROWS_MAX:,} items. Pick one of the item groups under it.")
+        self.item_rows, self.sizes = tops + sizes, {}
+        for r in sizes:
+            self.sizes.setdefault(r["variant_of"], []).append(r["name"])
+        return [r for r in tops if rng.num(r.get("is_stock_item")) or rng.num(r.get("has_variants"))]
+
+    def live(self, row: dict) -> bool:
+        end = rng.day(row.get("end_of_life"))
+        return not rng.num(row.get("disabled")) and not (end and end <= self.site.today)
+
+    def lines_of(self, group: str) -> list:
+        return [r for b in batches(self.under(group)) for r in self.door.rows(rng.RANGE, RANGE, [["item_group", "in", b]])]
+
+    def reading_rows(self, group: str, period: tuple, stores, fields: list) -> list:
+        return by_names(lambda b: self.door.rows(rng.READING, fields, [["item_group", "=", group], ["compared", "=", period[0]], ["store", "in", b]]), stores)
+
+    def readings(self, group: str, period: tuple, stores) -> dict:
+        """The stores' figures as they were last read, when the oldest of them was, and how many were not read today."""
+        got = self.reading_rows(group, period, stores, ["store", "read_at", "figures"])
+        return {"figs": {r["store"]: grid.unpack(r.get("figures")) for r in got}, "at": min((r["read_at"] for r in got), default=""),
+                "left": len(stores) - sum(r["read_at"] >= self.site.today.isoformat() for r in got)}
+
+    def held_at(self, store: str) -> dict:
+        """{item: (in stock, on order)} at one store, what it asked for counted as on its way."""
+        return {b["item_code"]: (rng.num(b.get("actual_qty")), rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))) for b in
+                self.door.rows("Bin", ["item_code", "actual_qty", "ordered_qty", "indented_qty"], [["warehouse", "=", store]])}
+
+    def work(self, body: dict, items=None) -> tuple[dict, list, str]:
+        """(the changes not carried into the range yet, their lines, the draft the page is on: the one it names, else this
+        person's last)."""
+        changes = {c["name"]: c for c in self.door.rows(rng.CHANGE, CHANGE, [["approved_on", "is", "not set"], ["canceled_on", "is", "not set"]], order_by="modified desc") if grid.is_open(c)}
+        # by the items or by the changes, never both in one address: a site refuses a line over 4,094 bytes
+        what, names = ("range_change", changes) if items is None else ("item", items)
+        lines = [r for r in by_names(lambda b: self.door.rows(rng.LINE, LINE, [[what, "in", b]], order_by="creation asc"), names) if r["range_change"] in changes] if changes else []
+        drafts = [n for n, c in changes.items() if c["workflow_state"] == rng.DRAFT and not rng.num(c.get("asked"))]
+        named = rng.text(body.get("change"))
+        mine = named if named in drafts else "" if body.get("new") else next((n for n in drafts if changes[n].get("asked_by") == self.user), "")
+        return changes, lines, mine

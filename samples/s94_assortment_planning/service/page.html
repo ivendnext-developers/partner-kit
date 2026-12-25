@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Range plan</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn rng">
+<main class="rng-main">
+  <header class="rng-head">
+    <h1 class="ivn-sr-only">Range plan</h1>
+    <p class="rng-read ivn-muted"><span id="read-at" dir="auto"></span> <button id="again" type="button" class="ivn-btn rng-link" hidden>Read again</button></p>
+    <div class="rng-seg" role="group" aria-label="View">
+      <button id="see-clusters" type="button" class="ivn-chip" aria-pressed="true">By cluster</button>
+      <button id="see-store" type="button" class="ivn-chip" aria-pressed="false">One store</button>
+    </div>
+  </header>
+  <p id="note" class="rng-info rng-note" role="status" dir="auto" hidden></p>
+
+  <section id="pickers" class="ivn-card rng-pickers" hidden>
+    <div class="rng-pick"><label class="ivn-label" for="group">Item group</label><select id="group" class="ivn-select"></select></div>
+    <div id="store-pick" class="rng-pick" hidden><label class="ivn-label" for="store">Store</label><select id="store" class="ivn-select"></select></div>
+    <div class="rng-pick"><label class="ivn-label" for="compare">Sales compared with</label>
+      <select id="compare" class="ivn-select"><option value="last">The last 90 days</option><option value="year">The same days a year earlier</option><option value="pick">Pick dates</option></select></div>
+    <div id="dates" class="rng-pick rng-dates" hidden>
+      <div><label class="ivn-label" for="from">From</label><input id="from" class="ivn-input" type="date"></div>
+      <div><label class="ivn-label" for="to">To</label><input id="to" class="ivn-input" type="date"></div>
+      <button id="use-dates" type="button" class="ivn-btn">Use these dates</button>
+    </div>
+    <div id="cluster-pick" class="rng-pick rng-wide"><span class="ivn-label" id="clusters-l">Clusters shown</span><div id="clusters" class="rng-chips" role="group" aria-labelledby="clusters-l"></div></div>
+  </section>
+
+  <section id="first" class="ivn-card ivn-empty rng-first" hidden></section>
+  <div id="banner" class="rng-info rng-banner" hidden><span id="banner-words" dir="auto"></span><span id="banner-do" class="ivn-row"></span></div>
+  <section id="strip" class="rng-strip" aria-label="What needs a look" hidden></section>
+
+  <div id="plan" class="rng-plan" hidden>
+    <section class="ivn-card rng-grid-card">
+      <div class="rng-bar">
+        <input id="q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item">
+        <span id="filters" class="rng-chips" role="group" aria-label="Show"></span>
+        <select id="brand" class="ivn-select rng-small" aria-label="Brand"></select>
+        <select id="sort" class="ivn-select rng-small" aria-label="Sort"><option value="name">By name</option><option value="most">Sold, most first</option><option value="least">Sold, least first</option></select>
+        <span class="ivn-spacer"></span>
+        <span id="many" class="ivn-row planner"><span id="ticked" class="ivn-muted">No rows ticked</span>
+          <button id="add-to" type="button" class="ivn-btn ivn-btn-sm" disabled>Add to</button><button id="take-out" type="button" class="ivn-btn ivn-btn-sm" disabled>Take out of</button></span>
+        <button id="paste-open" type="button" class="ivn-btn ivn-btn-sm planner">Paste from a spreadsheet</button>
+      </div>
+      <div id="wrap" class="rng-wrap" tabindex="0" aria-label="The range"><table class="rng-table"><thead><tr id="heads"></tr></thead><tbody id="body"></tbody></table></div>
+      <p id="foot" class="rng-foot ivn-muted" dir="auto"></p>
+    </section>
+    <aside id="panel" class="ivn-card rng-panel" aria-labelledby="panel-h">
+      <h2 id="panel-h" class="ivn-section-title">This change</h2>
+      <div id="making">
+        <label class="ivn-label" for="change">Change</label><select id="change" class="ivn-select"></select>
+        <label class="ivn-label" for="title">Name</label><input id="title" class="ivn-input" type="text" maxlength="140" dir="auto">
+      </div>
+      <ul id="lines" class="rng-lines"></ul>
+      <button id="undo-last" type="button" class="ivn-btn rng-link" hidden></button>
+      <div id="warns"></div>
+      <button id="send" type="button" class="ivn-btn ivn-btn-primary ivn-btn-block" disabled>Send for approval</button>
+      <p id="panel-foot" class="ivn-help" dir="auto"></p>
+    </aside>
+  </div>
+
+  <section id="one" hidden>
+    <p id="member" class="ivn-muted" dir="auto"></p>
+    <div id="cards" class="rng-cards"></div>
+    <section class="ivn-card">
+      <div class="rng-bar"><input id="store-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item"><span id="store-filters" class="rng-chips" role="group" aria-label="Show"></span></div>
+      <div id="store-wrap" class="rng-wrap" tabindex="0" aria-label="One store's range"><table class="rng-table rng-store"><thead><tr id="store-heads"></tr></thead><tbody id="store-body"></tbody></table></div>
+      <p id="store-foot" class="rng-foot ivn-muted" dir="auto"></p>
+    </section>
+  </section>
+</main>
+
+<dialog class="ivn-dialog" id="d-cell" aria-labelledby="c-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="c-title" dir="auto"></h2></div>
+  <div class="ivn-dialog-body ivn-stack">
+    <p class="rng-now" dir="auto">Now: <b id="c-now"></b></p>
+    <p id="c-figs" class="ivn-muted" dir="auto"></p>
+    <p id="c-stores" class="ivn-muted" dir="auto"></p>
+    <div class="ivn-field" id="c-from-f"><label class="ivn-label" for="c-from">In its range from</label><input class="ivn-input" type="date" id="c-from"><span class="ivn-help" id="c-from-h"></span></div>
+    <div class="ivn-field" id="c-like-f"><label class="ivn-label" for="c-like">Similar item</label><div class="ivn-link-search"><input class="ivn-input" id="c-like" placeholder="Search this item group" dir="auto"></div>
+      <span class="ivn-help">It has no sales of its own yet. In each store its first reorder level is what the similar item's sales there call for. After its first weeks its own sales decide.</span></div>
+    <div class="ivn-field" id="c-stop-f"><label class="ivn-label" for="c-stop">Stop ordering on</label><input class="ivn-input" type="date" id="c-stop"><span class="ivn-help" id="c-stop-h"></span></div>
+    <div class="ivn-field" id="c-last-f"><label class="ivn-label" for="c-last">Last day in its range (you may leave this empty)</label><input class="ivn-input" type="date" id="c-last"><span class="ivn-help">Give a day only if it must be off the shelf by then. Left empty, it sells until it is gone.</span></div>
+  </div>
+  <div class="ivn-dialog-foot" id="c-foot"></div>
+</dialog>
+
+<dialog class="ivn-dialog" id="d-many" aria-labelledby="m-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="m-title"></h2></div>
+  <div class="ivn-dialog-body ivn-stack">
+    <div id="m-clusters"></div>
+    <div class="ivn-field"><label class="ivn-label" for="m-day" id="m-day-l"></label><input class="ivn-input" type="date" id="m-day"></div>
+    <p id="m-count" class="rng-info"></p>
+  </div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="m-do"></button></div>
+</dialog>
+
+<dialog class="ivn-dialog" id="d-paste" aria-labelledby="p-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="p-title">Paste from a spreadsheet</h2></div>
+  <div class="ivn-dialog-body ivn-stack">
+    <p>Copy your rows with their headings: a column for the item code, and one for each cluster or store, with Yes or No. Two more columns may be left out: <b>Similar item</b> and <b>Date</b>. A blank cell changes nothing.</p>
+    <textarea class="ivn-textarea ivn-mono rng-paste" id="p-text" aria-label="Your rows" placeholder="Item&#9;Main street&#9;Small&#9;Similar item&#9;Date" spellcheck="false"></textarea>
+    <p id="p-count" class="ivn-muted"></p>
+  </div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="p-do" disabled>Add the differences</button></div>
+</dialog>
+
+<dialog class="ivn-dialog" id="d-said" aria-labelledby="s-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="s-title"></h2></div>
+  <div class="ivn-dialog-body ivn-stack" id="s-body"></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn ivn-btn-primary" type="button" data-ivn-close="ok">Close</button></div>
+</dialog>
+
+<script src="ivn-kit.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

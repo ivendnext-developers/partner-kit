@@ -52,6 +52,22 @@ class DoorTest(unittest.TestCase):
             self.door.rows("Item", ["name"], [])
         self.assertEqual(len(self.asked), 1)
 
+    def test_every_read_of_the_page_fits_the_address_a_site_takes(self):
+        import page
+        asked, long = [], [f"\u062d\u0630\u0627\u0621 \u0631\u064a\u0627\u0636\u064a {i:04} \u0645\u0642\u0627\u0633 \u0643\u0628\u064a\u0631" for i in range(300)]
+
+        class Site(app.Tenant):
+            def _once(self, method, url, what, body, timeout):
+                asked.append(url)
+                one = {"Item Group": [{"name": g, "lft": 2 + i, "rgt": 2 + i} for i, g in enumerate(long)] + [{"name": "All", "lft": 1, "rgt": 999}], rng.CHANGE: [{"name": g, "workflow_state": rng.DRAFT} for g in long],
+                       "Warehouse": [{"name": g, "custom_is_retail_store": 1} for g in long], rng.CLUSTER: [{"name": "Wide", "store": g} for g in long]}
+                return {"data": {} if "/" in url.split("/api/resource/")[1].split("?")[0] else one.get(what, [])}
+        seen = page.Seen(Site("https://ace.example", "k", "s"), AT.timestamp(), "dana@ace.example")
+        body, period = {"group": "All"}, seen.period({"from": "2026-08-03", "to": "2027-01-31"})
+        seen.styles("All"), seen.lines_of("All"), seen.readings("All", period, seen.selling), seen.work(body), seen.work(body, long)
+        self.assertGreater(len(asked), 40)
+        self.assertLess(max(len(f"GET {u[19:]} HTTP/1.1") for u in asked), 4094)
+
     def test_long_names_are_read_in_addresses_a_site_takes(self):
         names = [f"حذاء رياضي {i:04} مقاس كبير" for i in range(300)]
         app.by_names(lambda b: self.door.rows("Item", app.ITEM_FIELDS, [["name", "in", b]]), names)

@@ -1,6 +1,6 @@
 {
  "app": "assortment-planning",
- "version": "0.1.0",
+ "version": "0.2.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -16,7 +16,15 @@
   "tools/app_template/service/dynamo.py",
   "tools/app_template/service/ed25519.py",
   "samples/s94_assortment_planning/rng.py",
-  "samples/s94_assortment_planning/service/app.py"
+  "samples/s94_assortment_planning/grid.py",
+  "samples/s94_assortment_planning/service/app.py",
+  "samples/s94_assortment_planning/service/retailer.py",
+  "samples/s94_assortment_planning/service/page.py",
+  "samples/s94_assortment_planning/service/page.html",
+  "samples/s94_assortment_planning/service/page.js",
+  "samples/s94_assortment_planning/service/page.css",
+  "samples/s94_assortment_planning/service/ivn-kit.css",
+  "samples/s94_assortment_planning/service/ivn-kit.js"
  ],
  "schedule": {
   "pass": "rate(5 minutes)"

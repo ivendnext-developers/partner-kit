@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S, R, MF = "service/app.py", "rng.py", "manifest.json"
+S, H, PG, GR, R, MF = "service/app.py", "service/retailer.py", "service/page.py", "grid.py", "rng.py", "manifest.json"
 E, C, G = "test_service.ExamplesTest.", "test_service.ChangeTest.", "test_service.WarehouseTest."
 W, K, O, B = "test_service.WritingTest.", "test_service.ClusterTest.", "test_service.OrderTest.", "test_service.PressTest."
 M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.ManyTest.", "test_retailer_steps.RetailerStepsTest."
@@ -65,10 +65,10 @@ CANARIES = [
     ("a day the planner gave stands", S, "                if str(x.get(k) or \"\") == v:\n", "                if True:\n", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
     ("the suggested stop is the supplier's time before the last day", S, "rng.dated(x, today, lead(x[\"item\"]), site.lasts)", "rng.dated(x, today, site.usual, site.lasts)", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
     ("the lead time is the item's own", R, '(kind != TRANSFER and int(num(row.get("lead_time_days")))) or self.usual', "self.usual", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
-    ("the site's usual lead time counts", S, 'int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME', "rng.LEAD_TIME", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
+    ("the site's usual lead time counts", H, 'int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME', "rng.LEAD_TIME", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
     ("a line for one store is that store's own", S, '            if x.get("store") and not rng.num(x.get("moved")):\n', "            if False:\n", C + "test_a_line_with_a_cluster_and_a_store_is_the_stores_own"),
     ("a store with nothing to read gets no e-mail", S, ' if told or x["part"] != 1 else ""})', "})", C + "test_a_store_that_never_had_a_dropped_style_gets_no_e_mail"),
-    ("the store reads what is on order", S, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
+    ("the store reads what is on order", H, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
     ("many sentences fit the field", R, "lines[:most]) + (f", "lines) + (f", C + "test_many_things_to_look_at_fit_the_field"),
     ("an item in its first weeks counts in a week's sales", R, '    return num(line.get("sold")) / (', '    return 0 * num(line.get("sold")) / (', E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
     ("a season's leftovers are warned of", R, "(left := {p[\"store\"] for p in start if p.get(\"returns\")", "(left := {p[\"store\"] for p in () if p.get(\"returns\")", C + "test_a_season_that_returns_with_some_left_is_warned_of_the_reports_offer"),
@@ -105,10 +105,10 @@ CANARIES = [
     ("the button works in Draft alone", S, "        if state != rng.DRAFT:\n", "        if state == rng.REJECTED:\n", T + "test_a_step_before_approved_holds_everything_and_one_after_it_loses_nothing"),
     # the door
     ("a press has its own secret", S, "or all(rng.verify(ts, sig, raw, s.decode()) for s in secrets)", "", B + "test_a_press_is_checked_against_its_own_secret"),
-    ("two saves that met are sent again", S, 'if e.kind != "QueryDeadlockError" or not left:', "if True:", D + "test_two_saves_that_met_are_sent_again"),
-    ("only those are sent again", S, 'if e.kind != "QueryDeadlockError" or not left:', "if not left:", D + "test_any_other_refusal_is_sent_once_and_its_words_stay_out_of_the_log"),
-    ("a key follows no redirect", S, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_key_follows_no_redirect"),
-    ("names are cut by the length of the address", S, "or len(out[-1]) == BATCH or size > room:", "or len(out[-1]) == BATCH:", D + "test_long_names_are_read_in_addresses_a_site_takes"),
+    ("two saves that met are sent again", H, 'if e.kind != "QueryDeadlockError" or not left:', "if True:", D + "test_two_saves_that_met_are_sent_again"),
+    ("only those are sent again", H, 'if e.kind != "QueryDeadlockError" or not left:', "if not left:", D + "test_any_other_refusal_is_sent_once_and_its_words_stay_out_of_the_log"),
+    ("a key follows no redirect", H, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_key_follows_no_redirect"),
+    ("names are cut by the length of the address", H, "or len(out[-1]) == BATCH or size > room:", "or len(out[-1]) == BATCH:", D + "test_long_names_are_read_in_addresses_a_site_takes"),
     ("one retailer's odd record stops no other", S, "            except Exception as e:      # noqa: BLE001 — one retailer's odd record never stops the next one's levels", "            except ZeroDivisionError as e:", N + "test_one_retailers_trouble_never_stops_the_next_ones_levels"),
     # the manifest
     ("nobody but the app is offered its step", MF, '"condition": "by_the_app"', '"condition": "doc.change_title"', M + "test_the_approval_is_the_retailers_to_change_and_two_steps_are_kept"),

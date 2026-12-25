@@ -1,0 +1,213 @@
+"""S94 — *Assortment planning*: what the page *Range plan* shows, worked out (no framework, no network).
+
+A **reading** is one store's figures for one item group and one set of dates: for each style, or item with no sizes, what the
+retailer's own report and stock records say. ``figures`` adds the stores of a cluster together, by the same sums a range
+change shows (``rng.shown``). ``Cells`` says how an item stands in a cluster or at a store: in the range or not, its days, and
+the changes other people have open on it. The page hands back what it showed (``seen``) with every press, so a cell somebody
+else changed meanwhile is said and never overwritten.
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime
+import json
+import re
+import zlib
+
+import rng
+
+SOLD, DAY, STOCK, COMING, ORDERED, DRY, LOW, HIGH, LEAST, MOST = range(10)      # a reading's figures for one style at one store
+PARTS = 3                      # a cluster's sales are named store by store where this many sold it, or fewer
+YES, NO = {"yes", "y", "1", "x", "true", "in"}, {"no", "n", "0", "false", "out"}
+MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
+
+
+# ---- a store's reading ---------------------------------------------------------------------------------------------------
+
+
+def _short(v: float, places: int = 3):
+    v = round(v, places)
+    return int(v) if v == int(v) else v
+
+
+def reading(items: rng.Items, report: dict, held: dict, first: datetime.date, last: datetime.date) -> dict:
+    """{style or item: its figures at one store}, those with none left out. ``report`` {item: the report's line}, ``held`` {item:
+    (in stock, on order)}."""
+    out: dict = {}
+    for code in {*report, *held}:
+        row = items.row.get(code)
+        if not row or rng.num(row.get("has_variants")):
+            continue
+        r, (stock, coming) = report.get(code) or {}, held.get(code, (0.0, 0.0))
+        f = out.setdefault(row.get("variant_of") or code, [0.0, 0.0, 0.0, 0.0, 0, 0, None, None, None, None])
+        sold = rng.num(r.get("sold"))
+        f[SOLD] += sold
+        f[DAY] += rng.a_day(r, first, last) if sold > 0 else 0
+        f[STOCK] += stock
+        f[COMING] += coming
+        f[DRY] |= int(bool(r.get("ran_out")))
+        if rng.ordered(r):
+            f[ORDERED] += 1
+            for k, better, v in ((LOW, min, r.get("level_now")), (HIGH, max, r.get("level_now")), (LEAST, min, r.get("qty_now")), (MOST, max, r.get("qty_now"))):
+                f[k] = rng.num(v) if f[k] is None else better(f[k], rng.num(v))
+    return {k: [_short(f[SOLD]), _short(f[DAY], 4), _short(f[STOCK]), _short(f[COMING]), f[ORDERED], f[DRY], *(_short(v or 0) for v in f[LOW:])] for k, f in out.items() if any(f)}
+
+
+def pack(figs: dict) -> str:
+    return base64.b64encode(zlib.compress(json.dumps(figs, separators=(",", ":")).encode(), 6)).decode()
+
+
+def unpack(text: str) -> dict:
+    return json.loads(zlib.decompress(base64.b64decode(text))) if text else {}
+
+
+def figures(stores, readings: dict, own: dict) -> dict:
+    """{item: [sold, stores that sold it, a week in those stores, in stock, on order, stores that order it, stores where it ran
+    out, stores that sold or order it and have no line of their own, {store: sold} where few sold it]} for a group of stores.
+    ``own`` {item: the stores with a line of their own}."""
+    acc: dict = {}
+    for s in sorted(stores):
+        for item, r in readings.get(s, {}).items():
+            a = acc.setdefault(item, [0, 0, 0.0, 0, 0, 0, 0, 0, {}])
+            a[0] += r[SOLD]
+            if r[SOLD] > 0:
+                a[1] += 1
+                a[2] += r[DAY] * 7
+                if len(a[8]) <= PARTS:
+                    a[8][s] = r[SOLD]
+            a[3] += r[STOCK]
+            a[4] += r[COMING]
+            a[5] += r[ORDERED] > 0
+            a[6] += r[DRY]
+            a[7] += (r[SOLD] > 0 or r[ORDERED] > 0) and s not in own.get(item, ())
+    for a in acc.values():
+        a[2] = _short(a[2] / a[1], 1) if a[1] else 0
+        a[0], a[3], a[4] = (_short(a[k]) for k in (0, 3, 4))
+        a[8] = a[8] if 0 < a[1] <= PARTS and a[1] < len(stores) else {}
+    return acc
+
+
+# ---- how an item stands --------------------------------------------------------------------------------------------------
+
+
+def stands(line: dict | None, today: datetime.date):
+    """A range line as the page reads it: None not in range, 1 in range, else [in range, from, ordering stops, last day], each day
+    only where it still says something."""
+    if not line:
+        return None
+    inside, start, stop, last = int(rng.num(line.get("in_range")) and not rng.ended(line, today)), rng.day(line.get("from_date")), rng.day(line.get("stop_on")), rng.day(line.get("to_date"))
+    start = start.isoformat() if inside and start and start > today else ""
+    stop = stop.isoformat() if stop and (inside or stop > today) else ""
+    last = last.isoformat() if last and inside else ""
+    return [inside, start, stop, last] if start or stop or last else inside or None
+
+
+def together(states: list):
+    """What several lines say of one store: in range if one of them has it in; its ordering stops when the last of those does."""
+    full = [[1, "", "", ""] if x == 1 else x for x in states if x]
+    inside = [x for x in full if x[0]]
+    if not inside:
+        return full[0] if full else None
+    out = [1, "" if any(not x[1] for x in inside) else min(x[1] for x in inside), *("" if any(not x[k] for x in inside) else max(x[k] for x in inside) for k in (2, 3))]
+    return out if any(out[1:]) else 1
+
+
+class Cells:
+    """How items stand in clusters and at stores. ``changes`` {name: a change not carried into the range yet}, ``lines`` their lines."""
+
+    def __init__(self, book: rng.Book, changes: dict, lines: list, today: datetime.date, mine: str = ""):
+        self.book, self.today, self.open = book, today, {}
+        for x in lines:
+            c = changes.get(x.get("range_change"))
+            if c and x["range_change"] != mine:
+                where = ("", x["store"]) if x.get("store") else (x.get("cluster") or "", "")
+                self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])
+
+    def cluster(self, item: str, cluster: str) -> list:
+        return [stands(self.book.lines.get((item, cluster, "")), self.today), self.open.get((item, cluster, "")) or []]
+
+    def store(self, item: str, store: str) -> list:
+        """What decides at this store, and every open change that touches it: its own and its clusters'."""
+        return [together([stands(x, self.today) for x in self.book.rules(store, item)]),
+                [w for k in (("", store), *((c, "") for c in sorted(self.book.member.get(store, ())))) for w in self.open.get((item, *k), [])]]
+
+    def of(self, item: str, cluster: str, store: str) -> list:
+        return self.store(item, store) if store else self.cluster(item, cluster)
+
+
+def same(seen, now: list) -> bool:
+    return json.dumps(seen) == json.dumps(now)
+
+
+def is_open(change: dict) -> bool:
+    """A change that may still reach the range: in a draft, or sent and at whatever step the retailer's workflow has. One that was
+    rejected or canceled is not."""
+    return change.get("workflow_state") != rng.REJECTED and change.get("decided") != rng.NO and not change.get("approved_on")
+
+
+# ---- a spreadsheet's rows ------------------------------------------------------------------------------------------------
+
+
+def a_day(text: str) -> datetime.date | None | str:
+    """A date as a spreadsheet shows it; None where there is none; a sentence where it can be read two ways, or not at all."""
+    t = rng.text(text)
+    if not t:
+        return None
+    if m := re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?", t):
+        y, mo, d = map(int, m.groups())
+    elif m := re.fullmatch(r"(\d{1,2})[ -]([A-Za-z]{3,9})\.?,?[ -](\d{2,4})", t):
+        d, mo, y = int(m[1]), MONTHS.get(m[2][:3].lower(), 0), int(m[3])
+    elif m := re.fullmatch(r"([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})", t):
+        d, mo, y = int(m[2]), MONTHS.get(m[1][:3].lower(), 0), int(m[3])
+    elif m := re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})", t):
+        one, two, y = map(int, m.groups())
+        if one <= 12 and two <= 12 and one != two:
+            return f"the date {t} can be read two ways: write it as {y + 2000 if y < 100 else y}-{two:02}-{one:02} or {y + 2000 if y < 100 else y}-{one:02}-{two:02}"
+        d, mo = (one, two) if two <= 12 else (two, one)
+    else:
+        return f"the date {t[:20]} was not understood: write it as 2027-03-01"
+    try:
+        return datetime.date(y + 2000 if y < 100 else y, mo, d)
+    except ValueError:
+        return f"the date {t[:20]} was not understood: write it as 2027-03-01"
+
+
+def answer(text: str) -> bool | None | str:
+    """Yes, No, blank (None), or what was written."""
+    t = rng.text(text).casefold()
+    return None if not t else True if t in YES else False if t in NO else rng.text(text)
+
+
+def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.date) -> dict:
+    """What a spreadsheet asks for that the range does not say yet. ``heads`` [(cluster, store)] for its columns, ``items`` {code in
+    lower case: the item}; a row is [code, [an answer for each column], similar item, date]. Nothing is guessed: what cannot be read
+    is named, and the rest goes in."""
+    put, kept, wrong = [], 0, []
+    for code, says, like, when in rows:
+        it, on, twin = items.get(rng.text(code).casefold()), a_day(when), items.get(rng.text(like).casefold())
+        said = (f"the item {rng.text(code)[:60]} was not found" if not it
+                else f"{it['name']} is one size: use its style, {it['variant_of']}" if it.get("variant_of")
+                else f"{it['name']}: {on}" if isinstance(on, str)
+                else f"{it['name']}: the similar item {rng.text(like)[:60]} was not found" if rng.text(like) and not twin
+                else f"{it['name']}: the similar item {twin['name']} is one size: use its style, {twin['variant_of']}" if twin and twin.get("variant_of") else "")
+        if said:
+            wrong.append(said)
+            continue
+        for (cluster, store), v in zip(heads, map(answer, says)):
+            if v is None:
+                continue
+            if isinstance(v, str):
+                wrong.append(f"{it['name']} at {store or cluster}: write Yes or No, not {v[:20]}")
+                continue
+            now, others = cells.of(it["name"], cluster, store)
+            if others:
+                wrong.append(f"{it['name']} at {store or cluster} is in another change, {others[0][6]}, so it was left as it is")
+                continue
+            inside, stops = (bool(now), "") if not isinstance(now, list) else (bool(now[0]), now[2])
+            if v == inside and not (v and stops):
+                kept += 1
+                continue
+            put.append({"item": it["name"], "cluster": cluster, "store": store, "does": rng.ADD if v else rng.OUT, "from_date": (on or today).isoformat() if v else None,
+                        "stop_on": None if v else (on or today).isoformat(), "last_day": None, "similar_item": twin["name"] if v and twin else None})
+    return {"put": put, "same": kept, "wrong": wrong}
