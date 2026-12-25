@@ -106,7 +106,7 @@ So the Monday after, the list reads *Brattleboro, −24,535 then, −25,243 now*
 
 Write on the month or the season to see the store move: a week that is over moves only when one of its flashes does.
 
-Anyone who reads the period may write a note. Only its writer changes it, and only its writer or an administrator deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
+Anyone who reads the period may write a note. Only its writer changes it or hands it on, and only its writer or an administrator deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
 
 A note stays when its month ends. Desk refuses to delete a period that has notes, and names the note. To change the weeks' first day, change the setting, wait for the next pass, then delete the old weeks: their notes stay, with the week's name and figures.
 
@@ -121,7 +121,7 @@ A note stays when its month ends. Desk refuses to delete a period that has notes
 - **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
 - **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, sort *Behind or ahead*.
 - **At this rate is arithmetic, not a forecast:** it knows nothing of the days to come but their targets. Where only part of a season's targets are loaded, it ends that part.
-- **A note is not a task:** it has no due date and reminds nobody. Desk's **Assign To** on the note does.
+- **A note is not a task:** it has no due date and reminds nobody. Its writer hands it on with Desk's **Assign**, which takes a date and lets that person open the note, with no role of this app's.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 

@@ -191,8 +191,8 @@ class ManifestTest(unittest.TestCase):
         rows = {(p["role"], p.get("if_owner", 0)): {k for k, v in p.items() if v == 1} - {"if_owner"} for p in self.types[fls.NOTE]["permissions"]}
         people = ("System Manager", "Accounts Manager", "Accounts User", READER)
         see = {"read", "report", "export", "print"}
-        self.assertEqual(rows, {**{(r, 0): see | {"create"} for r in people}, **{(r, 1): {"read", "write", "delete"} for r in people},
-                                ("System Manager", 0): see | {"create", "delete"}, (ROLE, 0): {"read", "write"}})      # the administrator clears up after a leaver
+        self.assertEqual(rows, {**{(r, 0): see | {"create"} for r in people}, **{(r, 1): {"read", "write", "delete", "share"} for r in people},
+                                ("System Manager", 0): see | {"create", "delete"}, (ROLE, 0): {"read", "write"}})      # the administrator clears up after a leaver; Desk shares a note with whoever its writer assigns it to
         self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.types[fls.STORE]["permissions"]}, {**{r: see for r in people}, ROLE: {"read", "create"}})
         self.assertFalse([p for p in self.types[fls.PERIOD]["permissions"] if p["role"] == READER and p["write"]])      # her note gives her no right to open its dates
 
@@ -202,7 +202,7 @@ class ManifestTest(unittest.TestCase):
         filled = set(periods.then_of({}, ""))
         self.assertTrue(filled < {k for k, x in f.items() if x.get("read_only")})
         self.assertEqual({k: x["fetch_from"] for k, x in f.items() if x.get("fetch_from")}, {"period_name": "period.period_name", "company": "period.company", "currency": "period.currency", "warehouse": "store.warehouse", "writer_name": "writer.full_name"})
-        self.assertEqual({k for k, x in f.items() if x.get("no_copy")}, filled | {"writer", "writer_name"})      # Desk's Duplicate starts a new note
+        self.assertEqual({k for k, x in f.items() if x.get("no_copy")}, filled | {"writer", "writer_name", "written_on"})      # Desk's Duplicate starts a new note
         self.assertEqual((f["warehouse"]["options"], f["company"]["options"]), ("Warehouse", "Company"))      # what a User Permission for one store, or one company, is read from
         self.assertEqual((f["period"].get("reqd"), f["period"]["mandatory_depends_on"], f["period"]["read_only_depends_on"], f["store"]["set_only_once"]), (None, "eval:doc.filed==0", "eval:doc.filed==1", 1))      # the app empties it when a week is let go of
         self.assertEqual([(x["doctype"], x["link_doctype"], x["link_fieldname"]) for x in self.m["links"]], [(fls.PERIOD, fls.NOTE, "period"), (fls.STORE, fls.NOTE, "store")])

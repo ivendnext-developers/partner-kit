@@ -153,12 +153,12 @@ class Notes(unittest.TestCase):
     def test_n12_the_print_has_each_note_under_its_own_store(self):
         p = P.Periods("test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count")
         p.setUp()
-        said = [{"store": B, "note": "Visit <b>Tuesday</b>", "against": -300.0, "vs_target": "70.0%", "writer_name": "Maya Okafor", "creation": "2026-12-08 09:12:00.123"},
-                {"store": A, "note": "Just written", "against": 0.0, "vs_target": None, "writer_name": "Dana", "creation": "2026-12-09 09:12:00"}]
+        said = [{"store": B, "note": "Visit <b>Tuesday</b>", "against": -300.0, "vs_target": "70.0%", "writer_name": "Maya Okafor", "written_on": "2026-12-08"},
+                {"store": A, "note": "Just written", "against": 0.0, "vs_target": None, "writer_name": "Dana", "written_on": "2026-12-09"}]
         rows, out = p.test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(notes=said)
         self.assertEqual([r[0] for r in rows[1:6]], [B, "2026-12-08, Maya Okafor (-300 then): Visit &lt;b&gt;Tuesday&lt;/b&gt;", A, "2026-12-09, Dana: Just written", P.C])
 
-        none = {"store": P.C, "note": "No plan yet", "against": 0.0, "vs_target": "No target", "writer_name": "Dana", "creation": "2026-12-09 09:12:00"}      # filed, with nothing to compare
+        none = {"store": P.C, "note": "No plan yet", "against": 0.0, "vs_target": "No target", "writer_name": "Dana", "written_on": "2026-12-09"}      # filed, with nothing to compare
         many = [*({**none, "note": f"Note {i}"} for i in range(450)), said[0]]
         p.setUp()
         rows, out = p.test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(notes=many)
