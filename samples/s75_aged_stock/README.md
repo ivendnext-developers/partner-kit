@@ -45,7 +45,7 @@ A planner asks on Monday whether last week's decisions worked. **Since then**, o
 - **It is all the store sold of the item,** the units it had before included, less what came back. Two transfers of one item to one store can count the same sale twice, so never add the lines up.
 - **The first day is no verdict:** with no sale yet it says *Too early to say* until a whole day has passed.
 - It is worked out within a quarter of an hour, then again each night for 90 days, and the figure stands. A till sale counts once it is posted, an order when it is handed over.
-- The report *Aged stock, what sold since* lists them all, the newest first; filter it on **Store** for one store's decisions. A planner with a user permission on one company sees that company's (an action now carries its company; one still open from before the update gets it when it is finished). *Aged stock in all stores* does not show it, because that list holds only what still waits.
+- The report *Aged stock, sold since* lists them all, the newest first; filter it on **Store** for one store's decisions. A planner with a user permission on one company sees that company's (an action now carries its company; one still open from before the update gets it when it is finished). *Aged stock in all stores* does not show it, because that list holds only what still waits.
 
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones
 
@@ -128,7 +128,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 ### 0.5.0
 
 - A finished transfer says what the receiving store sold of the item since it arrived, a finished markdown what the store sold since it was done: **Since then**, **Sold since** and **Counted from** on the action.
-- A new report, *Aged stock, what sold since*, lists them.
+- A new report, *Aged stock, sold since*, lists them.
 - **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.4.0 and before, which show nothing new. No new right is asked, and neither workflow changes, so the retailer's own steps stay. Steps finished in the last 90 days are counted within a quarter of an hour of the update; one finished before that says nothing. A markdown finished before the update counts from the last time its action was saved, which is when it was marked done, unless you have a step after *Done*.
 
 ### 0.4.0
