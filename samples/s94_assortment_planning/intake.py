@@ -22,8 +22,8 @@ import otb
 from rng import num, text
 
 # ``last`` {(item group, month): cost of its sales}, ``start`` {item group: stock at the running month's first day}, ``sold`` {item group: cost of its sales since}, each of the group's own items
-# alone; ``first`` the day of the first sale among those months
-Sales = namedtuple("Sales", "last start sold first read_at")
+# alone; ``first`` the day of the first sale among those months; ``weeks`` what the same reading says by the week, packed (``service/trading.py``)
+Sales = namedtuple("Sales", "last start sold first read_at weeks", defaults=(None,))
 Typed = namedtuple("Typed", "sales weeks")                    # what a person gave; None where nothing was
 Month = namedtuple("Month", "last sales start weeks ends intake bought sold why")
 FIRST_WEEK, WEEKS_MOST, PERCENT_MOST = 7, 52, 1000

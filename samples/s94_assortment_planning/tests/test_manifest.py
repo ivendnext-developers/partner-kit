@@ -1,6 +1,7 @@
 """S94's manifest: the kit's copy of the site's checker takes it whole; the records hold what the service writes and nobody types there; who may do
 what; the app's user reads what the card says and submits nothing; no code name is read by a person; its planning screens are its own."""
 
+import datetime
 import json
 import os
 import re
@@ -11,9 +12,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), os.path.join(SAMPLE, "..", "..", "tools", "manifest"), os.path.join(SAMPLE, "..", "..", "tools", "app_template", "service")]
 import buy  # noqa: E402
+import otb  # noqa: E402
 import rng  # noqa: E402
 import send  # noqa: E402
+import week  # noqa: E402
 from site_rules import refusals  # noqa: E402
+from trading import TradingWeeks  # noqa: E402
 from validate import validate  # noqa: E402
 
 APP, PLANNER, APPROVER, READER, ADMIN = "PP RNG Integration", "PP RNG Range Planner", "PP RNG Range Approver", "PP RNG Range Reader", "System Manager"
@@ -40,13 +44,27 @@ class ManifestTest(unittest.TestCase):
         pair = {"item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already", "color", "request", "arrived", *rng.NO_FIRST}
         self.assertEqual(set(self.f[rng.NOTICE_LINE]) - {"item_name"}, pair)
         self.assertTrue({"in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "pair_key", "was", "read_on", "sizes", "color", "similar_color"} <= set(self.f[rng.RANGE]))
-        self.assertEqual(set(self.f[rng.READING]), {"store", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "size_figures", "pair_key"})
+        self.assertEqual(set(self.f[rng.READING]), {"store", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "size_figures", "written_on", "pair_key"})
         self.assertTrue({"asked", "clusters_then", "asked_by", "begun", "decided", "approved_on", "canceled_on", "carried_out", "how_far", "progress", "needs_look", "totals", "what_it_does", "how_ordered", "starts_on", "stops_on", "first_orders", "submit_by", "first_look", "to_draft", "followed_on"} <= set(self.f[rng.CHANGE]))
         figures = {"what_happens", "stores", "with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "sold", "stores_sold", "a_week", "in_stock", "on_order", "stores_ordering", "ran_out"}
         self.assertTrue({"moved", "filled", "sizes", "color", "similar_color", "first_order", "a_store_gets", "for_warehouse", "filled_from", "size_curve", "level_too"} <= set(self.f[rng.LINE]))
         self.assertEqual({k for k, x in self.f[rng.CURVE_SIZE].items() if not x.get("read_only")}, {"size", "yours"})      # what a person types; the rest is read
         self.assertEqual(set(self.f[rng.CURVE_SIZE]), set(buy.Curve([{"size": "9"}]).figures()[0]))
         self.assertTrue(figures <= {k for k, x in self.f[rng.LINE].items() if x.get("read_only")})
+
+    def test_the_weeks_the_figures_on_the_range_line_and_the_two_reports(self):
+        t = otb.Tree([{"name": "All", "lft": 1, "rgt": 4}, {"name": "Shoes", "lft": 2, "rgt": 3}])
+        x = week.Trading(otb.Open(t, otb.Basis("", {}, {}, {}, [], ""), {}, datetime.date(2027, 2, 12)), week.Kept("2027-02-07", {}, {}, "", ""), {})
+        self.assertEqual(set(self.f[rng.WEEK]) - {k for k, v in self.f[rng.WEEK].items() if "Break" in v["fieldtype"]}, {"item_group", "week", "company", "read_at", "pair_key", *TradingWeeks.beside(x, "Shoes", -1, {})})
+        self.assertFalse([k for k, v in self.f[rng.WEEK].items() if "Break" not in v["fieldtype"] and not v.get("read_only")])
+        self.assertEqual({r for r, p in self.may(rng.WEEK).items() if p & {"write", "create", "delete"}}, {APP})
+        self.assertTrue({"sales_value", "margin", "sell_through", "class_here", "stock_at_cost", "class_in_chain", "classed_in", "currency", "worth_from", "worth_to"} <= set(self.f[rng.RANGE]))
+        for r in self.m["reports"]:
+            self.assertEqual((r["report_type"], [c for c in [*r["columns"], *(f[0] for f in r["filters"]), r["order_by"].split()[0]] if c not in self.f[r["ref_doctype"]]]), ("Report Builder", []))
+        self.assertEqual([r["filters"] for r in self.m["reports"]], [[["last_whole_week", "=", 1], ["turn_weeks", ">", 0]], [["class_here", "is", "set"], ["in_range", "=", 1]]])
+        self.assertNotIn("sold", self.m["reports"][1]["columns"])      # it is of the day the line was planned, and the value of the days last read
+        words = self.m["translations"][0]["words"]
+        self.assertEqual([words[n] for n in (rng.WEEK, *(r["name"] for r in self.m["reports"]))], ["Trading week", "Stock turn by category", "ABC classes"])
 
     def test_the_plan_is_written_by_approved_changes_alone(self):
         self.assertEqual({r for r, p in self.may(rng.RANGE).items() if p & {"write", "create", "delete"}}, {APP})
@@ -105,7 +123,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
         mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}
-        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Company": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Item Attribute": ["read"], "Brand": ["read"], "Stock Ledger Entry": ["read"], "Material Request": ["read", "create", "delete"], "Purchase Order": ["read"], "Purchase Receipt": ["read"], "Purchase Invoice": ["read"], "Item Price": ["read"], "Buying Settings": ["read"], "Stock Entry": ["read", "create", "delete"], "Stock Settings": ["read"],
+        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Company": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Item Attribute": ["read"], "Brand": ["read"], "Stock Ledger Entry": ["read"], "Material Request": ["read", "create", "delete"], "Purchase Order": ["read"], "Purchase Receipt": ["read"], "Purchase Invoice": ["read"], "POS Invoice": ["read"], "Sales Invoice": ["read"], "Item Price": ["read"], "Buying Settings": ["read"], "Stock Entry": ["read", "create", "delete"], "Stock Settings": ["read"],
                                 "System Settings": ["read"], "Retail AI Agents": ["read"], "Item Variant Settings": ["read", "write"], "Reorder Levels by Store": None})
 
     def test_the_planner_can_fill_the_forms(self):

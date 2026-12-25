@@ -1,0 +1,116 @@
+"""S94 — what each item is worth in its category: its sales value, margin, class, sell-through and stock at cost, beside its choice in the grid of *Range plan* and on its *Range line*, where the
+report *ABC classes* reads them. A part of the service (``app.Service``), in a file of its own; ``week.py`` holds the sums.
+
+    POST /rng/api/worth    a category's sales value and cost by item over the days on the screen, for the whole chain: read once a day for each, after the stores' own figures
+    in the pass            ``keep_worth``: the figures on the range lines of a category that was read since
+
+The units are each store's own, from the report the page reads already. **A unit is worth what it sold for on average in the chain over the same days,** before tax: so a cluster's value and margin
+are at the chain's average price, and the page says so.
+"""
+
+from __future__ import annotations
+
+import datetime
+import time
+
+import grid
+import otb
+import rng
+import week
+from page import refuse
+from retailer import Late, Site, TenantError, batches, child, together
+from trading import INVOICE, TILL, TradingWeeks
+
+SOLD = ["Sales Invoice", "Delivery Note"]
+WHOLE = "every store"                # the reading of a whole chain, beside each store's own
+
+
+class Worth:
+    @staticmethod
+    def one_money(door, site: Site, stores) -> tuple[list, str]:
+        """(every company that keeps its books in the money of these stores, that money); no money where they keep them in more than one: a sum of two is no figure."""
+        firms, kept = {(site.stores.get(s) or {}).get("company") for s in stores}, Worth.moneys(door, site)
+        money = {kept[f] for f in firms if kept.get(f)}
+        return (sorted(f for f, m in kept.items() if m in money), next(iter(money))) if len(money) == 1 else ([], "")
+
+    @staticmethod
+    def moneys(door, site: Site) -> dict:
+        """{a company with a store or a warehouse: the money it keeps its books in}"""
+        firms = {w.get("company") for w in site.stores.values()}
+        return {r["name"]: r.get("default_currency") or "" for r in door.rows("Company", ["name", "default_currency"], []) if r["name"] in firms}
+
+    def worth_read(self, door, groups: list, companies: list, first: datetime.date, last: datetime.date) -> dict:
+        """{item: [net, units, cost, units that cost it]} of what these companies sold of a category between two days: what was paid from the sales, what it cost from the stock ledger."""
+        parts, span = batches(groups), ["posting_date", "between", [first.isoformat(), last.isoformat()]]
+        line = lambda kind: TradingWeeks.sales_of_kind(kind, "")[0]      # noqa: E731
+        sold = [lambda c=c, k=k, b=b: self.sales_rows(door, k, c, first, last, {"item": child(line(k), "item_code")}, [["item_group", "in", b]]) for c in companies for k in (TILL, INVOICE) for b in parts]
+        took = [lambda c=c, b=b: door.rows("Stock Ledger Entry", ["item_code as item", "sum(stock_value_difference) as amount", "sum(actual_qty) as units"], [["is_cancelled", "=", 0], ["company", "=", c], ["voucher_type", "in", SOLD], span, ["item_code.item_group", "in", b]], group_by="item") for c in companies for b in parts]
+        got, out = together([*sold, *took], 4), {}
+        for i, rows in enumerate(got):
+            for r in rows:
+                x = out.setdefault(r["item"], [0.0] * 4)
+                if i < len(sold):
+                    x[0], x[1] = x[0] + rng.num(r["net"]), x[1] + rng.num(r["units"])
+                else:
+                    x[2], x[3] = x[2] - rng.num(r["amount"]), x[3] - rng.num(r["units"])
+        return out
+
+    def page_worth(self, door, seen, body: dict) -> dict:
+        """Read once a day for a category and its days; ``again``: now."""
+        group, period = seen.group(body), seen.period(body)
+        stores = {s for c in seen.named_clusters(body) for s in seen.site.clusters[c]}
+        firms, money = self.one_money(door, seen.site, stores)
+        if not money:
+            refuse("These stores keep their books in more than one money, so their sales value is not added up.")
+        have = self.worth_row(seen, group, period, money, ["name", "read_at"])
+        if not have or have["read_at"] < f"{seen.site.today.isoformat()} 00:00:00" or body.get("again"):
+            seen.styles(group)
+            style, out = {r["name"]: r.get("variant_of") or r["name"] for r in seen.item_rows}, {}
+            for i, v in self.worth_read(door, seen.under(group), firms, period[1], period[2]).items():
+                if i in style:
+                    out[style[i]] = [a + b for a, b in zip(out.get(style[i]) or [0.0] * 4, v)]
+            row = {"item_group": group, "compared": period[0], "sales_from": period[1].isoformat(), "sales_to": period[2].isoformat(), "read_at": seen.clock(), "figures": grid.pack({k: [round(x, 4) for x in v] for k, v in out.items()}), "size_figures": money, "written_on": None}
+            try:
+                door.update(rng.READING, have["name"], row) if have else door.insert(rng.READING, {**row, "pair_key": rng.key_of(WHOLE, group, period[0], money)})
+            except TenantError as e:                         # somebody else read it a moment ago
+                if e.kind not in ("UniqueValidationError", "DuplicateEntryError", "DoesNotExistError") and e.code != 409:
+                    raise
+        return {}
+
+    @staticmethod
+    def worth_row(seen, group: str, period: tuple, money: str, fields: list) -> dict | None:
+        return next(iter(seen.door.rows(rng.READING, fields, [["pair_key", "=", rng.key_of(WHOLE, group, period[0], money)]])), None)
+
+    def worth_of(self, door, seen, group: str, period: tuple, stores) -> tuple[dict | None, str, str]:
+        """({style: [net, units, cost, units that cost it]} of the chain, None where it is not read; the money; when it was read)."""
+        _firms, money = self.one_money(door, seen.site, stores)
+        row = self.worth_row(seen, group, period, money, ["read_at", "figures"]) if money else None
+        return (grid.unpack(row["figures"]) if row else None), money, (row or {}).get("read_at") or ""
+
+    # ---- the pass ---------------------------------------------------------------------------------------------------------------------
+
+    def keep_worth(self, door, site: Site, end: float) -> int:
+        """What a category's last reading says of each item of its range, written on the range lines of the clusters and stores whose sales were read for the same days."""
+        done = 0
+        for r in door.rows(rng.READING, ["name", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "size_figures"], [["written_on", "is", "not set"], ["store", "is", "not set"], ["item_group", "is", "set"]], order_by="read_at asc"):
+            if time.monotonic() > end:
+                raise Late
+            tree = otb.Tree(door.rows("Item Group", ["name", "lft", "rgt"], []))
+            kept = self.moneys(door, site)                   # a store with its books in another money has a reading of its own
+            figs = {x["store"]: x["figures"] for x in door.rows(rng.READING, ["store", "figures"], [["item_group", "=", r["item_group"]], ["compared", "=", r["compared"]], ["store", "is", "set"]]) if kept.get((site.stores.get(x["store"]) or {}).get("company")) == r["size_figures"]}
+            chain, places = grid.unpack(r["figures"]), {**{("cluster", c): ss for c, ss in site.clusters.items() if ss and ss <= set(figs)}, **{("store", s): {s} for s in figs}}
+            lines = [x for b in batches(tree.under(r["item_group"]) if r["item_group"] in tree.above else []) for x in door.rows(rng.RANGE, ["name", "item", "color", "cluster", "store"], [["item_group", "in", b], ["in_range", "=", 1]])]
+            old, at = [], {}
+            for x in lines:
+                where = ("store", x["store"]) if x.get("store") else ("cluster", x.get("cluster"))
+                if x.get("color") or where not in places:      # a color's own sales are not read apart
+                    continue
+                if where not in at:
+                    at[where] = grid.worth(grid.figures(places[where], figs, {}), chain)
+                f = at[where].get(x["item"]) or [0, None, None, week.NONE, 0, week.NONE]
+                old.append({"name": x["name"], "currency": r["size_figures"], "sales_value": f[0], "margin": f[1] or 0, "sell_through": f[2] or 0, "class_here": f[3], "stock_at_cost": f[4], "class_in_chain": f[5], "classed_in": r["item_group"], "worth_from": str(r["sales_from"])[:10], "worth_to": str(r["sales_to"])[:10]})
+            if old and (lost := door.update_many(rng.RANGE, old)):
+                raise TenantError(f"{len(lost)} range lines could not be saved", 417)
+            door.update(rng.READING, r["name"], {"written_on": site.today.isoformat()})
+            done += len(old)
+        return done

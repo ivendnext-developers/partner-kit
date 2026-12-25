@@ -58,18 +58,18 @@ class OpenToBuy:
         """What came in, a row for each item group and day: receipts, and suppliers' invoices that book goods in themselves. A return counts as minus, but not one of rejected
         goods: they never counted as arrived. Services on the same papers are taken off again. ``groups``: of these alone, a row for each paper."""
         def read(dt: str, table: str, more: list, *some) -> list:
-            return door.rows(dt, [*({"category": f"{child(table, 'item_group')} as category", "day": "posting_date as day", "name": "name"}[k] for k in by), f"sum({child(table, 'base_net_amount')}) as amount"],
+            return door.rows(dt, [*({"category": f"{child(table, 'item_group')} as category", "day": "posting_date as day", "name": "name"}[k] for k in by), f"sum({child(table, 'base_net_amount')}) as amount", f"sum({child(table, 'stock_qty')}) as units"],
                              [["docstatus", "=", 1], *own(company), ["posting_date", ">=", first.isoformat()], ["posting_date", "<=", last.isoformat()], *more, *some], group_by=", ".join(by))
         which = [(PR, PRI, [[PRI, "return_qty_from_rejected_warehouse", "=", 0]]), (PI, PII, [["update_stock", "=", 1]])]
         goods = together([lambda w=w: read(*w) for w in which]) if groups is None else [by_names(lambda b, w=w: read(*w, [w[1], "item_group", "in", b]), groups) for w in which]
         off = [r for w in which for r in by_names(lambda b, w=w: read(*w, [w[1], "item_code", "in", b]), services) if groups is None or r["category"] in groups]
-        return [r for part in goods for r in part] + [{**r, "amount": -rng.num(r["amount"])} for r in off]
+        return [r for part in goods for r in part] + [{**r, "amount": -rng.num(r["amount"]), "units": -rng.num(r["units"])} for r in off]
 
     @staticmethod
     def otb_coming(door, company: str, services: set, *where) -> list:
         """The lines of the orders that are submitted, not closed and not all received; a page at a time, by the line's own name."""
         out, last = [], ""
-        fields = ["name", "status", "supplier_name", *(f"{child(POI, f)} as {a}" for f, a in (("name", "line"), ("item_code", "item"), ("item_group", "category"), ("schedule_date", "due"), ("qty", "qty"), ("received_qty", "got"), ("base_net_amount", "amount")))]
+        fields = ["name", "status", "supplier_name", *(f"{child(POI, f)} as {a}" for f, a in (("name", "line"), ("item_code", "item"), ("item_group", "category"), ("schedule_date", "due"), ("qty", "qty"), ("received_qty", "got"), ("base_net_amount", "amount"), ("stock_qty", "units")))]
         while True:
             got = door.rows(PO, fields, [*OPEN, *own(company), [POI, "name", ">", last], *where], order_by=f"{child(POI, 'name')} asc", limit=PAGE)
             out += got
@@ -121,17 +121,21 @@ class OpenToBuy:
         came, lines, buys = together([lambda: self.otb_arrived(door, company, otb.first_day(since), site.today, services), lambda: self.otb_coming(door, company, services), lambda: self.otb_buys(door, site, company)])
         groups, cost = self.otb_priced(door, site, company, {b["item"] for b in buys})
         arrived, due, past, now = {}, {}, {}, otb.month_of(site.today)
+        days: tuple = ({}, {})                               # what came and what is due, by the day
+        more = lambda to, k, *v: to.__setitem__(k, [a + b for a, b in zip(to.get(k) or [0.0, 0.0], v)])      # noqa: E731
         for r in came:
             k = (r["category"], otb.month_of(r["day"]))
             arrived[k] = arrived.get(k, 0.0) + rng.num(r["amount"])
+            more(days[0], (r["category"], str(r["day"])[:10]), rng.num(r["amount"]), rng.num(r["units"]))
         for r in lines:
             m = otb.month_of(r["due"])
             due[r["category"], m] = due.get((r["category"], m), 0.0) + r["left"]
+            more(days[1], (r["category"], str(r["due"])[:10]), r["left"], rng.num(r["units"]) * (1 - rng.num(r["got"]) / rng.num(r["qty"])))
             if m < now:
                 orders = past.setdefault(m, {})
                 orders[r["name"]] = orders.get(r["name"], 0.0) + r["left"]
         planned = [otb.Buy(b["change"], groups.get(b["item"]) or "", otb.month_of(b["day"]) or now, b["units"] * cost[b["item"]] if cost.get(b["item"]) else None, b["item"], b["units"]) for b in buys]
-        return otb.Basis(since, arrived, due, past, planned, clock)
+        return otb.Basis(since, arrived, due, past, planned, clock, *days)
 
     def otb_clock(self, site: Site) -> str:
         return datetime.datetime.fromtimestamp(self.now(), site.zone).strftime("%Y-%m-%d %H:%M")

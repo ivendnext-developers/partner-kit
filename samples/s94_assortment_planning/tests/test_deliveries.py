@@ -641,11 +641,11 @@ class StepsTest(Out):
         self.assertEqual((a["sent"], a["waits"]), (0, 1))
         self.assertIn("It stands at Head office checked.", a["said"])
         self.run_pass(1)                                     # the first one's transfers are gone: it is carried out
-        before = json.dumps(self.d.t, sort_keys=True, default=str)
+        before = self.standing()
         self.run_pass(2)
         self.run_pass(3)
         self.day, NOW[0] = 0, TODAY
-        self.assertEqual(json.dumps(self.d.t, sort_keys=True, default=str), before)      # nothing moved while it waits there
+        self.assertEqual(self.standing(), before)      # nothing moved while it waits there
         for verb, body in (("set", {"items": [], "set": {"least": 2}}), ("work", {}), ("send", {})):
             self.assertIn("It stands at Head office checked. To change it,", self.ask(f"out_{verb}", "deliver", name=name, **body)["why"])
         self.d.step(name, "Release")

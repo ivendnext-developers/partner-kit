@@ -46,6 +46,11 @@ class Case(unittest.TestCase):
         self.assertFalse([v for v in out.values() if isinstance(v, str) and "Error" in v], out)
         return out
 
+    def standing(self) -> str:
+        """Every record of the retailer's, but the day's reading of its sales and the weeks made from it."""
+        kept = {k: {n: r for n, r in v.items() if not str(r.get("compared")).startswith("Sales at cost")} for k, v in self.d.t.items() if k != rng.WEEK}
+        return json.dumps({k: v for k, v in kept.items() if v}, sort_keys=True, default=str)
+
     def approve(self, change):
         said = self.send(change)
         self.assertEqual(self.c(change)["workflow_state"], rng.WAITING, said)

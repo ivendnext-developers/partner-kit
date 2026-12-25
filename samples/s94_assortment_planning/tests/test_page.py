@@ -152,7 +152,7 @@ class GridTest(PageCase):
         a = self.grid()
         self.assertEqual((a["left"], a["read_at"], a["from"], a["to"]), (0, "2027-02-12 06:00:00", "2026-08-03", "2027-01-31"))
         # sold, stores that sold it, a week, in stock, on order, stores that order it, ran out, stores that order it outside the range
-        self.assertEqual(self.cell(a, "RUNNER"), [None, [32, 2, 1, 13, 4, 2, 1, 2]])
+        self.assertEqual(self.cell(a, "RUNNER"), [None, [32, 2, 1, 13, 4, 2, 1, 2, 0, 71.1]])      # 32 of the 45 there were
         self.assertEqual(self.cell(a, "RUNNER", "Small"), [None, 0])
         self.assertEqual(next(r for r in a["rows"] if r[0] == "RUNNER")[:7], ["RUNNER", "RUNNER", "Northpeak", "", 0, 1, ""])
 
@@ -621,7 +621,7 @@ class StoreTest(PageCase):
         self.assertEqual((a["member"], {k for k, x in r.items() if x[10]}), (["Main street"], {"RUNNER", "PACK", "ONLY"}))
         self.assertEqual(set(r) - {"RUNNER", "PACK", "ONLY"}, {"NOT", "NONE"})      # the rest is there to be found and added
         # sold 26, 26 / 182 a day; both sizes ordered, levels of 1 to 2 and quantities of 4 to 8
-        self.assertEqual(r["RUNNER"][3:9], [1, 2, 1, [], ["Main street"], [26, 0.1429, 7, 0, 2, 0, 1, 2, 4, 8]])
+        self.assertEqual(r["RUNNER"][3:9], [1, 2, 1, [], ["Main street"], [26, 0.1429, 7, 0, 2, 0, 1, 2, 4, 8, 0]])
         self.assertEqual((r["PACK"][5], r["PACK"][7], r["ONLY"][5], r["ONLY"][7]), (None, [], 1, [""]))
 
     def test_a_size_made_after_the_stores_own_line_is_named_there(self):
@@ -756,9 +756,9 @@ class OldTest(PageCase):
         self.open()
         self.read()
         self.run_pass(10)
-        self.assertEqual(len(self.d.all(rng.READING)), 4)
+        self.assertEqual(sum(bool(r.get("store")) for r in self.d.all(rng.READING)), 4)
         self.run_pass(15)
-        self.assertEqual(self.d.all(rng.READING), [])
+        self.assertEqual([r["compared"] for r in self.d.all(rng.READING)], ["Sales at cost, Ace"])      # the day's own
 
 
 if __name__ == "__main__":

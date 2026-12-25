@@ -313,8 +313,9 @@ class PassTest(Making):
         self.move(1)
         self.d.buy("BOOT", 1, 20, "2027-03-05")
         self.d.fail = lambda what, *about: TenantError("GET Stock Ledger Entry -> TimeoutError") if about[0] == "Stock Ledger Entry" else None
-        self.run_pass()
+        out = self.svc.pass_site(self.d)
         self.d.fail = None
+        self.assertEqual([k for k, v in out.items() if "Error" in str(v)], [])      # nor the pieces after it
         self.assertEqual((self.budget("Boots", MAR)["stands"], self.budget("Shoes", MAR)["stands"]), ("30 open", "No budget yet: 727 is planned to come in"))
 
     def test_a_reading_is_small_and_holds_no_name_of_a_customer_or_a_paper(self):

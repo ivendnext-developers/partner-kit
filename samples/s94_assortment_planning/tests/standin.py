@@ -33,7 +33,7 @@ class Row(dict):
 class Door:
     def __init__(self, rng, app, workflow=None):
         self.rng, self.app = rng, app
-        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes", rng.ALLOCATION_STORE: "stores", rng.ALLOCATION_TRANSFER: "transfers", "Stock Entry Detail": "items", "Purchase Receipt Item": "items", "Purchase Invoice Item": "items"}
+        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes", rng.ALLOCATION_STORE: "stores", rng.ALLOCATION_TRANSFER: "transfers", "Stock Entry Detail": "items", "Purchase Receipt Item": "items", "Purchase Invoice Item": "items", "POS Invoice Item": "items", "Sales Invoice Item": "items"}
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
         self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
@@ -230,8 +230,8 @@ class Door:
             plain = [f if " as " in f else f"{f} as {f}" for f in fields if not SUM.match(f)]
             found, groups = self.rows(doctype, plain + [f"`tab{m[2]}`.{m[3]} as _{m[4]}" for m in sums], filters), {}
             for r in found:
-                groups.setdefault(tuple(r[f.split(" as ")[1]] or "" for f in plain), []).append(r)
-            return [{**dict(zip([f.split(" as ")[1] for f in plain], k)), **{m[4]: min(x[f"_{m[4]}"] for x in g) if m[1] == "min" else sum(x[f"_{m[4]}"] for x in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
+                groups.setdefault(tuple(r[(FIELD.match(f) or [0] * 4)[3] or f.split(" as ")[1]] or "" for f in plain), []).append(r)
+            return [{**dict(zip([f.split(" as ")[1] for f in plain], k)), **{m[4]: min(x[f"_{m[4]}"] for x in g) if m[1] == "min" else sum(x[f"_{m[4]}"] or 0 for x in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
         joined = {m[1] for f in fields if (m := FIELD.match(f))} | {f[0] for f in filters if len(f) == 4}
         out = []
         for doc in self.t.get(doctype, {}).values():
@@ -244,7 +244,7 @@ class Door:
                 for f in fields:
                     m = FIELD.match(f)
                     name, _, alias = f.partition(" as ")
-                    got[(m[3] or m[2]) if m else alias or name] = (row or {}).get(m[2]) if m else doc.get(name)
+                    got[(m[3] or m[2]) if m else alias or name] = (row or {}).get(m[2]) if m else (self.t[doctype].get(doc.get(name.split(".")[0])) or {}).get(name.split(".")[1]) if "." in name else doc.get(name)
                 out.append(copy.deepcopy(got))
         for key, way in reversed([k.strip().rsplit(" ", 1) for k in order_by.split(",") if k.strip()]):
             name = m[2] if (m := FIELD.match(key)) else key
@@ -323,10 +323,10 @@ class Door:
         return self.put("Purchase Order", n, docstatus=docstatus, status=status, company=company, supplier_name=supplier, per_received=100 * min(got, qty / line.get("conversion_factor", 1)) / (qty / line.get("conversion_factor", 1)),
                         items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "schedule_date": due, "stock_qty": qty, "qty": qty / line.get("conversion_factor", 1), "received_qty": got, "base_net_amount": amount, "conversion_factor": 1, **line}])
 
-    def came(self, item, amount, on, kind="Purchase Receipt", company="Ace", rejected=0, **head):
+    def came(self, item, amount, on, kind="Purchase Receipt", company="Ace", rejected=0, units=0, **head):
         """Goods booked in, on a receipt or on a supplier's own invoice; below nought, a return."""
         n = f"{'PR' if kind == 'Purchase Receipt' else 'PI'}-{self.count + 1:05}"
-        return self.put(kind, n, docstatus=1, company=company, posting_date=on, update_stock=1, is_return=int(amount < 0), **head, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": amount, "return_qty_from_rejected_warehouse": rejected}])
+        return self.put(kind, n, docstatus=1, company=company, posting_date=on, update_stock=1, is_return=int(amount < 0), **head, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": amount, "stock_qty": units, "return_qty_from_rejected_warehouse": rejected}])
 
     def receive(self, order, qty=None):
         (ln,) = self.t["Purchase Order"][order]["items"]
@@ -349,13 +349,29 @@ class Door:
     def moved(self, kind, item, store, qty, on=None):
         self.put("Stock Ledger Entry", f"SLE-{self.count + 1}", item_code=item, warehouse=store, actual_qty=qty, is_cancelled=0, voucher_type=kind, posting_date=on or NOW[0].isoformat())
 
-    def left(self, item, cost, on, kind="Sales Invoice", store="Oak Street", company="Ace"):
+    def left(self, item, cost, on, kind="Sales Invoice", store="Oak Street", company="Ace", units=None):
         """Goods that a sale took out of stock at a cost, on a day; below nought, what a customer brought back."""
-        self.put("Stock Ledger Entry", f"SLE-{self.count + 1}", item_code=item, warehouse=store, actual_qty=-1, is_cancelled=0, voucher_type=kind, posting_date=on, stock_value_difference=-cost, company=company)
+        self.put("Stock Ledger Entry", f"SLE-{self.count + 1}", item_code=item, warehouse=store, actual_qty=-(units if units is not None else 1), is_cancelled=0, voucher_type=kind, posting_date=on, stock_value_difference=-cost, company=company)
 
-    def worth(self, item, value, store="Oak Street"):
+    def till(self, name, store, company="Ace"):
+        return self.put("POS Profile", name, warehouse=store, company=company, disabled=0)
+
+    def rang(self, item, net, units, on, till="Oak 1", cost=None, mode="Sale", company="Ace", store="Oak Street"):
+        """A till's sale of one line, before tax; below nought, a return. ``cost``: what it took out of stock that day."""
+        n = f"PSINV-{self.count + 1:05}"
+        self.put("POS Invoice", n, docstatus=1, company=company, posting_date=on, transaction_mode=mode, pos_profile=till, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": net, "stock_qty": units}])
+        if cost is not None:
+            self.left(item, cost, on, units=units, company=company, store=store)
+        return n
+
+    def billed(self, item, net, units, on, store="Oak Street", against=None, closes=0, opening="No", company="Ace", place="Oak Street"):
+        """An invoice made beside the tills; ``closes``: one that a till's day close made, which is the till's sales again."""
+        n = f"SINV-{self.count + 1:05}"
+        return self.put("Sales Invoice", n, docstatus=1, company=company, posting_date=on, is_consolidated=closes, is_opening=opening, set_warehouse=store, return_against=against, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": net, "stock_qty": units, "warehouse": place}])
+
+    def worth(self, item, value, store="Oak Street", units=1):
         """What a store's stock of an item is worth now."""
-        self.put("Bin", f"{item}@{store}", item_code=item, warehouse=store, actual_qty=1, ordered_qty=0, indented_qty=0, stock_value=value)
+        self.put("Bin", f"{item}@{store}", item_code=item, warehouse=store, actual_qty=units, ordered_qty=0, indented_qty=0, stock_value=value)
 
     # ---- the wrapper names ----
     def call(self, method, timeout=None, **args):

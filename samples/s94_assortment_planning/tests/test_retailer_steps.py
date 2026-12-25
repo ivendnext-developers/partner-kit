@@ -54,12 +54,12 @@ class RetailerStepsTest(Case):
         c = self.ask()
         self.send(c)
         self.d.step(c, "Check")
-        before = json.dumps(self.d.t, sort_keys=True, default=str)
+        before = self.standing()
         self.run_pass()
         self.run_pass(3)
         self.day = 0
         self.assertIn(f"It stands at {FINANCE}", self.send(c)[0])
-        self.assertEqual(json.dumps(self.d.t, sort_keys=True, default=str), before)      # nothing moved while it waits there
+        self.assertEqual(self.standing(), before)      # nothing moved while it waits there
         with self.assertRaises(app.TenantError):
             self.d.step(c, "File")
         self.d.step(c, "Approve")

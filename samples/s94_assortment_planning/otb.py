@@ -15,8 +15,8 @@ from collections import namedtuple
 from rng import MONTHS, day, many, n, named, num, text
 
 # ``arrived`` and ``due`` {(item group, month): amount}, both of the group's own lines alone; ``past`` {a month that is over: {order: what is still to come on its
-# lines due then}}; ``planned`` [Buy]; ``read_at`` the site's clock
-Basis = namedtuple("Basis", "since arrived due past planned read_at")
+# lines due then}}; ``planned`` [Buy]; ``read_at`` the site's clock; ``came_on`` and ``due_on`` {(item group, day): [amount, units]}, the same two by the day, for the weeks (``week.py``)
+Basis = namedtuple("Basis", "since arrived due past planned read_at came_on due_on", defaults=(None, None))
 Buy = namedtuple("Buy", "change group month value item units")      # one line that buys; ``value`` None: the item has no buying price
 Cell = namedtuple("Cell", "budget arrived to_come late open planned after")      # ``budget``, ``open``, ``after`` None where the month has no budget
 

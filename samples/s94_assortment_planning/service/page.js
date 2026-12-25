@@ -4,11 +4,11 @@
    The figures and how each item stands come from the server; what needs a look, the filters and the words are worked out here. */
 (function () {
   "use strict";
-  var ROW = 110, STORE_ROW = 84, CHUNK = 500, SHOWN = 60, SOON = 31;      /* a row's height in page.css; lines in one call; lines drawn in the panel; days that count as leaving soon */
-  var SOLD = 0, SELLERS = 1, WEEK = 2, STOCK = 3, ORDERING = 5, COMING = 4, DRY = 6, OUTSIDE = 7;      /* a cell's figures (grid.figures) */
+  var ROW = 128, STORE_ROW = 84, CHUNK = 500, SHOWN = 60, SOON = 31;      /* a row's height in page.css; lines in one call; lines drawn in the panel; days that count as leaving soon */
+  var SOLD = 0, SELLERS = 1, WEEK = 2, STOCK = 3, ORDERING = 5, COMING = 4, DRY = 6, OUTSIDE = 7, COST = 8, THROUGH = 9, VALUE = 10, MARGIN = 11, CLASS = 12, CHAIN = 13;      /* a cell's figures (grid.figures); the last four once the category's sales value is read (grid.worth) */
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var $ = function (id) { return document.getElementById(id); };
-  var S = { t: null, plans: false, view: "cluster", group: "", clusters: [], all: [], grid: null, one: null, change: "", fresh: false, title: "", mine: {}, like: {}, sel: {}, filter: "all", q: "", brand: "", sort: "name",
+  var S = { t: null, plans: false, view: "cluster", group: "", clusters: [], all: [], grid: null, one: null, change: "", fresh: false, title: "", mine: {}, like: {}, sel: {}, filter: "all", q: "", brand: "", cls: "", sort: "name",
             storeFilter: "all", buy: null, buyAt: "", index: {}, prices: {}, currency: "", made: null, attr: "", start: null, startFor: {}, startChange: "", last: [], job: 0, day: "", picked: false, saves: [] };
 
   /* ── small things ── */
@@ -116,6 +116,7 @@
     var f = S.filter, any = function (test) { return row[8].some(test); };
     if (S.q && (row[1] + " " + row[0] + " " + row[2]).toLowerCase().indexOf(S.q) < 0) return false;
     if (S.brand && row[2] !== S.brand || !fits(row[0])) return false;
+    if (S.cls && !any(function (c) { return figs(c)[CLASS] === S.cls; })) return false;
     if (f === "all") return true;
     if (f === "in") return any(function (c) { return full(c[0])[0]; });
     if (f === "out") return any(function (c) { return !full(c[0])[0]; });
@@ -126,7 +127,10 @@
   }
   function rowsShown() {
     var total = function (r) { return r[8].reduce(function (a, c) { return a + figs(c)[SOLD]; }, 0); }, rows = S.grid.rows.filter(passes);
-    if (S.sort !== "name") { var way = S.sort === "most" ? -1 : 1; rows = rows.map(function (r) { return [total(r), r]; }).sort(function (a, b) { return way * (a[0] - b[0]); }).map(function (x) { return x[1]; }); }
+    var sum = function (r, k) { return r[8].reduce(function (a, c) { return a + (figs(c)[k] || 0); }, 0); };
+    if (S.sort === "through") total = function (r) { var s = Math.max(0, sum(r, SOLD)), of = s + Math.max(0, sum(r, STOCK)); return of ? s / of : 2; };      /* neither sold nor in stock: last */
+    if (S.sort === "value") total = function (r) { return sum(r, VALUE); };
+    if (S.sort !== "name") { var way = S.sort === "most" || S.sort === "value" ? -1 : 1; rows = rows.map(function (r) { return [total(r), r]; }).sort(function (a, b) { return way * (a[0] - b[0]); }).map(function (x) { return x[1]; }); }
     return rows;
   }
 
@@ -214,7 +218,7 @@
     var c = row[8][k], f = figs(c), stores = S.grid.clusters[k][1], m = more(c), like = likeOf(row), out = [];
     if (S.grid.unread && !c[1]) return [S.reading ? "Its sales are being read" : "Its sales are not read yet"];
     if (quietAt(row, k) && like && like !== row[0] && byCode(like)) { var g = figs(byCode(like)[8][k]); out = ["No sales of its own", "Like " + called(like) + ":", g[SOLD] > 0 ? n(g[SOLD]) + " sold, " + rate(g, stores) : "sold none"]; }
-    else out = [sales(f, stores), f[SOLD] > 0 ? rate(f, stores) : "", f[STOCK] ? n(f[STOCK]) + " in stock" : "None in stock"].filter(Boolean);
+    else out = [sales(f, stores), f[SOLD] > 0 ? rate(f, stores) : "", f[STOCK] ? n(f[STOCK]) + " in stock" + (f[COST] && S.grid.money ? ", " + n(f[COST]) + " at cost" : "") : "None in stock", [S.sort === "value" && f[VALUE] ? "sales " + n(f[VALUE]) : through(f), f[SOLD] > 0 && f[CLASS] ? "class " + f[CLASS] : ""].filter(Boolean).join(" · ")].filter(Boolean);
     var made = newSizes(m.fresh, m.fresher);
     if (made.length) out.push("New size with no level: " + made.slice(0, 2).join(", ") + (made.length > 2 ? " and " + (made.length - 2) + " more" : ""));
     else if (!full(c[0])[0] && m.colors) out.push(some(m.colors));
@@ -222,6 +226,11 @@
     else if (f[DRY]) out.push(many(f[DRY], "store") + " ran out");
     else if (m.own) out.push(many(Object.keys(m.own).length, "store") + " with a line of " + (Object.keys(m.own).length === 1 ? "its" : "their") + " own");
     return out;
+  }
+  function through(f) { return f[SOLD] > 0 && f[THROUGH] != null ? Math.round(f[THROUGH]) + "% sold through" : ""; }
+  function worthWords(f) {      /* the sentences of a cell's dialog */
+    return (f[SOLD] > 0 && f[THROUGH] != null ? " Of what these stores had to sell, " + n(f[THROUGH]) + "% has sold." : "") + (f[COST] && S.grid.money ? " Their stock is worth " + money(f[COST], S.grid.money) + " at cost." : "")
+      + (f[VALUE] ? " Sales value " + money(f[VALUE], S.grid.money) + (f[MARGIN] != null ? ", margin " + n(f[MARGIN]) + "%" : "") + ", at the chain's average price in these days." : "") + (f[CLASS] ? f[CLASS] === f[CHAIN] && f[SOLD] <= 0 ? "" : " " + (f[SOLD] > 0 ? "Class " + f[CLASS] + " here" : "No sales here") + ", " + (f[CHAIN] === "No sales" ? "none" : "class " + f[CHAIN]) + " in the whole chain." : "");
   }
   function cellPill(row, k) {
     var c = row[8][k], m = mineAt(row, k), w = more(c).w, s;
@@ -241,7 +250,7 @@
     return b;
   }
   function startLines(row, k) { var f = figs(row[8][k]), stores = S.grid.clusters[k][1]; return ["Sold in " + f[SELLERS] + " of " + many(stores, "store"), "Ordered in " + f[ORDERING], n(f[SOLD]) + " sold, " + n(f[STOCK]) + " in stock"]; }
-  function money(v) { if (!v) return ""; try { return new Intl.NumberFormat("en-US", { style: "currency", currency: S.currency || "USD" }).format(v); } catch (e) { return n(v); } }
+  function money(v, of) { if (!v) return ""; try { return new Intl.NumberFormat("en-US", { style: "currency", currency: of || S.currency || "USD" }).format(v); } catch (e) { return n(v); } }
   function askPrices() {
     clearTimeout(askPrices.wait);
     askPrices.wait = setTimeout(function () {
@@ -263,9 +272,12 @@
     $("plan").classList.toggle("is-wide", !!S.start); show("panel", !S.start); show("many", S.plans && !S.start); show("paste-open", S.plans && !S.start); show("strip", !S.start);
     banner(bare); heads(); drawStrip();
     put($("filters")); if (!S.start) FILTERS.forEach(function (f) { $("filters").appendChild(chip(f[1], S.filter === f[0], function () { S.filter = f[0]; drawGrid(true); })); });
+    if (!S.grid.rows.some(function (r) { return r[8].some(function (c) { return figs(c)[CLASS]; }); })) { S.cls = $("cls").value = ""; if (S.sort === "value") S.sort = $("sort").value = "name"; }      /* these days' sales value is not read: a class would find nothing */
     var rows = rowsShown(), sums = S.grid.clusters.map(function (c, k) { return c[0] + " " + n(S.grid.rows.reduce(function (a, r) { return a + figs(r[8][k])[SOLD]; }, 0)); }).join(", ");
     gridTable.set(rows, top); askPrices(); ticked(); drawPanel();
-    $("foot").textContent = n(rows.length) + " of " + many(S.grid.rows.length, "item") + " shown. Sold in these days: " + sums + "." + (S.start ? "" : S.plans ? " Press a cell to change one item in one cluster; tick rows to change many. To take the plan out as a spreadsheet, export the list Range line, in the menu." : " Press a cell to see its stores.");
+    var classed = S.grid.rows.some(function (r) { return r[8].some(function (c) { return figs(c)[CLASS]; }); }); $("sort-value").disabled = !classed;
+    show("cls", !S.start && S.grid.rows.some(function (r) { return r[8].some(function (c) { return figs(c)[CLASS]; }); }));
+    $("foot").textContent = n(rows.length) + " of " + many(S.grid.rows.length, "item") + " shown. Sold in these days: " + sums + "." + (S.start ? "" : S.plans ? " Press a cell to change one item in one cluster; tick rows to change many. To take the plan out as a spreadsheet, export the list Range line, in the menu." : " Press a cell to see its stores.") + (!$("cls").hidden ? " A, B, C: the items that make the first 80% of a cluster's sales value in this item group, the next 15%, and the rest, at the chain's average price." : "");
   }
   function notStarted() { return S.grid.clusters.map(function (_c, k) { return k; }).filter(function (k) { return !S.grid.clusters[k][2]; }); }
   function busy(ks) { return ks.some(function (k) { return S.grid.rows.some(function (r) { return mineAt(r, k) || more(r[8][k]).w; }); }); }      /* somebody has begun already */
@@ -469,7 +481,7 @@
       else { can.from = can.last = true; can.like = quietAt(row, k); if (f[ORDERING]) { can.stop = true; bs.push(["Stop ordering it in " + (f[ORDERING] === 1 ? "this store" : "these " + f[ORDERING] + " stores"), "Take out"]); } bs.push(["Add to " + cl[0], "Add", true]); }
     }
     openBox({ title: row[1] + " in " + cl[0] + " (" + many(cl[1], "store") + ")", now: now, item: row[0], at: { cluster: cl[0] }, seen: seen(c), line: m, lead: row[7], fresh: !!x.fresh, can: can, buttons: bs, like: x.fresh && !quietAt(row, k) ? row[0] : likeOf(row) || (x.fresh ? row[0] : ""), from: m && m.from_date || s[1], stop: m && m.stop_on || (s[2] > S.day ? s[2] : ""), last: m && m.last_day || s[3],
-      figs: (f[SOLD] > 0 ? sales(f, cl[1]) + ", " + days_ + ": " + rate(f, cl[1]) + "." : "Sold none in these stores, " + days_ + ".") + " " + (f[STOCK] ? n(f[STOCK]) + " in stock" : "None in stock") + (f[COMING] ? " and " + n(f[COMING]) + " on order" : "") + " in these stores." + (f[DRY] ? " It ran out in " + many(f[DRY], "store") + ", so it could have sold more." : ""),
+      figs: (f[SOLD] > 0 ? sales(f, cl[1]) + ", " + days_ + ": " + rate(f, cl[1]) + "." : "Sold none in these stores, " + days_ + ".") + " " + (f[STOCK] ? n(f[STOCK]) + " in stock" : "None in stock") + (f[COMING] ? " and " + n(f[COMING]) + " on order" : "") + " in these stores." + (f[DRY] ? " It ran out in " + many(f[DRY], "store") + ", so it could have sold more." : "") + worthWords(f),
       stores: (x.fresh ? "Made since its range was planned, with no reorder level here: " + x.fresh.join(", ") + ". Add it again and each starts like the similar item: the style itself, unless you pick another. The sizes ordered already keep their levels. " : "") + (x.fresher ? "Made since its color was planned, with no reorder level here: " + newSizes([], x.fresher).join(", ") + ". " : "") + own + (w ? "It waits for its approver, so it cannot be changed here now. Take it back under Range change, in the menu. " : "") + (!S.plans ? "Changes are made by a range planner. " : "") });
     byStore(row, k);
   }
@@ -624,8 +636,12 @@
       if (!S.picked && a.days) { $("compare").value = "pick"; $("from").value = a.from; $("to").value = a.to; show("dates", true); }      /* the days her change is compared with */ show("plan", !store); show("buy", buying); show("grid-card", !buying); if (!store && !buying) brands();
       $("read-at").textContent = a.read_at ? "Sales and stock read on " + said(a.read_at.slice(0, 10)) + " at " + a.read_at.slice(11, 16) + (a.left ? "." : " from " + (store ? "this store" : many(a.stores, "store")) + ".") : ""; show("again", !!a.read_at);
       if (!store && !buying && S.start && !a.unread) suggestNew();
-      if (buying) { show("panel", true); $("plan").classList.toggle("is-wide", false); buyView.load(a, top); drawPanel(); } else draw(top); if (then) then(); if (!store) askMade(); if (a.left) read(false);
+      if (buying) { show("panel", true); $("plan").classList.toggle("is-wide", false); buyView.load(a, top); drawPanel(); } else draw(top); if (then) then(); if (!store) askMade(); if (a.left) read(false); else if (!store && !buying) askWorth(job);
     });
+  }
+  function askWorth(job) {      /* what the category sold for and cost, once its stores are read; asked once for each reading */
+    var k = [S.group, S.grid.from, S.grid.to, S.grid.money, S.grid.read_at].join("|"); if (S.grid.unread || !S.grid.money || S.grid.worth && !S.worthNew || S.worthFor === k) return; S.worthFor = k;
+    post("worth", about(S.worthNew ? { again: 1 } : {})).then(function (a) { S.worthNew = false; if (a.state === "ok" && job === S.job && S.view === "cluster" && !S.saves.length) load(); });      /* without it the grid stands as it is */
   }
   function read(again) {      /* asks until every store is read; the page can be used meanwhile, or closed: what was read is kept */
     var job = S.job, since = "", store = S.view === "store", left = S.view === "buy" ? S.buy.clusters.slice() : null; show("again", false);
@@ -657,7 +673,7 @@
   }
   function within(a, b) { var x = S.tree[a], y = S.tree[b]; return x && y && x[0] >= y[0] && x[1] <= y[1]; }      /* a is under b */
   function pickGroup(g, first) {      /* first: the cluster the page was opened from, shown whatever its name */
-    S.group = g; S.grid = S.one = S.buy = null; S.start = null; S.startFor = {}; S.startChange = ""; S.prices = {}; S.sel = {}; S.like = {}; S.filter = S.storeFilter = "all"; S.brand = S.title = S.attr = S.asking = ""; S.made = null; madeOf(); S.last = [];
+    S.group = g; S.grid = S.one = S.buy = null; S.start = null; S.startFor = {}; S.startChange = ""; S.prices = {}; S.sel = {}; S.like = {}; S.filter = S.storeFilter = "all"; S.brand = S.title = S.attr = S.asking = S.cls = $("cls").value = ""; S.made = null; madeOf(); S.last = [];
     S.clusters = S.all.filter(function (c) { return !c[2] || c[2] === g || within(c[2], g) || within(g, c[2]); }).map(function (c) { return c[0]; }); if (S.clusters.indexOf(first) > 0) S.clusters.unshift(S.clusters.splice(S.clusters.indexOf(first), 1)[0]); S.clusters = S.clusters.slice(0, S.most).sort(); drawPickers();
   }
   function brands() { var b = {}, sel = put($("brand")); S.grid.rows.forEach(function (r) { if (r[2]) b[r[2]] = 1; }); sel.appendChild(option("", "Every brand")); Object.keys(b).sort().forEach(function (x) { sel.appendChild(option(x, x)); }); sel.value = S.brand; sel.hidden = Object.keys(b).length < 2; }
@@ -684,9 +700,9 @@
     $("use-dates").addEventListener("click", function () { if (!period() || $("from").value > $("to").value) { note("Give the first day, and a last day after it.", null, true); return; } S.picked = true; load(); });
     $("see-clusters").addEventListener("click", function () { view("cluster"); }); $("see-store").addEventListener("click", function () { view("store"); }); $("see-buy").addEventListener("click", function () { view("buy"); });
     $("buy-cluster").addEventListener("change", function () { S.buyAt = this.value; load(true); }); buyView.start();
-    $("again").addEventListener("click", function () { read(true); });
+    $("again").addEventListener("click", function () { S.worthNew = true; read(true); });
     $("q").addEventListener("input", function () { S.q = this.value.trim().toLowerCase(); drawGrid(true); }); $("store-q").addEventListener("input", function () { drawStore(true); });
-    $("brand").addEventListener("change", function () { S.brand = this.value; drawGrid(true); }); $("sort").addEventListener("change", function () { S.sort = this.value; drawGrid(true); });
+    $("brand").addEventListener("change", function () { S.brand = this.value; drawGrid(true); }); $("sort").addEventListener("change", function () { S.sort = this.value; drawGrid(true); }); $("cls").addEventListener("change", function () { S.cls = this.value; drawGrid(true); });
     ["attr", "buy-attr"].forEach(function (id) { $(id).addEventListener("change", function () { S.attr = this.value; ["attr", "buy-attr"].forEach(function (x) { $(x).value = S.attr; }); draw(true); }); });
     $("add-to").addEventListener("click", function () { openMany("Add"); }); $("take-out").addEventListener("click", function () { openMany("Take out"); });
     $("m-do").addEventListener("click", function () { var l = manyLines(); ivnKit.closeDialog($("d-many")); save(l[1], l[2], function (made) { S.sel = {}; drawGrid(); if (!made) ivnKit.toast(many(l[2].length, "line") + " taken off this change."); if (made) ivnKit.toast(many(made, "line") + " added to this change."); }); });

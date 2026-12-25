@@ -38,7 +38,7 @@ window.rngBuy = function (P) {
   }
   function took(x) {      /* figures that came: into what the page holds, and into the rows in sight */
     if (x.wider) { wider(x.wider); return; }
-    if (x.currency) S.currency = x.currency;
+    if (x.currency) S.currency = x.currency; if (x.cost_money) B.costMoney = x.cost_money;
     for (var name in x.figs) {
       var r = byName(name), f = x.figs[name], l = f.line; if (r && l.modified < r.modified) continue;      /* asked for before what she typed was saved */
       if (!f.full && B.open === name && B.figs[name]) f.full = B.figs[name].full;
@@ -159,14 +159,15 @@ window.rngBuy = function (P) {
     td.appendChild(make("b", "", (f.sent < f.units ? n(f.sent) + " of " : "") + n(f.units) + " in " + many(f.stores, "store") + (f.held_back ? ", " + n(f.held_back) + " held back" : "")));
     if (f.sent < f.units) td.appendChild(make("div", "rng-sub", "The rest is ordered there already"));      /* a store that orders it, or has a first order on its way, gets no second */
     var apart = S.buy.of - f.stores; if (apart > 0) td.appendChild(make("div", "rng-sub", many(apart, "store has a line of its own", "stores have a line of their own")));
-    if (f.value) td.appendChild(make("div", "rng-sub", P.money(f.value)));
+    if (f.value || f.cost) td.appendChild(make("div", "rng-sub", worth(f.value, f.cost)));
     var weeks = f.words.filter(function (w) { return / of sales: /.test(w); })[0]; if (weeks) td.appendChild(make("div", "rng-sub", weeks.split(" of sales: ")[0] + " of sales"));
     if (f.look.length) td.appendChild(button(many(f.look.length, "thing needs", "things need") + " a look", "rng-link", function () { openLine(r); }));
   }
+  function worth(value, cost) { return [value ? P.money(value) + " at list price" : "", cost ? P.money(cost, B.costMoney) + " at cost" : ""].filter(Boolean).join(", "); }      /* the budget is kept at cost */
   function total(rows) {
-    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value)]; }, [0, 0, 0, 0, 0, false]);
+    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value), a[6] + (f.cost || 0), a[7] || (!!f.made && !f.cost)]; }, [0, 0, 0, 0, 0, false, 0, false]);
   }
-  function told(t) { return n(t[0]) + " units on " + many(t[4], "line") + (t[1] && !t[5] ? ", " + P.money(t[1]) + " at list price" : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (t[3] ? "; " + n(t[3]) + " bought for warehouses" : ""); }
+  function told(t) { return n(t[0]) + " units on " + many(t[4], "line") + (worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) ? ", " + worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (t[3] ? "; " + n(t[3]) + " bought for warehouses" : ""); }
   function foot() {
     var here = B.rows.map(fig).filter(Boolean), every = Object.keys(B.figs).map(function (k) { return B.figs[k]; }), others = every.length > here.length, words = [];
     if (B.wider) words.push("This change holds items of more than one item group. Pick " + B.wider + " under Item group to see how they split: what you type here is kept either way.");

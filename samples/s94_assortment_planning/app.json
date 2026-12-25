@@ -1,6 +1,6 @@
 {
  "app": "assortment-planning",
- "version": "0.8.0",
+ "version": "0.9.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -22,6 +22,7 @@
   "samples/s94_assortment_planning/send.py",
   "samples/s94_assortment_planning/otb.py",
   "samples/s94_assortment_planning/intake.py",
+  "samples/s94_assortment_planning/week.py",
   "samples/s94_assortment_planning/service/app.py",
   "samples/s94_assortment_planning/service/retailer.py",
   "samples/s94_assortment_planning/service/page.py",
@@ -30,6 +31,8 @@
   "samples/s94_assortment_planning/service/deliveries.py",
   "samples/s94_assortment_planning/service/budgets.py",
   "samples/s94_assortment_planning/service/making.py",
+  "samples/s94_assortment_planning/service/trading.py",
+  "samples/s94_assortment_planning/service/worth.py",
   "samples/s94_assortment_planning/service/page.html",
   "samples/s94_assortment_planning/service/page.js",
   "samples/s94_assortment_planning/service/buy.js",
@@ -37,6 +40,7 @@
   "samples/s94_assortment_planning/service/deliver.js",
   "samples/s94_assortment_planning/service/budget.html",
   "samples/s94_assortment_planning/service/budget.js",
+  "samples/s94_assortment_planning/service/week.js",
   "samples/s94_assortment_planning/service/page.css",
   "samples/s94_assortment_planning/service/ivn-kit.css",
   "samples/s94_assortment_planning/service/ivn-kit.js"

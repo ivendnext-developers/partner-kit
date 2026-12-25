@@ -36,8 +36,8 @@ BOX = "Budget of {}, February 2027"
 class Page(unittest.TestCase):
     maxDiff = None
 
-    def run_(self, *do, rest=30, kept=None, **more):
-        p = subprocess.run([NODE, os.path.join(HERE, "budget_harness.js")], input=json.dumps({"answers": {"open": OPEN, "otb_read": READ, "otb_set": SET, **more}, "do": do, "rest": rest, "kept": kept}), capture_output=True, text=True, timeout=60)
+    def run_(self, *do, rest=30, kept=None, season=None, **more):
+        p = subprocess.run([NODE, os.path.join(HERE, "budget_harness.js")], input=json.dumps({"answers": {"open": OPEN, "otb_read": READ, "otb_set": SET, **more}, "do": do, "rest": rest, "kept": kept, "season": season}), capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr[-1500:])
         return json.loads(p.stdout)
 
@@ -192,14 +192,14 @@ class MakeTest(Page):
         out = self.make()
         self.assertEqual(self.sent(out, "otb_plan"), [{"company": "Ace", "from": "2027-02", "months": 6}])
         m = out["making"]
-        self.assertEqual((m["heads"], m["total"]), (["Planned sales, at cost", "February 2027this month", "March 2027"], ["All planned sales", "1,100", "1,100 727 to come in"]))
+        self.assertEqual((m["heads"], m["total"]), (["Planned sales, at cost", "February 2027 this month", "March 2027"], ["All planned sales", "1,100", "1,100 727 to come in"]))
         self.assertEqual([r[1:] for r in m["rows"]], [[["1,100", "last year 1,000"], ["1,100", "last year 1,000", "727 to come in"]], [["", "last year 0"], ["", "last year 600"]]])
         self.assertEqual((out["shown"], m["scope"], out["read"]), (False, ["The 2 categories shown", "Shoes", "Boots"], "Sales and stock read 12 Feb 2027, 02:00; orders 12 Feb 2027, 09:40."))
         self.assertIn("In USD, at cost.", m["how"])
 
     def test_one_category_as_a_planners_sheet_has_it(self):
         title, heads, rows = self.make()["sheet"]
-        self.assertEqual((title, heads), ("Shoes, month by month", ["", "February 2027this month", "March 2027"]))
+        self.assertEqual((title, heads), ("Shoes, month by month", ["", "February 2027 this month", "March 2027"]))
         self.assertEqual({r[0]: r[1:] for r in rows}, {
             "Last year, the same month": ["1,000", "1,000"], "Planned sales": [["1,100", "200 sold so far"], ["1,100"]], "Weeks of stock to end with": ["–", ["4"]], "Stock to end with": ["–", "1,027"],
             "Less the stock at the start": ["2,000", "1,400"], "Planned intake": ["–", "727"], "Arrived or on order already": ["500", "30"], "Budget": ["600", "700 Use 727 27 less than the planned intake. The next month does not count that."], "First budget": ["600", "650"]})
@@ -208,7 +208,7 @@ class MakeTest(Page):
         typed = copy.deepcopy(PLAN)
         typed["rows"][3][2][1][1] = 600
         rows = {r[0]: r[1:] for r in self.make(["press", "Show Boots month by month"], otb_plan=typed)["sheet"][2]}
-        self.assertEqual(rows["Planned intake"][1], "–" + NEED)
+        self.assertEqual(rows["Planned intake"][1], "– " + NEED)
 
     def test_filling_sends_the_percentage_and_the_weeks_for_what_is_on_the_screen_or_the_one_picked(self):
         out = self.make(["fill", " +5 ", "8"])
