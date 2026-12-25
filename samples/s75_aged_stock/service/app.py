@@ -314,6 +314,7 @@ class Service:
         store that sells them suggested on each line, over all the stores read; then each draft review kept up to date. A
         store not read before the run's time runs out is reviewed next time. The schedule calls it every hour; it runs at
         REVIEW_HOUR on the site's own clock (before the stores open, and never while a manager is editing), or ``now``."""
+        end = time.monotonic() + seconds * 0.95      # what sold since comes last, with the writes' own time
         stop = time.monotonic() + max(0.0, seconds - min(KEEP_S, seconds * 0.4))
         clock = self.local(door)
         if not now and clock.hour != ags.REVIEW_HOUR:
@@ -417,7 +418,7 @@ class Service:
         if new >= 3:
             self.totals(door)
         if new >= 4:
-            out["counted"] = self.sold_since(door, today, stop)
+            out["counted"] = self.sold_since(door, today, end)
         return out
 
     def acting(self, door, new: int, more=()) -> list:
@@ -915,11 +916,15 @@ class Service:
             if a["treatment"] == ags.TRANSFER and a.get("draft"):       # from the ledger: a clerk may send fewer, or in two parts
                 a["from"], a["units"] = came.get((a["draft"], a["item"], a["at"])) or ("", 0)
             else:                                                       # the first pass after it was finished: that is its last save
-                a["from"], a["units"] = str(a.get("counted_from") or a["modified"]), ags.num(a.get("qty"))
+                a["from"], a["units"] = str(a.get("counted_from") or a["modified"]), ags.num(a.get("qty")) if a["treatment"] == ags.MARK_DOWN else None
             if a["from"]:
                 by_store.setdefault(a["at"], []).append(a)
         sales: dict = {}
         for store, some in by_store.items():
+            if time.monotonic() > stop:                                 # not read, so not written: the next night's
+                for a in some:
+                    del acts[a["name"]]
+                continue
             since = min(a["from"] for a in some)
             for r in self.batched(lambda b, store=store, since=since: door.rows(
                     "Stock Ledger Entry", ["item_code", "posting_datetime", "sum(actual_qty) as moved"],
@@ -944,9 +949,11 @@ class Service:
 
     def arrived(self, door, drafts: set) -> dict:
         """{(draft, item, store): (when its first unit arrived, how many have)}, from the stock ledger. A draft sent through a transit
-        warehouse arrives with the entries that receive it, in one part or several."""
-        of = {r["name"]: r["outgoing_stock_entry"] for r in self.batched(lambda b: door.rows(
-            "Stock Entry", ["name", "outgoing_stock_entry"], [["outgoing_stock_entry", "in", b], ["docstatus", "=", 1]]), drafts)}
+        warehouse arrives with the entries that receive it, in one part or several; one that a clerk canceled and amended, with its amendment."""
+        of: dict = {}
+        for link in ("amended_from", "outgoing_stock_entry"):
+            of.update({r["name"]: of.get(r[link], r[link]) for r in self.batched(lambda b, link=link: door.rows(
+                "Stock Entry", ["name", link], [[link, "in", b], ["docstatus", "=", 1]]), drafts | set(of))})
         came: dict = {}
         for r in self.batched(lambda b: door.rows(
                 "Stock Ledger Entry", ["voucher_no", "item_code", "warehouse", "min(posting_datetime) as first_on", "sum(actual_qty) as moved"],

@@ -40,10 +40,11 @@ For the day's old items the service reads, once for the whole site, what every s
 A planner asks on Monday whether last week's decisions worked. **Since then**, on each finished transfer and markdown, answers in one line: *5 sold since 16 Dec 2026; 8 arrived*.
 
 - **A transfer** counts what the receiving store sold of the item, from the moment the first of it arrived there. How many arrived is what the stock ledger says: a clerk may send fewer than were approved, or through a transit warehouse in two parts. *Nothing has arrived there yet* until then.
-- **A markdown** counts what the store sold from the moment it was marked done.
+- **A markdown** counts what the store sold from the moment it was marked done. A transfer finished with no draft counts the same way, and says *marked done by hand*: no document shows that anything arrived.
+- **The first day can count whole.** Where a store's till sales are posted at the day's close, they carry the close's time, so that morning's sales count too. Where each sale posts at once, it counts from the minute.
 - **It is all the store sold of the item,** the units it had before included, less what came back. Two transfers of one item to one store show the same sales, so never add the lines up.
 - **The first day is no verdict:** with no sale yet it says *Too early to say* until a whole day has passed.
-- It is worked out within a quarter of an hour, then again each night for 90 days, and the figure stands. A till sale counts once its store's day is closed and posted; an order counts when it is handed over.
+- It is worked out within a quarter of an hour, then again each night for 90 days, and the figure stands. A till sale counts once it is posted, an order when it is handed over.
 - The report *Aged stock, what sold since* lists them all, the newest first; filter it on **Store** for one store's decisions. A planner with a user permission on one company sees that company's (an action now carries its company; one still open from before the update gets it when it is finished). *Aged stock in all stores* does not show it, because that list holds only what still waits.
 
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones
@@ -128,7 +129,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 - A finished transfer says what the receiving store sold of the item since it arrived, a finished markdown what the store sold since it was done: **Since then**, **Sold since** and **Counted from** on the action.
 - A new report, *Aged stock, what sold since*, lists them.
-- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.4.0 and before, which show nothing new. No new right is asked, and neither workflow changes, so the retailer's own steps stay. Steps finished in the last 90 days are counted within a quarter of an hour of the update; one finished before that says nothing. A markdown finished before the update counts from the last time its action was saved, which is when it was marked done.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.4.0 and before, which show nothing new. No new right is asked, and neither workflow changes, so the retailer's own steps stay. Steps finished in the last 90 days are counted within a quarter of an hour of the update; one finished before that says nothing. A markdown finished before the update counts from the last time its action was saved, which is when it was marked done, unless you have a step after *Done*.
 
 ### 0.4.0
 

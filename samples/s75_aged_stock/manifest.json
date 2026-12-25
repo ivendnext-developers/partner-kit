@@ -462,7 +462,7 @@
      "read_only": 1,
      "no_copy": 1,
      "depends_on": "eval:doc.counted_from",
-     "description": "All the store sold of this item since then, less what came back. Counted each night, for 90 days."
+     "description": "A transfer: all that the store it went to sold of this item since then. A markdown: all that this store sold. Less what came back; counted each night, for 90 days."
     },
     {
      "fieldname": "since_then",
@@ -471,7 +471,7 @@
      "read_only": 1,
      "no_copy": 1,
      "depends_on": "eval:doc.since_then",
-     "description": "A transfer: what the store it went to has sold since it arrived. A markdown: what this store has sold since."
+     "description": "Where a store's till sales post at the day's close, the whole first day counts."
     }
    ]
   },

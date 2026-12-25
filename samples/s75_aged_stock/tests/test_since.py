@@ -1,6 +1,6 @@
 """S75 0.5.0: what sold since a move or a markdown. A finished transfer counts the receiving store's sales from the moment the
 first of it arrived, a finished markdown the store's own from the moment it was done; a return comes off, an order counts when
-it is handed over, and the first day is no verdict.
+it leaves the store (the ledger holds it once; proved on the bench), and the first day is no verdict.
 
     python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'test_*.py'
 """
@@ -9,6 +9,7 @@ import datetime
 import os
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_service import NOW, Shop, ags, app  # noqa: E402
@@ -134,7 +135,31 @@ class SinceTest(unittest.TestCase):
         self.done("A1", "SAW", draft=None, came=())
         self.shop.sell("SAW", "Store B", 2, on="2025-12-10")
         self.night()
-        self.assertEqual(self.says("A1"), (2, "2 sold since 9 Dec 2025; 8 arrived"))
+        self.assertEqual(self.says("A1"), (2, "2 sold since 9 Dec 2025; marked done by hand"))           # no document says that anything arrived
+
+    def test_a_transfer_canceled_and_amended_is_followed(self):
+        self.done("A1", "SAW", came=())
+        self.arrive("STE-A1", "SAW", 8, "2025-12-09 10:00:00", is_cancelled=1)
+        self.shop.all("Stock Entry")["STE-A1"]["docstatus"] = 2
+        self.shop.all("Stock Entry")["STE-A1-1"] = {"name": "STE-A1-1", "docstatus": 1, "amended_from": "STE-A1"}
+        self.arrive("STE-A1-1", "SAW", 7, "2025-12-10 10:00:00")
+        self.shop.all("Stock Entry")["IN-1"] = {"name": "IN-1", "docstatus": 1, "outgoing_stock_entry": "STE-A1-1"}
+        self.arrive("IN-1", "SAW", 1, "2025-12-11 10:00:00")
+        self.night()
+        self.assertEqual(self.says("A1")[1], "None sold since 10 Dec 2025; 8 arrived")
+
+    def test_a_long_night_of_stores_still_leaves_time_to_count(self):
+        self.done("A1", "SAW")
+        self.shop.sell("SAW", "Store B", 5, on="2025-12-10")
+        clock, real = [0.0], self.shop.report
+        self.shop.report = lambda *a: (clock.__setitem__(0, 700.0), real(*a))[1]        # past the hour for reading stores, not past the run's own end
+        with unittest.mock.patch.object(app.time, "monotonic", lambda: clock[0]):
+            self.svc.review_site(self.shop, seconds=900, now=True)
+        self.assertEqual(self.says("A1")[0], 5)
+
+    def test_a_store_not_reached_in_time_is_left_for_the_next_night(self):
+        self.done("A1", "SAW", counted_from="2025-12-09 10:00:00", sold_since=5, since_then="5 sold since 9 Dec 2025; 8 arrived")
+        self.assertEqual((self.svc.sold_since(self.shop, TODAY, app.time.monotonic() - 1), self.says("A1")[0]), (0, 5))
 
     def test_it_counts_ninety_days_then_the_figure_stands(self):
         self.done("A1", "SAW", on="2025-09-16 10:00:00", came=((8, "2025-09-16 10:00:00"),), modified="2025-12-15 02:00:00")

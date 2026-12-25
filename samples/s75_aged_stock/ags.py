@@ -339,13 +339,14 @@ def sold_after(rows: list, since: str) -> float:
     return max(0.0, round(-sum(num(r.get("moved")) for r in rows if start <= datetime.datetime.fromisoformat(str(r["posting_datetime"])) < end), ROUND))
 
 
-def since_then(treatment: str, units: float, sold: float, since: str, today: datetime.date) -> str:
+def since_then(treatment: str, units: float | None, sold: float, since: str, today: datetime.date) -> str:
     """A finished action's result in words, the figure first: a list cuts the end off. ``units``: how many arrived, or were
-    marked down. With no sale yet it is no verdict until a whole day has passed after the first one."""
+    marked down; None for a transfer with no draft, where no document says that anything came. With no sale yet it is no verdict until a whole day has passed after the first one."""
     if not since:
         return NOT_ARRIVED
     day = datetime.datetime.fromisoformat(since).date()
-    did, on = f"{units:g} {'arrived' if treatment == TRANSFER else 'marked down'}", f"{day.day} {day:%b %Y}"
+    did = "marked done by hand" if units is None else f"{units:g} {'arrived' if treatment == TRANSFER else 'marked down'}"
+    on = f"{day.day} {day:%b %Y}"
     if not sold and (today - day).days < 2:
         return f"Too early to say; {did} on {on}"
     much = f"{sold:g} sold" if sold else "None sold"
