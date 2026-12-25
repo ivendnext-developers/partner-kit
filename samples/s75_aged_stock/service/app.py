@@ -651,9 +651,10 @@ class Service:
 
     @staticmethod
     def written_in(lines: list) -> bool:
-        """The store and the quantity a blank stands for, written on the lines, and a store taken off a line that is no transfer;
-        whether there was one."""
+        """The store and the quantity a blank stands for, written on the lines, a store taken off a line that is no transfer, and the
+        half of a split item that its other lines leave nothing taken out; whether there was one."""
         was = [(ln.get("to_store") or None, ln.get("qty")) for ln in lines]
+        lines[:] = ags.parts(lines)
         for ln in lines:
             if ln.get("treatment") in ags.ACTIONABLE:
                 to, ln["qty"] = ags.filled(ln)
@@ -702,7 +703,8 @@ class Service:
             if not a["gone"]:                  # the rest of a part move: another draft takes its share of the same stock
                 ags.add(going, a["item"], ags.num(a.get("qty")))
         company = s.get("company") or doc.get("company") or ""
-        wanted, gone = ags.actions_of(doc, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going, approver=approver,
+        whole = dict(doc, lines=ags.parts([dict(ln) for ln in doc.get("lines") or []])) if new else doc
+        wanted, gone = ags.actions_of(whole, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going, approver=approver,
                                       stock=self.on_hand(door, doc["store"], doc.get("lines") or []) if new else None)
         for a in wanted:                       # made on an earlier pass that did not finish: as it was made
             a["qty"] = ags.num((have.get(a["line"]) or a)["qty"])

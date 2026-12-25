@@ -6,7 +6,7 @@ The day's review comes from the site's own *Stock Ageing* report, run by the app
 
 | Where | What happens |
 |---|---|
-| **Review** (*Draft*) | the store's aged items, oldest first, at most 200; the store manager picks *Mark down*, *Transfer*, *Return to supplier*, *Write off* or *Keep* per line, and takes **Propose**. A transfer goes to the *Suggested store* unless *To store* names another; *Qty* left at 0 is what that store could take, or, for anything else, all of the old stock. A line with no treatment is not decided and comes back in the next review |
+| **Review** (*Draft*) | the store's aged items, oldest first, at most 200; the store manager picks *Mark down*, *Transfer*, *Return to supplier*, *Write off* or *Keep* per line, and takes **Propose**. A transfer goes to the *Suggested store* unless *To store* names another; *Qty* left at 0 is what that store could take, or, for anything else, all of the old stock. A line with no treatment is not decided and comes back in the next review. For two decisions on one item, tick its line, press **Duplicate row** and give each line its own treatment and *Qty* (*Add row* makes a row whose item nobody can fill) |
 | **Review** (*Proposed*) | within a quarter of an hour the service writes in the stores and quantities left as they came, so head office reads what will go (sent back, its own figures are 0 again), with what each line is then worth; head office takes **Approve**, or writes why in *Head office's note*, saves and takes **Send back** (refused with no reason; the store's reviewer gets a new to-do). A line that is no transfer any more loses its *To store*. A review still *Proposed* the day after it was last saved rings the approvers' bell. Give no one both roles where a store's decision needs a second pair of eyes; where head office decides, one person may hold both, and then decides, proposes and approves a store's review |
 | **Review** (*Approved*) | its lines are read only in Desk; it lists its actions at the top and counts those *still open* |
 | **Action** (*Open*) | one per approved line that needs doing, with the line's note, an act-by date (a fortnight, unless the store changed it) and a to-do. A transfer is owned by whoever approved it, any other by the store's reviewer. A transfer is drafted as a Stock Entry (Material Transfer) per destination store, with both stores in its heading, a write-off as one Stock Entry (Material Issue), for no more than the store still has that day (the action's note says when it is less; with none left there is no action, and the review's line says so): submitting the draft moves the stock and finishes the action |
@@ -14,6 +14,8 @@ The day's review comes from the site's own *Stock Ageing* report, run by the app
 | **Action** (*Cancelled*) | **Cancel** (the reviewer or head office) drops an action, and the item comes back in the next review. Within a quarter of an hour the item is off its draft. When nothing else is on the draft, the draft says *Cancelled: delete this draft*: the app may not delete a stock entry, and an empty one cannot be saved. When the draft was submitted with the item on it, the action says that the stock has moved |
 
 A draft transfer moves stock into another store: it is submitted by someone with the Stock User role who may see both stores (a store manager fenced to their own store may not). An open action of the store's own follows its reviewer: name someone new on the store and those actions and their to-dos move to them. A transfer stays with whoever approved it; when that person has left, whoever follows them submits the draft or takes **Cancel**.
+
+**A split item keeps every line** on the nights that follow (`parts` in `ags.py`). A line with *Qty* at 0 is for what the item's other lines leave, and goes when they leave nothing. When the store has sold some since, the lines give way from the last up, so that together they are never for more than it has.
 
 What an open transfer or write-off takes is left off the next review, and the rest of the item is listed: 6 of 18 approved, 12 still to decide. Once its draft is submitted the stock is gone, and the report counts what is left. An item with an open markdown or return, one done in the last 30 days (it takes time to sell the stock) or a *Keep* still before its *Act by* date is left off whole. A line not yet decided is always due a fortnight from the day's review.
 
@@ -124,6 +126,13 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.5.1
+
+- An item split over two or more lines in a *Draft* review keeps every decision at the nightly refresh. Until now it kept one line for each item: *Mark down 1* and *Keep 1* of two came back as *Keep 1*. No stock moved wrongly; a decision was lost.
+- On a split item, a line with *Qty* at 0 is for what the other lines leave. Until now it was for all of the old stock.
+- Two transfers or write-offs of one item in one review never draft more than the store has.
+- **To update a copy:** take `ags.py` and `service/app.py`. The manifest does not change, so every site you serve has this once your service is at this version, updated or not.
 
 ### 0.5.0
 

@@ -30,6 +30,7 @@ T3 = "test_retailer_steps."
 T4 = "test_value."
 T5 = "test_follow_up."
 T6 = "test_since."
+T7 = 'test_split.'
 
 CANARIES = [
     ("the nearest group with a figure", R,
@@ -624,6 +625,34 @@ CANARIES = [
      '            return self.results(door, today, stop, first)\n        except TenantError as e:',
      '            return self.results(door, today, stop, first)\n        except KeyError as e:',
      T6 + 'SinceTest.test_a_failed_read_costs_these_figures_alone'),
+    ('a split item keeps every line', R,
+     '        for old in was.get(c["item"]) or [None]:',
+     '        for old in (was.get(c["item"]) or [None])[-1:]:',
+     T7 + 'NightTest.test_a_line_split_in_two_keeps_both_decisions_night_after_night'),
+    ('a split item is for no more than the store has', R,
+     '    return parts(out, cut=True) if new else out',
+     '    return out',
+     T7 + 'NightTest.test_when_some_was_sold_the_last_give_way_and_one_with_nothing_left_goes'),
+    ('a line with nothing left goes', R,
+     '                gone.add(id(ln))\n                continue\n',
+     '                continue\n',
+     T7 + 'NightTest.test_when_some_was_sold_the_last_give_way_and_one_with_nothing_left_goes'),
+    ('the part not decided is what the others leave', R,
+     'min(old, left) if num(ln.get("qty")) <= 0 else',
+     'qty if num(ln.get("qty")) <= 0 else',
+     T7 + 'NightTest.test_the_part_not_decided_yet_stays_and_is_for_what_the_others_leave'),
+    ('a blank half is written in as the rest', S,
+     '        lines[:] = ags.parts(lines)\n',
+     '',
+     T7 + 'ApprovedTest.test_left_at_0_the_second_line_is_for_the_rest_when_proposed_and_when_approved'),
+    ('a blank half is acted on as the rest', S,
+     'lines=ags.parts([dict(ln) for ln in doc.get("lines") or []])) if new else doc',
+     'lines=[dict(ln) for ln in doc.get("lines") or []]) if new else doc',
+     T7 + 'ApprovedTest.test_left_at_0_the_second_line_is_for_the_rest_when_proposed_and_when_approved'),
+    ('two lines of one item share the stock', R,
+     '            add(taken, ln["item"], qty) ',
+     '            add({}, ln["item"], qty) ',
+     T7 + 'ApprovedTest.test_two_moves_of_one_item_never_draft_a_unit_twice'),
 ]
 
 
