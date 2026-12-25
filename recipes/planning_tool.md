@@ -1,0 +1,71 @@
+# Build a planning tool
+
+A planning tool is a screen where a person decides ahead what to range, buy, stock, move, mark down, prepare or promote: a range plan, a buying budget, a prep plan for tomorrow's kitchen. This recipe is for an iVendNext Partner whose app has such a screen. A report of what already happened is not a planning tool, and neither is a rule the till applies.
+
+On a release that has the *Planning* page, iVendNext Desk gathers a chain's planning tools there, opened from the top of the *Retail* menu. iVendNext keeps no fixed list for this page. It shows the planning screens of the apps installed on that chain's site, so a fashion chain and a restaurant chain each see their own. Your app joins it by naming, in its manifest's `planning_screens`, which of its screens are planning tools. There is nothing else to build. [What a site without the page does](#what-a-site-does-with-planning_screens) is below.
+
+## What the planner sees
+
+| You do | On a site with the page, the planner gets |
+|---|---|
+| name a screen in `planning_screens` | a box for it on *Planning*, once your app is installed, if her roles may open the screen |
+| name a number card for it | one line in that box, such as *14 plans to decide* |
+| nothing: this comes by itself | a *Planning* link at the top of your screen: one press takes her back to the page |
+| name your settings screen with `set_up` | a row for it under the page's *Set-up*, with the other set-up screens, not a box among the tools |
+
+From release 27.1.0 an installed app has a box on *Installed Apps* and a group in the *Retail* menu. On a site that has the *Planning* page, a screen you name is listed there instead of in that group, and an app whose every screen is named has no group. A screen that already has a place in another Desk menu keeps it, and *Planning* is a second way in.
+
+## Steps
+
+1. **Pick the screens.** Each is one your manifest already brings: a record type that is not a child table, a report, your Desk page (a `workspaces` entry), or your own page placed on Desk ([a partner page](partner_page.md)). Name screens, not the app: one app can hold several planning tools and screens that are none.
+2. **Add `planning_screens` to the manifest,** one entry for each screen:
+
+   ```json
+   "number_cards": [
+     {"name": "ACME RNG Plans to decide", "document_type": "ACME RNG Range Plan",
+      "function": "Count", "filters": [["status", "=", "Open"]]}
+   ],
+   "planning_screens": [
+     {"kind": "doctype", "name": "ACME RNG Range Plan",
+      "line": {"number_card": "ACME RNG Plans to decide", "text": "{0} plans to decide"}},
+     {"kind": "report", "name": "ACME RNG Weekly trading"},
+     {"kind": "doctype", "name": "ACME RNG Settings", "set_up": true}
+   ]
+   ```
+
+   | Part | Write |
+   |---|---|
+   | `kind` | `doctype`, `report`, `workspace` or `page` |
+   | `name` | the code name, with your prefix, as your manifest has it (`ACME RNG Range Plan`, not *Range plan*); for your own page, the `key` of its `extension_subscriptions` entry |
+   | `set_up` | `true` on the screen where your tool's set-up is kept. Leave it off a tool |
+   | `line` | on a tool, if you want a line in its box: one of your manifest's own `number_cards`, and up to 40 characters of `text` with `{0}` once, where the figure goes |
+
+3. **Give each screen its plain name** in your manifest's `translations`. The box, the menu and the App library's card show that name, never the code name with your prefix. For your own page, the plain name is its `label`.
+4. **Choose the line with care.** It is one figure in a few words, and it should tell her whether to open the tool today: what waits for a decision, or what is left to spend.
+   - The card is an ordinary entry in your manifest's `number_cards` ([S63](../samples/s63_room_charge/manifest.json) has three). It counts or adds up one record type with fixed filters. For a money figure use `"function": "Sum"` and name the field in `aggregate_function_based_on`.
+   - iVendNext reads the card with the rights of the person who asks. A manager limited to her own stores sees her own stores' figure if the record type has a link to the store. If your service works the figure out, have it write one record of your own for each store, and point the card at that record type.
+   - A box shows no line when the figure is zero, when she may not read that record type, or when you name no line.
+   - A number card cannot change in place: to change one later, ship it under a new name and point the line at it.
+5. **Use what the site already keeps.** Read the calendar that exists on the site, and keep no copy of your own.
+   - **Stores.** Let the planner pick the stores on your plan (a table with a link to *Warehouse*), and add no named list of store groups of your own. Do not read the groups of the App library's [*Store groups*](store_groups.md): they belong to promotions, and moving a store in one changes the prices its tills charge.
+   - **The calendar.** Weeks start on *First Day of the Week* in System Settings, and the year is the company's *Fiscal Year*. Give your app's role read on both in `role_rights`.
+   - **With nothing set,** work anyway: every store, and calendar weeks.
+6. **Check your entries yourself,** then run `python3 tools/check/check.py <project folder>` for the rest. The kit's check does not read inside `planning_screens`: it stays green when a name is wrong. Compare each `name` and `number_card` with your manifest, and list each screen once.
+
+## What a site does with `planning_screens`
+
+| The site | What happens |
+|---|---|
+| has the *Planning* page | the screens you named are listed on it after the install or the update |
+| is on a release without the page, such as 26.12.0 | the app installs and works as before. The administrator reads one notice under *What it needs from you after installing*: `'planning_screens' is not a kind this product installs`. Nothing is needed from her; say so in your guide's set-up. The site saves `planning_screens` with your app, so your screens are listed when the site moves to a release that has the page, with no reinstall |
+
+The kit's checker is a copy of the product's. Until the copy knows `planning_screens`, the check prints that same notice as a `NOTE` and its verdict stays green.
+
+## In the App library
+
+A listed app with a planning tool is shown under *Planning* on library.ivendnext.app as well as under its own job, and its card there names its planning tools. The library works that out from `planning_screens` when you publish; you write nothing on the card.
+
+## Limits to tell the customer
+
+- **The line is one figure.** A sentence that changes with the month, or two figures, is for your own screen.
+- **A person sees only what her roles open.** A box for a screen she may not open is not shown, so give your planning roles to the people who plan.
