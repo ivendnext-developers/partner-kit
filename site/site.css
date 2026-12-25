@@ -354,6 +354,11 @@ main.home .section-card a.site-btn-ghost { color: var(--site-ink); }
 .card p.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: var(--ivn-s2) 0 var(--ivn-s3); }
 .chip { font: 600 .76rem/1.5 var(--site-display); padding: .08rem .55rem; border-radius: var(--site-radius-pill); background: var(--ivn-surface-2); color: var(--ivn-text); }
 .chip.door { background: var(--site-tint); color: var(--site-accent-ink); }
+.chip.job { background: var(--ivn-surface); border: 1px solid var(--ivn-border-strong); }
+.ind-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ind-links a.chip { text-decoration: none; padding: .3rem .8rem; font-size: .85rem; border: 1px solid var(--ivn-border-strong); background: var(--ivn-surface); }
+.ind-links a.chip:hover { border-color: var(--site-accent); }
+.ind-links .n { color: var(--ivn-text-muted); font-weight: 500; }
 .gcount { font: 600 .8rem/1 var(--site-display); color: var(--ivn-text-muted); background: var(--ivn-surface-2); padding: .25rem .55rem; border-radius: var(--site-radius-pill); vertical-align: middle; }
 
 /* ── the needs finder (site/assets-src/finder.js), and its box on the home page ──────────────────────────────────────── */

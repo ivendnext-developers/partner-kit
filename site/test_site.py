@@ -907,7 +907,9 @@ The till cannot do this yet; it can stop the sale at Pay.
         page = (self.out / "samples" / "index.html").read_text("utf-8")
         folders = sorted(p.parent.name for p in (build.ROOT / "samples").glob("*/README.md"))
         linked = re.findall(r'<li class="card sample"[^>]*>(?:<a class="thumb"[^>]*>.*?</a>)?<h3><a href="([^/"]+)/index.html"', page)
-        self.assertEqual(sorted(linked), folders)
+        index = json.loads((self.out / "samples" / "index.json").read_text("utf-8"))["samples"]
+        planning = sorted(e["name"] for e in index if e["planning"])                 # these have a second card, under Planning
+        self.assertEqual(sorted(linked), sorted(folders + planning))
         spec = (build.ROOT / "site" / "pages" / "samples.md").read_text("utf-8")
         apps = len(re.findall(r"^\{\{reference-app: ", spec, re.M))
         self.assertGreaterEqual(apps, 2)
@@ -988,21 +990,60 @@ The till cannot do this yet; it can stop the sale at Pay.
         self.edit_readme(kit, "s23_till_guard", lambda t: t.replace("## Run it", "**Door:** Check before payment\n\n## Run it", 1))
         self.assertEqual(self.build_in(kit), 1)
 
-    def test_the_page_groups_the_cards_by_the_area_of_each_samples_first_need(self):
+    def test_the_page_groups_the_cards_by_the_app_librarys_jobs(self):
+        """LIBFIND: one set of jobs on both sites. Canary: group by anything else, or leave Planning's copies out, and this fails."""
+        import gallery
         page = (self.out / "samples" / "index.html").read_text("utf-8")
-        cards = {c.id: c.area for c in catalogue_cards()}
         index = json.loads((self.out / "samples" / "index.json").read_text("utf-8"))["samples"]
         groups = dict(re.findall(r'<section class="sgroup" data-group="([^"]+)">(.*?)</section>', page, re.S))
-        self.assertEqual(list(groups), [k for k in [*build.catalogue.AREAS, "more-ways-in"] if k in groups])       # the areas' own order, More ways in last
-        self.assertIn("more-ways-in", groups)
+        self.assertEqual(list(groups), [j.lower() for j in [*gallery.JOBS, gallery.PLANNING] if j.lower() in groups])   # the library's order, Planning last
         for e in index:
-            want = next((cards[n] for n in e["needs"] if n in cards), "more-ways-in")
-            self.assertIn(f'href="{e["name"]}/index.html"', groups[want], e["name"])
+            self.assertIn(e["job"], gallery.JOBS, e["name"])
+            self.assertIn(f'href="{e["name"]}/index.html"', groups[e["job"].lower()], e["name"])
+            self.assertEqual(f'href="{e["name"]}/index.html"' in groups.get("planning", ""), e["planning"], e["name"])
+        cards = json.loads((build.SITE / "sample_cards.json").read_text("utf-8"))
+        for name, mine in cards.items():                                             # a sample that is a listed app sits under that app's job
+            if not name.startswith("_") and mine[0].get("job"):
+                self.assertEqual(next(e for e in index if e["name"] == name)["job"], mine[0]["job"], name)
+        self.assertTrue(any(e["planning"] for e in index))
         for key, body in groups.items():
             self.assertEqual(int(re.search(r'class="gcount">(\d+)<', body).group(1)), body.count('class="card sample"'), key)
-        self.assertIn('<a href="#more-ways-in">More ways in</a>', page)              # On this page lists each group
+        self.assertEqual(sum(body.count('class="card sample"') for k, body in groups.items() if k != "planning"), len(index))
+        self.assertIn('<a href="#selling">Selling</a>', page)                        # On this page lists each group
+        self.assertIn('<a href="#planning">Planning</a>', page)
+        self.assertRegex(page, r'<select id="sf-job"><option value="">Any job</option><option value="Selling">Selling</option>')
         self.assertRegex(page, r'<form id="sample-filters"[^>]* hidden>')            # samples.js shows the filters; without script, every sample
         self.assertIn('<script src="../assets/samples.js" defer></script>', page)
+        self.assertIn('<a href="../needs/index.html">Needs page</a>', page)          # the no-match line's way on is a link
+
+    def test_a_sample_with_no_job_is_placed_by_rule_and_a_job_off_the_list_is_an_error(self):
+        """The app factory adds a sample with each app: one that arrives with no job never fails the build or leaves the page."""
+        import gallery
+        root = self.tmp / "jobs"
+        (root / "site").mkdir(parents=True)
+        (root / "site" / "sample_cards.json").write_text(json.dumps({
+            "_about": "x", "_jobs": {"s2_hand": "Reports"},
+            "s1_card": [{"app": "a", "title": "A", "job": "Stock", "planning": True}],
+            "s3_bad": [{"app": "b", "title": "B", "job": "Planning"}], "s4_none": [{"app": "c", "title": "C"}]}), "utf-8")
+        entries = [{"name": n, "needs": needs} for n, needs in (("s1_card", []), ("s2_hand", ["n-stock"]), ("s3_bad", ["n-reports"]),
+                                                               ("s4_none", ["n-unknown", "n-customers"]), ("s5_new", []))]
+        errors: list = []
+        notes = gallery.place(entries, root, {"n-stock": "stock", "n-reports": "reports", "n-customers": "customers"}, errors)
+        self.assertEqual([(e["job"], e["planning"]) for e in entries],
+                         [("Stock", True), ("Reports", False), ("Reports", False), ("Customers", False), ("Selling", False)])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("s3_bad: the job 'Planning' is not one of the App library's", errors[0])
+        self.assertEqual([n.split(": ")[1].split(" ")[0] for n in notes], ["s3_bad", "s4_none", "s5_new"])
+        self.assertEqual(set(gallery.AREA_JOB), set(build.catalogue.AREAS))           # every area of a need maps to a job
+        self.assertLessEqual(set(gallery.AREA_JOB.values()), set(gallery.JOBS))
+
+    def test_the_home_links_each_industry_to_its_samples_already_narrowed(self):
+        """LIBFIND step 5: one press from the home. Canary: drop the address's part and the link opens every sample."""
+        home = (self.out / "index.html").read_text("utf-8")
+        index = json.loads((self.out / "samples" / "index.json").read_text("utf-8"))["samples"]
+        want = sum("Hospitality" in e["industries"] or "every industry" in e["industries"] for e in index)
+        self.assertIn(f'<a class="chip" href="samples/index.html?industry=Hospitality">Hospitality <span class="n">{want}</span></a>', home)
+        self.assertIn('href="samples/index.html?industry=Fashion%20and%20footwear"', home)
 
     def test_a_sample_only_not_yet_cards_cite_needs_its_own_door_line(self):
         kit = self.planted_kit("requestdoor")
@@ -1035,7 +1076,10 @@ The till cannot do this yet; it can stop the sale at Pay.
         with (kit / "needs" / "reference.txt").open("a", encoding="utf-8") as f:
             f.write("samples/s99_planted — a planted sample\n")
         self.assertEqual(self.build_in(kit), 0)
-        self.assertIn('href="s99_planted/index.html"', (self.tmp / "extra_out" / "samples" / "index.html").read_text("utf-8"))
+        page = (self.tmp / "extra_out" / "samples" / "index.html").read_text("utf-8")
+        self.assertIn('href="s99_planted/index.html"', page)
+        groups = dict(re.findall(r'<section class="sgroup" data-group="([^"]+)">(.*?)</section>', page, re.S))
+        self.assertIn('href="s99_planted/index.html"', groups["selling"])            # no job given: placed by rule, never off the page
 
     def test_a_first_screenshot_that_is_not_in_the_folder_fails_the_site_build(self):
         kit = self.planted_kit("noshot")
@@ -1661,7 +1705,7 @@ The till cannot do this yet; it can stop the sale at Pay.
 
     # ── the samples index (samples/index.json) and the READMEs it is read from ──
     INDEX_FIELDS = {"name", "title", "short", "version", "versions", "when_to_use", "picture", "door", "needs", "recipe",
-                    "recipe_title", "recipes", "industries", "till", "config_pack", "by_hand"}
+                    "recipe_title", "recipes", "industries", "till", "config_pack", "by_hand", "job", "planning"}
 
     # ── My apps' ways in (EASY3a): a sample's page, the roadmap's next list ──
     def test_a_samples_page_starts_an_app_from_it_and_one_that_cannot_be_ticked_has_no_button(self):  # spec J1-14, J1-08, §16
