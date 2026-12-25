@@ -12,7 +12,7 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIELD = re.compile(r"^`tab(.+?)`\.(\w+)(?: as (\w+))?$")
-SUM = re.compile(r"^(min|count)\(`tab(.+?)`\.(\w+)\) as (\w+)$")
+SUM = re.compile(r"^(min|count|sum)\(`tab(.+?)`\.(\w+)\) as (\w+)$")
 PLAIN = re.compile(r"^(sum|count)\((\w+)\) as (\w+)$")
 TODAY = datetime.date(2027, 2, 12)
 NOW = [TODAY]                        # the day it is at the site: a test moves it
@@ -33,13 +33,13 @@ class Row(dict):
 class Door:
     def __init__(self, rng, app, workflow=None):
         self.rng, self.app = rng, app
-        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes"}
+        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes", rng.ALLOCATION_STORE: "stores", rng.ALLOCATION_TRANSFER: "transfers", "Stock Entry Detail": "items", "Purchase Receipt Item": "items"}
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
         self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
         with open(os.path.join(os.path.dirname(HERE), "manifest.json"), encoding="utf-8") as f:
             shipped = json.load(f)
-        self.flow, self.notes = workflow or shipped["workflows"][0], shipped["notifications"]
+        self.flow, self.out_flow, self.notes = workflow or shipped["workflows"][0], shipped["workflows"][1], shipped["notifications"]
         self.short = {(d["name"], f["fieldname"]) for d in shipped["doctypes"] for f in d["fields"] if f["fieldtype"] in ("Data", "Link", "Select")}
         self.put("Retail AI Agents", "Retail AI Agents", usual_lead_time=7, days_each_order_lasts=28, agents=[{"agent": "Replenishment", "enabled": 1}])
         self.put("Stock Settings", "Stock Settings", auto_indent=0)
@@ -97,13 +97,16 @@ class Door:
 
     def step(self, name, action, as_app=False):
         """A person's step, under Actions; or the app's own."""
-        doc = self.t[self.rng.CHANGE][name]
-        for x in self.flow["transitions"]:
+        out = name in self.t.get(self.rng.ALLOCATION, {})
+        doc, flow = self.t[self.rng.ALLOCATION if out else self.rng.CHANGE][name], self.out_flow if out else self.flow
+        for x in flow["transitions"]:
             if x["state"] == doc["workflow_state"] and x["action"] in (action, f"{self.rng.PREFIX} {action}"):
                 cond = x.get("condition") or ""
                 if cond.startswith("by_the_app") and not as_app or "not doc.begun" in cond and doc.get("begun"):
                     continue
-                state = next(s for s in self.flow["states"] if s["state"] == x["next_state"])
+                if out and ((x["allowed"] == f"{self.rng.PREFIX} Integration") != as_app or cond and not eval(cond, {}, {"doc": Row(doc)})):      # noqa: S307
+                    continue
+                state = next(s for s in flow["states"] if s["state"] == x["next_state"])
                 doc["workflow_state"] = state["state"]
                 if state.get("update_field"):
                     doc[state["update_field"]] = state.get("update_value") or ""
@@ -148,11 +151,15 @@ class Door:
         doc = {k: v for k, v in body.items() if k != "doctype"}
         if doctype == "Material Request":
             doc = self._request(doc)
-        if doctype in (self.rng.LINE, self.rng.RANGE):       # fetched from the item, as the site does at a save
+        if doctype == "Stock Entry":
+            doc = self._entry(doc)
+        if doctype in (self.rng.LINE, self.rng.RANGE, self.rng.ALLOCATION_ITEM):       # fetched from the item, as the site does at a save
             it = self.t["Item"].get(doc.get("item")) or {}
-            doc.update(item_name=it.get("item_name"), **({"item_group": it.get("item_group")} if doctype == self.rng.RANGE else {}))
+            doc.update(item_name=it.get("item_name"), **({"item_group": it.get("item_group")} if doctype != self.rng.LINE else {}))
         if doctype == self.rng.CHANGE:
             doc = {"workflow_state": self.flow["states"][0]["state"], "asked": 0, "progress": "", "begun": 0, "carried_out": 0, "starting_range": 0, "start_levels": 1, **doc}
+        if doctype == self.rng.ALLOCATION:
+            doc = {"workflow_state": self.out_flow["states"][0]["state"], "worked": 0, "checked": 0, "carried_out": 0, "drafting": "", "creation": f"{NOW[0].isoformat()} 09:00:00", "transfers": [], **doc}
         for k, v in doc.items():
             if isinstance(v, list):
                 doc[k] = [{"name": f"{name}/{i}", **x} for i, x in enumerate(v)]
@@ -213,11 +220,11 @@ class Door:
             return [{**dict(zip(keys, k)), **{m[3]: sum(d[m[2]] for d in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
         if group_by:
             sums = [m for f in fields if (m := SUM.match(f))]
-            plain = [f for f in fields if not SUM.match(f)]
+            plain = [f if " as " in f else f"{f} as {f}" for f in fields if not SUM.match(f)]
             found, groups = self.rows(doctype, plain + [f"`tab{m[2]}`.{m[3]} as _{m[4]}" for m in sums], filters), {}
             for r in found:
                 groups.setdefault(tuple(r[f.split(" as ")[1]] or "" for f in plain), []).append(r)
-            return [{**dict(zip([f.split(" as ")[1] for f in plain], k)), **{m[4]: min(x[f"_{m[4]}"] for x in g) if m[1] == "min" else len(g) for m in sums}} for k, g in groups.items()]
+            return [{**dict(zip([f.split(" as ")[1] for f in plain], k)), **{m[4]: min(x[f"_{m[4]}"] for x in g) if m[1] == "min" else sum(x[f"_{m[4]}"] for x in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
         joined = {m[1] for f in fields if (m := FIELD.match(f))} | {f[0] for f in filters if len(f) == 4}
         out = []
         for doc in self.t.get(doctype, {}).values():
@@ -251,6 +258,44 @@ class Door:
         assert len(doc["title"]) <= 140 and "set_warehouse" not in doc
         return {"docstatus": 0, "status": "Draft", "transfer_status": "", "amended_from": None, **doc,
                 "items": [{"from_warehouse": None, **x, "stock_qty": x["qty"] * (x.get("conversion_factor") or 1), "ordered_qty": 0, "received_qty": 0} for x in doc["items"]]}
+
+    def _entry(self, doc):
+        """A draft transfer as the site saves it, with what it refuses."""
+        for x in doc["items"]:
+            if self.t["Item"][x["item_code"]].get("refused"):
+                raise self.app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError", f"Valuation Rate for the Item {x['item_code']} is required")
+        assert doc["purpose"] == doc["stock_entry_type"] == "Material Transfer" and len(doc["items"]) <= 500 and "docstatus" not in doc
+        return {"docstatus": 0, "amended_from": None, "add_to_transit": 0, "per_transferred": 0, "posting_date": NOW[0].isoformat(), **doc, "items": [{"material_request_item": None, "transferred_qty": 0, **x, "transfer_qty": x["qty"] * (x.get("conversion_factor") or 1)} for x in doc["items"]]}
+
+    def _shelf(self, item, place, by):
+        b = self.t.setdefault("Bin", {}).get(f"{item}@{place}") or self.t["Bin"][self.put("Bin", f"{item}@{place}", item_code=item, warehouse=place, actual_qty=0, ordered_qty=0, indented_qty=0)]
+        b["actual_qty"] += by
+
+    def move(self, *names, by_way_of=None):
+        """The warehouse submits transfers: at once into the store, or on their way through another warehouse."""
+        for n in names:
+            e = self.t["Stock Entry"][n]
+            e.update(docstatus=1, add_to_transit=int(bool(by_way_of)))
+            for x in e["items"]:
+                x["t_warehouse"] = by_way_of or x["t_warehouse"]
+                self._shelf(x["item_code"], x["s_warehouse"], -x["transfer_qty"])
+                self._shelf(x["item_code"], x["t_warehouse"], x["transfer_qty"])
+
+    def take_in(self, name, share=1.0):
+        """What is on its way comes into the store, in part or whole."""
+        e = self.t["Stock Entry"][name]
+        for x in e["items"]:
+            q = x["transfer_qty"] * share - x["transferred_qty"]
+            x["transferred_qty"] += q
+            self._shelf(x["item_code"], x["t_warehouse"], -q)
+            self._shelf(x["item_code"], e[self.rng.FOR_STORE], q)
+        e["per_transferred"] = 100 * share
+
+    def brought(self, name, place, *lines, on=None):
+        """A receipt: (item, accepted, rejected)."""
+        self.put("Purchase Receipt", name, docstatus=1, is_return=0, posting_date=on or NOW[0].isoformat(), items=[{"name": f"{name}/{i}", "item_code": it, "warehouse": place, "stock_qty": q, "received_qty": q + (x[0] if x else 0)} for i, (it, q, *x) in enumerate(lines)])
+        for it, q, *_x in lines:
+            self._shelf(it, place, q)
 
     def submit(self, *names):
         for n in names:

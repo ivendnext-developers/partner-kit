@@ -2,7 +2,7 @@
 
 A chain decides which items each store sells, and from when to when. Today that plan is often a spreadsheet, and somebody types it into reorder levels item by item and store by store. This app keeps the plan in iVendNext Desk and carries it into ordering. A merchandiser plans for *store clusters*, one person approves, and then each new item gets its reorder level in time, each item that leaves stops being ordered, and each store is told.
 
-It decides **which** items a store orders. **How many to reorder** stays with the retailer's own report *Reorder Levels by Store*: the app reads its figures and never works one out. **How many of a new item each store gets first** is the planner's figure: the app splits it by size and drafts the requests.
+It decides **which** items a store orders. **How many to reorder** stays with the retailer's own report *Reorder Levels by Store*: the app reads its figures and never works one out. **How many of a new item each store gets first** is the planner's figure: the app splits it by size and drafts the requests. **What goes out of the warehouse later**, a delivery or the part held back, it splits among the stores by what each sells and has, and drafts the transfers.
 
 | Where | What happens |
 |---|---|
@@ -12,6 +12,8 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 | **First order**, on a line | how many of a new item each store of the cluster gets, one color at a time, in units or in the supplier's packs; or a total for the cluster, shared by what each store sells. The app splits it by size, rounds what is bought to the item's least order and buying unit, and says before the approval what will be drafted. Once approved, each store has a draft request to buy or to move, and a warehouse that fills stores has one for what it must buy. A buyer submits them. The item's reorder level starts once those goods have arrived |
 | **Size curve** | how the sizes of a style share a buy: what each size sold in the cluster, in how many stores it ran out, and the share it gets. Each line has its own. The planner may type a share, and the line uses it when its change is next sent |
 | **Share rule** | how a total is shared, kept to use again: by which sales, the least and the most a store gets, and the part held back at the warehouse. A line that names one takes its figures, and the planner may type over them |
+| **Send to stores** | a page for the planner. Pick what a receipt brought, or what a warehouse holds, and the goods are split among the stores that range each item: by what each sells a week, counting what it has and has coming, with a least, a most and a part held back. The planner types over any store's figure and presses **Send to the warehouse**. The stock is read again, and each store has a draft transfer for the warehouse to submit |
+| **Store allocation** | one such split, kept: its items (*Store allocation item*), what each store gets of them, its transfers and what became of each |
 | **Range line** | the plan itself: which item (or one color of it), which cluster or store, from when to when. Only an approved change writes it. It exports as any Desk list does |
 | **Store range notice** | one for each store and change: what joins, what leaves, and what became of each size. It goes to the store's own e-mail address once the change is approved. **Draft the order** drafts what the store's levels call for today |
 
@@ -24,6 +26,10 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 ![The sizes of one line: what each sold, the share it gets, a share typed over it, and what the stores get](screenshots/09_buy_sizes.png)
 
 ![A total shared: the rule, its figures on this line, and what each store gets](screenshots/10_shared.png)
+
+![Send to stores: a delivery split among nine stores, one style held to a least and a most with a part kept back, and what each store gets of each size](screenshots/11_send_to_stores.png)
+
+![One size: what each store sells, has and gets, and what it ends with](screenshots/12_send_one_size.png)
 
 ![One store: its range beside its own sales, stock and reorder levels](screenshots/05_one_store.png)
 
@@ -55,7 +61,9 @@ What a partner usually changes:
 - **What a color is:** `COLOR` in `rng.py` knows a color attribute by its name in seven languages. A retailer that names it otherwise adds its word.
 - **The view Buy:** `service/buyview.py` answers it and `service/buy.js` draws it. It has no sum of its own: it calls the plan the send calls.
 - **How a first order is split:** `deal` in `buy.py` hands the units out one at a time across the cluster's stores; `Curve` works out the shares. Fewer than ten sold for each size (`FEW_SOLD`) is said to be too few to trust.
-- **How a total is shared:** `out` in `share.py`. It has no word of a first order in it: it also takes what each store has already, for goods that go out later.
+- **How a total is shared:** `out` in `share.py`. It has no word of a first order in it: *Send to stores* calls it too, with what each store has already.
+- **What a warehouse can send:** `available` in `send.py`, and `goods` in `service/retailer.py`, which reads the stock, the requests and the transfers behind it.
+- **Which stores an item is sent to:** `in_range` in `service/deliveries.py`: those that range it. One that another warehouse fills, or that it joins later, is listed and not ticked.
 - **How far ahead a level starts:** `AHEAD` in `rng.py`, two days before the lead time.
 - **What is suggested for a first plan:** `suggestNew` in `service/page.js`: an item that at least half of a cluster's stores sold.
 - **What needs a look:** `looks` in `service/page.js`.
@@ -73,19 +81,22 @@ More: the [recipe](../../recipes/assortment_planning.md).
 3. Make the store clusters.
 4. Open **Range plan**, pick an item group and press **Start from what sold**. Correct it, press **Make this the range**, and have it approved. It writes down what the stores already sell: it starts no level, stops none and tells no store.
 5. Decide how the stores order. *Replenishment*, in *Retail AI Agents*, drafts each store's order every morning from its reorder levels; it uses the retailer's own AI provider's account. Without it, press **Draft the order** on a store's notice, or order as today.
-6. For first orders: put a usual supplier on each item, its group or its brand, or *PO Builder* leaves it out of the orders. On an item that a warehouse sends to the stores, name that warehouse as its default warehouse.
-7. In System Settings, set **Max File Size (MB)** to 500. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops. The stores' notices are the most of it: one line for each store and size of a change. The app deletes the notices of a change 400 days after its approval, once it is finished.
+6. For first orders: put a usual supplier on each item, its group or its brand, or *PO Builder* leaves it out of the orders. On an item that a warehouse sends to the stores, name that warehouse as its default warehouse: *Send to stores* ticks the stores that way too.
+7. In System Settings, set **Max File Size (MB)** to 500. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops. The stores' notices are the most of it: one line for each store and size of a change. The app deletes the notices of a change 400 days after its approval, once it is finished, and an allocation's items 400 days after it was made.
+8. Whoever submits a transfer in the warehouse must be allowed to see the warehouse and the store. Somebody kept to the warehouse alone, by *User Permission*, cannot open it.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read and write (a *Share rule* it only reads); create changes, lines, range lines, notices, readings and size curves; delete lines, range lines, notices and readings (`permissions` in `manifest.json`);
-- from `role_rights`, read Warehouse, POS Profile, Item Group, Item Attribute, Brand, Bin, Stock Ledger Entry, Purchase Order, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read, create and delete Material Request, never submit one; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
+- on the record types the app adds, read and write (a *Share rule* it only reads); create changes, lines, range lines, notices, readings, size curves, allocations and their items; delete lines, range lines, notices, readings and an allocation's items (`permissions` in `manifest.json`);
+- from `role_rights`, read Warehouse, POS Profile, Item Group, Item Attribute, Brand, Bin, Stock Ledger Entry, Purchase Order, Purchase Receipt, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read, create and delete Material Request and Stock Entry, never submit one; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
 
 That last right is for one thing. Many sites copy a style's reorder levels onto its sizes each time the style is saved, which would undo the level of each size. The report's own writer takes that copying off the first time it writes a size's level, and it can only do so for a user who may change that setting.
 
 *User Permission* and *Company* are for the page: it reads which stores the person who opened it may see, and keeps to them. *POS Profile* is for the prices on the page, which are the ones a till of those stores charges.
 
 *Stock Ledger Entry* says which stores ever received a size, and whether goods sent through another warehouse have arrived. *Item Attribute* gives the sizes their order, and *Brand* whether an item has a usual supplier. It deletes a request only when its change is canceled, and only a draft of its own that nobody added to.
+
+*Purchase Receipt* says what a receipt brought: its number and day and, for each line, the item and the units accepted. *Stock Entry* is the draft transfer, and what became of it. Two fields are added to it: *Store allocation*, and *For store*, which goes on saying where the goods are for while they are on their way through another warehouse.
 
 It opens no customer, supplier, cost or sale record. Sales figures come from the report; of an order it reads the number, the state, and for each line the item, the store and the quantities ordered and received. It submits nothing. Each store's figures are kept in the retailer's own iVendNext (*Range reading*, 14 days), so the page opens at once; the service itself keeps nothing.
 
@@ -106,14 +117,18 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - Press **Actions**, **Take back**. Open the line, name one color of the style, and save. On **Range plan**, press **Buy**, pick the cluster and type 6 in the line's box: the sizes come up beside it. Open **Sizes, packs and more** and type a share for one size. In the list beside the box choose **in all, shared**: the 6 a store become 18 in all. Type 60 instead, and the stores share it by what they sell; under **Sizes, shares and more**, type a least, a most or a part held back. Then press **Send for approval**: the line says how many of each size the stores get in all, and the store's notice says its own.
 - Under **One store**, press **Its first order** on that item, change a size and press **Save for this store**.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
+- Submit a *Purchase Receipt* of that item at a warehouse. Open **Send to stores**, pick the warehouse and the receipt, and press **Split among the stores**. Type a most, type over one store's figure, and press **Send to the warehouse**: under *Stock Entry* there is a draft for each store.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.
 
 ## What it does not do
 
-- It works out no reorder quantity and submits no request.
+- It works out no reorder quantity, and submits no request and no transfer.
+- *Send to stores* follows what each store sold. It does not forecast what a store will sell. Each size is split on its own, so from a very small delivery a store may get sizes 7 and 11 alone: the page shows the sizes side by side, and the planner corrects them.
+- A draft transfer holds no stock: until somebody submits it, a sale can take the goods. The app counts its own drafts, so it does not promise them twice.
+- It splits at most 500 items at once, each size one, and only among stores of the warehouse's own company. It is for a planner who may see every store.
 - It plans a style whole or one color of it, never one size.
 - It does not correct a size that ran out: its sales are too low, and so is its share. The size curve marks it, and the planner raises it.
-- A total is shared by each store's sales, in the category or of the similar item. It takes no account of what a store has in stock, and a line in packs is not shared. What the least and the most do not allow is said, and never bought without a word.
+- A first order's total is shared by each store's sales, in the category or of the similar item. It takes no account of what a store has in stock (*Send to stores* does), and a line in packs is not shared. What the least and the most do not allow is said, and never bought without a word.
 - It counts a cluster's options and stops nobody. A style planned whole counts as one, however many colors it has.
 - A first order is the same for each store of a line, or shared by its rule. To give one store another quantity, type its sizes under **One store**: it then has a line of its own. **Undo** takes that off while the change is not sent; once it is approved, **Follow its cluster again**, there, does.
 - A pack is ordered size by size, each its own line on the request. It does not order an item that stands for the whole pack.
@@ -130,6 +145,11 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plan from one app to another, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.6.0
+
+- **Send to stores:** a delivery, or what a warehouse holds, split among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back; a draft transfer for each store; and what became of each. Two new records, *Store allocation* and *Store allocation item*, with a workflow of their own.
+- Rights more for the app's user: read *Purchase Receipt*; read, create and delete *Stock Entry*. Two fields on *Stock Entry*: *Store allocation* and *For store*.
 
 ### 0.5.0
 
