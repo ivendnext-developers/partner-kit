@@ -257,6 +257,27 @@ check("each group's count is its cards, and the groups hold every sample", group
   win.location.search = "";
   heard.popstate();
   check("Back puts the choice before it back: the address decides", ids["sf-ind"].value === "", ids["sf-ind"].value);
+  // on a phone: a link that carries a choice opens at the filter, a page come back to stays; a change brings the first result under the filter
+  const phone = (type, search) => {
+    const moved = [], at = (top, bottom) => () => ({ top, bottom });
+    const form = el({ getBoundingClientRect: at(1000, 1120) }), q = el(), on = {};
+    form.addEventListener = (k, f) => { on[k] = f; };
+    const its = { ...ids, "sample-filters": form, "sf-q": q, "sf-none": el({ getBoundingClientRect: at(-400, -300) }) };
+    const w = { ...win, document: { ...win.document, getElementById: (k) => its[k] }, location: { pathname: "/samples/", search, hash: "" },
+                history: { pushState() {}, replaceState() {} }, matchMedia: () => ({ matches: true }), scrollBy: (_x, y) => moved.push(y),
+                performance: { getEntriesByType: () => [{ type }] } };
+    w.globalThis = w;
+    vm.runInNewContext(readFileSync(path.join(out, "assets/samples.js"), "utf8"), w);
+    return { moved, type(v) { q.value = v; form.getBoundingClientRect = at(0, 120); on.input({ target: q }); }, leave() { on.change({ target: q }); } };
+  };
+  const link = "?industry=Hardware%20and%20DIY";
+  check("on a phone a link with a choice opens at the filter; one with none, or a page come back to, stays",
+        phone("navigate", link).moved.join() === "1000" && !phone("navigate", "").moved.length && !phone("back_forward", link).moved.length);
+  const reader = phone("navigate", "");
+  reader.type("zzqxv");
+  check("a word typed further down brings the first result under the filter", reader.moved.join() === "-536", reader.moved.join());
+  reader.leave();
+  check("leaving the words box, as a click on a card does, moves nothing", reader.moved.length === 1, reader.moved.join());
 }
 
 console.log(red ? `FINDER RED: ${red} failure(s)` : "FINDER GREEN");

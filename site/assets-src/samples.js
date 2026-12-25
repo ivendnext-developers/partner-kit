@@ -86,6 +86,7 @@
     }
     function run(e) {
       var f = chosen(), n = count(cards, f);
+      if (e && query(f) === kept) return;     // leaving the words box says change too: a click on a card must not move the page
       nodes.forEach(function (c, i) {
         c.hidden = !matches(cards[i], f);
         if (c.classList) c.classList.toggle("own", !!f.industry && cards[i].industries.indexOf(f.industry) >= 0);   // site.css puts these first
