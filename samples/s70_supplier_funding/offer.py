@@ -270,7 +270,7 @@ def needed_of(units: float, now: float, there: float, basis: str, by_units: floa
     if times <= 0:
         return 0, "None: the supplier's money covers it"
     n = math.ceil(round(times * units, 2))
-    return n, f"{n:,} units ({(n - units) / units * 100:+,.0f}%)"
+    return n, f"{n:,} units, from {_q(units)} ({(n - units) / units * 100:+,.0f}%)"
 
 
 def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, lists: dict, factors: dict, share, costs: dict,
@@ -388,7 +388,8 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
             "check_items": [{k: v for k, v in x.items() if k != "_"} for x in lines[:MOST_ROWS]],
             "check_stores": [{**{k: spf._r(v) if isinstance(v, float) else v for k, v in b.items()}, "short": len(b["short"]),
                               "short_items": _some([w for _m, w in sorted(b["short"])])[:500]} for b in rows[:MOST_ROWS]],
-            "_": {"under": [x["item_name"] for x in under], "out": len(out), "short": [b["store"] for b in rows if b["short"]], "stores": len(rows),
+            "_": {"under": [x["item_name"] for x in under], "out": len(out), "gives": any(_t(r.get("source_type")) in ("Coupon", "Gift Card") for r in offer["get"]),
+                  "less": sum(1 for b in rows if b["like_units"] > b["on_hand"] + b["on_order"]), "short": [b["store"] for b in rows if b["short"]], "stores": len(rows),
                   "items": len(lines), "pct_now": _pct(total["now"], total["sales_now"]),
                   "pct_there": _pct(total["there"] + money, total["sales_there"]), "counted": total["units"]}}
 
@@ -432,6 +433,10 @@ def summary_of(check: dict, a_year_ago: bool, on_offer: list, currency: str) -> 
                  f"{_margins(check, currency)}. To earn the same: {check['check_needed'][:1].lower() + check['check_needed'][1:]}.")
     if x["short"]:
         s.append(f"Short of stock at {len(x['short'])} of {x['stores']} stores: {_some(x['short'])}.")
+    if x["less"]:
+        s.append(f"{x['less']} of {x['stores']} stores: less stock than sold on the last like promotion.")
+    if x["gives"]:
+        s.append("It gives out a coupon or a gift card too: what that costs is not in the margin.")
     if x["out"]:
         s.append(f"{x['out']} item{' has' if x['out'] == 1 else 's have'} no margin here: see By item for why.")
     if not check["check_units"]:

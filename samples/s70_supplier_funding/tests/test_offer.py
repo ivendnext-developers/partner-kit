@@ -147,11 +147,11 @@ class Sums(unittest.TestCase):
 
     def test_the_units_that_earn_the_same(self):
         n = lambda *a: offer.needed_of(*a)[1]  # noqa: E731
-        self.assertEqual(n(100, 1000, 400, spf.OWN, 0, 0), "250 units (+150%)")
-        self.assertEqual(n(100, 1000, 300, spf.OWN, 0, 0), "334 units (+234%)")                 # 333.3 is not a unit
-        self.assertEqual(n(100, 1000, 400, spf.PER_UNIT, 400, 0), "125 units (+25%)")           # 10 now, 4 + 4 a unit
-        self.assertEqual(n(100, 1000, 400, spf.PER_UNIT, 400, 450), "138 units (+38%)")         # 112.5 units reach the cap: (1000 - 450) / 4
-        self.assertEqual(n(100, 1000, 400, spf.FIXED, 600, 0), "100 units (+0%)")
+        self.assertEqual(n(100, 1000, 400, spf.OWN, 0, 0), "250 units, from 100 (+150%)")
+        self.assertEqual(n(100, 1000, 300, spf.OWN, 0, 0), "334 units, from 100 (+234%)")                 # 333.3 is not a unit
+        self.assertEqual(n(100, 1000, 400, spf.PER_UNIT, 400, 0), "125 units, from 100 (+25%)")           # 10 now, 4 + 4 a unit
+        self.assertEqual(n(100, 1000, 400, spf.PER_UNIT, 400, 450), "138 units, from 100 (+38%)")         # 112.5 units reach the cap: (1000 - 450) / 4
+        self.assertEqual(n(100, 1000, 400, spf.FIXED, 600, 0), "100 units, from 100 (+0%)")
         self.assertEqual(n(100, 1000, 400, spf.FIXED, 1200, 0), "None: the supplier's money covers it")
         self.assertEqual(n(100, 1000, -50, spf.OWN, 0, 0), "No number of units: each one sold loses money")
         self.assertEqual(n(100, 1000, -50, spf.PER_UNIT, 150, 100), "No number of units: each one sold loses money")    # past the cap
@@ -173,7 +173,7 @@ class Check(unittest.TestCase):
     def test_the_margins_and_the_units_needed_by_hand(self):
         # list 100, 80 before tax, cost 50: earns 30 a unit now; 20% off: 64, earns 14. 10 units: 300 and 140; 300 / 14 = 21.4
         c = check(sold={("X", A): 6, ("X", B): 4}, stock={("X", A): (6, 0), ("X", B): (1, 2)})
-        self.assertEqual((c["check_units"], c["check_margin_now"], c["check_margin_offer"], c["check_needed"]), (10, 300, 140, "22 units (+120%)"))
+        self.assertEqual((c["check_units"], c["check_margin_now"], c["check_margin_offer"], c["check_needed"]), (10, 300, 140, "22 units, from 10 (+120%)"))
         (x,) = c["check_items"]
         self.assertEqual([x[k] for k in ("price_now", "price_offer", "cost", "margin_now", "margin_offer", "units_before", "look")], [80, 64, 50, 30, 14, 10, "Short at 1 of 2 stores"])
         self.assertEqual([(s["store"], s["units_before"], s["on_hand"], s["on_order"], s["short"], s["short_items"]) for s in c["check_stores"]],
@@ -256,6 +256,15 @@ class Check(unittest.TestCase):
                          "and 100.00 KES (12%) without it. To earn the same: no number of units: each one sold loses money. "
                          "Some of last year's units sold on another promotion: P-JAN.")
         self.assertIn("Nothing sold in these days last year or lately", offer.summary_of(check(), False, [], ""))
+
+    def test_a_store_with_less_than_the_like_promotion_sold_and_a_coupon_given_out(self):
+        m = master([ANY], [side("X", pct=20, must=0), side("TEN-OFF", kind="Coupon", must=0)])
+        c = check(m, sold={("X", A): 1, ("X", B): 1}, stock={("X", A): (10, 0), ("X", B): (10, 5)}, like={("X", A): 12, ("X", B): 15})
+        self.assertEqual(c["check_short"], 0)
+        s = offer.summary_of(c, True, [], "KES")
+        self.assertIn("1 of 2 stores: less stock than sold on the last like promotion.", s)
+        self.assertTrue(s.endswith("It gives out a coupon or a gift card too: what that costs is not in the margin."), s)
+        self.assertNotIn("coupon", offer.summary_of(check(), True, [], ""))
 
     def test_the_answer_of_the_press_is_never_cut(self):
         c = check(costs={("X", ""): 70}, sold={("X", A): 1234567}, stores=[f"Store {i}" for i in range(200)] + [A])
@@ -343,9 +352,9 @@ class Press(unittest.TestCase):
     def test_c1_before_the_first_day_the_press_checks_the_offer(self):
         code, says = self.press()
         f = self.site.funding
-        self.assertEqual((code, f["check_units"], f["check_margin_now"], f["check_margin_offer"], f["check_needed"]), (200, 10, 300, 140, "22 units (+120%)"))
+        self.assertEqual((code, f["check_units"], f["check_margin_now"], f["check_margin_offer"], f["check_needed"]), (200, 10, 300, 140, "22 units, from 10 (+120%)"))
         self.assertEqual(says, "Checked: it starts 2026-12-18. Margin 140.00 KES (22%) in the offer and 300.00 KES (38%) without it. "
-                               "To earn the same: 22 units (+120%). 1 of 2 stores short of stock.")
+                               "To earn the same: 22 units, from 10 (+120%). 1 of 2 stores short of stock.")
         self.assertEqual((f["check_days"], f["lift_words"], f["units"], f["checked_at"]), ("The same weekdays last year, 2025-12-19 to 2025-12-25", "Not started", 0, f["worked_out_at"]))
         self.assertTrue(f["summary"].startswith("It starts 2026-12-18: nothing has sold on it yet."))
         self.assertEqual([(s["store"], s["short_items"]) for s in f["check_stores"]], [(B, "X (4)"), (A, "")])

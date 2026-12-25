@@ -53,7 +53,7 @@ Does the offer make money, and is there stock for it? Make a *Promotion funding*
 
 | It shows | What it is |
 |---|---|
-| **What to look at** | the items below cost, by name; the margin in the offer beside the margin now; the stores short of stock; another promotion that some of last year's units sold on |
+| **What to look at** | the items below cost, by name; the margin in the offer beside the margin now; the stores short of stock; the stores that hold less than they sold on the last like promotion; another promotion that some of last year's units sold on |
 | **Margin now**, **Margin in the offer** | what the units sold in the days compared earn, at the price list and at the offer's prices: before tax, less cost, as if every unit sold in a full deal. The supplier's money is in the second, up to its cap |
 | **Units needed** | how many units, in the same mix, earn in the offer what those units earn now |
 | **Days compared with** | the same weekdays a year before. For a new item, or a store opened since, as many days up to yesterday |
@@ -65,7 +65,7 @@ Does the offer make money, and is there stock for it? Make a *Promotion funding*
 - **The last like promotion:** choose it on the funding, and each store shows the units it sold on it.
 - **It is a sum, not a forecast.** It says what the offer does to the units that sold before, never how many more will sell.
 - **Goods sold by weight** have no margin here. The till takes an offer off whole units only: at 20% off, 0.45 kg pays the full price. Give such goods a dated price instead.
-- **Stock is today's.** Check again nearer the day.
+- **Stock is today's, and the store's own.** What a depot holds for the stores, or a transfer has on the way, is not in it. Check again nearer the day.
 
 To copy into your own app: `offer.py` `deal_price` (what one full deal costs, as the till prices 26 kinds of offer), `price_on` (the price list's row that the till picks) and `shares_of` (the tax in a price, read from the item's own sales).
 

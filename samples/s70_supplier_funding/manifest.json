@@ -720,7 +720,7 @@
      "options": "currency",
      "read_only": 1,
      "no_copy": 1,
-     "description": "What the units sold then earn at the list prices of the offer's first day: before tax, less cost."
+     "description": "What the units sold then earn at the list prices of the offer's first day: before tax, less cost. Items with no margin are left out."
     },
     {
      "fieldname": "check_margin_offer",
@@ -738,7 +738,7 @@
      "length": 140,
      "read_only": 1,
      "no_copy": 1,
-     "description": "To earn in the offer, in the same mix, what those units earn now."
+     "description": "To earn in the offer, in the same mix, what the units in the margins earn now."
     },
     {
      "fieldname": "column_check",
@@ -758,7 +758,7 @@
      "label": "Stores short",
      "read_only": 1,
      "no_copy": 1,
-     "description": "An item there has less on hand and on order than those days sold. Stock is as at the check."
+     "description": "An item there has less on hand and on order than those days sold. Stock is as at the check, and what a depot holds for it is not in it."
     },
     {
      "fieldname": "check_left_out",
