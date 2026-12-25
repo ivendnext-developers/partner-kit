@@ -308,6 +308,10 @@ SKIP = {
                   "master with a name and a website, not a business record",
     "Sales Taxes and Charges Template": "a store's tax rates and whether each is in the price, set up once in Desk (S80 reads its "
                                         "rows to take the tax out of a shelf price); a setting, not a business record",
+    "Loyalty Level": "a level of a loyalty program and the points it starts at, set up once in Desk (S79 reads its name, and its start "
+                     "for a member whose level was renamed); a setting, not a business record",
+    "Loyalty Setup": "a loyalty program's rules, set up once in Desk (S79 reads the days of grace a point has past its expiry day); a "
+                     "setting, not a business record",
     "Account": "one account of the retailer's books, which S89 reads to see that gift cards are a liability; the accountant keeps it in Desk",
     "POS Shift Profile": "a cashier's rules for a till day (its cash limits, how far a count may be off), set up in Desk; S65 reads "
                          "its two cash limits",
