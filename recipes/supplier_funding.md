@@ -169,7 +169,7 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 ## Limits
 
 - **A claim is per promotion,** over its whole dates. A monthly claim on a long promotion is a partner's version.
-- **The promotion needs its dates** (*Has Valid Date*): a promotion with none has no period to claim.
+- **The promotion needs its dates** (*Has Effective Date*): a promotion with none has no period to claim.
 - **A late return.** A return after the claim is sent does not come off the sent claim. *Work out* on the funding says what the sales give now; while the claim is still *Sent*, the buyer may reopen it, then check and send it again.
 - **Two suppliers on one promotion:** each funding lists only its supplier's items, or each supplier is claimed for every unit.
 - **Units on the promotion** are what the till recorded the promotion gave on each line: one row a line, its units counting the bought unit and the discounted one together (two on a line of a buy-one-get-one, read on release 26.12.0).

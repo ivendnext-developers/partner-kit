@@ -147,7 +147,7 @@ def promotion_of(master: dict, today: datetime.date) -> dict | str:
     name = _text(master.get("name"))
     start, end = _date(master.get("start_date")), _date(master.get("end_date"))
     if master.get("has_valid_date") not in (1, "1", True) or not start or not end:
-        return (f"The promotion {name} has no start and end dates: give it its dates (Has Valid Date) so its sales and "
+        return (f"The promotion {name} has no start and end dates: give it its dates (Has Effective Date) so its sales and "
                 "its claim have a period, then press again.")
     if end < start:
         return f"The promotion {name} ends before it starts: correct its dates, then press again."
