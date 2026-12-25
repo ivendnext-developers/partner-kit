@@ -82,9 +82,20 @@ class ManifestTest(unittest.TestCase):
 
     def test_a_first_order_asks_for_nothing_on_a_line_without_one(self):
         x = self.f[rng.LINE]
-        self.assertEqual((x["first_order"]["options"].split("\n"), x["first_order"]["default"], x["level_too"]["options"].split("\n"), x["level_too"]["default"]), ([buy.NONE, buy.SAME], buy.NONE, [rng.AS_THE_CHANGE, "Yes", "No"], rng.AS_THE_CHANGE))
+        self.assertEqual((x["first_order"]["options"].split("\n"), x["first_order"]["default"], x["level_too"]["options"].split("\n"), x["level_too"]["default"]), ([buy.NONE, buy.SAME, buy.SHARED], buy.NONE, [rng.AS_THE_CHANGE, "Yes", "No"], rng.AS_THE_CHANGE))
         self.assertFalse([k for k in ("first_order", "a_store_gets", "size_curve", "filled_from", "for_warehouse", "level_too", "color") if x[k].get("reqd")])
         self.assertEqual(self.f[rng.CHANGE]["start_levels"]["default"], "1")
+
+    def test_a_lines_share_is_its_rules_and_blank_until_a_person_or_the_rule_fills_it(self):
+        x, r = self.f[rng.LINE], self.f[rng.RULE]
+        self.assertEqual((x["share_rule"]["options"], x["share_by"]["options"].split("\n"), r["share_by"]["options"].split("\n")), (rng.RULE, ["", buy.BY_CATEGORY, buy.BY_SIMILAR], [buy.BY_CATEGORY, buy.BY_SIMILAR]))
+        for k in ("share_total", "share_rule", *buy.OF_A_RULE):
+            self.assertEqual((x[k]["depends_on"], x[k].get("reqd"), x[k].get("default"), x[k].get("fetch_from")), (f"eval:doc.first_order == '{buy.SHARED}'", None, None, None), k)
+        self.assertEqual({k for k in buy.OF_A_RULE if k in r}, set(buy.OF_A_RULE))
+        self.assertFalse(self.f[rng.CLUSTER]["most_options"].get("default"))
+        self.assertFalse(self.d[rng.RULE].get("allow_rename"))      # a renamed rule would read as another one
+        for k in ("in_packs", "by_size"):                    # what a total refuses can be cleared where it stands
+            self.assertIn(f"|| doc.{k}", x[k]["depends_on"])
 
     def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
         mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}
@@ -138,8 +149,9 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("custom_is_retail_store", self.f[rng.CLUSTER_STORE]["store"]["link_filters"])
 
     def test_its_planning_screens_are_its_own(self):
-        page, tool, setup = self.m["planning_screens"]
+        page, tool, setup, rules = self.m["planning_screens"]
         self.assertEqual((page, tool["name"], setup), ({"kind": "page", "name": "plan"}, rng.CHANGE, {"kind": "doctype", "name": rng.CLUSTER, "set_up": True}))
+        self.assertEqual(rules, {"kind": "doctype", "name": rng.RULE, "set_up": True})
         (card,) = self.m["number_cards"]
         self.assertEqual((tool["line"]["number_card"], card["document_type"], card["filters"]), (card["name"], rng.CHANGE, [["workflow_state", "=", rng.WAITING]]))
         self.assertTrue(len(tool["line"]["text"]) <= 40 and tool["line"]["text"].count("{0}") == 1)

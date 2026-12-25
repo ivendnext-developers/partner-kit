@@ -14,7 +14,7 @@ iVendNext's *Stock Ageing* report shows how old each store's stock is, but nothi
 4. Keep one open review per store: refresh a draft one with the day's figures and keep the store's decisions; leave a proposed one alone. Desk's **Duplicate row** lets a person split an item over two lines, so match the old lines to the day's items as a list for each item, never as one line for each (`refresh` in `ags.py`): a refresh keyed on the item alone keeps the last line and loses the others. Then share the item's stock out over its lines (`parts`), and never write your own figure over a 0 in a draft: tomorrow you could not tell it from one somebody typed.
 5. Suggest a store that sells each item (the next section), before you write the day's reviews.
 6. When a review is approved, make one *Action* per line that needs doing, with the line's note, an owner and a to-do, and draft the stock entries a person submits: a Material Transfer per destination store, with both stores in its heading (`from_warehouse`, `to_warehouse`), a Material Issue for the write-offs. Give a transfer to whoever approved it (the review's `modified_by` when your pass finds it approved: write nothing on it before its actions are all made), because head office submits it; give the rest to the store. Read the store's stock first and draft no more than is there: a site that allows negative stock refuses nothing when the draft is submitted. An action is done when its draft is submitted with the action's item still on it, or, with no draft, when its owner closes the to-do. Whoever checks the shelf may take an item off the draft: let that action go of the draft, so its owner can finish or cancel it.
-7. A notification *Days After* the act-by date e-mails the owner of an action still open. Tick a *Late* field on it in the same pass, so that head office can filter and count.
+7. Approving is not sending: a notification *Days After* the action's `creation` rings its owner's bell the next day while the draft still waits. Another, *Days After* the act-by date, e-mails the owner of an action still open. Tick a *Late* field on it in the same pass, so that head office can filter and count.
 8. When an action is cancelled, take its item off the draft (the next section).
 
 ## Suggest a store that sells it
@@ -42,6 +42,8 @@ A planner decides by money: one sprinkler is not worth its carton. Add the worth
 ## One list of every store
 
 A report over the review's lines (`"columns": ["store", "lines.item_name", …]` in the manifest) is the list head office works from. Filter it on the mark your service sets once a review's actions are made (`actions_made` is 0), so it holds what still waits: a filter on dates would lose a review that a store left waiting. Put the review's `currency` among the columns, or every amount shows in the site's own.
+
+A second report over the same lines is the list of what was decided: the same table with `actions_made` at 1 and `lines.treatment` set, the newest review first. Your service writes nothing for it, because an approved review keeps its lines and their worth. Two records that both have a field called `value` trip Desk's **Add Group**: *Value* there is the review's, added once for every line. Tell your reader to take *Value (Aged item)*.
 
 ## What a part move leaves
 
