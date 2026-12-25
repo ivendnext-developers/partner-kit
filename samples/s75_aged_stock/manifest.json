@@ -202,7 +202,7 @@
      "fieldname": "head_office_note",
      "fieldtype": "Small Text",
      "label": "Head office's note",
-     "description": "Why head office sent it back, or what to watch: the store reads it before proposing again. To send a review back, write why here and save first."
+     "description": "Why head office sent it back, or what to watch: the store reads it before proposing again. To send a review back, write why here in place of the last note, and save first."
     },
     {
      "fieldname": "lines",
@@ -238,7 +238,6 @@
      "fieldname": "open_actions",
      "fieldtype": "Int",
      "label": "Actions still open",
-     "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1,
      "depends_on": "eval:doc.actions_made",

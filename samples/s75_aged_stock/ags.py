@@ -320,14 +320,10 @@ def drafts_of(store: str, company: str, review: str, actions: list, today: str) 
 
 
 def taken_off(rows: list, gone: list) -> list:
-    """A draft's rows once these cancelled actions' items are off it: one row each, the one of the action's own quantity where
-    an item stands on two. A row somebody already took off is not looked for."""
-    left = list(rows)
-    for a in gone:
-        mine = [i for i, r in enumerate(left) if (r.get("item_code"), r.get("s_warehouse")) == (a.get("item"), a.get("store"))]
-        if mine:
-            del left[min(mine, key=lambda i: num(left[i].get("qty")) != num(a.get("qty")))]
-    return left
+    """A draft's rows once these cancelled actions' items are off it: every row of them, since whoever packs may have split an
+    item over two (by batch, by carton)."""
+    off = {(a.get("item"), a.get("store")) for a in gone}
+    return [r for r in rows if (r.get("item_code"), r.get("s_warehouse")) not in off]
 
 
 def subject(action: dict, drafted: bool = True) -> str:

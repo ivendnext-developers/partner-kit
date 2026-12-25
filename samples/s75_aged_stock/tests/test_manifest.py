@@ -90,6 +90,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((set(order), order.index("open_actions") - order.index("actions_made")), (set(self.f[ags.REVIEW]), 1))
         self.assertEqual([f["fieldname"] for f in self.dt[ags.ACTION]["fields"]][-2:], ["late", "approved_by"])
         self.assertEqual(self.f[ags.ACTION]["item"]["in_list_view"], 0)
+        self.assertNotIn("in_list_view", self.f[ags.REVIEW]["open_actions"])              # 0 on a review not approved yet would read as nothing left to do
 
     def test_the_table_fits_a_normal_window_with_whole_heads(self):
         """Pixels as the site gives them for one, two and three columns; about 720 are there at 1440 wide, and a head of six letters fits 60."""

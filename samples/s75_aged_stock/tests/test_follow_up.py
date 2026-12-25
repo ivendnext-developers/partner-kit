@@ -92,7 +92,7 @@ class CancelTest(Followed):
         self.shop.person(ags.ACTION, self.act("BOX")["name"], ags.A_CANCELLED)
         self.svc.pass_site(self.shop)
         a = self.act("BOX")
-        self.assertEqual((a["draft"], a["done_note"], len(self.rows(name))), (name, f"Cancelled after {name} was submitted: the stock has moved. Cancel that stock entry to undo it.", 3))
+        self.assertEqual((a["draft"], a["done_note"], len(self.rows(name))), (name, f"Cancelled, but {name} was submitted with this item: the stock has moved. To undo it, move the item back.", 3))
         self.assertLessEqual(len(a["done_note"]) - len(name) + 20, 140)
 
     def test_a_draft_submitted_without_the_cancelled_item_moved_nothing(self):
@@ -133,10 +133,10 @@ class CancelTest(Followed):
         self.svc.pass_site(self.shop)
         self.assertEqual(len(self.rows(name)), 2)
 
-    def test_an_item_on_two_rows_loses_the_one_of_its_own_quantity(self):
-        rows = [{"item_code": "BOX", "s_warehouse": "Store A", "qty": q} for q in (3, 9)]
-        gone = [{"item": "BOX", "store": "Store A", "qty": 9}]
-        self.assertEqual([r["qty"] for r in ags.taken_off(rows, gone)], [3])
+    def test_an_item_the_clerk_split_over_two_rows_goes_whole(self):
+        rows = [{"item_code": i, "s_warehouse": "Store A", "qty": q} for i, q in (("BOX", 3), ("SAW", 1), ("BOX", 9))]
+        gone = [{"item": "BOX", "store": "Store A"}]
+        self.assertEqual([r["item_code"] for r in ags.taken_off(rows, gone)], ["SAW"])
         self.assertEqual(ags.taken_off(rows, [dict(gone[0], store="Store C")]), rows)
 
 
@@ -150,6 +150,25 @@ class OwnerTest(Followed):
         self.review().update(actions_made=0, modified_by="app@integration")          # head office's save cannot be told from the app's own
         self.svc.pass_site(self.shop)
         self.assertEqual((self.act("SAW")["action_owner"], self.act("SAW").get("approved_by")), ("mgr@a", None))
+
+    def test_a_pass_that_stopped_half_way_still_knows_who_approved(self):
+        for stops in (ags.ACTION, "Stock Entry", "ToDo"):
+            with self.subTest(stops):
+                self.shop.docs[ags.ACTION], self.shop.docs["Stock Entry"], self.shop.docs["ToDo"] = {}, {}, {}
+                self.review().update(actions_made=0, open_actions=0, modified_by=BOSS)
+                real, seen = self.shop.insert, []
+
+                def insert(doctype, body):
+                    seen.append(doctype)
+                    if seen.count(stops) == 2 and doctype == stops:
+                        raise app.TenantError(f"POST {doctype} -> TimeoutError")
+                    return real(doctype, body)
+                self.shop.insert = insert
+                self.svc.pass_site(self.shop)
+                self.shop.insert = real
+                self.assertEqual(self.review()["actions_made"], 0)
+                self.svc.pass_site(self.shop)
+                self.assertEqual([(self.act(i)["action_owner"], self.todo(i)["allocated_to"]) for i in ("SAW", "BOX", "NUT")], [(BOSS, BOSS)] * 3)
 
     def test_a_new_reviewer_takes_the_stores_steps_and_leaves_the_transfers(self):
         self.shop.stores["Store A"]["pp_ags_reviewer"] = "new@a"
@@ -188,8 +207,8 @@ class LateTest(Followed):
                 self.shop.person(ags.ACTION, self.act(item)["name"], ags.A_DONE if state == "Filed" else state)
                 if state == "Filed":
                     self.shop.person(ags.ACTION, self.act(item)["name"], state)
-                self.svc.pass_site(self.shop)
-                self.assertEqual(self.act(item)["late"], 0)
+                for _pass in range(2):
+                    self.assertEqual((self.svc.pass_site(self.shop)["late"], self.act(item)["late"]), (0, 0))
 
 
 class OpenTest(Followed):
@@ -252,6 +271,11 @@ class NotUpdatedTest(Followed):
         self.cancel("SAW", "NUT")
         self.assertTrue(self.draft(name)["remarks"].startswith(ags.DELETE_IT))
         self.assertNotIn("pp_ags_note", self.draft(name))
+
+    def test_no_words_are_written_on_a_sent_back_review_where_no_reason_is_asked(self):
+        self.shop.all(ags.REVIEW)["AGS-2"] = {"name": "AGS-2", "store": "Store B", "workflow_state": ags.R_SENT_BACK, "modified": "2025-12-01", "actions_made": 0, "lines": []}
+        self.svc.pass_site(self.shop)
+        self.assertFalse(self.shop.all(ags.REVIEW)["AGS-2"].get("head_office_note"))
 
 
 if __name__ == "__main__":

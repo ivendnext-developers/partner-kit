@@ -803,7 +803,7 @@ class Service:
         """A cancelled action's item comes off its draft, so nobody sends it, and the action lets go of the draft, or the site
         would let nobody delete it. The app may not delete a stock entry, and an empty one cannot be saved: a draft with nothing
         else on it says that it is to be deleted. One submitted before the *Cancel* stands, and the action says so."""
-        fields = ["name", "draft", "store", "item", "qty", "done_note"]
+        fields = ["name", "draft", "store", "item", "done_note"]
         acts = {a["name"]: a for of in [["workflow_state", "=", ags.A_CANCELLED]] + ([["finished_as", "=", ags.CANCELLED]] if new else [])
                 for a in door.rows(ags.ACTION, fields, [of, ["draft", "is", "set"]])}
         by, stands, on, let_go, row = {}, {}, set(), 0, "`tabStock Entry Detail`"
@@ -817,7 +817,7 @@ class Service:
             if stands.get(draft) == 1:
                 for a in gone:
                     if not a.get("done_note") and (draft, a["store"], a["item"]) in on:
-                        self.moved(door, ags.ACTION, a["name"], {"done_note": f"Cancelled after {draft} was submitted: the stock has moved. Cancel that stock entry to undo it."})
+                        self.moved(door, ags.ACTION, a["name"], {"done_note": f"Cancelled, but {draft} was submitted with this item: the stock has moved. To undo it, move the item back."})
             if stands.get(draft) != 0:
                 continue
             said = self.take_off(door, draft, gone)
@@ -874,12 +874,13 @@ class Service:
         return sum(self.moved(door, ags.ACTION, a["name"], {"late": 1}) for a in late)
 
     def still_open(self, door) -> None:
-        """How many of its actions are still open, on each review."""
+        """How many of its actions are still open, on each review whose actions are made: one a pass stopped half way with is left
+        alone, since its last save still says who approved it."""
         count: dict = {}
         for a in door.rows(ags.ACTION, ["review"], self.unfinished(True)):
             ags.add(count, a.get("review"), 1)
-        was = {r["name"]: r.get("open_actions") for r in door.rows(ags.REVIEW, ["name", "open_actions"], [["open_actions", ">", 0]])
-               + self.batched(lambda b: door.rows(ags.REVIEW, ["name", "open_actions"], [["name", "in", b]]), count)}
+        was = {r["name"]: r.get("open_actions") for r in door.rows(ags.REVIEW, ["name", "open_actions"], [["actions_made", "=", 1], ["open_actions", ">", 0]])
+               + self.batched(lambda b: door.rows(ags.REVIEW, ["name", "open_actions"], [["name", "in", b], ["actions_made", "=", 1]]), count)}
         for name, n in was.items():
             if count.get(name, 0) != (n or 0):
                 self.moved(door, ags.REVIEW, name, {"open_actions": count.get(name, 0)})
