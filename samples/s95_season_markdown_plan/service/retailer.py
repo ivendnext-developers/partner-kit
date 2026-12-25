@@ -253,13 +253,16 @@ class Site:
         return {k: round(h, 6) for k, h in hand.items()}, cost, ordered, elsewhere
 
     def unposted(self, codes) -> list:
-        """Two reads: what the tills have sold and the stock record does not show yet, as iVendNext counts it in *Stock Projected
-        Quantity* (*Reserved for POS Transactions*): the sales of a day not closed, and goods paid for that are still to be handed over."""
+        """Three reads: what the tills have sold and the stock record does not show yet, as iVendNext counts it in *Stock Projected
+        Quantity* (*Reserved for POS Transactions*): the sales of a day not closed, the parts of the sets in them, and goods paid for
+        that are still to be handed over."""
         fields = [f"{child(TILL_LINE, 'item_code')} as item", f"{child(TILL_LINE, 'warehouse')} as store", f"sum({child(TILL_LINE, 'stock_qty')}) as units"]
         every, by = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]], f"{child(TILL_LINE, 'item_code')}, {child(TILL_LINE, 'warehouse')}"
         open_ = [["consolidated_invoice", "is", "not set"], [TILL_LINE, "transaction_mode", "!=", "Order"]]
         kept = [["consolidated_invoice", "is", "set"], [TILL_LINE, "transaction_mode", "=", "FulFillment"], [TILL_LINE, "custom_is_fulfillment_delivered", "=", 0], [TILL_LINE, "custom_is_fulfillment_returned", "=", 0]]
-        return [lambda w=w: by_names(lambda b: self.door.rows(TILL, fields, every + w + [[TILL_LINE, "item_code", "in", b]], group_by=by), codes) for w in (open_, kept)]
+        parts = [f"{child('Packed Item', 'item_code')} as item", f"{child('Packed Item', 'warehouse')} as store", f"sum({child('Packed Item', 'qty')}) as units"]
+        return [lambda w=w: by_names(lambda b: self.door.rows(TILL, fields, every + w + [[TILL_LINE, "item_code", "in", b]], group_by=by), codes) for w in (open_, kept)] + [
+            lambda: by_names(lambda b: self.door.rows(TILL, parts, every + [open_[0], ["transaction_mode", "!=", "Order"], ["Packed Item", "item_code", "in", b]], group_by=by.replace(TILL_LINE, "Packed Item")), codes)]
 
     def sold(self, codes, first: datetime.date, last: datetime.date) -> dict:
         """{(item, store): units that left the store by a sale from ``first`` to ``last``, less what came back}."""

@@ -80,7 +80,7 @@ class FashionTest(Case):
         self.assertEqual(self.lines["OVERCOAT"]["to_be_gone"], 55.4)
         self.assertEqual([x["item"] for x in p["lines"]], ["OVERCOAT", "VEST", "JACKET", "PARKA", "KIDS"])        # slowest sold through first
         self.assertEqual(self.lines["PARKA"]["till_prices"], "From 4 January: no change yet, $189.00\nFrom 18 January: 50% off, $94.50\nFrom 1 February: 70% off, $56.70")
-        self.assertEqual(self.said, ("Worked out: 5 lines at 18 stores, 1,755 units on hand, $102,653.00 at cost, $273,025.00 at ticket prices. Nothing stands in the way of approval.", "success"))
+        self.assertEqual(self.said, ("Worked out: 5 lines at 18 stores, 1,755 units on hand, $102,653.00 at cost, $273,025.00 at ticket prices. Nothing to put right.", "success"))
 
     def test_the_same_figures_where_prices_hold_tax_but_for_what_stands_against_cost(self):
         self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
@@ -104,7 +104,7 @@ class FashionTest(Case):
             t["taxes_and_charges"] = "VAT"
         p = self.work(self.name)
         self.assertEqual(self.steps(p, "against_cost", "below_cost", "stock_value"), [("prices include tax: not worked out", "", v) for v in (204816.7, 136512.5, 81907.5)])
-        self.assertEqual(p["to_know"], "Prices include tax, and a tax in the price is worked out on another tax: how a step stands against cost is not worked out.")
+        self.assertEqual(p["to_know"], "Prices include tax, and a tax in the price is worked out on another tax: no step is set against cost, and what sells below cost is not counted.")
 
     def test_an_items_own_rate_and_its_groups_are_taken_out(self):
         self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
@@ -177,12 +177,62 @@ class GardenTest(Case):
         self.assertEqual((self.lines["UMBRELLA"]["ticket_price"], self.lines["UMBRELLA"]["price_2"], self.lines["UMBRELLA"]["price_3"]), ("$199.00", "$139.30", "$137.40"))
         self.assertEqual(p["steps"][1]["price_changes"], "Cantilever umbrella: from 11 August its price on Retail is $229.00, and the till charges $160.30")
 
+    def test_a_new_arrival_on_a_plan_whose_first_step_is_over(self):
+        self.d.item("LAMP", "Garden lamp", group="Garden")
+        self.d.price("LAMP", 40.0, since="2027-08-04")
+        self.d.stock("LAMP", self.stores[0], 10, 9)
+        self.d.t[mdp.PLAN][self.name]["lines"].append({"name": "new", "idx": 9, "item": "LAMP", "starts_at": ""})
+        at = datetime.datetime(2027, 8, 5, 9, tzinfo=datetime.timezone.utc).timestamp()
+        self.svc = app.Service(CONF, tenant=self.d, now=lambda: at)
+        p = self.work(self.name)
+        self.assertEqual((p["in_the_way"], self.lines["LAMP"]["value_1"], self.lines["LAMP"]["value_2"]), ("", 320.0, 280.0))
+
     def test_a_step_under_way_is_priced_as_it_is_today(self):
         self.d.price("UMBRELLA", 199.0, since="2027-07-28")
         at = datetime.datetime(2027, 7, 29, 9, tzinfo=datetime.timezone.utc).timestamp()
         self.svc = app.Service(CONF, tenant=self.d, now=lambda: at)
         self.work(self.name)
         self.assertEqual((self.lines["UMBRELLA"]["ticket_price"], self.lines["UMBRELLA"]["price_1"]), ("$199.00", "$159.20"))
+
+
+class TaxTest(Case):
+    """One coat of $120.00 that cost $90.00, marked down by nothing at 1%: what is left of the price once its tax is out says which tax was taken."""
+
+    def rate(self, *, templates=(), own=(), group=(), head="VAT", tills=1, **store):
+        """The percent of tax the plan took out of the price, or why it took none."""
+        self.d = Door(mdp, app, self.today)
+        at = datetime.datetime.combine(self.today, datetime.time(9), datetime.timezone.utc).timestamp()
+        self.svc = app.Service(CONF, tenant=self.d, now=lambda: at)
+        for name, rate in (("VAT", 20), ("Low", 5)):
+            self.d.put("Sales Taxes and Charges Template", name, company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": rate, "included_in_print_rate": 1}])
+        for name, rate in templates:
+            self.d.put("Item Tax Template", name, company="Ace", disabled=0, taxes=[{"tax_type": "VAT - A", "tax_rate": rate, "not_applicable": 0}])
+        self.d.store("Duluth", tax=head, **store)
+        if tills == 2:
+            self.d.put("POS Profile", "Second", **{**{k: v for k, v in self.d.t["POS Profile"]["Duluth till"].items() if k != "name"}, "taxes_and_charges": "Low"})
+        self.d.store("Fargo", tax="VAT")
+        row = {"tax_category": "", "valid_from": None, "minimum_net_rate": 0, "maximum_net_rate": 0, "custom_warehouse": None}
+        self.d.item("COAT", price=100000.0, taxes=[{**row, **x} for x in own])
+        self.d.t["Item Group"]["Coats"]["taxes"] = [{**row, **x} for x in group]
+        self.d.stock("COAT", "Duluth", 1, 1.0)
+        p = self.work(self.d.plan("Coats", ["Duluth"], [("2027-01-04", 1)], ["COAT"], last="2027-01-31"))
+        says = p["steps"][0]["against_cost"]
+        return round((99000 / (float(says.split()[0].strip("$").replace(",", "")) + 1) - 1) * 100, 2) if says.startswith("$") else p["to_know"].split("Prices include tax, and ")[1].split(":")[0]
+
+    def test_whose_tax_is_in_the_price(self):
+        for want, case in ((20, {}), (5, {"head": "Low"}),
+                           (5, {"templates": [("Five", 5)], "custom_item_tax_template": "Five"}),                                              # the warehouse's own default
+                           (12, {"templates": [("Five", 5), ("Twelve", 12)], "custom_item_tax_template": "Five", "own": [{"item_tax_template": "Twelve"}]}),     # the item's comes first
+                           (12, {"templates": [("Twelve", 12)], "group": [{"item_tax_template": "Twelve"}]}),
+                           (20, {"templates": [("Twelve", 12)], "own": [{"item_tax_template": "Twelve", "custom_warehouse": "Fargo"}]}),          # a row for another store
+                           (12, {"templates": [("Twelve", 12)], "own": [{"item_tax_template": "Twelve", "custom_warehouse": "Duluth"}]}),
+                           (20, {"templates": [("Twelve", 12)], "own": [{"item_tax_template": "Twelve", "valid_from": "2027-02-01"}]}),           # not yet
+                           ("a store's till profile names no tax template", {"head": ""}),
+                           ("a store's tills are taxed differently", {"tills": 2}),
+                           ("an item's tax goes by the tax category of the sale", {"category": "Eat in", "modes": ["Take away"], "templates": [("Zero", 0)], "own": [{"item_tax_template": "Zero", "tax_category": "Take away"}]}),
+                           ("an item's tax goes by its price", {"templates": [("Zero", 0), ("Twelve", 12)], "own": [{"item_tax_template": "Zero", "maximum_net_rate": 90000}, {"item_tax_template": "Twelve", "minimum_net_rate": 90001, "maximum_net_rate": 999999}]})):
+            with self.subTest(case):
+                self.assertEqual(self.rate(**case), want)
 
 
 class CentTest(unittest.TestCase):
@@ -276,6 +326,29 @@ class CountTest(Case):
         self.go()
         self.assertEqual(self.lines["CAP"]["on_hand"], 20 - 3 + 1 - 4)
 
+    def test_the_parts_of_a_set_sold_today_are_off_the_shelf(self):
+        self.d.stock("CAP", "Duluth", 20, 2)
+        self.d.rung("GIFTSET", "Duluth", 2, parts=[("CAP", 2)])
+        self.d.rung("GIFTSET", "Duluth", 5, parts=[("CAP", 5)], invoice="SINV-1")
+        self.d.rung("GIFTSET", "Duluth", 4, parts=[("CAP", 4)], mode="Order", line_mode="Order")
+        self.go()
+        self.assertEqual(self.lines["CAP"]["on_hand"], 18)
+
+    def test_a_season_planned_a_quarter_ahead_counts_the_last_13_weeks(self):
+        self.d.stock("CAP", "Duluth", 10, 2)
+        self.d.moved("CAP", "Duluth", -90, "2026-12-21"), self.d.moved("CAP", "Duluth", -7, "2026-09-20")
+        p = self.work(self.d.plan("Caps", ["Duluth"], [("2027-04-05", 50)], ["CAP"], last="2027-05-31"))
+        self.assertEqual((self.lines["CAP"]["sold"], self.lines["CAP"]["sold_through"], p["to_know"]), (90, "90.0%", "Sold is counted from 28 September 2026, 13 weeks before today."))
+
+    def test_a_tax_unread_at_one_store_counts_no_line_below_cost(self):
+        self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
+        self.d.t["POS Profile"]["Duluth till"]["taxes_and_charges"] = "VAT"
+        for s in ("Duluth", "Fargo"):
+            self.d.stock("CAP", s, 10, 9.0)
+        p = self.work(self.d.plan("Caps", ["Duluth", "Fargo"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31"))
+        self.assertEqual((self.lines["CAP"]["below_1"], p["steps"][0]["below_lines"], p["steps"][0]["against_cost"]), (0, 0, "prices include tax: not worked out"))
+        self.assertIn("a store's till profile names no tax template", p["to_know"])
+
     def test_a_store_below_nought_holds_none(self):
         self.d.store("Bangor")
         self.d.stock("CAP", "Duluth", -4, 2)
@@ -321,7 +394,7 @@ class CountTest(Case):
     def test_stock_with_no_cost_is_said(self):
         self.d.stock("CAP", "Duluth", 10, 0)
         p = self.go()
-        self.assertEqual((p["cost_value"], p["to_know"]), (0.0, "Sold is counted from 5 October 2026, 13 weeks before the first step.\n10 of Knit cap have no cost in iVendNext and count as nothing at cost."))
+        self.assertEqual((p["cost_value"], p["to_know"]), (0.0, "Sold is counted from 28 September 2026, 13 weeks before today.\n10 of Knit cap have no cost in iVendNext and count as nothing at cost."))
 
     def test_below_cost_is_tested_against_both_costs(self):
         self.d.t["Item"]["CAP"]["last_purchase_rate"] = 6.0
@@ -344,7 +417,7 @@ class CountTest(Case):
 
 
 class WayTest(Case):
-    """What stands in the way of approval, each worded as what to do."""
+    """What to put right, each worded as what to do."""
 
     def setUp(self):
         super().setUp()
@@ -363,16 +436,26 @@ class WayTest(Case):
     def test_a_percentage_is_between_1_and_99(self):
         self.assertEqual(self.way([("2027-01-04", 30), ("2027-01-18", 0)]), ["Step 2 has no percentage. Type one between 1 and 99."])
         self.assertEqual(self.way([("2027-01-04", 100)]), ["Step 1 has 100%. Type one between 1 and 99."])
-        self.assertEqual(self.way(lines=[("PARKA", {"own_2": "half"})]), ["Blue parka has half at step 2. Type a percentage between 1 and 99, or clear it."])
-        self.assertEqual([mdp.own({"own_1": x}, 1) for x in ("40", " 40 % ", "12,5", "", None, "0")], [40, 40, 12.5, 0, 0, 0])
-        self.assertEqual(self.way(lines=[("PARKA", {"own_2": "120"})]), ["Blue parka has 120% at step 2. Type a percentage between 1 and 99, or clear it."])
+        self.assertEqual(self.way(lines=[("PARKA", {"own_2": "half"})]), ["Blue parka has half at step 2. Type a percentage between 1 and 99, or clear it. To hold it back from the first steps, use Starts at."])
+        self.assertEqual([mdp.own({"own_1": x}, 1) for x in ("40", " 40 % ", "12,5", "", None, "0", "100", "nan")], [40, 40, 12.5, 0, 0, None, None, None])
+        self.assertEqual(self.way(lines=[("PARKA", {"own_2": "120"})]), ["Blue parka has 120 at step 2. Type a percentage between 1 and 99, or clear it. To hold it back from the first steps, use Starts at."])
+
+    def test_a_typed_0_is_not_the_steps_percentage(self):
+        self.assertEqual(self.way(lines=[("PARKA", {"own_1": "0"})]), ["Blue parka has 0 at step 1. Type a percentage between 1 and 99, or clear it. To hold it back from the first steps, use Starts at."])
 
     def test_a_later_step_is_never_less(self):
         self.assertEqual(self.way(lines=[("PARKA", {"own_1": "60"})]),
                          ["Blue parka is 60% at step 1 and 50% at step 2. A later step cannot be less: its price would go back up. Raise step 2 or lower step 1."])
         self.assertEqual(self.way([("2027-01-04", 50), ("2027-01-18", 30)], ["PARKA", "VEST"]),
                          ["Step 2 is 30% and step 1 is 50%. A later step cannot be less: prices would go back up. Raise step 2 or lower step 1."])        # once, not for every line
-        self.assertEqual(self.way(lines=[("PARKA", {"starts_at": "2", "own_1": "60"})]), [""])                  # it is held back from the first
+        self.assertEqual(self.way([("2027-01-04", 30), ("2027-01-18", 50)], [("PARKA", {"starts_at": "2"})]), [""])
+
+    def test_a_percentage_before_the_line_starts(self):
+        self.assertEqual(self.way(lines=[("PARKA", {"starts_at": "2", "own_1": "60"})]), ["Blue parka starts at step 2 and has 60% at step 1. Clear the percentage, or start it earlier."])
+
+    def test_a_last_day_that_has_passed(self):
+        self.assertEqual(self.way([("2026-11-01", 30)], last="2026-12-27"), ["The last day, 27 December 2026, has passed. Give the plan a later one."])
+        self.assertEqual(self.way([("2026-11-01", 30)], last="2026-12-28"), [""])
 
     def test_an_item_stands_on_one_line(self):
         self.assertEqual(self.way(lines=["PARKA", "VEST", "PARKA"]), ["Blue parka is on two lines. Take one off."])
@@ -407,7 +490,7 @@ class WayTest(Case):
     def test_an_empty_plan_says_what_it_needs(self):
         self.assertEqual(self.way([], [], None), ["The plan has no step. Add one: its first day and its percentage off the ticket price.", "The plan has no last day. Give it one: the last day of the last step.",
                                                   "The plan has no lines. Add them by hand, paste a column of item codes, or press Add lines."])
-        self.assertEqual(self.said, ("3 things to put right before approval. The plan has no step. Add one: its first day and its percentage off the ticket price. The rest are on the plan.", "warning"))
+        self.assertEqual(self.said, ("3 things to put right. The plan has no step. Add one: its first day and its percentage off the ticket price. The rest are on the plan.", "warning"))
 
     def test_a_store_that_sells_nothing(self):
         self.d.store("Depot", None, till=False)

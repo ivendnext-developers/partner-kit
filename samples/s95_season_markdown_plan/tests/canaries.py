@@ -20,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C, S, H, MF = "mdp.py", "service/app.py", "service/retailer.py", "manifest.json"
 F, G, N, P, Q, W = (f"test_sums.{x}Test." for x in ("Fashion", "Garden", "Cent", "Prices", "Count", "Way"))
 B, A, T = (f"test_service.{x}Test." for x in ("Press", "Add", "Pass"))
+X = "test_sums.TaxTest.test_whose_tax_is_in_the_price"
 D, M = "test_door.", "test_manifest.ManifestTest."
 
 CANARIES = [
@@ -30,8 +31,8 @@ CANARIES = [
     ("always off the ticket, a line's own percentage first", C, "return own(line, step.n) or step.percent", "return step.percent", F + "test_every_figure_of_the_worked_example"),
     ("a line held back from the first step", C, "        if step.n < self.starts(line):\n            return 0.0\n", "", F + "test_every_figure_of_the_worked_example"),
     # the price in force
-    ("a step is priced on its own first day", C, "max(s.first, today) if s.first and", "today if s.first and", G + "test_a_price_saved_to_start_inside_a_step"),
-    ("a step under way is priced as it is today", C, "max(s.first, today) if s.first and", "s.first if s.first and", G + "test_a_step_under_way_is_priced_as_it_is_today"),
+    ("a step is priced on its own first day", C, "max(s.first or today, today) for s", "today for s", G + "test_a_price_saved_to_start_inside_a_step"),
+    ("a step under way is priced as it is today", C, "max(s.first or today, today) for s", "s.first or today for s", G + "test_a_step_under_way_is_priced_as_it_is_today"),
     ("a price that has ended is not in force", C, "<= (day(r.get(\"valid_upto\")) or d)]", "]", G + "test_a_dated_price_that_ends_inside_a_step"),
     ("a price that ends inside a step is listed", C, " | {d + datetime.timedelta(days=1) for r in rows if (d := day(r.get(\"valid_upto\")))}", "", G + "test_a_dated_price_that_ends_inside_a_step"),
     ("a price by the dozen is not the price of one", C, "r = next((r for r in mine if num(r.get(\"packing_unit\")) <= 1), None)", "r = mine[0]", P + "test_the_price_of_one_comes_before_a_packs"),
@@ -41,7 +42,11 @@ CANARIES = [
     ("the default list only where the site falls back to it", H, 'if mdp.num(selling.get("fallback_to_default_price_list")) else ""', "", P + "test_the_sites_default_list_where_it_falls_back_to_it"),
     # what is counted
     ("what tills sold and have not posted is off the shelf", H, "hand[k] = hand.get(k, 0.0) - n", "pass", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
-    ("goods paid for and not handed over", H, "for w in (open_, kept)]", "for w in (open_,)]", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
+    ("goods paid for and not handed over", H, "for w in (open_, kept)] + [", "for w in (open_,)] + [", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
+    ("the parts of a set sold today", H, "            lambda: by_names(lambda b: self.door.rows(TILL, parts, ", "            lambda: () and by_names(lambda b: self.door.rows(TILL, parts, ", Q + "test_the_parts_of_a_set_sold_today_are_off_the_shelf"),
+    ("a typed 0 is asked about, never read as the step's", C, "(x if 1 <= (x := float(s)) <= 99 else None) if s else 0.0", "float(s) if s else 0.0", W + "test_a_typed_0_is_not_the_steps_percentage"),
+    ("a season planned ahead counts the last 13 weeks", S, "min(first or site.today, site.today)", "(first or site.today)", Q + "test_a_season_planned_a_quarter_ahead_counts_the_last_13_weeks"),
+    ("no count of some of its stores", C, 'step["net"], step["below"] = None, 0.0', 'step["net"] = None', Q + "test_a_tax_unread_at_one_store_counts_no_line_below_cost"),
     ("an order takes nothing off the shelf", H, ', [TILL_LINE, "transaction_mode", "!=", "Order"]]', "]", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
     ("a store below nought holds none", C, "if (h := self.hand.get((c, s), 0.0)) > 0]", "if (h := self.hand.get((c, s), 0.0))]", Q + "test_a_store_below_nought_holds_none"),
     ("only sales count as sold", H, '["voucher_type", "in", SALES], ', "", Q + "test_only_sales_count_as_sold_and_what_came_back_is_taken_off"),
@@ -56,12 +61,20 @@ CANARIES = [
     ("a tax nobody can be sure of is never guessed", C, 'raise Unread("a tax in the price is worked out on another tax")', "pass", F + "test_a_tax_nobody_can_be_sure_of_leaves_the_figure_out_and_says_why"),
     ("an item's own rate comes first", H, "ladder, g, group = [own.get(c, [])], ", "ladder, g, group = [[]], ", F + "test_an_items_own_rate_and_its_groups_are_taken_out"),
     ("a cost in another currency is never set against the price", C, 'all(x["cost_currency"] in ("", x["currency"]) for x in self.stores.values())', "True", Q + "test_the_cost_in_another_currency_is_never_set_against_the_price"),
-    # what stands in the way
+    # what to put right
     ("a later step is never less", C, "if was and p and p < was[1] and (mine or was[2]):", "if False:", W + "test_a_later_step_is_never_less"),
     ("said once, of the steps, not for every line", C, " and (mine or was[2]):", ":", W + "test_a_later_step_is_never_less"),
     ("steps in order", C, "elif a and a.first and b.first <= a.first:", "elif False:", W + "test_the_steps_dates"),
     ("an item with no price at a store", C, "for item, at in work.no_price().items():", "for item, at in ():", W + "test_an_item_with_no_price_at_a_store"),
-    ("a size on a plan with its style", C, "if (of := work.style_of(item) if work else None) and", "if (of := None) and", W + "test_an_item_stands_on_one_line"),
+    ("a size on a plan with its style", C, "if (of := work.style_of(item)) and", "if (of := None) and", W + "test_an_item_stands_on_one_line"),
+    ("a last day that has passed", C, "elif plan.last < work.today:", "elif False:", W + "test_a_last_day_that_has_passed"),
+    ("a percentage before the line starts", C, "elif mine and s.n < Plan.starts(ln):", "elif False:", W + "test_a_percentage_before_the_line_starts"),
+    ("the warehouse's own default tax", C, 'for rows in ladder) if t), None) or place.get("fallback")', "for rows in ladder) if t), None)", X),
+    ("a till with no tax template of its own", H, 'None if p["company"] in held else []', "[]", X),
+    ("tills of one store taxed differently", C, 'if len(found) != 1:', "if not found:", X),
+    ("a service mode's tax category", H, ' | self.modes.get(p["name"], set())', "", X),
+    ("a tax that goes by its price", C, 'raise Unread("an item\'s tax goes by its price")', "pass", X),
+    ("a store's own tax row", C, 'and r.get("custom_warehouse") in (None, "", store) and', "and", X),
     ("stores in two currencies", C, "if len(work.currencies) > 1:", "if False:", W + "test_two_currencies"),
     # the presses and the pass
     ("a press is checked", S, "if not any(verify(ts, sig, raw, s.decode()) for s in secrets):", "if not secrets:", B + "test_a_press_that_is_not_the_retailers_reads_nothing"),

@@ -2,7 +2,7 @@
 """S95 — *Season markdown plan*: the service that works a markdown plan out (standard library only).
 
     POST /mdp/work      *Work out* on a plan: stock, prices and sales are read afresh and every figure of the plan is written,
-                        with what stands in the way of approval. Nothing a person typed is changed; the lines are put in the
+                        with what must be put right. Nothing a person typed is changed; the lines are put in the
                         order of the slowest sold through first.
     POST /mdp/add       *Add lines* on a plan: one line for each style or item of a group (and a brand), and the plan is worked out.
     a schedule ``pass`` (every 5 minutes): a plan too large for a press is worked out; and each plan that is not over is worked
@@ -133,7 +133,7 @@ class Service:
         codes = {c for its in sizes.values() for c in its}
         in_time()
         yesterday, first = site.today - datetime.timedelta(days=1), next((s.first for s in plan.steps if s.first), None)
-        since = mdp.day(plan.doc.get("sold_from")) or (first or site.today) - datetime.timedelta(weeks=mdp.SOLD_WEEKS)
+        since = mdp.day(plan.doc.get("sold_from")) or min(first or site.today, site.today) - datetime.timedelta(weeks=mdp.SOLD_WEEKS)      # a step still to come counts the last 13 weeks
         a, b = mdp.last_weeks(site.today, site.first_day)
         (hand, cost, ordered, elsewhere), prices = together([lambda: site.shelf(codes, stores), lambda: site.prices(codes, items, {x["price_list"] for x in stores.values()})])
         in_time()
@@ -142,7 +142,7 @@ class Service:
         for (c, s), n in (*hand.items(), *sold.items(), *rate.items()):
             if s in stores and abs(n - round(n)) > 0.0005:
                 items[c]["in_parts"] = True                     # sold by weight or length, whatever its unit says
-        know = [f"Sold is counted from {mdp.said(since, True)}, {mdp.SOLD_WEEKS} weeks before the first step."] if first and not plan.doc.get("sold_from") else []
+        know = [f"Sold is counted from {mdp.said(since, True)}, {mdp.SOLD_WEEKS} weeks before {'the first step' if first < site.today else 'today'}."] if first and not plan.doc.get("sold_from") else []
         know += [f"{mdp.text(items[i].get('item_name')) or i} is disabled: no till sells it." for i in dict.fromkeys(ln.get("item") for ln in plan.lines) if i in items and mdp.num(items[i].get("disabled"))]
         return {"stores": stores, "items": items, "sizes": sizes, "hand": hand, "cost": cost, "sold": sold, "rate": rate, "ordered": ordered, "elsewhere": elsewhere, "prices": prices, "taxes": taxes}, money, bare, know
 
@@ -153,7 +153,7 @@ class Service:
         facts, money, bare, know = self.facts(site, plan, end)
         work = mdp.Work(plan, facts, money, site.today)
         got = work.run()
-        way = mdp.stands_in_the_way(plan, work) + [f"{s} has no selling price list, or is closed. Take it off this plan, or give it one." for s in bare]
+        way = mdp.put_right(plan, work) + [f"{s} has no selling price list, or is closed. Take it off this plan, or give it one." for s in bare]
         for row, figures in zip(doc.get("steps") or [], got["steps"]):
             row.update(figures)
         lines = []
@@ -167,9 +167,9 @@ class Service:
             **head, "steps": doc.get("steps") or [], "lines": lines, "worked_out_at": site.now.strftime("%Y-%m-%d %H:%M:%S"), "asked": 0, "progress": "",
             "stores_words": mdp.many(n, "store") if named else f"Every selling store: {n}", "in_the_way": mdp.first_of(way), "to_know": mdp.first_of([*know, *work.know]), "modified": doc["modified"]})
         if way:
-            return f"{said}{mdp.many(len(dict.fromkeys(way)), 'thing')} to put right before approval. {way[0]}" + (" The rest are on the plan." if len(way) > 1 else ""), "warning"
+            return f"{said}{mdp.many(len(dict.fromkeys(way)), 'thing')} to put right. {way[0]}" + (" The rest are on the plan." if len(way) > 1 else ""), "warning"
         return (f"{said}Worked out: {mdp.many(len(lines), 'line')} at {mdp.many(n, 'store')}, {mdp.units(head['on_hand'])} units on hand, {money.say(head['cost_value'])} at cost, "
-                f"{money.say(head['ticket_value'])} at ticket prices. Nothing stands in the way of approval."), "success"
+                f"{money.say(head['ticket_value'])} at ticket prices. Nothing to put right."), "success"
 
     def work(self, door, name: str, inputs: dict) -> tuple[str, str]:
         """The press *Work out*: on the plan as it was saved."""

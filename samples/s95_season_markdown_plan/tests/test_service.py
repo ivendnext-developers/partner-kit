@@ -88,7 +88,7 @@ class AddTest(Case):
     def test_a_groups_styles_and_items_in_stock_at_the_plans_stores(self):
         name = self.plan()
         self.assertEqual(sorted(self.add(name)), ["CAP", "PARKA"])                 # the style once, a sub-group with it; no garden chair, nothing that cannot be sold from stock
-        self.assertEqual(self.said, ("2 lines added. Worked out: 2 lines at 1 store, 8 units on hand, $220.00 at cost, $617.00 at ticket prices. Nothing stands in the way of approval.", "success"))
+        self.assertEqual(self.said, ("2 lines added. Worked out: 2 lines at 1 store, 8 units on hand, $220.00 at cost, $617.00 at ticket prices. Nothing to put right.", "success"))
         self.assertEqual({x["item"]: x["on_hand"] for x in self.d.t[mdp.PLAN][name]["lines"]}, {"CAP": 5, "PARKA": 3})
 
     def test_everything_sold_from_stock_and_one_brand(self):

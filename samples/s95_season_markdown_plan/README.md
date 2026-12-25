@@ -2,14 +2,14 @@
 
 A chain ends a season in steps: 30% off, then 50%, then 70%, and whatever is left on the last day. Today that is often a spreadsheet, rebuilt each week from two reports. This app keeps the plan in iVendNext Desk. A buyer names the stores, up to four steps and up to 300 lines, and presses **Work out**. Beside each line she reads what is on hand at those stores, how fast it sells, and what the stock on hand is worth at each step's prices.
 
-**This version plans.** It changes no price and sets up no promotion. The [recipe](../../recipes/season_markdown_plan.md#a-step-at-the-tills) says what your app must send to put a step on the tills.
+**This version plans.** It changes no price, sets up no promotion and asks nobody's approval. The [recipe](../../recipes/season_markdown_plan.md#a-step-at-the-tills) says what your app must send to put a step on the tills.
 
 | Where | What happens |
 |---|---|
 | **Markdown plan**, its steps | a first day and a percentage off the ticket price, for each step. **Work out** adds what the stock on hand would bring at the step's prices, what the step takes off, how that stands against cost, and how many lines sell below cost |
 | its lines | a style, or an item with no sizes. A line can start at a later step, or take a percentage of its own at any step. It shows on hand, sold through, weeks of stock and, opened, every other figure |
 | **Add lines** | asks for an item group, and a brand if the buyer wants one, and adds a line for each style in stock at the plan's stores |
-| *What stands in the way of approval* | each mistake that would put a wrong price on a till or a wrong sum in the plan, said as what to do |
+| *What to put right* | each mistake that would put a wrong sum in the plan, or a wrong price on a till once somebody carries it out, said as what to do |
 
 Nothing is a forecast and nothing is suggested. Every figure is a count, a price, or one multiplied by the other, and the screen says how each is made.
 
@@ -27,7 +27,7 @@ ivn new acme_season --from s95
 
 What a partner usually changes:
 
-- **What stands in the way:** `stands_in_the_way` in `mdp.py`. A retailer with a deepest markdown of its own adds a line there.
+- **What must be put right:** `put_right` in `mdp.py`. A retailer with a deepest markdown of its own adds a line there.
 - **What counts as sold:** `Site.sold` in `service/retailer.py` reads the stock ledger, so a sale counts once, however it was rung, ordered or delivered.
 - **How far back sales are counted when nobody says:** `SOLD_WEEKS` in `mdp.py`, 13 weeks before the first step.
 - **The hour of the night's work:** `NIGHT` in `service/app.py`, 02:00 on the site's clock.
@@ -71,7 +71,7 @@ The tests: `python3 -m unittest discover -s samples/s95_season_markdown_plan/tes
 
 ## What it does not do
 
-- It puts nothing on a till and tells no store. It has no approval of its own yet.
+- It puts nothing on a till, tells no store, and has no approval.
 - It takes percentages, never a new price such as $39.99.
 - It leaves out goods sold by weight or length, and gift cards: they are listed, and the line says why.
 - It shows a style whole. A line's worst sizes or stores are not named.
@@ -86,4 +86,4 @@ The app's prefix is a setting (`MDP_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.1.0
 
-- First version in the kit: the plan, its figures, and what must be put right before it can be approved.
+- First version in the kit: the plan, its figures, and what must be put right in it.

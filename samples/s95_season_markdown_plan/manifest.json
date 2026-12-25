@@ -86,7 +86,7 @@
      "fieldtype": "Data",
      "label": "Below cost",
      "columns": 3,
-     "description": "Lines whose till price, without tax, is under the store's cost or the last purchase price of a size it has in stock, and the units in them.",
+     "description": "Lines whose price at this step, without tax, is under the store's cost or the last purchase price of a size it has in stock, and the units in them.",
      "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1
@@ -154,7 +154,7 @@
      "label": "Item",
      "options": "Item",
      "reqd": 1,
-     "columns": 2,
+     "columns": 3,
      "link_filters": "[[\"Item\", \"variant_of\", \"is\", \"not set\"]]",
      "description": "A style, or an item with no sizes. All the sizes of a style are marked down together.",
      "in_list_view": 1
@@ -221,7 +221,7 @@
      "fieldname": "sold",
      "fieldtype": "Float",
      "label": "Sold",
-     "description": "Units these stores sold from Sales counted from to yesterday, less what customers brought back.",
+     "description": "Units that left these stores by a sale, from Sales counted from to yesterday, less what came back into their stock.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -284,7 +284,7 @@
      "fieldname": "till_prices",
      "fieldtype": "Small Text",
      "label": "Till price from each step's date",
-     "description": "What a till charges for one unit: the percentage off the ticket price, that price rounded as your site rounds.",
+     "description": "What a till would charge for one unit: the percentage off the ticket price, that price rounded as your site rounds.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -529,13 +529,13 @@
      "fieldname": "sold_from",
      "fieldtype": "Date",
      "label": "Sales counted from",
-     "description": "The day these goods went on sale. Blank: 13 weeks before the first step."
+     "description": "The day these goods went on sale. Blank: 13 weeks before the first step, or before today where that is still to come."
     },
     {
      "fieldname": "last_day",
      "fieldtype": "Date",
      "label": "Last day",
-     "description": "The last day of the last step. From the next morning the goods are back at the ticket price.",
+     "description": "The last day of the last step.",
      "in_list_view": 1
     },
     {
@@ -583,7 +583,7 @@
     {
      "fieldname": "in_the_way",
      "fieldtype": "Small Text",
-     "label": "What stands in the way of approval",
+     "label": "What to put right",
      "depends_on": "in_the_way",
      "read_only": 1,
      "no_copy": 1
@@ -619,7 +619,7 @@
      "fieldtype": "Table",
      "label": "Steps",
      "options": "PP MDP Plan Step",
-     "description": "Up to four. Each percentage is off the ticket price."
+     "description": "Up to four. Each percentage is off the ticket price. This version plans: it changes no price at the tills."
     },
     {
      "fieldname": "sec_totals",

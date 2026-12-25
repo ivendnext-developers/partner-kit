@@ -11,7 +11,7 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIELD = re.compile(r"^`tab(.+?)`\.(\w+)(?: as (\w+))?$")
 SUM = re.compile(r"^sum\((?:`tab(.+?)`\.)?(\w+)\) as (\w+)$")
-CHILD = {"Retail Service Mode": "modes", "Sales Taxes and Charges": "taxes", "Item Tax": "taxes", "Item Tax Template Detail": "taxes", "UOM Conversion Detail": "uoms", "POS Invoice Item": "items"}
+CHILD = {"Retail Service Mode": "modes", "Sales Taxes and Charges": "taxes", "Item Tax": "taxes", "Item Tax Template Detail": "taxes", "UOM Conversion Detail": "uoms", "POS Invoice Item": "items", "Packed Item": "packed_items"}
 TODAY = datetime.date(2026, 12, 28)          # the Monday example A is read on
 SYSTEM = {"time_zone": "UTC", "first_day_of_the_week": "Monday", "rounding_method": "Commercial Rounding", "number_format": "#,###.##", "currency_precision": "", "use_number_format_from_currency": 0}
 
@@ -70,8 +70,8 @@ class Door:
         """A row of the stock ledger: a sale is below nought."""
         self.put("Stock Ledger Entry", f"L{self.count + 1:06}", item_code=item, warehouse=store, actual_qty=qty, posting_date=on, voucher_type=kind, is_cancelled=canceled)
 
-    def rung(self, item, store, qty, mode="Sale", line_mode="Sale", invoice=None, docstatus=1, credit=None, **line):
-        self.put("POS Invoice", f"R{self.count + 1:06}", docstatus=docstatus, transaction_mode=mode, consolidated_invoice=invoice, custom_consolidated_credit_note=credit,
+    def rung(self, item, store, qty, mode="Sale", line_mode="Sale", invoice=None, docstatus=1, credit=None, parts=(), **line):
+        self.put("POS Invoice", f"R{self.count + 1:06}", docstatus=docstatus, transaction_mode=mode, consolidated_invoice=invoice, custom_consolidated_credit_note=credit, packed_items=[{"item_code": i, "warehouse": store, "qty": n} for i, n in parts],
                  items=[{"item_code": item, "warehouse": store, "stock_qty": qty, "transaction_mode": line_mode, "custom_is_fulfillment_delivered": 0, "custom_is_fulfillment_returned": 0, **line}])
 
     def plan(self, title="Winter", stores=(), steps=(), lines=(), last=None, **more):

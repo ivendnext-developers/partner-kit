@@ -6,7 +6,7 @@ item with no sizes). ``Work`` takes what was read of the retailer's site and giv
     on hand, at cost and at ticket prices · sold, sold through, a week, weeks of stock · the till price from each step's
     first day · what the stock on hand would bring at each step · what that takes off · how it stands against cost
 
-``stands_in_the_way`` is what must be put right before a plan can be approved, each worded as what to do.
+``put_right`` is what must be put right in a plan before anyone acts on it, each worded as what to do.
 
 THE TILL'S PRICE IS THE TILL'S ARITHMETIC. A till takes the percentage off the item's price in the unit it is sold in and rounds
 the PRICE, not the discount, to the site's money places by the site's rounding method (``rounded``: the three methods a site can
@@ -26,7 +26,7 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 STEPS, LINES_MAX = 4, 300
 SOLD_WEEKS, RATE_WEEKS = 13, 4                 # sold is counted from 13 weeks before the first step; a week's rate from the last 4
-SAID = 50                                      # lines of what stands in the way; the rest are counted
+SAID = 50                                      # lines of what to put right; the rest are counted
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = "January February March April May June July August September October November December".split()
 LEGACY, BANKERS, COMMERCIAL = "Banker's Rounding (legacy)", "Banker's Rounding", "Commercial Rounding"
@@ -95,10 +95,11 @@ def pct(x: float) -> str:
 
 
 def own(line: dict, n: int) -> float | None:
-    """A line's own percentage at step ``n`` as it was typed (*40*, *40%*, *12,5*): 0 where nothing was, None where it is no number."""
+    """A line's own percentage at step ``n`` as it was typed (*40*, *40%*, *12,5*): 0 where nothing was, None where it is no
+    percentage from 1 to 99. A typed 0 is one of those: it would read as *follow the step*, and she meant none."""
     s = text(line.get(f"own_{n}")).removesuffix("%").strip().replace(",", ".")
     try:
-        return float(s) if s else 0.0
+        return (x if 1 <= (x := float(s)) <= 99 else None) if s else 0.0
     except ValueError:
         return None
 
@@ -327,16 +328,18 @@ class Plan:
         return own(line, step.n) or step.percent
 
 
-def stands_in_the_way(plan: Plan, work: "Work | None" = None) -> list:
-    """What must be put right before the plan can be approved: each would put a wrong price on a till, or a wrong sum in front
-    of the approver. Read again at every *Work out*, so a planner meets it while she can still mend it."""
-    out, steps, called = [], plan.steps, (work.called if work else lambda i: i)
+def put_right(plan: Plan, work: "Work") -> list:
+    """What must be put right in a plan: each would put a wrong price on a till once the plan is carried out, or a wrong sum in front of
+    whoever reads it. Read again at every *Work out*, so a planner meets it while she can still mend it."""
+    out, steps, called = [], plan.steps, work.called
     if not steps:
         out.append("The plan has no step. Add one: its first day and its percentage off the ticket price.")
     if len(steps) > STEPS:
         out.append(f"The plan has {len(steps)} steps. A plan holds {STEPS}: take out the others.")
     if not plan.last:
         out.append("The plan has no last day. Give it one: the last day of the last step.")
+    elif plan.last < work.today:
+        out.append(f"The last day, {said(plan.last, True)}, has passed. Give the plan a later one.")
     if not plan.lines:
         out.append("The plan has no lines. Add them by hand, paste a column of item codes, or press Add lines.")
     if len(plan.lines) > LINES_MAX:
@@ -358,26 +361,27 @@ def stands_in_the_way(plan: Plan, work: "Work | None" = None) -> list:
         if item in seen:
             out.append(f"{name} is on two lines. Take one off.")
         seen[item] = ln
-        if (of := work.style_of(item) if work else None) and any(x.get("item") == of for x in plan.lines):
+        if (of := work.style_of(item)) and any(x.get("item") == of for x in plan.lines):
             out.append(f"{name} is a size of {called(of)}, which is on the plan too. Take one of the two off.")
         if steps and Plan.starts(ln) > len(steps):
             out.append(f"{name} starts at step {Plan.starts(ln)}, and the plan has {many(len(steps), 'step')}. Give it an earlier one.")
         was = None
         for s in steps:
             mine = own(ln, s.n)
-            if mine is None or mine and not 1 <= mine <= 99:
-                out.append(f"{name} has {text(ln.get(f'own_{s.n}')) if mine is None else pct(mine)} at step {s.n}. Type a percentage between 1 and 99, or clear it.")
+            if mine is None:
+                out.append(f"{name} has {text(ln.get(f'own_{s.n}'))} at step {s.n}. Type a percentage between 1 and 99, or clear it. To hold it back from the first steps, use Starts at.")
+            elif mine and s.n < Plan.starts(ln):
+                out.append(f"{name} starts at step {Plan.starts(ln)} and has {pct(mine)} at step {s.n}. Clear the percentage, or start it earlier.")
             p = plan.off(ln, s)
             if was and p and p < was[1] and (mine or was[2]):             # both the steps' own: said once, of the steps
                 out.append(f"{name} is {pct(was[1])} at step {was[0]} and {pct(p)} at step {s.n}. A later step cannot be less: its price would go back up. Raise step {s.n} or lower step {was[0]}.")
             was = (s.n, p, mine) if p else was
-    if work:
-        if len(work.currencies) > 1:
-            out.append(f"These stores sell in {len(work.currencies)} currencies ({names(sorted(work.currencies))}). Make a plan for each.")
-        if not work.stores:
-            out.append("None of these stores is a selling store with a price list. Pick others.")
-        for item, at in work.no_price().items():
-            out.append(f"{called(item)} has no price on the price list of {names(at)}. Give it a price there, or take the line or the store{'s' if len(at) > 1 else ''} off this plan.")
+    if len(work.currencies) > 1:
+        out.append(f"These stores sell in {len(work.currencies)} currencies ({names(sorted(work.currencies))}). Make a plan for each.")
+    if not work.stores:
+        out.append("None of these stores is a selling store with a price list. Pick others.")
+    for item, at in work.no_price().items():
+        out.append(f"{called(item)} has no price on the price list of {names(at)}. Give it a price there, or take the line or the store{'s' if len(at) > 1 else ''} off this plan.")
     return out
 
 
@@ -414,7 +418,7 @@ class Work:
             self.lists.setdefault(x["price_list"], []).append(s)
         self.currencies = {x["currency"] for x in self.stores.values() if x["currency"]}
         self.same_money = all(x["cost_currency"] in ("", x["currency"]) for x in self.stores.values())
-        self.days = {s.n: max(s.first, today) if s.first and (s.last is None or s.last >= today) else s.first or today for s in plan.steps}      # a step under way is priced as it is today
+        self.days = {s.n: max(s.first or today, today) for s in plan.steps}      # a step under way, or over, is priced as it is today
         self.know: list = []
 
     def called(self, item) -> str:
@@ -499,8 +503,8 @@ class Work:
                 try:
                     net = till / (1 + self.taxes.at(c, st, till, d) / 100)
                 except Unread as e:
-                    step["net"] = None
-                    self.know.append(f"Prices include tax, and {e}: how a step stands against cost is not worked out.")
+                    step["net"], step["below"] = None, 0.0           # never a count of some of its stores
+                    self.know.append(f"Prices include tax, and {e}: no step is set against cost, and what sells below cost is not counted.")
                     continue
                 step["net"] += _d(h) * _d(net)
                 cost_, bought = self.cost.get((c, st)) or num(self.items[c].get("valuation_rate")), num(self.items[c].get("last_purchase_rate"))
