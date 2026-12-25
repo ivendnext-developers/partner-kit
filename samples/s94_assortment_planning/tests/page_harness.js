@@ -20,10 +20,10 @@ const answers = opts.answers || {};
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); };
 let src = fs.readFileSync(path.join(__dirname, "..", "service", "page.js"), "utf8"); const tail = "  start();\n})();";
 if (src.indexOf(tail) < 0) throw new Error("page.js's last lines moved: the harness cannot expose it");
-eval(src.replace(tail, "  start();\n  global.P = { S, tally, rowsShown, cellPill, cellLines, standing, parse, drawGrid, drawStore, openCell, openStoreCell, suggest, makeRange, save, openMany, manyLines, remember, know, levels, load, paste, send };\n})();"));
+eval(src.replace(tail, "  start();\n  global.P = { S, tally, rowsShown, cellPill, cellLines, standing, parse, drawGrid, drawStore, openCell, openStoreCell, suggest, makeRange, save, openMany, manyLines, remember, know, levels, load, paste, send, pickGroup };\n})();"));
 const { S } = P, $ = document.getElementById; Object.assign(S, { t: "t", plans: true, user: "dana@ace.example", group: "Shoes", day: "2027-02-12", usual: 7, lasts: 28, ahead: 2, days: 90 }, opts.state || {});
 if (opts.grid) { S.grid = Object.assign({ from: "2026-08-03", to: "2027-01-31", stores: 40, unread: 0, left: 0, drafts: [], moved: [] }, opts.grid); S.clusters = S.grid.clusters.map((c) => c[0]); S.index = {}; S.grid.rows.forEach((r) => { S.index[r[0]] = r; }); }
-if (opts.one) { S.one = Object.assign({ from: "2026-08-03", to: "2027-01-31", drafts: [], member: [], store: "Oak Street" }, opts.one); S.view = "store"; }
+if (opts.one) { S.one = Object.assign({ from: "2026-08-03", to: "2027-01-31", drafts: [], member: [], store: "Oak Street" }, opts.one); S.view = "store"; S.index = {}; S.one.rows.forEach((r) => { S.index[r[0]] = r; }); }
 P.remember(opts.lines || [], true);
 const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick = () => new Promise((r) => setTimeout(r, 15)), out = {};
 (async () => {
@@ -39,8 +39,9 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
   if (c === "many") { opts.sel.forEach((i) => { S.sel[i] = 1; }); P.openMany(opts.does); all($("m-clusters"), (e) => e.tag === "input").forEach((e) => { e.checked = opts.at.includes(+e.value); e.handlers.change[0](); }); out.count = $("m-count").textContent; out.lines = P.manyLines()[1]; out.off = P.manyLines()[2]; }
   if (c === "two") { P.openCell(S.grid.rows[1], 0); buttons("c-foot").find((b) => b.textContent.startsWith("Add to")).click(); P.openCell(S.grid.rows[1], 1); buttons("c-foot").find((b) => b.textContent.startsWith("Add to")).click(); for (let i = 0; i < 4; i++) await tick(); }
   if (c === "heads") { P.drawGrid(); out.heads = $("heads").children.map((x) => x.textContent); out.strip = $("strip").children.map((x) => x.textContent); }
-  if (c === "storecell") { P.openStoreCell(S.one.rows[0]); out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); buttons("c-foot").pop().click(); await tick(); }
+  if (c === "storecell") { P.openStoreCell(S.one.rows[0]); out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); out.know = P.know(S.one.rows[0]); (buttons("c-foot").find((b) => b.textContent === opts.press) || buttons("c-foot").pop()).click(); await tick(); }
   if (c === "stay") { P.suggest(); Object.keys(S.start).slice(0, 1).forEach((k) => delete S.start[k]); out.before = Object.keys(S.start).length; S.grid.clusters.push(["Kiosks", 2, 0]); S.grid.rows.forEach((r) => r[8].push([null, [4, 2, 1, 0, 0, 0, 0, 0]])); P.suggest(); out.suggested = Object.keys(S.start).map((k) => JSON.parse(k).slice(0, 2)); }
+  if (c === "pick") { S.all = opts.all; S.tree = { Shoes: [1, 2] }; S.most = 8; P.pickGroup("Shoes", opts.first); out.shown = S.clusters; }
   if (c === "send") { $("title").value = "Spring"; P.send(); await tick(); await tick(); }
   if (c === "load") { if (opts.compare) { $("compare").value = opts.compare; S.picked = true; } P.load(); await tick(); await tick(); out.compare = [$("compare").value, $("from").value, $("to").value]; }
   if (c === "paste") { $("p-text").value = opts.text; P.paste(); for (let i = 0; i < 6; i++) await tick(); }

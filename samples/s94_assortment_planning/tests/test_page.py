@@ -594,6 +594,15 @@ class StoreTest(PageCase):
         self.assertEqual(r["RUNNER"][3:9], [1, 2, 1, [], ["Main street"], [26, 0.1429, 7, 0, 2, 0, 1, 2, 4, 8]])
         self.assertEqual((r["PACK"][5], r["PACK"][7], r["ONLY"][5], r["ONLY"][7]), (None, [], 1, [""]))
 
+    def test_a_size_made_after_the_stores_own_line_is_named_there(self):
+        s = self.d.style("RUNNER", ("9",))
+        self.d.level(s["Black", "9"], "Oak Street", 1, 4)
+        self.range("RUNNER", store="Oak Street", sizes=json.dumps(sorted(s.values())))
+        self.d.item("RUNNER-Black-13", of="RUNNER", attrs={"Color": "Black", "Size": "13"})
+        self.open()
+        rows = lambda store: self.rows(self.ask("store", **self.about(store=store)))["RUNNER"][12]      # noqa: E731
+        self.assertEqual((rows("Oak Street"), rows("Pier 9")), (["Black 13"], []))
+
     def test_a_line_for_this_store_only(self):
         self.d.item("RUNNER")
         self.range("RUNNER")

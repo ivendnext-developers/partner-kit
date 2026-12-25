@@ -245,7 +245,7 @@ class RangePlan:
             if store:
                 own.setdefault(item, {})[store] = int(bool(cells.book.live(x, today)))
         figs = [grid.figures(seen.site.clusters[c], readings["figs"], own) for c in clusters]
-        fresh = self.fresh(door, seen, clusters, rows, book)
+        fresh = self.fresh(seen, [(r["name"], c, [x], seen.site.clusters[c]) for r in rows for c in clusters if (x := book.lines.get((r["name"], c, ""))) and book.live(x, today)])
         busy = {x["item"] for x in open_lines}
         out = []
         for r in sorted(rows, key=lambda r: ((r.get("item_name") or r["name"]).casefold(), r["name"])):
@@ -263,23 +263,22 @@ class RangePlan:
         return {"rows": out, "clusters": [[c, len(seen.site.clusters[c]), int(c in started)] for c in clusters], "stores": len(stores), **seen.dated(period), **readings["told"], **self.my_change(seen, changes, open_lines, mine)}
 
     @staticmethod
-    def fresh(door, seen: Seen, clusters: list, rows: list, book: rng.Book) -> dict:
-        """{(style, cluster): the sizes and colors made since its range was planned, that some of its stores have no level for}."""
+    def fresh(seen: Seen, places: list) -> dict:
+        """{(style, where): the sizes and colors made since its range was planned, that some of the stores there have no level for}.
+        ``places`` [(style, where, the range lines that have it in there, the stores)]."""
         made: dict = {}
-        for r in rows:
-            for c in clusters:
-                x = book.lines.get((r["name"], c, ""))
-                then = json.loads(x.get("sizes") or "null") if x and book.live(x, seen.site.today) else None
-                if then and (new := [z for z in seen.sizes.get(r["name"], ()) if z not in then]):
-                    made[(r["name"], c)] = new
-        if not made:
+        for style, where, lines, stores in places:
+            then = [json.loads(x.get("sizes") or "null") for x in lines]
+            if then and all(then) and (new := [z for z in seen.sizes.get(style, ()) if not any(z in t for t in then)]):
+                made[(style, where)] = (new, set(stores))
+        every = {z for new, _s in made.values() for z in new}
+        if not every:
             return {}
-        items, levels = seen.site.items({z for new in made.values() for z in new}), seen.site.levels({z for new in made.values() for z in new})
-        out = {}
-        for (style, c), new in made.items():
-            bare = [z for z in new if items.kept(z, seen.site.today) and {s for s in seen.site.clusters[c]} - {x["store"] for x in levels.get(z, ()) if rng.num(x["level"]) or rng.num(x["qty"])}]
+        items, levels, out = seen.site.items(every), seen.site.levels(every), {}
+        for k, (new, stores) in made.items():
+            bare = [z for z in new if items.kept(z, seen.site.today) and stores - {x["store"] for x in levels.get(z, ()) if rng.num(x["level"]) or rng.num(x["qty"])}]
             if bare:
-                out[(style, c)] = [items.size_words(z) for z in bare]
+                out[k] = [items.size_words(z) for z in bare]
         return out
 
     @staticmethod
@@ -298,6 +297,7 @@ class RangePlan:
         period = seen.period(body, changes.get(mine))
         readings, book = seen.readings(group, period, [store]), rng.Book(seen.site.clusters, lines)
         cells, figs, out = grid.Cells(book, changes, open_lines, seen.site.today, mine), grid.unpack(readings["figs"].get(store)), []
+        fresh = self.fresh(seen, [(r["name"], store, live, [store]) for r in rows if (live := [x for x in book.rules(store, r["name"]) if book.live(x, seen.site.today)])])
         pending = {x["item"] for x in open_lines if x.get("store") == store or not x.get("store") and x.get("cluster") in book.member.get(store, ())}
         for r in sorted(rows, key=lambda r: ((r.get("item_name") or r["name"]).casefold(), r["name"])):
             i = r["name"]
@@ -307,7 +307,7 @@ class RangePlan:
             if here or seen.live(r):
                 rules = book.rules(store, i)
                 by = [x["cluster"] or "" for x in rules if grid.stands(x, seen.site.today)]
-                out.append([i, r.get("item_name") or i, r.get("image") or "", int(rng.num(r.get("has_variants"))), len(seen.sizes.get(i, ())) or 1, state, others, by, f or 0, int(rng.num(r.get("lead_time_days"))), int(here), int(seen.orderable(r))])
+                out.append([i, r.get("item_name") or i, r.get("image") or "", int(rng.num(r.get("has_variants"))), len(seen.sizes.get(i, ())) or 1, state, others, by, f or 0, int(rng.num(r.get("lead_time_days"))), int(here), int(seen.orderable(r)), fresh.get((i, store), [])])
         return {"rows": out, "store": store, "member": [c for c in book.member.get(store, ()) if c in seen.site.clusters], **seen.dated(period), **readings["told"], **self.my_change(seen, changes, open_lines, mine)}
 
     def page_item(self, door, seen: Seen, body: dict) -> dict:

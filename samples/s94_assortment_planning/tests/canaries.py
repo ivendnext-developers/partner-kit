@@ -124,7 +124,7 @@ CANARIES = [
     # the page: what it shows and what it writes
     ("a week is in the stores that sold it", GR, "a[2] = _short(a[2] / a[1], 1) if a[1] else 0", "a[2] = _short(a[2] / len(stores), 1)", PR + "test_a_clusters_figures_are_the_reports"),
     ("a store's own line is not outside the range", GR, " and s not in own.get(item, ())", "", PR + "test_a_stores_own_line_is_named_and_not_counted_as_outside"),
-    ("a size made after the plan is named", PG, "if then and (new := [z for z in seen.sizes.get(r[\"name\"], ()) if z not in then]):", "if then and (new := []):", PR + "test_a_size_made_after_the_plan_is_shown_until_it_has_a_level"),
+    ("a size made after the plan is named", PG, "if then and all(then) and (new := [", "if False and (new := [", PR + "test_a_size_made_after_the_plan_is_shown_until_it_has_a_level"),
     ("a cell changed meanwhile is not written over", PG, "put = [x for x, n in zip(put, now) if grid.same(x.get(\"seen\"), n)]", "pass", PC + "test_two_merchandisers_on_one_cluster_at_once"),
     ("a change waits at any step of the retailer's", GR, "int(c[\"workflow_state\"] != rng.DRAFT)", "int(c[\"workflow_state\"] == rng.WAITING)", PC + "test_what_waits_for_its_approver_is_on_the_page_at_any_step_of_the_retailers"),
     ("a second press changes the first one's line", PG, "            if was:\n                old.append", "            if False:\n                old.append", PC + "test_a_press_is_a_line_and_a_second_press_changes_it"),
@@ -139,6 +139,7 @@ CANARIES = [
     ("one line for an item on two rows", PG, "put = list({(x[\"item\"], x[\"cluster\"], x[\"store\"]): x for x in put}.values())", "pass", PP + "test_an_item_on_two_rows_is_one_line_and_the_later_row_stands"),
     ("a lost answer makes no second draft", PG, "body = {**body, \"change\": lost[0][\"name\"]} if lost else body", "pass", PS + "test_an_answer_that_was_lost_makes_no_second_draft"),
     ("a line changed in Desk has its own sales read", S, '.get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)', '.get("noted") for x in lines)', PS + "test_a_line_changed_in_desk_has_its_own_sales_read"),
+    ("a size made after a store's own line is named there", PG, "fresh.get((i, store), [])])", "[]])", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
     ("a new color starts like its own style's best", R, "if same and (same != item or any(figure(", "if same or (same != item or any(figure(", PR + "test_a_color_made_after_the_plan_starts_like_its_own_styles_best"),
     ("page: an item needs a similar one where it never sold", PJ, "&& quietAt(row, k) && !likeOf(row)) out.nolevel", "&& quiet(row) && !likeOf(row)) out.nolevel", J + "test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold"),
     ("page: nothing is said of sales not read", PJ, "if (S.grid.unread && !c[1]) return [", "if (false) return [", J + "test_nothing_is_said_of_sales_that_were_not_read"),

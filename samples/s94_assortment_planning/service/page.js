@@ -513,11 +513,13 @@
     var span = function (a, b) { return a === b ? n(a) : n(a) + " to " + n(b); }, figures = "level" + (row[3] ? "s of " : " ") + span(f[6], f[7]) + ", order" + (row[3] ? "s of " : " ") + span(f[8], f[9]);
     return row[3] ? (f[4] >= sizes ? "All " + many(sizes, "size") : n(f[4]) + " of " + many(sizes, "size")) + ": " + figures : figures.charAt(0).toUpperCase() + figures.slice(1);
   }
+  function ownSizes(row) { return row[7].indexOf("") >= 0 || !S.all.length; }      /* its new sizes are started here: the store's own line brings it, or she plans no cluster */
   function know(row) {      /* [kind, words] */
     var s = full(row[5]), f = row[8] || [0, 0, 0, 0, 0, 0], m = storeMine(row), w = row[6], late = (row[9] || S.usual) + S.ahead, there = n(f[2]) + " in stock and " + n(f[3]) + " on order.";
     if (m) return [m.does === "Add" ? "join" : "leave", pending(m) + (m.store ? "" : ", with " + m.cluster) + "."];
     if (w.length) return [w[0][1] ? "join" : "leave", others(w[0]) + " (" + w[0][6] + ")."];
     if (s[2]) return ["leave", stops(s[2], s[3]) + ". " + there];
+    if ((row[12] || []).length) return ["look", "New size with no level: " + row[12].join(", ") + "." + (ownSizes(row) ? "" : " Start it under By cluster.")];
     if (s[0] && s[1]) return ["join", "Joins on " + said(s[1]) + ". Its reorder levels start on " + said(days(s[1], -late)) + "."];
     if (!s[0] && f[4]) return ["look", "Ordered here, though it is not in this store's range."];
     if (!s[0] && f[0] > 0) return ["", "Sold here, and not in its range."];
@@ -546,15 +548,16 @@
     tr.appendChild(make("td", "", levels(row))); td = make("td"); if (k[1]) { if (k[0]) td.appendChild(pill(k[0] === "join" ? "Joins" : k[0] === "leave" ? "Leaves" : "Look", k[0] === "join" ? "blue" : "orange")); var w = make("div", "rng-know", k[1]); w.dir = "auto"; w.title = k[1]; td.appendChild(w); } tr.appendChild(td);
     td = make("td");
     if (S.plans && m && m.store) td.appendChild(button("Undo", "ivn-btn-sm", function (e) { e.target.disabled = true; save([], [m.name]); }));
-    else if (S.plans && !m && !row[6].some(function (x) { return x[5]; })) if (s[0] || row[11]) td.appendChild(button(s[0] ? "Take out for this store only" : "Add for this store only", "ivn-btn-sm", function () { openStoreCell(row); }));
+    else if (S.plans && !m && !row[6].some(function (x) { return x[5]; })) if (s[0] || row[11]) td.appendChild(button(s[0] && (row[12] || []).length && ownSizes(row) ? "Start its new sizes" : s[0] ? "Take out for this store only" : "Add for this store only", "ivn-btn-sm", function () { openStoreCell(row); }));
     tr.appendChild(td); return tr;
   }
   function openStoreCell(row) {
-    var s = full(row[5]), f = row[8] || [0, 0, 0, 0], none = !(f[0] > 0) && !f[4], can = s[0] ? { stop: true, last: true } : { from: true, last: true, like: none, stop: f[4] > 0 }, bs = [];
+    var s = full(row[5]), f = row[8] || [0, 0, 0, 0], none = !(f[0] > 0) && !f[4], fresh = s[0] && (row[12] || []).length && ownSizes(row), can = s[0] ? { stop: true, last: true, like: !!fresh } : { from: true, last: true, like: none, stop: f[4] > 0 }, bs = [];
     if (!s[0] && f[4]) bs.push(["Stop ordering it here", "Take out"]);
+    if (fresh) bs.push(["Start its new sizes", "Add", false, S.day]);
     bs.push([s[0] ? "Take out for this store only" : "Add for this store only", s[0] ? "Take out" : "Add", true]);
     openBox({ title: row[1] + " at " + S.one.store + " only", now: standing(row[5])[0] + (s[0] ? ", by " + row[7].map(function (c) { return c || "this store's own line"; }).join(", ") : "") + ".", figs: n(f[0]) + " sold here, " + said(S.one.from) + " to " + said(S.one.to) + ". " + n(f[2]) + " in stock and " + n(f[3]) + " on order.",
-      stores: "A store's own line wins over its cluster's.", item: row[0], at: { store: S.one.store }, seen: [row[5] == null ? null : row[5], row[6]], lead: row[9], can: can, like: S.like[row[0]] || "", buttons: bs });
+      fresh: fresh, stores: (fresh ? "Made since its range was planned, with no reorder level here: " + row[12].join(", ") + ". " : "") + "A store's own line wins over its cluster's.", item: row[0], at: { store: S.one.store }, seen: [row[5] == null ? null : row[5], row[6]], lead: row[9], can: can, like: S.like[row[0]] || (fresh && !none ? row[0] : ""), buttons: bs });
   }
 
   /* ── loading ── */
@@ -595,9 +598,9 @@
     });
   }
   function within(a, b) { var x = S.tree[a], y = S.tree[b]; return x && y && x[0] >= y[0] && x[1] <= y[1]; }      /* a is under b */
-  function pickGroup(g) {
+  function pickGroup(g, first) {      /* first: the cluster the page was opened from, shown whatever its name */
     S.group = g; S.grid = S.one = null; S.start = null; S.startFor = {}; S.startChange = ""; S.prices = {}; S.sel = {}; S.like = {}; S.filter = S.storeFilter = "all"; S.brand = S.title = ""; S.last = [];
-    S.clusters = S.all.filter(function (c) { return !c[2] || c[2] === g || within(c[2], g) || within(g, c[2]); }).map(function (c) { return c[0]; }).slice(0, S.most); drawPickers();
+    S.clusters = S.all.filter(function (c) { return !c[2] || c[2] === g || within(c[2], g) || within(g, c[2]); }).map(function (c) { return c[0]; }); if (S.clusters.indexOf(first) > 0) S.clusters.unshift(S.clusters.splice(S.clusters.indexOf(first), 1)[0]); S.clusters = S.clusters.slice(0, S.most).sort(); drawPickers();
   }
   function brands() { var b = {}, sel = put($("brand")); S.grid.rows.forEach(function (r) { if (r[2]) b[r[2]] = 1; }); sel.appendChild(option("", "Every brand")); Object.keys(b).sort().forEach(function (x) { sel.appendChild(option(x, x)); }); sel.value = S.brand; sel.hidden = Object.keys(b).length < 2; }
   function view(v) { S.view = v; $("see-clusters").setAttribute("aria-pressed", v === "cluster" ? "true" : "false"); $("see-store").setAttribute("aria-pressed", v === "store" ? "true" : "false"); show("store-pick", v === "store"); show("cluster-pick", v === "cluster"); ["plan", "one", "first", "strip", "banner"].forEach(function (x) { show(x, false); }); load(true); }
@@ -610,7 +613,7 @@
     $("group").appendChild(option("", "Pick an item group")); a.groups.forEach(function (g) { $("group").appendChild(option(g[0], new Array(g[1] + 1).join("\u00a0\u00a0") + g[0])); }); a.stores.forEach(function (s) { $("store").appendChild(option(s, s)); });
     Array.prototype.forEach.call(document.querySelectorAll(".planner"), function (e) { e.hidden = !S.plans; }); show("pickers", true);
     var g = a.group; if (!g) try { g = window.localStorage.getItem("rng:group") || ""; } catch (e) { g = ""; }
-    if (!S.tree[g]) g = ""; $("group").value = g; if (g) pickGroup(g); else drawPickers();
+    if (!S.tree[g]) g = ""; $("group").value = g; if (g) pickGroup(g, q.get("cluster")); else drawPickers();
     if (S.elsewhere) view("store"); if (!g) { show("first", true); put($("first"), make("div", "ivn-empty-title", "Pick an item group"), make("p", "", "The page shows one category at a time.")); } else if (!S.elsewhere) load(true);
   }
   function start() {
