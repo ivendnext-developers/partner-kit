@@ -788,7 +788,7 @@
      "fieldtype": "Small Text",
      "label": "Against the budget",
      "no_copy": 1,
-     "description": "What this buys against each budget it touches, less what other changes have planned. It is told, never refused.",
+     "description": "Whether this change fits what is open in each budget it touches. It never stops an approval.",
      "read_only": 1
     },
     {
@@ -1460,7 +1460,7 @@
      "fieldtype": "Date",
      "label": "Month",
      "reqd": 1,
-     "description": "Any day of the month.",
+     "description": "Any day of the month. A month has one budget: a later one for the same month takes its place.",
      "in_list_view": 1,
      "in_standard_filter": 1
     },
@@ -1489,6 +1489,7 @@
      "fieldname": "sec_open",
      "fieldtype": "Section Break",
      "label": "Open to buy",
+     "depends_on": "read_at",
      "description": "Read each night, and within five minutes of a budget you type here. The page Open to buy reads it at once."
     },
     {

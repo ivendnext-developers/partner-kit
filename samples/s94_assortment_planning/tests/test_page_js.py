@@ -224,9 +224,11 @@ class PageTest(unittest.TestCase):
 
     def test_send_says_what_became_of_it(self):
         base = {"state": "ok", "level": "warning", "look": ["Runner 2, Black 13: no starting level in 3 stores."], "totals": "Main street (22 stores): 1 item joins.", "starts_on": "2027-02-20", "stops_on": None, "how_ordered": "x"}
-        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 1, "waits": 1, "said": "Worked out and sent for approval."}})
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 1, "waits": 1, "said": "Worked out and sent for approval.", "budget": ["Shoes, March 2027: this change buys 900 USD.", "As of today."]}})
         self.assertEqual((sent(out, "send")["title"], out["said"][0]), ("Spring", "Sent for approval"))
         self.assertIn("The first reorder levels start on 20 Feb 2027.", out["said"][1])
+        self.assertIn("Against the budget:", out["said"][1])
+        self.assertIn("this change buys 900 USD.", out["said"][1])
         out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 0, "waits": 0, "said": "Put 1 line right first."}})
         self.assertEqual((out["said"][0], out["change"]), ("Not sent yet", "C1"))
 

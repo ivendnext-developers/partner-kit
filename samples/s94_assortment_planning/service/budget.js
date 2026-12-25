@@ -31,7 +31,7 @@
     S.saving = S.saving.then(function () { return post("otb_read", about({})); }).then(function (a) {
       if (job !== S.job) return; $("again").disabled = false;
       if (a.state !== "ok") { note((a.why || "It could not be read. Try again.") + (S.data ? " The figures are those of the last reading." : ""), true); told(); return; }      /* the last good figures stay, with their own time */
-      note(""); S.data = a; if (!a.months.some(function (m) { return m[0] === S.at; })) S.at = (a.months.filter(function (m) { return m[2] === 0; })[0] || a.months[0])[0]; draw();
+      note(""); S.data = a; S.whose = $("company").value; if (!a.months.some(function (m) { return m[0] === S.at; })) S.at = (a.months.filter(function (m) { return m[2] === 0; })[0] || a.months[0])[0]; redraw();      /* what is being typed meanwhile stays */
     });
   }
   function told() { $("read").textContent = S.data ? "Orders and receipts read " + day(S.data.read_at.slice(0, 10)) + ", " + S.data.read_at.slice(11) + "." : ""; }
@@ -103,15 +103,16 @@
 
   /* ── a budget typed ── */
   function save(what) {
-    S.waits += 1; note(what.paste ? "Setting the budgets you pasted." : "");
+    var sent = about(what), whose = sent.company; S.waits += 1; note(what.paste ? "Setting the budgets you pasted." : "");      /* for the company it was typed for, whatever is picked meanwhile */
     S.saving = S.saving.then(function () {
-      if (what.cells) what.cells.forEach(function (c) { var r = S.data.rows.filter(function (x) { return x[0] === c[0]; })[0], i = S.data.months.map(function (m) { return m[0]; }).indexOf(c[1]), k = r && i >= 0 && r[2][i]; if (r && i >= 0) c[3] = k && k[BUDGET] != null ? k[BUDGET] : ""; });      /* against what the last answer said */
-      return post("otb_set", about(what));
+      if (what.cells && S.data && S.whose === whose) what.cells.forEach(function (c) { var r = S.data.rows.filter(function (x) { return x[0] === c[0]; })[0], i = S.data.months.map(function (m) { return m[0]; }).indexOf(c[1]), k = r && i >= 0 && r[2][i]; if (r && i >= 0) c[3] = k && k[BUDGET] != null ? k[BUDGET] : ""; });      /* against what the last answer said */
+      return post("otb_set", sent);
     }).then(function (a) {
-      S.waits -= 1; if (a.state !== "ok") { S.wrong = (a.why || "It was not saved. Try again.") + " The page shows what is saved."; if (!S.waits) { redraw(); note(S.wrong, true); S.wrong = ""; } return; }
+      S.waits -= 1; if (whose !== $("company").value) { if (a.state !== "ok" || a.said.length) note(whose + ": " + (a.why || a.said.join(" ")), true); return; }
+      if (a.state !== "ok") { S.wrong = (a.why || "It was not saved. Try again.") + (a.state === "late" ? "" : " The page shows what is saved."); if (!S.waits) { redraw(); note(S.wrong, true); S.wrong = ""; } return; }
       S.data = a; if (a.said.length) S.wrong = (S.wrong ? S.wrong + " " : "") + a.said.join(" ");
       if (S.waits) return;      /* more was typed meanwhile: drawn once, after the last */
-      redraw(); note(S.wrong || (what.paste ? (a.set === 1 ? "1 budget is" : n(a.set) + " budgets are") + " set." : ""), !!S.wrong); S.wrong = "";
+      redraw(); note([what.paste ? (a.set === 1 ? "1 budget is" : n(a.set) + " budgets are") + " set." : "", S.wrong].filter(Boolean).join(" "), !!S.wrong); S.wrong = "";
     });
   }
   function redraw() {      /* the box a person is in stays theirs: found again by its label, with what is half typed in it */
@@ -136,7 +137,7 @@
   }
 
   function opened(a) {
-    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open Open to buy again." : "Open this page from the menu in iVendNext Desk."), a.state !== "late"); return; }
+    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open it again from the menu." : "Open this page from the menu in iVendNext Desk."), a.state !== "late"); return; }
     if (a.theme) ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); if (a.elsewhere) { note(a.elsewhere); return; }
     S.t = a.t; S.plans = a.plans; a.companies.forEach(function (c) { S.money[c[0]] = c[1]; $("company").appendChild(option(c[0], c[0])); }); show("company-f", a.companies.length > 1);
     var kept = ""; try { kept = window.localStorage.getItem("rng:company") || ""; } catch (e) { kept = ""; } $("company").value = a.companies.some(function (c) { return c[0] === kept; }) ? kept : a.companies[0][0];

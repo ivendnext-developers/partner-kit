@@ -139,6 +139,26 @@ class BudgetTest(unittest.TestCase):
         self.assertIn("In EUR", out["how"])
         self.assertEqual(self.sent(self.run_(open=two, kept="Bay"), "otb_read")[0]["company"], "Bay")
 
+    def test_a_reading_that_ends_while_a_budget_is_half_typed_saves_nothing_and_leaves_it(self):
+        out = self.run_(["during", BOX.format("Shoes"), "12"], rest=80, otb_read=[READ, {**READ, "wait": 30}])
+        self.assertEqual((self.sent(out, "otb_set"), out["at"]), ([], [BOX.format("Shoes"), "12"]))
+
+    def test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked(self):
+        two = {**OPEN, "companies": [["Ace", "USD"], ["Bay", "EUR"]]}
+        out = self.run_(["switch", [[BOX.format("Shoes"), "7"], [BOX.format("Boots"), "8"]], "Bay"], rest=300, open=two, otb_set={**SET, "wait": 30})
+        self.assertEqual([(b["company"], b["cells"][0][2]) for b in self.sent(out, "otb_set")], [("Ace", "7"), ("Ace", "8")])
+        self.assertEqual((self.sent(out, "otb_read")[-1]["company"], out["season"][2][2][0], out["bad"]), ("Bay", "", False))
+        out = self.run_(["switch", [[BOX.format("Shoes"), "7"]], "Bay"], rest=200, open=two, otb_set={**SET, "wait": 30}, otb_read=[READ, {"state": "slow", "why": "Later."}])
+        self.assertEqual((out["shown"], out["note"]), (False, "Later."))      # Bay could not be read: Ace's answer is not drawn under its name
+
+    def test_a_page_open_overnight_says_that_the_last_one_was_not_saved(self):
+        out = self.run_(["type", BOX.format("Boots"), "5"], otb_set={"state": "late", "why": "Nothing more is saved here. Open it again."})
+        self.assertEqual((out["note"], out["bad"]), ("Nothing more is saved here. Open it again.", True))
+
+    def test_a_pasted_block_says_what_was_set_and_what_was_not(self):
+        out = self.run_(["paste", BOX.format("Shoes"), "Boots\t5\nTotal\t5\n"], otb_set={**SET, "set": 12, "said": ["There is no category called Total."]})
+        self.assertEqual((out["note"], out["bad"]), ("12 budgets are set. There is no category called Total.", True))
+
     def test_a_person_kept_to_some_stores_sees_the_sentence_alone(self):
         out = self.run_(open={**OPEN, "elsewhere": "Open to buy is for the whole chain."})
         self.assertEqual((out["note"], out["shown"], self.sent(out, "otb_read")), ("Open to buy is for the whole chain.", False, []))

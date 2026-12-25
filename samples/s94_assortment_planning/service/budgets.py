@@ -35,33 +35,43 @@ ROW = ["name", "item_group", "month", "company", "budget", "budget_read", "read_
 FROM = {"arrived", "to_come", "late", "planned", "older"}
 
 
+def own(company: str) -> list:
+    """The papers of one company; not a move between its own warehouses, which iVendNext can write as an order and a receipt from itself."""
+    return [["company", "=", company], ["represents_company", "!=", company]]
+
+
 class OpenToBuy:
     """``Service`` gives ``now``."""
 
     # ---- what is read ----------------------------------------------------------------------------------------------------
 
     @staticmethod
-    def otb_arrived(door, company: str, first: datetime.date, last: datetime.date, groups=None, by=("category", "day")) -> list:
-        """What came in, a row for each item group and day: receipts, and suppliers' invoices that book goods in themselves. A return counts as minus, but not one of rejected
-        goods: they never counted as arrived. ``groups``: of these alone, a row for each paper."""
-        def read(dt: str, table: str, more: list, some: list) -> list:
-            return door.rows(dt, [*({"category": f"{child(table, 'item_group')} as category", "day": "posting_date as day", "name": "name"}[k] for k in by), f"sum({child(table, 'base_net_amount')}) as amount"],
-                             [["docstatus", "=", 1], ["company", "=", company], ["posting_date", ">=", first.isoformat()], ["posting_date", "<=", last.isoformat()], *more, *some], group_by=", ".join(by))
-        which = [(PR, PRI, [[PRI, "return_qty_from_rejected_warehouse", "=", 0]]), (PI, PII, [["update_stock", "=", 1]])]
-        if groups is None:
-            return [r for part in together([lambda w=w: read(*w, []) for w in which]) for r in part]
-        return [r for w in which for r in by_names(lambda b, w=w: read(*w, [[w[1], "item_group", "in", b]]), groups)]
+    def otb_services(door) -> set:
+        """What is bought and never kept in stock: a repair, a delivery charge. It is billed, and is no goods to wait for or to count as arrived."""
+        return {r["name"] for r in door.rows("Item", ["name"], [["is_stock_item", "=", 0], ["has_variants", "=", 0], ["is_purchase_item", "=", 1]])}
 
     @staticmethod
-    def otb_coming(door, company: str, *where) -> list:
+    def otb_arrived(door, company: str, first: datetime.date, last: datetime.date, services: set, groups=None, by=("category", "day")) -> list:
+        """What came in, a row for each item group and day: receipts, and suppliers' invoices that book goods in themselves. A return counts as minus, but not one of rejected
+        goods: they never counted as arrived. Services on the same papers are taken off again. ``groups``: of these alone, a row for each paper."""
+        def read(dt: str, table: str, more: list, *some) -> list:
+            return door.rows(dt, [*({"category": f"{child(table, 'item_group')} as category", "day": "posting_date as day", "name": "name"}[k] for k in by), f"sum({child(table, 'base_net_amount')}) as amount"],
+                             [["docstatus", "=", 1], *own(company), ["posting_date", ">=", first.isoformat()], ["posting_date", "<=", last.isoformat()], *more, *some], group_by=", ".join(by))
+        which = [(PR, PRI, [[PRI, "return_qty_from_rejected_warehouse", "=", 0]]), (PI, PII, [["update_stock", "=", 1]])]
+        goods = together([lambda w=w: read(*w) for w in which]) if groups is None else [by_names(lambda b, w=w: read(*w, [w[1], "item_group", "in", b]), groups) for w in which]
+        off = [r for w in which for r in by_names(lambda b, w=w: read(*w, [w[1], "item_code", "in", b]), services) if groups is None or r["category"] in groups]
+        return [r for part in goods for r in part] + [{**r, "amount": -rng.num(r["amount"])} for r in off]
+
+    @staticmethod
+    def otb_coming(door, company: str, services: set, *where) -> list:
         """The lines of the orders that are submitted, not closed and not all received; a page at a time, by the line's own name."""
         out, last = [], ""
         fields = ["name", "status", "supplier_name", *(f"{child(POI, f)} as {a}" for f, a in (("name", "line"), ("item_code", "item"), ("item_group", "category"), ("schedule_date", "due"), ("qty", "qty"), ("received_qty", "got"), ("base_net_amount", "amount")))]
         while True:
-            got = door.rows(PO, fields, [*OPEN, ["company", "=", company], [POI, "name", ">", last], *where], order_by=f"{child(POI, 'name')} asc", limit=PAGE)
+            got = door.rows(PO, fields, [*OPEN, *own(company), [POI, "name", ">", last], *where], order_by=f"{child(POI, 'name')} asc", limit=PAGE)
             out += got
             if len(got) < PAGE:
-                return [{**r, "left": v} for r in out if (v := otb.to_come(r)) > 0]
+                return [{**r, "left": v} for r in out if r["item"] not in services and (v := otb.to_come(r)) > 0]
             last = got[-1]["line"]
 
     @staticmethod
@@ -104,16 +114,14 @@ class OpenToBuy:
     def otb_basis(self, door, site: Site, company: str, since: str) -> otb.Basis:
         """What one company's figures are worked out from, for the months from ``since``."""
         clock = self.otb_clock(site)
-        came, lines, buys, services = together([lambda: self.otb_arrived(door, company, otb.first_day(since), site.today), lambda: self.otb_coming(door, company), lambda: self.otb_buys(door, site, company),
-                                                lambda: {r["name"] for r in door.rows("Item", ["name"], [["is_stock_item", "=", 0], ["has_variants", "=", 0]])}])
+        services = self.otb_services(door)
+        came, lines, buys = together([lambda: self.otb_arrived(door, company, otb.first_day(since), site.today, services), lambda: self.otb_coming(door, company, services), lambda: self.otb_buys(door, site, company)])
         groups, cost = self.otb_priced(door, site, company, {b["item"] for b in buys})
         arrived, due, past, now = {}, {}, {}, otb.month_of(site.today)
         for r in came:
             k = (r["category"], otb.month_of(r["day"]))
             arrived[k] = arrived.get(k, 0.0) + rng.num(r["amount"])
         for r in lines:
-            if r["item"] in services:                        # a repair or a fee is billed, and never comes in
-                continue
             m = otb.month_of(r["due"])
             due[r["category"], m] = due.get((r["category"], m), 0.0) + r["left"]
             if m < now:
@@ -140,12 +148,8 @@ class OpenToBuy:
 
     @staticmethod
     def budgets_of(rows: list) -> dict:
-        """{(category, month): its budget}. Two rows for one month, typed on two days of it, are one budget together."""
-        out: dict = {}
-        for r in rows:
-            if m := otb.month_of(r.get("month")):
-                out[r["item_group"], m] = out.get((r["item_group"], m), 0.0) + rng.num(r["budget"])
-        return out
+        """{(category, month): its budget}. Of two rows for one month, the later one stands: a revised file imported again, each month by its last day."""
+        return {(r["item_group"], m): rng.num(r["budget"]) for r in rows if (m := otb.month_of(r.get("month")))}
 
     # ---- the page's calls --------------------------------------------------------------------------------------------------
 
@@ -230,8 +234,8 @@ class OpenToBuy:
         basis = self.otb_kept(door, seen.site, company, min(months[0], now))
         self.save_budgets(door, company, new, have, otb.Open(otb.Tree(list(seen.groups.values())), basis, budgets, seen.site.today), basis)
         if new:
-            self.say_again(door, seen.site, company, basis, budgets)
-        said = [*wrong, otb.unread(bad)] if bad else wrong
+            self.say_again(door, seen.site, company, budgets)
+        said = [f"{w}." for w in wrong] + [otb.unread(bad)] * bool(bad)
         if clash:
             said.append(f"Somebody else changed {rng.many(len(clash), 'budget')} since this page was read: {rng.named(f'{g}, {otb.said(m)}' for g, m in clash)}. The page shows what is there now: look, and type yours again.")
         return {"set": len(new), "said": said, **self.otb_told(seen, months, basis, budgets)}
@@ -243,10 +247,10 @@ class OpenToBuy:
             if v is None:
                 gone += rows
                 continue
-            gone += rows[1:]                                 # two rows of one month become the one that was typed over
+            gone += rows[:-1]                                # of two rows of one month the later stood
             figs = self.otb_beside(o, k, basis) if k[1] >= basis.since else {"read_at": ""}
             body = {"month": otb.first_day(k[1]).isoformat(), "budget": v, **figs}
-            old.append({"name": rows[0]["name"], **body}) if rows else fresh.append({"doctype": rng.BUDGET, "item_group": k[0], "company": company, **body})
+            old.append({"name": rows[-1]["name"], **body}) if rows else fresh.append({"doctype": rng.BUDGET, "item_group": k[0], "company": company, **body})
         for r in gone:
             door.delete(rng.BUDGET, r["name"])
         if old and (lost := door.update_many(rng.BUDGET, old)):
@@ -269,7 +273,7 @@ class OpenToBuy:
         first = min((x for _g, x in self.budgets_of(self.budget_rows(door, company=company))), default="")
         if what == "arrived":
             by: dict = {}
-            for r in self.otb_arrived(door, company, otb.first_day(m), min(otb.last_day(m), site.today), mine, ("name", "day")):
+            for r in self.otb_arrived(door, company, otb.first_day(m), min(otb.last_day(m), site.today), self.otb_services(door), mine, ("name", "category", "day")):
                 by[r["name"], str(r["day"])[:10]] = by.get((r["name"], str(r["day"])[:10]), 0.0) + rng.num(r["amount"])
             rows = sorted(([n, d, round(v, 2)] for (n, d), v in by.items() if round(v, 2)), key=lambda r: (r[1], r[0]), reverse=True)
         elif what == "planned":
@@ -286,20 +290,19 @@ class OpenToBuy:
                 x[1] = titles.get(change, change)
             rows = sorted(by.values(), key=lambda x: (x[2], x[1], x[0]))
         else:
-            services = {r["name"] for r in door.rows("Item", ["name"], [["is_stock_item", "=", 0], ["has_variants", "=", 0]])}
+            services = self.otb_services(door)
             before = otb.first_day(now).isoformat()
             if what == "older":
-                got = self.otb_coming(door, company, [POI, "schedule_date", "<", min(otb.first_day(first).isoformat(), before) if first else before])
+                got = self.otb_coming(door, company, services, [POI, "schedule_date", "<", min(otb.first_day(first).isoformat(), before) if first else before])
             else:
                 since = (otb.first_day(first) if first and what == "late" else otb.first_day(m)).isoformat()      # what is late has a figure of its own: a list adds up to the one that was pressed
                 until = (otb.first_day(now) - datetime.timedelta(days=1) if what == "late" else otb.last_day(m)).isoformat()
-                got = by_names(lambda b: self.otb_coming(door, company, [POI, "item_group", "in", b], [POI, "schedule_date", ">=", since], [POI, "schedule_date", "<=", until]), mine)
+                got = by_names(lambda b: self.otb_coming(door, company, services, [POI, "item_group", "in", b], [POI, "schedule_date", ">=", since], [POI, "schedule_date", "<=", until]), mine)
             by = {}
             for r in got:
-                if r["item"] not in services:
-                    d = str(r["due"])[:10]
-                    x = by.setdefault((r["name"], d), [r["name"], r.get("supplier_name") or "", d, int(r["status"] == "On Hold"), int(d < before), 0.0])
-                    x[5] += r["left"]
+                d = str(r["due"])[:10]
+                x = by.setdefault((r["name"], d), [r["name"], r.get("supplier_name") or "", d, int(r["status"] == "On Hold"), int(d < before), 0.0])
+                x[5] += r["left"]
             rows = sorted(([*x[:5], round(x[5], 2)] for x in by.values()), key=lambda x: (x[2], x[0]))
         return {"lines": rows[:LINES_MOST], "more": max(0, len(rows) - LINES_MOST), "all": round(sum(r[5 if what != "arrived" else 2] for r in rows), 2)}
 
@@ -317,6 +320,8 @@ class OpenToBuy:
             for c in companies:
                 rows, now = self.budget_rows(door, company=c), otb.month_of(site.today)
                 out += self.words_for(door, site, c, self.otb_basis(door, site, c, now), self.budgets_of(rows), {change}, len(companies) > 1)[change]
+            if out:                                          # and less is open now for the others that wait: the next pass says it on them
+                door.update_many(rng.CHANGE, [{"name": c["name"], "budget_on": ""} for c in self.otb_waiting(door) if c["name"] != change])
             return {"against_budget": self.dated_words(out, site), "budget_on": self.otb_clock(site)}
         except TenantError as e:
             print(f'{{"budget_not_read": "{type(e).__name__}", "code": {e.code or 0}}}', flush=True)
@@ -343,51 +348,68 @@ class OpenToBuy:
         """The changes with first orders that an approver may be reading now."""
         return [r for r in door.rows(rng.CHANGE, ["name", "against_budget", "budget_on"], [*self.WAITING, ["workflow_state", "not in", [rng.DRAFT, rng.REJECTED]]])]
 
-    def say_again(self, door, site: Site, company: str, basis: otb.Basis, budgets: dict, changes: list | None = None) -> None:
-        """A budget was typed, or a day has gone by, while changes wait for approval: what they say is said again. A site with budgets for two companies is said again by the pass, both together."""
-        changes = self.otb_waiting(door) if changes is None else changes
+    def say_again(self, door, site: Site, company: str, budgets: dict) -> None:
+        """A budget was typed while changes wait for approval: what they say is said again, from a reading of this minute: the page's own may be older than the change. A site with budgets for two
+        companies is said again by the pass, both together."""
+        changes = {c["name"]: c for c in self.otb_waiting(door)}
         if not changes:
             return
         if {r["company"] for r in door.rows(rng.BUDGET, ["company"], [])} - {company}:
-            door.update_many(rng.CHANGE, [{"name": c["name"], "budget_on": ""} for c in changes])
+            door.update_many(rng.CHANGE, [{"name": c, "budget_on": ""} for c in changes])
             return
-        for name, words in self.words_for(door, site, company, basis, budgets, {c["name"] for c in changes}).items():
-            door.update(rng.CHANGE, name, {"against_budget": self.dated_words(words, site), "budget_on": self.otb_clock(site)})
+        self.write_words(door, site, changes, self.words_for(door, site, company, self.otb_basis(door, site, company, otb.month_of(site.today)), budgets, set(changes)))
+
+    def write_words(self, door, site: Site, changes: dict, words: dict) -> None:
+        """A change's sentences, where they are not what it says already, or not of today: each save is a line in its history."""
+        for name, said in words.items():
+            was = rng.text(changes[name].get("against_budget"))
+            if said[:20] != was.split("\n")[:-1] or str(changes[name].get("budget_on") or "")[:10] != self.otb_clock(site)[:10]:
+                door.update(rng.CHANGE, name, {"against_budget": self.dated_words(said, site), "budget_on": self.otb_clock(site)})
 
     # ---- the pass --------------------------------------------------------------------------------------------------------------
 
     def keep_budgets(self, door, site: Site, end: float) -> int:
         """The figures beside each budget: of the running month, the two before it and every later one, once a day; and of one that was typed or imported in Desk since."""
         rows, now, clock = self.budget_rows(door), otb.month_of(site.today), self.otb_clock(site)
-        waiting = [c for c in self.otb_waiting(door) if not c.get("budget_on") or str(c["budget_on"])[:10] < clock[:10]]
+        new = lambda r: not r.get("read_at") or round(rng.num(r["budget"]), 2) != round(rng.num(r.get("budget_read")), 2)      # noqa: E731 — typed or imported in Desk since
+        waiting = {c["name"]: c for c in self.otb_waiting(door)}
+        if not any(map(new, rows)):                          # a new budget is said on every one of them; else each once a day
+            waiting = {k: c for k, c in waiting.items() if not c.get("budget_on") or str(c["budget_on"])[:10] < clock[:10]}
         if not rows:
-            door.update_many(rng.CHANGE, [{"name": c["name"], "against_budget": "", "budget_on": clock} for c in waiting])
+            door.update_many(rng.CHANGE, [{"name": c, "against_budget": "", "budget_on": clock} for c in waiting])
             return 0
+        rows = self.one_a_month(door, rows)
         old, done = otb.plus(now, -BACK), 0
-        companies, said = sorted({r["company"] for r in rows if r.get("company")}), {c["name"]: [] for c in waiting}
+        companies, said = sorted({r["company"] for r in rows if r.get("company")}), {c: [] for c in waiting}
         tree = otb.Tree(door.rows("Item Group", ["name", "lft", "rgt"], []))
         for company in companies:
             if time.monotonic() > end:
                 raise Late
             mine = [r for r in rows if r["company"] == company and otb.month_of(r.get("month"))]
-            changed = [r for r in mine if not r.get("read_at") or round(rng.num(r["budget"]), 2) != round(rng.num(r.get("budget_read")), 2)]
+            changed = [r for r in mine if new(r)]
             daily = [r for r in mine if otb.month_of(r["month"]) >= old and str(r.get("read_at") or "")[:10] < clock[:10]]
             if not (changed or daily or waiting):
                 continue
             todo = {r["name"]: r for r in (*daily, *(x for x in mine if changed and otb.month_of(x["month"]) >= old), *changed)}      # a first budget for an earlier month changes what is late
             basis, budgets = self.otb_kept(door, site, company, min([now, *(otb.month_of(r["month"]) for r in todo.values())]), fresh=True), self.budgets_of(mine)
-            o, taken = otb.Open(tree, basis, budgets, site.today), {(r["item_group"], str(r["month"])[:10]) for r in mine}
+            o = otb.Open(tree, basis, budgets, site.today)
             body = []
             for r in todo.values():
                 m = otb.month_of(r["month"])
-                first = otb.first_day(m).isoformat()
-                move = {"month": first} if str(r["month"])[:10] != first and (r["item_group"], first) not in taken else {}
-                body.append({"name": r["name"], **move, **self.otb_beside(o, (r["item_group"], m), basis), "budget_read": rng.num(r["budget"])})
+                body.append({"name": r["name"], "month": otb.first_day(m).isoformat(), **self.otb_beside(o, (r["item_group"], m), basis)})
             if lost := door.update_many(rng.BUDGET, body):
                 raise TenantError(f"{len(lost)} budgets could not be saved", 417)
             done += len(body)
             for c, words in self.words_for(door, site, company, basis, budgets, set(said), len(companies) > 1).items():
                 said[c] += words
-        for c, words in said.items():
-            door.update(rng.CHANGE, c, {"against_budget": self.dated_words(words, site), "budget_on": clock})
+        self.write_words(door, site, waiting, said)
         return done
+
+    @staticmethod
+    def one_a_month(door, rows: list) -> list:
+        """One row for each category, month and company: the later one, and the one it takes the place of goes."""
+        last = {(r["item_group"], otb.month_of(r.get("month")), r["company"]): r["name"] for r in rows}
+        for r in rows:
+            if r["name"] not in last.values():
+                door.delete(rng.BUDGET, r["name"])
+        return [r for r in rows if r["name"] in last.values()]

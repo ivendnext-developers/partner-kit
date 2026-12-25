@@ -59,7 +59,7 @@ def figure(words) -> float | None:
     of three figures is thousands whichever sign stands before it, since nobody budgets in thousandths."""
     t = re.sub(r"[\s\u00a0\u202f']", "", text(words) if isinstance(words, str) else str(words if words is not None else ""))
     t = re.sub(r"^(?:Rs?\.?|[A-Za-z]{2,3}|[^\w.,+()%=-])|(?:[A-Za-z]{2,3}|[^\w.,()%-])$", "", t)      # $, €, R or USD beside it; a k or an m after it is no figure of ours, nor is (500)
-    if not re.fullmatch(r"\d+(?:[.,]\d+)*", t):
+    if month_typed(words) or not re.fullmatch(r"\d+(?:[.,]\d+)*", t):      # Apr 2027 is a heading, not 2,027 in some money
         return None
     parts, signs = re.split(r"[.,]", t), re.findall(r"[.,]", t)
     if not signs:
@@ -210,7 +210,8 @@ def against(open_: Open, change: str, currency: str, called) -> list:
             continue
         left = open_.at(g, m).after + buys                   # this change's own is in what is planned
         over = buys - left
-        out.append(f"{g}, {said(m)}: this change buys {money(buys)} {currency}. " + (f"{money(left)} is open." if round(left) >= 0 else f"It is {money(-left)} over already.")
+        others = " after what other changes plan" if round(open_.at(g, m).planned - buys) > 0 else ""      # the page shows what is open before any plan
+        out.append(f"{g}, {said(m)}: this change buys {money(buys)} {currency}. " + (f"{money(left)} is open{others}." if round(left) >= 0 else f"It is {money(-left)} over already{others}.")
                    + (f" It passes the budget by {money(over)}." if round(over) > 0 else f" It fits: {money(-over)} stays open."))
     for item, at in sorted(bare.items()):
         units = sum(max(q for (_g, m), q in at.items() if m == month) for month in {m for _g, m in at})      # once, whichever levels have a budget
@@ -238,28 +239,44 @@ def older_said(count: int, amount: float, currency: str) -> str:
 
 def pasted(rows: list, categories: list, months: list, every: list) -> tuple[list, list]:
     """A block of a spreadsheet, as cells [(category, month, words)] and what was left out. ``rows`` its cells as text; ``categories`` and ``months`` those on the
-    screen from the cell it was pasted into; ``every`` all the categories. A first column of names is read by name, and a first row of months by month."""
-    rows, by, wrong = [r for r in rows if any(text(c) for c in r)], {g.casefold(): g for g in every}, []
+    screen from the cell it was pasted into; ``every`` all the categories. A first column of names is read by name, and a first row of months by month. **Where the
+    names or the months cannot be read, nothing is guessed from their places:** a figure on the wrong category reads as well as one on the right."""
+    rows, by, wrong, out = [[_cell(c) for c in r] for r in rows], {g.casefold(): g for g in every}, [], []
+    rows = [r for r in rows if any(r)]
     if not rows:
         return [], []
-    heads = [month_typed(c) for c in rows[0]]
-    if any(heads):
-        rows = rows[1:]
-    has_names = sum(text(r[0]).casefold() in by for r in rows if r) > 0 or bool(any(heads) and not heads[0])
-    months_at = [h for h in heads[has_names:]] if any(heads) else months
-    out = []
-    for i, r in enumerate(rows):
-        name = text(r[0]) if has_names else ""
-        category = by.get(name.casefold(), "") if has_names else categories[i] if i < len(categories) else ""
+    head = rows[0] if len(rows) > 1 and any(rows[0]) and all(figure(c) is None for c in rows[0]) else None
+    body = rows[1:] if head else rows
+    first = [r[0] for r in body if r[0]]
+    named_ = bool(first) and all(figure(c) is None for c in first)      # a column of words, not of figures
+    at = months
+    if head:
+        heads = head[named_:]
+        at = [_month(c, months) for c in heads]
+        if not any(at):
+            return [], [f"The first row has no month this page knows ({named([c[:20] for c in heads if c], 3)}). Write the months as Feb 2027, or paste the figures alone"]
+        wrong += [f"{c[:30]} is no month: its column was left out" for c, m in zip(heads, at) if c and not m]
+    for i, r in enumerate(body):
+        category, cells = (by.get(r[0].casefold(), ""), r[1:]) if named_ else (categories[i] if i < len(categories) else "", r)
         if not category:
-            if any(text(c) for c in r[has_names:]):
-                wrong.append(f"There is no category called {name[:60]}" if has_names else "More rows were pasted than there are categories below that cell")
+            if any(cells):
+                wrong.append(f"There is no category called {r[0][:60]}" if named_ and r[0] else "A row has no name" if named_ else "More rows were pasted than there are categories below that cell")
             continue
-        cells = r[has_names:]
-        if len(cells) > len(months_at) and any(text(c) for c in cells[len(months_at):]):
+        if any(cells[len(at):]):
             wrong.append("More columns were pasted than there are months on the screen")
-        out += [(category, m, text(c)) for c, m in zip(cells, months_at) if m and text(c)]
+        out += [(category, m, c) for c, m in zip(cells, at) if m and c]
     return out, list(dict.fromkeys(wrong))
+
+
+def _cell(c) -> str:
+    """A cell's words; an accountant's dash is an empty cell."""
+    t = text(c)
+    return "" if t in ("-", "\u2013", "\u2014") else t
+
+
+def _month(words: str, months: list) -> str:
+    """A heading's month; one with no year (Feb) is the first from the cell it was pasted into."""
+    return month_typed(words) or next((m for m in (plus(months[0], k) for k in range(12)) if month_typed(f"{words} {m[:4]}") == m), "") if months else month_typed(words)
 
 
 def unread(cells: list) -> str:

@@ -67,7 +67,7 @@ LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store"
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes", "read_on"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
-LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept.", **dict.fromkeys(("otb", "otb_look"), "This page was open for a long time. Open Open to buy again: the budgets you typed are kept.")}
+LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept.", **dict.fromkeys(("otb", "otb_look"), "This page was open for a long time, so nothing more is saved here. Open it again from the menu: the budgets saved before are there.")}
 LATE_PLAN = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
 YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
 ALREADY_SELL = "What the stores already sell. No level starts, none stops, and no store gets a notice."

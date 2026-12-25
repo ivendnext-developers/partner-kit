@@ -6,6 +6,7 @@ import unittest
 from standin import NOW
 from test_page import PageCase
 from test_orders import Firsts
+from test_service import SEASON
 
 import budgets  # noqa: E402, I001
 import rng  # noqa: E402
@@ -70,9 +71,24 @@ class ReadTest(Money):
         self.assertFalse(self.has("Shoes"))
 
     def test_a_service_on_an_order_never_comes_in_and_is_not_waited_for(self):
-        self.d.item("REPAIR", is_stock_item=0)
-        self.d.buy("REPAIR", 1, 500, "2027-02-20")
+        self.d.item("DELIVERY", is_stock_item=0)
+        self.d.buy("DELIVERY", 1, 500, "2027-02-20")
         self.assertFalse(self.has("Shoes"))
+        n = self.d.came("SHOE", 200, "2027-02-03")           # the receipt made from the order has a line for the goods and one for their delivery
+        self.d.t["Purchase Receipt"][n]["items"].append({"name": f"{n}/1", "item_code": "DELIVERY", "item_group": "Shoes", "base_net_amount": 35, "return_qty_from_rejected_warehouse": 0})
+        self.assertEqual(self.has("Shoes")[1], 200)
+        got = self.otb("lines", what="arrived", category="Shoes", month=FEB)
+        self.assertEqual((got["lines"], got["all"]), ([[n, "2027-02-03", 200]], 200))
+        self.assertEqual(self.has("Boots"), 0)
+
+    def test_a_move_between_the_companys_own_warehouses_is_no_purchase(self):
+        self.d.came("SHOE", 200, "2027-02-03")
+        self.d.came("SHOE", 200, "2027-02-04", represents_company="Ace")      # the same goods, received by a store from the company itself
+        n = self.d.buy("SHOE", 1, 90, "2027-02-20")
+        self.d.t["Purchase Order"][n]["represents_company"] = "Ace"
+        self.assertEqual(self.has("Shoes")[1:3], [200, 0])
+        self.d.came("SHOE", 50, "2027-02-04", represents_company="Bay")      # bought from a sister company: a purchase
+        self.assertEqual(self.has("Shoes")[1], 250)
 
     def test_a_hundred_old_orders_are_counted_apart(self):
         for i in range(100):
@@ -177,11 +193,17 @@ class TypedTest(Money):
         self.d.buy("SHOE", 1, 15, "2027-02-20")            # and when the page is opened again, everything is
         self.assertEqual(self.has("Shoes")[4], 75)
 
-    def test_two_rows_of_one_month_are_one_budget_and_become_one_when_typed_over(self):
-        for d, v in (("2027-02-01", 100), ("2027-02-15", 20)):
-            self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": d, "company": "Ace", "budget": v})
-        self.assertEqual(self.has("Shoes")[0], 120)
-        self.put(("Shoes", FEB, "150", 120))
+    def test_a_file_imported_again_takes_the_place_of_the_first(self):
+        """The sheet names each month by its last day, and the pass moved the first import to the first of the month: the site's own rule sees two days."""
+        load = lambda v: self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": "2027-02-28", "company": "Ace", "budget": v})      # noqa: E731
+        load(100)
+        self.run_pass()
+        load(130)
+        self.assertEqual(self.has("Shoes")[0], 130)
+        self.run_pass()
+        self.assertEqual([(b["month"], b["budget"], b["stands"]) for b in self.d.all(rng.BUDGET)], [("2027-02-01", 130, "130 open")])
+        load(140)
+        self.put(("Shoes", FEB, "150", 140))                 # typed over before the pass came by
         self.assertEqual([(b["month"], b["budget"]) for b in self.d.all(rng.BUDGET)], [("2027-02-01", 150)])
 
 
@@ -212,12 +234,50 @@ class ChangeTest(Money, Firsts):
         self.put(("Shoes", MAR, "", 1500))                   # no budget: nothing is said
         self.assertEqual(self.said(c), [""])
 
+    def test_a_budget_typed_on_a_page_that_was_open_before_the_change_was_sent(self):
+        """The page's own reading is older than the change: its sentence comes from a new one."""
+        self.put(("Shoes", MAR, "1000"))
+        c = self.launch()
+        self.send(c)
+        self.put(("Shoes", MAR, "1500", 1000))
+        self.assertEqual(self.said(c)[0], "Shoes, March 2027: this change buys 900 USD. 1,500 is open. It fits: 600 stays open.")
+        before = len([x for x in self.d.calls if x[0] == "update" and x[1] == rng.CHANGE])
+        self.put(("Boots", MAR, "7"))                        # another category: its sentence is as it was, and nothing is written on it
+        self.assertEqual(len([x for x in self.d.calls if x[0] == "update" and x[1] == rng.CHANGE]), before)
+
+    def test_a_budget_typed_or_imported_in_desk_is_said_on_what_waits_at_the_next_pass(self):
+        c = self.launch()
+        self.send(c)
+        self.run_pass()
+        self.assertEqual(self.said(c), [""])
+        n = self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": "2027-03-31", "company": "Ace", "budget": 800})["name"]
+        self.run_pass()
+        self.assertIn("800 is open. It passes the budget by 100.", self.said(c)[0])
+        self.d.t[rng.BUDGET][n]["budget"] = 5000
+        self.run_pass()
+        self.assertIn("5,000 is open. It fits: 4,100 stays open.", self.said(c)[0])
+
+    def test_the_change_that_waited_first_is_said_again_once_another_is_sent(self):
+        self.put(("Shoes", MAR, "1000"))
+        a, b = self.launch(), self.launch(4, "TR2/Sand", title="Second")
+        self.send(a)
+        self.assertIn("1,000 is open. It fits", self.said(a)[0])
+        self.send(b)
+        self.run_pass()
+        self.assertEqual(self.said(a)[0], "Shoes, March 2027: this change buys 900 USD. 400 is open after what other changes plan. It passes the budget by 500.")
+
+    def test_the_planner_reads_it_as_she_sends_the_change_from_the_page(self):
+        self.put(("Shoes", MAR, "1000"))
+        self.open()
+        a = self.ask("send", change=self.launch(), title="Launch", **SEASON)
+        self.assertEqual(a["budget"][0], "Shoes, March 2027: this change buys 900 USD. 1,000 is open. It fits: 100 stays open.")
+
     def test_a_second_change_finds_what_the_first_one_plans(self):
         self.put(("Shoes", MAR, "1000"))
         self.approve(self.launch())
         c = self.launch(4, "TR2/Sand", title="Second")
         self.send(c)
-        self.assertEqual(self.said(c)[0], "Shoes, March 2027: this change buys 600 USD. 100 is open. It passes the budget by 500.")
+        self.assertEqual(self.said(c)[0], "Shoes, March 2027: this change buys 600 USD. 100 is open after what other changes plan. It passes the budget by 500.")
 
     def test_from_draft_to_order_the_buy_is_in_one_place_and_never_in_two_or_none(self):
         self.put(("Shoes", MAR, "1000"))

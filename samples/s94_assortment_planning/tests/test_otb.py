@@ -79,7 +79,7 @@ class PlannedTest(unittest.TestCase):
     def test_what_other_changes_plan_is_taken_off_first_and_each_level_with_a_budget_is_said(self):
         plans = [otb.Buy("A", "Trail", MAR, 300, "x", 3), otb.Buy("B", "Trail", MAR, 600, "y", 6)]
         o = opened({(RUN, MAR): 1000, ("Footwear", MAR): 700}, planned=plans)
-        self.assertEqual(otb.against(o, "B", "USD", str), ["Footwear, March 2027: this change buys 600 USD. 400 is open. It passes the budget by 200.", "Running shoes, March 2027: this change buys 600 USD. 700 is open. It fits: 100 stays open."])
+        self.assertEqual(otb.against(o, "B", "USD", str), ["Footwear, March 2027: this change buys 600 USD. 400 is open after what other changes plan. It passes the budget by 200.", "Running shoes, March 2027: this change buys 600 USD. 700 is open after what other changes plan. It fits: 100 stays open."])
 
     def test_nothing_is_said_where_no_budget_is_typed_and_a_budget_of_nothing_is_one(self):
         plans = [otb.Buy("A", "Boots", APR, 300, "x", 3)]
@@ -118,7 +118,7 @@ class TypedTest(unittest.TestCase):
         self.assertEqual([otb.figure(w) for w in ("20000.00", "1,200,000.5", "1.200.000,50", "0", "12.5")], [20000, 1200000.5, 1200000.5, 0, 12.5])
 
     def test_what_is_no_figure_is_left(self):
-        for words in ("", "tbc", "-500", "(500)", "120k", "1.5M", "50%", "12,34,5", "1,2,3", "1234,567", "1,234.567", "1.2.3,4", "=B2"):
+        for words in ("", "tbc", "-500", "(500)", "120k", "1.5M", "50%", "12,34,5", "1,2,3", "1234,567", "1,234.567", "1.2.3,4", "=B2", "Apr 2027", "Mar 27"):
             self.assertIsNone(otb.figure(words), words)
 
     def test_a_month_as_a_heading_writes_it(self):
@@ -133,7 +133,19 @@ class TypedTest(unittest.TestCase):
         got = [("Boots", APR, "5"), ("Boots", MAR, "6"), (RUN, APR, "7")]
         self.assertEqual(otb.pasted([["", "Apr 2027", "Mar 2027"], ["boots", "5", "6"], ["Running shoes", "7", ""]], [RUN], [FEB], every), (got, []))
         self.assertEqual(otb.pasted([["Hats", "5"], ["Boots", "6"]], [RUN], [MAR], every), ([("Boots", MAR, "6")], ["There is no category called Hats"]))
+        self.assertEqual(otb.pasted([["1,000", "-"], ["\u2013", "4"]], [RUN, "Boots"], [MAR, APR], every), ([(RUN, MAR, "1,000"), ("Boots", APR, "4")], []))      # an accountant's nothing
         self.assertEqual(otb.pasted([["1", "2"], ["3", "4"]], [RUN], [MAR], every), ([(RUN, MAR, "1")], ["More columns were pasted than there are months on the screen", "More rows were pasted than there are categories below that cell"]))
+
+    def test_a_block_whose_names_or_months_cannot_be_read_is_never_placed_by_guess(self):
+        every, shown = [g["name"] for g in GROUPS], [FEB, MAR, APR]
+        # headings with no year are the months from the cell on; the figures under them stand where they belong
+        self.assertEqual(otb.pasted([["Feb", "Apr"], ["1", "2"], ["3", "4"]], [RUN, "Boots"], shown, every), ([(RUN, FEB, "1"), (RUN, APR, "2"), ("Boots", FEB, "3"), ("Boots", APR, "4")], []))
+        self.assertEqual(otb.pasted([["Jan"], ["9"]], [RUN], shown, every)[0], [(RUN, "2028-01", "9")])
+        for heads in (["01/02/2027", "01/03/2027"], ["Q1", "Q2"]):
+            got, wrong = otb.pasted([heads, ["1", "2"]], [RUN, "Boots"], shown, every)
+            self.assertEqual((got, wrong[0][:42]), ([], "The first row has no month this page knows"))
+        self.assertEqual(otb.pasted([["Sneakers", "1", "2"], ["Wellies", "3", "4"]], [RUN, "Boots"], shown, every), ([], ["There is no category called Sneakers", "There is no category called Wellies"]))
+        self.assertEqual(otb.pasted([["", "Feb 2027", "Total"], ["Boots", "5", "5"], ["Total", "5", "5"]], [RUN], shown, every), ([("Boots", FEB, "5")], ["Total is no month: its column was left out", "There is no category called Total"]))
 
     def test_what_could_not_be_read_is_named(self):
         self.assertEqual(otb.unread([("Boots", MAR, "tbc")]), "1 figure could not be read and was left as it was: Boots, March 2027 (tbc). Write an amount, as 120,000.")

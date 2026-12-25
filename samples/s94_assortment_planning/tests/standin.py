@@ -63,7 +63,7 @@ class Door:
 
     def item(self, code, group="Shoes", of=None, warehouse=None, **more):
         attrs, supplier = more.pop("attrs", {}), more.pop("supplier", None)
-        return self.put("Item", code, **{"item_name": code, "item_group": group, "variant_of": of, "has_variants": 0, "stock_uom": "Nos", "disabled": 0, "end_of_life": None, "is_stock_item": 1, "lead_time_days": 0, "brand": "", "image": "", "creation": "2026-01-05 09:00:00",
+        return self.put("Item", code, **{"item_name": code, "item_group": group, "variant_of": of, "has_variants": 0, "stock_uom": "Nos", "disabled": 0, "end_of_life": None, "is_stock_item": 1, "is_purchase_item": 1, "lead_time_days": 0, "brand": "", "image": "", "creation": "2026-01-05 09:00:00",
                                          "min_order_qty": 0, "reorder_levels": [], "attributes": [{"attribute": a, "attribute_value": v, "idx": i} for i, (a, v) in enumerate(attrs.items(), start=1)], "uoms": [], "purchase_uom": None, "default_material_request_type": "Purchase",
                                          "item_defaults": [{"company": "Ace", "default_warehouse": warehouse, "default_supplier": supplier}] if warehouse or supplier else [], **more})
 

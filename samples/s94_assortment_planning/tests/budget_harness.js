@@ -6,7 +6,7 @@ const els = {}, sent = [], page = {}, at_once = { now: 0, most: 0 };
 const all = (e, test, out = []) => { (e.children || []).forEach((c) => { if (test(c)) out.push(c); all(c, test, out); }); return out; };
 function El(tag, id) {
   return { tag, id, hidden: false, children: [], className: "", dir: "", type: "", value: "", disabled: false, attrs: {}, handlers: {}, _text: "", scrollTop: 0, scrollLeft: 0,
-    get textContent() { return this._text + this.children.map((c) => c.textContent || "").join(this.tag === "tr" ? "|" : " "); }, set textContent(v) { const at = document.activeElement; if (at && all(this, (e) => e === at).length) document.activeElement = null; this._text = String(v); this.children = []; },
+    get textContent() { return this._text + this.children.map((c) => c.textContent || "").join(this.tag === "tr" ? "|" : " "); }, set textContent(v) { const at = document.activeElement; if (at && all(this, (e) => e === at).length) { document.activeElement = null; (at.handlers.blur || []).forEach((f) => f.call(at, { target: at })); }      /* as Chrome does with a box taken off the page */ this._text = String(v); this.children = []; },
     appendChild(c) { this.children.push(c); c.parentNode = this; return c; }, addEventListener(k, f) { (this.handlers[k] = this.handlers[k] || []).push(f); }, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; },
     focus() { document.activeElement = this; }, select() { this.selected = true; }, blur() { document.activeElement = null; } };
 }
@@ -30,6 +30,8 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
     if (what === "type") { const i = box(a); i.focus(); i.value = b; fire(i, "change"); fire(i, "blur"); }
     if (what === "quick") for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); }      // typed one after the other, faster than an answer
     if (what === "half") { const i = box(a[0]); i.value = a[1]; fire(i, "change"); const j = box(b[0]); j.focus(); j.value = b[1]; }      // one saved, the next half typed
+    if (what === "during") { fire($("again"), "click"); const i = box(a); i.focus(); i.value = b; await rest(); }      // half typed while the page is reading
+    if (what === "switch") { for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); } $("company").value = b; fire($("company"), "change"); }      // and on to the other company at once
     if (what === "key") { const i = box(a); i.focus(); fire(i, "keydown", { key: b }); }
     if (what === "paste") fire(box(a), "paste", { clipboardData: { getData: () => b } });
     await rest();
