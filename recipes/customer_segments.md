@@ -38,7 +38,7 @@ A member's level and points live in the loyalty app, so the night copies what a 
 
 - **Which day.** Add up the *Loyalty Journal* rows still in date by expiry day, oldest first; the first day the sum is above zero is the day. Points spent are rows below zero with an expiry day of their own, so a day whose earned points are all spent takes nothing (`seg.py` `next_to_expire`). Add the program's days of grace where it allows them: the till does.
 - **How to ask.** The journal has no index on the customer. On a million rows, one read grouped by customer took 10 seconds a page on our test bench; the same question for 1,000 named members took half a second. Name them in the request's body, never in the address, each list as JSON text (release 26.12.0 answers a bare list with HTTP 500).
-- **A renamed level** stays under its old name on the customer until their next points. Keep the level on your row as a Link: the site renames it there.
+- **A renamed level** stays under its old name on the customer, and a loyalty plan that names the level then gives that customer nothing. Keep the level on your row as a Link: the site renames it there.
 - **A member who never bought** has points too. Give them a row, and leave them out of every segment without a loyalty condition (`last_visit` *is set*), or lists made before your update grow.
 - **Is this site updated?** A tick box on your settings answers 0 on an updated site and is absent before: ask nothing new until it is there.
 

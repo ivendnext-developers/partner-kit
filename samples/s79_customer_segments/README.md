@@ -98,7 +98,7 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 - Levels and points are last night's: a member who spends their points today leaves the list tonight.
 - *What they buy* counts till sales only, as visits and spend do: no invoice made in Desk and no web store. An order counts on the day it was made or last changed, at its last value, and not again when it is handed over. A return comes off on its own day.
 - *What they buy* on a list of many thousands can take longer than a press: it reads *Working* and the hourly pass finishes it. A press that runs out of time leaves an answer worked out the same day as it was.
-- A loyalty level that *Customer activity* names cannot be deleted: rename it, or wait until its members have moved to another one.
+- A loyalty level that *Customer activity* names cannot be deleted until its members have moved to another one. Take care with a rename: a loyalty plan that names the level gives nothing to members whose own record still has the old name.
 - Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
 - An order cancelled in part is still a visit, at what is left of it. A sale brought back stays a visit, and its value comes off the spend.
 - A retailer who names a real customer as a store's *Cash Customer* takes that customer off every list.
