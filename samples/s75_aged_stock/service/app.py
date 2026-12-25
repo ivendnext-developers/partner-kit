@@ -808,9 +808,8 @@ class Service:
             live = {r["name"] for r in self.batched(lambda b, doctype=doctype, still=still: door.rows(
                 doctype, ["name"], [["name", "in", b], *still]), [t["reference_name"] for t in todos])}
             for t in todos:
-                if t.get("reference_name") not in live:
-                    door.update(TODO, t["name"], {"status": "Closed"})
-                    closed += 1
+                if t.get("reference_name") not in live:      # refused: its record went with an earlier install of the app
+                    closed += self.moved(door, TODO, t["name"], {"status": "Closed"})
         return closed
 
     def pass_all(self, seconds: float = 900, job: str = "pass", by_hand: bool = False) -> dict:
