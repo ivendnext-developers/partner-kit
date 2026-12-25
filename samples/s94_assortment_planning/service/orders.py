@@ -70,20 +70,22 @@ class FirstOrders:
         """{a line's name: its size curve}, for the lines of a style. The one the planner picked; else the line's own: made here the
         first time from the similar item's sales or, without one, the item's own, and read again at each send, where the shares a person
         typed on it stand. **Each line has one of its own**, so a share typed for one color or one cluster moves no other."""
-        sized, out, came = [x for x in lines if items.is_style(x["item"])], {}, {}
+        # a style made in colors alone has nothing to split: a bag, a scarf
+        sized, out, came = [x for x in lines if any(items.size_of(z) for z in items.opened(x["item"], x.get("color") or ""))], {}, {}
         mine = {r["pair_key"]: r["name"] for r in by_names(lambda b: door.rows(rng.CURVE, ["name", "pair_key"], [["pair_key", "in", b]]), {x["name"] for x in sized})}
         for x in sized:
             own = mine.get(x["name"])
-            if x.get("size_curve") and x["size_curve"] != own:
-                doc = door.doc(rng.CURVE, x["size_curve"])
-                c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], called=f"the size curve {doc.get('curve_title') or doc['name']}")
+            doc = door.doc(rng.CURVE, own) if own else {}
+            if x.get("size_curve") and x["size_curve"] != own or doc.get("item_group"):      # picked, or its own that she reads from a whole category
+                doc = doc if doc.get("item_group") and x.get("size_curve") in (own, None, "") else door.doc(rng.CURVE, x["size_curve"])
+                c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], called="its size curve" if doc["name"] == own else f"the size curve {doc.get('curve_title') or doc['name']}")
                 if not c.rows:
                     c.wrong.append("it has no sizes yet: open it and press Read the sizes")
                 elif any(rng.num(r.get("share")) != f["share"] or rng.text(r.get("note")) != f["note"] for r, f in zip(doc["sizes"], c.figures())):
                     door.update(rng.CURVE, doc["name"], {"modified": doc["modified"], **self.read_out(c)})      # a share typed since: it shows what is used
             else:
                 source, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
-                where, doc = self.place(site, x), door.doc(rng.CURVE, own) if own else {}
+                where = self.place(site, x)
                 same = (doc.get("item"), rng.fold(doc.get("color")), doc.get("cluster") or "", doc.get("store") or "") == (source, rng.fold(color), where["cluster"], where["store"])
                 yours = {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []} if same else {}
                 sizes, stores = items.opened(source, color), self.curve_stores(site, where)
@@ -127,9 +129,10 @@ class FirstOrders:
     def read_curve(self, door, site: Site, doc: dict, end: float) -> buy.Curve:
         last = min(rng.day(doc.get("sales_to")) or site.today, site.today - datetime.timedelta(days=1))
         first = min(rng.day(doc.get("sales_from")) or last - datetime.timedelta(days=rng.DAYS - 1), last)
-        items = site.items({doc["item"]}) if doc.get("item") else site.group_items(doc["item_group"])
+        whole = doc.get("item_group")                        # a category typed on it wins over the item: that one sold too few
+        items = site.group_items(whole) if whole else site.items({doc["item"]})
         site.ranks(items)
-        sizes, stores = items.opened(doc["item"], doc.get("color") or "") if doc.get("item") else [z for zs in items.sizes.values() for z in zs], self.curve_stores(site, doc)
+        sizes, stores = [z for zs in items.sizes.values() for z in zs] if whole else items.opened(doc["item"], doc.get("color") or ""), self.curve_stores(site, doc)
         report = site.sold(stores, site.group_of({(items.row.get(z) or {}).get("item_group") for z in sizes}), first, last, set(sizes), end)
         curve = buy.Curve(buy.curve_rows(items, sizes, report, site.came(sizes, last), stores, {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []}), len(stores))
         door.update(rng.CURVE, doc["name"], {"asked": 0, "sales_from": first.isoformat(), "sales_to": last.isoformat(), "read_on": site.today.isoformat(), "modified": doc["modified"], **self.read_out(curve)})
@@ -263,7 +266,7 @@ class FirstOrders:
                     continue
                 got = seen["lines"].get((p["request"], p["item"], p["store"]))
                 now = buy.became(p, got, seen["orders"].get(got["line"], []) if got else [], came.get((p["item"], p["store"]), 0.0))
-                if rng.num(p["waits"]) and now["arrived"] > 0:      # its goods are there: from now the level orders it
+                if rng.num(p["waits"]) and now["arrived"] > 0 and not buy.on_road(now):      # its goods are there: from now the level orders it. None still on the road, which iVendNext's own order would not count
                     now.update(waits=0, day=today.isoformat())
                 arrived |= now["arrived"] > 0
                 if any(p.get(k) != v for k, v in now.items()):
@@ -312,11 +315,13 @@ class FirstOrders:
 
     def look_again(self, door, site: Site, change: str) -> None:
         """What a person should do about the first orders today, and how far the change is."""
-        names = {r["item"]: r.get("item_name") or r["item"] for r in door.rows(rng.LINE, ["item", "item_name"], [["range_change", "=", change]])}
+        lines = door.rows(rng.LINE, ["item", "item_name", "color"], [["range_change", "=", change]])
+        names, whole = {r["item"]: r.get("item_name") or r["item"] for r in lines}, {r["item"] for r in lines if not r.get("color")}
+        called = lambda p: names.get(p["ranged_item"], p["ranged_item"]) + (f", {p['color']}" if p.get("color") and p["ranged_item"] not in whole else "")      # noqa: E731
         rows, book, today = (p for some in self.notices(door, change) for p in self.first_rows(door, ["name", "in", some])), site.book(set(names)), site.today
         (c,) = door.rows(rng.CHANGE, ["approved_on", "submit_by"], [["name", "=", change]])
         late = (rng.day(c["approved_on"]) - by).days if (by := rng.day(c.get("submit_by"))) and c.get("approved_on") else 0
-        door.update(rng.CHANGE, change, {"first_look": buy.to_look_at(rows, lambda i: names.get(i, i), today, lambda p: book.first_day(p["store"], p["ranged_item"], today, p.get("color") or ""), late)})
+        door.update(rng.CHANGE, change, {"first_look": buy.to_look_at(rows, called, today, lambda p: book.first_day(p["store"], p["ranged_item"], today, p.get("color") or ""), late)})
         self.how_far(door, change)
 
     # ---- a person's press ----------------------------------------------------------------------------------------------------------
@@ -324,8 +329,13 @@ class FirstOrders:
     def start(self, door, name: str, user: str, notice: bool = False) -> tuple[str, str]:
         """The press *Start the levels now*: the levels whose first order is not coming, handed over to the reorder levels."""
         site = Site(door, self.now())
-        waits = self.first_rows(door, ["name" if notice else "range_change", "=", name], [rng.NOTICE_LINE, "waits", "=", 1])
-        mine = [p for p in waits if buy.may_start(p, site.today)]
+        waits = lambda: self.first_rows(door, ["name" if notice else "range_change", "=", name], [rng.NOTICE_LINE, "waits", "=", 1])      # noqa: E731
+        found = waits()
+        if found and not any(buy.may_start(p, site.today) for p in found):      # looked at once a day: a draft deleted this morning is found now
+            (c,) = door.rows(rng.CHANGE, ["name", "approved_on"], [["name", "=", found[0]["range_change"]]])
+            self.follow_change(door, site, c["name"], rng.day(c["approved_on"]) or site.today)
+            found = waits()
+        waits, mine = found, [p for p in found if buy.may_start(p, site.today)]
         if not mine:
             return (f"{rng.many(len(waits), 'level')} here {'waits' if len(waits) == 1 else 'wait'} for {'its' if len(waits) == 1 else 'their'} first order to arrive, and start{'s' if len(waits) == 1 else ''} then. "
                     "This press is for a first order that was deleted, closed with none delivered, or submitted with nothing arrived a week after the day it was needed." if waits else "No level here waits for a first order."), "info"

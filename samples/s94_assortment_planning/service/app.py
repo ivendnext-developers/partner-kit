@@ -713,7 +713,9 @@ class Service(RangePlan, FirstOrders):
             said.append(f"{rng.many(len(waits), 'item')} {'waits' if len(waits) == 1 else 'wait'} for the draft {next(iter(waits.values()))}, which is still open: submit it or delete it, then press again.")
         said += [f"Not drafted: {w}." for w in (x.rstrip(".") for x in wrong[:1])]
         said = said or [f"{store} needs nothing today: every item is above its reorder level or already asked for."]
-        later, bare = [ln["day"] for ln in lines if ln["does"] == rng.JOIN and not ln.get("result") and not rng.num(ln.get("style"))], sum(ln.get("result") == rng.NO_LEVEL for ln in lines)
+        later, bare = [ln["day"] for ln in lines if ln["does"] == rng.JOIN and not ln.get("result") and not rng.num(ln.get("style")) and not rng.num(ln.get("waits"))], sum(ln.get("result") == rng.NO_LEVEL and not rng.num(ln.get("first_qty")) for ln in lines)
+        if first := sum(bool(rng.num(ln.get("waits"))) for ln in lines):
+            said.append(f"{rng.many(first, 'level')} {'waits' if first == 1 else 'wait'} for {'its' if first == 1 else 'their'} first order, which has a request of its own.")
         if later:
             said.append(f"This notice's new levels start on {rng.said(min(later))}: press again then.")
         if bare:

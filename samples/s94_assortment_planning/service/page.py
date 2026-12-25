@@ -35,6 +35,7 @@ import urllib.parse
 import shops
 import testcall
 
+import buy
 import grid
 import rng
 from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
@@ -53,7 +54,7 @@ CLUSTERS_MAX = 8
 PUT_MAX, DROP_MAX = 500, 100                               # lines put, and lines taken off, in one call: each of these is a delete of its own
 KEEP_READING_DAYS = 14
 ITEM = ["name", "item_name", "item_group", "brand", "image", "variant_of", "has_variants", "disabled", "end_of_life", "is_stock_item", "lead_time_days", "creation"]
-LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled"]
+LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled", "first_order"]
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
@@ -508,7 +509,7 @@ def day_of(v):
 
 
 def line_out(x: dict) -> dict:
-    return {**{k: x.get(k) or "" for k in ("name", "item", "item_name", "color", "cluster", "store", "does", "similar_item")}, **{k: str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")}, "moved": int(rng.num(x.get("moved")))}
+    return {**{k: x.get(k) or "" for k in ("name", "item", "item_name", "color", "cluster", "store", "does", "similar_item")}, **{k: str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")}, "moved": int(rng.num(x.get("moved"))), "first": int(buy.asks(x))}
 
 
 class Seen:

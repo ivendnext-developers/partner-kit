@@ -94,14 +94,14 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 | *A store gets* | the quantity for each store, in all sizes together |
 | *Filled from* | the warehouse that sends it. Left blank: the item's default warehouse. A store that buys direct needs none |
 | *And for the warehouse* | bought beyond what the stores are sent, so that their first reorders find stock |
-| *Size curve* | how the sizes share it. Left blank: made from what the similar item sold in these stores |
+| *Size curve* | how the sizes share it. Left blank: made from what the similar item sold in these stores, or the item itself where none is named. A style with no sizes needs none |
 | *Start a reorder level too* | *No* for a one-off buy. *Start reorder levels for these items* on the change sets it for every line that does not say |
 
 **The code is `buy.py`** (the sums and the words, no network) and `service/orders.py` (the requests).
 
 **What to copy:**
 
-- **Split across the stores together, not store by store.** 24 pairs with 6% in size 7 is 1.44 pairs. Rounded in each of 22 stores alike, size 7 gets 22 pairs where the curve calls for 32. `deal` hands the units out one at a time, each to the size furthest behind its share of everything handed out so far. Every store gets exactly its quantity, and each size's total comes within one unit.
+- **Split across the stores together, not store by store.** 24 pairs with 6% in size 7 is 1.44 pairs. Rounded in each of 22 stores alike, size 7 gets 22 pairs where the curve calls for 32. `deal` hands the units out one at a time, each to the size furthest behind its share of everything handed out so far. Every store gets exactly its quantity, and each size's total comes within about one unit.
 - **Freeze the figures when the change is sent.** They stand on each store's notice, the approver reads them, and those very figures are drafted.
 - **Never let two things order the same goods.** An item with a first order gets its reorder level only once the goods have arrived. Stock left from last season does not start it, and nor does a draft that a buyer deleted. For a first order that will not come, a person presses **Start the levels now**. The same holds between two changes: while one has a first order under way for a store and a size, another drafts none there and leaves the level to it.
 - **Look at the range again before you draft.** A line may have been deleted, or the item taken out, since the change was sent.
@@ -125,6 +125,8 @@ A size's share is what it sold, over what all the sizes sold: the similar item, 
 A size that sold none has no share, and the curve says which of two facts is true: *Received in 18 stores, sold none*, or *Never received here, so nothing is known*. Read the first from the stock ledger: a stock record can stand though nothing ever arrived. A size that ran out is marked and not corrected.
 
 Each line has a curve of its own, made at the first send and read again at each send, so a share typed for one color moves no other. A share typed after the change was sent counts once the change is taken back and sent again.
+
+Where the similar item sold too few to trust, the planner fills *Or from a whole category* on the line's curve and presses **Read the sizes**: the category's sales then give the shares.
 
 A planner may also make a curve by hand, for one style or for a whole category, and name it on any number of lines. **Read the sizes** reads it.
 

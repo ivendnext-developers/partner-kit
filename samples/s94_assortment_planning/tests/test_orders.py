@@ -141,6 +141,25 @@ class DraftTest(Firsts):
         self.approve(c)
         self.assertEqual((len(self.d.all(rng.CURVE)), sorted(p["first_qty"] for p in self.pairs(c))), (1, [4, 6]))
 
+    def test_a_style_made_in_colors_alone_takes_a_first_order(self):
+        for code, colors in (("BAG", ("Black",)), ("BAG2", ("Tan", "Red"))):
+            self.d.item(code, has_variants=1)
+            for k in colors:
+                self.d.item(f"{code}-{k}", of=code, attrs={"Color": k}, supplier="Shoes Co")
+        self.d.sold("BAG-Black", "Oak Street", 52)
+        c = self.launch(5, "BAG2/Tan", where="Oak Street", similar_item="BAG")
+        self.approve(c)
+        self.assertEqual([(x["item_code"], x["qty"]) for x in self.requests(c)["Purchase", "Oak Street"]["items"]], [("BAG2-Tan", 5)])
+        self.assertEqual((self.d.all(rng.CURVE), self.line(c)["size_curve"]), ([], None))
+        self.assertIn("First order: 5 for 1 store. About 2 weeks of sales: BAG sells 2 a week", self.line(c)["what_happens"])
+
+    def test_a_warehouse_named_for_stores_that_buy_direct_is_said(self):
+        self.d.store("Central", custom_is_retail_store=0)
+        c = self.launch(filled_from="Central", for_warehouse=40)
+        self.send(c)
+        self.assertIn("TR2, Slate: 3 stores buy direct, so Central sends them nothing. A store's reorder levels say how it is supplied: Purchase, or Material Transfer.", self.c(c)["needs_look"])
+        self.assertIn("Central buys 40 to keep 40.", self.line(c)["what_happens"])
+
     def test_a_quantity_with_no_first_order_asked_for_is_said(self):
         c = self.launch(first_order="None", where="Oak Street")
         self.approve(c)
@@ -274,7 +293,7 @@ class LevelTest(Firsts):
         del self.d.t[MR][self.requests(c)["Purchase", "Oak Street"]["name"]]
         self.run_pass(40)
         self.assertEqual([self.d.row(z, "Oak Street") for z in self.new.values()], [None] * 4)
-        self.assertIn("TR2 at Oak Street: its first order was deleted, and none arrived. Press Start the levels now, or leave it.", self.c(c)["first_look"])
+        self.assertIn("TR2, Slate at Oak Street: its first order was deleted, and none arrived. Press Start the levels now, or leave it.", self.c(c)["first_look"])
         self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Not yet: 2 levels wait for their first order."))
         self.assertEqual(self.svc.start(self.d, c, "")[0], "2 levels start within five minutes, and order their items from then on.")
         self.run_pass()
@@ -312,7 +331,7 @@ class LevelTest(Firsts):
         got = self.lines(c)
         self.assertEqual((got["Oak Street", z10]["first_state"], got["Oak Street", z9]["first_state"]), ("Closed with 1 not delivered", "Closed with 2 not delivered"))
         self.assertEqual((self.d.row(z10, "Oak Street"), self.d.row(z9, "Oak Street")), ((2, 8, 0, None), None))
-        self.assertEqual(self.c(c)["first_look"].split("\n"), ["TR2 at Oak Street: its first order was closed, and none arrived. Press Start the levels now, or leave it.", "TR2 at Oak Street: closed with some not delivered."])
+        self.assertEqual(self.c(c)["first_look"].split("\n"), ["TR2, Slate at Oak Street: its first order was closed, and none arrived. Press Start the levels now, or leave it.", "TR2, Slate at Oak Street: closed with some not delivered."])
 
     def test_a_request_canceled_and_amended_is_followed_under_its_new_number(self):
         c = self.launch(where="Oak Street")
@@ -397,6 +416,28 @@ class LevelTest(Firsts):
     def levels(self, store="Oak Street"):
         return [self.d.row(self.new["Slate", z], store) for z in ("9", "10")]
 
+    def test_the_press_finds_a_draft_deleted_the_same_day(self):
+        c = self.launch(where="Oak Street")
+        self.approve(c)
+        self.assertIn("2 levels here wait", self.svc.start(self.d, c, "")[0])
+        self.d.t[MR].clear()
+        self.assertIn("2 levels start within five minutes", self.svc.start(self.d, c, "")[0])
+
+    def test_a_request_of_which_one_size_came_is_not_called_silent(self):
+        c = self.launch(where="Oak Street")
+        r = self.sent(c)["Purchase", "Oak Street"]["name"]
+        self.arrive(r, self.new["Slate", "9"])
+        self.run_pass(40)
+        self.assertEqual(self.c(c)["first_look"], f"Only some arrived, a week after its day: {r} for Oak Street. Stop it if no more is coming.")
+
+    def test_draft_the_order_says_what_waits_for_a_first_order(self):
+        c = self.launch(where="Oak Street")
+        self.approve(c)
+        self.run_pass(40)
+        said, _ = self.svc.order(self.d, self.d.all(rng.NOTICE, range_change=c)[0]["name"], "")
+        self.assertIn("2 levels wait for their first order, which has a request of its own.", said)
+        self.assertNotIn("press again then", said)
+
     def test_a_first_day_moved_later_leaves_the_level_to_the_first_order_of_the_change_before(self):
         a = self.launch(title="Launch", where="Oak Street")
         self.approve(a)
@@ -457,17 +498,17 @@ class LevelTest(Firsts):
         self.run_pass()
         (r,) = self.d.all(MR)
         self.assertEqual({x["item_code"] for x in r["items"]}, {self.new["Slate", z] for z in ("9", "10")})
-        self.assertIn("TR2 at Oak Street: not drafted. It is not in this store's range.", self.c(c)["first_look"])
+        self.assertIn("TR2, Sand at Oak Street: not drafted. It is not in this store's range.", self.c(c)["first_look"])
         self.approve(self.d.change("Dropped", ("Take out", "TR2/Slate", "Oak Street"), **SEASON))
         self.run_pass(20)
-        self.assertIn(f"TR2 is not in the range any more. Delete its first order if the goods are not wanted: {r['name']}.", self.c(c)["first_look"])
+        self.assertIn(f"TR2, Slate is not in the range any more. Take its lines off {r['name']} if the goods are not wanted.", self.c(c)["first_look"])
 
     def test_a_one_off_buy_that_will_not_come_is_named(self):
         c = self.launch(where="Oak Street", start_levels=0)
         self.approve(c)
         self.d.t[MR].clear()
         self.run_pass(1)
-        self.assertEqual((self.c(c)["carried_out"], self.c(c)["first_look"]), (1, "TR2 at Oak Street: its first order was deleted, and none arrived."))
+        self.assertEqual((self.c(c)["carried_out"], self.c(c)["first_look"]), (1, "TR2, Slate at Oak Street: its first order was deleted, and none arrived."))
         self.run_pass(30)
         self.assertFalse(self.c(c)["first_look"])            # what to do today, of a change long done
 
@@ -497,7 +538,7 @@ class MoveTest(Firsts):
                           (buy.TO_BUY, "Central"): (8, "Case", None, "Submit by 14 Feb 2027: Central, to send on, Honey")})
         self.assertEqual(r[buy.TO_BUY, "Central"]["schedule_date"], "2027-02-21")
         x, look = self.line(c)["what_happens"], self.c(c)["needs_look"]
-        self.assertIn("Central buys 96 to send 90. 6 more than it sends, to reach what the supplier sells.", x)
+        self.assertIn("Central buys 96 to send 90. 6 more, to reach what the supplier sells.", x)
         self.assertIn("Central has no reorder level for HONEY: after this first order nothing reorders it for the warehouse. Add to And for the warehouse, or set its level.", look)
         self.assertNotIn("buy it for the warehouse first", look)      # it is bought: 1.0's warning would be untrue
         self.assertIn("4 draft requests: 1 to buy and 3 to move.", self.c(c)["first_orders"])
@@ -525,6 +566,7 @@ class MoveTest(Firsts):
         c = self.honey(for_warehouse=252)                    # 90 + 252 = 342: 28.5 cases, so 29
         self.approve(c)
         self.assertEqual(self.requests(c)[buy.TO_BUY, "Central"]["items"][0]["stock_qty"], 348)
+        self.assertIn("Central buys 348: 90 to send and 252 to keep. 6 more, to reach what the supplier sells.", self.line(c)["what_happens"])
 
     def test_a_warehouse_named_on_the_line_wins_and_none_at_all_is_said(self):
         self.d.store("North", custom_is_retail_store=0)
@@ -603,6 +645,18 @@ class MoveTest(Firsts):
         self.run_pass(20)
         self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Not yet: 1 line of first orders not all arrived."))
         self.assertIn("120 bought for the warehouses that fill them.", self.c(c)["first_orders"])
+
+    def test_a_level_waits_while_some_of_its_goods_are_on_the_road(self):
+        c = self.honey()
+        road = self.sent(c)[buy.TO_MOVE, "Mill Road"]["name"]
+        self.d.send_on(road, "HONEY", road=True)
+        self.d.moved("Stock Entry", "HONEY", "Mill Road", 10, on=ahead(9))
+        self.run_pass(10)
+        (p,) = [p for p in self.pairs(c, does=rng.JOIN) if p["store"] == "Mill Road"]
+        self.assertEqual((p["first_state"], p["waits"], self.d.row("HONEY", "Mill Road")), ("Arrived 10 of 30. On its way: 20", 1, None))
+        self.d.moved("Stock Entry", "HONEY", "Mill Road", 20, on=ahead(12))
+        self.run_pass(12)
+        self.assertEqual(self.d.row("HONEY", "Mill Road"), (21, 84, 0, None))
 
     def test_two_lines_that_fill_from_one_warehouse_are_bought_together(self):
         self.d.store("Quay")
@@ -705,6 +759,21 @@ class CurveTest(Firsts):
         self.send(c)
         self.assertEqual(sorted(p["first_qty"] for p in self.pairs(c)), [0, 10])
         self.assertEqual([r["yours"] for r in self.d.all(rng.CURVE)[0]["sizes"]], ["", ""])
+
+    def test_a_lines_own_curve_read_from_the_whole_category_stands_at_the_next_send(self):
+        few = self.d.style("FEW", ("9", "10"))
+        self.d.sold(few["Black", "9"], "Oak Street", 5)
+        c = self.launch(12, where="Oak Street", similar_item="FEW")
+        self.send(c)
+        self.assertIn("too few to trust", self.c(c)["needs_look"])
+        self.d.step(c, "Take back")
+        self.run_pass()
+        (curve,) = self.d.all(rng.CURVE)
+        curve["item_group"] = "Shoes"                        # she fills the category beside the style, and presses
+        self.assertEqual(self.svc.sizes(self.d, curve["name"], "")[0], "Read: 122 sold in 3 stores.")
+        self.send(c)
+        self.assertEqual(({p["item"][-1]: p["first_qty"] for p in self.pairs(c)}, len(self.d.all(rng.CURVE)), self.d.all(rng.CURVE)[0]["sold"]), ({"9": 4, "0": 8}, 1, 122))      # 44 and 78 of 122
+        self.assertNotIn("too few to trust", self.c(c)["needs_look"])
 
     def test_one_the_planner_makes_of_a_whole_category_and_picks(self):
         boot = self.d.style("CITY", ("9", "10"), ("Tan",))

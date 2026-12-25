@@ -777,7 +777,7 @@ def totals(lines: list, clusters: dict) -> str:
     return "\n".join(f"{k}: " + ", ".join([f"{many(a, 'item')} {'joins' if a == 1 else 'join'}"] * bool(a) + [f"{many(b, 'item')} {'leaves' if b == 1 else 'leave'}"] * bool(b)) + "." for k, (a, b) in sorted(by.items()))
 
 
-SUBMITS = "This site submits its own requests from reorder levels: the new items' first requests are submitted too."
+SUBMITS = "This site submits its own requests from reorder levels: what the new levels call for is submitted too."
 DRAFTS = "This site drafts each store's order every morning from its reorder levels (Replenishment). A buyer checks each draft and sends it."
 BY_HAND = "Nothing orders from reorder levels on this site by itself. Draft each store's order from its notice, or order as you do today."
 
