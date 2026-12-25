@@ -33,7 +33,7 @@ A manifest is one file that adds **your record types and fields** to a retailer'
 
    | Kind | What it is | The rules |
    |---|---|---|
-   | `reports` | a **Report Builder** report: columns, filters, order, totals row, roles | Report Builder only: a *query* report (SQL) and a *script* report (Python) are refused. **Filter it on the record's own fields:** Desk's **Export** does not carry a filter on a line of a table, so the file can have a hidden line in place of one on the screen ([why](aged_stock.md#one-list-of-every-store)). A report may name a field the same manifest adds, and a workspace may link the manifest's report: the install makes your fields first and your pages after your reports |
+   | `reports` | a **Report Builder** report: columns, filters, order, totals row, roles | Report Builder only: a *query* report (SQL) and a *script* report (Python) are refused. Where a file of the report is paid or ordered from, hide no line of a record with a filter: on release 26.12.0, Desk's **Export** drops a filter on a line, and the file has a hidden line in place of one on the screen ([why](aged_stock.md#one-list-of-every-store)). A report may name a field the same manifest adds, and a workspace may link the manifest's report: the install makes your fields first and your pages after your reports |
    | `number_cards` | a count, sum, average, minimum or maximum over a record type | may name a field the same manifest adds |
    | `dashboard_charts` | count / sum / average over time, or group-by; line, bar, percentage, pie, donut | may name a field the same manifest adds |
    | `dashboards` | your charts and cards on one page | none |

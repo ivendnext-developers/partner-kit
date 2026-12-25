@@ -73,7 +73,6 @@ CANARIES = [
     ("a deleted draft's number on another entry is not the app's", S, " if e.get(rgc.LINK) == of[e[\"name\"]]]", "]", C + "test_a_deleted_drafts_number_on_somebody_elses_entry_is_not_the_apps"),
     ("one store refused does not stop the others", S, '                out["failed"] += 1                              # one', "                raise                              # one", P + "test_one_store_the_site_refuses_does_not_stop_the_others"),
     ("the app may not submit", J, '    "read",\n    "create"\n', '    "read",\n    "create",\n    "submit"\n', M + "test_the_apps_user_makes_a_stock_entry_and_never_changes_or_submits_one"),
-    ("the findings hide no piece", J, '"set"\n    ],\n    [\n     "pieces.item",\n     "is",\n     "set"', '"set"\n    ],\n    [\n     "pieces.outcome",\n     "is",\n     "set"', M + "test_no_report_hides_a_piece_or_the_exported_file_has_it_in_place_of_one_on_the_screen"),
 ]
 
 

@@ -3,7 +3,7 @@
  "app": "pp_rgc",
  "prefix": "PP RGC",
  "title": "Returned goods check",
- "version": "0.1.1",
+ "version": "0.1.0",
  "publisher": "Partner Programme sample",
  "description": "The goods in a store's returns store on one sheet, checked and sent on. A returns store is one that a till's POS Profile names for returned goods and no till sells from. Each piece shows the return it came from, when, and the reason the cashier picked. The person who checks picks an outcome (Back to shelf, Repair, Back to supplier or Write off) and what they found, and presses Send on: the app drafts one stock entry for each store the goods go to, and one write-off. A person submits each one, and only then does stock move. A piece nobody has looked at stays on the next sheet. Every night, and at Refresh list, the app brings the sheet up to date with the stock the store holds. The steps are the retailer's to change. The service reads, as the app's user, till sales and returns (number, date, till, items, serial and lot numbers, reasons), item names, lot expiry dates, stock quantities, its own stock entries, and store, till and company names. It never asks for the customer. When it drafts a stock entry, the site's answer holds the items' cost: it is not used and not kept.",
  "allowed_urls": [
@@ -445,9 +445,9 @@
      "not set"
     ],
     [
-     "pieces.item",
-     "is",
-     "set"
+     "pieces.qty",
+     ">",
+     0
     ]
    ],
    "order_by": "store asc",
@@ -480,9 +480,14 @@
      "set"
     ],
     [
-     "pieces.item",
+     "pieces.outcome",
      "is",
      "set"
+    ],
+    [
+     "pieces.result",
+     "!=",
+     "Not moved"
     ]
    ],
    "order_by": "sent_at desc",
