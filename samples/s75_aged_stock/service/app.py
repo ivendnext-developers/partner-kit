@@ -438,8 +438,7 @@ class Service:
         if doc:
             if not ags.changed(doc.get("lines") or [], lines) and all(doc.get(k) == v for k, v in rule.items() if v):
                 return "same"
-            # dated as its figures are, so a review a store sat on for weeks is of the day it was decided; not over a manager's save
-            door.update(ags.REVIEW, doc["name"], {"review_date": today.isoformat(), "lines": lines, "modified": doc["modified"], **rule})
+            door.update(ags.REVIEW, doc["name"], {"lines": lines, "modified": doc["modified"], **rule})   # not over a manager's save
             return "refreshed"
         if not lines:
             return "same"
@@ -745,7 +744,8 @@ class Service:
             blank = self.written_in(lines)
             if blank or not doc.get("currency") or any(ags.stale(ln) for ln in lines):
                 head = self.valued(door, dict(doc, lines=lines), today)
-        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
+        # dated the day it was approved: one a store sat on for weeks is among this week's decisions
+        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, "review_date": today.isoformat(), **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
 
     def unfill(self, door, name: str) -> None:
         """A review sent back: the quantities the app wrote in are 0 again, so a line given another treatment is worked out anew."""

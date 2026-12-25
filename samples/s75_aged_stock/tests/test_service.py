@@ -234,16 +234,6 @@ class ReviewTest(unittest.TestCase):
         ln = self.review()["lines"][0]
         self.assertEqual((ln["treatment"], ln["qty"], ln["stock"]), ("Write off", 2, 5))
 
-    def test_a_draft_a_store_sat_on_is_dated_the_day_it_is_decided_and_a_proposed_one_stays(self):
-        self.svc.review_site(self.shop)
-        self.review()["review_date"] = "2025-11-25"                        # made three weeks ago
-        self.shop.ageing["Store A"][0]["earliest"] += 1
-        self.svc.review_site(self.shop)
-        self.assertEqual(self.review()["review_date"], "2025-12-16")
-        self.review().update(review_date="2025-12-15", workflow_state=ags.R_PROPOSED)
-        self.svc.review_site(self.shop)
-        self.assertEqual(self.review()["review_date"], "2025-12-15")
-
     def test_a_proposed_review_is_left_as_the_store_proposed_it(self):
         self.svc.review_site(self.shop)
         self.review()["workflow_state"] = ags.R_PROPOSED
@@ -333,6 +323,15 @@ class PassTest(unittest.TestCase):
         self.assertEqual(self.svc.pass_site(self.shop)["actions"] + self.svc.pass_site(self.shop)["drafts"], 0)
         self.assertEqual(len(self.shop.all("Stock Entry")), 2)
         self.assertEqual(len([t for t in self.shop.all("ToDo").values() if t["reference_type"] == ags.ACTION]), 3)
+
+    def test_a_review_is_dated_the_day_it_was_approved_however_long_its_store_sat_on_it(self):
+        r = self.shop.all(ags.REVIEW)["AGS-1"]
+        r.update(review_date="2025-11-25", workflow_state=ags.R_PROPOSED, currency="USD")
+        self.svc.pass_site(self.shop)
+        self.assertEqual(r["review_date"], "2025-11-25")
+        r["workflow_state"] = ags.R_APPROVED
+        self.svc.pass_site(self.shop)
+        self.assertEqual((r["review_date"], r["actions_made"]), ("2025-12-16", 1))
 
     def test_a_retry_after_the_draft_was_submitted_makes_no_second_one(self):
         self.svc.pass_site(self.shop)
