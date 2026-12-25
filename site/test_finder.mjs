@@ -197,20 +197,31 @@ check("each group's count is its cards, and the groups hold every sample", group
     .map((o) => ({ value: unescape(o[1]), textContent: unescape(o[2]) }));
   for (const id of ["sf-job", "sf-ind", "sf-door"]) ids[id].options = options(id);
   const all = groupNodes.flatMap((g) => g.cardsIn);
+  const after = node(), refs = node();                       // what follows the samples: the reference apps, and the table
+  Object.assign(refs, { id: "reference-apps", nextElementSibling: after });
+  ids["reference-apps"] = refs;
+  tocLines["reference-apps"] = node();
   const doc = { getElementById: (k) => ids[k], querySelectorAll: (s) => (s === ".sgroup" ? groupNodes : all),
                 querySelector: (s) => { const m = /href="#([^"]+)"/.exec(s); return m && tocLines[m[1]] ? { parentNode: tocLines[m[1]] } : null; } };
   const diy = built.filter((c) => c.industries.includes("Hardware and DIY")).length;
   const loc = { pathname: "/samples/", search: "?industry=Hardware%20and%20DIY&job=Stock&q=zzqxv&way=Nowhere", hash: "#stock" };
-  const hist = { at: null, replaceState(_s, _t, url) { this.at = url; } };
+  const hist = { at: null, state: null, steps: 0, replaceState(s, _t, url) { this.at = url; this.state = s; },
+                 pushState(s, _t, url) { this.at = url; this.state = s; this.steps++; } };
+  const did = (type, id) => ({ type, target: ids[id] });
   const run = samples.wire(doc, loc, hist);
   check("the script shows the filters", ids["sample-filters"].hidden === false);
   check("a link's choice is on the page when it opens, and a value off the list is no choice",
         diy > 0 && ids["sf-ind"].value === "Hardware and DIY" && ids["sf-job"].value === "Stock" && ids["sf-q"].value === "zzqxv" && ids["sf-door"].value === "" &&
         ids["sf-count"].textContent === "0 samples" && hist.at === null);
-  ids["sf-q"].value = ""; ids["sf-job"].value = ""; run({ type: "input" });
+  ids["sf-q"].value = ""; ids["sf-job"].value = ""; run(did("input", "sf-job"));
   check("a change is kept in the address, with the place on the page", hist.at === "/samples/?industry=Hardware%20and%20DIY#stock", hist.at);
   check("a link with a space in its industry opens on that industry", ids["sf-count"].textContent === `${every + diy} samples`, ids["sf-count"].textContent);
-  ids["sf-ind"].value = "Grocery"; run({ type: "change" });
+  const before = hist.steps;
+  ids["sf-ind"].value = "Grocery"; run(did("input", "sf-ind")); run(did("change", "sf-ind"));
+  check("a choice is one step in the browser's history, though a list says input and change", hist.steps === before + 1, `${hist.steps - before}`);
+  ids["sf-q"].value = "s"; run(did("input", "sf-q")); ids["sf-q"].value = "st"; run(did("input", "sf-q"));
+  check("words typed in one go are one step", hist.steps === before + 2 && hist.at === "/samples/?q=st&industry=Grocery#stock", `${hist.steps - before} ${hist.at}`);
+  ids["sf-q"].value = ""; run(did("input", "sf-q"));
   check("the count follows the filter", ids["sf-count"].textContent === `${every + grocery} samples` && groupNodes.every((g) => g.hidden === (g.count.textContent === 0)),
         ids["sf-count"].textContent);
   const said = (id, value) => ids[id].options.find((o) => o.value === value).textContent;
@@ -221,9 +232,12 @@ check("each group's count is its cards, and the groups hold every sample", group
   ids["sf-q"].value = "zzqxv"; run();
   check("no match: every group hides, and the page says so", groupNodes.every((g) => g.hidden) && ids["sf-none"].hidden === false && ids["sf-count"].textContent === "0 samples");
   ids["sf-q"].value = ""; ids["sf-ind"].value = ""; run();
+  check("nothing chosen: the reference apps show", !refs.hidden && !after.hidden && !tocLines["reference-apps"].hidden);
   check("cleared: every sample again, each once", ids["sf-count"].textContent === `${index.length} samples` && ids["sf-none"].hidden === true && groupNodes.every((g) => !g.hidden));
   ids["sf-job"].value = "Planning"; run();
   check("Planning shows its group alone", ids["sf-count"].textContent === `${planned} samples` && groupNodes.filter((g) => !g.hidden).map((g) => g.attrs["data-group"]).join() === "planning");
+  check("a narrowed list ends with its samples: the reference apps, what follows them and their line hide",
+        refs.hidden && after.hidden && tocLines["reference-apps"].hidden);
   check("a hidden group's line in On this page hides with it",
         groupNodes.some((g) => g.hidden) && groupNodes.every((g) => tocLines[g.attrs["data-group"]].hidden === g.hidden));
 }
@@ -234,11 +248,15 @@ check("each group's count is its cards, and the groups hold every sample", group
   const el = (extra = {}) => ({ hidden: false, value: "", textContent: "", options: [], addEventListener() {}, getAttribute: () => "", ...extra });
   const ids = { "sample-filters": el(), "sf-q": el(), "sf-job": el(), "sf-door": el(), "sf-count": el(), "sf-none": el(),
                 "sf-ind": el({ options: [{ value: "", textContent: "Any industry" }, { value: "Hardware and DIY", textContent: "Hardware and DIY" }] }) };
+  const heard = {};
   const win = { document: { getElementById: (k) => ids[k], querySelectorAll: () => [], querySelector: () => null },
-                location: { pathname: "/samples/", search: "?industry=Hardware%20and%20DIY", hash: "" }, history: { replaceState() {} }, addEventListener() {} };
+                location: { pathname: "/samples/", search: "?industry=Hardware%20and%20DIY", hash: "" }, history: { replaceState() {} }, addEventListener(k, f) { heard[k] = f; } };
   win.globalThis = win;
   vm.runInNewContext(readFileSync(path.join(out, "assets/samples.js"), "utf8"), win);
   check("opened in a browser, the page reads the choice from its address", ids["sample-filters"].hidden === false && ids["sf-ind"].value === "Hardware and DIY", ids["sf-ind"].value);
+  win.location.search = "";
+  heard.popstate();
+  check("Back puts the choice before it back: the address decides", ids["sf-ind"].value === "", ids["sf-ind"].value);
 }
 
 console.log(red ? `FINDER RED: ${red} failure(s)` : "FINDER GREEN");

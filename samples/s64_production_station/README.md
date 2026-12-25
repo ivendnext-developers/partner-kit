@@ -18,7 +18,7 @@ In Desk, the section head's **Production day** works out the day's plan from wha
 
 **Industries:** Grocery, Hospitality, Thrift and resale
 
-**When to use it:** a processing room tags priced goods from fixed price points by category, with a tag color that changes each week. Its workers are not iVendNext users: many are in job-training programs, and they learn the screen in one shift.
+**When to use it:** a fresh counter (a bakery, a deli, a butchery) plans what to prepare each day, and records what it makes and wastes; or a processing room tags donated goods at fixed price points, with a tag color that changes each week. The workers are not iVendNext users: many in a processing room are in job-training programs, and they learn the screen in one shift.
 
 ## Start from it
 

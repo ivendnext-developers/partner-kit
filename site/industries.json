@@ -48,7 +48,6 @@
     "Grocery": [
       "s2_bins",
       "s24_price_checker",
-      "s27_stock_alerts",
       "s37_age_check",
       "s38_expiry_markdown",
       "s40_expiry_recall",
@@ -157,6 +156,7 @@
     "s18_rule_guard",
     "s21_field_rules",
     "s26_derived_prices",
+    "s27_stock_alerts",
     "s28_merge_and_history",
     "s33_click_and_collect",
     "s34_po_check",
