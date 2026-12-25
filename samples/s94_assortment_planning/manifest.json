@@ -1830,6 +1830,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-notice"
+  },
+  {
+   "doc_type": "PP RNG Range Reading",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-page"
   }
  ],
  "registered_applications": [
