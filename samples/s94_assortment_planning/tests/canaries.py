@@ -29,6 +29,9 @@ VS, VH, VP, VO, VC, VF, VR = (f"test_buyview.{x}Test." for x in ("Shown", "Share
 OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "Move", "Cancel", "Curve", "Color"))
 SH, SO, SM, SB, SV = (f"test_share_rule.{x}Test." for x in ("Share", "Options", "Made", "Flagship", "View"))
 SU, SR = "test_share.ShareTest.", "share.py"
+DS, DV, DJ = "send.py", "service/deliveries.py", "service/deliver.js"
+XS, XT, XJ = "test_send.SendTest.", "test_send.TransferTest.", "test_deliver_js.DeliverTest."
+XP, XW, XO, XF, XR = (f"test_deliveries.{x}Test." for x in ("Pick", "Work", "Sent", "Follow", "Steps"))
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
 CANARIES = [
@@ -359,6 +362,64 @@ CANARIES = [
     ("an emptied box is no first order", BU, "save(r, q ? { first_order: SAME, a_store_gets: q } : none_());", "save(r, { first_order: SAME, a_store_gets: q });", J + "test_emptied_it_has_no_first_order"),
     ("a style in several colors takes no quantity", BU, "if (colors) { put(td,", "if (false) { put(td,", J + "test_a_style_in_several_colors_is_planned_by_color"),
     ("a store with no line of its own has nothing to give up", PJ, "if (row[15] && S.one.member.length) bs.push", "if (S.one.member.length) bs.push", J + "test_a_store_follows_its_cluster_again"),
+    # goods sent out to stores
+    ("what stores asked for is taken off", DS, " - asked - drafted, 3))", " - drafted, 3))", XS + "test_what_a_warehouse_can_send"),
+    ("what is kept for orders is taken off once", DS, 'max(num(here.get("reserved_qty")), num(here.get("reserved_stock")))', 'num(here.get("reserved_qty")) - num(here.get("reserved_stock"))', XS + "test_what_a_warehouse_can_send"),
+    ("never more than a receipt brought", DS, 'return min(num(x["available"]), num(x["received"])) if', 'return num(x["available"]) if', XS + "test_a_percentage_is_whole_units_and_never_more_than_a_receipt_brought"),
+    ("a percentage is whole units", DS, "float(math.floor(round(can_send(x) * min(", "float((round(can_send(x) * min(", XS + "test_a_percentage_is_whole_units_and_never_more_than_a_receipt_brought"),
+    ("what stores have counts in the split", DS, '{s["store"]: num(s["has"]) + num(s["coming"]) for s in rest}', "{}", XS + "test_the_part_held_back_by_size"),
+    ("a stores own maximum in the split", DS, '{s["store"]: num(s["most"]) for s in rest if num(s["most"])}', "{}", XS + "test_a_stores_own_maximum_is_its_ceiling"),
+    ("whole cases", DS, "unit_of(x))\n    for s in on:", "1)\n    for s in on:", XS + "test_a_pallet_in_whole_cases"),
+    ("an unticked store gets none", DS, "s.update(gets=0.0, typed=0)", "pass", XS + "test_an_unticked_store_gets_none"),
+    ("a typed figure is not shared over", DS, '        if not num(s["typed"]):\n            s["gets"]', '        if True:\n            s["gets"]', XS + "test_a_typed_figure_stays_and_the_others_share_what_it_leaves"),
+    ("a store that sold none gets no more because others are typed", DS, 'sold_none = any(num(s["a_week"]) for s in typed) and not any(weights.values())', "sold_none = False", XS + "test_the_stores_that_sell_it_are_typed_and_the_one_that_does_not_gets_no_more_for_it"),
+    ("more than is there is wrong", DS, 'if (over := x["goes_out"] - num(x["available"])) > 1e-6:', "if (over := 0) > 1e-6:", XS + "test_a_typed_figure_stays_and_the_others_share_what_it_leaves"),
+    ("no store is typed past its maximum", DS, "if most is not None and q > most:", "if False:", XS + "test_no_store_is_typed_past_the_maximum_it_keeps"),
+    ("fewer there are shared again", DS, "if need <= there + 1e-6:", "if True:", XS + "test_fewer_are_there_when_it_is_sent"),
+    ("a typed figure that does not fit goes", DS, "    if sum(num(s[\"gets\"]) for s in x[\"stores\"] if num(s[\"typed\"])) > there:", "    if False:", XS + "test_what_a_person_typed_stays_while_it_fits"),
+    ("a least that cannot be met holds nothing up at the send", DS, '        x["least"] = 0\n        split(x)', "        pass", XS + "test_so_few_are_left_that_the_least_cannot_be_met"),
+    ("sent with a least not met none goes", DS, '    if num(x.get("short")):                                  # sent', "    if False:                                  # sent", XS + "test_sent_under_actions_with_a_least_that_could_not_be_met_none_goes"),
+    ("500 lines a transfer", DS, "if len(parts[-1]) == LINES:", "if False:", XT + "test_a_transfer_a_store_in_parts_of_500"),
+    ("a transfer says its store twice", DS, "rng.FOR_STORE: store,", "", XT + "test_what_one_draft_says"),
+    ("on its way is not in yet", DS, 'if num(e["transit"]) and num(e["came"]) < 100:', "if False:", XT + "test_what_became_of_it"),
+    ("a draft three days old", DS, "(today - drafted).days >= DRAFT_DAYS", "False", XT + "test_a_draft_three_days_old_needs_a_look"),
+    ("a submitted request is not counted twice at the store", H, 'if not rng.num(r["docstatus"]):                  # a submitted', "if True:                  # a submitted", XW + "test_what_stores_have_asked_for_is_taken_off_and_counted_as_coming"),
+    ("open requests are read at the warehouse", H, 'more(taken, r["item"], left)', "pass", XW + "test_what_stores_have_asked_for_is_taken_off_and_counted_as_coming"),
+    ("the apps own drafts are off what can be sent", H, 'more(drafted, r["item"], rng.num(r["qty"]) if r["source"] == warehouse else 0.0)', "pass", XW + "test_two_allocations_never_promise_the_same_goods"),
+    ("and coming at their stores", H, 'more(coming, (r["item"], r.get("goes_to") or r["store"]), rng.num(r["qty"]))', "pass", XW + "test_two_allocations_never_promise_the_same_goods"),
+    ("goods on the road are coming", H, 'rng.num(r["qty"]) - rng.num(r["came"]))', "0.0)", XW + "test_goods_on_their_way_through_another_warehouse_are_coming"),
+    ("what a request asked for is on its way to its store", H, 'asked_by.get(r.get("asked")) or "")', '"")', XW + "test_one_a_request_asked_for_is_on_its_way_to_the_requests_store"),
+    ("returns are no receipt", H, '["is_return", "=", 0], ["posting_date"', '["posting_date"', XP + "test_the_receipts_of_the_last_thirty_days_the_newest_first"),
+    ("what a receipt has left", DV, 'out[r["item"]] = max(0.0, out[r["item"]] - rng.num(r["goes_out"]))', "pass", XP + "test_the_part_held_back_is_what_a_receipt_has_left_the_second_time"),
+    ("a store limited person is refused at every call", DV, "        if seen.only is not None:\n            refuse(CHAIN)", "        pass", XP + "test_a_store_limited_person_is_told_whose_job_it_is"),
+    ("its calls are its own pages", PG, 'if (verb in OUT) != (page == "deliver"):', "if False:", XP + "test_its_calls_are_its_own_pages"),
+    ("500 items at once", DV, "if len(codes) > ITEMS_MAX:", "if False:", XP + "test_too_many_at_once_is_said"),
+    ("no goods on the road or rejected are offered", DV, 'if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))', "", XP + "test_the_warehouses_offered_are_those_goods_are_kept_at"),
+    ("a store where it is stopped is not listed", DV, "if not first or stop and stop <= today:", "if not first:", XW + "test_which_stores_are_listed_and_ticked"),
+    ("a store that joins later is not ticked", DV, "not late and home in", "home in", XW + "test_which_stores_are_listed_and_ticked"),
+    ("a store another warehouse fills is not ticked", DV, 'not late and home in ("", warehouse)', "not late", XW + "test_a_store_another_warehouse_fills_is_there_to_be_ticked"),
+    ("another companys store is not listed", DV, 'and w.get("company") == company and', "and", XW + "test_which_stores_are_listed_and_ticked"),
+    ("four weeks for the items own sales", DV, "send.ITEM_DAYS if weights", "send.CATEGORY_DAYS if weights", XW + "test_shared_by_the_items_own_sales"),
+    ("what was unticked stays so", DV, 'int(rng.num(old["ticked"])) if old else int(tick)', "int(tick)", XW + "test_worked_out_again_what_a_person_typed_and_unticked_stands"),
+    ("what was typed stays so", DV, 'int(rng.num(old["typed"])) if old else 0', "0", XW + "test_worked_out_again_what_a_person_typed_and_unticked_stands"),
+    ("no store is read twice", DV, 'left = sorted(stores - set(weights["week"]))', "left = sorted(stores)", XW + "test_the_work_goes_on_where_a_call_left_it"),
+    ("what is wrong is said before the step", DV, 'if wrong := [f"{send.called(x)}: {x[\'wrong\']}" for x in items if x.get("wrong")]:', "if wrong := []:", XO + "test_what_cannot_be_sent_is_said_before_anything_moves"),
+    ("the stock is read again", DV, 'if not rng.num(doc.get("checked")):', "if False:", XO + "test_fewer_there_than_when_it_was_worked_out"),
+    ("one at a time drafts", DV, "if held and now - held < CLAIM_S:", "if False:", XO + "test_the_press_and_the_pass_never_draft_one_twice"),
+    ("a draft made already is found", DV, 'made.get((store, lot[0][0]["item"])) or ', "", XO + "test_a_draft_whose_answer_was_lost_is_found_and_not_made_again"),
+    ("one refused is tried again", DV, "            if any(send.REFUSED in", "            if False and any(send.REFUSED in", XO + "test_one_the_site_refuses_is_said_and_tried_again_the_next_day"),
+    ("amended it goes on", DV, 'while r.get("transfer") in after:', "while False:", XF + "test_canceled_and_amended_it_goes_on_under_its_new_number"),
+    ("a deleted draft is not made again", DV, "if (store, n) in done:", "if False:", XO + "test_a_deleted_draft_is_not_made_again_when_another_is_tried_again"),
+    ("a cancel leaves what somebody added to", DV, 'gone = {n for n in drafts if entries[n]["items"] <= ours}', "gone = set(drafts)", XF + "test_a_cancel_deletes_the_drafts_and_names_those_submitted"),
+    ("an old ones items go", DV, '["creation", "<", before]', '["creation", "<", "2000-01-01"]', XF + "test_an_old_ones_items_go"),
+    ("nothing is drafted at a step of the retailers own", DV, 'if doc.get("decided") != send.SENT:', "if False:", XR + "test_a_step_before_it_is_sent_holds_everything_and_one_after_it_loses_nothing"),
+    ("the page asks until it is worked out", DJ, "if (a.done) { S.busy = false; load(name); return; }", "{ S.busy = false; load(name); return; }", XJ + "test_one_press_makes_it_and_works_it_out_to_the_end"),
+    ("goods nobody can get are not ticked", DJ, "if (g[5] > 0 && g[6]) S.sel[i] = 1;", "S.sel[i] = 1;", XJ + "test_a_receipts_goods_come_ticked_but_those_nobody_can_get"),
+    ("an emptied box goes back to the split", DJ, "gets: v == null ? null : v * u", "gets: (v || 0) * u", XJ + "test_a_figure_typed_over_and_the_box_emptied"),
+    ("typed in cases", DJ, "s[k] = (q || 0) * u;", "s[k] = q || 0;", XJ + "test_whole_cases_are_shown_and_typed_in_cases"),
+    ("one figure after the other", DJ, "S.saving = S.saving.then(go).then(function () { S.waits -= 1; });", "S.saving = go().then(function () { S.waits -= 1; });", XJ + "test_figures_typed_fast_are_sent_one_after_the_other"),
+    ("a half typed figure survives", DJ, "if (half != null) to.value = half; else", "", XJ + "test_what_is_half_typed_survives_the_answer"),
+    ("sent it is read only", DJ, "function can() { return !!S.doc && !!S.doc.draft && !S.busy; }", "function can() { return !!S.doc; }", XJ + "test_sent_it_is_read_only_and_says_what_became_of_each"),
 ]
 
 

@@ -11,6 +11,7 @@ approved (standard library only).
     POST /rng/start · /rng/sizes    *Start the levels now* on a change or a notice, *Read the sizes* on a size curve (orders.py)
     POST /rng/open      *Open the range plan* on a cluster or a change: Desk opens the page.
     /rng/plan/ · /rng/look/ · /rng/api/…    the page *Range plan* and its calls (page.py)
+    /rng/deliver/       the page *Send to stores*: a delivery split among the stores, and its draft transfers (deliveries.py)
     a schedule ``pass`` (every 5 minutes): works out what was sent; an approved change is written into the range; each level
                         starts and each ordering stops on its day, through the report's own writer (``set_reorder_levels``),
                         and only what is read back counts as done; first orders are drafted, never submitted, and followed until
@@ -23,9 +24,9 @@ Every read and write is made as the app's own integration user. It works out no 
 nothing between passes: what is still to do is read from the retailer's records each time.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the eight secrets handed back at
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the nine secrets handed back at
     install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET, IVN_OPEN_SECRET, IVN_START_SECRET, IVN_SIZES_SECRET,
-    IVN_PLAN_SECRET, IVN_LOOK_SECRET
+    IVN_PLAN_SECRET, IVN_LOOK_SECRET, IVN_DELIVER_SECRET
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_rng), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
@@ -34,7 +35,8 @@ RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
     python3 service/app.py service/.env.local            # the web server
 On CitiXsys hosting it runs as a FUNCTION with a schedule (app.json "runs": "function"; ``lambda_handler`` below).
 
-The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s, first orders are ``orders.py``'s. The press is S93's
+The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s, first orders are ``orders.py``'s, goods sent
+out ``deliveries.py``'s. The press is S93's
 (``samples/s93_sales_vs_last_year/service/app.py``), kit ``main`` ``b658b396``: a defect here is a defect there — report it
 on the Partner Programme's board.
 """
@@ -66,7 +68,8 @@ import buy  # noqa: E402
 import rng  # noqa: E402
 from orders import FirstOrders, Wrong  # noqa: E402
 from buyview import BuyView  # noqa: E402
-from page import API, PAGES, RangePlan  # noqa: E402
+from page import API, OUT, PAGES, RangePlan  # noqa: E402
+from deliveries import SendToStores  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
 PRESS_S = 7.5                        # a press: Desk waits 10 seconds
@@ -87,7 +90,7 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class Service(RangePlan, BuyView, FirstOrders):
+class Service(RangePlan, BuyView, SendToStores, FirstOrders):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()
@@ -98,7 +101,7 @@ class Service(RangePlan, BuyView, FirstOrders):
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET", "IVN_DELIVER_SECRET"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
             self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in (*ROUTES.values(), *PAGES.values())}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
@@ -310,7 +313,7 @@ class Service(RangePlan, BuyView, FirstOrders):
         """Everything a retailer has waiting, each piece on its own: one that fails is tried again by the next pass."""
         end, out = time.monotonic() + seconds, {}
         site = Site(door, self.now())
-        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.old_notices, self.old_readings):
+        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.old_notices, self.old_readings, self.old_allocations):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = job.__name__
                 break
@@ -848,7 +851,7 @@ class Service(RangePlan, BuyView, FirstOrders):
             return _json(*self.press(ROUTES[path], headers, raw))
         if method == "POST" and path.rstrip("/") in PAGES and testcall.is_test(headers):
             return _json(*self.page_test(PAGES[path.rstrip("/")], headers, raw))
-        if method == "POST" and path.startswith("/rng/api/") and path[9:] in ("open", *API):
+        if method == "POST" and path.startswith("/rng/api/") and path[9:] in ("open", *API, *OUT):
             return _zipped(*_json(200, self.api(path[9:], raw)), headers)
         return _json(404, {"error": "not found"})
 

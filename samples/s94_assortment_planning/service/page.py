@@ -1,6 +1,7 @@
 """S94 — the page *Range plan*: what it is served and every call it makes (``page.html``, ``page.js``). A part of the service
 (``app.Service``), in a file of its own.
 
+    GET  /rng/deliver/               the page *Send to stores*, whose calls are in ``deliveries.py``
     GET  /rng/plan/ · /rng/look/     the page. Desk opens it with #ctx=<payload>.<signature>: *plan* for a planner, *look* for the
                                      people who read. Which of the two a person may open is the site's own rule (page_roles).
     POST /rng/api/open   {ctx}       a session of the page's own, and the item groups, clusters and stores this person may see
@@ -44,10 +45,11 @@ import rng
 from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGES = {"/rng/plan": "plan", "/rng/look": "look"}         # extension_subscriptions[].key, by route
-STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
+PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver"}         # extension_subscriptions[].key, by route
+STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
 API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options")
+OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
 WRITES = ("lines", "paste", "start", "send", "first", "share", "colors", "own")               # a planner's calls: the page *look* may not make them
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
@@ -144,6 +146,7 @@ class RangePlan:
         for route in PAGES:
             if path == route or path.startswith(route + "/"):
                 name, kind = STATIC.get(path[len(route):].lstrip("/"), ("", ""))
+                name = "deliver.html" if (name, route) == ("page.html", "/rng/deliver") else name
                 if name:
                     with open(os.path.join(HERE, name), "rb") as f:
                         return f.read(), {"Content-Type": kind, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache",
@@ -171,6 +174,8 @@ class RangePlan:
             if verb == "open":
                 return self.page_open(body)
             user, page, door = self.page_session(body)
+            if (verb in OUT) != (page == "deliver"):
+                return {"state": "unknown"}
             if verb in WRITES and page != "plan":
                 refuse("Changes are made by a range planner. You can read the plan.")
             return {"state": "ok", **getattr(self, f"page_{verb}")(door, Seen(door, self.now(), user), body)}
@@ -212,7 +217,7 @@ class RangePlan:
                     if door is None:
                         return {"state": "not_set_up", "why": "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."}
                     return {"state": "ok", "t": make_session(secret.decode(), site, user, page, self.now()), "plans": page == "plan", "user": user, "lang": payload.get("lang") or "en",
-                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **self.first_facts(door, Seen(door, self.now(), user), body)}
+                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **(self.out_facts(door, Seen(door, self.now(), user)) if page == "deliver" else self.first_facts(door, Seen(door, self.now(), user), body))}
         return {"state": "late" if late else "unknown", "why": LATE if late else ""}
 
     @staticmethod

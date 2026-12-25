@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/assortment_planning.md
 sample: samples/s94_assortment_planning
 request: -
-related: range-by-store-cluster
+related: range-by-store-cluster, split-a-delivery-among-stores
 verified: 2026-12-25 · laptop (431 tests, 304 of 304 canaries RED) · our test bench, on the code of release 27.1.0 (a new style with a color and a size its similar item never sold; launch week; a stop on a row at 0; two rows at one store; a change taken back, rejected and canceled; a store moved between clusters; a second approver added in the workflow's form; 1,800 levels stopped and read back; the planning page as planner, approver, reader and a planner kept to two stores; 2,000 items by five clusters; a first order by color and size through its requests, orders, receipts and transfers, in one step and in two; a draft deleted, an order closed short; two changes for one item; 22 stores by 210 sizes; an update from 0.2.0 with a change waiting; 600 lines of 22 stores typed on the view Buy; packs; one store's own sizes; a store that follows its cluster again; a total shared by sales against a hand sum; the values of 6,000 styles to filter by)
 ---
 ## What you build
