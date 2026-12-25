@@ -134,7 +134,7 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 **A change canceled** before its first goods arrive takes its drafts with it. Requests already submitted are named for the buyer.
 
 <a id="a-total-shared"></a>
-### A total, shared among the stores
+### A total shared
 
 A fashion buyer often starts from the other end: 480 pairs for eight stores, more where more is sold, none with too few to fill a shelf, and some kept back until it is clear where the shoe sells.
 
