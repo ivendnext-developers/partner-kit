@@ -15,6 +15,7 @@ SAMPLE = os.path.dirname(HERE)
 MANIFEST = os.path.join(SAMPLE, "manifest.json")
 sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), HERE]
 import coupons  # noqa: E402
+import offer  # noqa: E402
 import spf  # noqa: E402
 
 sys.path.insert(0, os.path.join(SAMPLE, "..", "..", "tools", "manifest"))
@@ -48,7 +49,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_team_fills_the_terms_and_every_figure_is_the_services(self):
         data = {k for k, f in self.funding.items() if f["fieldtype"] not in ("Section Break", "Column Break")}
         self.assertEqual({k for k in data if not self.funding[k].get("read_only")}, TERMS)
-        written = set(spf.RESULTS) | {"clashes", "worked_out_at"}
+        written = set(spf.RESULTS) | {"clashes", "worked_out_at"} | set(offer.FIELDS + offer.TABLES) | {"checked_at"}
         self.assertEqual(data - TERMS, written)
         self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES) + [spf.OWN])
         self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED, spf.OWN_STATUS])
@@ -137,7 +138,7 @@ class ManifestTest(unittest.TestCase):
         rights = {(r["role"], r["doctype"]): r["rights"] for r in self.m["role_rights"]}
         self.assertEqual(rights[(INT, "POS Invoice")], ["read", "report"])
         self.assertEqual(rights[(INT, "Sales Invoice")], ["read", "report"])
-        for dt in (MASTER, "Item", "Bin", "Warehouse", "Company", "System Settings"):
+        for dt in (MASTER, "Item", "Item Price", "Bin", "Warehouse", "Company", "System Settings"):
             self.assertEqual(rights[(INT, dt)], ["read"], dt)
         for dt in (MASTER, "Supplier", "Item"):
             self.assertEqual(rights[(TEAM, dt)], ["select"], dt)          # the funding's links, nothing more
@@ -146,6 +147,27 @@ class ManifestTest(unittest.TestCase):
         claim = {p["role"]: p for p in self.types[spf.CLAIM]["permissions"]}
         self.assertEqual(sorted(k for k, v in claim[INT].items() if v == 1), ["create", "read", "write"])
         self.assertFalse(claim[TEAM].get("create"))                       # only the press makes a claim
+
+    def test_the_check_before_the_first_day(self):
+        # 0.8: shown once there is one, between the terms and the results on a new site and an updated one alike
+        fields = self.types[spf.FUNDING]["fields"]
+        names = [f["fieldname"] for f in fields]
+        for k in ("section_check", "section_check_figures", "section_check_items", "section_check_stores"):
+            self.assertEqual(self.funding[k]["depends_on"], "eval:doc.checked_at", k)
+            self.assertTrue(names.index("like_funding") < names.index(k) < names.index("section_results"), k)
+        (order,) = [p for p in self.m["property_setters"] if p["property"] == "field_order"]
+        self.assertEqual((order["doc_type"], json.loads(order["value"])), (spf.FUNDING, names))
+        self.assertTrue(all(self.funding[k]["read_only"] and self.funding[k]["no_copy"] for k in offer.FIELDS + offer.TABLES))    # Duplicate asks again
+        made = offer.check_of(offer.offer_of({"table_get_items": [{"source_type": "Item", "source_key": "X", "quantity": 1}]}),
+                              {"basis": spf.OWN, "rate": 0, "cap": 0}, {"X": {}}, ["A"], {}, {}, {}, lambda i, s: 1, {}, {}, {}, None, "2026-12-20", "")
+        self.assertEqual(set(made) - {"_"}, set(offer.FIELDS + offer.TABLES) - {"check_summary", "check_days", "check_like"})
+        for table in offer.TABLES:
+            cols = self.types[self.funding[table]["options"]]["fields"]
+            self.assertEqual({f["fieldname"] for f in cols}, set(made[table][0]), table)
+            self.assertLessEqual(sum(f.get("columns", 0) for f in cols if f.get("in_list_view")), 10, table)
+            self.assertTrue(all(f["options"] == "currency" for f in cols if f["fieldtype"] == "Currency"), table)     # the promotion's, not the site's
+        report = next(x for x in self.m["reports"] if x["name"] == "PP SPF Offer checks")
+        self.assertEqual((report["filters"], report["columns"][:4]), ([["checked_at", "is", "set"]], ["promotion", "start_date", "check_below", "check_short"]))
 
     def test_a_coupon_result_is_the_teams_to_ask_and_the_services_to_fill(self):
         fields = {f["fieldname"]: f for f in self.types[coupons.RESULT]["fields"] if f["fieldtype"] not in ("Section Break", "Column Break")}

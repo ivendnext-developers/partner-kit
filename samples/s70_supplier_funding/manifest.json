@@ -3,9 +3,9 @@
  "app": "pp_spf",
  "prefix": "PP SPF",
  "title": "Promotion funding",
- "version": "0.7.0",
+ "version": "0.8.0",
  "publisher": "Partner Programme sample",
- "description": "Who pays for a promotion and how, the claim worked out from what sold, each promotion's results and clashes, and what a coupon did. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days, and, once the promotion has ended on agreed terms, the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. A Coupon result holds a coupon and some days: its button Work out writes how many sales used the coupon, those sales, what it took off, by store, and what became of the coupons the tills gave out. The service reads, as the app's user, the promotions, the items, stock valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; the sales that used a coupon one by one, the coupon and the Coupon Ledger; no customers), and writes only the funding, the claim and the coupon result. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Bin, Warehouse, Company, System Settings, Coupon and Coupon Ledger for the integration; Select on Promotion Bonus Buys Master, Supplier, Item and Coupon for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Who pays for a promotion and how, the claim worked out from what sold, each promotion's results and clashes, a check before its first day, and what a coupon did. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast) and the other active promotions on the same items and stores in the same days. Before the promotion's first day the same press checks it: the margin on the units that the same days sold a year ago, now and in the offer, the units it takes to earn the same, the items that would sell below cost, and each store's stock against those units. Once the promotion has ended on agreed terms, the press makes the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. A Coupon result holds a coupon and some days: its button Work out writes how many sales used the coupon, those sales, what it took off, by store, and what became of the coupons the tills gave out. The service reads, as the app's user, the promotions, the items, the item prices that are for everyone (never one made for a customer or a supplier), stock quantities and valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; the sales that used a coupon one by one, the coupon and the Coupon Ledger; no customers), and writes only the funding, the claim and the coupon result. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Item Price, Bin, Warehouse, Company, System Settings, Coupon and Coupon Ledger for the integration; Select on Promotion Bonus Buys Master, Supplier, Item and Coupon for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/spf/work",
   "https://host.docker.internal:8125/spf/send",
@@ -81,6 +81,179 @@
      "read_only": 1,
      "in_list_view": 1,
      "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Check Item",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Data",
+     "label": "Item code",
+     "read_only": 1,
+     "length": 140
+    },
+    {
+     "fieldname": "price_now",
+     "fieldtype": "Currency",
+     "label": "Price now",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Before tax, a unit, from the store's price list on the offer's first day.",
+     "options": "currency"
+    },
+    {
+     "fieldname": "price_offer",
+     "fieldtype": "Currency",
+     "label": "Offered",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Before tax, a unit: one full deal shared over its units.",
+     "options": "currency"
+    },
+    {
+     "fieldname": "cost",
+     "fieldtype": "Currency",
+     "label": "Cost",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The store's valuation rate, else the item's.",
+     "options": "currency"
+    },
+    {
+     "fieldname": "margin_now",
+     "fieldtype": "Currency",
+     "label": "Earns now",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "A unit: price now less cost.",
+     "options": "currency"
+    },
+    {
+     "fieldname": "margin_offer",
+     "fieldtype": "Currency",
+     "label": "Will earn",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "A unit: price in the offer less cost, plus what the supplier pays on it (before any cap).",
+     "options": "currency"
+    },
+    {
+     "fieldname": "units_before",
+     "fieldtype": "Float",
+     "label": "Sold then",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "In the days named above, at the offer's stores."
+    },
+    {
+     "fieldname": "look",
+     "fieldtype": "Data",
+     "label": "To look at",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "At store",
+     "read_only": 1,
+     "length": 140,
+     "description": "Where stores differ, the prices and the cost are of the store that earns the least on it."
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "read_only": 1,
+     "options": "Currency"
+    }
+   ]
+  },
+  {
+   "name": "PP SPF Check Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "units_before",
+     "fieldtype": "Float",
+     "label": "Sold then",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "In the days named above."
+    },
+    {
+     "fieldname": "on_hand",
+     "fieldtype": "Float",
+     "label": "On hand",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "on_order",
+     "fieldtype": "Float",
+     "label": "On order",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Ordered from suppliers for this store and not yet received."
+    },
+    {
+     "fieldname": "like_units",
+     "fieldtype": "Float",
+     "label": "Last time",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Units this store sold on the last like promotion."
+    },
+    {
+     "fieldname": "short",
+     "fieldtype": "Int",
+     "label": "Short",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "Items with less on hand and on order than those days sold."
+    },
+    {
+     "fieldname": "short_items",
+     "fieldtype": "Small Text",
+     "label": "Short of",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 3,
+     "description": "The items short, the most first, with how many units."
     }
    ]
   },
@@ -520,7 +693,145 @@
      "fieldtype": "Link",
      "label": "Last like promotion",
      "options": "PP SPF Funding",
-     "description": "An earlier funding like this one: its units and funding show here as the forecast."
+     "description": "An earlier funding like this one: its units and funding show here as the forecast, and, before the first day, what each store sold on it."
+    },
+    {
+     "fieldname": "section_check",
+     "fieldtype": "Section Break",
+     "label": "Before the first day",
+     "depends_on": "eval:doc.checked_at"
+    },
+    {
+     "fieldname": "check_summary",
+     "fieldtype": "Small Text",
+     "label": "What to look at",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_check_figures",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.checked_at"
+    },
+    {
+     "fieldname": "check_margin_now",
+     "fieldtype": "Currency",
+     "label": "Margin now",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "What the units sold then earn at the list prices of the offer's first day: before tax, less cost. Items with no margin are left out."
+    },
+    {
+     "fieldname": "check_margin_offer",
+     "fieldtype": "Currency",
+     "label": "Margin in the offer",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The same units, each sold in a full deal, with what the supplier pays, up to its cap."
+    },
+    {
+     "fieldname": "check_needed",
+     "fieldtype": "Data",
+     "label": "Units needed",
+     "length": 140,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "To earn in the offer, in the same mix, what the units in the margins earn now."
+    },
+    {
+     "fieldname": "column_check",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "check_below",
+     "fieldtype": "Int",
+     "label": "Items below cost",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "At one store or more, before tax."
+    },
+    {
+     "fieldname": "check_short",
+     "fieldtype": "Int",
+     "label": "Stores short",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "An item there has less on hand and on order than those days sold. Stock is as at the check, and what a depot holds for it is not in it."
+    },
+    {
+     "fieldname": "check_left_out",
+     "fieldtype": "Int",
+     "label": "Items with no margin",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "No price, no cost, no recent sale to read the tax from, or sold by weight: not in the margins. By item says which."
+    },
+    {
+     "fieldname": "column_check_look",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "check_days",
+     "fieldtype": "Data",
+     "label": "Days compared with",
+     "length": 140,
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The same weekdays 52 weeks before. For what did not sell then, as many days up to the day before the check."
+    },
+    {
+     "fieldname": "check_units",
+     "fieldtype": "Float",
+     "label": "Units sold then",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The offer's items at its stores in those days, returns taken off."
+    },
+    {
+     "fieldname": "check_like",
+     "fieldtype": "Data",
+     "label": "Last like promotion ran",
+     "length": 140,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "checked_at",
+     "fieldtype": "Datetime",
+     "label": "Checked at",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "From the first day on, the check stays as it was."
+    },
+    {
+     "fieldname": "section_check_items",
+     "fieldtype": "Section Break",
+     "label": "Before the first day: by item",
+     "depends_on": "eval:doc.checked_at"
+    },
+    {
+     "fieldname": "check_items",
+     "fieldtype": "Table",
+     "label": "Items",
+     "options": "PP SPF Check Item",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "section_check_stores",
+     "fieldtype": "Section Break",
+     "label": "Before the first day: by store",
+     "depends_on": "eval:doc.checked_at"
+    },
+    {
+     "fieldname": "check_stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP SPF Check Store",
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "section_results",
@@ -661,7 +972,7 @@
      "fieldtype": "Data",
      "label": "Lift in units",
      "read_only": 1,
-     "description": "Units sold against as many days just before the promotion, as a change: +12.5% or -20%. No sales before: nothing sold in those days, so there is nothing to compare. Press Work out: not worked out since this field came.",
+     "description": "Units sold against as many days just before the promotion, as a change: +12.5% or -20%. No sales before: nothing sold in those days, so there is nothing to compare. Not started: the first day is still to come. Press Work out: not worked out since this field came.",
      "default": "Press Work out"
     },
     {
@@ -1241,6 +1552,35 @@
    "order_by": "lift desc"
   },
   {
+   "name": "PP SPF Offer checks",
+   "ref_doctype": "PP SPF Funding",
+   "report_type": "Report Builder",
+   "columns": [
+    "promotion",
+    "start_date",
+    "check_below",
+    "check_short",
+    "check_margin_now",
+    "check_margin_offer",
+    "check_needed",
+    "check_units",
+    "check_left_out",
+    "currency",
+    "end_date",
+    "supplier",
+    "basis",
+    "checked_at"
+   ],
+   "filters": [
+    [
+     "checked_at",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "start_date desc"
+  },
+  {
    "name": "PP SPF Supplier claims",
    "ref_doctype": "PP SPF Claim",
    "report_type": "Report Builder",
@@ -1310,6 +1650,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/supplier_funding.html#a-coupons-results"
+  },
+  {
+   "doc_type": "PP SPF Funding",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"promotion\", \"supplier\", \"status\", \"column_terms\", \"basis\", \"per_unit\", \"share\", \"fixed_sum\", \"cap\", \"section_items\", \"items\", \"like_funding\", \"section_check\", \"check_summary\", \"section_check_figures\", \"check_margin_now\", \"check_margin_offer\", \"check_needed\", \"column_check\", \"check_below\", \"check_short\", \"check_left_out\", \"column_check_look\", \"check_days\", \"check_units\", \"check_like\", \"checked_at\", \"section_check_items\", \"check_items\", \"section_check_stores\", \"check_stores\", \"section_results\", \"summary\", \"promotion_title\", \"start_date\", \"end_date\", \"worked_out_at\", \"currency\", \"column_results\", \"units\", \"promo_units\", \"sales\", \"transactions\", \"discount\", \"funding\", \"net_cost\", \"column_margin\", \"cost\", \"margin\", \"units_before\", \"lift\", \"lift_words\", \"forecast_units\", \"forecast_funding\", \"section_clashes\", \"clashes\"]"
   }
  ],
  "registered_applications": [
@@ -1506,6 +1852,13 @@
    "rights": [
     "select"
    ]
+  },
+  {
+   "doctype": "Item Price",
+   "role": "PP SPF Integration",
+   "rights": [
+    "read"
+   ]
   }
  ],
  "translations": [
@@ -1531,7 +1884,10 @@
     "PP SPF Promotions by lift": "Promotions by lift",
     "PP SPF Coupon Result": "Coupon result",
     "PP SPF Coupon Store": "Coupon result store",
-    "PP SPF Coupon results": "Coupon results"
+    "PP SPF Coupon results": "Coupon results",
+    "PP SPF Check Item": "Offer check item",
+    "PP SPF Check Store": "Offer check store",
+    "PP SPF Offer checks": "Offer checks"
    }
   }
  ]
