@@ -240,6 +240,24 @@ class ValueTest(chain.Chain):
         self.assertEqual((self.reviewed()["made"], len(shop.all(ags.REVIEW))), (3, 3))
 
 
+class ReinstalledTest(chain.Chain):
+    """The app was removed and installed again: the open to-dos of the records that went are still on the site."""
+
+    def test_a_to_do_of_a_record_that_is_gone_does_not_stop_the_pass(self):
+        self.reviewed()
+        old = self.shop.insert("ToDo", {"reference_type": ags.REVIEW, "reference_name": "gone", "allocated_to": "mgr@a", "description": ""})["name"]
+        update = self.shop.update
+
+        def refusing(doctype, name, body):
+            if name == old:
+                raise app.TenantError("PUT ToDo -> HTTP 417", 417, "LinkValidationError")
+            return update(doctype, name, body)
+        self.shop.update = refusing
+        self.line("Store A")["treatment"] = ags.MARK_DOWN
+        self.shop.person(ags.REVIEW, self.of("Store A")["name"], ags.R_SENT_BACK)
+        self.assertEqual(self.svc.pass_site(self.shop)["failed"], 0)
+
+
 class ListedTest(chain.ShareTest):
     """The new service on a site still on 0.2.0: the same answers, no price asked for and nothing new written."""
 
