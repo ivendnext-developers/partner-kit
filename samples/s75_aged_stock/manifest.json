@@ -3,9 +3,9 @@
  "app": "pp_ags",
  "prefix": "PP AGS",
  "title": "Aged stock",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. Each line also suggests a store that sells the item, with what it sold there in the group's own days (at most 90) and how many more it could take; each store's room is given out once over the whole chain; it also shows what the store itself sold, the weeks its stock lasts, the day the suggested store last sold the item, and what the line is worth at the store's shelf price. The report Aged stock in all stores lists every store's lines, and Aged stock value adds them up for each company, by treatment. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; a transfer goes to the suggested store, for that many, unless the store manager says otherwise. Head office takes Approve or Send back (which asks for a reason); a review left proposed since yesterday rings its bell, and an approved review's lines are read only. Each approved line that needs doing becomes an action with the line's note, an owner (the store's reviewer; for a transfer, whoever approved it), an act-by date and a to-do; a transfer is drafted as a stock entry per destination store and a write-off as one stock entry, for no more than the store still has, both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or, with no draft, when its owner takes Done; a cancelled one's item comes off its draft, and a draft with nothing else on it says that it is to be deleted. An open action the day after its act-by date is ticked Late and e-mails its owner. Each review shows its actions and how many are open. Fields on Warehouse (Aged stock reviewed by), Item Group (Aged after (days)) and Stock Entry (Aged stock, on a draft to be deleted). The service reads stores, item groups, items, the Stock Ageing report, the units sold, the stock by store and the shelf prices with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values those rows carry.",
+ "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. Each line also suggests a store that sells the item, with what it sold there in the group's own days (at most 90) and how many more it could take; each store's room is given out once over the whole chain; it also shows what the store itself sold, the weeks its stock lasts, the day the suggested store last sold the item, and what the line is worth at the store's shelf price. The report Aged stock in all stores lists every store's lines, and Aged stock value adds them up for each company, by treatment. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; a transfer goes to the suggested store, for that many, unless the store manager says otherwise. Head office takes Approve or Send back (which asks for a reason); a review left proposed since yesterday rings its bell, and an approved review's lines are read only. Each approved line that needs doing becomes an action with the line's note, an owner (the store's reviewer; for a transfer, whoever approved it), an act-by date and a to-do; a transfer is drafted as a stock entry per destination store and a write-off as one stock entry, for no more than the store still has, both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or, with no draft, when its owner takes Done; a cancelled one's item comes off its draft, and a draft with nothing else on it says that it is to be deleted. An open action the day after its act-by date is ticked Late and e-mails its owner. Each review shows its actions and how many are open. A finished transfer says what the receiving store sold of the item since it arrived, a finished markdown what the store sold since, counted each night for 90 days, and the report Aged stock, sold since lists them. Fields on Warehouse (Aged stock reviewed by), Item Group (Aged after (days)) and Stock Entry (Aged stock, on a draft to be deleted). The service reads stores, item groups, items, the Stock Ageing report, the units sold, the stock by store and the shelf prices with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values those rows carry.",
  "doctypes": [
   {
    "name": "PP AGS Line",
@@ -437,6 +437,41 @@
      "options": "User",
      "read_only": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "counted_from",
+     "fieldtype": "Datetime",
+     "label": "Counted from",
+     "read_only": 1,
+     "no_copy": 1,
+     "depends_on": "eval:doc.counted_from",
+     "description": "A transfer: when the first of it reached the store. A markdown: when it was done."
+    },
+    {
+     "fieldname": "sold_since",
+     "fieldtype": "Float",
+     "label": "Sold since",
+     "read_only": 1,
+     "no_copy": 1,
+     "depends_on": "eval:doc.counted_from",
+     "description": "A transfer: all that the store it went to sold of this item since then. A markdown: all that this store sold. Less what came back; counted each night, for 90 days."
+    },
+    {
+     "fieldname": "since_then",
+     "fieldtype": "Data",
+     "label": "Since then",
+     "read_only": 1,
+     "no_copy": 1,
+     "depends_on": "eval:doc.since_then",
+     "description": "Where a store's till sales post at the day's close, the whole first day counts."
     }
    ]
   },
@@ -1040,6 +1075,35 @@
    ],
    "order_by": "value desc",
    "page_length": 2500
+  },
+  {
+   "name": "PP AGS What sold since",
+   "ref_doctype": "PP AGS Action",
+   "report_type": "Report Builder",
+   "columns": [
+    "store",
+    "item_name",
+    "treatment",
+    "since_then",
+    "sold_since",
+    "qty",
+    "to_store",
+    "counted_from",
+    "action_owner",
+    "act_by",
+    "review",
+    "item",
+    "company"
+   ],
+   "filters": [
+    [
+     "since_then",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "counted_from desc",
+   "page_length": 2500
   }
  ],
  "links": [
@@ -1091,6 +1155,12 @@
    "property": "field_order",
    "property_type": "Data",
    "value": "[\"store\", \"review_date\", \"actions_made\", \"open_actions\", \"finished_as\", \"quantity_rule\", \"head_office_note\", \"lines\", \"value\", \"company\", \"currency\"]"
+  },
+  {
+   "doc_type": "PP AGS Action",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"store\", \"item\", \"item_name\", \"treatment\", \"qty\", \"to_store\", \"action_owner\", \"act_by\", \"company\", \"column_draft\", \"review\", \"line\", \"draft\", \"note\", \"done_note\", \"since_then\", \"sold_since\", \"counted_from\", \"finished_as\", \"checked_move\", \"late\", \"approved_by\"]"
   }
  ],
  "registered_applications": [
@@ -1235,7 +1305,8 @@
     "PP AGS Value": "Aged stock value",
     "PP AGS All stores": "Aged stock in all stores",
     "PP AGS Review waiting": "Aged stock review waiting",
-    "PP AGS a review sent back says why": "A review sent back says why"
+    "PP AGS a review sent back says why": "A review sent back says why",
+    "PP AGS What sold since": "Aged stock, sold since"
    }
   }
  ],

@@ -47,6 +47,17 @@ A report over the review's lines (`"columns": ["store", "lines.item_name", …]`
 
 A store approves 6 of 18. Leave out the 6 and list the 12 again, by quantity: while the move is open, take it off the report's figure (the oldest units leave first); once its draft is submitted the stock is gone and the report already counts what is left. A markdown is different: the stock stays on the shelf until it sells, so leave the item off for a while. Two drafts can now hold the same stock, so before you make the second, take off what the first still holds.
 
+## Did it work?
+
+The Monday after, a planner asks what sold. The stock ledger answers with the right your app has already (`results` and `arrived` in `service/app.py`, `since_then` in `ags.py`).
+
+1. **Count from the moment.** A transfer counts from the first ledger row of the item at the receiving store: `min(posting_datetime)` and `sum(actual_qty)` where `voucher_no` is the draft and `actual_qty` is above 0. A markdown has no document: count from the action's `modified` on the first pass that finds it done, and keep that moment in a field, because your own next save moves `modified`. Two of the three ways a company posts its till sales write them at the day's close, with the close's time: there the whole first day counts, so say it to whoever reads the figure.
+2. **A transfer can arrive later, and in parts.** Sent through a transit warehouse, the draft's own rows are at that warehouse. The entries that receive it name the draft in `outgoing_stock_entry`: read those too, and count from the first. A clerk who cancels and amends it leaves a new entry with `amended_from`. A transfer finished with no document at all has nothing that says it arrived: don't write that it did.
+3. **Then the sales:** `item_code`, `posting_datetime` and `sum(actual_qty) as moved` for one store at a time, *Sales Invoice* and *Delivery Note*, not cancelled, grouped by item and moment. Returns come off by themselves, an order is there once, when it is handed over, and an opening invoice is not there at all, since it moves no stock.
+4. **Say it in words beside the number.** A number field cannot be empty in iVendNext: a transfer that arrived this morning reads 0, like one that nobody wanted. *Too early to say* until a whole day has passed, *Nothing has arrived there yet* before that. Put the figure first in the sentence, since a list cuts the end off.
+5. **Write only what changed,** and stop after a while (90 days here). With the date in the sentence instead of *six days ago*, a step that sold nothing is not saved again every night.
+6. **Say what it is:** all the store sold of the item since. Units are not marked by where they came from, so two transfers of one item to one store can count the same sale twice.
+
 ## When somebody cancels
 
 A planner who takes **Cancel** tells the store that it is stopped, and the draft must agree before anyone submits it (`dropped` and `take_off` in `service/app.py`).
@@ -67,6 +78,7 @@ Two rules on the review, and where each belongs:
 
 ## Limits
 
+- What sold since a move or a markdown is in units, with no price and no comparison.
 - It suggests a store for old stock only, never for best sellers that run low.
 - The app never submits: a person submits each draft, and the site's own stock check applies then.
 - The value is at the shelf price, never at cost: a store manager reads it too.
