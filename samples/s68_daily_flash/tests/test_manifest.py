@@ -167,6 +167,7 @@ class ManifestTest(unittest.TestCase):
         # Desk gives a column 60 pixels for 1, 100 for 2, 140 for 3, and a form's table about 715 before it scrolls
         for dt in (fls.STORE_LINE, "PP FLS Period Store"):
             self.assertLessEqual(sum({1: 60, 2: 100, 3: 140}[f["columns"]] for f in self.types[dt]["fields"] if f.get("in_list_view")), 715, dt)
+            self.assertFalse([f["fieldname"] for f in self.types[dt]["fields"] if f.get("in_list_view") and f["fieldtype"] == "Currency" and f["columns"] < 2], dt)      # a chain's day is cut at 1
         names = json.loads(order[fls.PERIOD])
         self.assertLess(names.index("lines"), names.index("sales"))                      # the stores before the totals
 
