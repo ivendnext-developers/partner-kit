@@ -5,6 +5,7 @@ attribute; the workflow is the manager's; the app's user only reads the retailer
     python3 -m unittest discover -s samples/s79_customer_segments/tests -p 'test_*.py'
 """
 
+import json
 import os
 import sys
 import unittest
@@ -116,6 +117,13 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn("customer", {f.get("options", "").lower() for f in [*b.values(), *line.values()]})
         perms = {p["role"]: p for p in self.types[seg.BOUGHT]["permissions"]}
         self.assertEqual((perms[seg.MANAGER]["read"], perms[seg.MANAGER]["write"], perms[seg.MANAGER]["create"]), (1, 0, 0))
+
+    def test_an_updated_site_and_a_new_one_show_the_same_form(self):
+        """An update puts a new field last on a form; this order puts it in its place."""
+        order = {p["doc_type"]: json.loads(p["value"]) for p in self.m["property_setters"] if p["property"] == "field_order"}
+        self.assertEqual(set(order), {seg.SEGMENT, seg.ACTIVITY, seg.MEMBER})
+        for t, fields in order.items():
+            self.assertEqual(fields, [f["fieldname"] for f in self.types[t]["fields"]])
 
     def test_the_three_loyalty_conditions_and_the_fields_they_read(self):
         s, act = self.f[seg.SEGMENT], self.f[seg.ACTIVITY]

@@ -180,7 +180,8 @@ class Tenant:
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0,
              group_by: str = "", start: int = 0, named: bool = False) -> list:
         """``named``: the filters name customers, so the question goes in the request's body: no list of names is too long
-        for it, and none is in an address a log keeps (S36's ``_get``)."""
+        for it, and none is in an address a log keeps (S36's ``_get``). Each list in it is JSON text, as in an address:
+        release 26.12.0 answers a bare one with HTTP 500."""
         query = {"fields": fields, "filters": filters, "limit_page_length": limit}
         if order_by:
             query["order_by"] = order_by
@@ -188,7 +189,7 @@ class Tenant:
             query["group_by"] = group_by
         if start:
             query["limit_start"] = start
-        asked = {"body": query} if named else {"query": query}
+        asked = {"body": {k: json.dumps(v) if isinstance(v, list) else v for k, v in query.items()}} if named else {"query": query}
         return [r for r in self._data("GET", doctype, kind=list, **asked) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict) -> dict:

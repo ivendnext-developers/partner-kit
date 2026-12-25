@@ -3,7 +3,7 @@
  "app": "pp_seg",
  "prefix": "PP SEG",
  "title": "Customer segments",
- "version": "0.4.0",
+ "version": "0.4.1",
  "publisher": "Partner Programme sample",
  "description": "Lists of your customers by when they last came in, how often they come, what they spend, their loyalty level and the points they are about to lose, sized before you use them and kept up to date by themselves. Each night the service works out, from the till's sales of the last 90 and 365 days (never a store's walk-in customer), one customer activity per named customer who bought at a till: visits, net spend, last visit, home store and customer group; and, for loyalty members, their level and the day their next points expire. An order changed at the till counts once, at its last value; one cancelled whole counts as no visit. A customer segment is a rule from a short list of conditions (last visit, visits, net spend, home store, customer group, loyalty member, loyalty level, points about to expire, consent given in the Consent app); Count shows how many customers fit, and What they buy adds up their till sales by item group at the stores you pick, for the last 365 days and one month of last year. The segment moves by a workflow you can change: Draft, Active, Paused. Every hour the service keeps an Active segment's members, one per customer who fits; a Paused segment keeps its list, but for a customer who withdraws the consent it asks for, is erased or turns out to be no customer (a store's walk-in, an order cancelled whole), who leaves it that night; Back to draft empties it. The members' names, phones and e-mails are fetched by this site. The service reads sales totals by customer id, the orders that were changed or cancelled, each store's walk-in customer (the Cash Customer on its Warehouse, and the till's own), the customers' group, disabled tick and change time, their loyalty program, level and points by expiry day, their sales added up by item group when What they buy is pressed, and their consents where a segment names a purpose, with the app's own user, and writes only its own records.",
  "allowed_urls": [
@@ -1157,6 +1157,24 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/customer_segments.html#the-night"
+  },
+  {
+   "doc_type": "PP SEG Segment",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"segment_name\", \"description\", \"section_who\", \"by_last_visit\", \"last_visit_min_days\", \"last_visit_max_days\", \"by_visits\", \"visits_period\", \"visits_min\", \"visits_max\", \"column_spend\", \"by_spend\", \"spend_period\", \"spend_min\", \"spend_max\", \"consent_purpose\", \"consent_channel\", \"section_loyalty\", \"loyalty_member\", \"by_points_expiring\", \"points_expire_days\", \"column_levels\", \"loyalty_levels\", \"section_where\", \"home_stores\", \"column_groups\", \"customer_groups\", \"section_members\", \"size_now\", \"still_to_come\", \"column_note\", \"refreshed_at\", \"note\"]"
+  },
+  {
+   "doc_type": "PP SEG Activity",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"customer\", \"customer_name\", \"customer_group\", \"home_store\", \"loyalty_member\", \"loyalty_level\", \"points_expire_on\", \"column_counts\", \"last_visit\", \"visits_90\", \"visits_365\", \"spend_90\", \"spend_365\", \"worked_out_on\"]"
+  },
+  {
+   "doc_type": "PP SEG Member",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"segment\", \"customer\", \"customer_name\", \"points_expire_on\", \"column_contact\", \"phone\", \"mobile\", \"email\", \"contact_email\"]"
   }
  ],
  "registered_applications": [
