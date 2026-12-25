@@ -17,3 +17,4 @@ samples/s12_release_gate — the release gate's sample
 samples/s13_portal — the portal's sample
 samples/s6_ai_till_key — the AI till key's sample
 samples/s8_estate_rollout — the estate roll-out's sample
+recipes/planning_tool.md — how an app marks its planning screens (`planning_screens`) so that Desk's Planning page lists them; a way to be found, not a customer's need
