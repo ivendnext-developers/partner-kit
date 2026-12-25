@@ -1,19 +1,19 @@
 ---
 id: month-and-season-against-target
-title: Each store's month and season against its targets
+title: Each store's week, month and season against its targets
 area: reports
 topic: reports-and-bi
-asks: See for each store, and for the company, how far behind or ahead of target this month or season is, in money and worst first, against last year too, and where it ends at this rate
+asks: See for each store, and for the company, how far behind or ahead of target this week, month or season is, in money and worst first, against last year too, where it ends at this rate, and whether one store is getting worse week by week
 status: ready-with-limits
 door: outside-app
 blocked-by: -
 recipe: recipes/daily_flash.md
 sample: samples/s68_daily_flash
 request: -
-verified: 2026-12-25 · laptop (144 tests, 136 of 136 canaries RED) · our test bench (twelve stores over two months and a season, a store shut three days, one with no target, a second company in its own currency, every line equal to a count from the invoices; the reader exports and is refused a change; finance imports a month of targets) · 2026-12-24 · laptop (126 tests, 118 of 118 canaries RED) · our test bench (a month the app made and a season a person made, each store's figures by hand, a store with no target among them)
+verified: 2026-12-25 · laptop (157 tests, 155 of 155 canaries RED) · our test bench (eight weeks of twelve stores, a week over two months and one over the year's end, weeks from Sunday and from Monday, a store with no target for three of the days, a second company in its own currency, every line equal to a count from the invoices) · 2026-12-25 · laptop (144 tests, 136 of 136 canaries RED) · our test bench (twelve stores over two months and a season, a store shut three days, one with no target, a second company in its own currency, every line equal to a count from the invoices; the reader exports and is refused a change; finance imports a month of targets) · 2026-12-24 · laptop (126 tests, 118 of 118 canaries RED) · our test bench (a month the app made and a season a person made, each store's figures by hand, a store with no target among them)
 ---
 ## What you build
-Your service adds up the store lines of the daily flashes against the day targets the retailer imported, and writes the store furthest behind first, with its area. It makes each month's record by itself. A season is a record a person makes, with a name and two dates. The record prints, on one page for a chain of about 30 stores, and a report lists every store to sort and export.
+Your service adds up the store lines of the daily flashes against the day targets the retailer imported, and writes the store furthest behind first, with its area. It makes each week's and each month's record by itself, a week from the day the site's own settings start one. One report lists a store's weeks in a row. A season is a record a person makes, with a name and two dates. The record prints, on one page for a chain of about 30 stores, and a report lists every store to sort and export.
 
 ## Limits
 - *At this rate* is the whole target times the share so far: arithmetic, not a forecast.
@@ -22,4 +22,4 @@ Your service adds up the store lines of the daily flashes against the day target
 - The share reads the days that had a target. A flash keeps the target it was worked out with, so the targets are loaded before the month starts.
 
 ## Tell the customer
-Any day of the month you see which stores are behind their target, by how much, and where the month ends at this rate.
+Any day of the month you see which stores are behind their target, by how much, whether a store is getting worse week by week, and where the month ends at this rate.

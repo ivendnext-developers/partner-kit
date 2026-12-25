@@ -13,8 +13,9 @@ iVendNext's *Stock Ageing* report shows how old each store's stock is, but nothi
 3. Each day, at an hour before the stores open on the site's own clock (a schedule every hour that works only at that hour), run *Stock Ageing* as your app's user (`ivendnext_mpos.api.v1.run_report`, with the right to run it in `role_rights`), for one store at a time and once for each distinct number of days, with that number as the report's one age boundary: its `range2` column is then the quantity older than it. Run it on the site's own date (its time zone), or stock booked since is left out.
 4. Keep one open review per store: refresh a draft one with the day's figures and keep the store's decisions; leave a proposed one alone.
 5. Suggest a store that sells each item (the next section), before you write the day's reviews.
-6. When a review is approved, make one *Action* per line that needs doing, with an owner and a to-do, and draft the stock entries a person submits: a Material Transfer per destination store, a Material Issue for the write-offs. Read the store's stock first and draft no more than is there: a site that allows negative stock refuses nothing when the draft is submitted. An action is done when its draft is submitted with the action's item still on it, or, with no draft, when its owner closes the to-do. Whoever checks the shelf may take an item off the draft: let that action go of the draft, so its owner can finish or cancel it.
-7. A notification *Days After* the act-by date e-mails the owner of an action still open.
+6. When a review is approved, make one *Action* per line that needs doing, with the line's note, an owner and a to-do, and draft the stock entries a person submits: a Material Transfer per destination store, with both stores in its heading (`from_warehouse`, `to_warehouse`), a Material Issue for the write-offs. Give a transfer to whoever approved it (the review's `modified_by` when your pass finds it approved: write nothing on it before its actions are all made), because head office submits it; give the rest to the store. Read the store's stock first and draft no more than is there: a site that allows negative stock refuses nothing when the draft is submitted. An action is done when its draft is submitted with the action's item still on it, or, with no draft, when its owner closes the to-do. Whoever checks the shelf may take an item off the draft: let that action go of the draft, so its owner can finish or cancel it.
+7. A notification *Days After* the act-by date e-mails the owner of an action still open. Tick a *Late* field on it in the same pass, so that head office can filter and count.
+8. When an action is cancelled, take its item off the draft (the next section).
 
 ## Suggest a store that sells it
 
@@ -46,9 +47,23 @@ A report over the review's lines (`"columns": ["store", "lines.item_name", …]`
 
 A store approves 6 of 18. Leave out the 6 and list the 12 again, by quantity: while the move is open, take it off the report's figure (the oldest units leave first); once its draft is submitted the stock is gone and the report already counts what is left. A markdown is different: the stock stays on the shelf until it sells, so leave the item off for a while. Two drafts can now hold the same stock, so before you make the second, take off what the first still holds.
 
+## When somebody cancels
+
+A planner who takes **Cancel** tells the store that it is stopped, and the draft must agree before anyone submits it (`dropped` and `take_off` in `service/app.py`).
+
+1. Read the draft whole, leave out every row of that item and store (whoever packs may have split it by batch or carton), and send the other rows back with `modified`: rows sent with their names alone come back empty, and `modified` keeps you from writing over a clerk who is saving. A clerk with the draft open is told to reload it before they can submit.
+2. A stock entry with no rows cannot be saved, and an app that can delete stock entries asks for more than it needs. So when nothing else is on the draft, write *Cancelled: delete this draft* in a read-only field of your own on Stock Entry, shown only when it is filled.
+3. Let the action go of the draft in both cases: a linked record cannot be deleted.
+4. When the draft was submitted with the item on it, change nothing and say so on the action: the stock has moved.
+
 ## The review
 
-The store manager opens the review from their to-do, picks a treatment per line and takes **Actions** → **Propose**. Head office takes **Approve** or **Send back**. Each action's to-do tells its owner what to do; a drafted stock entry is opened from the action, checked and submitted.
+The store manager opens the review from their to-do, picks a treatment per line and takes **Actions** → **Propose**. Head office takes **Approve**, or writes why in *Head office's note*, saves and takes **Send back**. Each action's to-do tells its owner what to do; a drafted stock entry is opened from the action, checked and submitted.
+
+Two rules on the review, and where each belongs:
+
+- **A reason to send back** is a [save rule](save_rules.md) in the manifest: `required_when` on the note, with the condition that `workflow_state` is *Sent back*. The site checks a step's save too, so the button is refused with your message. It asks for a note, not for a new one: say in the field's help to replace the last reason. At an update, first write a reason on the reviews already sent back without one: until then their stores cannot save them.
+- **An approved review's lines stay as they were approved:** `read_only_depends_on` on the table, by the mark the workflow writes. The save rule `locked_in_state` refuses everyone, your own service too, so use it only where your service writes nothing there after the approval.
 
 ## Limits
 
@@ -72,6 +87,7 @@ To add a check before *Approved*: search Desk for **Workflow** and open the one 
 1. Add a row from *Proposed*, **Approve** to *Area manager checked*, for the role that checks.
 2. Add a row from *Proposed*, **Reject** to *Sent back*, for the same role. *Sent back* gives the store manager a new to-do; *Draft* would not.
 3. On both of the app's own rows that start from *Proposed* (to *Approved* and to *Sent back*), change the **State** to *Area manager checked*. Left as it is, the first is a way round the check; without the second, head office could only approve.
+4. Under **Document States**, on *Proposed*, change **Only Allow Edit For** to the role that checks: its *Reject* needs a reason in *Head office's note* too, saved first.
 
 For *Aged stock action*: a row from *Open*, **Approve** to the check; a row from the check, **Reject** back to *Open*; and the **State** changed to the check on both rows that lead to *Done* (one is the app's own). For a state after *Approved*, *Done* or *Cancelled*, give it the same **Update Field** and **Update Value** as the state before it. Every step added before the app's last one leads on to it or back to *Sent back* (*Open* for an action): a review left anywhere else is still being decided, and its store gets no new one. Never rename or delete the app's own states and actions.
 

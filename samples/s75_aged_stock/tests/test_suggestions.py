@@ -233,7 +233,7 @@ class SoldMeanwhileTest(Chain):
         self.approved(ags.TRANSFER, 22)
         self.assertEqual(self.drafts(), {("Store A", "Best", "DRILL"): 22})
         a = self.actions()["Store A"]
-        self.assertEqual((a["qty"], a["note"]), (22, f"30 approved, 22 in stock on {DAY}."))
+        self.assertEqual((a["qty"], a["note"]), (22, f"agreed by phone. 30 approved, 22 in stock on {DAY}."))
         todo = next(t for t in self.shop.all("ToDo").values() if t["reference_name"] == a["name"])
         self.assertIn("Transfer 22 of DRILL", todo["description"])
 
@@ -267,7 +267,7 @@ class SoldMeanwhileTest(Chain):
         name = a["draft"]
         self.shop.person(ags.ACTION, a["name"], ags.A_CANCELLED)
         self.assertEqual(self.svc.pass_site(self.shop)["dropped"], 1)
-        self.assertEqual((a["draft"], a["done_note"]), (None, f"Cancelled. Take this item off the draft {name} before anyone submits it."))
+        self.assertEqual((a["draft"], a["done_note"]), (None, f"Cancelled. Nothing else is on the draft {name}: delete that draft."))
         self.assertEqual(self.svc.pass_site(self.shop)["dropped"], 0)
 
     def test_an_item_taken_off_the_submitted_draft_is_not_done_and_is_not_left_stuck(self):
@@ -277,7 +277,7 @@ class SoldMeanwhileTest(Chain):
         self.shop.all("Stock Entry")[name].update(docstatus=1, items=[{"item_code": "SOAP", "s_warehouse": "Store A", "qty": 1}])
         self.assertEqual(self.svc.pass_site(self.shop)["done"], 0)
         self.assertEqual((a["workflow_state"], a["draft"]), (ags.A_OPEN, None))         # Done is offered again: the step has no draft
-        self.assertTrue(a["note"].startswith(f"Stock Entry {name} was submitted without this item"))
+        self.assertTrue(a["note"].startswith(f"agreed by phone. Stock Entry {name} was submitted without this item"))
 
     def test_a_smaller_quantity_on_the_submitted_draft_is_done_all_the_same(self):
         self.approved(ags.TRANSFER, 30)
