@@ -52,7 +52,7 @@ class ManifestTest(unittest.TestCase):
                          {(d, ("read",)) for d in ("POS Invoice", "Item", "Item Price", "Batch", "Warehouse", "POS Profile")})
 
     def test_the_checks_own_entry_never_changes(self):
-        """An update that changes it takes *May ask for a manager's approval* off the check, on both releases."""
+        """An update that changes it takes *May ask for a manager's approval* off the check on release 26.12.0."""
         self.assertEqual(MANIFEST["extension_subscriptions"][0], {
             "key": "guard", "point": "check", "label": "Till guard rules", "endpoint_url": "https://host.docker.internal:8125/tgr/check",
             "timeout_seconds": 3, "down_answer": "allow_and_flag"})

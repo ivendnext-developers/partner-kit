@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/tests/test_allowbydefault.py,
-# at development 00be10e1e4af4a9c35df58c1985e64dc55bdf31e; changed: the import, one line so unittest runs it, the docstring's ids, and one test left out (it runs the shop's installer, which the kit does not carry). A defect here is a defect there:
+# at development 290d06ee40640a5af391489c0687a20dea3fffd6; changed: the import, one line so unittest runs it, the docstring's ids, and one test left out (it runs the shop's installer, which the kit does not carry). A defect here is a defect there:
 # report it with the Kit defect form (feedback/README.md).
 """A partner's app may do what the customer's administrator can do in Desk. The checker refuses only a wrong money, tax, stock or fiscal
 figure, the till's own sale or customer failing to save, customer data sent where the customer

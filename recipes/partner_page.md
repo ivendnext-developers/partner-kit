@@ -59,6 +59,10 @@ A partner page is a screen that your server serves and that iVendNext shows insi
 
 5. **Who may open it in Desk.** iVendNext's server checks this. `/app/partner-page/<page>?doctype=Sales Order&name=…` (`/desk/partner-page/<page>` on a release that serves Desk at `/desk`; a link that begins `/app/` works on every release and is sent on to `/desk/` where that applies) asks iVendNext for a context. `page_roles` says who may open it: S17's *Desk User* is every staff user, and the retailer can narrow it in *Who may open the page* on the record (*Who may open the Desk page* before release 27.1.0). iVendNext gives a context only to a user who has one of those roles **and** may read that record. Anyone else sees *"You can't open this page for that record."*
 
+   **Its row in the menu, with no record.** From release 27.1.0 a page placed on Desk is also a row under your app's name in the *Retail* menu, and in its box on *Installed Apps*, for whoever may open it. You add nothing to the manifest, and an app already installed gets its row when the site moves to that release.
+   - **The row reads the page's `label`**, so name the screen (*Range plan*), not the action. Your manifest's `translations` may word it in other languages.
+   - **The row opens the page with no record named.** The context then has no `doctype` and no `name`, and, unlike a till's, no `pos_profile`. Show something useful, such as a list, or say what to do next. S17 says to press **Deliveries** on the till with the items on the sale.
+
    ![the board as a Desk page for a Sales Order](../samples/s17_partner_page/screenshots/05_board_as_desk_page.png)
 
    *The same board in Desk, as a page for a Sales Order.*

@@ -25,7 +25,7 @@ This recipe gives every store two lists of web orders in iVendNext Desk. A store
      {"doc_type": "Delivery Note", "field_name": "per_installed", "property": "in_list_view", "value": 0, "property_type": "Check"}]
    ```
 
-   *Handed over* stays out of the list's filter bar (`in_standard_filter` 0, written so an update clears it): the bar shows a tick box, which cannot keep *No*, so a saved list would lose *Handed over No*. The two property setters show the till's hand-over time in the list (`custom_mpos_pickup_handed_at`, which the till's *Pickup & curbside* board writes, never *Handed over*). It takes the column that *% Installed* gives up.
+   *Handed over* stays out of the list's filter bar (`in_standard_filter` 0, written so an update clears it): the bar shows a tick box, which cannot keep *No*, so a saved list would lose *Handed over No*. The two property setters show the till's hand-over time in the list (`custom_mpos_pickup_handed_at`, which the till's *Pickup & delivery* board writes, never *Handed over*). On release 26.12.0 that board is called *Pickup & curbside*. It takes the column that *% Installed* gives up.
 
 2. **Add the pick list** (Report Builder only: its filters are data). A web order is an order with a customer's order number (`po_no`), which our WooCommerce connector fills with the web order's number:
 

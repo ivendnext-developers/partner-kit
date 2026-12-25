@@ -50,7 +50,25 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    - **Stores.** Let the planner pick the stores on your plan (a table with a link to *Warehouse*), and add no named list of store groups of your own. Do not read the groups of the App library's [*Store groups*](store_groups.md): they belong to promotions, and moving a store in one changes the prices its tills charge.
    - **The calendar.** Weeks start on *First Day of the Week* in System Settings, and the year is the company's *Fiscal Year*. Give your app's role read on both in `role_rights`.
    - **With nothing set,** work anyway: every store, and calendar weeks.
-6. **Check your entries yourself,** then run `python3 tools/check/check.py <project folder>` for the rest. The kit's check does not read inside `planning_screens`: it stays green when a name is wrong. Compare each `name` and `number_card` with your manifest, and list each screen once.
+6. **Where your tool decides what a store orders, write it to the item's reorder levels.** iVendNext's requests for stock follow those levels, so nobody types your plan again. From release 27.1.0, send your rows to `/api/method/ivendnext_mpos.api.v1.set_reorder_levels`:
+
+   ```json
+   {"rows": [
+     {"item_code": "TEE-RED", "store": "New York - AF", "level_new": 12, "qty_new": 24, "level_now": 8, "qty_now": 24, "max_now": 0},
+     {"item_code": "TEE-OLD", "store": "New York - AF", "level_new": 0, "qty_new": 0, "not_ordered_from": "2027-01-25"}
+   ]}
+   ```
+
+   - Write when the planner approves, not while she plans.
+   - **0 and 0 stop the store's orders as soon as you send them,** even with a later day in `not_ordered_from`. Send such a row on the day that the store stops ordering the item.
+   - The app's user needs *Read* and *Write* on *Item*, and *Read* on *Warehouse* (`role_rights`).
+   - Read `written` for each row, and show her the `why` of each row that is not written, and the `note` when there is one. The call answers 200 either way.
+   - Sent with `level_now`, `qty_now` and `max_now`, a level that a buyer changed since you read it is left alone.
+   - The sales to plan from are in the report *Reorder Levels by Store* (`run_report`, with the filter `{"show": "All"}`). To read it, the app's role also needs *Report* on *Item* and a `role_rights` entry for the report itself (`{"report": "Reorder Levels by Store", "role": "…"}`). ⚠ A site on release 26.12.0 does not have this report, and the install stops there on that entry: add it once your customers run 27.1.0.
+   - All the fields are on [the API page](../api/README.md).
+
+   A site on release 26.12.0 does not have this call: show the plan there, and let a buyer type the levels on the item.
+7. **Check your entries yourself,** then run `python3 tools/check/check.py <project folder>` for the rest. The kit's check does not read inside `planning_screens`: it stays green when a name is wrong. Compare each `name` and `number_card` with your manifest, and list each screen once.
 
 ## What a site does with `planning_screens`
 
