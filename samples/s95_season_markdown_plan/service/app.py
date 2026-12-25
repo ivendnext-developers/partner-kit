@@ -166,7 +166,9 @@ class Service(Tills):
         """What the approver reads first: shown and left to the chain, never refused."""
         out, low = [], next((s for s in plan.steps[:mdp.STEPS] if s.first and any(row[f"below_{s.n}"] for _ln, row in got["lines"])), None)
         if low:
-            out.append(f"Below cost from step {low.n}: {got['steps'][low.n - 1]['below_cost']}. The stock on hand at that step's prices is {got['steps'][low.n - 1]['against_cost']}.")
+            step = got["steps"][low.n - 1]
+            if step["below_lines"]:                          # none is counted where one line's tax is not known, and the plan says so below
+                out.append(f"Below cost from step {low.n}: {step['below_cost']}. The stock on hand at that step's prices is {step['against_cost']} cost.")
         if low and site.no_loss:
             its = [work.called(ln["item"]) for ln, row in got["lines"] if row[f"below_{low.n}"]]
             out.append(f"Your site refuses a sale below cost. From {mdp.said(max(low.first, site.today))} the tills will refuse {mdp.many(len(its), 'line')}, or a store will not be able to close its day: {mdp.names(its)}. In Selling Settings, switch off Validate selling price for Item against purchase or valuation rate, or keep the step above cost.")
@@ -314,7 +316,7 @@ class Service(Tills):
                 due.append((4, "night", r))
             elif live and quarter and json.dumps(look.get(r["name"]) or {}, sort_keys=True) != (r.get("offers_seen") or "{}"):
                 due.append((5, "level", r))
-            elif live and quarter and "Not yet" in (r.get("in_touch") or ""):
+            elif live and quarter and any(w in (r.get("in_touch") or "") for w in ("Not yet", "left out", "No till at")):      # a till left out may come back
                 due.append((6, "touch", r))
         site = Site(door, self.now()) if due else None
         for _k, kind, r in sorted(due, key=lambda x: x[0]):
