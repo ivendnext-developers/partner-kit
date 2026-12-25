@@ -55,7 +55,7 @@ class PriceTest(unittest.TestCase):
             self.assertEqual((ln["price"], ln["value"], ln["no_value"], ags.stale(ln)), (10, want, "", False))
         ln = dict(line)
         ags.value_line(ln, "Retail", [], "Nos", TODAY)
-        self.assertEqual((ln["value"], ln["no_value"], ags.stale(ln)), (0, "No price for 18 on Retail", True))
+        self.assertEqual((ln["value"], ln["no_value"], ags.stale(ln)), (0, "No price on Retail for a quantity of 18", True))
         ags.value_line(ln, "", [], "Nos", TODAY)
         self.assertEqual(ln["no_value"], "This store has no price list")
 
@@ -105,10 +105,49 @@ class ValueTest(chain.Chain):
         self.assertEqual({v["currency"]: v["total"] for v in self.shop.all(ags.VALUE).values()}, {"USD": 900, "CAD": 250})
         self.assertEqual(self.of("Store C")["currency"], "CAD")
 
+    def test_the_service_asks_for_the_pack_and_the_dates_of_a_price(self):
+        self.shop.prices = [price("DRILL", 10), price("DRILL", 8, packing_unit=20, valid_from="2025-03-01"), price("DRILL", 1, valid_from="2025-04-01", valid_upto="2025-05-01"),
+                            price("DRILL", 2, valid_from="2026-04-01"), price("DRILL", 70, valid_from="2025-05-01", uom="Box")]
+        self.reviewed()
+        self.assertEqual([(self.line(s)["aged_qty"], self.line(s)["price"], self.line(s)["value"]) for s in ("Store A", "Store B")], [(30, 10, 300), (60, 8, 480)])
+
+    def test_stock_left_undecided_or_cancelled_is_never_counted_twice(self):
+        self.shop.ageing["Store A"].append(chain.old("HAMMER", 5, 300))
+        self.shop.prices.append(price("HAMMER", 7))
+        self.reviewed()
+        self.assertEqual(self.totals()["Co"]["total"], 1135)
+        r = self.of("Store A")
+        next(ln for ln in r["lines"] if ln["item"] == "DRILL")["treatment"] = ags.MARK_DOWN
+        self.approve("Store A")                                                         # the hammers left undecided
+        self.svc.pass_site(self.shop)
+        self.assertEqual({ln["item"]: (ln["value"], ln["no_value"]) for ln in r["lines"]}, {"DRILL": (300, ""), "HAMMER": (0, "Not decided: listed again in the next review")})
+        self.reviewed()
+        self.assertEqual((self.totals()["Co"], r["value"]), ({"markdowns": 300, "not_decided": 835, "total": 1135}, 300))
+        self.shop.person(ags.ACTION, next(iter(self.shop.all(ags.ACTION))), ags.A_CANCELLED)
+        self.svc.pass_site(self.shop)
+        self.reviewed()
+        self.assertEqual((self.totals()["Co"], r["value"]), ({"not_decided": 1135, "total": 1135}, 0))
+        stamp = r["modified"]
+        self.svc.pass_site(self.shop)
+        self.assertEqual(r["modified"], stamp)
+
+    def test_a_review_proposed_before_the_update_gets_its_figures_at_the_next_pass(self):
+        self.shop.new = 2
+        self.shop.sell("DRILL", "Store B", 9)
+        self.reviewed()
+        self.propose("Store B", treatment=ags.TRANSFER)
+        self.svc.pass_site(self.shop)
+        self.shop.new = 3
+        self.assertNotIn("value", self.of("Store B"))
+        self.svc.pass_site(self.shop)
+        ln, r = self.line("Store B"), self.of("Store B")
+        self.assertEqual((ln["qty"], ln["value"], ln["weeks_left"], ln["last_sold_there"]), (15, 150, 85.7, "2025-12-01"))      # 60 / (9 / (90 / 7))
+        self.assertEqual((r["company"], r["currency"], r["value"], r["in_all_stores"], self.totals()["Co"]["transfers"]), ("Co", "USD", 150, 1, 150))
+
     def test_a_line_with_no_price_says_so_and_is_valued_once_there_is_one(self):
         self.shop.prices = []
         self.reviewed()
-        self.assertEqual((self.line("Store A")["value"], self.line("Store A")["no_value"], self.of("Store A")["currency"]), (0, "No price for 30 on Retail", "USD"))
+        self.assertEqual((self.line("Store A")["value"], self.line("Store A")["no_value"], self.of("Store A")["currency"]), (0, "No price on Retail for a quantity of 30", "USD"))
         self.propose("Store A", treatment=ags.MARK_DOWN, qty=30)
         writes = self.shop.n
         self.svc.pass_site(self.shop)

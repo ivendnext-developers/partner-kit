@@ -28,8 +28,9 @@ For the day's old items the service reads, once for the whole site, what every s
 ## Every store in one list, with its value
 
 - **The report *Aged stock in all stores*** lists every store's lines: status, treatment, quantity, value, where they go, their age, what this store and the suggested store sold. It holds the reviews still waiting and those decided in the last few days (`LISTED_DAYS`). A store manager with a user permission on one store sees that store.
+- It opens with the store that holds the most first; press the head of *Value* to sort the lines.
 - **Value** is the quantity at the store's own shelf price; all of the aged stock while nobody has decided. The price is the general one in force on the price list the store's tills sell from, in the item's stock unit, and one with a *Packing Unit* only where the quantity fits it (`price_of`). With none, **Why no value** says so.
-- ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
+- ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. A line that was not decided, or whose step was cancelled, comes back in the store's next review, so on the approved one its value is 0: no stock is counted twice. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
 - **Sold here** and **Weeks left**: what the store itself sold in the same days as *Sold there*, and how long its stock lasts at that rate (999: it sold none). **Last sold there** is a date to read, and hides nothing: a season's line sold until October still counts in December.
 
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones
@@ -59,12 +60,12 @@ More: the [recipe](../../recipes/aged_stock.md).
 
 1. On the item groups to review, **Aged after (days)**: 180 on hardware, 90 on a fashion season. A group below takes the figure above it; a group with none is not reviewed (leave dated perishables blank).
 2. On each store's warehouse, **Aged stock reviewed by**: the store's manager, a Desk user. Blank: the store is not reviewed; it can still be suggested as a store that sells.
-3. The role *Aged stock reviewer* for store managers, each with a user permission on their own store, and *Aged stock approver* for the stock controllers who approve. Give no one both, unless head office decides for the stores.
+3. The role *Aged stock reviewer* for store managers, each with a user permission on their own store, and *Aged stock approver* for the stock controllers who approve. Give no one both, unless head office decides for the stores. A person with a role profile loses a role ticked by hand at the next save: add it to the profile.
 4. The first review comes at the next 02:00 on the site's clock; the store manager finds it in their to-dos.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read, write and create the reviews and actions (`permissions` in `manifest.json`), and take an action's *Done*;
+- on the record types the app adds, read, write and create the reviews, the actions and the totals (`permissions` in `manifest.json`), and take an action's *Done*;
 - from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone), Item, POS Profile (which stores sell), Stock Ledger Entry (the units sold), Bin (the stock by store) and Item Price (the shelf prices), run the *Stock Ageing* report, and read, create and write Stock Entry (the to-dos it makes are its own, so it needs no right on them).
 
 It never submits a stock entry: a person does, under their own sign-in, and the site's own stock check applies then. With these rights the app's key could change any draft stock entry on the site, and submit none. It reads no customer, and of the prices only those made for everyone; the report's rows and the ledger also carry stock values, which it keeps nowhere.
@@ -111,11 +112,11 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 - *Aged stock in all stores*, a report of every store's lines, and *Aged stock value*, what they come to for each company, by treatment.
 - Each line says what it is worth at the store's shelf price, what the store itself sold, the weeks its stock lasts, and the day the suggested store last sold the item.
-- What is left of a part move or a part write-off is listed the next night. Until now the whole item was left off for as long as the step was open, and for 30 days after.
+- What is left of a part move or a part write-off is listed the next night, on a site not updated too, once the service is at this version. Until now the whole item was left off for as long as the step was open, and for 30 days after.
 - A second draft of the same stock takes only what the first leaves.
-- The store's page fits a normal window, with every column head whole. Three labels are shorter: *Aged* (was *Older than the group's days*), *Room* (*Could send*) and *Qty* (*Quantity*). *Stock here*, *Days* (*Oldest unit (days)*) and *Sold there* are in the row's own window and in the report.
+- The store's page fits a normal window, with every column head whole. Three labels are shorter: *Aged* (was *Older than the group's days*), *Room* (*Could send*) and *Qty* (*Quantity*). *Stock here*, *Oldest unit (days)* and *Sold there* are in the row's own window and in the report.
 - The first night on a new site makes every store's review. Up to three of twelve were refused, and came a night later, because the site makes a record type's number series with its first record.
-- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves a site on 0.2.0 or 0.1.0. The update asks for consent once: the app's role gains *Read* on Item Price. Neither workflow changes, so the retailer's own steps stay. The new figures come the first night after the update, and within a quarter of an hour on a review that was proposed.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves a site on 0.2.0 or 0.1.0. The update asks for consent once: the app's role gains *Read* on Item Price. Neither workflow changes, so the retailer's own steps stay. The new figures come the first night after the update, and within a quarter of an hour on a review that was proposed. One that was sent back that day is in the list again once it is proposed.
 
 ### 0.2.0
 

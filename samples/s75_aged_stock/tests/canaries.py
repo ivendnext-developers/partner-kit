@@ -390,6 +390,27 @@ CANARIES = [
      """        return [dict(a, gone=a.get("checked_move") == ags.DONE) for a in rows]""",
      """        return [dict(a, gone=False) for a in rows]""",
      T4 + "RestTest.test_a_move_whose_draft_went_and_that_waits_for_the_retailers_own_check_takes_nothing_off"),
+    ("a line that comes back is worth nothing on the old review", S,
+     """            if ags.comes_back(lines, {ln["name"] for ln in lines if not ln.get("treatment")}, "Not decided"):""",
+     """            if False:""",
+     T4 + "ValueTest.test_stock_left_undecided_or_cancelled_is_never_counted_twice"),
+    ("a cancelled step's line is worth nothing", S,
+     """            self.cancelled(door, today)
+""",
+     "",
+     T4 + "ValueTest.test_stock_left_undecided_or_cancelled_is_never_counted_twice"),
+    ("a review proposed before the update is valued", S,
+     """ if not r.get("currency") or ags.stale(r)}""",
+     """ if ags.stale(r)}""",
+     T4 + "ValueTest.test_a_review_proposed_before_the_update_gets_its_figures_at_the_next_pass"),
+    ("its other figures too", S,
+     """            self.figures(door, [(doc["store"], ln) for ln in lines], days, today, self.sold(door, lines, days, today))""",
+     """            pass""",
+     T4 + "ValueTest.test_a_review_proposed_before_the_update_gets_its_figures_at_the_next_pass"),
+    ("the packing unit and the dates are asked for", S,
+     """PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "packing_unit", "valid_from", "valid_upto", "currency"]""",
+     """PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency"]""",
+     T4 + "ValueTest.test_the_service_asks_for_the_pack_and_the_dates_of_a_price"),
 ]
 
 

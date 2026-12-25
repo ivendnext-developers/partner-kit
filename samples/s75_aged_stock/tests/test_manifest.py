@@ -93,6 +93,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((r["ref_doctype"], r["filters"]), (ags.REVIEW, [["in_all_stores", "=", 1], ["lines.item", "is", "set"]]))
         have = set(self.f[ags.LINE]) | {c["fieldname"] for c in self.m["custom_fields"] if c["dt"] == ags.LINE}
         self.assertTrue({c.split(".")[1] for c in r["columns"] if "." in c} <= have)
+        self.assertLessEqual({"store", *(f"lines.{f}" for f in ["item_name", "item_group", "oldest_days", "stock", "aged_qty", "treatment", "qty", "value", "to_store", "sold_there", "sold_here", "weeks_left",
+                                                               "last_sold_there", "suggested_store", "could_send", "no_value"])}, set(r["columns"]))
         self.assertIn("currency", r["columns"])                                         # the money of each line's own store
         self.assertNotIn("add_total_row", r)                                            # two companies' money is never added up: ags.VALUE does it
         self.assertFalse([p for p in self.dt[ags.VALUE]["permissions"] if p["role"] == ags.REVIEWER])

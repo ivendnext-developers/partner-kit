@@ -241,8 +241,18 @@ def value_line(line: dict, plist: str, rows: list, unit: str, today: str) -> Non
     """The line's worth at the shelf price: its quantity's (``filled``), or all of its old stock while it is not decided."""
     qty = filled(line)[1]
     price = price_of(rows, qty, unit, today)
-    why = "" if price is not None else "This store has no price list" if not plist else f"No price for {qty:g} on {plist}"
+    why = "" if price is not None else "This store has no price list" if not plist else f"No price on {plist} for a quantity of {qty:g}"
     line.update(price=price or 0, value=round((price or 0) * qty, ROUND), no_value=why[:140])
+
+
+def comes_back(lines: list, names: set, why: str) -> bool:
+    """An approved review's lines that are listed again in the store's next one (not decided, or cancelled since) are worth
+    nothing here, or the list of all stores would count the same stock twice. Whether one changed."""
+    was = [dict(ln) for ln in lines]
+    for ln in lines:
+        if ln.get("name") in names:
+            ln.update(value=0, no_value=f"{why}: listed again in the next review")
+    return was != lines
 
 
 def stale(line: dict) -> bool:

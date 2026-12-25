@@ -602,6 +602,7 @@ class Service:
         out["todos_closed"] = self.close_todos(door, new)
         out["sent_back"] = self.sent_back(door, new)
         if new >= 3:
+            self.cancelled(door, today)
             self.totals(door)
         return out
 
@@ -715,6 +716,8 @@ class Service:
             blank = self.written_in(lines)
             if blank or not doc.get("currency") or any(ags.stale(ln) for ln in lines):
                 head = self.valued(door, dict(doc, lines=lines), today)
+            if ags.comes_back(lines, {ln["name"] for ln in lines if not ln.get("treatment")}, "Not decided"):
+                head = self.head(head.get("company") or doc.get("company") or s.get("company") or "", head.get("currency") or doc.get("currency") or "", lines)
         door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
 
     def unfill(self, door, name: str) -> None:
@@ -780,6 +783,19 @@ class Service:
             TODO, ["reference_name"], [["reference_type", "=", ags.ACTION], ["reference_name", "in", b],
                                        ["status", "=", "Closed"]]), acts)}
         return sum(self.finish(door, acts[name], "To-do closed by its owner", new) for name in sorted(finished))
+
+    def cancelled(self, door, today: datetime.date) -> None:
+        """A cancelled step's item is listed again in the store's next review, so its old line is worth nothing more here."""
+        since = (today - datetime.timedelta(days=ags.LISTED_DAYS + 1)).isoformat()
+        gone: dict = {}
+        for a in door.rows(ags.ACTION, ["review", "line"], [["finished_as", "=", ags.CANCELLED], ["modified", ">=", since]]):
+            gone.setdefault(a.get("review"), set()).add(a.get("line"))
+        line = f"`tab{ags.LINE}`"
+        for name in sorted({r["name"] for r in self.batched(lambda b: door.rows(ags.REVIEW, ["name", f"{line}.name as line"], [
+                ["name", "in", b], ["actions_made", "=", 1], ["in_all_stores", "=", 1], [ags.LINE, "value", ">", 0]]), gone) if r.get("line") in gone[r["name"]]}):
+            doc = door.doc(ags.REVIEW, name)
+            ags.comes_back(doc["lines"], gone[name], "Cancelled")
+            self.moved(door, ags.REVIEW, name, {"lines": doc["lines"], "modified": doc["modified"], **self.head(doc.get("company") or "", doc.get("currency") or "", doc["lines"])})
 
     def dropped(self, door) -> int:
         """A cancelled step lets go of its draft, or the site would let nobody delete it, and says what to do with it."""

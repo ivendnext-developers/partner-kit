@@ -52,7 +52,7 @@
     {
      "fieldname": "oldest_days",
      "fieldtype": "Int",
-     "label": "Days",
+     "label": "Oldest unit (days)",
      "read_only": 1,
      "description": "How long the oldest one has been in stock."
     },
@@ -602,7 +602,7 @@
    "label": "Last sold there",
    "insert_after": "sold_there",
    "read_only": 1,
-   "description": "The last day the suggested store sold it. Long ago, for a season's line: the season may be over."
+   "description": "The last day the suggested store sold it. On a season's line, an old date can mean the season is over."
   },
   {
    "dt": "PP AGS Line",
@@ -622,7 +622,7 @@
    "label": "Shelf price",
    "insert_after": "to_store",
    "read_only": 1,
-   "description": "One at this store's own price list, for this quantity. A price made for a customer, a supplier or a lot is not looked at.",
+   "description": "The price of one on this store's price list, for this quantity. A price made for a customer, a supplier or a lot is not used.",
    "options": "currency"
   },
   {
@@ -632,7 +632,7 @@
    "label": "Value",
    "insert_after": "price",
    "read_only": 1,
-   "description": "Qty at the shelf price; all of the aged stock while nothing is decided. Worked out each night, and within a quarter of an hour of a change to a proposed review.",
+   "description": "Qty at the shelf price; all of the aged stock while nothing is decided. Worked out each night while the review is a draft, and within a quarter of an hour of a change once it is proposed.",
    "options": "currency",
    "in_list_view": 1,
    "columns": 2
@@ -644,7 +644,7 @@
    "label": "Why no value",
    "insert_after": "value",
    "read_only": 1,
-   "description": "Why the value is 0: the store's price list has no price for it."
+   "description": "Why the value is 0: the store has no price list, its list has no price for this quantity, or the line is listed again in the next review."
   },
   {
    "dt": "Warehouse",
@@ -962,15 +962,15 @@
     "store",
     "lines.item_name",
     "lines.treatment",
+    "lines.aged_qty",
     "lines.qty",
     "lines.value",
     "lines.to_store",
-    "lines.aged_qty",
+    "lines.suggested_store",
     "lines.oldest_days",
     "lines.weeks_left",
     "lines.sold_here",
     "lines.stock",
-    "lines.suggested_store",
     "lines.sold_there",
     "lines.last_sold_there",
     "lines.could_send",
@@ -993,7 +993,7 @@
     ]
    ],
    "order_by": "value desc",
-   "page_length": 500
+   "page_length": 2500
   }
  ],
  "property_setters": [
