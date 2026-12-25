@@ -11,7 +11,7 @@ recipe: recipes/customer_segments.md
 sample: samples/s79_customer_segments
 request: -
 related: own-crm, customer-consent
-verified: 2026-12-16 · laptop (46 tests, every canary RED) · our test bench, v16 (till sales to five customers at two stores over a year: each customer's visits and net spend equal the database's own sums; Count through the site's own Desk action; four segments' members by last visit, visits, home store and consent; a paused list kept, a draft emptied, an erased customer gone from every list, a new phone followed)
+verified: 2026-12-25 · laptop (102 tests, every canary RED) · our test bench, v16 (each customer's visits and net spend by hand; lists by last visit, consent, loyalty member, level and loyalty points expiring on day 30, not day 31; a level renamed; what a list buys to the cent over two stores, with a return, an order handed over later, one changed and one canceled; a person kept to one store sees that store's answer alone)
 ---
 ## What you build
 One activity record per named customer, your manifest's own, worked out each night from the till's sales (last visit, visits and net spend in 90 and 365 days, home store, customer group) and, for loyalty members, the level and the day their next loyalty points expire; a segment record that is a rule over it from a closed list of conditions, sized by a **Count** press; what those customers buy, by item group, on a second press; and, while the segment is *Active* in its workflow, one member record per customer who fits, with the phone and e-mail the site fetches.
