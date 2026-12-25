@@ -26,6 +26,7 @@ MF = "test_manifest.ManifestTest."
 MJ = "manifest.json"
 W = "test_retailer_steps.Steps."
 CP, K = "coupons.py", "test_coupons.CouponTest."
+A9, X, Y, Z = "result.py", "test_result.ByStore.", "test_result.Uses.", "test_result.Press."
 O, P, Q, N, B = "offer.py", "test_offer.Price.", "test_offer.Sums.", "test_offer.Check.", "test_offer.Press."
 
 CANARIES = [
@@ -66,7 +67,7 @@ CANARIES = [
      T + "test_s7_a_running_promotion_has_its_results_and_no_claim_yet"),
     ("no claim on proposed terms", S, "        elif ended and agreed:", "        elif ended:",
      T + "test_s8_proposed_terms_make_no_claim_and_say_so"),
-    ("returns are left out of the promotion's rows", S, 'SOLD + [["is_return", "=", 0], [ROW, "promotion_name"', 'SOLD + [[ROW, "promotion_name"', T + "test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out"),
+    ("returns are left out of the promotion's rows", S, 'SOLD + [["is_return", "=", 0], [ROW, "promotion_name", "=", promo["name"]],', 'SOLD + [[ROW, "promotion_name", "=", promo["name"]],', T + "test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out"),
     ("a till's day close is not counted twice", S, 'INVOICED = [["docstatus", "=", 1], ["is_consolidated", "=", 0], ',
      'INVOICED = [["docstatus", "=", 1], ', T + "test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out"),
     ("the results are at the promotion's stores", S, ' + ([[line, "warehouse", "in", near]] if near else [])', "",
@@ -133,8 +134,8 @@ CANARIES = [
      MF + "test_the_lift_reads_in_words"),
     ("the press writes the words", D, '"lift", "lift_words", "forecast_units",', '"lift", "forecast_units",',
      C + "Results.test_the_lift_in_words"),
-    ("the lift's number is not a results column", MJ, '"margin",\n    "lift_words",\n    "supplier",',
-     '"margin",\n    "lift_words",\n    "lift",\n    "supplier",', MF + "test_the_results_list_shows_the_money_first"),
+    ("the lift's number is not a results column", MJ, '"margin",\n    "lift_words",\n    "lift_year_words",\n    "promo_sales",',
+     '"margin",\n    "lift_words",\n    "lift",\n    "lift_year_words",\n    "promo_sales",', MF + "test_the_results_list_shows_the_money_first"),
     ("a site not yet updated says No change", D, "        if k in NEWER and k not in doc:\n            continue\n", "",
      T + "test_s4b_a_site_not_yet_updated_still_says_no_change"),
     # 0.4: which sales count, the units on the promotion, our own promotion's status, the list by lift
@@ -326,7 +327,7 @@ CANARIES = [
     ("the check stops on the first day", S, "        early = promo[\"start\"] > today ", "        early = promo[\"start\"] >= today ", B + "test_c4_from_the_first_day_on_the_check_stays_as_it_was"),
     ("a check that changed is written", S, "(offer.TABLES if check else ())", "()", B + "test_c2_pressed_again_nothing_is_written"),
     ("nothing sold a year ago", O, "        return recent, False, ([], [])\n", "        return then, False, ([], [])\n", B + "test_c5_nothing_sold_a_year_ago_the_last_days_instead"),
-    ("another promotion then, never this one", S, "- {\"\", promo[\"name\"]})", "- {\"\"})", B + "test_c6_another_promotion_ran_then"),
+    ("another promotion then, never this one", S, "- {\"\", promo})", "- {\"\"})", B + "test_c6_another_promotion_ran_then"),
     ("an order changed then counts once", S, "right = spf.put_right(detail, [], gone | set(moved[\"out\"]),", "right = spf.put_right(detail, [], gone,", B + "test_c8_an_order_a_year_ago_counts_once"),
     ("an order canceled then does not count", S, "right = spf.put_right(detail, [], gone | set(moved[\"out\"]),", "right = spf.put_right(detail, [], set(moved[\"out\"]),", B + "test_c8_an_order_a_year_ago_counts_once"),
     ("the invoice of a till's order then", S, "for r in [r for r in out[\"sums\"] if not r.get(\"sales_order\") or r[\"sales_order\"] not in tills]", "for r in out[\"sums\"]", B + "test_c9_an_online_order_counts_and_the_invoice_of_a_tills_order_does_not"),
@@ -349,6 +350,39 @@ CANARIES = [
     ("a new line", O, "(k[0] not in old_items or k[1] not in old_stores)", "(k[1] not in old_stores)", Q + "test_goods_and_stores_that_are_new_are_measured_on_the_last_days"),
     ("a clash is in the answer", S, 'says = check.pop("_says") + spf.clash_words(clashes) if check', 'says = check.pop("_says") if check', B + "test_c8c_a_clash_is_in_the_answer"),
     ("the last days for what is new alone", S, "self.units_in(door, fresh, stores, now, t)", "self.units_in(door, items, stores, now, t)", B + "test_c8d_the_last_days_are_read_for_what_is_new_alone"),
+    # 0.9: after the offer
+    ("a store's own units", A9, '        x["units"] += spf._num(r.get("units"))', '        x["units"] += 0', X + "test_each_store_by_hand"),
+    ("a store's margin is less its cost", A9, '"margin": spf._r(x["sales"] - cost) if priced else 0.0', '"margin": spf._r(x["sales"]) if priced else 0.0', X + "test_each_store_by_hand"),
+    ("a store with no cost says so", A9, '"note": "" if priced else NO_COST', '"note": ""', X + "test_a_store_with_a_unit_that_has_no_cost_has_no_margin_and_says_so"),
+    ("a store that sold none is listed", A9, "    for s in stores:\n        row(s)\n", "", X + "test_a_store_of_the_promotion_that_sold_none_is_there"),
+    ("last year against this one", A9, '    now, then = sum(x["units"] for x in at.values()), sum(year.values())', '    now, then = sum(year.values()), sum(x["units"] for x in at.values())', X + "test_each_store_by_hand"),
+    ("a store or an item with no sales then is said", A9, '(f" Sold now and not then: {says}." if says else "")', '""', X + "test_last_years_days_in_words"),
+    ("another promotion last year is said", A9, "    if others:\n", "    if False:\n", X + "test_last_years_days_in_words"),
+    ("a customer at two stores is one", A9, '"customers": int(spf._num(one.get("customers")))', '"customers": sum(c for _s, c in stores.values())', Y + "test_a_customer_at_two_stores_is_one_in_the_total"),
+    ("a sale to nobody by name is counted apart", A9, 'max(sales - int(spf._num(one.get("sales"))), 0)', "0", Y + "test_a_customer_at_two_stores_is_one_in_the_total"),
+    ("an order changed late is counted once", A9, "(gone | replaced) & on_it) - stays)", "(gone | replaced) & on_it))", Y + "test_which_sales_are_not_counted"),
+    ("a late change that left the promotion", A9, "    for name in (late - gone) & on_it:", "    for name in late - gone:", Y + "test_which_sales_are_not_counted"),
+    ("a canceled order has no stand-in", A9, "    for name in (late - gone) & on_it:", "    for name in late & on_it:", Y + "test_which_sales_are_not_counted"),
+    ("a replaced or canceled order is not counted", S, '        mine += [["name", "not in", not_counted]] if not_counted else []\n', "", Z + "test_r4_a_replaced_and_a_canceled_order_are_not_counted"),
+    ("a walk-in account is nobody", S, '        named = mine + ([["customer", "not in", walk_ins]] if walk_ins else [])', "        named = mine", Z + "test_r2_the_site_counts_and_no_customer_is_asked_for"),
+    ("a return is no sale that used it", S, 'mine = SOLD + [["is_return", "=", 0], ', "mine = SOLD + [", Z + "test_r2_the_site_counts_and_no_customer_is_asked_for"),
+    ("a customer is a number", S, 'f"count(distinct {_c(TILL, \'customer\')}) as customers"', 'f"{_c(TILL, \'customer\')} as customers"', Z + "test_r2_the_site_counts_and_no_customer_is_asked_for"),
+    ("a funding's own items narrow the counts", S, "promo, items if terms[\"items\"] else [], stores, today, sold", "promo, [], stores, today, sold", Z + "test_r3_the_fundings_own_items_narrow_the_counts"),
+    ("a site not yet updated is asked for nothing new", S, '        more = "units_last_year" in doc ', "        more = True ", Z + "test_r5_a_site_not_yet_updated_is_answered_as_before_and_no_customer_is_counted"),
+    ("nothing is counted before the first day", S, "        if more and not early:\n            uses", "        if more:\n            uses", Z + "test_r6_before_the_first_day_there_is_nothing_to_compare"),
+    ("an offer of over a year is not laid beside itself", A9, "    itself = bool(start) and start <= window[1]", "    itself = False", X + "test_an_offer_that_ran_then_too_is_not_compared_with_itself"),
+    ("a store with no sales then is in the summary", A9, "if new else \"\",\n", "if False else \"\",\n", X + "test_a_new_store_and_one_with_no_cost_are_in_the_summary"),
+    ("the totals never wait on the rest", S, "        except TenantError as e:\n            print(json.dumps({\"left_out\"", "        except ZeroDivisionError as e:\n            print(json.dumps({\"left_out\"", Z + "test_r11_the_totals_and_the_claim_never_wait_on_the_rest"),
+    ("the stores are there when the rest is late", A9, "    late, year, uses = year is None, year or {}, uses or used([], [], [])", "    late, year, uses = False, year or {}, uses or used([], [], [])", Z + "test_r11_the_totals_and_the_claim_never_wait_on_the_rest"),
+    ("the store that did worst comes first", A9, "    if not itself:   ", "    if False:   ", X + "test_the_stores_that_did_worst_come_first"),
+    ("today is not over", A9, "until it is.\" if running else", "until it is.\" if False else", Z + "test_r7_while_it_runs_last_year_has_as_many_days"),
+    ("the rest is given up first", S, "        c.end = self.end - by if", "        c.end = self.end if", Z + "test_r12_the_rest_is_given_up_before_the_press_ends"),
+    ("last year in the units as sold", S, 'window, t, "qty"),', "window, t),", Z + "test_r1c_last_year_is_read_as_this_one_is"),
+    ("last year at the offer's stores", S, 'self.offers_then(door, promo["name"], items, self.near(stores), window, t)])', 'self.offers_then(door, promo["name"], items, [], window, t)])', Z + "test_r1c_last_year_is_read_as_this_one_is"),
+    ("a field that moved is written", S, "        fields = spf.RESULTS + result.FIELDS + ", "        fields = spf.RESULTS + ", Z + "test_r1b_a_field_or_a_stores_count_alone_that_moved_is_written"),
+    ("a store's count that moved is written", S, "(result.TABLES if more else ())", "()", Z + "test_r1b_a_field_or_a_stores_count_alone_that_moved_is_written"),
+    ("last year has as many days", S, '        window = offer.last_year(promo["start"], min(promo["end"], upto))', '        window = offer.last_year(promo["start"], promo["end"])', Z + "test_r7_while_it_runs_last_year_has_as_many_days"),
+    ("a list in the body is JSON text", S, "{k: json.dumps(v) if isinstance(v, list) else v for k, v in query.items()}} if in_body", "dict(query)} if in_body", Z + "test_r10_a_long_question_goes_in_the_requests_body"),
 ]
 
 

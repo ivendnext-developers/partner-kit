@@ -1,6 +1,6 @@
 {
  "app": "supplier-funding",
- "version": "0.8.1",
+ "version": "0.9.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -18,6 +18,7 @@
   "samples/s70_supplier_funding/spf.py",
   "samples/s70_supplier_funding/coupons.py",
   "samples/s70_supplier_funding/offer.py",
+  "samples/s70_supplier_funding/result.py",
   "samples/s70_supplier_funding/service/app.py"
  ],
  "env": [

@@ -437,6 +437,18 @@ def costs_of(bins: list, items: list) -> dict:
     return out
 
 
+def cost_of(rows: list, costs: dict) -> tuple[float, bool]:
+    """(what the units of these sale lines cost, whether each unit has a cost)."""
+    cost, priced = 0.0, True
+    for r in rows:
+        rate = costs.get((_text(r.get("item")), _text(r.get("store")))) or costs.get((_text(r.get("item")), ""))
+        if rate:
+            cost += _num(r.get("units")) * rate
+        elif _num(r.get("units")):
+            priced = False
+    return cost, priced
+
+
 def results_of(during: list, before: list, transactions: int, costs: dict, claim: dict, like: dict | None) -> dict:
     """The promotion's results for the funded items at its stores.
 
@@ -449,13 +461,7 @@ def results_of(during: list, before: list, transactions: int, costs: dict, claim
     rows = [r for r in during if isinstance(r, dict)]
     sales = sum(_num(r.get("sales")) for r in rows)
     units = sum(_num(r.get("units")) for r in rows)
-    cost, priced = 0.0, True
-    for r in rows:
-        rate = costs.get((_text(r.get("item")), _text(r.get("store")))) or costs.get((_text(r.get("item")), ""))
-        if rate:
-            cost += _num(r.get("units")) * rate
-        elif _num(r.get("units")):
-            priced = False
+    cost, priced = cost_of(rows, costs)
     units_before = sum(_num(r.get("units")) for r in before if isinstance(r, dict))
     funding = claim["claim_amount"]
     return {"sales": _r(sales), "transactions": int(transactions), "units": _r(units),
@@ -512,16 +518,29 @@ def _money(x: float) -> str:
     return f"{x:,.2f}"
 
 
-def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency: str, days_before: int) -> str:
+def _units(x: float) -> str:
+    return _money(x).rstrip("0").rstrip(".")
+
+
+def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency: str, days_before: int, after: dict | None = None) -> str:
     """The results and the claim in one paragraph: the funding's and the list's words. ``days_before``: the days the
-    lift is measured on (the days the promotion has run, up to its end)."""
+    lift is measured on (the days the promotion has run, up to its end); ``after`` (0.9, ``result.words_of``): ``year``, the change on last
+    year's same days (``new``: the stores that had none), and ``used``, who used it. With it what cannot be read elsewhere in the answer comes first, which is cut at 280 characters: on
+    our own promotion the net cost only repeats the discount."""
+    units = _units if after else _money
     cur = f" {currency}" if currency else ""
-    s = (f"{_money(res['units'])} units sold ({_money(res['promo_units'])} on the promotion), {_money(res['sales'])}{cur} before tax, "
+    s = (f"{units(res['units'])} units sold ({units(res['promo_units'])} on the promotion), {_money(res['sales'])}{cur} before tax, "
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
         s += f", {lift_words(res['lift'])} units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
+    if after and after["year"]:
+        s += f" and {after['year']}" if res["lift"] is not None else f", {after['year']} units"
+        s += f" on last year{after['new']}"
+    own = f"No supplier funds it: net cost {_money(res['net_cost'])}{cur}"
+    if after and claim["basis"] == OWN:
+        return s + (f", margin {_money(res['margin'])}{cur}." if res["margin"] is not None else ".") + clash_words(clashes) + after["used"] + f" {own}."
     if claim["basis"] == OWN:           # no supplier pays: the promotion's cost is the discount it gave
-        s += f". No supplier funds it: net cost {_money(res['net_cost'])}{cur}"
+        s += f". {own}"
         if res["margin"] is not None:
             s += f", margin {_money(res['margin'])}{cur}"
         s += "."
@@ -530,7 +549,7 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
         if claim["capped"]:
             s += f" (capped: {_money(claim['amount_before_cap'])} before the cap)"
         s += f", net cost {_money(res['net_cost'])}{cur}."
-    return s + clash_words(clashes)
+    return s + clash_words(clashes) + (after["used"] if after else "")
 
 
 def clash_words(clashes: list) -> str:
