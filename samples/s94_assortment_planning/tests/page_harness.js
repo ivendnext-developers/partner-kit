@@ -52,6 +52,8 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
     out.seen = [];
     for (const [what, i, v] of opts.do || []) {
       if (what === "type") fire(row(i).first.firstChild.rngQty, v);
+      if (what === "way") fire(row(i).first.firstChild.rngWay, v);
+      if (what === "made") { fire($("buy-attr"), v); out.kept = P.buy.shown().map((r) => r.name); }
       if (what === "open") P.buy.openLine(P.buy.state.rows[i]);
       if (what === "typesend") { fire(row(i).first.firstChild.rngQty, v); P.send(); }
       if (what === "levels") { $("buy-levels").checked = v; $("buy-levels").handlers.change[0].call($("buy-levels")); }
@@ -63,6 +65,8 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
     }
     out.rows = P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)); out.off = P.buy.state.rows.map((r) => (P.buy.state.parts[r.name].first.firstChild.rngQty || {}).disabled); out.foot = $("buy-foot").textContent; out.none = [$("buy-none").hidden, $("buy-none").textContent]; out.boxes = P.buy.state.rows.map((r) => { const q = P.buy.state.parts[r.name].first.firstChild.rngQty; return q ? q.value : null; });
   }
+  if (c === "made") { P.load(); for (let i = 0; i < 3; i++) await tick(); out.list = $("attr").children.map((g) => (g.children.length ? [g.label, g.children.map((o) => o.textContent)] : g.textContent)); out.rows = {}; for (const v of ["", ...opts.pick]) { $("attr").value = v; $("attr").handlers.change[0].call($("attr")); out.rows[v] = P.rowsShown().map((r) => r[0]); } }
+  if (c === "recount") { P.save([{ item: "runner 2", cluster: "Main street", store: "", does: "Add", seen: [null, []] }], []); for (let i = 0; i < 4; i++) await tick(); out.heads = $("heads").children.map((x) => x.textContent); }
   if (c === "own") { P.drawStore(); out.know = P.know(S.one.rows[0]); P.buy.one("TR2", "TR2", 0); for (let i = 0; i < 4; i++) await tick(); const boxes = all($("o-body"), (e) => e.tag === "input"); out.values = boxes.map((i) => i.value); out.body = $("o-body").textContent; if (opts.type) { boxes[boxes.length - 2].value = opts.type; $("o-do").onclick(); for (let i = 0; i < 4; i++) await tick(); } }
   out.sent = sent; out.together = at_once.most; out.said = [$("s-title").textContent, $("s-body").textContent]; out.note = $("note").textContent; out.toasts = toasts; out.mine = Object.values(S.mine).map((x) => x.name); out.change = S.change; out.panel = $("lines").textContent + $("warns").textContent;
   process.stdout.write(JSON.stringify(out));

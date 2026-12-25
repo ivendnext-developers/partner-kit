@@ -44,6 +44,7 @@
     <section id="buy" class="ivn-card rng-grid-card" hidden>
       <div id="buy-bar" class="rng-bar">
         <input id="buy-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item">
+        <select id="buy-attr" class="ivn-select rng-small" aria-label="Made in" hidden></select>
         <span class="ivn-spacer"></span>
         <label class="rng-tick"><input id="buy-levels" type="checkbox"><span>Start reorder levels for these items</span></label>
       </div>
@@ -56,6 +57,7 @@
         <input id="q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item">
         <span id="filters" class="rng-chips" role="group" aria-label="Show"></span>
         <select id="brand" class="ivn-select rng-small" aria-label="Brand"></select>
+        <select id="attr" class="ivn-select rng-small" aria-label="Made in" hidden></select>
         <select id="sort" class="ivn-select rng-small" aria-label="Sort"><option value="name">By name</option><option value="most">Sold, most first</option><option value="least">Sold, least first</option></select>
         <span class="ivn-spacer"></span>
         <span id="many" class="ivn-row planner"><span id="ticked" class="ivn-muted">No rows ticked</span>

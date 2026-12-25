@@ -37,6 +37,7 @@ The code is `service/page.py`, `service/page.js` and `grid.py`; for the view *Bu
 - **Keep the figures packed until you add them up.** 300 stores of 6,000 items took 521 MB opened at once, and 46 MB one store at a time.
 - **Say nothing of what was not read.** While a store's sales are missing, the page says so, and suggests no plan.
 - **Draw only the rows in sight.** 2,000 items by five clusters scroll smoothly (17 ms a frame on our laptop) when some 20 rows are in the page and the rest is empty height.
+- **Let the site add up what a filter needs.** The page filters by any color, size or other attribute. One read, grouped by style, attribute and value, gives the values of 6,000 styles with 84,000 sizes in 3 seconds. It is made once for an item group, while the page is in use already.
 - **Zip a large answer.** A function behind the load balancer may answer with 1 MB at most.
 - **Never guess a date in a paste.** *03/04/2027* is two dates. Name the row and leave it out.
 
@@ -58,6 +59,8 @@ The code is `service/page.py`, `service/page.js` and `grid.py`; for the view *Bu
 A *store cluster* is a name and a list of stores, made by hand. Chains use few, and set them by category, so a cluster may name an item group. **Read sales** shows each store's sales of that group as a week's sales. Each item counts from the day the store first had it, so a store open three weeks stands fairly beside one open for years. (The report gives no figure a day for an item in its first weeks at a store, or for one that is no longer ordered: divide what it sold by the days yourself, as `rng.a_day` does.)
 
 When a store is added to a cluster or taken out, the service drafts a change for that store: what joins its range and what leaves, with the similar item and the days its cluster has. Nothing happens to its ordering until that change is approved.
+
+*Most options* on a cluster is how many options its planner wants in the range at most. A style planned whole is one option; planned color by color, each color is one. The page's heading and the approver read the count on the day the last item of the change has joined (*42 options on 1 Mar 2027, 2 over the 40 set for it*). It is said, and nothing is refused.
 
 <a id="a-change"></a>
 ## A change
@@ -100,7 +103,7 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 | On the line | What it does |
 |---|---|
 | *Color* | one color of the style. A style made in several colors takes a first order color by color |
-| *First order* | *The same for each store*, or *None*: then the starting level orders it, as before |
+| *First order* | *The same for each store*; *By share*: a total for the cluster ([below](#a-total-shared)); or *None*: then the starting level orders it, as before |
 | *A store gets* | the quantity for each store, in all sizes together; or how many packs |
 | *In packs* | every store gets whole packs, each with the same sizes. *Units in a pack* is shared by the size curve |
 | *Size by size* | the sizes typed by hand, as *7: 1, 8: 2, 9: 3*: what the supplier's pack holds or, without packs, what each store gets |
@@ -109,7 +112,7 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 | *Size curve* | how the sizes share it. Left blank: made from what the similar item sold in these stores, or the item itself where none is named. A style with no sizes needs none |
 | *Start a reorder level too* | *No* for a one-off buy. *Start reorder levels for these items* on the change sets it for every line that does not say |
 
-**The code is `buy.py`** (the sums and the words, no network) and `service/orders.py` (the requests).
+**The code is `buy.py`** (the sums and the words, no network), `share.py` (a total shared) and `service/orders.py` (the requests).
 
 **What to copy:**
 
@@ -129,6 +132,48 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 - **A request that is canceled and amended has a new number.** Find it by `amended_from`.
 
 **A change canceled** before its first goods arrive takes its drafts with it. Requests already submitted are named for the buyer.
+
+<a id="a-total-shared"></a>
+### A total shared
+
+A fashion buyer often starts from the other end: 480 pairs for eight stores, more where more is sold, none with too few to fill a shelf, and some kept back until it is clear where the shoe sells.
+
+| On the line | What it does |
+|---|---|
+| *Total for the cluster* | in all stores and sizes together, with the part held back |
+| *Share by* | *This category's weekly sales*, or *The similar item's weekly sales* |
+| *Least a store*, *Most a store* | no store gets fewer or more |
+| *Held back, %* | bought, and kept at the warehouse that fills these stores |
+| *Share rule* | fills in the four above, once. Type over any of them |
+
+**The sum is `share.out`.** Each store gets its weight's share, held to the least and the most, and all the stores in between get the same multiple of their weight. Do not fix the stores over and under in one step and share the rest: that can push another store over. Find the one multiple that makes the total come out. By hand, for 288 pairs, 18 to 48 a store:
+
+| Store | A week's sales | By sales alone | Gets |
+|---|---|---|---|
+| Harbour Mall | 62 | 63.8 | **48** |
+| Pier 9 | 48 | 49.4 | **48** |
+| Union Square | 44 | 45.3 | **48** |
+| Riverside | 36 | 37.0 | **40** |
+| Northgate | 30 | 30.9 | **33** |
+| Old Town | 26 | 26.7 | **29** |
+| Station Hall | 22 | 22.6 | **24** |
+| Airport | 12 | 12.3 | **18** |
+
+The multiple is 1.105: 44 × 1.105 is 48.6, so *Union Square* is held to the most too.
+
+**What to copy:**
+
+- **Say what the rule cannot do.** *8 stores with a least of 18 need 144, more than the 120 being sent. Lower the least, send more, or hold back less.* The change is not sent until that line is mended. *96 could not be placed: every store is at its most of 48* is said too, with the total that avoids it.
+- **Copy a rule's figures onto the line, and freeze them there.** A rule somebody changes in March must not change a buy approved in February. `rule_filled` keeps what the rule gave, so a figure typed over it stands, a nought too.
+- **Share first, then leave out.** A store that orders the item already gets no first order, and the others get what they would have had.
+- **Give the sum what each store has, when the goods go out later.** `share.out(…, has=…)` shares what is sent and what the stores hold together, and asks no store to send any back.
+
+An item that is bought in cases, with no sizes, is shared in whole cases where a store buys direct. Where a warehouse sends it, in single units.
+
+<a id="a-share-rule"></a>
+### A share rule
+
+A name and the four figures: *Launch*: this category's weekly sales, 18 to 48 a store, 40% held back. Planners make as many as they use, under *Share rule*. None is needed: a line can carry its own figures, and a total with no figures at all is shared by sales alone.
 
 <a id="a-size-curve"></a>
 ### A size curve
