@@ -560,6 +560,38 @@ class ChangeTest(TillsCase):
         self.run_pass(2026, 12, 29, 9, 15)
         self.assertEqual(self.p()["in_touch"], "2 of 2 tills in touch since then.")
 
+    def test_tills_that_were_replaced_are_left_out_and_two_of_one_name_said_once(self):
+        till = lambda t, name, seen: self.d.put("Retail Device Trust", t, device_label=name, claimed_terminal=None, outlet_profile="Duluth till", last_contact=seen, status="Enrolled")      # noqa: E731
+        for i in range(12):
+            till(f"OLD{i}", "Mac (BYOD)", "2025-12-20 09:00:00")
+        self.run_pass(2026, 12, 29, 2, 5)
+        self.assertEqual(self.p()["in_touch"], "No till at these stores has been in touch for 30 days.")
+        for i, (name, seen) in enumerate((*[(f"Till {n}", "2026-12-29 08:00:00") for n in range(5)], ("iPad (BYOD)", "2026-12-27 09:00:00"), ("iPad (BYOD)", "2026-12-27 09:00:00"), ("Front till", "2026-12-01 09:00:00"))):
+            till(f"NEW{i}", name, seen)
+        self.run_pass(2026, 12, 29, 9, 15)                                                                     # looked at again though nothing read *Not yet*
+        self.assertEqual(self.p()["in_touch"], "5 of 8 tills in touch since then. Not yet: Duluth: Front till and Duluth: iPad (BYOD) (2). Until it is, a till charges what it had before.\n12 more at Duluth have not been in touch for 30 days and are left out.")
+        self.run_pass(2027, 1, 1, 9, 15)                                                                       # the front till's thirty days are over
+        self.assertEqual(self.p()["in_touch"], "5 of 7 tills in touch since then. Not yet: Duluth: iPad (BYOD) (2). Until it is, a till charges what it had before.\n13 more at Duluth have not been in touch for 30 days and are left out.")
+        self.run_pass(2027, 1, 28, 9, 15)                                                                      # the iPads' too; a till in touch since the yes still counts
+        self.assertTrue(self.p()["in_touch"].startswith("5 of 5 tills in touch since then.\n15 more"))
+
+    def test_a_till_left_out_that_comes_back_is_counted_the_same_hour(self):
+        till = lambda t, name, seen: self.d.put("Retail Device Trust", t, device_label=name, claimed_terminal=None, outlet_profile="Duluth till", last_contact=seen, status="Enrolled")      # noqa: E731
+        till("T1", "Front", "2026-12-29 01:00:00")
+        till("T2", "Closed for winter", "2026-10-31 18:00:00")
+        self.run_pass(2026, 12, 29, 2, 5)
+        self.assertEqual(self.p()["in_touch"], "1 of 1 till in touch since then.\n1 more at Duluth has not been in touch for 30 days and is left out.")
+        till("T2", "Closed for winter", "2026-12-29 09:00:00")
+        self.run_pass(2026, 12, 29, 9, 15)
+        self.assertEqual(self.p()["in_touch"], "2 of 2 tills in touch since then.")
+        for i in range(12):
+            till(f"N{i}", f"A{i:02}", "2026-12-27 09:00:00")
+        for i in range(5):
+            till(f"M{i}", "iPad", "2026-12-27 09:00:00")
+        self.run_pass(2026, 12, 30, 2, 5)                                                                      # thirteen names, seventeen tills
+        self.assertIn("2 of 19 tills in touch since then. Not yet: Duluth: A00, ", self.p()["in_touch"])
+        self.assertIn("Duluth: A11 and 5 more. Until it is", self.p()["in_touch"])
+
 
 class SendTest(TillsCase):
     def setUp(self):

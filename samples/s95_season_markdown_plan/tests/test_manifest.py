@@ -66,6 +66,24 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({a["label"]: a["roles"] for a in self.m["desk_actions"]}, {"Work out": [PLANNER], "Add lines": [PLANNER], "Send for approval": [PLANNER]})
         self.assertEqual({a["send_fields"] for a in self.m["desk_actions"]}, {"name"})
 
+    def test_send_for_approval_is_offered_until_the_yes_and_never_after_it(self):
+        """At the draft and at any step of the retailer's before the yes; not while it waits for the approver, and never once a plan is approved, stopped or ended, whatever step of theirs it stands at."""
+        send = next(a for a in self.m["desk_actions"] if a["label"] == "Send for approval")
+        self.assertLessEqual(len(send["conditions"]), 3)                                    # a site takes no more
+        holds = {"is not set": lambda v, _w: not v, "!=": lambda v, w: (v or "") != w}
+        on = lambda state, stage: all(holds[c["operator"]]({"workflow_state": state, "stage": stage}[c["field"]], c.get("value")) for c in send["conditions"])      # noqa: E731
+        self.assertEqual([on(s, "") for s in (mdp.DRAFT, "Finance checked", mdp.WAITING)], [True, True, False])
+        self.assertEqual({k for k in app.STAGED for s in (mdp.APPROVED, mdp.STOPPED, mdp.ENDED, "Filed") if on(s, k)}, set())
+
+    def test_a_steps_figures_fit_the_table(self):
+        """Measured in Desk on release 26.12.0: the table has 716 pixels for its columns in a window of 1440, and in one of 1280 the first 628 show without a scroll, 71 of them the tick and the
+        number. The widest text of each column, with its margins of 17: a date 91; the heading At this step's prices 138; $ 17,510,800.00 113; $9,999,999.99 under 147; 166 lines, 124,350 units 160."""
+        wide = {f["fieldname"]: int(f.get("width") or {1: 60, 2: 100, 3: 140}[f["columns"]]) for f in self.d[mdp.STEP]["fields"] if f.get("in_list_view")}
+        self.assertLessEqual(sum(wide.values()), 716)
+        self.assertLessEqual(71 + sum(w for f, w in wide.items() if f != "below_cost"), 628)
+        need = {"from_date": 91, "percent": 60, "stock_value": 138, "taken_off": 113, "against_cost": 147, "below_cost": 160}
+        self.assertEqual({f: w for f, w in wide.items() if w < need[f]}, {})
+
     def test_the_services_and_the_buttons_meet(self):
         self.assertEqual({s["endpoint_url"].split("/", 3)[3]: s["key"] for s in self.m["extension_subscriptions"]}, {k.lstrip("/"): v for k, v in app.ROUTES.items()})
         self.assertEqual(sorted(self.m["allowed_urls"]), sorted(s["endpoint_url"] for s in self.m["extension_subscriptions"]))
