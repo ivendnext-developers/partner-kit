@@ -1,0 +1,1965 @@
+{
+ "manifest_version": 2,
+ "app": "pp_rng",
+ "prefix": "PP RNG",
+ "title": "Assortment planning",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. The app works out no quantity and submits no request. Its service reads stores, items, stock, reorder rows, the numbers of open orders, that report and how the site orders, with the app's own user, and writes its own records, the reorder rows of items and, on a press, a draft request. It reads no customer, supplier, price or sale.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/rng/send",
+  "https://host.docker.internal:8125/rng/sales",
+  "https://host.docker.internal:8125/rng/order"
+ ],
+ "doctypes": [
+  {
+   "name": "PP RNG Cluster Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "ignore_user_permissions": 1,
+     "link_filters": "[[\"Warehouse\", \"custom_is_retail_store\", \"=\", 1], [\"Warehouse\", \"is_group\", \"=\", 0]]",
+     "columns": 3,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "a_week",
+     "fieldtype": "Float",
+     "label": "A week",
+     "columns": 1,
+     "description": "A week's sales, each item counted from the day the store first had it in stock.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Data",
+     "label": "What to know",
+     "columns": 3,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_stocked",
+     "fieldtype": "Date",
+     "label": "First stocked on",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Store Cluster",
+   "autoname": "field:cluster_name",
+   "sort_field": "cluster_name",
+   "sort_order": "ASC",
+   "allow_rename": 1,
+   "allow_import": 1,
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "cluster_name",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "unique": 1,
+     "description": "What your planners call it: Flagship, Main street, Small."
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "For item group",
+     "options": "Item Group",
+     "description": "The category this cluster is planned for. Blank: any.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "col_note",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Section Break",
+     "label": "Sales compared with",
+     "description": "Set the dates, save, then press Read sales. Blank: the last 90 days."
+    },
+    {
+     "fieldname": "sales_from",
+     "fieldtype": "Date",
+     "label": "From"
+    },
+    {
+     "fieldname": "col_sales",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sales_to",
+     "fieldtype": "Date",
+     "label": "To"
+    },
+    {
+     "fieldname": "read_on",
+     "fieldtype": "Date",
+     "label": "Read on",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_stores",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP RNG Cluster Store",
+     "reqd": 1,
+     "description": "A store you add here, or take out, gets a range change drafted for it. Nothing happens to its ordering until that change is approved."
+    },
+    {
+     "fieldname": "asked",
+     "fieldtype": "Check",
+     "label": "Sales asked for",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "known_stores",
+     "fieldtype": "Long Text",
+     "label": "Stores in the plan",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Range Line",
+   "autoname": "hash",
+   "title_field": "item_name",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "fetch_from": "item.item_group",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "cluster",
+     "fieldtype": "Link",
+     "label": "Cluster",
+     "options": "PP RNG Store Cluster",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "description": "A line for one store wins over its cluster's.",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_dates",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "in_range",
+     "fieldtype": "Check",
+     "label": "In range",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "from_date",
+     "fieldtype": "Date",
+     "label": "From",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stop_on",
+     "fieldtype": "Date",
+     "label": "Ordering stops on",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "to_date",
+     "fieldtype": "Date",
+     "label": "Last day",
+     "description": "Blank: no end, or until it is gone.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "similar_item",
+     "fieldtype": "Link",
+     "label": "Similar item",
+     "options": "Item",
+     "read_only": 1
+    },
+    {
+     "fieldname": "range_change",
+     "fieldtype": "Link",
+     "label": "Last change",
+     "options": "PP RNG Range Change",
+     "read_only": 1
+    },
+    {
+     "fieldname": "figures",
+     "fieldtype": "Section Break",
+     "label": "Sales and stock when it was last planned"
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores_sold",
+     "fieldtype": "Int",
+     "label": "Stores that sold it",
+     "read_only": 1
+    },
+    {
+     "fieldname": "a_week",
+     "fieldtype": "Float",
+     "label": "A week in those stores",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_figures",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "in_stock",
+     "fieldtype": "Float",
+     "label": "In stock",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores_ordering",
+     "fieldtype": "Int",
+     "label": "Stores that order it",
+     "read_only": 1
+    },
+    {
+     "fieldname": "read_on",
+     "fieldtype": "Date",
+     "label": "Read on",
+     "read_only": 1
+    },
+    {
+     "fieldname": "pair_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "unique": 1,
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "was",
+     "fieldtype": "Long Text",
+     "label": "Before the last change",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Range Change",
+   "autoname": "RNG-.#####",
+   "title_field": "change_title",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "change_title",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "description": "For example: Running shoes, spring 2027.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Small Text",
+     "label": "Reason"
+    },
+    {
+     "fieldname": "col_top",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "starting_range",
+     "fieldtype": "Check",
+     "label": "Starting range",
+     "read_only_depends_on": "eval:doc.workflow_state && doc.workflow_state != 'PP RNG Draft'",
+     "description": "Tick it for the first plan of a category: it writes down what your stores already sell. No level starts, none stops, and no store gets a notice."
+    },
+    {
+     "fieldname": "asked_by",
+     "fieldtype": "Link",
+     "label": "Asked by",
+     "options": "User",
+     "no_copy": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "carried_out",
+     "fieldtype": "Check",
+     "label": "Carried out",
+     "no_copy": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "how_far",
+     "fieldtype": "Data",
+     "label": "How far it is",
+     "no_copy": 1,
+     "depends_on": "how_far",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_dates",
+     "fieldtype": "Section Break",
+     "label": "Sales compared with",
+     "description": "A new item starts from what its similar item sold between these days. For a season, pick last year's. Blank: the last 90 days."
+    },
+    {
+     "fieldname": "sales_from",
+     "fieldtype": "Date",
+     "label": "From",
+     "read_only_depends_on": "eval:doc.workflow_state && doc.workflow_state != 'PP RNG Draft'"
+    },
+    {
+     "fieldname": "col_dates",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sales_to",
+     "fieldtype": "Date",
+     "label": "To",
+     "read_only_depends_on": "eval:doc.workflow_state && doc.workflow_state != 'PP RNG Draft'"
+    },
+    {
+     "fieldname": "sec_what",
+     "fieldtype": "Section Break",
+     "label": "When it is approved",
+     "depends_on": "eval:doc.totals || doc.needs_look || doc.progress"
+    },
+    {
+     "fieldname": "progress",
+     "fieldtype": "Data",
+     "label": "Being worked out",
+     "no_copy": 1,
+     "depends_on": "progress",
+     "read_only": 1
+    },
+    {
+     "fieldname": "needs_look",
+     "fieldtype": "Small Text",
+     "label": "Needs a look",
+     "no_copy": 1,
+     "depends_on": "needs_look",
+     "read_only": 1
+    },
+    {
+     "fieldname": "totals",
+     "fieldtype": "Small Text",
+     "label": "In short",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_what",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "starts_on",
+     "fieldtype": "Date",
+     "label": "First level starts on",
+     "no_copy": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stops_on",
+     "fieldtype": "Date",
+     "label": "First ordering stops on",
+     "no_copy": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "how_ordered",
+     "fieldtype": "Small Text",
+     "label": "How this site orders",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_lines",
+     "fieldtype": "Section Break",
+     "depends_on": "what_it_does"
+    },
+    {
+     "fieldname": "what_it_does",
+     "fieldtype": "Text Editor",
+     "label": "Line by line",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked",
+     "fieldtype": "Check",
+     "label": "Asked to be worked out",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "begun",
+     "fieldtype": "Check",
+     "label": "Begun",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "decided",
+     "fieldtype": "Data",
+     "label": "Decided",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "approved_on",
+     "fieldtype": "Date",
+     "label": "Approved on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "canceled_on",
+     "fieldtype": "Date",
+     "label": "Canceled on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "clusters_then",
+     "fieldtype": "Long Text",
+     "label": "Its clusters when it was sent",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Range Change Line",
+   "autoname": "RNG-L-.#####",
+   "title_field": "item_name",
+   "sort_field": "creation",
+   "sort_order": "ASC",
+   "allow_import": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "range_change",
+     "fieldtype": "Link",
+     "label": "Range change",
+     "options": "PP RNG Range Change",
+     "reqd": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "link_filters": "[[\"Item\", \"variant_of\", \"is\", \"not set\"]]",
+     "description": "A style, or an item with no sizes. All the sizes of a style follow it.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "does",
+     "fieldtype": "Select",
+     "label": "What",
+     "options": "Add\nTake out",
+     "reqd": 1,
+     "default": "Add",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "col_where",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cluster",
+     "fieldtype": "Link",
+     "label": "Cluster",
+     "options": "PP RNG Store Cluster",
+     "description": "All its stores.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "description": "For one store only: leave Cluster blank. Its own line wins over its cluster's.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "similar_item",
+     "fieldtype": "Link",
+     "label": "Similar item",
+     "options": "Item",
+     "link_filters": "[[\"Item\", \"variant_of\", \"is\", \"not set\"]]",
+     "description": "For a new item: one it will sell like. In each store its reorder level starts from what that item's sales call for."
+    },
+    {
+     "fieldname": "sec_days",
+     "fieldtype": "Section Break",
+     "label": "Days"
+    },
+    {
+     "fieldname": "from_date",
+     "fieldtype": "Date",
+     "label": "In range from",
+     "description": "Blank: today."
+    },
+    {
+     "fieldname": "col_days",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "stop_on",
+     "fieldtype": "Date",
+     "label": "Stop ordering on",
+     "description": "Blank: today for an item you take out, never for one you add. With a last day given: one order's time before it."
+    },
+    {
+     "fieldname": "last_day",
+     "fieldtype": "Date",
+     "label": "Last day",
+     "description": "Only if it must be off the shelf by then. Blank: it sells until it is gone."
+    },
+    {
+     "fieldname": "sec_what",
+     "fieldtype": "Section Break",
+     "label": "When it is approved",
+     "depends_on": "what_happens"
+    },
+    {
+     "fieldname": "what_happens",
+     "fieldtype": "Small Text",
+     "label": "What happens",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Int",
+     "label": "Stores",
+     "read_only": 1
+    },
+    {
+     "fieldname": "with_level",
+     "fieldtype": "Int",
+     "label": "Stores where a level starts",
+     "read_only": 1
+    },
+    {
+     "fieldname": "without_level",
+     "fieldtype": "Int",
+     "label": "Stores with no starting level",
+     "read_only": 1
+    },
+    {
+     "fieldname": "level_least",
+     "fieldtype": "Float",
+     "label": "Lowest level",
+     "read_only": 1
+    },
+    {
+     "fieldname": "level_most",
+     "fieldtype": "Float",
+     "label": "Highest level",
+     "read_only": 1
+    },
+    {
+     "fieldname": "qty_least",
+     "fieldtype": "Float",
+     "label": "Lowest order quantity",
+     "read_only": 1
+    },
+    {
+     "fieldname": "qty_most",
+     "fieldtype": "Float",
+     "label": "Highest order quantity",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_figs",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores_sold",
+     "fieldtype": "Int",
+     "label": "Stores that sold it",
+     "read_only": 1
+    },
+    {
+     "fieldname": "a_week",
+     "fieldtype": "Float",
+     "label": "A week in those stores",
+     "read_only": 1
+    },
+    {
+     "fieldname": "in_stock",
+     "fieldtype": "Float",
+     "label": "In stock",
+     "read_only": 1
+    },
+    {
+     "fieldname": "on_order",
+     "fieldtype": "Float",
+     "label": "On order",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores_ordering",
+     "fieldtype": "Int",
+     "label": "Stores that order it",
+     "read_only": 1
+    },
+    {
+     "fieldname": "ran_out",
+     "fieldtype": "Int",
+     "label": "Stores where it ran out",
+     "description": "Its sales there are lower than they could have been.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "change_state",
+     "fieldtype": "Data",
+     "label": "Its change is at",
+     "fetch_from": "range_change.workflow_state",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "only_in_draft",
+     "fieldtype": "Data",
+     "label": "Only in Draft",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "moved",
+     "fieldtype": "Check",
+     "label": "Its store joined the cluster or left it",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "filled",
+     "fieldtype": "Small Text",
+     "label": "Days the app filled in",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Notice Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "columns": 3,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "does",
+     "fieldtype": "Data",
+     "label": "What",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "On",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "level",
+     "fieldtype": "Float",
+     "label": "Level",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Order quantity",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "result",
+     "fieldtype": "Data",
+     "label": "What was done",
+     "columns": 2,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "Why",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "starts_like",
+     "fieldtype": "Data",
+     "label": "Where the level comes from",
+     "read_only": 1
+    },
+    {
+     "fieldname": "ranged_item",
+     "fieldtype": "Link",
+     "label": "Style or item",
+     "options": "Item",
+     "read_only": 1
+    },
+    {
+     "fieldname": "range_from",
+     "fieldtype": "Date",
+     "label": "In range from",
+     "read_only": 1
+    },
+    {
+     "fieldname": "most",
+     "fieldtype": "Float",
+     "label": "Maximum",
+     "read_only": 1
+    },
+    {
+     "fieldname": "has_most",
+     "fieldtype": "Check",
+     "label": "The store keeps a maximum",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "request_type",
+     "fieldtype": "Data",
+     "label": "How it is ordered",
+     "read_only": 1
+    },
+    {
+     "fieldname": "had_row",
+     "fieldtype": "Check",
+     "label": "It had a reorder row",
+     "read_only": 1
+    },
+    {
+     "fieldname": "was_level",
+     "fieldtype": "Float",
+     "label": "Level before",
+     "read_only": 1
+    },
+    {
+     "fieldname": "was_qty",
+     "fieldtype": "Float",
+     "label": "Order quantity before",
+     "read_only": 1
+    },
+    {
+     "fieldname": "was_most",
+     "fieldtype": "Float",
+     "label": "Maximum before",
+     "read_only": 1
+    },
+    {
+     "fieldname": "tried_on",
+     "fieldtype": "Date",
+     "label": "Done on",
+     "read_only": 1
+    },
+    {
+     "fieldname": "style",
+     "fieldtype": "Check",
+     "label": "For sizes made later",
+     "read_only": 1
+    },
+    {
+     "fieldname": "already",
+     "fieldtype": "Check",
+     "label": "It was ordered here already",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Store Range Notice",
+   "autoname": "RNG-N-.#####",
+   "title_field": "store",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "range_change",
+     "fieldtype": "Link",
+     "label": "Range change",
+     "options": "PP RNG Range Change",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "change_title",
+     "fieldtype": "Data",
+     "label": "Change",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_top",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Waiting for approval\nApproved\nCanceled",
+     "default": "Waiting for approval",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "store_email",
+     "fieldtype": "Data",
+     "label": "Store's e-mail",
+     "options": "Email",
+     "description": "Where the notice goes once the change is approved: the e-mail address on the store's own record. Blank: it has none, so nobody is sent it.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "joins",
+     "fieldtype": "Int",
+     "label": "Joins",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "leaves",
+     "fieldtype": "Int",
+     "label": "Leaves",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "part",
+     "fieldtype": "Int",
+     "label": "Part",
+     "depends_on": "eval:doc.parts != 1",
+     "read_only": 1
+    },
+    {
+     "fieldname": "parts",
+     "fieldtype": "Int",
+     "label": "Of",
+     "depends_on": "eval:doc.parts != 1",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_words",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "summary",
+     "fieldtype": "Text Editor",
+     "label": "What changes",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_lines",
+     "fieldtype": "Section Break",
+     "label": "Each size",
+     "collapsible": 1
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Lines",
+     "options": "PP RNG Notice Line",
+     "read_only": 1
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP RNG Range Change",
+   "document_type": "PP RNG Range Change",
+   "is_active": 1,
+   "send_email_alert": 1,
+   "states": [
+    {
+     "state": "PP RNG Draft",
+     "allow_edit": "PP RNG Range Planner",
+     "workflow_builder_id": "1",
+     "update_field": "decided",
+     "send_email": 0
+    },
+    {
+     "state": "PP RNG Waiting for approval",
+     "allow_edit": "PP RNG Range Approver",
+     "workflow_builder_id": "2",
+     "update_field": "decided",
+     "send_email": 1
+    },
+    {
+     "state": "PP RNG Approved",
+     "allow_edit": "PP RNG Range Approver",
+     "workflow_builder_id": "3",
+     "update_field": "decided",
+     "update_value": "Approved",
+     "send_email": 0
+    },
+    {
+     "state": "PP RNG Rejected",
+     "allow_edit": "PP RNG Range Planner",
+     "workflow_builder_id": "4",
+     "update_field": "decided",
+     "send_email": 1
+    },
+    {
+     "state": "PP RNG Canceled",
+     "allow_edit": "PP RNG Range Approver",
+     "workflow_builder_id": "5",
+     "update_field": "decided",
+     "update_value": "Canceled",
+     "send_email": 0
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP RNG Draft",
+     "action": "PP RNG Send for approval",
+     "next_state": "PP RNG Waiting for approval",
+     "allowed": "PP RNG Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1",
+     "condition": "by_the_app",
+     "condition_words": "the app's service has worked the change out"
+    },
+    {
+     "state": "PP RNG Waiting for approval",
+     "action": "PP RNG Take back",
+     "next_state": "PP RNG Draft",
+     "allowed": "PP RNG Range Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP RNG Waiting for approval",
+     "action": "PP RNG Approve",
+     "next_state": "PP RNG Approved",
+     "allowed": "PP RNG Range Approver",
+     "allow_self_approval": 0,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP RNG Waiting for approval",
+     "action": "PP RNG Reject",
+     "next_state": "PP RNG Rejected",
+     "allowed": "PP RNG Range Approver",
+     "allow_self_approval": 0,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP RNG Rejected",
+     "action": "PP RNG Edit and send again",
+     "next_state": "PP RNG Draft",
+     "allowed": "PP RNG Range Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP RNG Approved",
+     "action": "PP RNG Cancel",
+     "next_state": "PP RNG Canceled",
+     "allowed": "PP RNG Range Approver",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6",
+     "condition": "not doc.begun",
+     "condition_words": "no reorder level has started and no ordering has stopped yet"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 400
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 240
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 80,
+      "y": 400
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 80
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "5"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP RNG Range Change",
+   "link_doctype": "PP RNG Range Change Line",
+   "link_fieldname": "range_change",
+   "group": "Range"
+  },
+  {
+   "doctype": "PP RNG Range Change",
+   "link_doctype": "PP RNG Store Range Notice",
+   "link_fieldname": "range_change",
+   "group": "Range"
+  },
+  {
+   "doctype": "PP RNG Store Cluster",
+   "link_doctype": "PP RNG Range Line",
+   "link_fieldname": "cluster",
+   "group": "Range"
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP RNG a line names where",
+   "record_type": "PP RNG Range Change Line",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "cluster",
+   "conditions": [
+    {
+     "field": "store",
+     "operator": "is not set"
+    }
+   ],
+   "message": "Name a cluster or a store."
+  },
+  {
+   "rule_name": "PP RNG lines change in Draft only",
+   "record_type": "PP RNG Range Change Line",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "only_in_draft",
+   "conditions": [
+    {
+     "field": "change_state",
+     "operator": "!=",
+     "value": "PP RNG Draft"
+    }
+   ],
+   "message": "This change was sent. Take it back first (Actions, on the change), or make a new one."
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP RNG Store range notice",
+   "document_type": "PP RNG Store Range Notice",
+   "event": "Value Change",
+   "value_changed": "status",
+   "channel": "Email",
+   "condition": "doc.status == \"Approved\" and doc.part == 1 and doc.store_email",
+   "subject": "Your range changes: {{ doc.joins }} in, {{ doc.leaves }} out ({{ doc.store }})",
+   "message": "<p>{{ doc.change_title }} is approved for {{ doc.store }}.</p>{{ doc.summary }}<p>Reorder levels start and stop by themselves on these days. What is in stock stays yours to sell, up to the day it must be off the shelf where one is given.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "store_email"
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Store range notice canceled",
+   "document_type": "PP RNG Store Range Notice",
+   "event": "Value Change",
+   "value_changed": "status",
+   "channel": "Email",
+   "condition": "doc.status == \"Canceled\" and doc.part == 1 and doc.store_email",
+   "subject": "Canceled: the range change for {{ doc.store }}",
+   "message": "<p>{{ doc.change_title }} was canceled before its first day. Nothing changes at {{ doc.store }}.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "store_email"
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Range change approved",
+   "document_type": "PP RNG Range Change",
+   "event": "Value Change",
+   "value_changed": "approved_on",
+   "channel": "Email",
+   "condition": "doc.approved_on and not doc.starting_range",
+   "subject": "Range change approved: {{ doc.change_title }}",
+   "message": "<p>{{ doc.change_title }} is approved.</p><p style=\"white-space: pre-line\">{{ doc.totals }}</p>{% if doc.starts_on %}<p>The first reorder levels start on {{ doc.starts_on }}.</p>{% endif %}{% if doc.stops_on %}<p>The first ordering stops on {{ doc.stops_on }}.</p>{% endif %}<p>{{ doc.how_ordered }}</p>{% if doc.needs_look %}<p><b>Needs a look</b></p><p style=\"white-space: pre-line\">{{ doc.needs_look }}</p>{% endif %}",
+   "recipients": [
+    {
+     "receiver_by_role": "PP RNG Range Reader"
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Range change canceled",
+   "document_type": "PP RNG Range Change",
+   "event": "Value Change",
+   "value_changed": "canceled_on",
+   "channel": "Email",
+   "condition": "doc.canceled_on and doc.approved_on and not doc.starting_range",
+   "subject": "Canceled: range change {{ doc.change_title }}",
+   "message": "<p>{{ doc.change_title }} was canceled before its first day. No reorder level was started and no ordering was stopped.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP RNG Range Reader"
+    }
+   ]
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP RNG Changes to approve",
+   "document_type": "PP RNG Range Change",
+   "function": "Count",
+   "filters": [
+    [
+     "workflow_state",
+     "=",
+     "PP RNG Waiting for approval"
+    ]
+   ]
+  }
+ ],
+ "planning_screens": [
+  {
+   "kind": "doctype",
+   "name": "PP RNG Range Change",
+   "line": {
+    "number_card": "PP RNG Changes to approve",
+    "text": "{0} range changes to approve"
+   }
+  },
+  {
+   "kind": "doctype",
+   "name": "PP RNG Store Cluster",
+   "set_up": true
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "Warehouse",
+   "field_name": "email_id",
+   "property": "hidden",
+   "property_type": "Check",
+   "value": "0"
+  },
+  {
+   "doc_type": "PP RNG Store Cluster",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-clusters"
+  },
+  {
+   "doc_type": "PP RNG Range Change",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#a-change"
+  },
+  {
+   "doc_type": "PP RNG Range Change Line",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#a-change"
+  },
+  {
+   "doc_type": "PP RNG Range Line",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-range"
+  },
+  {
+   "doc_type": "PP RNG Store Range Notice",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-notice"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP RNG Range feed",
+   "description": "the service works range changes out and starts and stops reorder levels as this user",
+   "events": [
+    "PP RNG Range Change"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Warehouse",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read",
+    "write",
+    "report"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Material Request",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read",
+    "create"
+   ]
+  },
+  {
+   "doctype": "Purchase Order",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Settings",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail AI Agents",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Variant Settings",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read",
+    "write"
+   ]
+  },
+  {
+   "report": "Reorder Levels by Store",
+   "role": "PP RNG Integration"
+  },
+  {
+   "doctype": "Item",
+   "role": "PP RNG Range Planner",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP RNG Range Planner",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RNG Range Planner",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP RNG Range Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RNG Range Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP RNG Range Reader",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RNG Range Reader",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "send",
+   "point": "desk_action",
+   "label": "Send a range change for approval",
+   "endpoint_url": "https://host.docker.internal:8125/rng/send",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "sales",
+   "point": "desk_action",
+   "label": "Read a cluster's sales",
+   "endpoint_url": "https://host.docker.internal:8125/rng/sales",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "order",
+   "point": "desk_action",
+   "label": "Draft a store's order",
+   "endpoint_url": "https://host.docker.internal:8125/rng/order",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP RNG Range Change",
+   "label": "Send for approval",
+   "placement": "form",
+   "service": "send",
+   "roles": [
+    "PP RNG Range Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "states": [
+    "PP RNG Draft"
+   ]
+  },
+  {
+   "record_type": "PP RNG Store Cluster",
+   "label": "Read sales",
+   "placement": "form",
+   "service": "sales",
+   "roles": [
+    "PP RNG Range Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
+   "record_type": "PP RNG Store Range Notice",
+   "label": "Draft the order",
+   "placement": "form",
+   "service": "order",
+   "roles": [
+    "PP RNG Range Planner",
+    "PP RNG Range Reader"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP RNG": "Assortment planning",
+    "PP RNG Store Cluster": "Store cluster",
+    "PP RNG Cluster Store": "Cluster store",
+    "PP RNG Range Line": "Range line",
+    "PP RNG Range Change": "Range change",
+    "PP RNG Range Change Line": "Range change line",
+    "PP RNG Store Range Notice": "Store range notice",
+    "PP RNG Notice Line": "Notice line",
+    "PP RNG Range Planner": "Range planner",
+    "PP RNG Range Approver": "Range approver",
+    "PP RNG Range Reader": "Range reader",
+    "PP RNG Draft": "Draft",
+    "PP RNG Waiting for approval": "Waiting for approval",
+    "PP RNG Approved": "Approved",
+    "PP RNG Rejected": "Rejected",
+    "PP RNG Canceled": "Canceled",
+    "PP RNG Send for approval": "Send for approval",
+    "PP RNG Take back": "Take back",
+    "PP RNG Approve": "Approve",
+    "PP RNG Reject": "Reject",
+    "PP RNG Edit and send again": "Edit and send again",
+    "PP RNG Cancel": "Cancel",
+    "PP RNG Range feed": "Assortment planning feed",
+    "PP RNG Changes to approve": "Range changes to approve",
+    "PP RNG Range change approved": "Range change approved",
+    "PP RNG Range change canceled": "Range change canceled",
+    "PP RNG Store range notice": "Store range notice",
+    "PP RNG Store range notice canceled": "Store range notice canceled",
+    "PP RNG a line names where": "A line names a cluster or a store",
+    "PP RNG lines change in Draft only": "Lines change in Draft only"
+   }
+  }
+ ]
+}
