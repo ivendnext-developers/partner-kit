@@ -161,12 +161,12 @@ class ManifestTest(unittest.TestCase):
     def test_0_5_a_form_reads_the_same_on_a_new_site_and_on_an_updated_one(self):
         # an update puts a new field at the end of the form, the end of its last table included: the setter holds the order
         order = {p["doc_type"]: p["value"] for p in self.m["property_setters"] if p["property"] == "field_order"}
-        self.assertEqual(set(order), {fls.PERIOD, "PP FLS Period Store", fls.STORE_LINE})
+        self.assertEqual(set(order), {fls.PERIOD, "PP FLS Period Store", fls.STORE_LINE, fls.NOTE})
         for dt, value in order.items():
             self.assertEqual(json.loads(value), [f["fieldname"] for f in self.types[dt]["fields"]], dt)
-        # Desk gives a column 60 pixels for 1, 100 for 2, 140 for 3, and a form's table about 715 before it scrolls
+        # Desk gives a column 60 pixels for 1, 100 for 2, 140 for 3, and a form's table about 690 before it scrolls
         for dt in (fls.STORE_LINE, "PP FLS Period Store"):
-            self.assertLessEqual(sum({1: 60, 2: 100, 3: 140}[f["columns"]] for f in self.types[dt]["fields"] if f.get("in_list_view")), 715, dt)
+            self.assertLessEqual(sum({1: 60, 2: 100, 3: 140}[f["columns"]] for f in self.types[dt]["fields"] if f.get("in_list_view")), 690, dt)
             self.assertFalse([f["fieldname"] for f in self.types[dt]["fields"] if f.get("in_list_view") and f["fieldtype"] == "Currency" and f["columns"] < 2], dt)      # a chain's day is cut at 1
         names = json.loads(order[fls.PERIOD])
         self.assertLess(names.index("lines"), names.index("sales"))                      # the stores before the totals
@@ -178,7 +178,7 @@ class ManifestTest(unittest.TestCase):
         line = {f["fieldname"] for f in self.types["PP FLS Period Store"]["fields"]}
         r, week = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
         self.assertTrue({c.split(".")[1] for c in r["columns"] if "." in c} == line - {"to_sell"})
-        self.assertTrue({c.split(".")[1] for c in week["columns"] if "." in c} == line - {"to_sell", "at_rate", "target_whole"})      # a finished week ends at what it sold
+        self.assertTrue({c.split(".")[1] for c in week["columns"] if "." in c} == line - {"to_sell", "at_rate", "target_whole", "two_weeks"})      # a finished week ends at what it sold; the report is its weeks
 
     def test_0_6_the_weeks_have_a_report_of_their_own_and_leave_the_months_as_they_were(self):
         against, week = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
@@ -198,14 +198,22 @@ class ManifestTest(unittest.TestCase):
 
     def test_0_7_a_note_asks_for_three_things_and_what_the_app_fills_is_read_only(self):
         f = {x["fieldname"]: x for x in self.types[fls.NOTE]["fields"] if x["fieldtype"] not in ("Section Break", "Column Break")}
-        self.assertEqual({k for k, x in f.items() if not x.get("read_only")}, {"period", "store", "note"})
+        self.assertEqual({k for k, x in f.items() if not x.get("read_only")}, {"period", "store", "note", "done"})
         filled = set(periods.then_of({}, ""))
         self.assertTrue(filled < {k for k, x in f.items() if x.get("read_only")})
         self.assertEqual({k: x["fetch_from"] for k, x in f.items() if x.get("fetch_from")}, {"period_name": "period.period_name", "company": "period.company", "currency": "period.currency", "warehouse": "store.warehouse", "writer_name": "writer.full_name"})
-        self.assertEqual({k for k, x in f.items() if x.get("no_copy")}, filled | {"writer", "writer_name", "written_on"})      # Desk's Duplicate starts a new note
+        self.assertEqual({k for k, x in f.items() if x.get("no_copy")}, filled | {"writer", "writer_name", "written_on", "done"})      # Desk's Duplicate starts a new note
         self.assertEqual((f["warehouse"]["options"], f["company"]["options"]), ("Warehouse", "Company"))      # what a User Permission for one store, or one company, is read from
         self.assertEqual((f["period"].get("reqd"), f["period"]["mandatory_depends_on"], f["period"]["read_only_depends_on"], f["store"]["set_only_once"]), (None, "eval:doc.filed==0", "eval:doc.filed==1", 1))      # the app empties it when a week is let go of
         self.assertEqual([(x["doctype"], x["link_doctype"], x["link_fieldname"]) for x in self.m["links"]], [(fls.PERIOD, fls.NOTE, "period"), (fls.STORE, fls.NOTE, "store")])
+
+    def test_0_8_a_note_not_filled_in_shows_no_figure_on_the_form_nor_in_the_list(self):
+        f = {x["fieldname"]: x for x in self.types[fls.NOTE]["fields"]}
+        money = [k for k, x in f.items() if x["fieldtype"] == "Currency"]
+        order = list(f)
+        self.assertEqual((f["sb_then"]["depends_on"], [k for k in money if f[k].get("in_list_view")]), ("eval:doc.filed==1", []))
+        self.assertEqual(set(order[order.index("sb_then") + 1:order.index("sb_about")]) - {"cb_now", "filed"}, set(periods.then_of({}, "")) - {"filed"})      # every figure stands in that section
+        self.assertEqual([(f[k]["label"], f[k]["in_list_view"], f[k]["fieldtype"]) for k in ("then_words", "now_words", "done")], [("Then", 1, "Data"), ("Now", 1, "Data"), ("Done", 1, "Check")])
 
     def test_0_5_the_period_opens_its_own_print(self):
         (p,) = [p for p in self.m["print_formats"] if p["doc_type"] == fls.PERIOD]

@@ -281,7 +281,7 @@ class LoyaltyTest(Base):
         door._open = lambda method, url, what, body: sent.append((method, url, json.loads(body) if body else None)) or {"data": []}
         door.rows("Loyalty Journal", ["customer"], [["customer", "in", ["Ann Smith"]]], named=True)
         self.assertEqual(sent, [("GET", "https://shop.example/api/resource/Loyalty%20Journal",
-                                 {"fields": ["customer"], "filters": [["customer", "in", ["Ann Smith"]]], "limit_page_length": 0})])
+                                 {"fields": '["customer"]', "filters": '[["customer", "in", ["Ann Smith"]]]', "limit_page_length": 0})])
 
     def test_many_members_are_read_a_thousand_at_a_time(self):
         s, old = self.shop, app.NAMES_A_READ

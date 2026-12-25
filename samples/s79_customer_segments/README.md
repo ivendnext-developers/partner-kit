@@ -98,7 +98,7 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 - Levels and points are last night's: a member who spends their points today leaves the list tonight.
 - *What they buy* counts till sales only, as visits and spend do: no invoice made in Desk and no web store. An order counts on the day it was made or last changed, at its last value, and not again when it is handed over. A return comes off on its own day.
 - *What they buy* on a list of many thousands can take longer than a press: it reads *Working* and the hourly pass finishes it. A press that runs out of time leaves an answer worked out the same day as it was.
-- A loyalty level that *Customer activity* names cannot be deleted: rename it, or wait until its members have moved to another one.
+- A loyalty level that *Customer activity* names cannot be deleted until its members have moved to another one. Take care with a rename: a loyalty plan that names the level gives nothing to members whose own record still has the old name.
 - Sales made in iVendNext Desk or on a web store are not read: only the till's (*Sale* and *Order* modes).
 - An order cancelled in part is still a visit, at what is left of it. A sale brought back stays a visit, and its value comes off the spend.
 - A retailer who names a real customer as a store's *Cash Customer* takes that customer off every list.
@@ -117,6 +117,11 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.4.1
+
+- Loyalty records are read on release 26.12.0 too, which answered HTTP 500. In a copy of 0.4.0, take `service/app.py`.
+- An updated site shows *Loyalty* in its place on the form, not last (`field_order`).
+
 ### 0.4.0
 
 - **Three loyalty conditions:** *Loyalty member*, *Level is one of* and *Points expire in the next (days)*. The night's work reads each member's level and points and writes them on *Customer activity*, with the last day the till takes the next points to expire, the program's days of grace included; the day is on each *Segment member* too, for the letter. A member who never bought at a till has an activity too, and fits only where a loyalty condition is ticked: no list made before changes.
@@ -126,7 +131,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.3.0
 
-- **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, everybody nobody knew was one customer with a great many visits, on every list of frequent visitors. The first night after the update takes that customer's activity and memberships away.
+- **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. The first night after the update takes that customer's activity and memberships away.
 - **An order cancelled whole at the till is no visit.** It counted as a visit of 0.00 and as the customer's last visit. The order and its cancel are now both left out, and the last visit is the one before; a customer with nothing else has no activity and leaves every list, a paused one too. A list by last visit can gain a customer that night: the cancelled order had made them look recent. This reaches a site not yet updated too, at the first night after the new service.
 - **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the tills' own customers alone are left out, as before.
 - The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py` and `service/app.py` again and add the right to your manifest.

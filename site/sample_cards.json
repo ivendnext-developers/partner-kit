@@ -376,7 +376,8 @@
   {
    "app": "ivendnext_spf",
    "title": "Promotion funding",
-   "job": "Selling"
+   "job": "Selling",
+   "planning": true
   }
  ],
  "s71_till_monitor": [
