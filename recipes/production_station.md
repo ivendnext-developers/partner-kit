@@ -4,7 +4,7 @@ A production station is a screen where a worker prices and tags donated goods. A
 
 **Reference implementation:** `samples/s64_production_station/`.
 
-**When to use it.** Use it for a processing room that tags from fixed price points by category, with a tag color that changes each week: a charity's thrift stores, or a resale chain's sorting center. The workers need no iVendNext user and no sign-in.
+**When to use it.** Use it for a fresh counter (a bakery, a deli, a butchery) that plans what to prepare each day and records what it makes and wastes; or for a processing room that tags from fixed price points by category, with a tag color that changes each week: a charity's thrift stores, or a resale chain's sorting center. The workers need no iVendNext user and no sign-in.
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The two Desk buttons and each station's page call one address, your service. The service reads and writes as the app's user, through the record API, the engine's label encoder and barcode reader, the till's partner API (`get_count`, `bulk_update`) and nothing else. It moves no money and states no value: the stock is received at no value, and the price is in the tag.
 
