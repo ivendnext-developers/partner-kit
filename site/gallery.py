@@ -9,6 +9,9 @@ A sample is read at site build; nothing generated is committed, so a new sample 
   screenshot       the first still image the README links from its screenshots/ folder (an animated GIF only if there is
                    no still, so nothing plays on load); none, no placeholder
   run it           the first code block under "## Run it" (or "## How to run it"), at most four lines
+  job              the App library's job of the sample's listed app, the kit's own copy in site/sample_cards.json (`job` on its
+                   card there, or `_jobs` for a sample with no listed app); with neither, the job its first need's area maps
+                   to (AREA_JOB), so a new sample is never off the page. `planning` is true when its app has a planning tool
 
 A sample that lacks a run section or a door fails the build. Reference-app cards are written by hand in the page, one
 `{{reference-app: …}}` line each, until their repositories are public. A card holds no script; the site's script rules are in build.py's header.
@@ -32,6 +35,7 @@ import html
 import json
 import pathlib
 import posixpath
+import urllib.parse
 import re
 import sys
 
@@ -93,8 +97,36 @@ def collect(pages: list, backlinks: dict, doors: dict, first_use, slug, root, er
     return out
 
 
+# The App library's jobs are the samples page's headings (LIBFIND, 25 Dec 2026): one set of jobs on both sites.
+JOBS = ("Selling", "Stock", "Approvals", "Customers", "Reports", "Integrations", "Payments", "Compliance")   # the library's order
+PLANNING = "Planning"       # beside a sample's own job: the samples whose listed app has a planning tool
+AREA_JOB = {"prices": "Selling", "stock": "Stock", "customers": "Customers", "till": "Selling", "documents": "Selling",
+            "reports": "Reports", "integrations": "Integrations", "setup": "Selling"}   # the rule for a sample with no job given
+JOBS_FILE = "site/sample_cards.json"
+
+
+def place(entries: list[dict], root, area_of: dict, errors: list) -> list[str]:
+    """Give each entry of the samples index its `job` and `planning`, from JOBS_FILE. A job that is not one of the library's is
+    an error. A sample with no job there is placed by rule, by the area of its first need (else under the first job), and
+    named in the notes this returns: it never fails the build and is never off the page."""
+    f = pathlib.Path(root) / JOBS_FILE
+    data = json.loads(f.read_text("utf-8")) if f.is_file() else {}
+    by_hand, notes = data.get("_jobs") or {}, []
+    for e in entries:
+        cards = [c for c in data.get(e["name"]) or [] if isinstance(c, dict)]
+        job = next((c["job"] for c in cards if c.get("job")), None) or by_hand.get(e["name"])
+        if job is not None and job not in JOBS:
+            errors.append(f"{JOBS_FILE}: {e['name']}: the job {job!r} is not one of the App library's: {', '.join(JOBS)} "
+                          f"(a planning tool keeps its own job and adds \"planning\": true)")
+            job = None
+        if job is None:
+            job = next((AREA_JOB[area_of[n]] for n in e["needs"] if area_of.get(n) in AREA_JOB), JOBS[0])
+            notes.append(f"{JOBS_FILE}: {e['name']} has no job there; the Samples page shows it under {job}, by rule")
+        e["job"], e["planning"] = job, any(c.get("planning") is True for c in cards)
+    return notes
+
+
 NOT_MADE = {"config_pack": "Set in Desk first: no app needed", "by_hand": "Copy by hand: not an app made here"}   # My apps' own words
-MORE = ("more-ways-in", "More ways in")                    # the samples no needs card with an area cites
 
 
 def way_in(e: dict) -> str:
@@ -102,43 +134,52 @@ def way_in(e: dict) -> str:
     return "Manifest" if e["door"] == "Configure" and not (e["config_pack"] or e["by_hand"]) else e["door"] or ""
 
 
-def card(e: dict, here: str) -> str:
+def card(e: dict, here: str, also: str = "") -> str:
     """One sample's card on the samples page, from its entry in the samples index: its picture, Sn and short name, when to use it,
-    its door and up to three industries, and the command that starts from it (a config pack or a by-hand sample says why not)."""
+    its door and up to three industries, and the command that starts from it (a config pack or a by-hand sample says why not).
+    `also` is the group a second copy of the card sits in (Planning): that copy names the sample's own job."""
     rel = lambda target: posixpath.relpath(target, here or ".")
     page, sn = rel(f"samples/{e['name']}/index.html"), e["name"].split("_")[0]
     esc = lambda s: html.escape(s, quote=True)
     inds = e["industries"]
     way = way_in(e)
-    words = " ".join([e["title"], e["short"], e["when_to_use"] or "", way, " ".join(inds)]).lower()
+    words = " ".join([e["title"], e["short"], e["when_to_use"] or "", way, " ".join(inds), e["job"],
+                      PLANNING if e["planning"] else ""]).lower()
     own_picture = (e["picture"] or "").startswith(f"samples/{e['name']}/")     # a door's borrowed picture would show another sample
     thumb = (f'<a class="thumb" href="{page}" tabindex="-1" aria-hidden="true"><img src="{rel(e["picture"])}" alt="" loading="lazy"></a>'
              if own_picture else "")
-    chips = (f'<span class="chip door">{esc(way)}</span>' if way else "") + "".join(f'<span class="chip">{esc(i)}</span>' for i in inds[:3])
+    chips = (f'<span class="chip job">{esc(e["job"])}</span>' if also else "") + (f'<span class="chip door">{esc(way)}</span>' if way else "")
+    chips += "".join(f'<span class="chip">{esc(i)}</span>' for i in inds[:3])
     chips += f'<span class="chip more">+{len(inds) - 3}</span>' if len(inds) > 3 else ""
     made = next((words_ for key, words_ in NOT_MADE.items() if e[key]), "")
     last = f'<p class="note">{esc(made)}</p>' if made else f'<pre class="run" tabindex="0"><code>ivn new acme_app --from {sn}</code></pre>'
-    return (f'<li class="card sample" data-text="{esc(words)}" data-door="{esc(way)}" data-ind="{esc("|".join(inds))}">{thumb}'
+    return (f'<li class="card sample" data-sn="{esc(sn)}" data-job="{esc(also or e["job"])}" data-text="{esc(words)}" data-door="{esc(way)}" '
+            f'data-ind="{esc("|".join(inds))}">{thumb}'
             f'<h3><a href="{page}">{esc(sn.upper())} · {esc(e["short"])}</a></h3><p class="when">{esc(e["when_to_use"] or "")}</p>'
             f'<p class="chips">{chips}</p>{last}</li>')
 
 
-def by_area(entries: list[dict], areas: dict, area_of: dict) -> list[tuple[str, str, list[dict]]]:
-    """[(its anchor, its heading, its samples)]: each sample under the area of its first need that has one, in the areas' order; the
-    rest under More ways in."""
-    groups: dict[str, list] = {}
-    for e in entries:
-        groups.setdefault(next((area_of[n] for n in e["needs"] if n in area_of), MORE[0]), []).append(e)
-    return [(k, name, groups[k]) for k, name in [*areas.items(), MORE] if k in groups]
+def by_job(entries: list[dict]) -> list[tuple[str, str, list[dict]]]:
+    """[(its anchor, its heading, its samples)]: each sample under its job, in the App library's order; then Planning, which
+    holds a second copy of each sample whose listed app has a planning tool."""
+    groups = [(j.lower(), j, [e for e in entries if e["job"] == j]) for j in JOBS]
+    groups.append((PLANNING.lower(), PLANNING, [e for e in entries if e["planning"]]))
+    return [g for g in groups if g[2]]
 
 
-def group_toc(entries: list[dict], areas: dict, area_of: dict) -> list[tuple[str, str]]:
-    return [(k, name) for k, name, _ in by_area(entries, areas, area_of)]
+def group_toc(entries: list[dict]) -> list[tuple[str, str]]:
+    return [(k, name) for k, name, _ in by_job(entries)]
 
 
-def grouped(entries: list[dict], here: str, areas: dict, area_of: dict, script: str) -> str:
-    """The samples page's body: the filters (samples.js shows them and runs them; without script every sample shows), then the
-    samples by area, each group's heading with its count."""
+def shown_for(entries: list[dict], industry: str) -> int:
+    """The samples the page shows for an industry: its own and those for every industry (samples.js matches())."""
+    return sum(industry in e["industries"] or sample_info.EVERY in e["industries"] for e in entries)
+
+
+def grouped(entries: list[dict], here: str, script: str) -> str:
+    """The samples page's body: the filters (samples.js shows them and runs them, keeps the choice in the page's address and
+    puts a count beside each choice; without script every sample shows), then the samples by job, each group's heading with
+    its count."""
     esc = lambda s: html.escape(s, quote=True)
     present = {i for e in entries for i in e["industries"]}
     inds = [i for i in sample_info.INDUSTRIES if i in present]
@@ -146,13 +187,26 @@ def grouped(entries: list[dict], here: str, areas: dict, area_of: dict, script: 
     opt = lambda vals: "".join(f'<option value="{esc(v)}">{esc(v)}</option>' for v in vals)
     form = ('<form id="sample-filters" class="filters" role="search" aria-label="Filter the samples" hidden>'
             '<label class="vh" for="sf-q">Words</label><input id="sf-q" type="search" placeholder="Filter by words" autocomplete="off">'
+            f'<label class="vh" for="sf-job">Job</label><select id="sf-job"><option value="">Any job</option>{opt(name for _, name, _ in by_job(entries))}</select>'
             f'<label class="vh" for="sf-ind">Industry</label><select id="sf-ind"><option value="">Any industry</option>{opt(inds)}</select>'
             f'<label class="vh" for="sf-door">Way in</label><select id="sf-door"><option value="">Any way in</option>{opt(ways)}</select>'
-            f'<output id="sf-count" for="sf-q sf-ind sf-door">{len(entries)} samples</output></form>')
+            f'<output id="sf-count" for="sf-q sf-job sf-ind sf-door">{len(entries)} samples</output></form>')
     body = "".join(f'<section class="sgroup" data-group="{k}"><h2 id="{k}">{esc(name)} <span class="gcount">{len(mine)}</span></h2>'
-                   f'<ul class="cards samples">{"".join(card(e, here) for e in mine)}</ul></section>' for k, name, mine in by_area(entries, areas, area_of))
-    none = '<p id="sf-none" class="sf-none" hidden>No sample matches. Try fewer words, or find it by the customer\'s need on the Needs page.</p>'
+                   f'<ul class="cards samples">{"".join(card(e, here, PLANNING if name == PLANNING else "") for e in mine)}</ul></section>'
+                   for k, name, mine in by_job(entries))
+    rel = posixpath.relpath("needs/index.html", here or ".")
+    none = (f'<p id="sf-none" class="sf-none" hidden>No sample matches. Try fewer words or clear a choice, or find it by the customer\'s '
+            f'need on the <a href="{rel}">Needs page</a>.</p>')
     return form + body + none + script
+
+
+def industry_links(entries: list[dict], here: str) -> str:
+    """The site's home: one link per industry to the samples page, already narrowed to it (samples.js reads ?industry=)."""
+    page = posixpath.relpath("samples/index.html", here or ".")
+    present = {i for e in entries for i in e["industries"]}
+    return '<p class="chips ind-links">' + "".join(
+        f'<a class="chip" href="{page}?industry={urllib.parse.quote(i)}">{html.escape(i)} <span class="n">{shown_for(entries, i)}</span></a>'
+        for i in sample_info.INDUSTRIES if i in present) + "</p>"
 
 
 def reference_app(spec: str, org_url: str, doors: dict, errors: list, src: str, note: str) -> str:
@@ -320,6 +374,7 @@ def index(samples: list[dict], pages: list, backlinks: dict, doors: dict, root) 
                     "config_pack": sample_info.config_pack(path), "by_hand": sample_info.by_hand(path)})
     return {"about": "Every kit sample, read from its README at the kit merge this site was built from: the New app page's "
                      "ways in and the notice of newer sample versions read it. picture and recipe are paths on this site; "
-                     "needs are the ids of the needs cards (catalogue.json) that cite the sample; short is the sample's own title, the "
+                     "needs are the ids of the needs cards (catalogue.json) that cite the sample; job is the App library's job the "
+                     "Samples page lists it under, and planning says its listed app has a planning tool; short is the sample's own title, the "
                      "one New app names it by; recipes are every recipe its needs cards cite (By recipe), recipe first.",
             "samples": out}

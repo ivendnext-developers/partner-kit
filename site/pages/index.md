@@ -18,6 +18,12 @@ The guide on this site shows how to build the behavior a customer wants on iVend
 - **I know what I am building.** [Learn the kit](learn.md): the ladder, the recipes, the samples and your sandbox.
 - **I am new.** [Build your first app](first_app.md), from a sample to your customer in six steps. [Request a sandbox](sandbox.md) · [Host with CitiXsys or on your server](apps.md).
 
+## Samples for your customer's industry
+
+Working code to start from, already narrowed to one industry. Each list, and the number on its link, holds the samples made for that industry and the ones that fit every industry. On the page you can narrow it further by job, such as *Stock* or *Planning*.
+
+{{samples: industries}}
+
 ## What you can build
 
 You build the behavior a customer wants, without changing iVendNext itself:
