@@ -55,9 +55,12 @@ def read_context(ctx, secret: str, now: float | None = None) -> tuple[dict | Non
 
 
 def where(payload: dict) -> dict:
-    """What the page shows about where it was opened: the till (store, POS Profile, the sale's lines) or Desk (a record)."""
+    """What the page shows about where it was opened: the till (store, POS Profile, the sale's lines), Desk with a record,
+    or Desk with none: the app's row in the *Retail* menu names no record, and only a till names its POS Profile."""
     if payload.get("doctype"):
         return {"on": "desk", "doctype": payload["doctype"], "name": payload.get("name")}
+    if not payload.get("pos_profile"):
+        return {"on": "desk"}
     sale = payload.get("sale") or {}
     return {"on": "till", "store": payload.get("store"), "pos_profile": payload.get("pos_profile"),
             "sale_ref": sale.get("sale_ref"), "lines": len(sale.get("lines") or [])}

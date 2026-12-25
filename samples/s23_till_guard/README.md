@@ -40,7 +40,7 @@ What a partner usually changes:
 - **The words the cashier reads:** the messages in `guard.py`.
 - **What it reads of the retailer's records:** one field at a time, by name (`read_field` in `service/app.py`). Never open a POS Profile or a batch by its name: the whole record holds the sign-in name of everyone assigned to the till, or the batch's supplier.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
-- **The services' names:** `label` on the two services in `manifest.json`. Choose them before your first install, and then leave the check's entry as it is, its label too. On release 26.12.0, an update that changes the entry takes *May ask for a manager's approval* off the check, and says nothing of it. A sale that needs a manager then goes on, flagged, until the retailer ticks it again.
+- **The services' names:** `label` on the two services in `manifest.json`. Choose them before your first install, and then leave the check's entry as it is, its label too. On release 26.12.0, an update that changes the entry takes *May ask for a manager's approval* off the check, and says nothing of it. A sale that needs a manager then goes on, flagged, until the retailer ticks it again. From release 27.1.0 an update keeps the tick.
 
 More: the [recipe](../../recipes/till_guard.md).
 
