@@ -4,7 +4,8 @@ One record a company and period, *PP FLS Period*. The app makes each week's and 
 site's own setting starts one; a season is a record someone makes with a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
 not yet: nothing is read from the sales again. ``figures`` compares only what can be compared: the sales of the days that had a
 target with those targets (*Of target*, and *Behind or ahead* in money), and the stores are written furthest behind first. *At this
-rate* is the whole period's target times the share so far: arithmetic, not a forecast. *Same stores* adds up the flashes' like-for-like
+rate* is the whole period's target times the share so far: arithmetic, not a forecast. *Last two weeks* (0.8) is each store's share in the
+two last whole weeks, read from the weeks' own records. *Same stores* adds up the flashes' like-for-like
 lines, so a store counts on the days it sold both this year and last, and a day it was shut counts on neither side.
 """
 
@@ -13,8 +14,8 @@ from __future__ import annotations
 import datetime
 
 HEADS = ("currency", "sales", "target", "vs_target", "target_whole", "to_sell", "days_held", "days_over", "summary", "against", "at_rate",
-         "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same", "kind", "stores_behind")
-COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell", "area", "against", "at_rate", "last_year", "vs_last_year")
+         "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same", "kind", "stores_behind", "two_weeks")
+COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell", "area", "against", "at_rate", "last_year", "vs_last_year", "two_weeks")
 SINCE_0_5 = {"area", "against", "at_rate", "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same"}      # a site not yet
 #                                                                  updated has none of these fields, and drops them on a save
 SINCE_0_6 = {"kind", "stores_behind"}
@@ -24,6 +25,7 @@ DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 NO_TARGET, NOT_YET, NO_LAST_YEAR = "No target", "No target yet", "No last year"      # words, where a number would read 0
 NO_FIGURE = "No figure"   # a note on a store the period holds no line of
+NONE = "None"             # no share in either of the last two weeks: never empty, so a period worked out before 0.8 is told by it
 BACKWARDS = "The last day is before the first: correct the dates."
 EMPTY = "No daily flash is held for these days yet."
 
@@ -56,6 +58,29 @@ def weeks_of(day: datetime.date, starts: str) -> list:
     back = (day.weekday() - DAYS.index(starts if starts in DAYS else "Sunday")) % 7
     firsts = [day - datetime.timedelta(days=back + 7 * i) for i in range(WEEKS)]
     return [(f"Week of {f.day} {MONTHS[f.month - 1][:3]} {f.year}", f, f + datetime.timedelta(days=6)) for f in firsts]
+
+
+def last_two(upto: datetime.date, starts: str) -> list:
+    """The two last whole weeks that ended by ``upto``, the older first."""
+    return [w for w in weeks_of(upto, starts) if w[2] <= upto][1::-1]
+
+
+def shares_of(period: dict) -> dict:
+    """{store: its share of target} of one week's record, and the company's under ""."""
+    return {"": period.get("vs_target"), **{x.get("store"): x.get("vs_target") for x in period.get("lines") or []}}
+
+
+def add_weeks(new: dict, weeks: list) -> None:
+    """*Last two weeks* on a period's figures and on each line: *82.7%, then 74.8%*. ``weeks``: (its name, ``shares_of`` it) for each, the older
+    first; a week the app holds no record of, and one with no target for the store, reads *none*."""
+    def both(store):
+        got = [x if "%" in (x or "") else "none" for x in (shares.get(store) for _, shares in weeks)]
+        return ", then ".join(got) if any(x != "none" for x in got) else NONE
+    for x in new["lines"]:
+        x["two_weeks"] = both(x["store"])
+    new["two_weeks"] = both("")
+    if new["two_weeks"] != NONE:
+        new["summary"] += " Of target in the last two whole weeks: " + ", ".join(f"{shares.get('') if '%' in (shares.get('') or '') else 'none'} in the {name[0].lower()}{name[1:]}" for name, shares in weeks) + "."
 
 
 def starts_on(first: datetime.date, starts: str) -> bool:
@@ -135,7 +160,15 @@ def then_of(period: dict, store: str) -> dict:
     against, share = standing(period.get("lines"), store)
     first, days = str(period.get("from_date") or "")[:10], int(_num(period.get("days_over")))
     upto = (datetime.date.fromisoformat(first) + datetime.timedelta(days=days - 1)).isoformat() if first and days and share != NO_FIGURE else None
-    return {"against": against, "vs_target": share, "counted_to": upto, "against_now": against, "vs_target_now": share, "filed": 1}
+    words = in_words(against, share)
+    return {"against": against, "vs_target": share, "counted_to": upto, "against_now": against, "vs_target_now": share, "then_words": words, "now_words": words, "filed": 1}
+
+
+def in_words(against: float, share: str) -> str:
+    """A note's figure for the list, where a number not filled in yet would read 0: *25,243 behind, 78.3%*."""
+    if "%" not in (share or ""):
+        return share or NO_FIGURE
+    return f"{f'{abs(against):,.0f}' if abs(against) >= 0.5 else 'Less than 1'} {'ahead' if against > 0 else 'behind'}, {share}" if abs(against) >= 0.005 else f"Just on it, {share}"
 
 
 def summary_of(name: str, f: dict, length: int) -> str:
@@ -148,7 +181,9 @@ def summary_of(name: str, f: dict, length: int) -> str:
             f"{abs(gap):,.2f}{cur} {'ahead' if gap > 0 else 'behind'}" if abs(gap) >= 0.005 else "just on it")
         s += f". Stores behind: {f['stores_behind']} of {sum(1 for x in f['lines'] if x['target'])}"
         if not over:
-            s += f". At this rate it ends at {f['at_rate']:,.0f}{cur}, against a target of {f['target_whole']:,.2f}{cur}"
+            gap = f["at_rate"] - f["target_whole"]
+            s += f". At this rate it ends at {f['at_rate']:,.0f}{cur}, " + (
+                f"{abs(gap):,.0f}{cur} {'ahead of' if gap > 0 else 'behind'} its" if abs(gap) >= 0.5 else "just on its") + f" target of {f['target_whole']:,.2f}{cur}"
     else:
         s += ", with no target" + ("" if over else " so far")
     if f["vs_last_year"]:
@@ -162,6 +197,7 @@ def changed(doc: dict, new: dict) -> bool:
     again every hour: it is told by a number field, which a record holds as 0 where a text one that is empty is left out."""
     skip = set() if "last_year" in doc else SINCE_0_5
     skip = skip if "stores_behind" in doc else skip | SINCE_0_6
+    skip = skip if "two_weeks" in new else skip | {"two_weeks"}       # the caller adds it where the site has the field
 
     def same(a, b):
         return abs(_num(a) - b) < 0.005 if isinstance(b, (int, float)) else (a or "") == b

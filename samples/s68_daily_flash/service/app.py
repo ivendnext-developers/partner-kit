@@ -9,8 +9,8 @@
     company that sold, and works out again every report of the last four days still in Draft, so a till closed late is in
     by the morning. An unchanged report is not written again. Then (0.4) *Store visitors*: who bought, beside each door
     count someone sent or changed, and the last four days' again (``visits.py``); and *Sales against target*: the weeks (0.6), the
-    month and each season someone made, added up from the flashes (``periods.py``), with what each planner's note on a store was
-    written against (0.7). A site not yet updated has none of these record types.
+    month and each season someone made, added up from the flashes (``periods.py``), with each store's share in the last two whole
+    weeks (0.8) and what each planner's note on a store was written against (0.7). A site not yet updated has none of these record types.
 
 A work-out reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by
 side: the company's tills (POS Profile) and stores (Warehouse) and its currency; the record API's own sums of the day's
@@ -82,7 +82,7 @@ ME = "ivendnext_mpos.api.v1.get_logged_user"
 STALE = "TimestampMismatchError"     # the record was saved after the service read it: the next pass takes it
 BOUGHT_FIELDS = ["name", "pos_profile as till", "posting_date as day", "posting_time as time", "transaction_mode as mode",
                  "custom_pos_recall_reference as before"]       # what an order replaces, or the quotation it came from
-NOTE_FIELDS = ["name", "period", "store", "period_name", "company", "filed", "against_now", "vs_target_now", "modified"]
+NOTE_FIELDS = ["*"]                  # a site not updated lacks 0.8's words, and refuses a field it does not have by its name
 VISIT_FIELDS = ["name", "store", "day", *visits.FILLED, "modified", "modified_by"]
 ZONE_KEEP_S = 3600
 NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
@@ -583,7 +583,7 @@ class Service:
     def pass_periods(self, door, site: str, today: datetime.date, t: Clock) -> dict:
         """The month of yesterday, and its week with the seven before it, made for each company with a flash and a target in them, and every period worked out that ended
         no more than ``PERIOD_DAYS`` days ago (a week ``WEEK_KEPT``), that someone made or changed, that holds a flash saved in the last two days, or that was last
-        worked out before the site had the figures of 0.5, or 0.6's kind."""
+        worked out before the site had the figures of 0.5, 0.6's kind or 0.8's weeks. The weeks first: the others read them."""
         yesterday, out = today - datetime.timedelta(days=1), {"made": 0, "written": 0}
         me = door.me(t.left())
         have = door.rows(fls.PERIOD, ["*"], [], timeout=t.left())       # every field: a site not updated lacks ``at_rate``, and refuses its name
@@ -606,14 +606,17 @@ class Service:
         if any("stores_behind" in r for r in have):         # a site not updated could not tell a week from a month: it gets none
             out["made"] += self.make_weeks(door, weeks, [r for r in flashes if fls._num(r.get("target"))], have, me, t)
         noted = self.file_notes(door, have, self.settings(door, site, t)[1], me, t)         # before the figures move: as the writer saw them
-        seen = {"lines": {}, "stores": set()}
+        seen = {"lines": {}, "stores": set(), "shares": {}, "weeks": None}
+        if any("two_weeks" in r for r in have):
+            seen["weeks"] = {(r["company"], str(r["from_date"])[:10], str(r["to_date"])[:10]): r["name"] for r in have}
+        week = lambda r: (visits.day_of(r["to_date"]) - visits.day_of(r["from_date"])).days == 6       # noqa: E731
         moved = {(f.get("company"), str(f.get("flash_date"))[:10]) for f in door.rows(fls.REPORT, ["company", "flash_date"], [
             ["modified", ">=", yesterday.isoformat()]], timeout=t.left())}
-        for r in have:
+        for r in sorted(have, key=lambda r: (not week(r), str(r["from_date"]))):
             a, b = str(r["from_date"])[:10], str(r["to_date"])[:10]
             since = (yesterday - datetime.timedelta(days=WEEK_KEPT if r.get("kind") == periods.WEEK else PERIOD_DAYS)).isoformat()
-            before = (r.get("at_rate") == 0 and fls._num(r.get("target"))) or ("stores_behind" in r and not r.get("kind"))      # worked out before
-            # the site had 0.5's figures, or 0.6's
+            before = (r.get("at_rate") == 0 and fls._num(r.get("target"))) or ("stores_behind" in r and not r.get("kind")) or (
+                "two_weeks" in r and not r["two_weeks"])      # worked out before the site had 0.5's figures, 0.6's or 0.8's
             if b < since and not before and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
                 continue
             try:
@@ -644,6 +647,10 @@ class Service:
         for period in sorted({n["period"] for n in new} & held):
             doc = door.doc(fls.PERIOD, period, timeout=t.left())
             out += sum(self.saved(door, fls.NOTE, n["name"], {**periods.then_of(doc, n["store"]), "modified": n["modified"]}, t) for n in new if n["period"] == period)
+        if any("two_weeks" in r for r in have):         # a note filed before the update, whatever its period
+            for n in door.rows(fls.NOTE, NOTE_FIELDS, [["filed", "=", 1], ["then_words", "is", "not set"]], timeout=t.left()):
+                out += self.saved(door, fls.NOTE, n["name"], {"then_words": periods.in_words(fls._num(n.get("against")), n.get("vs_target")),
+                                                              "now_words": periods.in_words(fls._num(n.get("against_now")), n.get("vs_target_now")), "modified": n["modified"]}, t)
         old = {r["name"] for r in have if r.get("kind") == periods.WEEK and r.get("owner") == me and not periods.starts_on(visits.day_of(r["from_date"]), starts)}
         for n in [*self.named(door, fls.NOTE, NOTE_FIELDS, old, t, "period"),
                   *door.rows(fls.NOTE, NOTE_FIELDS, [["filed", "=", 1], ["period", "is", "not set"]], timeout=t.left())]:
@@ -659,7 +666,7 @@ class Service:
         for n in self.named(door, fls.NOTE, NOTE_FIELDS, lines, t, "period"):
             against, share = periods.standing(lines[n["period"]], n["store"])
             if n.get("filed") and (abs(fls._num(n.get("against_now")) - against) >= 0.005 or n.get("vs_target_now") != share):
-                saves.append((n["name"], {"against_now": against, "vs_target_now": share, "modified": n["modified"]}))
+                saves.append((n["name"], {"against_now": against, "vs_target_now": share, "now_words": periods.in_words(against, share), "modified": n["modified"]}))
         return sum(self.together([lambda n=n, b=b: self.saved(door, fls.NOTE, n, b, t) for n, b in saves])) if saves else 0
 
     @staticmethod
@@ -724,6 +731,9 @@ class Service:
                               (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
         new["kind"] = periods.kind_of(first, last, self.settings(door, site, t)[1], doc.get("owner") == me)
         seen["lines"][name] = new["lines"]
+        seen["shares"][name] = periods.shares_of(new)
+        if seen["weeks"] is not None:
+            periods.add_weeks(new, self.two_weeks(door, site, company, first, min(last, yesterday), seen, t))
         seen["stores"] |= {x["store"] for x in new["lines"]} & {w["name"] for w in places if not w.get("is_group")}
         if not periods.changed(doc, new) and doc.get("modified_by") == me:
             return 0
@@ -734,6 +744,17 @@ class Service:
                 raise
             return 0
         return 1
+
+    def two_weeks(self, door, site: str, company: str, first: datetime.date, upto: datetime.date, seen: dict, t: Clock) -> list:
+        """(its name, ``shares_of`` it) for each of the last two whole weeks ended by ``upto``, from the weeks' own records: those this pass worked
+        out are in ``seen``, an older one is read once. None before the period's first day."""
+        out = []
+        for name, a, b in periods.last_two(upto, self.settings(door, site, t)[1]) if upto >= first else []:
+            record = seen["weeks"].get((company, a.isoformat(), b.isoformat()))
+            if record and record not in seen["shares"]:
+                seen["shares"][record] = periods.shares_of(door.doc(fls.PERIOD, record, timeout=t.left()))
+            out.append((name, seen["shares"].get(record) or {}))
+        return out
 
     def pass_all(self, seconds: float = 900) -> dict:
         """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once)."""
