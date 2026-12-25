@@ -362,7 +362,7 @@ class First:
         line, x = a["line"], plan.of_line[a["line"]["name"]]
         what = plan.items.named_as(line)
         x["words"] += f" {wh} buys {n(a['buy'])} to send {n(a['units'])}." if a["buy"] else f" {wh} has enough to send {n(a['units'])}, so nothing is bought."
-        if a["free"]:
+        if a["free"] and a["buy"]:
             x["look"].append(f"{wh} has {n(a['there'])} of {what}" + (f" and {n(a['coming'])} on the way" if a["coming"] else "") + (f", of which {n(a['taken'])} are promised to stores" if a["taken"] else "") + f": {n(a['free'])} {'is' if a['free'] == 1 else 'are'} taken off its buy.")
         if a["buy"] > a["units"] - a["free"] + 1e-6:
             x["words"] += f" {n(a['buy'] - a['units'] + a['free'])} more than it sends, to reach what the supplier sells."

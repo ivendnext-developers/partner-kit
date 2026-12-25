@@ -519,6 +519,7 @@ class MoveTest(Firsts):
         self.approve(c)
         self.assertEqual({k[0] for k in self.requests(c)}, {buy.TO_MOVE})
         self.assertIn("Central has enough to send 90, so nothing is bought.", self.line(c)["what_happens"])
+        self.assertNotIn("taken off its buy", self.c(c)["needs_look"])
 
     def test_and_for_the_warehouse_is_bought_beyond_what_the_stores_are_sent(self):
         c = self.honey(for_warehouse=252)                    # 90 + 252 = 342: 28.5 cases, so 29
