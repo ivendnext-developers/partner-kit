@@ -729,7 +729,7 @@
      "options": "currency",
      "read_only": 1,
      "no_copy": 1,
-     "description": "The same units at the offer's prices, with what the supplier pays, up to its cap."
+     "description": "The same units, each sold in a full deal, with what the supplier pays, up to its cap."
     },
     {
      "fieldname": "check_needed",
@@ -758,7 +758,7 @@
      "label": "Stores short",
      "read_only": 1,
      "no_copy": 1,
-     "description": "An item there has less on hand and on order than those days sold."
+     "description": "An item there has less on hand and on order than those days sold. Stock is as at the check."
     },
     {
      "fieldname": "check_left_out",
@@ -766,7 +766,7 @@
      "label": "Items with no margin",
      "read_only": 1,
      "no_copy": 1,
-     "description": "No price, no cost, or no sale yet to read the tax from: not in the margins. By item says which."
+     "description": "No price, no cost, no recent sale to read the tax from, or sold by weight: not in the margins. By item says which."
     },
     {
      "fieldname": "column_check_look",
@@ -779,7 +779,7 @@
      "length": 140,
      "read_only": 1,
      "no_copy": 1,
-     "description": "The same weekdays 52 weeks before; where nothing sold then, as many days up to the day before the check."
+     "description": "The same weekdays 52 weeks before. For what did not sell then, as many days up to the day before the check."
     },
     {
      "fieldname": "check_units",

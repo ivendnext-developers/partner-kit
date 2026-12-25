@@ -150,7 +150,7 @@ class FakeTenant:
                 return copy.deepcopy([r for r in self.sold_lines if r["parent"] in names])
             if names and "item_row_reference" in text:             # the promotion's rows on them
                 return copy.deepcopy([r for r in self.sold_rows if r["parent"] in names])
-            during = any(x[:2] == ["posting_date", "<="] and x[2] >= "2026-12-01" for x in filters)
+            during = any(x[:2] == ["posting_date", "between"] and x[2][1] >= "2026-12-01" for x in filters)
             part = "shapes" if "as n\"" in text else "transactions" if "count(distinct" in text else "lines" if "sum(" in text else ""
             if part == "shapes":                                   # the promotion's rows, each beside its sale's lines
                 return copy.deepcopy(self.rows_sold)
@@ -407,8 +407,7 @@ class ServiceTest(unittest.TestCase):
         f = json.loads(rows[0][3])
         self.assertIn([app.ROW, "promotion_name", "=", "P-MILK"], f)
         self.assertIn(["is_return", "=", 0], f)
-        self.assertIn(["posting_date", ">=", "2026-12-01"], f)
-        self.assertIn(["posting_date", "<=", "2026-12-07"], f)
+        self.assertIn(["posting_date", "between", ["2026-12-01", "2026-12-07"]], f)     # one filter: the date index serves no "to" of its own
         self.assertIn(["transaction_mode", "not in", ["Delivery", "Quotation"]], f)     # 0.4: an order is the sale
         lines = [c for c in self.shop.calls if c[0] == "rows" and "base_net_amount" in c[2]]
         self.assertEqual({c[1] for c in lines}, {"POS Invoice", "Sales Invoice"})     # the results: till and online
@@ -865,7 +864,7 @@ class Chunks(unittest.TestCase):
         names = [f"ITEM-{i:05d}" for i in range(1000)]
         parts = app.chunks(names)
         self.assertEqual(sum(parts, []), names)
-        self.assertTrue(all(len(json.dumps(p)) <= app.CHUNK_BYTES for p in parts))
+        self.assertTrue(all(app.sent(p) <= app.CHUNK_BYTES for p in parts))
         self.assertEqual(app.chunks([]), [[]])
 
 

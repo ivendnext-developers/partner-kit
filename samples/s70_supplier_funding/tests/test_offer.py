@@ -63,7 +63,6 @@ TILL = {
     "a group's own Buy row takes nothing off": (master([side(G, kind="Item Group", pct=25)], [side("Y", pct=100)]), "Z", 1, 40),
     "bought by amount": (master([side("X", 0, bill=150)], [side("X", pct=50)]), "X", 2, 150),
     "20% off a box of six": (master([ANY], [side("X", pct=20, must=0, uom="Box")]), "X", 6, 480),
-    "two rows to choose from: the one that leaves the least": (master([ANY], [side("X", pct=10, must=0), side("X", pct=30, must=0)]), "X", 1, 70),
 }
 LIST = {"X": 100.0, "Y": 60.0, "Z": 40.0}
 
@@ -76,9 +75,15 @@ def deal(m, item, prices=LIST):
 class Price(unittest.TestCase):
     def test_every_kind_of_offer_as_the_till_charged_it(self):
         for name, (m, item, units, paid) in TILL.items():
-            now, there = deal(m, item)
+            now, there, _counted = deal(m, item)
             self.assertAlmostEqual(there * units, paid, 6, name)
             self.assertAlmostEqual(now, LIST[item], 6, name)
+
+    def test_two_rows_to_choose_from_are_read_as_the_one_that_leaves_the_least(self):
+        self.assertEqual(deal(master([ANY], [side("X", pct=10, must=0), side("X", pct=30, must=0)]), "X"), (100, 70, 1))
+
+    def test_a_box_is_one_unit_at_the_till_and_six_in_stock(self):
+        self.assertEqual(deal(master([ANY], [side("X", pct=20, must=0, uom="Box")]), "X"), (100, 80, 1 / 6))
 
     def test_a_price_that_cannot_be_told_says_why(self):
         self.assertEqual(deal(master([ANY], [side("X"), side(G, kind="Item Group")], 120), "X"), offer.MIX)
@@ -120,8 +125,20 @@ class Sums(unittest.TestCase):
     def test_the_rate_behind_sums_rounded_to_the_cent(self):
         for net, gross, lines, rate in ((173.91, 200, 1, 0.15), (156.53, 180, 1, 0.15), (108.88, 118.54, 1, 0.08875), (47.62, 50, 1, 0.05), (8695.70, 10000, 100, 0.15),
                                         (100, 100, 3, 0), (99.99, 100, 1, 0), (92.17, 100.00, 1, 0.085)):
-            self.assertAlmostEqual(offer.share_of(net, gross, lines), 1 / (1 + rate), 9, (net, gross))
-        self.assertAlmostEqual(offer.share_of(0.01, 0.02, 1), 0.5, 2)          # nothing to tell a rate by
+            self.assertAlmostEqual(offer.share_of([(net, gross, lines)]), 1 / (1 + rate), 9, (net, gross))
+        cheap = (190.0, 200, 100)               # 100 lines of 2.00 with 5.5%: each net is rounded from 1.8957 to 1.90
+        self.assertAlmostEqual(offer.share_of([cheap, (94.79, 100, 1)]), 1 / 1.055, 9)      # one dearer line settles it
+        self.assertIsNone(offer.share_of([(100, 100, 1), (100, 115, 1)]))
+        self.assertIsNone(offer.share_of([]))
+
+    def test_goods_and_stores_that_are_new_are_measured_on_the_last_days(self):
+        then, now = {("X", A): 6}, {("X", A): 1, ("X", B): 2, ("N", A): 3}
+        self.assertEqual(offer.days_of(then, now, ["X", "N"]), ({("X", A): 6, ("X", B): 2, ("N", A): 3}, True, (["N"], [B])))
+        self.assertEqual(offer.days_of({("X", A): -1}, now, ["X"]), (now, False, ([], [])))
+        w = ((D(2026, 1, 9), D(2026, 1, 15)), (D(2026, 12, 18), D(2026, 12, 24)))
+        self.assertEqual(offer.days_words(*w, True, (["N"], [B, C])), "The same weekdays last year, 2026-01-09 to 2026-01-15; for 1 new item and 2 new stores, 2026-12-18 to 2026-12-24")
+        self.assertEqual(offer.days_words(*w, True, ([], [])), "The same weekdays last year, 2026-01-09 to 2026-01-15")
+        self.assertTrue(offer.days_words(*w, False, ([], [])).endswith("the last days instead, 2026-12-18 to 2026-12-24"))
         self.assertIsNone(offer.shares_of([])("X", A))
 
     def test_below_cost_to_the_cent(self):
@@ -145,8 +162,8 @@ def price(rate, item="X", **kw):
     return {"item_code": item, "price_list_rate": rate, "uom": "Nos", "packing_unit": 0, "currency": "KES", **kw}
 
 
-def check(m=None, terms=OWN, items=("X",), stores=(A, B), sold=None, stock=None, costs=None, like=None, prices=None, lists=None, share=None, mine=None):
-    rows = {i: {"name": i, "item_name": f"{i} name", "stock_uom": "Nos", "is_stock_item": 1, "item_group": "Other"} for i in items}
+def check(m=None, terms=OWN, items=("X",), stores=(A, B), sold=None, stock=None, costs=None, like=None, prices=None, lists=None, share=None, mine=None, **row):
+    rows = {i: {"name": i, "item_name": f"{i} name", "stock_uom": "Nos", "is_stock_item": 1, "item_group": "Other", **row.get(i, {})} for i in items}
     return offer.check_of(offer.offer_of(m or master([ANY], [side("X", pct=20, must=0)])), terms, rows, list(stores),
                           prices or {("Retail", i): [price(LIST.get(i, 100), i)] for i in items}, lists or dict.fromkeys(stores, "Retail"), {},
                           share or (lambda i, s: 0.8), costs or {(i, ""): 50 for i in items}, stock or {}, sold or {}, like, "2026-12-20", "KES", mine)
@@ -202,7 +219,31 @@ class Check(unittest.TestCase):
 
     def test_the_like_promotions_units_by_store(self):
         c = check(like={("X", A): 7, ("W", A): 2, ("X", C): 9})
-        self.assertEqual({s["store"]: s["like_units"] for s in c["check_stores"]}, {A: 7, B: 0})
+        self.assertEqual({s["store"]: s["like_units"] for s in c["check_stores"]}, {A: 9, B: 0})        # all it sold there, other goods too
+
+    def test_goods_sold_by_weight_are_said_and_not_priced(self):
+        c = check(sold={("X", A): 5}, stock={("X", A): (9, 0)}, stores=(A,), X={"custom_is_weighted_item": 1})
+        self.assertEqual((c["check_items"][0]["look"], c["check_left_out"], c["check_margin_offer"]), (offer.WEIGHED, 1, 0))
+
+    def test_a_template_and_a_line_that_is_off_are_no_goods_of_the_offer(self):
+        c = check(items=("X", "T", "O"), T={"has_variants": 1}, O={"disabled": 1}, sold={("X", A): 1, ("X", B): 1}, stock={("X", A): (9, 0), ("X", B): (9, 0)})
+        self.assertEqual(([x["item"] for x in c["check_items"]], c["check_short"]), (["X"], 0))
+
+    def test_a_dead_line_of_a_group_is_no_shortage_and_a_named_new_one_is(self):
+        kw = {"items": ("X", "N"), "sold": {("X", A): 1, ("X", B): 1}, "stock": {("X", A): (9, 0), ("X", B): (9, 0)}}
+        c = check(master([ANY], [side("Other", kind="Item Group", pct=20, must=0)]), **kw)
+        self.assertEqual((c["check_short"], [x["look"] for x in c["check_items"]]), (0, ["No stock", ""]))
+        kw["stock"][("N", A)] = (5, 0)          # the offer names it, it never sold, and it has reached one store of two
+        c = check(master([ANY], [side("X", pct=20, must=0), side("N", pct=20, must=0)]), **kw)
+        self.assertEqual({s["store"]: s["short_items"] for s in c["check_stores"]}, {A: "", B: "N"})
+
+    def test_the_suppliers_money_is_by_the_unit_the_till_counts(self):
+        boxes = master([ANY], [side("X", pct=20, must=0, uom="Box")])
+        rows = {"X": {"name": "X", "stock_uom": "Nos", "is_stock_item": 1}}
+        c = offer.check_of(offer.offer_of(boxes), {"basis": spf.PER_UNIT, "rate": 6.0, "cap": 0.0}, rows, [A], {("Retail", "X"): [price(100)]}, {A: "Retail"},
+                           {("X", "Box"): 6.0}, lambda i, s: 0.8, {("X", ""): 50}, {("X", A): (30, 0)}, {("X", A): 60}, None, "2026-12-20", "KES")
+        # ten boxes sold are sixty: 60 x 14 = 840, and 6.00 a box on ten boxes
+        self.assertEqual((c["check_margin_now"], c["check_margin_offer"], c["check_stores"][0]["short_items"]), (1800, 900, "X (30)"))
 
     def test_an_item_beside_the_fundings_own_is_priced_and_not_listed(self):
         c = check(master([ANY], [side("X"), side("Y")], 120), items=("X", "Y"), mine=["X"])
@@ -210,13 +251,18 @@ class Check(unittest.TestCase):
 
     def test_the_words(self):
         c = check(costs={("X", ""): 70}, sold={("X", A): 10}, stock={("X", A): (50, 0)}, stores=(A,))
-        w = (D(2026, 1, 9), D(2026, 1, 15))
-        self.assertEqual(offer.summary_of(c, w, True, ["P-JAN"], "KES"),
-                         "1 of 1 items sells below cost: X name. On the 10 units of the same days last year you would earn -60.00 KES (-9%) in the offer "
+        self.assertEqual(offer.summary_of(c, True, ["P-JAN"], "KES"),
+                         "1 of 1 items sells below cost: X name. The 10 units of the same days last year, each sold in a full deal, earn -60.00 KES (-9%) in the offer "
                          "and 100.00 KES (12%) without it. To earn the same: no number of units: each one sold loses money. "
                          "Some of last year's units sold on another promotion: P-JAN.")
-        self.assertEqual(offer.days_words(w, True), "The same weekdays last year, 2026-01-09 to 2026-01-15")
-        self.assertIn("Nothing sold in these days last year or lately", offer.summary_of(check(), w, False, [], ""))
+        self.assertIn("Nothing sold in these days last year or lately", offer.summary_of(check(), False, [], ""))
+
+    def test_the_answer_of_the_press_is_never_cut(self):
+        c = check(costs={("X", ""): 70}, sold={("X", A): 1234567}, stores=[f"Store {i}" for i in range(200)] + [A])
+        says = "Checked: it starts 2026-12-18. " + offer.answer_of(c, "KES") + spf.clash_words([{"promotion": f"SUMMER-CAMPAIGN-{i}"} for i in range(9)])
+        self.assertIn("No number of units".lower(), says)
+        self.assertLessEqual(len(says), 280 + 60)                    # only the names of the clashes can go over, and they come last
+        self.assertLess(says.index("other promotions clash"), 280)
 
 
 class Site:
@@ -251,7 +297,7 @@ class Site:
         return copy.deepcopy(found)
 
     def rows(self, doctype, fields, filters, timeout=None, group_by="", most=0):
-        text, day = json.dumps(fields), next((f[2] for f in filters if f[:2] == ["posting_date", ">="]), "")
+        text, day = json.dumps(fields), next((f[2][0] for f in filters if f[:2] == ["posting_date", "between"]), "")
         self.calls.append((doctype, text, json.dumps(filters), most))
         got = {"Company": [{"name": "Demo", "default_currency": "KES"}], "Bin": self.bins, "Item Price": self.prices, app.MASTER: [],
                "Warehouse": [{"name": s, app.STORE_LIST: p} for s, p in self.homes.items()]}.get(doctype)
@@ -298,7 +344,8 @@ class Press(unittest.TestCase):
         code, says = self.press()
         f = self.site.funding
         self.assertEqual((code, f["check_units"], f["check_margin_now"], f["check_margin_offer"], f["check_needed"]), (200, 10, 300, 140, "22 units (+120%)"))
-        self.assertTrue(says.startswith("Checked: it starts 2026-12-18. On the 10 units of the same days last year you would earn 140.00 KES (22%)"), says)
+        self.assertEqual(says, "Checked: it starts 2026-12-18. Margin 140.00 KES (22%) in the offer and 300.00 KES (38%) without it. "
+                               "To earn the same: 22 units (+120%). 1 of 2 stores short of stock.")
         self.assertEqual((f["check_days"], f["lift_words"], f["units"], f["checked_at"]), ("The same weekdays last year, 2025-12-19 to 2025-12-25", "Not started", 0, f["worked_out_at"]))
         self.assertTrue(f["summary"].startswith("It starts 2026-12-18: nothing has sold on it yet."))
         self.assertEqual([(s["store"], s["short_items"]) for s in f["check_stores"]], [(B, "X (4)"), (A, "")])
@@ -335,7 +382,8 @@ class Press(unittest.TestCase):
         _code, says = self.press()
         f = self.site.funding
         self.assertEqual((f["check_units"], f["check_days"]), (2, "Nothing sold in these days last year: the last days instead, 2026-12-03 to 2026-12-09"))
-        self.assertIn("On the 2 units of the last days", says)
+        self.assertIn("Margin 28.00 KES", says)
+        self.assertTrue(f["check_summary"].startswith("The 2 units of the last days"), f["check_summary"])
 
     def test_c6_another_promotion_ran_then(self):
         self.site.on_offer = [{"promotion": "P-XMAS"}, {"promotion": "P-X"}]
@@ -363,7 +411,45 @@ class Press(unittest.TestCase):
         self.press()
         self.assertEqual(self.site.funding["check_units"], 3)
         asked = [json.loads(c[2]) for c in self.site.calls if c[0] == app.TILL and " as previous" in c[1]]
-        self.assertIn([["posting_date", ">=", "2025-12-19"], ["posting_date", "<=", "2026-03-25"]], [f[-2:] for f in asked])
+        self.assertIn(["posting_date", "between", ["2025-12-19", "2026-03-25"]], [f[-1] for f in asked])
+
+    def test_c8b_what_the_reads_ask_for(self):
+        # the stand-in answers whatever is asked, so the questions are pinned: each sale once, at the offer's stores, in stock units
+        self.press()
+        sums = [(c[0], c[1], json.loads(c[2])) for c in self.site.calls if len(c) == 4 and " as units" in c[1] and "sum(" in c[1]]
+        self.assertEqual({d for d, _f, _x in sums}, {app.TILL, app.ONLINE})
+        for doctype, fields, filters in sums:
+            for need in app.SOLD if doctype == app.TILL else app.INVOICED:
+                self.assertIn(need, filters)
+            self.assertTrue(any(f[1:] == ["warehouse", "in", [A, B]] for f in filters), filters)
+            self.assertIn(".stock_qty) as units", fields)
+        (bins,) = [json.loads(c[2]) for c in self.site.calls if c[0] == "Bin"]
+        self.assertIn(["warehouse", "in", [A, B]], bins)
+        (then,) = [json.loads(c[2]) for c in self.site.calls if len(c) == 4 and " as promotion" in c[1]]
+        self.assertIn(["posting_date", "between", ["2025-12-19", "2025-12-25"]], then)
+
+    def test_c8d_the_last_days_are_read_for_what_is_new_alone(self):
+        self.site.items.append({**self.site.items[0], "name": "N"})
+        self.site.masters["P-X"]["table_get_items"].append(side("N", pct=20, must=0))
+        self.site.sold["2026-12-03"] = [{"item": "N", "store": A, "units": 3}]
+        self.press()
+        asked = [json.loads(c[2]) for c in self.site.calls if len(c) == 4 and c[0] == app.TILL and "sum(" in c[1] and " as units" in c[1]]
+        late = [f for f in asked if ["posting_date", "between", ["2026-12-03", "2026-12-09"]] in f]
+        self.assertEqual([next(x[3] for x in f if x[1:3] == ["item_code", "in"]) for f in late], [["N"]])
+        f = self.site.funding
+        self.assertEqual((f["check_units"], f["check_days"]), (13, "The same weekdays last year, 2025-12-19 to 2025-12-25; for 1 new item, 2026-12-03 to 2026-12-09"))
+
+    def test_c8c_a_clash_is_in_the_answer(self):
+        fake = self.site.rows
+        other = {"name": "P-CLASH", "description": "Clash", "has_valid_date": 1, "start_date": "2026-12-18", "end_date": "2026-12-19"}
+
+        def rows(doctype, fields, filters, **kw):
+            if doctype != app.MASTER:
+                return fake(doctype, fields, filters, **kw)
+            text = json.dumps(fields)
+            return [other] if '"description"' in text else [{"name": "P-CLASH", "source_type": "Item", "source_key": "X"}] if "Get Side" in text else []
+        self.site.rows = rows
+        self.assertTrue(self.press()[1].endswith("1 other promotion clashes: P-CLASH."))
 
     def test_c9_an_online_order_counts_and_the_invoice_of_a_tills_order_does_not(self):
         self.site.online["2025-12-19"] = [{"item": "X", "store": A, "units": 5, "sales_order": "SO-1"}, {"item": "X", "store": A, "units": 2, "sales_order": "SO-2"}]
@@ -411,6 +497,24 @@ class Press(unittest.TestCase):
         self.site.bins.append({"item_code": "X", "warehouse": "Main depot", "valuation_rate": 50, "actual_qty": 900, "ordered_qty": 0})
         self.press()
         self.assertEqual({s["store"] for s in self.site.funding["check_stores"]}, {A, B})
+
+    def test_c16b_so_it_does_at_a_dozen_stores_with_any_length_of_code(self):
+        import urllib.parse
+        for code in ("{:05d}", "60012345{:05d}", "PROMOTED-ITEM-{:05d}-LARGE"):
+            for n in (5, 12, 18, 25):
+                self.setUp()
+                self.site.items = [{"name": code.format(i), "item_group": "Other", "stock_uom": "Nos", "is_stock_item": 1} for i in range(300)]
+                self.site.masters["P-X"]["table_get_items"] = [side("Other", kind="Item Group", pct=20, must=0)]
+                self.site.masters["P-X"]["table_applicable_source"] = [{"source_type": "Warehouse", "source": f"Store {i:02d} Main Street - ABC"} for i in range(n)]
+                real, sent = app.Tenant("https://a-long-retailer-name.staging.example.com", "k", "s"), []
+                real._open = lambda method, url, *a: sent.append(url) or {"data": []}
+                fake = self.site.rows
+                self.site.rows = lambda dt, fields, filters, timeout=None, group_by="", most=0: real.rows(dt, fields, filters, group_by=group_by, most=most) and None or fake(dt, fields, filters, group_by=group_by, most=most)
+                self.press()                                            # before its first day
+                self.svc.sold(real, {"name": "P-X", "start": D(2026, 12, 1), "end": D(2026, 12, 24)}, [r["name"] for r in self.site.items],
+                              [f"Store {i:02d} Main Street - ABC" for i in range(n)], app.Clock(None, 6), D(2026, 12, 10), [])          # while it runs
+                self.assertGreater(len(sent), 20)
+                self.assertLess(max(len("GET  HTTP/1.1\r\n") + len(u.split(".com", 1)[1]) for u in sent), 4094, (code, n))
 
     def test_c16_every_address_stays_under_the_sites_limit(self):
         import urllib.parse

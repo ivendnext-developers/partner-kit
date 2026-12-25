@@ -53,10 +53,10 @@ Does the offer make money, and is there stock for it? Make a *Promotion funding*
 
 | It shows | What it is |
 |---|---|
-| **What to look at** | the items below cost, by name; the margin in the offer beside the margin now; the stores short of stock |
-| **Margin now**, **Margin in the offer** | what the units sold in the days compared earn, at the price list and at the offer's prices: before tax, less cost. The supplier's money is in the second, up to its cap |
+| **What to look at** | the items below cost, by name; the margin in the offer beside the margin now; the stores short of stock; another promotion that some of last year's units sold on |
+| **Margin now**, **Margin in the offer** | what the units sold in the days compared earn, at the price list and at the offer's prices: before tax, less cost, as if every unit sold in a full deal. The supplier's money is in the second, up to its cap |
 | **Units needed** | how many units, in the same mix, earn in the offer what those units earn now |
-| **Days compared with** | the same weekdays a year before. Where none of the items sold then, as many days up to yesterday |
+| **Days compared with** | the same weekdays a year before. For a new item, or a store opened since, as many days up to yesterday |
 | **By item** | the price now and in the offer, the cost, what a unit earns now and will earn, the units sold then, and what to look at. Where stores differ, the store that earns the least |
 | **By store** | the units sold then, on hand, on order, what the store sold on the *Last like promotion*, and what it is short of |
 
@@ -64,6 +64,8 @@ Does the offer make money, and is there stock for it? Make a *Promotion funding*
 - **Next week's offers side by side:** the list *Offer checks*.
 - **The last like promotion:** choose it on the funding, and each store shows the units it sold on it.
 - **It is a sum, not a forecast.** It says what the offer does to the units that sold before, never how many more will sell.
+- **Goods sold by weight** have no margin here. The till takes an offer off whole units only: at 20% off, 0.45 kg pays the full price. Give such goods a dated price instead.
+- **Stock is today's.** Check again nearer the day.
 
 To copy into your own app: `offer.py` `deal_price` (what one full deal costs, as the till prices 26 kinds of offer), `price_on` (the price list's row that the till picks) and `shares_of` (the tax in a price, read from the item's own sales).
 
@@ -191,5 +193,6 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **A changed order's coupon rows are the first order's.** The till copies them as they were: 20.00 on two units still says 20.00 when the order has four, and a row still names a line that was dropped. The lines name the ones they were copied from (`pos_invoice_item`), so `coupons.taken_off` goes back to the first order for the cut a unit, and multiplies it by the units the order has now, less those returned.
 - **The coupons given out:** `Coupon Detail` rows through the sale's list (`coupon`, `serial_number`), and *Coupon Ledger* for the marks (`coupon_code` is the coupon record, `coupon_redemption_transaction` the mark).
 - **The check before the first day** (`offer.py`): the item prices of each store's price list (*Selling Price List* on the store, else the one its till sold from), with `customer`, `supplier` and `batch_no` *not set*, `packing_unit` and the dates; the units of a year ago with the sums above, and the orders changed or cancelled up to 90 days later. The rate of tax is the roundest one that the lines' `base_net_amount` and `base_amount` allow, because each line is rounded to the cent: 173.91 before tax in 200.00 is 15%.
-- **A long list** of items or sales is cut by bytes (2,000 to a read), so each address stays under 4 KB.
+- **A long list** of items or sales is cut by the bytes it takes in the address (2,500 to a read, less the list of stores beside it; a quote takes three), so each address stays under 4 KB.
+- **The sales of some days** are asked for with one `between` on `posting_date`. With `>=` and `<=` the site's database uses its index for the first alone, and a week of a year ago reads every sale since.
 - **What it sends outside:** nothing to anyone else. The service reads the site as the app's user, as totals by store and item (for a coupon result, the sales that used the coupon one by one), with the item prices that are for everyone, and writes the app's funding, claim and coupon result records. It reads no customer.

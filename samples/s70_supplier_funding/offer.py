@@ -26,13 +26,13 @@ YEAR = 364                      # a year back on the same weekday: a weekend's o
 MOST_ROWS = 200                 # rows in each table: the ones to look at come first, and the summary says how many there are
 NAMED = 5                       # names in one line of text
 RATES = (0.01, 0.005, 0.0025, 0.001, 0.0005, 0.00025, 0.0001, 0.00005, 0.00001)     # the steps a rate of tax is set in, the roundest first
-SAME_SHARE = 0.002              # shares of tax this close are one rate (a sale's cents are rounded)
 FIELDS = ("check_summary", "check_days", "check_units", "check_margin_now", "check_margin_offer", "check_needed", "check_below",
           "check_left_out", "check_short", "check_like")
 TABLES = ("check_items", "check_stores")
 NOT_STARTED = "Not started"     # lift_words before the first day
 FIXED_TYPE = "Fixed Price"
-NO_COST, NO_TAX, MIX = "No cost", "Never sold, so its tax is not known", "Its price depends on what else is in the deal"
+NO_COST, NO_TAX, MIX = "No cost", "Not sold lately, so its tax is not known", "Its price depends on what else is in the deal"
+WEIGHED = "Sold by weight: the till takes an offer off whole units only"
 
 
 def _n(v) -> float:
@@ -54,6 +54,26 @@ def last_year(start: datetime.date, end: datetime.date) -> tuple[datetime.date, 
 def lately(start: datetime.date, end: datetime.date, today: datetime.date) -> tuple[datetime.date, datetime.date]:
     """As many days as the offer runs, up to yesterday: what a chain with no sales a year ago is measured on."""
     return today - datetime.timedelta(days=(end - start).days + 1), today - datetime.timedelta(days=1)
+
+
+def new_of(then: dict, items: list, stores: list) -> tuple:
+    """(the items, the stores) that sold nothing in the days of a year ago: a new line, a store opened since. All of the items when
+    none did."""
+    sold = {k for k, v in then.items() if v > 0}
+    return [i for i in items if i not in {i for i, _s in sold}], [s for s in stores if s not in {s for _i, s in sold}] if sold else []
+
+
+def days_of(then: dict, recent: dict, items: list) -> tuple:
+    """({(item, store): units}, whether any is of a year ago, (the items, the stores) measured on the last days instead). An item
+    that sold nowhere then (a new line), and a store that sold none of it then (opened since), are measured on the last days:
+    beside goods a year old they would read as selling nothing."""
+    sold_then = {k: v for k, v in then.items() if v > 0}
+    if not sold_then:
+        return recent, False, ([], [])
+    old_items, old_stores = {i for i, _s in sold_then}, {s for _i, s in sold_then}
+    late = {k: v for k, v in recent.items() if v > 0 and (k[0] not in old_items or k[1] not in old_stores)}
+    return {**{k: v for k, v in then.items() if k not in late}, **late}, True, (
+        sorted({i for i, _s in late} - old_items & set(items)), sorted({s for _i, s in late} - old_stores))
 
 
 # ---- the price -----------------------------------------------------------------------------------------------------
@@ -104,8 +124,8 @@ def _off(r: dict, price: float, qty: float) -> float:
 
 
 def deal_price(offer: dict, item: str, group: str, unit_of, price, factor) -> tuple | str:
-    """(the price of a stock unit without the offer, the same in it), one full deal of ``item`` shared over its units, or why
-    there is none. ``unit_of(row)``: the unit the row names, else the item's stock unit; ``price(item, unit, qty)``: the list
+    """(the price of a stock unit without the offer, the same in it, the units the till counts in a stock unit: a sixth for a box
+    of six), one full deal of ``item`` shared over its units, or why there is none. ``unit_of(row)``: the unit the row names, else the item's stock unit; ``price(item, unit, qty)``: the list
     price of one unit on a line of ``qty``, or None; ``factor(unit)``: the stock units in it, or None.
 
     As the till prices each kind (measured, 0.8): where an item is on both sides, the units it takes to buy are at the list
@@ -166,28 +186,32 @@ def _deal(offer, item, group, buys, gets, fixed, unit_of, price, factor) -> tupl
         off = sum(_off(r, prices[unit_of(r)], _n(r.get("quantity"))) for r in gets)
     else:
         off = sum(_off(r, prices[unit_of(r)], qty[unit_of(r)]) for r in buys if _t(r.get("source_type")) == "Item")
-    return listed / units, max(listed - off, 0.0) / units
+    return listed / units, max(listed - off, 0.0) / units, sum(qty.values()) / units
 
 
 # ---- the tax -------------------------------------------------------------------------------------------------------
 
-def share_of(net: float, gross: float, lines: float) -> float:
-    """The part of a price that is before tax, from what ``lines`` sale lines came to. Each line's net is rounded to the cent (and
-    a sale's last one carries what is left over), so the sums point at a rate and do not give it: 2 at 100.00 with 15% come to
-    173.91. The roundest rate they allow is the rate; with none, what they give."""
-    slack = min(0.01 * max(lines, 1), net / 2)
-    low, high, seen = gross / (net + slack) - 1, gross / (net - slack) - 1, gross / net - 1
+def share_of(sums: list) -> float | None:
+    """The part of a price that is before tax, from what sale lines came to: [(net, gross, how many lines)]. Each line's net is
+    rounded to the cent (and a sale's last one carries what is left over), so a sum points at a rate and does not give it: 2 at
+    100.00 with 15% come to 173.91. The roundest rate that every sum allows is the rate; None: they have no one rate."""
+    low, high = -1.0, float("inf")
+    for net, gross, lines in sums:
+        slack = min(0.01 * max(lines, 1), net / 2)
+        low, high = max(low, gross / (net + slack) - 1), min(high, gross / (net - slack) - 1)
+    if low > high or not sums:
+        return None
     for step in RATES:
-        rate = round(seen / step) * step
+        rate = round((low + high) / 2 / step) * step
         if low <= rate <= high:
             return 1 / (1 + rate)
-    return net / gross
+    return 1 / (1 + (low + high) / 2)
 
 
 def shares_of(*reads: list):
     """``share(item, store)``: the part of a price that is before tax, from sales with no discount on the whole sale (``item``,
-    ``store``, ``net``, ``gross``, ``lines``: how many lines they are, else one), the first read that has the item at the store, then anywhere; an item that never sold
-    takes the others' share when they all have one; else None. Each read is asked before the next."""
+    ``store``, ``net``, ``gross``, ``lines``: how many lines they are, else one). Where one rate explains them all it is that one, for
+    an item that never sold too; else the item's own at the store, then anywhere, from the first read that has it; else None."""
     by_store, by_item, every = {}, {}, []
     for rows in reads:
         sums: dict = {}
@@ -198,12 +222,11 @@ def shares_of(*reads: list):
                     for i, v in enumerate((_n(r["net"]), _n(r["gross"]), _n(r.get("lines")) or 1.0)):
                         s[i] += v
         for k, s in sums.items():
-            (by_store if isinstance(k, tuple) else by_item).setdefault(k, share_of(*s))
-            if not isinstance(k, tuple):
+            (by_store if isinstance(k, tuple) else by_item).setdefault(k, share_of([s]))
+            if isinstance(k, tuple):
                 every.append(s)
-    shares = [share_of(*s) for s in every]
-    one = share_of(*(sum(s[i] for s in every) for i in range(3))) if shares and max(shares) - min(shares) <= SAME_SHARE else None
-    return lambda item, store: by_store.get((item, store)) or by_item.get(item) or one
+    one = share_of(every)
+    return lambda item, store: one or by_store.get((item, store)) or by_item.get(item)
 
 
 # ---- the check -----------------------------------------------------------------------------------------------------
@@ -281,7 +304,9 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
         plist, cost = lists.get(store) or "", costs.get((item, store)) or costs.get((item, ""))
         d = deal(item, plist) if plist else "No price list"
         part = None if isinstance(d, str) else share(item, store)
-        if isinstance(d, str):
+        if _n(items[item].get("custom_is_weighted_item")):
+            c["why"] = WEIGHED
+        elif isinstance(d, str):
             c["why"] = f"No price on {plist}" if d == "No price" else d
         elif part is None:
             c["why"] = NO_TAX
@@ -291,17 +316,20 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
             c["why"] = NO_COST                  # its prices still show
         elif not c["why"]:
             c.update(cost=cost, paid={
-                spf.PER_UNIT: terms["rate"], spf.SHARE: (d[0] - d[1]) * terms["rate"] / 100}.get(terms["basis"], 0.0))
+                spf.PER_UNIT: terms["rate"] * d[2], spf.SHARE: (d[0] - d[1]) * terms["rate"] / 100}.get(terms["basis"], 0.0))
         return c
 
-    names = [i for i in sorted(items if mine is None else mine) if i in items and not left_out(offer, i, _t(items[i].get("item_group")))]
+    names = [i for i in sorted(items if mine is None else mine) if i in items and not left_out(offer, i, _t(items[i].get("item_group")))
+             and not _n(items[i].get("has_variants")) and not _n(items[i].get("disabled"))]        # no till sells a template or a line that is off
     by_store = {s: {"store": s, "units_before": 0.0, "on_hand": 0.0, "on_order": 0.0, "like_units": 0.0, "short": []} for s in stores}
+    named = {_t(r.get("source_key")) for r in offer["buy"] + offer["get"] if _t(r.get("source_type")) == "Item"}
     lines, total = [], {"units": 0.0, "now": 0.0, "there": 0.0, "paid": 0.0, "sales_now": 0.0, "sales_there": 0.0}
     for item in names:
         row = items[item]
         kept = row.get("is_stock_item") is None or _n(row.get("is_stock_item")) == 1
         met = [s for s in stores if sold.get((item, s), 0) > 0 or sum(stock.get((item, s), (0, 0))) > 0]
-        cells = [cell(item, s) for s in met or stores]
+        unsold = item in named and not any(sold.get((item, s), 0) > 0 for s in stores)       # a new line: a store that holds none has it to come
+        cells = [cell(item, s) for s in (stores if unsold or not met else met)]
         good = [c for c in cells if not c["why"]]
         for c in good:
             for k, v in (("units", 1), ("now", c["now"] - c["cost"]), ("there", c["there"] - c["cost"]), ("paid", c["paid"]),
@@ -314,11 +342,10 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
             b["on_hand"] += c["hand"]
             b["on_order"] += c["order"]
             miss = c["units"] - max(c["hand"], 0.0) - c["order"]
-            if kept and (miss > 0.0005 or (not met and miss > -0.0005)):
+            if kept and (miss > 0.0005 or ((unsold or not met) and miss > -0.0005)):
                 short.append(c["store"])
-                b["short"].append((-miss, f"{item} ({_q(miss)})" if miss > 0.0005 else item))
-        for s in stores if like else ():
-            by_store[s]["like_units"] += like.get((item, s), 0.0)
+                if miss > 0.0005 or unsold:         # a line of a group that no store has or sells says so on its own line alone
+                    b["short"].append((-miss, f"{item} ({_q(miss)})" if miss > 0.0005 else item))
         low = min(good, key=lambda c: (c["there"] - c["cost"], c["store"])) if good else None
         under = [c for c in good if below(c["there"], c["cost"])]
         words, why = [], sorted({c["why"] for c in cells} - {""})
@@ -329,6 +356,8 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
             words.append(f"{why[0]}{_of(sum(1 for c in cells if c['why']), len(cells))}")
         if short:
             words.append("No stock" if not met else "Short" + (_of(len(short), len(cells)) or ("" if len(cells) == 1 else " at every store")))
+        if not cells:
+            words.append("No store has sold it yet")
         units = sum(c["units"] for c in cells)
         shown = low or next((c for c in cells if "now" in c), {})
         lines.append({"item": item, "item_name": _t(row.get("item_name")) or item, "units_before": spf._r(units),
@@ -345,6 +374,9 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
     cap = 0.0 if terms["basis"] == spf.FIXED else terms["cap"]
     _count, needed = needed_of(total["units"], total["now"], total["there"], terms["basis"],
                                money if terms["basis"] == spf.FIXED else paid, cap)
+    for (_item, s), units in (like or {}).items():      # all that promotion sold, this offer's items or not
+        if s in by_store:
+            by_store[s]["like_units"] += units
     for b in by_store.values():
         if lines and b["on_hand"] <= 0 and b["on_order"] <= 0 and not b["short"]:
             b["short"].append((0.0, "None of these items is in stock"))
@@ -363,21 +395,41 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
 
 # ---- the words -----------------------------------------------------------------------------------------------------
 
-def days_words(window: tuple, a_year_ago: bool) -> str:
+def days_words(year: tuple, recent: tuple, a_year_ago: bool, since: tuple) -> str:
     """The days the units are from, for the form."""
+    window = year if a_year_ago else recent
     what = "The same weekdays last year" if a_year_ago else "Nothing sold in these days last year: the last days instead"
-    return f"{what}, {window[0]} to {window[1]}"
+    new = [f"{len(x)} {k}{'' if len(x) == 1 else 's'}" for x, k in zip(since, ("new item", "new store")) if x]
+    return f"{what}, {window[0]} to {window[1]}" + (f"; for {' and '.join(new)}, {recent[0]} to {recent[1]}" if new else "")
 
 
-def summary_of(check: dict, window: tuple, a_year_ago: bool, on_offer: list, currency: str) -> str:
-    """What to look at, the worst first: the answer of the press is cut at 280 characters."""
-    x, cur, s = check["_"], f" {currency}" if currency else "", []
+def _margins(check: dict, currency: str) -> str:
+    x, cur = check["_"], f" {currency}" if currency else ""
+    return (f"{spf._money(check['check_margin_offer'])}{cur}{x['pct_there']} in the offer and {spf._money(check['check_margin_now'])}{cur}{x['pct_now']} without it")
+
+
+def answer_of(check: dict, currency: str) -> str:
+    """The answer of the press: figures and no names, so that nothing of it is lost at 280 characters; the form has the names."""
+    x, s = check["_"], []
+    if x["under"]:
+        s.append(f"{len(x['under'])} of {x['items']} items below cost.")
+    if x["counted"]:
+        s.append(f"Margin {_margins(check, currency)}. To earn the same: {check['check_needed'][:1].lower() + check['check_needed'][1:]}.")
+    if x["short"]:
+        s.append(f"{len(x['short'])} of {x['stores']} stores short of stock.")
+    if x["out"]:
+        s.append(f"{x['out']} with no margin here.")
+    return " ".join(s) or "Nothing to look at."
+
+
+def summary_of(check: dict, a_year_ago: bool, on_offer: list, currency: str) -> str:
+    """What to look at, on the form: the worst first, by name."""
+    x, s = check["_"], []
     if x["under"]:
         s.append(f"{len(x['under'])} of {x['items']} items sell{'s' if len(x['under']) == 1 else ''} below cost: {_some(x['under'])}.")
     if x["counted"]:
-        s.append(f"On the {_q(x['counted'])} units of {'the same days last year' if a_year_ago else 'the last days'} you would earn "
-                 f"{spf._money(check['check_margin_offer'])}{cur}{x['pct_there']} in the offer and {spf._money(check['check_margin_now'])}{cur}{x['pct_now']} "
-                 f"without it. To earn the same: {check['check_needed'][:1].lower() + check['check_needed'][1:]}.")
+        s.append(f"The {_q(x['counted'])} units of {'the same days last year' if a_year_ago else 'the last days'}, each sold in a full deal, earn "
+                 f"{_margins(check, currency)}. To earn the same: {check['check_needed'][:1].lower() + check['check_needed'][1:]}.")
     if x["short"]:
         s.append(f"Short of stock at {len(x['short'])} of {x['stores']} stores: {_some(x['short'])}.")
     if x["out"]:
