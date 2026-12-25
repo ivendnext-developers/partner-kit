@@ -172,12 +172,20 @@ class ManifestTest(unittest.TestCase):
         self.assertLess(names.index("lines"), names.index("sales"))                      # the stores before the totals
 
     def test_0_5_every_report_with_money_says_its_currency(self):
-        self.assertEqual({r["name"]: r["columns"][-1] for r in self.m["reports"]}, {"PP FLS Daily flashes": "currency", "PP FLS Stores against target": "currency"})
+        self.assertEqual({r["name"]: r["columns"][-1] for r in self.m["reports"]}, {n: "currency" for n in ("PP FLS Daily flashes", "PP FLS Stores against target", "PP FLS Stores week by week")})
         for dt in (fls.REPORT, fls.PERIOD):      # a hidden field is no column
             self.assertFalse(next(f for f in self.types[dt]["fields"] if f["fieldname"] == "currency").get("hidden"))
         line = {f["fieldname"] for f in self.types["PP FLS Period Store"]["fields"]}
-        (r,) = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
+        r, week = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
         self.assertTrue({c.split(".")[1] for c in r["columns"] if "." in c} == line - {"to_sell"})
+        self.assertTrue({c.split(".")[1] for c in week["columns"] if "." in c} == line - {"to_sell", "at_rate", "target_whole"})      # a finished week ends at what it sold
+
+    def test_0_6_the_weeks_have_a_report_of_their_own_and_leave_the_months_as_they_were(self):
+        against, week = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
+        self.assertEqual((against["filters"], week["filters"], week["order_by"]), ([["kind", "!=", periods.WEEK]], [["kind", "=", periods.WEEK]], "from_date desc"))
+        self.assertEqual(week["columns"][:2], ["from_date", "lines.store"])      # Desk cuts a period's name at some 13 letters: the day tells the weeks apart
+        kind = next(f for f in self.types[fls.PERIOD]["fields"] if f["fieldname"] == "kind")
+        self.assertEqual((kind["options"].split("\n"), kind["in_standard_filter"]), (["", periods.WEEK, periods.MONTH, periods.SEASON], 1))
 
     def test_0_5_the_period_opens_its_own_print(self):
         (p,) = [p for p in self.m["print_formats"] if p["doc_type"] == fls.PERIOD]

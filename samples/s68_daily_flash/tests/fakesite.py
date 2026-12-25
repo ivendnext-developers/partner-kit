@@ -18,6 +18,7 @@ class Site:
 
     def __init__(self, named_by):
         self.t, self.named_by, self.n, self.saves, self.reads = {}, named_by, 0, [], []
+        self.numbers = {}                   # {record type: {number field: 0}}: a site holds a number as 0 from the first save, a text field it leaves out
         self.unknown = set()                # fields a site on an earlier version of the app does not have: it drops them on a save
 
     def _stamp(self, d, who):
@@ -29,6 +30,8 @@ class Site:
         if d["name"] in self.t.setdefault(doctype, {}):
             raise app.TenantError(f"POST {doctype} -> HTTP 409", 409, "DuplicateEntryError")
         self.t[doctype][d["name"]] = d
+        for k, v in {**self.numbers.get(doctype, {}), "owner": who}.items():
+            d.setdefault(k, v)
         self._rows_named(d)
         self._stamp(d, who)
         return d
