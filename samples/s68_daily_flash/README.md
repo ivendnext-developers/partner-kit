@@ -14,7 +14,7 @@ This app makes a daily flash report: yesterday's sales against target, approved 
 Beside the flash, two lists that nobody approves (0.4):
 
 - **Store visitors:** how many of a store's visitors bought, by day and hour and over the last seven days, when a door counter's system sends its counts or someone loads its file;
-- **Sales against target:** each store's month, and any season you name, against its targets so far and what is still to sell.
+- **Sales against target:** each store's month, and any season you name: how far behind or ahead of its targets in money, the furthest behind first, with its area, where it ends at this rate and last year; printed for the meeting, and as a list to export (0.5).
 
 Finance reads the flash, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
@@ -40,7 +40,7 @@ What a partner usually changes:
 - **Who approves:** the workflow in `manifest.json` (Accounts Manager approves and reopens). The retailer can change its steps in Desk, and the app still works after: figures are worked out in *Draft* and *Reopened* alone, so a flash waiting at a step of their own stays as it was checked, and one moved on after *Approved* stays approved (`finished_as`, which the workflow writes). `tests/test_retailer_steps.py` holds it.
 - **Who receives it:** the notification's role, *PP FLS Reader*, and its words and print (`notifications`, `print_formats` in `manifest.json`).
 - **A door counter's own link:** `POST` and `PUT` on *PP FLS Store Visitors* with the key of a user that has *PP FLS Visitor Counter* alone (the [recipe](../../recipes/daily_flash.md#store-visitors) has the call). Who counts as having bought is `visits.py`.
-- **What a period compares:** `periods.py`. A season is the retailer's own record: a name and two dates.
+- **What a period compares:** `periods.py`. A season is the retailer's own record: a name and two dates. A store's *Area* is the group it sits in, in the retailer's warehouse tree (`areas_of`).
 - **When it is made:** the pass every hour (`app.json` `schedule`); yesterday is the site's day, in its time zone.
 - **The names:** the record types in `manifest.json`; `FLS_PREFIX` names them for the service.
 
@@ -51,15 +51,16 @@ More: the [recipe](../../recipes/daily_flash.md).
 **The customer sets, in this order:**
 
 1. The role **PP FLS Reader** for the people who receive the approved flash (the install makes it with no user). Each needs a user on the site, with an e-mail address.
-2. The day targets: in *PP FLS Target*, **Data Import** a spreadsheet of store, day and target sales before tax, one row a store and day. In the first year on iVendNext, add *Last year's sales before tax* from the old system in the same row: the flash uses it where iVendNext has no sales for that store and weekday. The app names a target by its store and day, so the site refuses a second row for the same store and day. To change targets, export them (Data Import's *Export*, with the *ID* column), edit the amounts and import the file with *Update existing records*.
+2. The day targets: in *PP FLS Target*, **Data Import** a spreadsheet of store, day and target sales before tax, one row a store and day. *Data Import* opens for a System Manager, or for a person in finance with the role **PP FLS Target Import** beside *Accounts User* (0.5). That role sees every import on the site, not only the targets': give it to the one or two people who load them. In the first year on iVendNext, add *Last year's sales before tax* from the old system in the same row: the flash uses it where iVendNext has no sales for that store and weekday. The app names a target by its store and day, so the site refuses a second row for the same store and day. To change targets, export them (Data Import's *Export*, with the *ID* column), edit the amounts and import the file with *Update existing records*.
 3. Each morning, yesterday's flash is ready in *PP FLS Report*: an Accounts Manager reads it and approves it. Give that person **Accounts User** as well: with Accounts Manager alone, Desk cannot show them the stores (warehouses) and answers *Insufficient Permission for Warehouse* on a target. Someone who only prepares the flash needs Accounts User: it gives them **Work out again**.
 4. For store visitors: a user for the counter's system with the role **PP FLS Visitor Counter** alone and its API key, or the counter's file, which someone who may use **Data Import** (as shipped, a System Manager) loads in *PP FLS Store Visitors*. Give **PP FLS Visitor Reader** to the managers who read them, each with a User Permission for their store that applies to *PP FLS Store Visitors*.
-5. For a season: a *PP FLS Period* with its name, company, first and last day. The app makes each month's by itself.
+5. For a season: a *PP FLS Period* with its name, company, first and last day. The app makes each month's by itself. A planner reads, prints and exports both with **PP FLS Reader**.
+6. For a store that was shut: the target of each shut day set to 0, and that day's flash worked out again (reopen it first if it is approved; it is mailed again when you approve it). The month then reads the store on the days it was open, and its whole target goes down by those days.
 
 What the app's role may do, and no more:
 
 - on the record types the app adds, read the targets, read and write the store visitors, and read, write and create the flashes and the periods (`permissions` in `manifest.json`);
-- from `role_rights`, run the Tender Collection Report, and read the day's POS Invoices (and report on them), Sales Invoices, till days and closes, tills, stores, companies and System Settings (the site's time zone), with a look-up of payment methods and users (the report's filters).
+- from `role_rights`, for the app's own user: run the Tender Collection Report, and read the day's POS Invoices (and report on them), Sales Invoices, till days and closes, tills, stores, companies and System Settings (the site's time zone), with a look-up of payment methods and users (the report's filters).
 
 It reads the invoices as totals, with no lines, and each till sale's till, cashier, customer and time, which it only counts: no customer is written on the flash. For store visitors it reads each till sale's till, day, time and kind, and writes counts. It posts nothing.
 
@@ -101,7 +102,9 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - An hour with no count is left out of the share, its sales too, and the record says how many. An hour that is there twice is not added up: the record says so until one row goes. A day's share is empty until the pass has read its sales, never 0%.
 - **The last seven days** are their sales over their visitors, never an average of seven shares, and say how many days there were when fewer than seven were counted. A day that arrives late moves the six after it.
 - The pass reads a count that someone sent or changed, and the last four days' again, for sales that came late. Each save carries the record's `modified`, so a count that arrives meanwhile is never written over.
-- **Sales against target** (`periods.py`) adds up the flashes' own store lines, up to yesterday, as they stand, approved or not yet. The share compares the sales of the days that had a target with those targets; a store with none shows no share. *Still to sell* is the target of the whole period less all its sales. Days with no flash are counted and said. A period is worked out until 35 days after its end, and later when a flash of it changes. A flash keeps the target it was worked out with: load the targets before the month starts, or work the day out again.
+- **Sales against target** (`periods.py`) adds up the flashes' own store lines, up to yesterday, as they stand, approved or not yet. The share compares the sales of the days that had a target with those targets; a store with none shows no share. *Behind or ahead* is those sales less those targets, in money: the stores are written furthest behind first, those with no target last, and a list sorts by it (the share is text). *At this rate* is the whole target times the share so far, to the nearest whole: arithmetic, not a forecast; the company's is worked out from its own share, not added up from the stores'. *Still to sell* is the target of the whole period less all its sales, and 0 once the period is over, when *At this rate* is what it sold. Days with no flash are counted and said. A period is worked out until 35 days after its end, and later when a flash of it changes. A flash keeps the target it was worked out with: load the targets before the month starts, or work the day out again.
+- **Last year for a period** adds up each flash's own last year (the same weekday 52 weeks back). *On last year* takes every store and day. **Same stores** adds up the like-for-like lines, so a store counts on each day it sold both this year and last, and a day it was shut counts on neither side: with a store shut for three days it reads +6.1% where the same stores over every day read +5.5%. The words stand under the figure and on the print.
+- **Where there is nothing to compare,** a line says *No target*, *No target yet* or *No last year*, on the period and beside the 0% of the flash's own table.
 
 ## When something is down
 
@@ -116,6 +119,14 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.5.0
+
+- **A planner's Monday page.** *Sales against target* says how far each store is behind or ahead in money and writes the furthest behind first. Each store has its area and where it ends at this rate; the company has last year and the same stores on last year, with the words that say which days count. A finished month that beat its plan no longer says *Still to sell*.
+- **It leaves the screen.** The period has a print of its own, on one page for a chain of about 30 stores, with the areas added up. *PP FLS Reader* may now **export** the periods and the flashes. A new report, *PP FLS Stores against target*, lists every store of every period, and both reports say their currency. *PP FLS Daily flashes* also shows the target and last year beside their shares, so that a 0% with nothing to compare is seen for what it is.
+- **Finance imports the targets itself,** with a role of its own, *PP FLS Target Import*. The update asks the administrator for it: Read, Write and Create on Desk's *Data Import*.
+- The flash's table says *No target* or *No last year* where a share reads 0%.
+- **Before the update** the new order, the finished month's words and the one-line summary come with the service; the new columns come with the update. **On release 26.12.0 an update leaves the flash's own rights as they were:** to let a reader export the daily flashes there, tick *Export* for *PP FLS Reader* on *PP FLS Report* in Role Permissions Manager. In a copy of S68, take `service/app.py`, `periods.py`, `fls.py`, `app.json` and `manifest.json`.
 
 ### 0.4.0
 

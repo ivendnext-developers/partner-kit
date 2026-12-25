@@ -108,9 +108,9 @@ CANARIES = [
      T + "test_s2_the_reads_name_the_day_the_company_last_year_and_the_report"),
     ("the service entry stays the listed one", "manifest.json", '"timeout_seconds": 10', '"timeout_seconds": 9',
      MF + "test_the_service_entry_is_the_listed_ones"),
-    ("a field 0.2 added that the record lacks is no change", D, "        if k not in doc and k in SINCE_0_2:\n            continue\n",
+    ("a field 0.2 added that the record lacks is no change", D, "        if k not in doc and k in LATER:\n            continue\n",
      "", C + "Changed.test_a_record_without_the_new_fields_is_no_change"),
-    ("a store line's new column the record lacks is no change", D, " if c in o or c not in SINCE_0_2)", ")",
+    ("a store line's new column the record lacks is no change", D, " if c in o or c not in LATER)", ")",
      C + "Changed.test_a_record_without_the_new_fields_is_no_change"),
     ('the 0.2 tables are compared', D, '"open_tills", "cashier_lines", "hour_lines")', '"open_tills")',
      C + "Changed.test_the_same_figures_are_no_change_and_a_blank_number_reads_as_0"),
@@ -147,7 +147,7 @@ CANARIES = [
      T + "test_s10d_a_flash_the_pass_cannot_work_out_is_counted_failed_and_said"),
     ("an unchanged flash is not written", S, "        if not version and not fls.changed(doc, new):", "        if False:",
      T + "test_s3_a_second_press_with_nothing_changed_writes_nothing"),
-    ("a table's change is a change", D, "            if any(not _same(o.get(c), v) for c, v in n.items() if c in o or c not in SINCE_0_2):",
+    ("a table's change is a change", D, "            if any(not _same(o.get(c), v) for c, v in n.items() if c in o or c not in LATER):",
      "            if False:",
      C + "Changed.test_the_same_figures_are_no_change_and_a_blank_number_reads_as_0"),
     ("a reopened flash is the next version", D, '    if not marked and doc.get("reopened") not in (1, "1", True):',
@@ -215,15 +215,33 @@ CANARIES = [
     ("a store's own day", VP, "return {start.date(), (start + datetime.timedelta(minutes=1439)).date()}", "return {day}", V + "test_v13_a_store_on_another_clock_has_its_own_hours_and_its_own_day"),
     ("a long file waits its turn", S, "while self.clock() < end:", "while True:", V + "test_v14_what_the_time_does_not_allow_waits_for_the_next_pass"),
     ("a request line a site accepts", S, "CHUNK_BYTES = 2000", "CHUNK_BYTES = 200000", V + "test_v15_a_long_list_of_stores_is_read_in_lines_a_site_accepts"),
-    ("the share of target reads the days with one", S, '[*so_far, [fls.STORE_LINE, "target", ">", 0]]', "[*so_far]", PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
+    ("the share of target reads the days with one", S, '("target", ">", 0))', '("store", "is", "set"))', PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
     ("one refused season stops no other", S, "                if not e.code or e.code == 401 or e.code >= 500:", "                if True:", PE + "test_p11_one_season_the_site_refuses_does_not_stop_the_others"),
-    ("no target, no month", S, "if self.targets_of(door, company, first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
+    ("no target, no month", S, "if self.targets_of(door, self.warehouses(door, company, t), first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
     ("up to yesterday", S, '["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]', '["flash_date", "between", [first.isoformat(), last.isoformat()]]', PE + "test_p4_todays_flash_made_by_hand_is_not_in_it_yet"),
     ("an old period with a flash changed since is worked out again", S, " and not any(c == r", " and any(c != r", PE + "test_p5_a_flash_worked_out_again_moves_its_month_an_old_one_too"),
     ("a retailer's own month stands", S, "if e.code != 409:", "if True:", PE + "test_p6_a_retailers_own_december_stands"),
     ("dates the wrong way round are said", PP_, "    if last < first:", "    if False:", PE + "test_p7_dates_the_wrong_way_round_and_a_season_to_come_say_so"),
     ("another company's target is left out", S, 'if r.get("store") in stores]', "]", PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
     ("another company's flash is left out", S, 'so_far = [["company", "=", company], ', "so_far = [", PE + "test_p8_another_companys_flash_is_not_in_it"),
+    ("the furthest behind is first", PP_, 'x[1]["on"] - x[1]["target"] if x[1]["target"] else 0, x[0])', "x[0])", PE + "test_p12_one_store_ahead_and_one_behind_the_furthest_behind_first_and_where_each_ends"),
+    ("a store with no target is last", PP_, '(not x[1]["target"], ', "(0, ", PE + "test_p12_one_store_ahead_and_one_behind_the_furthest_behind_first_and_where_each_ends"),
+    ("behind is the days with a target", PP_, '"against": _r(v["on"] - v["target"])', '"against": _r(v["sales"] - v["target"])', PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
+    ("at this rate is the whole target's share", PP_, 'round(v["whole"] * v["on"] / v["target"])', 'round(v["sales"])', PE + "test_p12_one_store_ahead_and_one_behind_the_furthest_behind_first_and_where_each_ends"),
+    ("a finished month ended at all its sales", PP_, 'rate = v["sales"] if over', 'rate = v["on"] if over', PE + "test_p18_a_finished_month_ended_at_what_it_sold_the_days_with_no_target_too"),
+    ("a late update fills the periods that are over", S, "if b < since and not before and", "if b < since and", PE + "test_p19_a_site_updated_weeks_later_gets_the_new_figures_on_the_periods_that_are_over"),
+    ("a target on a group is no store's", S, 'for w in places if not w.get("is_group")}', "for w in places}", PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
+    ("a target to come is said", PP_, 'NOT_YET if v["whole"] else NO_TARGET', "NO_TARGET", PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
+    ("a site not updated keeps its open flashes unwritten", D, '"hour_lines", "compared"}', '"hour_lines"}', C + "Changed.test_a_record_of_an_earlier_version_is_not_written_again_for_fields_it_lacks"),
+    ("the print leaves a store with no target blank", "manifest.json", "{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\\\"n\\\">{{ r.vs_target", "{{ gap.format(r.against) }}</td><td class=\\\"n\\\">{{ r.vs_target", PE + "test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank"),
+    ("a finished month leaves nothing to sell", PP_, '0.0 if over or not v["whole"] else', '0.0 if not v["whole"] else', PE + "test_p10_a_finished_month_says_how_far_it_ended_and_leaves_nothing_to_sell"),
+    ("the same stores are the like-for-like days", S, '("like_for_like", "=", 1)', '("store", "is", "set")', PE + "test_p13_last_year_and_the_same_stores_on_the_days_they_sold_in_both"),
+    ("no last year is said, never 0%", PP_, 'f["vs_last_year"] or NO_LAST_YEAR', 'f["vs_last_year"] or "0.0%"', PE + "test_p13_last_year_and_the_same_stores_on_the_days_they_sold_in_both"),
+    ("the top group is no area", PP_, 'if g.get("parent_warehouse") else ""', 'if g else ""', PE + "test_p14_a_store_reads_its_area_unless_it_sits_right_under_the_top_group"),
+    ("a site not updated is not written every hour", PP_, 'skip = set() if "last_year" in doc else SINCE_0_5', "skip = set()", PE + "test_p15_a_site_not_updated_is_not_written_every_hour_and_updated_it_gets_the_new_figures_once"),
+    ("an updated site gets the new figures", PP_, 'skip = set() if "last_year" in doc else SINCE_0_5', "skip = SINCE_0_5", PE + "test_p15_a_site_not_updated_is_not_written_every_hour_and_updated_it_gets_the_new_figures_once"),
+    ("a store line says what it cannot compare", D, '(("no target", s["target"]), ("no last year", s["last_year"]))', '(("no target", s["target"]),)', C + "Figures.test_0_5_a_store_line_says_what_it_has_nothing_to_compare_with"),
+    ("the import role adds and changes, no more", "manifest.json", '"role": "PP FLS Target Import",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,', '"role": "PP FLS Target Import",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,', MF + "test_0_5_finance_imports_the_targets_with_a_role_of_its_own"),
     ("the counter's role has the door counts alone", "manifest.json", '"role": "PP FLS Visitor Counter",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,', '"role": "PP FLS Visitor Counter",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,', MF + "test_0_4_the_counters_role_and_the_readers_have_the_door_counts_alone"),
 ]
 
@@ -256,6 +274,10 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 
 if __name__ == "__main__":
+    try:
+        import jinja2  # noqa: F401
+    except ImportError:
+        sys.exit("the canaries need jinja2 (the print's test skips without it): pip install jinja2")
     bad = 0
     for c in CANARIES:
         verdict, last = run(*c)

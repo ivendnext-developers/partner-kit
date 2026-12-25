@@ -52,9 +52,9 @@ The service does not write a flash again when nothing has changed. When an Accou
 
 Each *PP FLS Target* is one store and day. It has the store (a warehouse), the day and the target sales before tax. Its name is the store and the day, so iVendNext refuses a second row for the same store and day.
 
-Import the targets with Desk's **Data Import** (*Insert new records*), one row for each store and day. To change targets you have already imported, export them with their *ID*, edit the amounts, and import the file with *Update existing records*.
+Import the targets with Desk's **Data Import** (*Insert new records*), one row for each store and day. It opens for a System Manager, or for a person in finance who has the role *PP FLS Target Import* beside *Accounts User*. That role sees every import on the site, so give it to the one or two people who load the targets. A row that names a store the site does not have stops the import before any row is written. To change targets you have already imported, export them with their *ID*, edit the amounts, and import the file with *Update existing records*.
 
-A store with no target shows no share of a target in the mail and the print (its form shows 0). The flash works out the share from the stores that have a target. In a retailer's first year on iVendNext, the same row may carry *Last year's sales before tax* from the old system. The flash uses that figure where iVendNext has no sales for that store on last year's weekday.
+A store with no target shows no share of a target in the mail and the print (its form shows 0%, with *No target* beside it). The flash works out the share from the stores that have a target. In a retailer's first year on iVendNext, the same row may carry *Last year's sales before tax* from the old system. The flash uses that figure where iVendNext has no sales for that store on last year's weekday.
 
 ## Store visitors
 
@@ -81,9 +81,13 @@ A manager reads the list with *PP FLS Visitor Reader*. A User Permission for the
 
 ## Sales against target
 
-*PP FLS Period* adds up the flashes: each store's sales so far, its target so far and the share, the target of the whole period and what is still to sell. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
+*PP FLS Period* adds up the flashes for a month or a season. It is a planner's Monday page: which stores are behind, by how much in money, worst first, and where the period ends if nothing changes. For each store it has the area (the group it sits in, in the warehouse tree), **behind or ahead** (the sales of the days that had a target, less those targets), the share, **at this rate** (the whole target times that share), last year, and what is still to sell. For the company it adds the **same stores** on last year. **Print** gives it on one page for a chain of about 30 stores, with the areas added up; the report *PP FLS Stores against target* lists every store of every period, to sort and export. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
 
 The figures are the flashes' own as they stand, approved or not yet, up to yesterday. Load the targets before the month starts: a flash keeps the target it was worked out with. The share compares the sales of the days that had a target with those targets, and a store with no target shows none. Finance opens it (*Accounts User*, *Accounts Manager*), and so does whoever has *PP FLS Reader*, which also mails them the approved flash.
+
+**The same stores** are the flashes' like-for-like lines, so a store counts on each day it sold both this year and last. A day it was shut counts on neither side.
+
+**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts.
 
 ## Limits
 
@@ -92,7 +96,8 @@ The figures are the flashes' own as they stand, approved or not yet, up to yeste
 - **An order delivered by the back office and not billed yet** is not in the flash: it counts on the day of its invoice.
 - **An opening invoice** is no sale, this year or last: it brings over what a customer owed in the old system.
 - **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
-- **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, export the list.
+- **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, sort *Behind or ahead*.
+- **At this rate is arithmetic, not a forecast:** it knows nothing of the days to come but their targets. Where only part of a season's targets are loaded, it ends that part.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 
@@ -103,6 +108,9 @@ The figures are the flashes' own as they stand, approved or not yet, up to yeste
 - **The closed-till check** reads POS Opening Entry (with `custom_shift_start_on_terminal`, the till day's terminal, which a suspend or a closing leaves in place) and POS Closing Entry: a till that never closed has no closing, and a closing's merge leaves its till day *Open* until it works, so a closing still *Queued* or *Failed*, of any day, is read first.
 - **One sale a row, counted:** `GET /api/resource/POS Invoice` with `fields` `pos_profile as till`, `custom_pos_terminal as terminal`, `owner as cashier`, `customer`, `posting_time`, `is_return` and the sums' own filters, no `group_by`. The cash customers are a store's `custom_cash_customer` and the `customer` of each POS Profile of that store; a till is the sale's `custom_pos_terminal`, else its POS Profile; an hour is on the store's own clock (`custom_mpos_time_zone`, else the site's); read with `fields` `["*"]` on Warehouse: naming a field a site's record type lacks is refused with 417, the wildcard never is. The service writes only counts.
 - **Which counts to work out:** the pass lists the records whose `modified_by` is not its own user (`GET /api/method/ivendnext_mpos.api.v1.get_logged_user`), the oldest first, and the last four days' again. Each save sends the record's `modified`: a count that arrived meanwhile is refused with 417 (`TimestampMismatchError`) and taken by the next pass.
-- **A percentage that may be empty is text.** Desk shows an empty number as 0, and a day nobody has read yet is not 0%.
+- **A percentage that may be empty is text.** Desk shows an empty number as 0, and a day nobody has read yet is not 0%. Put a number that ranks beside it: here the money behind or ahead.
+- **A version that adds figures to a record the service writes every hour** must know a site that has not updated yet: that site drops the new fields, so the record would differ and be saved again each hour. A record read on its own leaves out an empty text field but holds a number as 0, so the service looks for one of the new **number** fields (`periods.changed`).
+- **A new field lands at the end of the form when a site updates.** A property setter `field_order` on the app's own record type puts it where a new install has it.
+- **A right on Desk's Data Import** is a `role_rights` entry for a role of the app's own (`read`, `write`, `create`); the same role has `import` on the record type. The page opens for a System Manager alone without it.
 - **The change given:** since release 26.12.0 the report counts cash less the change, so take nothing off yourself.
 - **What it sends outside:** nothing to anyone else. The service reads the site as the app's user: totals, and each till sale's till, cashier, customer and time, which it only counts. It writes only the app's own records. The mail goes from the retailer's site to the retailer's people.
