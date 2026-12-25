@@ -45,7 +45,7 @@ ivn try
 
 ### 0.2.2
 
-- Opened with no record, as from its row in the *Retail* menu (release 27.1.0), the board says how to book a delivery on the till. Before, it offered *Attach to sale* with no sale to attach to. The manifest is unchanged: in a copy, take `page.py` and `service/board.html` again.
+- Opened with no record, as from its row in the *Retail* menu (release 27.1.0), the board says how to book a delivery on the till. Before, it offered *Attach to sale* with no sale to attach to. The manifest is unchanged: in a copy, bring over `where` from `page.py` and the new block for a page with no record from `service/board.html`. Do not take `page.py` whole: it names our sale detail (`ATTRIBUTE`), and yours has another name.
 
 ### 0.2.1
 

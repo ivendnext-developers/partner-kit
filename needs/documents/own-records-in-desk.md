@@ -17,7 +17,7 @@ verified: read 2026-12-13 · the till app's manifest check and installer in the 
 A manifest declares your record types (child tables, multi-select fields and a settings record too), fields on ours, print formats, notifications, reports, number cards, charts, list settings, workflows and a Desk page, with Desk's own screens; a link lists your records on ours.
 
 ## Limits
-- Your Desk page is hidden from Desk's menu as installed and opens for your app's roles and the administrator: the administrator opens it from the App library, and users find it with the search bar. From release 27.1.0 it is also in the *Retail* menu, in the app's group.
+- Your Desk page is not a heading of its own in Desk's menu, and opens for your app's roles and the administrator: the administrator opens it from the App library, and users find it with the search bar. From release 27.1.0 it is also in the *Retail* menu, in the app's group.
 - An HTML field and a custom block on your page are refused: both run script in the browser.
 - A settings record has no list, report or date notification, and an update cannot turn a record type into one or back: ship a new one.
 

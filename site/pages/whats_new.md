@@ -8,14 +8,13 @@ Customers get builds in releases. Release 26.12.0 (17 December) carries builds u
 
 ## Build 3.0.0.828 · 25 December
 
+- **Your page on Desk is a row in the Retail menu,** under your app's name, and on *Installed Apps*. It reads the page's `label` and opens the page with no record. **Open your page that way before 21 January:** it must show something, or say what to do next ([the page recipe](../../recipes/partner_page.md)). S17 and S28 now do.
+- **An update clears what your new version leaves out** of a Desk button (`confirm_text`, `group`, `conditions`, `inputs`) and of a page (`page_send_user`, `page_route`). If you left one out and counted on the old value, write it again.
+- **An update keeps what the retailer chose.** *May ask for a manager's approval* stays ticked, and so do the roles that the retailer changed on your Desk button and the recipients that they changed on your notification. On release 26.12.0 an update that changed one of these wrote over it, so **ask your customers to look at them once** ([what an update changes and keeps](../../recipes/manifest.md)).
+- **If staff are refused on your own records after an update,** the site may still have the rights of an older version of your app. Its administrator puts that right once with *Restore Original Permissions* ([the same page](../../recipes/manifest.md)).
 - **An app can write a store's reorder levels.** `set_reorder_levels` takes the level, quantity and maximum for up to 200 items a call, and the day from which a store orders no more of an item. It answers row by row what was written and why not ([the API page](../../api/README.md)). A planning tool that decides what a store orders [writes its plan with it](../../recipes/planning_tool.md).
 - **Up to 200 records in one call.** `insert_many` creates them all, or none when one is refused.
 - **The report *Reorder Levels by Store* tells an app more:** whether the shelf ran out, the day that a new item came to the store, and what the sales of an item no longer ordered would call for.
-- **An update keeps what the retailer chose.** *May ask for a manager's approval* stays ticked, and so do the roles that the retailer changed on your Desk button and the recipients that they changed on your notification. On release 26.12.0 an update that changed your check cleared the tick, so **ask your customers to look at it once** ([what an update changes and keeps](../../recipes/manifest.md)).
-- **An update clears what your new version leaves out** of a Desk button (`confirm_text`, `group`, `conditions`, `inputs`) and of a page (`page_send_user`, `page_route`). If you left one out and counted on the old value, write it again.
-- **If staff are refused on your own records after an update,** the site may still have the rights of an older version of your app. Its administrator puts that right once with *Restore Original Permissions* ([the same page](../../recipes/manifest.md)).
-- **Your page on Desk is a row in the Retail menu,** under your app's name, and on *Installed Apps*. It reads the page's `label` and opens the page with no record. **Open your page that way before 21 January:** it must show something, or say what to do next ([the page recipe](../../recipes/partner_page.md)). S17 and S28 now do.
-- ***Counts due after a loss* opens from its card.** Whoever may read *Retail Register State* can open it in Desk; only the register writes it.
 - **The till's *Pickup & curbside* is now *Pickup & delivery*.** If your guide names that board, say both words until your customers run release 27.1.0.
 
 ## Build 3.0.0.827 · 24 December

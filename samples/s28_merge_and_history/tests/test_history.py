@@ -131,7 +131,7 @@ class Visits(unittest.TestCase):
         self.assertEqual((out["on"], out["state"]), ("desk", "no_customer"))
         # the app's row in the Retail menu opens it so: the page names a key that is there, never a sale that is not
         html = open(os.path.join(app.HERE, "history.html")).read()
-        self.assertIn(': empty("No customer chosen", "On the till, add the customer to the sale, then press Customer history.")', html)
+        self.assertIn(': empty("No customer chosen", "On the till, add an item and the customer to the sale, then press Customer history. No such key? Your administrator switches it on in POS Studio, under Apps.")', html)
 
     def test_a_returns_discount_is_shown_as_taken_off(self):
         ret = sale("RET-1", "Ann", "2026-10-09", items=[{"item_code": "X", "item_name": "X", "qty": -2, "discount_amount": 1.5,

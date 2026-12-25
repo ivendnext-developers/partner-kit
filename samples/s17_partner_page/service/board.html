@@ -66,7 +66,8 @@ if (!ctx) { say("Open this page from the shop."); } else {
     rows.className = "rows";
     if (w.on === "desk" && !w.doctype) {     // the app's row in the Retail menu: no sale and no record, so say what to do
       b.innerHTML = "<p class='eyebrow'>Order board</p><h1>Book a delivery on the till</h1>" +
-        "<p>With the customer's items on the sale, press <b>Deliveries</b>. This page then gives the delivery number and puts it on the sale.</p>";
+        "<p>With the customer's items on the sale, press <b>Deliveries</b>. The board opens over the sale: press <b>Attach to sale</b>, then <b>Apply</b>.</p>" +
+        "<p>No <b>Deliveries</b> key on the till? Your administrator switches it on in POS Studio, under Apps.</p>";
       return;
     }
     if (w.on === "desk") {

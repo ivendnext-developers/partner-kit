@@ -34,7 +34,7 @@ function show(out) {
   if (window.ivnKit && out.theme) { ivnKit.applyTheme(out.theme); ivnKit.applyDir(out.lang || "en"); }
   if (out.state === "no_customer") {
     return out.on === "till" ? empty("No customer on this sale", "Add the customer to the sale, then press the key again.")
-      : empty("No customer chosen", "On the till, add the customer to the sale, then press Customer history.");
+      : empty("No customer chosen", "On the till, add an item and the customer to the sale, then press Customer history. No such key? Your administrator switches it on in POS Studio, under Apps.");
   }
   $("title").textContent = out.customer;
   if (!out.visits.length) return empty("No sales yet", "This customer has no submitted sale in this shop.");
