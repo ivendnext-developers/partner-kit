@@ -59,6 +59,7 @@ CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "appr
 
 LATE = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
 YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
+ALREADY_SELL = "What the stores already sell. No level starts, none stops, and no store gets a notice."
 NO_STORE = "Your login is kept to places that are not selling stores here. Ask your administrator to look at your user permissions."
 NOT_ALL_YOURS = "This change also plans stores that are not yours, so it is not yours to change or send. Pick A new change under This change."
 
@@ -451,9 +452,10 @@ class RangePlan:
         change, doc, put = rng.text(body.get("change")), {}, []
         cells = self.cells_of(door, seen, {i["name"] for i in items.values()}, change)
         mine = {(x["item"], "" if x.get("store") else x.get("cluster") or "", x.get("store") or ""): x["name"] for x in door.rows(rng.LINE, LINE, [["range_change", "=", change]])} if change else {}
+        starting = {"starting_range": 1, "reason": ALREADY_SELL} if body.get("starting") else {}      # her sheet is what the stores sell already
         got = grid.pasted([[r[0], [r[1][k] if k < len(r[1]) else "" for k in keep], r[2], r[3]] for r in rows], heads, items, cells, seen.site.today, mine)
         if got["put"] or got["drop"]:
-            doc = self.draft(door, seen, body, f"{rng.text(body.get('group')) or 'Range'}, {rng.said(seen.site.today)}")
+            doc = self.draft(door, seen, body, f"Starting range: {rng.text(body.get('group'))}" if starting else f"{rng.text(body.get('group')) or 'Range'}, {rng.said(seen.site.today)}", **starting)
             change = doc["name"]
             put = self.write_lines(door, change, got["put"], self.figured(seen, body, doc, [(x["item"], x["cluster"]) for x in got["put"] if x["does"] == rng.ADD and not x["store"]]) if got["put"] and rng.num(doc.get("starting_range")) else {})
             self.drop_lines(door, change, got["drop"])
@@ -469,7 +471,7 @@ class RangePlan:
         if not rng.text(body.get("change")):
             lost = door.rows(rng.CHANGE, ["name"], [["change_title", "=", title[:140]], ["asked_by", "=", seen.user], ["workflow_state", "=", rng.DRAFT], ["asked", "=", 0], ["starting_range", "=", 1]], order_by="modified desc", limit=1)
             body = {**body, "change": lost[0]["name"]} if lost else body
-        doc = self.draft(door, seen, body, title, starting_range=1, reason="What the stores already sell. No level starts, none stops, and no store gets a notice.")
+        doc = self.draft(door, seen, body, title, starting_range=1, reason=ALREADY_SELL)
         have = {(x["item"], x.get("cluster")): x["name"] for x in door.rows(rng.LINE, ["name", "item", "cluster"], [["range_change", "=", doc["name"]]])}
         if body.get("first"):                                # the suggestion was corrected since the answer that was lost
             self.drop_lines(door, doc["name"], [n for k, n in have.items() if k not in put][:DROP_MAX])

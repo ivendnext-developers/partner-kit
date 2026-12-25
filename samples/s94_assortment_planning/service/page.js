@@ -250,7 +250,6 @@
     if (!S.plans) { box.appendChild(make("p", "", "A range planner starts it.")); return; }
     var row = make("p", "ivn-row"); if (sold) row.appendChild(button("Start from what sold", "ivn-btn-primary", suggest)); row.appendChild(button("Paste from a spreadsheet", "", openPaste)); row.appendChild(button("Start with an empty plan", "", function () { S.grid.clusters.forEach(function (c) { c[2] = 1; }); drawGrid(true); })); box.appendChild(row);
     if (sold) box.appendChild(make("p", "ivn-muted", "An item is suggested for a cluster if at least half its stores sold it."));
-    box.appendChild(make("p", "ivn-muted", "Rows you paste are an ordinary change: reorder levels start, and each store gets a notice."));
   }
   function suggest() {
     S.start = S.start || {}; S.filter = "all"; suggestNew(); drawGrid(true);
@@ -370,10 +369,10 @@
     ivnKit.openDialog($("d-said"));
   }
   function send() {
-    if (S.sending) return; S.sending = true; $("send").disabled = true; $("send").textContent = "Working it out from the sales…";
-    post("send", about({ title: $("title").value.trim() })).then(function (a) {
-      S.sending = false; $("send").textContent = "Send for approval";
-      if (a.state !== "ok") { note(a.why || "It was not sent. Try again.", null, true); drawPanel(); return; }
+    if (S.sending) return; S.sending = true; ["send", "store-send"].forEach(function (b) { $(b).disabled = true; $(b).textContent = "Working it out from the sales…"; });
+    post("send", about({ title: S.view === "store" ? "" : $("title").value.trim() })).then(function (a) {
+      S.sending = false; ["send", "store-send"].forEach(function (b) { $(b).disabled = false; $(b).textContent = "Send for approval"; });
+      if (a.state !== "ok") { note(a.why || "It was not sent. Try again.", null, true); draw(); return; }
       if (a.sent) { S.change = ""; S.last = []; S.title = ""; }
       load();
       say(a.waits ? "Sent for approval" : a.sent ? "Being worked out" : "Not sent yet", [a.said, a.totals, a.starts_on ? "The first reorder levels start on " + said(a.starts_on) + "." : "", a.stops_on ? "The first ordering stops on " + said(a.stops_on) + "." : "", a.sent ? a.how_ordered : "", a.look.length ? "Needs a look:" : "", a.look.length ? a.look : null,
@@ -407,7 +406,7 @@
           /* its season's end goes with it: a last day typed or kept; a stop kept only beside the last day it was given with, else worked out from that day */
           if (o.can.last && !b[3]) { x.last_day = $("c-last").value; x.stop_on = o.stop && x.last_day === (o.last || "") ? o.stop : ""; }
         } else { x.stop_on = $("c-stop").value; x.last_day = o.can.last ? $("c-last").value : ""; }
-        save([x], [], function (made) { if (made) ivnKit.toast(S.view === "store" ? "Added to your change. Send it for approval from By cluster." : "Added to this change. Nothing happens until it is sent and approved."); });
+        save([x], [], function (made) { if (made) ivnKit.toast(S.view === "store" ? "Added to your change. Nothing happens until you send it, above the list, and it is approved." : "Added to this change. Nothing happens until it is sent and approved."); });
       }));
     });
     ivnKit.openDialog($("d-cell"));
@@ -426,7 +425,7 @@
       else if (!row[9]) { now += " It is disabled or past its end of life, so nothing can order it."; if (f[ORDERING]) { can.stop = true; bs.push(["Stop ordering it", "Take out"]); } }
       else { can.from = can.last = true; can.like = quietAt(row, k); if (f[ORDERING]) { can.stop = true; bs.push(["Stop ordering it in " + (f[ORDERING] === 1 ? "this store" : "these " + f[ORDERING] + " stores"), "Take out"]); } bs.push(["Add to " + cl[0], "Add", true]); }
     }
-    openBox({ title: row[1] + " in " + cl[0] + " (" + many(cl[1], "store") + ")", now: now, item: row[0], at: { cluster: cl[0] }, seen: seen(c), line: m, lead: row[7], fresh: !!x.fresh, can: can, buttons: bs, like: likeOf(row) || (x.fresh ? row[0] : ""), from: m && m.from_date || s[1], stop: m && m.stop_on || (s[2] > S.day ? s[2] : ""), last: m && m.last_day || s[3],
+    openBox({ title: row[1] + " in " + cl[0] + " (" + many(cl[1], "store") + ")", now: now, item: row[0], at: { cluster: cl[0] }, seen: seen(c), line: m, lead: row[7], fresh: !!x.fresh, can: can, buttons: bs, like: x.fresh && !quietAt(row, k) ? row[0] : likeOf(row) || (x.fresh ? row[0] : ""), from: m && m.from_date || s[1], stop: m && m.stop_on || (s[2] > S.day ? s[2] : ""), last: m && m.last_day || s[3],
       figs: (f[SOLD] > 0 ? sales(f, cl[1]) + ", " + days_ + ": " + rate(f, cl[1]) + "." : "Sold none in these stores, " + days_ + ".") + " " + (f[STOCK] ? n(f[STOCK]) + " in stock" : "None in stock") + (f[COMING] ? " and " + n(f[COMING]) + " on order" : "") + " in these stores." + (f[DRY] ? " It ran out in " + many(f[DRY], "store") + ", so it could have sold more." : ""),
       stores: (x.fresh ? "Made since its range was planned, with no reorder level here: " + x.fresh.join(", ") + ". Add it again and each starts like the similar item: the style itself, unless you pick another. The sizes ordered already keep their levels. " : "") + own + (w ? "It waits for its approver, so it cannot be changed here now. Take it back under Range change, in the menu. " : "") + (!S.plans ? "Changes are made by a range planner. " : "") });
     byStore(row, k);
@@ -434,7 +433,7 @@
   function byStore(row, k) {      /* the stores of the cell, one by one: which sold it, which order it, which ran out */
     var asked = S.asked = {}; if (S.grid.unread) return;
     post("item", about({ item: row[0], cluster: S.grid.clusters[k][0] })).then(function (a) {
-      if (S.asked !== asked || a.state !== "ok") return;
+      if (S.asked !== asked || a.state !== "ok" || !a.stores.some(function (s) { return s[1] || s[3] || s[4] || s[5]; })) return;      /* nothing at any of them: said above already */
       var box = put($("c-by")), t = make("table", "rng-by"), h = make("tr"); ["Store", "Sold", "A week", "In stock", "On order", ""].forEach(function (x, i) { h.appendChild(make("th", i && i < 5 ? "is-num" : "", x)); }); t.appendChild(h);
       a.stores.forEach(function (s) { var tr = make("tr"), td = make("td", "", s[0]); td.dir = "auto"; tr.appendChild(td); [1, 2, 3, 4].forEach(function (i) { tr.appendChild(make("td", "is-num", n(s[i]))); }); tr.appendChild(make("td", "ivn-muted", [s[5] ? "ordered" : "not ordered", s[6] ? "ran out" : ""].filter(Boolean).join(", "))); t.appendChild(tr); });
       box.appendChild(t); show("c-by", true);
@@ -484,7 +483,7 @@
   }
 
   /* ── a spreadsheet's rows ── */
-  function openPaste() { $("p-text").value = ""; $("p-count").textContent = ""; $("p-do").disabled = true; ivnKit.openDialog($("d-paste")); $("p-text").focus(); }
+  function openPaste() { $("p-text").value = ""; $("p-count").textContent = ""; $("p-do").disabled = true; $("p-start").checked = false; show("p-start-f", S.view === "cluster" && !!S.grid && !S.change && !$("first").hidden); ivnKit.openDialog($("d-paste")); $("p-text").focus(); }
   function parse(text) {      /* {heads: the clusters' columns, rows: [code, [answers], similar item, date]} */
     var lines = text.split(/\r\n|\r|\n/).filter(function (l) { return l.trim(); }), cut = lines[0] && lines[0].indexOf("\t") < 0 ? (lines[0].indexOf(";") >= 0 ? ";" : ",") : "\t";
     var cells = lines.map(function (l) { return l.split(cut).map(function (c) { return c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"'); }); }), top = cells.shift() || [], like = -1, day = -1, cols = [];
@@ -492,7 +491,7 @@
     return { heads: cols.map(function (i) { return top[i]; }), rows: cells.filter(function (c) { return c[0]; }).map(function (c) { return [c[0], cols.map(function (i) { return c[i] || ""; }), like < 0 ? "" : c[like] || "", day < 0 ? "" : c[day] || ""]; }) };
   }
   function paste() {
-    var p = parse($("p-text").value), at = 0, made = [], same = 0, off = 0, wrong = []; ivnKit.closeDialog($("d-paste"));
+    var p = parse($("p-text").value), first = $("p-start").checked, at = 0, made = [], same = 0, off = 0, wrong = []; ivnKit.closeDialog($("d-paste"));
     (function next() {
       if (at && at >= p.rows.length) {
         note(""); if (made.length) S.last = made; var seen_ = {}; wrong = wrong.filter(function (w) { if (seen_[w]) return false; seen_[w] = 1; return true; });
@@ -500,7 +499,7 @@
         load(); return;
       }
       note("Reading your rows: " + n(at) + " of " + n(p.rows.length) + ".");
-      post("paste", about({ heads: p.heads, rows: p.rows.slice(at, at + CHUNK) })).then(function (a) {
+      post("paste", about({ starting: first ? 1 : 0, heads: p.heads, rows: p.rows.slice(at, at + CHUNK) })).then(function (a) {
         if (a.state !== "ok") { note(a.why || "Your rows could not be read. Try again.", null, true); if (made.length) load(); return; }
         if (a.change) { S.change = a.change; S.fresh = false; } made = made.concat(a.put.map(function (x) { return x.name; })); same += a.same; off += a.taken_off; wrong = wrong.concat(a.wrong); at += CHUNK; next();
       });
@@ -531,6 +530,8 @@
     var g = S.one, rows = g.rows, sold = 0, week = 0, inside = 0, coming = 0; S.index = {}; rows.forEach(function (r) { S.index[r[0]] = r; });
     rows.forEach(function (r) { var f = r[8]; if (f) { sold += f[0]; week += f[1] * 7; } inside += full(r[5])[0] ? 1 : 0; var k = know(r)[0]; coming += k === "join" || k === "leave" ? 1 : 0; });
     $("member").textContent = g.member.length ? g.store + " is in " + g.member.join(", ") + ". A line for this store only wins over its cluster's." : g.store + " is in no cluster yet: it has only the lines you give it here.";
+    var mine = Object.keys(S.mine).length, name = (g.drafts || []).filter(function (d) { return d[0] === S.change; })[0]; show("store-change", S.plans && mine > 0);
+    $("store-lines").textContent = "Your change" + (name ? " " + name[1] : "") + " has " + many(mine, "line") + ", not sent yet.";
     var cards = put($("cards")); [["Items in its range", n(inside)], ["Sold in these days", n(sold)], ["A week", n(Math.round(week * 10) / 10)], ["Changes coming or waiting", n(coming)]].forEach(function (c) { var d = make("div", "ivn-card"); d.appendChild(make("b", "", c[1])); d.appendChild(make("span", "ivn-muted", c[0])); cards.appendChild(d); });
     put($("store-filters")); STORE_FILTERS.forEach(function (f) { $("store-filters").appendChild(chip(f[1], S.storeFilter === f[0], function () { S.storeFilter = f[0]; drawStore(true); })); });
     var tr = put($("store-heads")); [["Item"], ["In its range by"], ["Sold", 1], ["A week", 1], ["In stock", 1], ["On order", 1], ["Reorder levels"], ["What to know"], [""]].forEach(function (h) { var th = make("th", h[1] ? "is-num" : "", h[0]); th.scope = "col"; tr.appendChild(th); });
@@ -630,7 +631,7 @@
     $("p-text").addEventListener("input", function () { var p = parse(this.value); $("p-do").disabled = !p.rows.length || !p.heads.length; $("p-count").textContent = p.rows.length ? many(p.rows.length, "row") + ", " + many(p.heads.length, "column") + ": " + p.heads.join(", ") : this.value.trim() ? "The first row must hold the headings." : ""; });
     $("change").addEventListener("change", function () { S.change = this.value; S.fresh = !this.value; S.last = []; S.title = ""; S.picked = false; $("compare").value = "last"; show("dates", false); load(); });
     $("title").addEventListener("change", function () { S.title = this.value.trim(); });
-    $("undo-last").addEventListener("click", function () { var l = S.last; S.last = []; save([], l); }); $("send").addEventListener("click", send);
+    $("undo-last").addEventListener("click", function () { var l = S.last; S.last = []; save([], l); }); $("send").addEventListener("click", send); $("store-send").addEventListener("click", send);
     search($("c-like"), function (code) { S.box.like = code; });
     if (!ctx) { note("Open Range plan from the menu in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx, cluster: q.get("cluster") || "", change: q.get("change") || "" }).then(function (a) { note(""); opened(a, q); });

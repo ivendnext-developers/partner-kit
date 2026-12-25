@@ -41,7 +41,7 @@ What a partner usually changes:
 - **Where a new item's level comes from:** `Likeness` in `rng.py`. It takes the similar item's figure at the store, else the lowest of the cluster's other stores.
 - **What a color is:** `COLOR` in `rng.py` knows a color attribute by its name in seven languages. A retailer that names it otherwise adds its word.
 - **How far ahead a level starts:** `AHEAD` in `rng.py`, two days before the lead time.
-- **What is suggested for a first plan:** `suggest` in `service/page.js`: an item that at least half of a cluster's stores sold.
+- **What is suggested for a first plan:** `suggestNew` in `service/page.js`: an item that at least half of a cluster's stores sold.
 - **What needs a look:** `looks` in `service/page.js`.
 - **Who approves:** the workflow, which the retailer can change too (below).
 - **The names:** the record types in `manifest.json`; `RNG_PREFIX` names them for the service.
@@ -52,16 +52,16 @@ More: the [recipe](../../recipes/assortment_planning.md).
 
 **The customer sets, in this order:**
 
-1. Give the merchandisers *Range planner*, the person who approves *Range approver*, and the buyers *Range reader*. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile. One person may hold the first two and approve a change of their own. To stop that, untick *Allow Self Approval* on the workflow's *Approve* and *Reject*.
-2. Put each store's e-mail address in **Email** on its Warehouse record. iVendNext hides that field; the app shows it. A store with none gets no e-mail; its notice still stands in Desk.
+1. Give the merchandisers *Range planner*, the person who approves *Range approver*, and the buyers *Range reader*. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile. One person may hold the first two and approve a change of their own. To have two people on every change, give nobody both: *Allow Self Approval* on the workflow looks at who made the record, and the page's changes are made by the app's user.
+2. Put each store's e-mail address in **Email Address** on its Warehouse record. iVendNext hides that field; the app shows it. A store with none gets no e-mail; its notice still stands in Desk.
 3. Make the store clusters.
-4. Open **Range plan**, pick a category and press **Start from what sold**. Correct it, press **Make this the range**, and have it approved. It writes down what the stores already sell: it starts no level, stops none and tells no store.
+4. Open **Range plan**, pick an item group and press **Start from what sold**. Correct it, press **Make this the range**, and have it approved. It writes down what the stores already sell: it starts no level, stops none and tells no store.
 5. Decide how the stores order. *Replenishment*, in *Retail AI Agents*, drafts each store's order every morning from its reorder levels; it uses the retailer's own AI provider's account. Without it, press **Draft the order** on a store's notice, or order as today.
 6. In System Settings, set **Max File Size (MB)** to 500. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops. The stores' notices are the most of it: one line for each store and size of a change. The app deletes the notices of a change 400 days after its approval, once it is finished.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read and write; create changes, lines, notices and readings; delete lines, range lines, notices and readings (`permissions` in `manifest.json`);
+- on the record types the app adds, read and write; create changes, lines, range lines, notices and readings; delete lines, range lines, notices and readings (`permissions` in `manifest.json`);
 - from `role_rights`, read Warehouse, POS Profile, Item Group, Bin, Purchase Order, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read and create Material Request; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
 
 That last right is for one thing. Many sites copy a style's reorder levels onto its sizes each time the style is saved, which would undo the level of each size. The report's own writer takes that copying off the first time it writes a size's level, and it can only do so for a user who may change that setting.
@@ -82,7 +82,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 ## Try it
 
 - Make a cluster of two stores that sell an item, and press **Open the range plan** on it.
-- Press **Start from what sold**, then **Make this the range**, and approve it with *Range approver*.
+- Pick an item group, press **Start from what sold**, then **Make this the range**, and approve it with *Range approver*.
 - Press a new item's cell, give the day and the item it is like, and press **Add to**. Press **Send for approval**, open the change under *Range change* and read *Line by line*.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.

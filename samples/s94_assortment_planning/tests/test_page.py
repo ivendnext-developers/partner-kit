@@ -233,11 +233,27 @@ class GridTest(PageCase):
         self.d.item("RUNNER-Black-13", of="RUNNER", attrs={"Color": "Black", "Size": "13"})
         self.assertEqual(self.cell(self.grid(), "RUNNER")[2]["fresh"], ["Black 13"])
         # she adds the style again: the size ordered already keeps its level, and the new one is planned
-        a = self.put({"item": "RUNNER", "cluster": "Main street", "does": "Add", "from_date": "2027-02-12", "seen": self.seen(self.grid(), "RUNNER")})
+        a = self.put({"item": "RUNNER", "cluster": "Main street", "does": "Add", "from_date": "2027-02-12", "similar_item": "RUNNER", "seen": self.seen(self.grid(), "RUNNER")})
         self.approve(a["change"])
         got = {(p["store"], p["item"]): p["result"] for p in self.pairs(a["change"])}
-        self.assertEqual(got["Oak Street", "RUNNER-Black-13"], rng.NO_LEVEL)      # it sold nowhere, and the change said so
+        self.assertEqual(got["Oak Street", "RUNNER-Black-13"], rng.NO_LEVEL)      # that size sold nowhere, and the change said so
         self.assertNotIn("fresh", (self.cell(self.grid(), "RUNNER") + [{}])[2])
+
+    def test_a_color_made_after_the_plan_starts_like_its_own_styles_best(self):
+        # Black sold 26 at Oak Street in 182 days: 0.143 a day, so 1 and 4. White is new: it starts from Black, and the change says so
+        s = self.d.style("RUNNER", ("9",), ("Black", "Sand"))
+        self.d.sold(s["Black", "9"], "Oak Street", 26)
+        self.d.sold(s["Sand", "9"], "Oak Street", 6)
+        self.d.level(s["Black", "9"], "Oak Street", 1, 4)
+        self.range("RUNNER", sizes=json.dumps(sorted(s.values())))
+        white = self.d.item("RUNNER-White-9", of="RUNNER", attrs={"Color": "White", "Size": "9"})
+        self.open()
+        self.assertEqual(self.cell(self.grid(), "RUNNER")[2]["fresh"], ["White 9"])
+        a = self.put({"item": "RUNNER", "cluster": "Main street", "does": "Add", "from_date": "2027-02-12", "similar_item": "RUNNER", "seen": self.seen(self.grid(), "RUNNER")})
+        self.send(a["change"])
+        got = {(p["store"], p["item"]): (p["level"], p["qty"], p["already"], p["result"]) for p in self.pairs(a["change"])}
+        self.assertEqual((got["Oak Street", white], got["Oak Street", s["Black", "9"]][2]), ((1, 4, 0, ""), 1))
+        self.assertIn("RUNNER, White: it has no sales yet, so 1 size starts from Black, the color that sold most in these stores.", self.c(a["change"])["needs_look"])
 
     def test_a_category_too_large_for_one_page_says_what_to_pick(self):
         self.addCleanup(setattr, page, "ROWS_MAX", page.ROWS_MAX)
@@ -456,6 +472,16 @@ class PasteTest(PageCase):
         self.assertEqual((self.paste(["Main street"], ["PACK", ["No"], "", ""])["same"], self.lines()), (1, []))
         self.paste(["Main street"], ["PACK", ["No"], "", "2027-02-20"])      # with a day of its own it is a change
         self.assertEqual(self.lines(), [("PACK", "Take out", "Main street", "", "", "2027-02-20")])
+
+    def test_a_sheet_of_what_the_stores_sell_already_is_a_starting_range(self):
+        self.d.sold("RUNNER", "Oak Street", 26)
+        self.read()
+        a = self.paste(["Small", "Main street"], ["RUNNER", ["", "Yes"], "", ""], starting=1)
+        self.ask("send", **self.about(change=a["change"]))
+        self.d.step(a["change"], "Approve")
+        self.run_pass()
+        c = self.c(a["change"])
+        self.assertEqual((c["starting_range"], c["carried_out"], self.line(a["change"])["sold"], self.d.row("RUNNER", "Oak Street"), self.d.all(rng.NOTICE)), (1, 1, 26, None, []))
 
     def test_dates_as_spreadsheets_show_them(self):
         for text, want in (("2027-03-01", "2027-03-01"), ("2027-03-01 00:00:00", "2027-03-01"), ("1-Mar-27", "2027-03-01"), ("1 March 2027", "2027-03-01"), ("Mar 1, 2027", "2027-03-01"), ("31/03/2027", "2027-03-31"), ("3/31/27", "2027-03-31"), ("4/4/2027", "2027-04-04")):

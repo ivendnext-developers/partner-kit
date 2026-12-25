@@ -23,6 +23,8 @@ A chain's range is one list: which store may order which item, and from when to 
 
 ![Range plan: a category, three clusters, and a change being made](../samples/s94_assortment_planning/screenshots/03_range_plan.png)
 
+The code is `service/page.py`, `service/page.js` and `grid.py`. An entry of point `page` in `extension_subscriptions` places it, and `planning_screens` names it on *Planning* ([Build a planning tool](planning_tool.md)).
+
 **What to copy for a grid of your own:**
 
 - **Keep what you read, one record for each store.** The report takes a second or more a store, and one page may need hundreds. A *Range reading* holds a store's figures for one item group and one set of dates, zipped in a Long Text. The page opens at once from the last readings and reads them again once a day, or on **Read again**.
@@ -33,7 +35,7 @@ A chain's range is one list: which store may order which item, and from when to 
 - **Save one press after the other.** Two quick presses on a page with no draft yet would each make one.
 - **Keep the figures packed until you add them up.** 300 stores of 6,000 items took 521 MB opened at once, and 46 MB one store at a time.
 - **Say nothing of what was not read.** While a store's sales are missing, the page says so, and suggests no plan.
-- **Draw only the rows in sight.** 2,000 items by five clusters scroll at 60 frames a second when some 20 rows are in the page and the rest is empty height.
+- **Draw only the rows in sight.** 2,000 items by five clusters scroll smoothly (17 ms a frame on our laptop) when some 20 rows are in the page and the rest is empty height.
 - **Zip a large answer.** A function behind the load balancer may answer with 1 MB at most.
 - **Never guess a date in a paste.** *03/04/2027* is two dates. Name the row and leave it out.
 

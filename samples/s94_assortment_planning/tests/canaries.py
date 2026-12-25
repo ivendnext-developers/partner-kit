@@ -139,6 +139,7 @@ CANARIES = [
     ("one line for an item on two rows", PG, "put = list({(x[\"item\"], x[\"cluster\"], x[\"store\"]): x for x in put}.values())", "pass", PP + "test_an_item_on_two_rows_is_one_line_and_the_later_row_stands"),
     ("a lost answer makes no second draft", PG, "body = {**body, \"change\": lost[0][\"name\"]} if lost else body", "pass", PS + "test_an_answer_that_was_lost_makes_no_second_draft"),
     ("a line changed in Desk has its own sales read", S, '.get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)', '.get("noted") for x in lines)', PS + "test_a_line_changed_in_desk_has_its_own_sales_read"),
+    ("a new color starts like its own style's best", R, "if same and (same != item or any(figure(", "if same or (same != item or any(figure(", PR + "test_a_color_made_after_the_plan_starts_like_its_own_styles_best"),
     ("page: an item needs a similar one where it never sold", PJ, "&& quietAt(row, k) && !likeOf(row)) out.nolevel", "&& quiet(row) && !likeOf(row)) out.nolevel", J + "test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold"),
     ("page: nothing is said of sales not read", PJ, "if (S.grid.unread && !c[1]) return [", "if (false) return [", J + "test_nothing_is_said_of_sales_that_were_not_read"),
     ("page: one save after the other", PJ, "if (S.saves.length === 1) saveNext(); }", "saveOne(lines, drop, done); }", J + "test_two_quick_presses_are_one_change"),

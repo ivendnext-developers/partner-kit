@@ -69,6 +69,7 @@
 
   <section id="one" hidden>
     <p id="member" class="ivn-muted" dir="auto"></p>
+    <div id="store-change" class="rng-info rng-banner" hidden><span id="store-lines" dir="auto"></span><button id="store-send" type="button" class="ivn-btn ivn-btn-primary ivn-btn-sm">Send for approval</button></div>
     <div id="cards" class="rng-cards"></div>
     <section class="ivn-card">
       <div class="rng-bar"><input id="store-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item"><span id="store-filters" class="rng-chips" role="group" aria-label="Show"></span></div>
@@ -110,6 +111,7 @@
     <p>Copy your rows with their headings: a column for the item code, and one for each cluster or store, with Yes or No. Two more columns may be left out: <b>Similar item</b> and <b>Date</b>. A blank cell changes nothing.</p>
     <textarea class="ivn-textarea ivn-mono rng-paste" id="p-text" aria-label="Your rows" placeholder="Item&#9;Main street&#9;Small&#9;Similar item&#9;Date" spellcheck="false"></textarea>
     <p id="p-count" class="ivn-muted"></p>
+    <label id="p-start-f" class="rng-tick" hidden><input id="p-start" type="checkbox"><span>These rows are what the stores sell already: write them down as a starting range. No reorder level starts, and no store gets a notice.</span></label>
   </div>
   <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="p-do" disabled>Add the differences</button></div>
 </dialog>

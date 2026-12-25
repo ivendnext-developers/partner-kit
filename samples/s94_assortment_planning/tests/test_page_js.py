@@ -114,6 +114,9 @@ class PageTest(unittest.TestCase):
         out = self.run_("cell", grid=GRID, row=5, at=1, press="Start its new sizes", answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
         self.assertIn("like", out["fields"])
         self.assertEqual(sent(out, "lines")["put"][0]["similar_item"], "kids")
+        planned = {**GRID, "rows": [row("kids", [1, NONE, {"fresh": ["Black 13"]}], [None, NONE], like="runner"), GRID["rows"][0]]}      # it sells nothing yet: like the item it was planned with
+        out = self.run_("cell", grid=planned, press="Start its new sizes", answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        self.assertEqual(sent(out, "lines")["put"][0]["similar_item"], "runner")
 
     def test_two_quick_presses_are_one_change(self):
         made = [{"state": "ok", "change": "C1", "title": "t", "put": [line("runner 2", cluster=c, name=n)], "dropped": [], "clash": []} for c, n in (("Main street", "L1"), ("Small", "L2"))]
@@ -194,6 +197,11 @@ class PageTest(unittest.TestCase):
         self.assertEqual((out["fields"], out["buttons"]), (["from", "like", "last"], ["Close", "Add for this store only"]))
         (x,) = sent(out, "lines")["put"]
         self.assertEqual((x["store"], x["cluster"], x["does"], x["seen"]), ("Oak Street", "", "Add", [None, []]))
+
+    def test_a_planner_of_one_store_can_send_from_there(self):
+        rows = [["runner", "Runner", "", 1, 8, 1, [], ["Main street"], [118, 0.648, 39, 6, 8, 0, 1, 3, 3, 8], 0, 1, 1]]
+        out = self.run_("store", one={"rows": rows, "member": ["Main street"], "drafts": [["C1", "Oak Street's", "dana@ace.example", 0, 0, ""]]}, state={"change": "C1"}, lines=[line("runner", "Take out", cluster="", store="Oak Street")])
+        self.assertEqual(out["bar"], [False, "Your change Oak Street's has 1 line, not sent yet."])
 
     def test_send_says_what_became_of_it(self):
         base = {"state": "ok", "level": "warning", "look": ["Runner 2, Black 13: no starting level in 3 stores."], "totals": "Main street (22 stores): 1 item joins.", "starts_on": "2027-02-20", "stops_on": None, "how_ordered": "x"}
