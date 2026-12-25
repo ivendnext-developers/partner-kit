@@ -123,7 +123,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 - A move changed to a markdown no longer names a store.
 - A review left proposed since yesterday rings the approvers' bell.
 - **Send back** asks for a reason.
-- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.3.2 and before. No new right is asked, and neither workflow changes, so the retailer's own steps stay. Transfers already open keep the owner they have, and follow the store's reviewer as before. An action cancelled before the update has let go of its draft already: take its item off by hand, as its own note says. A review that was sent back with no reason gets the words *Head office gave no reason.*, or the site would refuse the store's next save.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.3.2 and before. No new right is asked; the update asks for consent all the same, since a notice now goes to a role. Neither workflow changes, so the retailer's own steps stay. A retailer who lets another role send a review back at *Proposed* gives that role **Only Allow Edit For** on that state, or it cannot write the reason. Transfers already open keep the owner they have, and follow the store's reviewer as before. An action cancelled before the update has let go of its draft already: take its item off by hand, as its own note says. A review that was sent back with no reason gets the words *Head office gave no reason.*, or the site would refuse the store's next save.
 
 ### 0.3.2
 

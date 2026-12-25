@@ -686,7 +686,8 @@ class Service:
         doc = door.doc(ags.REVIEW, name)
         s = stores.get(doc["store"]) or {}
         owner = s.get("reviewer") or ""
-        # who approved it: the last to save it, since nobody but head office may edit it at *Approved* and this pass saves it last
+        # who approved it: the last to save it. At *Approved* the form is head office's, and this pass saves the review only once
+        # its actions are all made
         by = str(doc.get("modified_by") or "") if new >= 4 else ""
         approver = by if by != doc.get("owner") else ""            # the app's own user, who made it, approves nothing
         have = {a.get("line"): a for a in door.rows(ags.ACTION, ["name", "line", "draft", "qty", "workflow_state"], [["review", "=", doc["name"]]])
