@@ -1,7 +1,7 @@
-"""S68 — *Sales against target*: a month's or a season's sales of each store against its targets and last year (the pure core).
+"""S68 — *Sales against target*: a week's, a month's or a season's sales of each store against its targets and last year (the pure core).
 
-One record a company and period, *PP FLS Period*. The app makes each month's by itself; a season is a record someone makes with
-a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
+One record a company and period, *PP FLS Period*. The app makes each week's and each month's by itself, a week from the day the
+site's own setting starts one; a season is a record someone makes with a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
 not yet: nothing is read from the sales again. ``figures`` compares only what can be compared: the sales of the days that had a
 target with those targets (*Of target*, and *Behind or ahead* in money), and the stores are written furthest behind first. *At this
 rate* is the whole period's target times the share so far: arithmetic, not a forecast. *Same stores* adds up the flashes' like-for-like
@@ -13,10 +13,15 @@ from __future__ import annotations
 import datetime
 
 HEADS = ("currency", "sales", "target", "vs_target", "target_whole", "to_sell", "days_held", "days_over", "summary", "against", "at_rate",
-         "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same")
+         "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same", "kind", "stores_behind")
 COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell", "area", "against", "at_rate", "last_year", "vs_last_year")
 SINCE_0_5 = {"area", "against", "at_rate", "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same"}      # a site not yet
 #                                                                  updated has none of these fields, and drops them on a save
+SINCE_0_6 = {"kind", "stores_behind"}
+WEEK, MONTH, SEASON = "Week", "Month", "Season"
+WEEKS = 8                 # the week of yesterday and the seven before it: a store's trend is there on the day of the update
+DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 NO_TARGET, NOT_YET, NO_LAST_YEAR = "No target", "No target yet", "No last year"      # words, where a number would read 0
 BACKWARDS = "The last day is before the first: correct the dates."
 EMPTY = "No daily flash is held for these days yet."
@@ -41,8 +46,21 @@ def month_of(day: datetime.date) -> tuple:
     """(*December 2026*, its first day, its last)."""
     first = day.replace(day=1)
     last = (first + datetime.timedelta(days=32)).replace(day=1) - datetime.timedelta(days=1)
-    names = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
-    return f"{names[day.month - 1]} {day.year}", first, last
+    return f"{MONTHS[day.month - 1]} {day.year}", first, last
+
+
+def weeks_of(day: datetime.date, starts: str) -> list:
+    """The week ``day`` is in and the ones before it, newest first, each as (*Week of 21 Dec 2026*, its first day, its last).
+    ``starts``: the day a week starts on, as the site's System Settings name it (iVendNext's own default is Sunday)."""
+    back = (day.weekday() - DAYS.index(starts if starts in DAYS else "Sunday")) % 7
+    firsts = [day - datetime.timedelta(days=back + 7 * i) for i in range(WEEKS)]
+    return [(f"Week of {f.day} {MONTHS[f.month - 1][:3]} {f.year}", f, f + datetime.timedelta(days=6)) for f in firsts]
+
+
+def kind_of(first: datetime.date, last: datetime.date, starts: str, ours: bool) -> str:
+    """What a period is: seven days that the app made, or that start on the site's own first day; a whole calendar month; or any other
+    dates. So a sale of seven days from a Friday that someone named stays a season."""
+    return WEEK if (last - first).days == 6 and (ours or DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday")) else MONTH if (first, last) == month_of(first)[1:] else SEASON
 
 
 def growth(now: float, before: float) -> str:
@@ -63,12 +81,12 @@ def areas_of(warehouses: list) -> dict:
 
 def figures(name: str, first: datetime.date, last: datetime.date, yesterday: datetime.date, currency: str, sold: list,
             on_target: list, whole: list, days: int, same: list | None = None, areas: dict | None = None) -> dict:
-    """The record's fields and its lines. ``sold``: by store, the flashes' ``sales``, ``target`` and ``last_year`` added up over the
+    """The record's fields, but for its kind, and its lines. ``sold``: by store, the flashes' ``sales``, ``target`` and ``last_year`` added up over the
     period's days so far; ``on_target``: by store, the ``sales`` of the days that had a target; ``whole``: by store, the ``amount`` of
     every target of the period; ``days``: how many days so far have a flash; ``same``: by store, the ``sales`` and ``last_year`` of its
     like-for-like days; ``areas``: {store: its area}."""
     if last < first:
-        return {**{k: "" if k in ("currency", "vs_target", "vs_last_year", "vs_same") else 0 for k in HEADS}, "summary": BACKWARDS, "lines": []}
+        return {**{k: "" if k in ("currency", "vs_target", "vs_last_year", "vs_same", "kind") else 0 for k in HEADS}, "summary": BACKWARDS, "lines": []}
     none = {"sales": 0.0, "target": 0.0, "last_year": 0.0, "on": 0.0, "whole": 0.0}
     by = {r["store"]: {**none, **{k: _num(r.get(k)) for k in ("sales", "target", "last_year")}} for r in sold if r.get("store")}
     for rows, key, field in ((on_target, "on", "sales"), (whole, "whole", "amount")):
@@ -93,7 +111,8 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
     out = {"currency": currency, "sales": _r(total["sales"]), "target": _r(total["target"]), **against(total),
            "target_whole": _r(total["whole"]), "to_sell": _r(sum(x["to_sell"] for x in lines)),
            "days_held": days, "days_over": max((min(last, yesterday) - first).days + 1, 0), "last_year": _r(total["last_year"]),
-           "same_sales": _r(alike["sales"]), "same_last_year": _r(alike["last_year"]), "vs_same": growth(alike["sales"], alike["last_year"]), "lines": lines}
+           "same_sales": _r(alike["sales"]), "same_last_year": _r(alike["last_year"]), "vs_same": growth(alike["sales"], alike["last_year"]), "lines": lines,
+           "stores_behind": sum(1 for x in lines if x["against"] <= -0.005)}
     out["summary"] = summary_of(name, out, (last - first).days + 1) if days else EMPTY
     return out
 
@@ -106,8 +125,7 @@ def summary_of(name: str, f: dict, length: int) -> str:
         gap = f["against"]
         s += f", {f['vs_target']} of the target on the days that had one, " + (
             f"{abs(gap):,.2f}{cur} {'ahead' if gap > 0 else 'behind'}" if abs(gap) >= 0.005 else "just on it")
-        n = sum(1 for x in f["lines"] if x["against"] <= -0.005)
-        s += f". Stores behind: {n} of {sum(1 for x in f['lines'] if x['target'])}"
+        s += f". Stores behind: {f['stores_behind']} of {sum(1 for x in f['lines'] if x['target'])}"
         if not over:
             s += f". At this rate it ends at {f['at_rate']:,.0f}{cur}, against a target of {f['target_whole']:,.2f}{cur}"
     else:
@@ -119,9 +137,10 @@ def summary_of(name: str, f: dict, length: int) -> str:
 
 
 def changed(doc: dict, new: dict) -> bool:
-    """Whether the new figures differ from the record's. A site not yet updated has no field of 0.5's, and its periods would be written
+    """Whether the new figures differ from the record's. A site not yet updated has no field of 0.5's or 0.6's, and its periods would be written
     again every hour: it is told by a number field, which a record holds as 0 where a text one that is empty is left out."""
     skip = set() if "last_year" in doc else SINCE_0_5
+    skip = skip if "stores_behind" in doc else skip | SINCE_0_6
 
     def same(a, b):
         return abs(_num(a) - b) < 0.005 if isinstance(b, (int, float)) else (a or "") == b

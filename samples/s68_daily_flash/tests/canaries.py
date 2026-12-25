@@ -23,7 +23,7 @@ T, M, S, D = "test_service.ServiceTest.", "test_service.ManyRetailers.", "servic
 C = "test_core."
 O, R = "test_orders.Orders.", "test_retailer_steps.RetailerSteps."
 MF = "test_manifest.ManifestTest."
-V, PE, VP, PP_ = "test_visitors.Visitors.", "test_periods.Periods.", "visits.py", "periods.py"
+V, PE, VP, PP_, WK = "test_visitors.Visitors.", "test_periods.Periods.", "visits.py", "periods.py", "test_weeks.Weeks."
 
 CANARIES = [
     ("the till days are read with their terminal", S, '"pos_closing_entry",\n                  "custom_shift_start_on_terminal"]', '"pos_closing_entry"]',
@@ -171,8 +171,7 @@ CANARIES = [
      T + "test_s10b_the_pass_makes_none_for_a_day_with_no_sales"),
     ("the pass makes none for a day of opening invoices alone", S, '("Sales Invoice", INVOICED)):', '("Sales Invoice", INVOICED[:1])):',
      T + "test_s10b_the_pass_makes_none_for_a_day_with_no_sales"),
-    ("the pass uses the site's own day", S, '        name = (door.doc("System Settings", "System Settings", timeout=t.left()) or {}).get("time_zone")',
-     '        name = "Africa/Nairobi"', T + "test_s10c_the_pass_uses_the_sites_own_day"),
+    ("the pass uses the site's own day", S, 'zone_of(got.get("time_zone") or SITE_DEFAULT_ZONE)', 'zone_of("Africa/Nairobi")', T + "test_s10c_the_pass_uses_the_sites_own_day"),
     ("a press before the key is answered in words", S, '        if door is None:\n            return 200, fls.message(NOT_SET_UP, "warning")',
      "        if door is None:\n            return 502, {}", M + "test_a_press_before_the_key_arrives_is_answered_in_words_and_reads_nothing"),
     ("the library's prefix is required", S, "        if self.app and not prefix:", "        if False:", M + "test_the_library_prefix_is_required"),
@@ -220,7 +219,7 @@ CANARIES = [
     ("no target, no month", S, "if self.targets_of(door, self.warehouses(door, company, t), first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
     ("up to yesterday", S, '["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]', '["flash_date", "between", [first.isoformat(), last.isoformat()]]', PE + "test_p4_todays_flash_made_by_hand_is_not_in_it_yet"),
     ("an old period with a flash changed since is worked out again", S, " and not any(c == r", " and any(c != r", PE + "test_p5_a_flash_worked_out_again_moves_its_month_an_old_one_too"),
-    ("a retailer's own month stands", S, "if e.code != 409:", "if True:", PE + "test_p6_a_retailers_own_december_stands"),
+    ("a retailer's own month stands", S, "if e.code != 409:       # someone's own period has the month", "if True:       # someone's own period has the month", PE + "test_p6_a_retailers_own_december_stands"),
     ("dates the wrong way round are said", PP_, "    if last < first:", "    if False:", PE + "test_p7_dates_the_wrong_way_round_and_a_season_to_come_say_so"),
     ("another company's target is left out", S, 'if r.get("store") in stores]', "]", PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
     ("another company's flash is left out", S, 'so_far = [["company", "=", company], ', "so_far = [", PE + "test_p8_another_companys_flash_is_not_in_it"),
@@ -243,6 +242,25 @@ CANARIES = [
     ("a store line says what it cannot compare", D, '(("no target", s["target"]), ("no last year", s["last_year"]))', '(("no target", s["target"]),)', C + "Figures.test_0_5_a_store_line_says_what_it_has_nothing_to_compare_with"),
     ("the import role adds and changes, no more", "manifest.json", '"role": "PP FLS Target Import",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,', '"role": "PP FLS Target Import",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,', MF + "test_0_5_finance_imports_the_targets_with_a_role_of_its_own"),
     ("the counter's role has the door counts alone", "manifest.json", '"role": "PP FLS Visitor Counter",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 0,', '"role": "PP FLS Visitor Counter",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,', MF + "test_0_4_the_counters_role_and_the_readers_have_the_door_counts_alone"),
+    ("a week starts on the site's own day", S, 'got.get("first_day_of_the_week") or ""', '"Monday" or ""', WK + "test_w2_a_site_that_never_chose_starts_its_week_on_sunday"),
+    ("a site that never chose starts on Sunday", PP_, 'DAYS.index(starts if starts in DAYS else "Sunday")', 'DAYS.index(starts if starts in DAYS else "Monday")', WK + "test_w2_a_site_that_never_chose_starts_its_week_on_sunday"),
+    ("a changed first day is in the next pass", S, "self._zones.pop(site, None)", "pass", WK + "test_w11_the_first_day_changed_within_the_hour_is_in_the_next_pass"),
+    ("the weeks before this month are read too", S, "min(first, weeks[-1][1]).isoformat()", "first.isoformat()", WK + "test_w4_eight_weeks_the_first_time_and_an_old_one_is_left_alone_after"),
+    ("the month's own flashes make the month", S, 'for r in flashes if str(r["flash_date"])[:10] >= within[0]}', "for r in flashes}", WK + "test_w12_a_week_of_last_month_makes_no_month_of_this_one"),
+    ("eight weeks", PP_, "WEEKS = 8 ", "WEEKS = 9 ", WK + "test_w4_eight_weeks_the_first_time_and_an_old_one_is_left_alone_after"),
+    ("a site not updated gets no week", S, 'if any("stores_behind" in r for r in have):', "if True:", WK + "test_w5_a_site_not_updated_gets_no_week_and_is_not_written_every_hour"),
+    ("a site not updated is not written for a kind it lacks", PP_, 'skip if "stores_behind" in doc else skip | SINCE_0_6', "skip", WK + "test_w5_a_site_not_updated_gets_no_week_and_is_not_written_every_hour"),
+    ("the update says what an old period is", S, 'or ("stores_behind" in r and not r.get("kind"))', "or False", WK + "test_w6_the_update_says_what_kind_each_period_is_an_old_season_too_once"),
+    ("no day is in two of the app's weeks", S, "or ours and (y - x).days == 6 and x <= last and y >= first", "", WK + "test_w7_another_first_day_makes_no_week_over_the_ones_there_until_they_are_deleted"),
+    ("a person's own seven days hinder no week", S, 'r.get("owner") == me)', "True)", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
+    ("the same seven days are there already", S, "(x, y) == (first, last) or ours", "ours", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
+    ("no target, no week", S, '[r for r in flashes if fls._num(r.get("target"))]', "flashes", WK + "test_w9_each_company_its_own_week_in_its_own_currency_and_none_with_no_target"),
+    ("a finished week is let go after seven days", S, "WEEK_KEPT = 7 ", "WEEK_KEPT = 35 ", WK + "test_w4_eight_weeks_the_first_time_and_an_old_one_is_left_alone_after"),
+    ("a sale of seven days stays a season", PP_, 'and (ours or DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday"))', "", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
+    ("the app's own week stays one", PP_, "and (ours or DAYS", "and (DAYS", WK + "test_w7_another_first_day_makes_no_week_over_the_ones_there_until_they_are_deleted"),
+    ("seven days are a week", PP_, "(last - first).days == 6", "(last - first).days == 7", WK + "test_w10_kinds"),
+    ("the stores behind are counted", PP_, 'sum(1 for x in lines if x["against"] <= -0.005)', "len(lines)", WK + "test_w1_a_week_across_two_months_holds_both_and_the_month_its_own_days"),
+    ("the weeks stay out of the months' report", "manifest.json", '     "!=",\n     "Week"', '     "=",\n     "Week"', MF + "test_0_6_the_weeks_have_a_report_of_their_own_and_leave_the_months_as_they_were"),
 ]
 
 
