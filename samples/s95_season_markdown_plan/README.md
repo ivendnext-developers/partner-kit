@@ -4,6 +4,8 @@ A chain ends a season in steps: 30% off, then 50%, then 70%, and whatever is lef
 
 When somebody approves the plan, each step becomes a promotion in iVendNext for those stores and dates, and the tills charge it from its first day. Each store gets a notice with its own prices. After the last day the plan shows what each step sold and what is left.
 
+![A store's notice on a demo site, after a change to the plan: what is new, the day each step starts, and each item's ticket price, its price at every step and the units in the store](screenshots/01_notice.png)
+
 | Where | What happens |
 |---|---|
 | **Markdown plan**, its steps | a first day and a percentage off the ticket price, for each step. **Work out** adds what the stock on hand would bring at the step's prices, what the step takes off, how that stands against cost, and how many lines sell below cost |
@@ -94,7 +96,7 @@ The app's prefix is a setting (`MDP_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## When the retailer changes the steps
 
-The workflow is the retailer's to change. A check of their own goes before *Approved*: the app acts there. The service knows a plan by a hidden mark that the workflow writes, so a state added before or after changes nothing else. A plan at an added state that the app may not end from stays there, and is over all the same.
+The workflow is the retailer's to change. A check of their own goes before *Approved*: the app acts there. The service knows a plan by a hidden mark that the workflow writes, so a state added before or after changes nothing else. *Send back* and *Stop the plan* start from the app's own states: give a new state rows of its own for both, or an approver has no way to say no there. A plan at an added state that the app may not end from stays there, and is over all the same.
 
 ## Versions
 
