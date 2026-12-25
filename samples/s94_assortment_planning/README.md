@@ -22,6 +22,10 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 
 ![A range change waiting for approval: what needs a look, the day the first reorder level starts, and how the site orders](screenshots/01_range_change.png)
 
+![A line's first order: 24 for each store of the cluster, how many of each size that is in all, and what to know before the approval](screenshots/06_first_order.png)
+
+![Its size curve: what each size of last season's shoe sold in these stores, the share it gets, and what to know](screenshots/07_size_curve.png)
+
 ![A store's notice: what joins its range and what leaves, each with its day](screenshots/02_store_notice.png)
 
 **Industries:** Grocery, Hardware and DIY, Fashion and footwear

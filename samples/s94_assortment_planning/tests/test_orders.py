@@ -645,9 +645,9 @@ class CurveTest(Firsts):
         c = self.launch(where="Oak Street")
         self.send(c)
         (curve,) = self.d.all(rng.CURVE)
-        self.assertEqual((curve["curve_title"], curve["sold"]), ("TR2, Slate at Oak Street, as RUNNER sold from 3 Aug 2026 to 31 Jan 2027", 117))      # a store's sizes are its cluster's
+        self.assertEqual((curve["curve_title"], curve["sold"]), ("TR2, Slate at Oak Street", 117))      # a store's sizes are its cluster's
         self.assertEqual([(r["size"], r["sold"], r["from_sales"], r["note"]) for r in curve["sizes"]], [("9", 39, 33.3, ""), ("10", 78, 66.7, "Ran out in 1 of 1 store, so this share is too low. Raise it yourself: it is not corrected."), ("11", 0, 0, "Received in 1 store, sold none. None planned: type a share to keep it.")])
-        self.assertIn("TR2, Slate: size 10 ran out in some of these stores, so its share is too low. To raise it, take the change back, type a share on the size curve TR2, Slate at Oak Street", self.c(c)["needs_look"])
+        self.assertIn("TR2, Slate: size 10 ran out in some of these stores, so its share is too low. To raise it, take the change back, type a share on its size curve, and send it again.", self.c(c)["needs_look"])
         self.assertEqual(self.line(c)["size_curve"], curve["name"])
         self.d.step(c, "Take back")
         self.run_pass()
@@ -711,7 +711,7 @@ class CurveTest(Firsts):
         self.d.sold(boot["Tan", "9"], "Oak Street", 78)
         name = self.d.insert(rng.CURVE, {"curve_title": "Shoes, Main street", "item_group": "Shoes", "cluster": "Main street", **SEASON, "sizes": []})["name"]
         c = self.launch(size_curve=name)
-        self.assertIn("its size curve Shoes, Main street: it has no sizes yet: open it and press Read the sizes", self.send(c)[0])
+        self.assertIn("the size curve Shoes, Main street: it has no sizes yet: open it and press Read the sizes", self.send(c)[0])
         said, level = self.svc.sizes(self.d, name, "")
         self.assertEqual((said, level), ("Read: 195 sold in 3 stores.", "success"))      # 39 + 78 of size 9, 78 of size 10
         self.assertEqual([(r["size"], r["sold"], r["share"]) for r in self.d.t[rng.CURVE][name]["sizes"]], [("9", 117, 60.0), ("10", 78, 40.0), ("11", 0, 0)])

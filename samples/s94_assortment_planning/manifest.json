@@ -1273,6 +1273,7 @@
      "fieldname": "from_sales",
      "fieldtype": "Float",
      "label": "From sales, %",
+     "precision": "1",
      "columns": 1,
      "in_list_view": 1,
      "read_only": 1
@@ -1289,6 +1290,7 @@
      "fieldname": "share",
      "fieldtype": "Float",
      "label": "Used, %",
+     "precision": "1",
      "columns": 1,
      "in_list_view": 1,
      "read_only": 1
@@ -1319,6 +1321,7 @@
    "name": "PP RNG Size Curve",
    "autoname": "RNG-S-.#####",
    "title_field": "curve_title",
+   "show_title_field_in_link": 1,
    "sort_field": "modified",
    "sort_order": "DESC",
    "track_changes": 1,

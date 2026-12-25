@@ -76,7 +76,7 @@ class FirstOrders:
             own = mine.get(x["name"])
             if x.get("size_curve") and x["size_curve"] != own:
                 doc = door.doc(rng.CURVE, x["size_curve"])
-                c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], title=doc.get("curve_title") or doc["name"])
+                c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], called=f"the size curve {doc.get('curve_title') or doc['name']}")
                 if not c.rows:
                     c.wrong.append("it has no sizes yet: open it and press Read the sizes")
                 elif any(rng.num(r.get("share")) != f["share"] or rng.text(r.get("note")) != f["note"] for r, f in zip(doc["sizes"], c.figures())):
@@ -89,10 +89,8 @@ class FirstOrders:
                 sizes, stores = items.opened(source, color), self.curve_stores(site, where)
                 if (source, color) not in came:
                     came[source, color] = site.came(sizes, last)
-                like = "it" if source == x["item"] else f"{items.called(source)}{', ' + color if color else ''}"
-                title = f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}, as {like} sold from {rng.said(first)} to {rng.said(last)}"[:140]
-                c = buy.Curve(buy.curve_rows(items, sizes, report, came[source, color], stores, yours), len(stores), title)
-                body = {"curve_title": title, "item": source, "color": color, "cluster": where["cluster"] or None, "store": where["store"] or None, "sales_from": first.isoformat(), "sales_to": last.isoformat(),
+                c = buy.Curve(buy.curve_rows(items, sizes, report, came[source, color], stores, yours), len(stores))
+                body = {"curve_title": f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}"[:140], "item": source, "color": color, "cluster": where["cluster"] or None, "store": where["store"] or None, "sales_from": first.isoformat(), "sales_to": last.isoformat(),
                         "read_on": site.today.isoformat(), **self.read_out(c)}
                 doc = door.update(rng.CURVE, own, {"modified": doc["modified"], **body}) if own else door.insert(rng.CURVE, {"pair_key": x["name"], **body})
                 doc = {"name": own, **(doc or {})}

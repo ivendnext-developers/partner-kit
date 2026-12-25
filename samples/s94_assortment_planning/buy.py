@@ -53,8 +53,8 @@ class Curve:
     share a person typed)}], in the sizes' own order. A size's share is what it sold over what all the sizes sold; a typed share
     is kept, and the others share what is left in proportion."""
 
-    def __init__(self, rows: list, stores: int = 0, title: str = ""):
-        self.rows, self.stores, self.title, self.wrong = rows, stores, title, []
+    def __init__(self, rows: list, stores: int = 0, called: str = "its size curve"):
+        self.rows, self.stores, self.called, self.wrong = rows, stores, called, []
         self.sold = sum(num(r.get("sold")) for r in rows)
         left, typed = Fraction(100), {}
         for i, r in enumerate(rows):
@@ -170,8 +170,8 @@ def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves
                  else f"{what}: a first order is in whole units" if sized and (q != int(q) or more != int(more))
                  else f"{home} is a group of warehouses or is switched off" if home and home not in stores
                  else f"{home} is another company's warehouse, so it cannot fill these stores" if home and company != {stores[home].get("company")}
-                 else f"{what}: its size curve {c.title}: {c.words()}" if c and (c.wrong or not sum(c.share))
-                 else f"{what}: none of its sizes has a share on the size curve {c.title}. Type a share, or pick another curve" if c and not any(c.of(items.size_of(z)) for z in items.opened(item, x.get("color") or "")) else "")
+                 else f"{what}, {c.called}: {c.words()}" if c and (c.wrong or not sum(c.share))
+                 else f"{what}: none of its sizes has a share on {c.called}. Type a share, or pick another curve" if c and not any(c.of(items.size_of(z)) for z in items.opened(item, x.get("color") or "")) else "")
         if wrong:
             out.append(f"{x['name']}: {wrong}".rstrip(".") + ".")
     return out
@@ -305,14 +305,14 @@ class First:
             out.append(f"{what}: in range from {said(line['from_date'])}, which is too soon for its first order to arrive in time in {many(len(late), 'store')}: submit it today.")
         if curve:
             if curve.few():
-                out.append(f"{what}: its sizes are split by only {n(curve.sold)} sold: too few to trust. Its size curve is {curve.title}.")
+                out.append(f"{what}: its sizes are split by only {n(curve.sold)} sold: too few to trust. See {curve.called}.")
             here = {rng.fold(items.size_of(z)) for z in codes}
             dry = [curve.rows[i]["size"] for i in range(len(curve.rows)) if rng.fold(curve.rows[i]["size"]) in here and i not in curve.typed and num(curve.rows[i].get("dry")) and num(curve.rows[i].get("sold"))]
             none = [items.size_of(z) for z in codes if not curve.of(items.size_of(z))]
             if dry:
-                out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} ran out in some of these stores, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. To raise {'it' if len(dry) == 1 else 'them'}, take the change back, type a share on the size curve {curve.title}, and send it again.")
+                out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} ran out in some of these stores, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. To raise {'it' if len(dry) == 1 else 'them'}, take the change back, type a share on {curve.called}, and send it again.")
             if none:
-                out.append(f"{what}: none planned of {'size' if len(none) == 1 else 'sizes'} {named(none)}. The size curve {curve.title} says why. To plan {'it' if len(none) == 1 else 'them'}, take the change back, type a share there, and send it again.")
+                out.append(f"{what}: none planned of {'size' if len(none) == 1 else 'sizes'} {named(none)}. {curve.called[:1].upper()}{curve.called[1:]} says why. To plan {'it' if len(none) == 1 else 'them'}, take the change back, type a share there, and send it again.")
         soon = [p for p in mine if p["waits"] and p["first_qty"] <= p["level"]] if rng.wants_level(line) else []
         if soon:
             p = min(soon, key=lambda p: (items.place(p["item"]), p["store"]))

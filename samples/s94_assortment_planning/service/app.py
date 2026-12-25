@@ -232,7 +232,7 @@ class Service(RangePlan, FirstOrders):
             if plan:
                 y = plan.of_line[x["name"]]
                 look += y["look"]
-                row.update({k: y[k] for k in ("with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "on_order")}, what_happens=" ".join([y["words"], *y["look"]]),
+                row.update({k: y[k] for k in ("with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "on_order")}, what_happens="\n".join([y["words"], *y["look"]]),
                            **({"in_stock": y["in_stock"]} if x["does"] == rng.OUT else {}))
             else:
                 row["what_happens"] = "The starting range: no level starts and none stops."
