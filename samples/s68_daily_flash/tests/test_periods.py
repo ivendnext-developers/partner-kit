@@ -71,7 +71,7 @@ class Periods(unittest.TestCase):
         self.assertEqual((d["sales"], d["target"], d["vs_target"], d["target_whole"], d["to_sell"], d["days_held"], d["days_over"]),
                          (1930.0, 1600.0, "98.8%", 12100.0, 10500.0, 2, 9))           # 1,580 of 1,600: the sales of days with a target
         self.assertEqual(d["summary"], "December 2026, day 9 of 31: sales 1,930.00 KES, 98.8% of the target on the days that had one, 20.00 KES behind. "
-                                       "Stores behind: 1 of 2. At this rate it ends at 11,949 KES, against a target of 12,100.00 KES. 7 days have no daily flash.")
+                                       "Stores behind: 1 of 2. At this rate it ends at 11,949 KES, 151 KES behind its target of 12,100.00 KES. 7 days have no daily flash.")
         self.assertEqual(self.work(), {"made": 0, "written": 0})
 
     def test_p2_a_season_someone_makes_adds_its_own_days(self):
@@ -202,7 +202,7 @@ class Periods(unittest.TestCase):
             (B, -420.0, "47.5%", 570.0), (A, 200.0, "111.1%", 3111.0), (C, 0, "No target", 0)])
         d = self.record()
         self.assertEqual((d["against"], d["at_rate"], d["to_sell"]), (-220.0, 3662.0, 1620.0))       # 4,000 x 2,380/2,600, never the stores' own added up
-        self.assertIn("91.5% of the target on the days that had one, 220.00 KES behind. Stores behind: 1 of 2. At this rate it ends at 3,662 KES, against a target of 4,000.00 KES.", d["summary"])
+        self.assertIn("91.5% of the target on the days that had one, 220.00 KES behind. Stores behind: 1 of 2. At this rate it ends at 3,662 KES, 338 KES behind its target of 4,000.00 KES.", d["summary"])
 
     def test_p13_last_year_and_the_same_stores_on_the_days_they_sold_in_both(self):
         self.half_gone()
@@ -267,12 +267,14 @@ class Periods(unittest.TestCase):
         def asked(record_type, *, fields, filters, order_by, limit=50, start=0):
             self.assertEqual((record_type, filters, order_by), (fls.NOTE, [["period", "=", MONTH]], "creation desc"))
             return [{k: n[k] for k in fields} for n in notes[start:start + min(limit, 200)]]
-        out = jinja2.Environment().from_string(html).render(doc=Doc(self.record()), _=lambda s: s, letter_head="", no_letterhead=1, ivn_rows=asked)
+        d = self.record()
+        d["two_weeks"], d["lines"][0]["two_weeks"] = "95.1%, then 94.9%", "82.7%, then 74.8%"
+        out = jinja2.Environment().from_string(html).render(doc=Doc(d), _=lambda s: s, letter_head="", no_letterhead=1, ivn_rows=asked)
         rows = [[re.sub("<[^>]+>", "", c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r)] for r in re.findall(r"<tr[^>]*>(.*?)</tr>", out, re.S)]
         if notes:                                       # S68 0.7, test_notes.py: each note stands under its own store's line
             return rows, out
-        self.assertEqual(rows[1:5], [[B, "Coast", "-420", "47.5%", "380", "800", "570", "1,200", "760", "-50.0%"], [A, "Coast", "+200", "111.1%", "2,000", "1,800", "3,111", "2,800", "1,800", "+11.1%"],
-                                     [C, "", "", "No target", "410", "", "", "", "", "No last year"], ["All stores", "", "-220", "91.5%", "2,790", "2,600", "3,662", "4,000", "2,560", "+9.0%"]])
+        self.assertEqual(rows[1:5], [[B, "Coast", "-420", "47.5%", "82.7%, then 74.8%", "380", "570", "1,200", "-50.0%"], [A, "Coast", "+200", "111.1%", "", "2,000", "3,111", "2,800", "+11.1%"],
+                                     [C, "", "", "No target", "", "410", "", "", "No last year"], ["All stores", "", "-220", "91.5%", "95.1%, then 94.9%", "2,790", "3,662", "4,000", "+9.0%"]])
         self.assertEqual(rows[5:], [["Area", "Behind or ahead", "Of target", "Sales", "Target so far"], ["Coast", "-220", "91.5%", "2,380", "2,600"], ["No area", "", "", "410", ""]])
 
     def test_p9_the_month_a_pass_on_the_first_works_out_is_the_one_before(self):

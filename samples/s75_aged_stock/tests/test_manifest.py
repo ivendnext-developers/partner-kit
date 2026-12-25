@@ -145,6 +145,29 @@ class ManifestTest(unittest.TestCase):
                           ags.A_DONE: ("finished_as", ags.DONE), ags.A_CANCELLED: ("finished_as", ags.CANCELLED)})
         self.assertTrue(all(self.f[d]["finished_as"]["hidden"] and self.f[d]["finished_as"]["no_copy"] for d in (ags.REVIEW, ags.ACTION)))
 
+    def test_the_planner_reads_where_a_line_goes_and_what_sold_there_beside_its_quantity(self):
+        c = self.m["reports"][0]["columns"]
+        self.assertEqual(c[:8], ["store", *(f"lines.{f}" for f in ["item_name", "treatment", "aged_qty", "qty", "to_store", "sold_there", "value"])])     # eight fit at 1440 wide once Desk's own three are scrolled off
+
+    def test_the_third_report_lists_what_was_decided_with_its_worth(self):
+        r = self.m["reports"][2]
+        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (ags.REVIEW, [["actions_made", "=", 1], ["lines.item", "is", "set"]], "review_date desc"))
+        self.assertEqual(r["columns"][:5], ["store", "lines.item_name", "lines.treatment", "lines.qty", "lines.value"])
+        self.assertLessEqual({"lines.to_store", "lines.note", "review_date", "company", "currency"}, set(r["columns"]))
+        self.assertLessEqual(len(self.m["translations"][0]["words"][r["name"]]), 24)
+
+    def test_no_report_hides_a_line_by_a_filter_on_it_or_the_exported_file_has_the_wrong_one(self):
+        for r in self.m["reports"]:
+            self.assertEqual([f for f in r["filters"] if "." in f[0] and f != ["lines.item", "is", "set"]], [], r["name"])      # every line has an item
+
+    def test_a_transfers_draft_that_waits_rings_its_owners_bell_the_day_after_it_was_made(self):
+        n = self.m["notifications"][2]
+        self.assertEqual((n["document_type"], n["event"], n["date_changed"], n["days_in_advance"], n["channel"], n["recipients"]),
+                         (ags.ACTION, "Days After", "creation", 1, "System Notification", [{"receiver_by_document_field": "action_owner"}]))
+        rings = lambda **k: bool(eval(n["condition"], {}, {"doc": types.SimpleNamespace(**dict({"treatment": ags.TRANSFER, "draft": "STE-1", "workflow_state": ags.A_OPEN, "finished_as": "", "checked_move": ""}, **k))}))      # noqa: E731
+        self.assertEqual([rings(), rings(workflow_state="Checked at the door"), rings(treatment=ags.MARK_DOWN), rings(draft=None), rings(workflow_state=ags.A_DONE), rings(workflow_state=ags.A_CANCELLED),
+                          rings(workflow_state="Filed", finished_as=ags.DONE), rings(workflow_state="Checked at the door", checked_move=ags.DONE)], [True, True, False, False, False, False, False, False])
+
     def test_the_overdue_notice_rings_for_a_step_waiting_at_a_state_of_the_retailers_own_and_never_for_a_finished_one(self):
         cond = self.m["notifications"][0]["condition"]
 
@@ -180,7 +203,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_no_person_reads_a_code_name(self):
         words = self.m["translations"][0]["words"]
-        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE, ags.VALUE, "PP AGS All stores", "PP AGS What sold since"} <= set(words))
+        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE, ags.VALUE, "PP AGS All stores", "PP AGS What sold since", "PP AGS What was decided", "PP AGS Transfer waiting"} <= set(words))
         self.assertNotIn(ags.PREFIX, self.m["description"])
 
 
