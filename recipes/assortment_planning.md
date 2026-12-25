@@ -14,7 +14,8 @@ A chain's range is one list: which store may order which item, and from when to 
 4. Read each new item's level from the retailer's report, for a similar item. Work out none.
 5. On its day, check each item and store against the plan as it stands now, then write. Two changes can be about one item.
 6. Read the rows back. Mark as done only what you read.
-7. Give the planner one page: the clusters across the top, last season's sales beside each choice.
+7. Draft a first order as requests that a person submits, and start the item's reorder level only when the goods have arrived ([A first order](#a-first-order)).
+8. Give the planner one page: the clusters across the top, last season's sales beside each choice.
 
 <a id="the-page"></a>
 ## The page
@@ -53,7 +54,7 @@ When a store is added to a cluster or taken out, the service drafts a change for
 <a id="a-change"></a>
 ## A change
 
-A line says *Add* or *Take out*, an item, and a cluster or one store. A style stands for all its sizes.
+A line says *Add* or *Take out*, an item, and a cluster or one store. A style stands for all its sizes, or for those of one color where the line names one. In one place, a color's own line wins over its style's; a style taken out whole takes its colors' lines with it.
 
 | The day | What it means | Left blank |
 |---|---|---|
@@ -81,6 +82,54 @@ A line says *Add* or *Take out*, an item, and a cluster or one store. A style st
 
 **The steps are the retailer's to change.** The service acts on an approved change by a mark that the workflow writes (`decided`), never by the state's name. So a retailer can add *Finance checked* before *Approved*, or a state after it, and nothing is lost ([Approvals by workflow](approvals.md#your-app-must-still-work-after-the-change)). A state added after *Approved* needs the same *Update Field* and *Update Value* as *Approved*.
 
+<a id="a-first-order"></a>
+## A first order
+
+A new item's starting level orders a few pieces at a time. A buyer who launches a style wants a chosen quantity in each store on the first day, in the right sizes. That is a **first order**: a typed quantity, on a line that adds an item.
+
+| On the line | What it does |
+|---|---|
+| *Color* | one color of the style. A style made in several colors takes a first order color by color |
+| *First order* | *The same for each store*, or *None*: then the starting level orders it, as before |
+| *A store gets* | the quantity for each store, in all sizes together |
+| *Filled from* | the warehouse that sends it. Left blank: the item's default warehouse. A store that buys direct needs none |
+| *And for the warehouse* | bought beyond what the stores are sent, so that their first reorders find stock |
+| *Size curve* | how the sizes share it. Left blank: made from what the similar item sold in these stores, or the item itself where none is named. A style with no sizes needs none |
+| *Start a reorder level too* | *No* for a one-off buy. *Start reorder levels for these items* on the change sets it for every line that does not say |
+
+**The code is `buy.py`** (the sums and the words, no network) and `service/orders.py` (the requests).
+
+**What to copy:**
+
+- **Split across the stores together, not store by store.** 24 pairs with 6% in size 7 is 1.44 pairs. Rounded in each of 22 stores alike, size 7 gets 22 pairs where the curve calls for 32. `deal` hands the units out one at a time, each to the size furthest behind its share of everything handed out so far. Every store gets exactly its quantity, and each size's total comes within about one unit.
+- **Freeze the figures when the change is sent.** They stand on each store's notice, the approver reads them, and those very figures are drafted.
+- **Never let two things order the same goods.** An item with a first order gets its reorder level only once the goods have arrived. Stock left from last season does not start it, and nor does a draft that a buyer deleted. For a first order that will not come, a person presses **Start the levels now**. The same holds between two changes: while one has a first order under way for a store and a size, another drafts none there and leaves the level to it.
+- **Look at the range again before you draft.** A line may have been deleted, or the item taken out, since the change was sent.
+- **Draft, and never submit.** The app's user has no right to submit a request.
+
+**What is drafted, once the change is approved:** for each store one request to buy, and one for each warehouse it is sent from, at most 500 lines each; for each warehouse one request to buy what it must send, less what it has and has coming, not counting what it has promised to other requests. A quantity to buy is raised to the item's least order and rounded up to whole buying units. [How to draft a request](stock_alerts.md#draft-a-purchase-request).
+
+**What became of it** is read once a day and stands on the store's notice: *Submitted*, *Ordered 24*, *Arrived 18 of 24*, *Closed with 6 not delivered*, *Deleted*. Three things to know when you read it yourself:
+
+- **Closing a purchase order leaves the request as it was.** Read the order's own state, through the order lines that name the request's line (`material_request_item`).
+- **A transfer never writes what was received on the request.** The line's `ordered_qty` says what was sent. While the request's `transfer_status` reads *In Transit*, look in the stock ledger for what came in at the store.
+- **A request that is canceled and amended has a new number.** Find it by `amended_from`.
+
+**A change canceled** before its first goods arrive takes its drafts with it. Requests already submitted are named for the buyer.
+
+<a id="a-size-curve"></a>
+### A size curve
+
+A size's share is what it sold, over what all the sizes sold: the similar item, in the cluster's stores, over the dates on the change. Size means every attribute but the color, so a waist and a length together are one size. A share typed under *Yours* is kept, and the other sizes share what is left.
+
+A size that sold none has no share, and the curve says which of two facts is true: *Received in 18 stores, sold none*, or *Never received here, so nothing is known*. Read the first from the stock ledger: a stock record can stand though nothing ever arrived. A size that ran out is marked and not corrected.
+
+Each line has a curve of its own, made at the first send and read again at each send, so a share typed for one color moves no other. A share typed after the change was sent counts once the change is taken back and sent again.
+
+Where the similar item sold too few to trust, the planner fills *Or from a whole category* on the line's curve and presses **Read the sizes**: the category's sales then give the shares.
+
+A planner may also make a curve by hand, for one style or for a whole category, and name it on any number of lines. **Read the sizes** reads it.
+
 <a id="the-range"></a>
 ## The range
 
@@ -98,7 +147,9 @@ Each line keeps the reorder row as it stood before, and what was done:
 | *Started*, *Stopped* | read back from the item |
 | *Already ordered* | the store had a level of its own, which stands |
 | *No level* | nothing to start from: a buyer sets one by hand |
-| *Not needed* | a later change decided otherwise |
+| *Not needed* | a later change decided otherwise, or another change's first order starts the level |
+| *Not asked for* | a one-off buy: no level was wanted |
+| *First order* | on a warehouse's notice: what it buys to fill the stores |
 | *Not started*, *Not stopped* | iVendNext did not write it, and *Why* says so. It is tried again every day for 14 days |
 
 **Draft the order** asks iVendNext for the store's draft request (`replenishment_draft`). It drafts everything the store's levels call for today, not this change's items alone, and submits nothing. While a draft to buy is open for the store it makes no second one, and says which to submit or delete. Goods that come by transfer are drafted once a day.

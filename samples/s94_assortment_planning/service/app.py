@@ -8,21 +8,24 @@ approved (standard library only).
                         for more than a few stores is worked out by the next pass.
     POST /rng/sales     *Read sales* on a store cluster: each store's sales of the category, as a week's sales.
     POST /rng/order     *Draft the order* on a notice: iVendNext's own draft of what the store's levels call for.
+    POST /rng/start · /rng/sizes    *Start the levels now* on a change or a notice, *Read the sizes* on a size curve (orders.py)
     POST /rng/open      *Open the range plan* on a cluster or a change: Desk opens the page.
     /rng/plan/ · /rng/look/ · /rng/api/…    the page *Range plan* and its calls (page.py)
     a schedule ``pass`` (every 5 minutes): works out what was sent; an approved change is written into the range; each level
                         starts and each ordering stops on its day, through the report's own writer (``set_reorder_levels``),
-                        and only what is read back counts as done; a canceled change gives the range back; a store that
+                        and only what is read back counts as done; first orders are drafted, never submitted, and followed until
+                        their goods arrive (orders.py); a canceled change gives the range back; a store that
                         joined or left a cluster gets a change drafted for it.
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
-Every read and write is made as the app's own integration user. It works out no quantity, submits no request and keeps
+Every read and write is made as the app's own integration user. It works out no reorder quantity, submits no request and keeps
 nothing between passes: what is still to do is read from the retailer's records each time.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the six secrets handed back at
-    install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET, IVN_OPEN_SECRET, IVN_PLAN_SECRET, IVN_LOOK_SECRET
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the eight secrets handed back at
+    install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET, IVN_OPEN_SECRET, IVN_START_SECRET, IVN_SIZES_SECRET,
+    IVN_PLAN_SECRET, IVN_LOOK_SECRET
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_rng), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
@@ -31,7 +34,7 @@ RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
     python3 service/app.py service/.env.local            # the web server
 On CitiXsys hosting it runs as a FUNCTION with a schedule (app.json "runs": "function"; ``lambda_handler`` below).
 
-The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s. The press is S93's
+The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s, first orders are ``orders.py``'s. The press is S93's
 (``samples/s93_sales_vs_last_year/service/app.py``), kit ``main`` ``b658b396``: a defect here is a defect there — report it
 on the Partner Programme's board.
 """
@@ -59,7 +62,9 @@ import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
+import buy  # noqa: E402
 import rng  # noqa: E402
+from orders import FirstOrders, Wrong  # noqa: E402
 from page import API, PAGES, RangePlan  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
@@ -71,8 +76,8 @@ CHANGE_S = 780                       # the longest one change may take to work o
 PAIRS_MAX = 150_000                  # pairs of store and size in one change: 149,500 took 440 MB, the stand-in retailer in it, of the function's 512
 DUE = 20_000                         # pairs read at once on the day they are due
 KEEP_DAYS = 400                      # how long the notices of a finished change stay
-PAIR = ["item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already"]
-ROUTES = {"/rng/send": "send", "/rng/sales": "sales", "/rng/order": "order", "/rng/open": "open"}
+PAIR = ["item", "ranged_item", "color", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already", "request"]
+ROUTES = {"/rng/send": "send", "/rng/sales": "sales", "/rng/order": "order", "/rng/open": "open", "/rng/start": "start", "/rng/sizes": "sizes"}
 
 NOT_SET_UP = "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."
 REFUSED = "iVendNext refused the app's user. In the App library open Assortment planning and press Connect again."
@@ -81,7 +86,7 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class Service(RangePlan):
+class Service(RangePlan, FirstOrders):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()
@@ -92,7 +97,7 @@ class Service(RangePlan):
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
             self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in (*ROUTES.values(), *PAGES.values())}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
@@ -115,8 +120,9 @@ class Service(RangePlan):
     def lines(door, change: str) -> list:
         """The change's lines. A line that names a store is about that store alone: a cluster beside it counts only where the app
         put it there, for a store that joined the cluster or left it."""
-        fields = ["name", "item", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled", "sizes", "modified"]
-        rows = door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc")
+        fields = ["name", "item", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "similar_color", "moved", "filled", "sizes", "modified",
+                  "first_order", "a_store_gets", "for_warehouse", "filled_from", "size_curve", "level_too"]
+        rows = sorted(door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc"), key=lambda x: bool(x.get("color")))      # a style before its colors: *take it out, keep Slate* reads the same in either order
         for x in rows:
             if x.get("store") and not rng.num(x.get("moved")):
                 x["cluster"] = ""
@@ -137,12 +143,11 @@ class Service(RangePlan):
         if not lines:
             return "It has no lines yet. Press + beside Range change line: an item, a cluster or a store, and what to do.", "warning"
         items = site.items({x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")})
-        wrong = rng.problems(lines, items, site.clusters, site.stores, site.today)
+        wrong = self.wrong(doc, lines, items, site)
         if wrong:
-            door.update(rng.CHANGE, name, {"needs_look": "\n".join(wrong[:50])})
-            return f"Put {rng.many(len(wrong), 'line')} right first. " + " ".join(wrong[:3]) + (" The rest are under Needs a look." if len(wrong) > 3 else ""), "warning"
+            return self.put_right(door, name, wrong)
         stores = {s for x in lines for s in rng.scope(x, site.clusters)}
-        size = sum(len(rng.scope(x, site.clusters)) * len(items.opened(x["item"])) for x in lines)
+        size = sum(len(rng.scope(x, site.clusters)) * len(items.opened(x["item"], x.get("color") or "")) for x in lines)
         noted = self.noted(doc, lines)
         if size > PAIRS_MAX and not noted:
             return f"It is about {size:,} pairs of a store and a size, too many for one change. Send it for fewer clusters or fewer items at a time.", "warning"
@@ -155,6 +160,16 @@ class Service(RangePlan):
                 pass
         door.update(rng.CHANGE, name, {"asked": 1})
         return LATER.format(rng.many(len(stores), "store")), "info"
+
+    @staticmethod
+    def wrong(doc: dict, lines: list, items: rng.Items, site: Site) -> list:
+        """What must be put right before anything is read: the range's own lines, then the first orders on them."""
+        return rng.problems(lines, items, site.clusters, site.stores, site.today) or buy.problems(lines, items, site.clusters, site.stores, {}, bool(rng.num(doc.get("starting_range"))))
+
+    @staticmethod
+    def put_right(door, name: str, wrong: list) -> tuple[str, str]:
+        door.update(rng.CHANGE, name, {"asked": 0, "progress": "", "needs_look": "\n".join(wrong[:50])})
+        return f"Put {rng.many(len(wrong), 'line')} right first. " + " ".join(wrong[:3]) + (" The rest are under Needs a look." if len(wrong) > 3 else ""), "warning"
 
     @staticmethod
     def noted(doc: dict, lines: list) -> bool:
@@ -173,6 +188,8 @@ class Service(RangePlan):
             for k, v in json.loads(x.get("filled") or "{}").items():
                 if str(x.get(k) or "") == v:
                     x[k] = None
+            x["start_levels"] = doc.get("start_levels", 1)
+            x["color"] = items.colors(x["item"]).get(rng.fold(x.get("color")), "")      # as the item spells it
         typed = {x["name"]: {k for k in ("from_date", "stop_on") if x.get(k)} for x in lines}
 
         def lead(item):                                      # the longest its supplier takes for any of its sizes
@@ -190,23 +207,32 @@ class Service(RangePlan):
         group = site.group_of({items.row[i].get("item_group") for i in codes if i in items.row})
         leaving = {z for x in lines if x["does"] == rng.OUT for z in items.opened(x["item"])}
         noted = self.noted(doc, lines)
+        colors = {x["item"]: x["similar_item"] for x in lines if x.get("similar_color")}
+        for x in lines:
+            if x.get("similar_color"):
+                x["similar_color"] = items.colors(colors[x["item"]]).get(rng.fold(x["similar_color"]), x["similar_color"]) if x.get("similar_item") else ""
         held, levels, orders = ({}, {}, {}) if start else together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
         report = {} if noted else site.sold(stores, group, first, last, codes, end, told)
         # a starting range writes down what the stores already sell: nothing starts, nothing stops, so it has no pairs
-        plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last)
+        try:
+            first_ = None if start else self.first_basis(door, site, doc, lines, items, report, first, last)
+        except Wrong as e:
+            return self.put_right(door, name, e.lines)
+        plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last, site.mostly, first_)
         if time.monotonic() >= end:
             raise Late
         if {(x["name"], x["modified"]) for x in self.lines(door, name)} != read:
             raise Changed
         self.drop_notices(door, name)
-        body, look = [], []
+        body, look = [], buy.not_asked(lines, items)
         for x in [] if noted else lines:
-            figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
-            row = {"name": x["name"], "cluster": x.get("cluster") or None, **days, "filled": json.dumps({k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"])), **figs}
+            figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last, x["color"]), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
+            auto = {k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}
+            row = {"name": x["name"], "cluster": x.get("cluster") or None, "color": x["color"], **days, "filled": json.dumps(auto), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"], x["color"])), "size_curve": x.get("curve") or x.get("size_curve") or None, **figs}
             if plan:
                 y = plan.of_line[x["name"]]
                 look += y["look"]
-                row.update({k: y[k] for k in ("with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "on_order")}, what_happens=" ".join([y["words"], *y["look"]]),
+                row.update({k: y[k] for k in ("with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "on_order")}, what_happens="\n".join([y["words"], *y["look"]]),
                            **({"in_stock": y["in_stock"]} if x["does"] == rng.OUT else {}))
             else:
                 row["what_happens"] = "The starting range: no level starts and none stops."
@@ -215,10 +241,11 @@ class Service(RangePlan):
             raise TenantError(f"{len(lost)} lines of {name} could not be saved", 417)
         if plan:
             self.write_notices(door, site, doc, plan, items, held)
-        days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
+        days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
         door.update(rng.CHANGE, name, {
             "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters),
             "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
+            **(first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}), "first_look": "",
             "needs_look": rng.first_of(look), "what_it_does": rng.change_words(plan, lines) if plan else "",
             "how_ordered": "The starting range: no level starts, none stops, and no store gets a notice." if start else rng.how_ordered(site.submits, site.drafts)})
         if {(x["name"], x["item"], x["does"]) for x in self.lines(door, name)} != {(x["name"], x["item"], x["does"]) for x in lines}:
@@ -250,9 +277,9 @@ class Service(RangePlan):
             words, cut = rng.notice_words(pairs, items, held, store), rng.parts(pairs)
             for i, part in enumerate(cut, start=1):
                 door.insert(rng.NOTICE, {"store": store, "range_change": doc["name"], "change_title": doc.get("change_title"), "status": rng.PROPOSED, "part": i, "parts": len(cut),
-                             "store_email": site.stores[store].get("email_id") or "", **(words if i == 1 else {"summary": "", "joins": 0, "leaves": 0}),
+                             "store_email": (site.stores.get(store) or {}).get("email_id") or "", **(words if i == 1 else {"summary": "", "joins": 0, "leaves": 0}),
                              "lines": [{"item": p["item"], "ranged_item": p["ranged_item"], "does": p["does"], "day": p["day"], "range_from": p.get("range_from"),
-                                        **{k: p[k] for k in ("level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "style", "already")}} for p in part]})
+                                        **{k: p[k] or None if k in ("first_by", "first_submit", "first_from") else p[k] for k in ("color", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "style", "already", *rng.NO_FIRST)}} for p in part]})
 
     # ---- the pass --------------------------------------------------------------------------------------------------------
 
@@ -260,7 +287,7 @@ class Service(RangePlan):
         """Everything a retailer has waiting, each piece on its own: one that fails is tried again by the next pass."""
         end, out = time.monotonic() + seconds, {}
         site = Site(door, self.now())
-        for job in (self.taken_back, self.canceled, self.approved, self.carry_out, self.past, self.moved_stores, self.read_asked, self.work_asked, self.old_notices, self.old_readings):
+        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.old_notices, self.old_readings):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = job.__name__
                 break
@@ -280,7 +307,7 @@ class Service(RangePlan):
             left = end - time.monotonic()
             doc, lines = door.doc(rng.CHANGE, r["name"]), self.lines(door, r["name"])
             items = site.items({x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")})
-            wrong = rng.problems(lines, items, site.clusters, site.stores, site.today) if lines else ["It has no lines."]
+            wrong = self.wrong(doc, lines, items, site) if lines else ["It has no lines."]
             try:
                 if wrong:
                     door.update(rng.CHANGE, r["name"], {"asked": 0, "progress": "", "needs_look": "\n".join(wrong[:50])})
@@ -340,13 +367,13 @@ class Service(RangePlan):
         if late:
             now = site.book({x["item"] for x in lines})
             for s, clusters in sorted(late.items()):
-                here = {x["item"] for x in lines if x["does"] == rng.ADD and x.get("cluster") in clusters and not x.get("store") and now.orders(s, x["item"], site.today)}
+                here = {(x["item"], rng.fold(x.get("color"))) for x in lines if x["does"] == rng.ADD and x.get("cluster") in clusters and not x.get("store") and now.orders(s, x["item"], site.today, x.get("color") or "")}
                 self.draft_move(door, s, clusters, site, now, {}, sorted(here), [])
 
     @staticmethod
     def before(line: dict) -> dict:
         """A range line as it stands, with what stood before it, five changes back: a cancel gives back one after the other."""
-        out = {k: line.get(k) for k in ("in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "sizes")}
+        out = {k: line.get(k) for k in ("in_range", "from_date", "to_date", "stop_on", "similar_item", "similar_color", "range_change", "sizes")}
         top, older = out, json.loads(line.get("was") or "null")
         top["was"] = older
         for _ in range(4):
@@ -358,20 +385,18 @@ class Service(RangePlan):
 
     def write_range(self, door, site: Site, change: str, lines: list) -> None:
         """The change's lines into the range, each once: a line this change wrote already is left."""
-        have = {(r["item"], r.get("cluster") or "", r.get("store") or ""): r for r in by_names(lambda b: door.rows(rng.RANGE, ["name", "item", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "was", "sizes"],
+        have = {rng.Book.key(r): r for r in by_names(lambda b: door.rows(rng.RANGE, ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "similar_color", "range_change", "was", "sizes"],
                                                                         [["item", "in", b]]), {x["item"] for x in lines})}
         figs = {r["name"]: r for r in door.rows(rng.LINE, ["name", "sold", "stores_sold", "a_week", "in_stock", "stores_ordering", "sizes"], [["range_change", "=", change]])}
-        new, old = [], []
-        for x in lines:
-            if x.get("cluster") and x.get("store"):
-                continue
-            where = (x["item"], x.get("cluster") or "", x.get("store") or "")      # by name, not by key: an item may be renamed
+        new, old, book = [], [], rng.Book(site.clusters, have.values())
+        for x in [y for x in lines if not (x.get("cluster") and x.get("store")) for y in book.covered(x)]:      # a style taken out whole takes its colors' lines with it
+            where = rng.Book.key(x)                          # by name, not by key: an item may be renamed
             was = have.get(where)
             if was and was.get("range_change") == change:
                 continue
             body = {**rng.after(was, x), **{k: figs[x["name"]].get(k) for k in ("sold", "stores_sold", "a_week", "in_stock", "stores_ordering", "sizes")}, "read_on": site.today.isoformat(), "range_change": change,
                     "was": json.dumps(self.before(was)) if was else ""}
-            body = {**{k: v for k, v in body.items() if k != "name"}, "pair_key": rng.key_of(*where)}
+            body = {**{k: v for k, v in body.items() if k != "name"}, "pair_key": rng.key_of(x["item"], x.get("cluster"), x.get("store"), x.get("color"))}
             old.append({"name": was["name"], **body}) if was else new.append({"doctype": rng.RANGE, **body})
         if lost := door.update_many(rng.RANGE, old):
             raise TenantError(f"{len(lost)} range lines could not be saved", 417)
@@ -389,10 +414,11 @@ class Service(RangePlan):
                 raise TenantError(f"{len(lost)} range lines could not be put back", 417)
             for x in gone:
                 door.delete(rng.RANGE, x)
+            left = self.cancel_first(door, r["name"])
             if not r.get("approved_on"):                     # canceled before any store was told
                 self.drop_notices(door, r["name"])
             door.update_many(rng.NOTICE, [{"name": x["name"], "status": rng.NO} for x in door.rows(rng.NOTICE, ["name"], [["range_change", "=", r["name"]], ["status", "=", rng.ON]])])
-            door.update(rng.CHANGE, r["name"], {"canceled_on": site.today.isoformat(), "how_far": "Canceled: no level was started and none was stopped."})
+            door.update(rng.CHANGE, r["name"], {"canceled_on": site.today.isoformat(), "how_far": "Canceled: no level was started and none was stopped.", "first_look": left, "to_draft": 0})
         return len(todo)
 
     # ---- the levels, each on its day -------------------------------------------------------------------------------------
@@ -403,7 +429,7 @@ class Service(RangePlan):
         t = rng.NOTICE_LINE
         fields = ["name as notice", "store", f"{child(t, 'name')} as line", *(f"{child(t, f)} as {f}" for f in PAIR)]
         # a style after its sizes: once the style's row is written, a size with none of its own reads it
-        mine, by = [["range_change", "=", change], ["status", "=", rng.ON], [t, "day", "<=", today.isoformat()]], ", ".join(f"{child(t, f)} asc" for f in ("style", "item", "day"))
+        mine, by = [["range_change", "=", change], ["status", "=", rng.ON], [t, "waits", "=", 0], [t, "day", "<=", today.isoformat()]], ", ".join(f"{child(t, f)} asc" for f in ("style", "item", "day"))
         floor = today - datetime.timedelta(days=rng.RETRY_DAYS)      # from its day, or from the approval that came later
         again = ([] if approved and approved >= floor else [["day", ">=", floor.isoformat()]]) + [["tried_on", "<", today.isoformat()], ["result", "in", [rng.NOT_STARTED, rng.NOT_STOPPED]]]
         return door.rows(rng.NOTICE, fields, mine + [[t, "result", "is", "not set"]], order_by=by, limit=DUE) or door.rows(rng.NOTICE, fields, mine + [[t, *f] for f in again], order_by=by, limit=DUE)
@@ -440,14 +466,14 @@ class Service(RangePlan):
         """At most ITEMS items' pairs: each checked against the range as it stands, sent to the report's own writer, read
         back, and marked with what was read. Nothing is marked from the writer's word alone."""
         today, book = site.today, site.book({p["ranged_item"] for p in pairs})
-        again = {p["item"] for p in pairs if p["does"] == rng.LEAVE and (d := book.first_day(p["store"], p["ranged_item"], today)) and d > today}
+        again = {p["item"] for p in pairs if p["does"] == rng.LEAVE and (d := book.first_day(p["store"], p["ranged_item"], today, p.get("color") or "")) and d > today}
         lead = {r["name"]: int(rng.num(r.get("lead_time_days"))) or site.usual for r in by_names(lambda b: door.rows("Item", ["name", "lead_time_days"], [["name", "in", b]]), again)}
-        send = []
+        send, coming = [], {k: other for k, (other, starts) in site.open_firsts({p["item"] for p in pairs if p["does"] == rng.JOIN and not p.get("request")}).items() if starts}
         for p in pairs:
-            first = book.first_day(p["store"], p["ranged_item"], today)      # None: no line of the range has it in
+            first = book.first_day(p["store"], p["ranged_item"], today, p.get("color") or "")      # None: no line of the range has it in
             if p["does"] == rng.JOIN:
-                late = first and first > (rng.day(p.get("range_from")) or first)
-                why = "A later change took it out of this store's range." if not first else f"A later change starts it on {rng.said(first)}." if late else ""
+                late = first and not p.get("request") and first > (rng.day(p.get("range_from")) or first)      # one whose first order is there starts now, whatever a later change says
+                why = "A later change took it out of this store's range." if not first else f"A later change starts it on {rng.said(first)}." if late else rng.WAITS_IN.format(coming[p["item"], p["store"]])[:140] if not p.get("request") and (p["item"], p["store"]) in coming else ""
             else:                                            # back in range, unless that is a season still to come
                 why = "It is in this store's range again." if first and rng.starts_on(first, lead.get(p["item"], site.usual)) <= today else ""
             if why:
@@ -543,10 +569,12 @@ class Service(RangePlan):
     @staticmethod
     def how_far(door, change: str) -> None:
         t = f"`tab{rng.NOTICE_LINE}`"
-        rows = door.rows(rng.NOTICE, [f"{t}.does as does", f"{t}.already as already", f"{t}.result as result", f"min({t}.day) as day", f"count({t}.name) as pairs"], [["range_change", "=", change], ["status", "=", rng.ON]], group_by=f"{t}.does, {t}.already, {t}.result")
-        pending = [(rng.KEEP if rng.num(r.get("already")) else r["does"], r["day"]) for r in rows if r.get("does") and not r.get("result")]
+        which = ("does", "already", "waits", "first_open", "result")
+        rows = door.rows(rng.NOTICE, [*(f"{t}.{k} as {k}" for k in which), f"min({t}.day) as day", f"count({t}.name) as pairs"], [["range_change", "=", change], ["status", "=", rng.ON]], group_by=", ".join(f"{t}.{k}" for k in which))
+        pending = [(rng.KEEP if rng.num(r.get("already")) else r["does"], r["day"]) for r in rows if r.get("does") and not r.get("result") and not rng.num(r.get("waits"))]
+        waits, coming = (sum(int(rng.num(r["pairs"])) for r in rows if rng.num(r.get(k))) for k in ("waits", "first_open"))
         trouble = sum(int(rng.num(r["pairs"])) for r in rows if r.get("result") in (rng.NOT_STARTED, rng.NOT_STOPPED))
-        door.update(rng.CHANGE, change, {"how_far": rng.carried(pending, trouble), "carried_out": int(not pending and not trouble)})
+        door.update(rng.CHANGE, change, {"how_far": rng.carried(pending, trouble, waits, coming)[:140], "carried_out": int(not pending and not trouble and not waits and not coming)})
 
     @staticmethod
     def old_notices(door, site: Site, end: float) -> int:
@@ -580,7 +608,7 @@ class Service(RangePlan):
                 moved.setdefault(s, set()).add(c)
         new = [c for c in site.clusters if not site.known[c]]
         if moved:
-            fields = ["item", "cluster", "store", "in_range", "stop_on", "from_date", "to_date", "similar_item"]
+            fields = ["item", "color", "cluster", "store", "in_range", "stop_on", "from_date", "to_date", "similar_item", "similar_color"]
             full = [r for c in {c for cs in moved.values() for c in cs} | {c for s in moved for c in (k for k, v in site.clusters.items() if s in v)}
                     for r in door.rows(rng.RANGE, fields, [["cluster", "=", c]])]
             full += by_names(lambda b: door.rows(rng.RANGE, fields, [["store", "in", b]]), moved)
@@ -601,16 +629,16 @@ class Service(RangePlan):
         have = door.rows(rng.CHANGE, ["name"], [["change_title", "=", title[:140]], ["workflow_state", "=", rng.DRAFT], ["asked", "=", 0]], limit=1)
         name = have[0]["name"] if have else door.insert(rng.CHANGE, {
             "change_title": title[:140], "reason": f"Drafted because {store} was moved. Nothing changes in its ordering until this is approved. Check the days, then press Send for approval."})["name"]
-        there = {(x["item"], x["does"]) for x in door.rows(rng.LINE, ["item", "does"], [["range_change", "=", name]])}     # one that a cut-off pass began
+        there = {(x["item"], rng.fold(x.get("color")), x["does"]) for x in door.rows(rng.LINE, ["item", "color", "does"], [["range_change", "=", name]])}     # one that a cut-off pass began
         # the cluster that brings the item, or that the store left: one that has it in its range
-        source = {i: next((c for c in cs if rng.Book.live(now.lines.get((i, c, "")), site.today)), cs[0]) for names, cs in ((joins, into), (leaves, out_of)) for i in names}
+        source = {i: next((c for c in cs if rng.Book.live(now.line(i[0], c, "", i[1]), site.today)), cs[0]) for names, cs in ((joins, into), (leaves, out_of)) for i in names}
         docs = []
         for i in joins:                                      # as its cluster has it: the similar item it started like, and the days still to come
-            if (i, rng.ADD) not in there:
-                x = now.lines.get((i, source[i], "")) or {}
-                docs.append({"does": rng.ADD, "item": i, "cluster": source[i], "similar_item": x.get("similar_item") or None,
+            if (*i, rng.ADD) not in there:
+                x = now.line(i[0], source[i], "", i[1]) or {}
+                docs.append({"does": rng.ADD, "item": i[0], "color": x.get("color") or "", "cluster": source[i], "similar_item": x.get("similar_item") or None, "similar_color": x.get("similar_color") or "",
                              **{k: d.isoformat() for k, f in (("from_date", "from_date"), ("stop_on", "stop_on"), ("last_day", "to_date")) if (d := rng.day(x.get(f))) and d > site.today}})
-        docs += [{"does": rng.OUT, "item": i, "cluster": source[i]} for i in leaves if (i, rng.OUT) not in there]
+        docs += [{"does": rng.OUT, "item": i[0], "color": (now.line(i[0], source[i], "", i[1]) or {}).get("color") or "", "cluster": source[i]} for i in leaves if (*i, rng.OUT) not in there]
         door.insert_many([{"doctype": rng.LINE, "range_change": name, "store": store, "moved": 1, **d} for d in docs])
 
     # ---- the cluster's figures ---------------------------------------------------------------------------------------------
@@ -685,7 +713,9 @@ class Service(RangePlan):
             said.append(f"{rng.many(len(waits), 'item')} {'waits' if len(waits) == 1 else 'wait'} for the draft {next(iter(waits.values()))}, which is still open: submit it or delete it, then press again.")
         said += [f"Not drafted: {w}." for w in (x.rstrip(".") for x in wrong[:1])]
         said = said or [f"{store} needs nothing today: every item is above its reorder level or already asked for."]
-        later, bare = [ln["day"] for ln in lines if ln["does"] == rng.JOIN and not ln.get("result") and not rng.num(ln.get("style"))], sum(ln.get("result") == rng.NO_LEVEL for ln in lines)
+        later, bare = [ln["day"] for ln in lines if ln["does"] == rng.JOIN and not ln.get("result") and not rng.num(ln.get("style")) and not rng.num(ln.get("waits"))], sum(ln.get("result") == rng.NO_LEVEL and not rng.num(ln.get("first_qty")) for ln in lines)
+        if first := sum(bool(rng.num(ln.get("waits"))) for ln in lines):
+            said.append(f"{rng.many(first, 'level')} {'waits' if first == 1 else 'wait'} for {'its' if first == 1 else 'their'} first order, which has a request of its own.")
         if later:
             said.append(f"This notice's new levels start on {rng.said(min(later))}: press again then.")
         if bare:
@@ -713,13 +743,15 @@ class Service(RangePlan):
                 host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip()
                 name, _user = rng.pressed(told, rng.CLUSTER if one[0].get("doctype") == rng.CLUSTER else rng.CHANGE)
                 return 200, self.open_page(host, {"doctype": one[0]["doctype"], "name": name})
-            name, user = rng.pressed(told, {"send": rng.CHANGE, "sales": rng.CLUSTER, "order": rng.NOTICE}[key])
+            kind = {"send": rng.CHANGE, "sales": rng.CLUSTER, "order": rng.NOTICE, "sizes": rng.CURVE, "start": rng.CHANGE}[key]
+            on_notice = key == "start" and [r.get("doctype") for r in told["context"]["records"]] == [rng.NOTICE]
+            name, user = rng.pressed(told, rng.NOTICE if on_notice else kind)
         except (ValueError, KeyError, TypeError, AttributeError) as e:         # json's own errors are ValueErrors too
             return 400, {"error": str(e) if isinstance(e, ValueError) else "not a press"}
         if door is None:
             return 200, rng.message(NOT_SET_UP, "warning")
         try:
-            return 200, rng.message(*getattr(self, key)(door, name, user))
+            return 200, rng.message(*(self.start(door, name, user, True) if on_notice else getattr(self, key)(door, name, user)))
         except TenantError as e:
             print(json.dumps({"press_failed": key, "error": str(e), "kind": e.kind}), flush=True)
             if e.kind == "TimestampMismatchError":

@@ -422,6 +422,36 @@ class ChangeTest(PageCase):
         self.assertEqual(max(len(c[1]) for c in self.d.calls if c[0] == "insert_many"), 200)
 
 
+class ColorTest(PageCase):
+    """A color planned by a line of its own, typed on the change's form: the page shows it and never writes over it."""
+
+    def setUp(self):
+        super().setUp()
+        self.z = self.d.style("TR2", ("9",), ("Slate", "Sand"))
+        self.d.sold(self.z["Slate", "9"], "Oak Street", 26)
+        self.d.level(self.z["Slate", "9"], "Oak Street", 1, 4)
+        self.range("TR2", color="Slate", pair_key="k1")
+        self.open()
+        self.read()
+
+    def test_a_cell_names_the_colors_in_range(self):
+        c = self.cell(self.grid(), "TR2")
+        self.assertEqual((c[0], c[2]), (None, {"colors": ["Slate"]}))
+        a = self.ask("store", **self.about(store="Oak Street"))
+        self.assertEqual(next(r for r in a["rows"] if r[0] == "TR2")[13], ["Slate"])
+
+    def test_a_press_on_the_style_leaves_the_colors_line_in_the_change_as_it_is(self):
+        c = self.d.change("Mine", ("Add", "TR2/Sand", "Main street", {"first_order": "The same for each store", "a_store_gets": 6}))
+        a = self.grid(change=c)
+        self.assertEqual([(x["item"], x["color"]) for x in a["lines"]], [("TR2", "Sand")])
+        self.put({"item": "TR2", "cluster": "Main street", "store": "", "does": "Add", "from_date": ahead(9), "seen": self.seen(a, "TR2")}, change=c)
+        self.assertEqual({(x.get("color") or "", x.get("a_store_gets")) for x in self.d.all(rng.LINE, range_change=c)}, {("Sand", 6), ("", None)})
+
+    def test_somebody_elses_line_for_a_color_does_not_lock_the_style(self):
+        self.d.change("Theirs", ("Add", "TR2/Sand", "Main street"))
+        self.assertNotIn("w", self.cell(self.grid(), "TR2")[2])
+
+
 class PasteTest(PageCase):
     def setUp(self):
         super().setUp()

@@ -49,6 +49,7 @@
   /* ── how a cell stands, in words ── */
   function full(state) { return state === 1 ? [1, "", "", ""] : state || [0, "", "", ""]; }
   function stops(stop, last) { return "Ordering " + (stop <= S.day ? "stopped " : "stops ") + said(stop) + (last ? ", in range until " + said(last) : ""); }
+  function some(names) { return names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : ""); }
   function standing(state) {      /* [words, pill] */
     var s = full(state);
     if (s[0] && s[2]) return [stops(s[2], s[3]), "orange"];
@@ -76,7 +77,7 @@
   function mineAt(row, k) { return S.mine[key(row[0], S.grid.clusters[k][0], "")]; }
   function likeOf(row) {
     if (S.like[row[0]] != null) return S.like[row[0]];
-    for (var k in S.mine) if (S.mine[k].item === row[0] && S.mine[k].similar_item) return S.mine[k].similar_item;
+    for (var k in S.mine) if (S.mine[k].item === row[0] && !S.mine[k].color && S.mine[k].similar_item) return S.mine[k].similar_item;
     return row[6] || row[8].reduce(function (a, c) { return a || (more(c).w || []).reduce(function (b, w) { return b || w[7]; }, ""); }, "");
   }
   function byCode(code) { return S.index[code]; }
@@ -92,7 +93,7 @@
     var c = row[8][k], f = figs(c), s = full(c[0]), stores = S.grid.clusters[k][1], m = mineAt(row, k), out = {};
     if (S.grid.unread) return out;      /* nothing is said of sales that were not read */
     if ((joining(row, k) || s[0] && row[4]) && quietAt(row, k) && !likeOf(row)) out.nolevel = stores;
-    if (!s[0] && !s[2] && f[OUTSIDE] && !m && !sent(c)) out.outside = f[OUTSIDE];
+    if (!s[0] && !s[2] && f[OUTSIDE] && !m && !sent(c) && !more(c).colors) out.outside = f[OUTSIDE];
     if (s[0] && !s[1] && !s[2] && !row[4] && f[SELLERS] < stores) out.nosale = stores - f[SELLERS];
     if (s[0] && f[DRY]) out.ranout = f[DRY];
     if (s[2] && s[2] <= days(S.day, SOON)) out.leaving = stores;
@@ -191,6 +192,7 @@
     if (quietAt(row, k) && like && like !== row[0] && byCode(like)) { var g = figs(byCode(like)[8][k]); out = ["No sales of its own", "Like " + called(like) + ":", g[SOLD] > 0 ? n(g[SOLD]) + " sold, " + rate(g, stores) : "sold none"]; }
     else out = [sales(f, stores), f[SOLD] > 0 ? rate(f, stores) : "", f[STOCK] ? n(f[STOCK]) + " in stock" : "None in stock"].filter(Boolean);
     if (m.fresh) out.push("New size with no level: " + m.fresh.slice(0, 2).join(", ") + (m.fresh.length > 2 ? " and " + (m.fresh.length - 2) + " more" : ""));
+    else if (!full(c[0])[0] && m.colors) out.push(some(m.colors));
     else if (!full(c[0])[0] && f[ORDERING]) out.push("Ordered in " + many(f[ORDERING], "store"));
     else if (f[DRY]) out.push(many(f[DRY], "store") + " ran out");
     else if (m.own) out.push(many(Object.keys(m.own).length, "store") + " with a line of " + (Object.keys(m.own).length === 1 ? "its" : "their") + " own");
@@ -201,6 +203,7 @@
     if (S.start) return S.start[key(row[0], S.grid.clusters[k][0])] ? ["Suggested: in its range", "blue"] : ["Not suggested", ""];
     if (m) return [pending(m), "blue"];
     if (w) return [others(w.filter(function (x) { return x[5]; })[0] || w[0]), "orange"];
+    if (!full(c[0])[0] && more(c).colors) return ["In range by color", "green"];
     s = standing(c[0]); return s;
   }
   function cellButton(row, k) {
@@ -303,7 +306,7 @@
     var at = x.store ? x.store + (x.moved ? "" : " only") : x.cluster, add = x.does === "Add", r = S.index && S.index[x.item], sub;
     if (add) sub = "In its range from " + said(x.from_date || S.day) + "." + (x.similar_item ? " Starts like " + called(x.similar_item) + "." : "") + (x.stop_on ? " Ordering stops " + said(x.stop_on) + "." : "");
     else sub = "Ordering stops " + said(x.stop_on || S.day) + "." + (x.last_day ? " Last day in its range " + said(x.last_day) + "." : " It sells until it is gone.");
-    return [(x.item_name || (r && r[1]) || x.item) + (add ? " joins " : " leaves ") + at, sub];
+    return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + (add ? " joins " : " leaves ") + at, sub];
   }
   function drawPanel() {
     var g = S.view === "store" ? S.one : S.grid, sel = put($("change")), list = put($("lines")), all = Object.keys(S.mine).map(function (k) { return S.mine[k]; }), warns = put($("warns"));
@@ -319,13 +322,13 @@
     if (!all.length) list.appendChild(make("li", "ivn-muted", "No lines yet. Press a cell in the grid, or tick rows and choose Add to or Take out of."));
     $("undo-last").textContent = S.last.length > 1 ? "Undo the last " + n(S.last.length) + " lines" : "Undo the last line";
     if (now && now[3]) warns.appendChild(make("div", "rng-info", "A starting range: no reorder level starts, none stops, and no store gets a notice."));
-    var none = {}; all.forEach(function (x) { var r = S.index && S.index[x.item]; var k = S.grid && S.view === "cluster" && !x.store ? S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster) : -1; if (x.does === "Add" && r && k >= 0 && !S.grid.unread && quietAt(r, k) && !x.similar_item && !(now && now[3])) none[r[1] + " in " + x.cluster] = 1; });
+    var none = {}; all.forEach(function (x) { var r = S.index && S.index[x.item]; var k = S.grid && S.view === "cluster" && !x.store ? S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster) : -1; if (x.does === "Add" && !x.color && r && k >= 0 && !S.grid.unread && quietAt(r, k) && !x.similar_item && !x.first && !(now && now[3])) none[r[1] + " in " + x.cluster] = 1; });
     none = Object.keys(none); if (none.length) warns.appendChild(make("div", "rng-warn", none.slice(0, 5).join(", ") + (none.length > 5 ? " and " + (none.length - 5) + " more" : "") + (none.length === 1 ? " has" : " have") + " no sales and no similar item, so no reorder level to start from: nothing will be ordered there. Press the cell and pick a similar item."));
     being.forEach(function (d) { warns.appendChild(make("div", "rng-info", d[1] + ": " + (d[5] || "being worked out") + ". It goes to its approver by itself.")); });
     $("send").disabled = !all.length || !!S.sending;
     $("panel-foot").textContent = "Compared with sales from " + said(g.from) + " to " + said(g.to) + ". Nothing changes in your stores until a range approver has approved it.";
   }
-  function remember(lines, whole) { if (whole) S.mine = {}; (lines || []).forEach(function (x) { S.mine[key(x.item, x.cluster, x.store)] = x; }); }
+  function remember(lines, whole) { if (whole) S.mine = {}; (lines || []).forEach(function (x) { S.mine[key(x.item + (x.color ? "\n" + x.color : ""), x.cluster, x.store)] = x; }); }      /* a color's line stands beside its style's */
   function draw(top) { if (S.view === "store") { if (S.one) drawStore(top); } else if (S.grid) drawGrid(top); }
 
   /* every press: the lines are saved, then the page says so. A cell somebody changed meanwhile is given back, said, and not written */
@@ -415,6 +418,7 @@
     var c = row[8][k], f = figs(c), s = full(c[0]), m = mineAt(row, k), x = more(c), cl = S.grid.clusters[k], w = sent(c), now = standing(c[0])[0] + ".", bs = [], can = {}, free = S.plans && !w, days_ = said(S.grid.from) + " to " + said(S.grid.to);
     if (!s[0] && f[ORDERING]) now += " " + many(f[ORDERING], "store orders", "stores order") + " it all the same.";
     (x.w || []).forEach(function (o) { now += " " + others(o) + " (" + o[6] + ")."; });
+    if (x.colors) now += " In range by color: " + x.colors.join(", ") + ", each by a line of its own.";
     if (m) now += " In this change: " + pending(m).replace(", not sent yet", ".");
     var own = x.own ? Object.keys(x.own).map(function (p) { return p + (x.own[p] ? " has it" : " does not have it") + ", by its own line"; }).join("; ") + ". " : "";
     if (free) {
@@ -451,7 +455,7 @@
     $("c-foot").appendChild(button("Use this item", "ivn-btn-primary", function () {
       if (S.box.like === row[0]) { ivnKit.toast("Pick another item than itself."); return; }
       S.like[row[0]] = S.box.like; ivnKit.closeDialog($("d-cell"));
-      var lines = []; for (var k in S.mine) { var x = S.mine[k]; if (x.item === row[0] && x.does === "Add" && !x.store) { var at = S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster); if (at >= 0) lines.push({ item: x.item, cluster: x.cluster, store: "", does: "Add", from_date: x.from_date, stop_on: x.stop_on, last_day: x.last_day, similar_item: S.box.like, seen: seen(row[8][at]) }); } }
+      var lines = []; for (var k in S.mine) { var x = S.mine[k]; if (x.item === row[0] && !x.color && x.does === "Add" && !x.store) { var at = S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster); if (at >= 0) lines.push({ item: x.item, cluster: x.cluster, store: "", does: "Add", from_date: x.from_date, stop_on: x.stop_on, last_day: x.last_day, similar_item: S.box.like, seen: seen(row[8][at]) }); } }
       if (lines.length) save(lines, []); else { draw(); if (S.box.like) ivnKit.toast("It is kept with the item once you add it to a cluster."); }
     }));
   }
@@ -521,6 +525,7 @@
     if (s[2]) return ["leave", stops(s[2], s[3]) + ". " + there];
     if ((row[12] || []).length) return ["look", "New size with no level: " + row[12].join(", ") + "." + (ownSizes(row) ? "" : " Start it under By cluster.")];
     if (s[0] && s[1]) return ["join", "Joins on " + said(s[1]) + ". Its reorder levels start on " + said(days(s[1], -late)) + "."];
+    if (!s[0] && (row[13] || []).length) return ["", "In range by color: " + some(row[13]) + "."];
     if (!s[0] && f[4]) return ["look", "Ordered here, though it is not in this store's range."];
     if (!s[0] && f[0] > 0) return ["", "Sold here, and not in its range."];
     if (s[0] && !(f[0] > 0)) return ["look", "In its range, and sold none in these days."];
@@ -543,7 +548,7 @@
   function storeRow(row) {
     var tr = make("tr"), f = row[8] || [0, 0, 0, 0], k = know(row), s = full(row[5]), by = row[7].map(function (c) { return c || "This store only"; }).join(", "), td = make("td"), m = storeMine(row);
     tr.appendChild(itemCell(row[0], row[1], row[2], row[0] === row[1] ? "" : row[0]));
-    td.appendChild(s[0] ? pill(by, "green") : pill(row[7].length && row[7][0] === "" ? "Taken out here only" : "Not in its range", "")); tr.appendChild(td);
+    td.appendChild(s[0] ? pill(by, "green") : (row[13] || []).length ? pill("In range by color", "green") : pill(row[7].length && row[7][0] === "" ? "Taken out here only" : "Not in its range", "")); tr.appendChild(td);
     [n(f[0]), n(Math.round(f[1] * 70) / 10), n(f[2]), n(f[3])].forEach(function (v) { tr.appendChild(make("td", "is-num", v)); });
     tr.appendChild(make("td", "", levels(row))); td = make("td"); if (k[1]) { if (k[0]) td.appendChild(pill(k[0] === "join" ? "Joins" : k[0] === "leave" ? "Leaves" : "Look", k[0] === "join" ? "blue" : "orange")); var w = make("div", "rng-know", k[1]); w.dir = "auto"; w.title = k[1]; td.appendChild(w); } tr.appendChild(td);
     td = make("td");

@@ -19,6 +19,25 @@ This recipe sends an alert when a store's stock falls below its minimum, or when
 9. **Tell people through your record.** Add a manifest notification on your alert type, event *New*, to a role of yours and to a link-to-user field of the alert.
 10. **Run it on a schedule.** Any scheduler; one cron line is in the sample's README. Run one copy per retailer.
 
+<a id="draft-a-purchase-request"></a>
+## Draft a purchase request
+
+The same call drafts a request to buy (`samples/s94_assortment_planning/buy.py`, `body`):
+
+```
+POST /api/resource/Material Request
+  {"material_request_type": "Purchase", "company": "Harbour Lane", "transaction_date": "2027-02-12", "schedule_date": "2027-03-01",
+   "title": "Submit by 22 Feb 2027: Oak Street, Spring launch",
+   "items": [{"item_code": "OAT", "qty": 3, "uom": "Case", "conversion_factor": 12, "warehouse": "Oak Street - HL", "schedule_date": "2027-03-01"}]}
+```
+
+- **Name the store on each line, and leave the header's `set_warehouse` out.** iVendNext takes an open draft to buy whose header names a store for that store's own daily order. While one is open, *Draft the order* and `replenishment_draft` draft nothing more for that store. A person who saves the draft in Desk leaves the header empty too.
+- **Send the buying unit** (`uom`, `conversion_factor`) with the quantity in it. 3 cases of 12 stand as 36 on the line, and the order keeps the cases.
+- **Raise a line to the item's least order** (`min_order_qty`, in stock units) before you round it up to whole cases. *PO Builder* tries one order a supplier, and one line under the least order leaves out that supplier's whole order.
+- **A date before today is refused.** Send today instead, and say that it is late.
+- **500 lines save in 2.4 seconds, 2,000 in 7.3** (a transfer: 1.4 and 5.9).
+- **Put a field of your own on the request** that names your record (`custom_fields`, with `no_copy` so that a duplicate does not carry it). A run that was cut off finds what it drafted already, and your record lists its requests.
+
 ## The settings
 
 One record of your settings type, named `Default`, with:

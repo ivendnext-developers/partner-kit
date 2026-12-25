@@ -3,14 +3,16 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.2.0",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, and shows one store's range; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. The app works out no quantity and submits no request. Its service reads stores, items and their list prices, stock, reorder rows, the numbers of open orders, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and, on a press, a draft request. It reads no customer, supplier, cost or sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, and shows one store's range; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The app works out no reorder quantity and submits no request. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and draft requests, and it deletes a draft of its own when its change is canceled. It reads no customer, no supplier's name, no cost and no sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
   "https://host.docker.internal:8125/rng/order",
   "https://host.docker.internal:8125/rng/open",
+  "https://host.docker.internal:8125/rng/start",
+  "https://host.docker.internal:8125/rng/sizes",
   "https://host.docker.internal:8125/rng/plan/",
   "https://host.docker.internal:8125/rng/look/"
  ],
@@ -316,6 +318,14 @@
      "read_only": 1
     },
     {
+     "fieldname": "color",
+     "fieldtype": "Data",
+     "label": "Color",
+     "description": "Blank: the style in every color. A color's own line wins over its style's.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
      "fieldname": "cluster",
      "fieldtype": "Link",
      "label": "Cluster",
@@ -372,6 +382,12 @@
      "fieldtype": "Link",
      "label": "Similar item",
      "options": "Item",
+     "read_only": 1
+    },
+    {
+     "fieldname": "similar_color",
+     "fieldtype": "Data",
+     "label": "Similar color",
      "read_only": 1
     },
     {
@@ -630,6 +646,14 @@
      "description": "Tick it for the first plan of a category: it writes down what your stores already sell. No level starts, none stops, and no store gets a notice."
     },
     {
+     "fieldname": "start_levels",
+     "fieldtype": "Check",
+     "label": "Start reorder levels for these items",
+     "default": "1",
+     "description": "Untick it for a one-off buy: the items join the range, and nothing reorders them. A line may say otherwise.",
+     "read_only_depends_on": "eval:doc.workflow_state && doc.workflow_state != 'PP RNG Draft'"
+    },
+    {
      "fieldname": "asked_by",
      "fieldtype": "Link",
      "label": "Asked by",
@@ -734,6 +758,38 @@
      "read_only": 1
     },
     {
+     "fieldname": "sec_first",
+     "fieldtype": "Section Break",
+     "label": "First orders",
+     "depends_on": "eval:doc.first_orders || doc.first_look"
+    },
+    {
+     "fieldname": "first_orders",
+     "fieldtype": "Small Text",
+     "label": "What is drafted when it is approved",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_first",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "submit_by",
+     "fieldtype": "Date",
+     "label": "Submit the first by",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_look",
+     "fieldtype": "Small Text",
+     "label": "What to do about them today",
+     "no_copy": 1,
+     "depends_on": "first_look",
+     "read_only": 1
+    },
+    {
      "fieldname": "sec_lines",
      "fieldtype": "Section Break",
      "depends_on": "what_it_does"
@@ -781,6 +837,22 @@
      "fieldname": "canceled_on",
      "fieldtype": "Date",
      "label": "Canceled on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "to_draft",
+     "fieldtype": "Check",
+     "label": "First orders to draft",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "followed_on",
+     "fieldtype": "Date",
+     "label": "First orders looked at on",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -887,6 +959,13 @@
      "in_standard_filter": 1
     },
     {
+     "fieldname": "color",
+     "fieldtype": "Data",
+     "label": "Color",
+     "description": "One color of the style, as the item spells it. Blank: every color.",
+     "in_list_view": 1
+    },
+    {
      "fieldname": "item_name",
      "fieldtype": "Data",
      "label": "Item name",
@@ -934,6 +1013,13 @@
      "description": "For a new item: one it will sell like. In each store its reorder level starts from what that item's sales call for."
     },
     {
+     "fieldname": "similar_color",
+     "fieldtype": "Data",
+     "label": "Similar color",
+     "depends_on": "similar_item",
+     "description": "The color of it that sells like this one. Blank: its colors together."
+    },
+    {
      "fieldname": "sec_days",
      "fieldtype": "Section Break",
      "label": "Days"
@@ -959,6 +1045,64 @@
      "fieldtype": "Date",
      "label": "Last day",
      "description": "Only if it must be off the shelf by then. Blank: it sells until it is gone."
+    },
+    {
+     "fieldname": "sec_first",
+     "fieldtype": "Section Break",
+     "label": "First order",
+     "depends_on": "eval:doc.does == 'Add'",
+     "description": "How many of a new item each store gets first. It is drafted as a request for your buyer to submit, and the item's reorder level starts once these goods have arrived."
+    },
+    {
+     "fieldname": "first_order",
+     "fieldtype": "Select",
+     "label": "First order",
+     "options": "None\nThe same for each store",
+     "default": "None",
+     "description": "None: the starting reorder level orders it. A style made in several colors is ordered color by color."
+    },
+    {
+     "fieldname": "a_store_gets",
+     "fieldtype": "Float",
+     "label": "A store gets",
+     "description": "In all sizes together: the size curve splits it.",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "size_curve",
+     "fieldtype": "Link",
+     "label": "Size curve",
+     "options": "PP RNG Size Curve",
+     "no_copy": 1,
+     "description": "How the sizes share it. Blank: made for this line from what the similar item sold in these stores.",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "col_first",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "filled_from",
+     "fieldtype": "Link",
+     "label": "Filled from",
+     "options": "Warehouse",
+     "link_filters": "[[\"Warehouse\", \"is_group\", \"=\", 0]]",
+     "description": "The warehouse that sends it, for stores filled by transfer. Blank: the item's usual one.",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "for_warehouse",
+     "fieldtype": "Float",
+     "label": "And for the warehouse",
+     "description": "Bought beyond what the stores are sent, so that their first reorders find stock.",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "level_too",
+     "fieldtype": "Select",
+     "label": "Start a reorder level too",
+     "options": "As the change says\nYes\nNo",
+     "default": "As the change says"
     },
     {
      "fieldname": "sec_what",
@@ -1106,6 +1250,259 @@
    ]
   },
   {
+   "name": "PP RNG Curve Size",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "size",
+     "fieldtype": "Data",
+     "label": "Size",
+     "reqd": 1,
+     "columns": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "from_sales",
+     "fieldtype": "Float",
+     "label": "From sales, %",
+     "precision": "1",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "yours",
+     "fieldtype": "Data",
+     "label": "Yours, %",
+     "columns": 1,
+     "description": "Type a share to change it; 0 for none of it in the first order; its reorder level starts all the same. Blank: from sales.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "share",
+     "fieldtype": "Float",
+     "label": "Used, %",
+     "precision": "1",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Data",
+     "label": "What to know",
+     "columns": 5,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores_in",
+     "fieldtype": "Int",
+     "label": "Stores that ever had it",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores_dry",
+     "fieldtype": "Int",
+     "label": "Stores where it ran out",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Size Curve",
+   "autoname": "RNG-S-.#####",
+   "title_field": "curve_title",
+   "show_title_field_in_link": 1,
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "curve_title",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Read from",
+     "options": "Item",
+     "link_filters": "[[\"Item\", \"variant_of\", \"is\", \"not set\"]]",
+     "description": "The style whose sales give the shares.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "color",
+     "fieldtype": "Data",
+     "label": "Color",
+     "depends_on": "item",
+     "description": "One color of it. Blank: its colors together."
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Or from a whole category",
+     "options": "Item Group",
+     "description": "Every style of the category together: for a style that sold too few to trust.",
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "col_where",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cluster",
+     "fieldtype": "Link",
+     "label": "In the stores of",
+     "options": "PP RNG Store Cluster",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Or in one store",
+     "options": "Warehouse",
+     "link_filters": "[[\"Warehouse\", \"custom_is_retail_store\", \"=\", 1], [\"Warehouse\", \"is_group\", \"=\", 0]]"
+    },
+    {
+     "fieldname": "sales_from",
+     "fieldtype": "Date",
+     "label": "Sold from",
+     "description": "Blank: the last 90 days."
+    },
+    {
+     "fieldname": "sales_to",
+     "fieldtype": "Date",
+     "label": "To"
+    },
+    {
+     "fieldname": "read_on",
+     "fieldtype": "Date",
+     "label": "Read on",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_sizes",
+     "fieldtype": "Section Break",
+     "description": "Type a share under Yours, save, and press Read the sizes: the other sizes share what is left. The change uses it when it is next sent for approval: take it back first if it was sent."
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold in all",
+     "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "what_to_know",
+     "fieldtype": "Small Text",
+     "label": "What to know",
+     "no_copy": 1,
+     "depends_on": "what_to_know",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sizes",
+     "fieldtype": "Table",
+     "label": "Sizes",
+     "options": "PP RNG Curve Size"
+    },
+    {
+     "fieldname": "asked",
+     "fieldtype": "Check",
+     "label": "Sales asked for",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "pair_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "unique": 1,
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
    "name": "PP RNG Notice Line",
    "istable": 1,
    "fields": [
@@ -1114,7 +1511,7 @@
      "fieldtype": "Link",
      "label": "Item",
      "options": "Item",
-     "columns": 3,
+     "columns": 2,
      "in_list_view": 1,
      "read_only": 1
     },
@@ -1161,7 +1558,7 @@
      "fieldname": "result",
      "fieldtype": "Data",
      "label": "What was done",
-     "columns": 2,
+     "columns": 1,
      "in_list_view": 1,
      "read_only": 1
     },
@@ -1177,6 +1574,97 @@
      "fieldname": "starts_like",
      "fieldtype": "Data",
      "label": "Where the level comes from",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_qty",
+     "fieldtype": "Float",
+     "label": "First order",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_state",
+     "fieldtype": "Data",
+     "label": "What became of it",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "arrived",
+     "fieldtype": "Float",
+     "label": "Arrived",
+     "read_only": 1
+    },
+    {
+     "fieldname": "request",
+     "fieldtype": "Data",
+     "label": "Its request",
+     "description": "The number of the request that was drafted for it.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_kind",
+     "fieldtype": "Data",
+     "label": "Bought or moved",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_from",
+     "fieldtype": "Link",
+     "label": "Moved from",
+     "options": "Warehouse",
+     "ignore_user_permissions": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_unit",
+     "fieldtype": "Data",
+     "label": "Bought in",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_factor",
+     "fieldtype": "Float",
+     "label": "Units in one",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_need",
+     "fieldtype": "Float",
+     "label": "To send on to stores",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_by",
+     "fieldtype": "Date",
+     "label": "Required by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_submit",
+     "fieldtype": "Date",
+     "label": "Submit by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "waits",
+     "fieldtype": "Check",
+     "label": "Its level waits for these goods",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_open",
+     "fieldtype": "Check",
+     "label": "More may still come",
+     "read_only": 1
+    },
+    {
+     "fieldname": "color",
+     "fieldtype": "Data",
+     "label": "Color",
      "read_only": 1
     },
     {
@@ -1641,7 +2129,28 @@
    ]
   }
  ],
+ "custom_fields": [
+  {
+   "dt": "Material Request",
+   "fieldname": "pp_rng_change",
+   "fieldtype": "Link",
+   "label": "Range change",
+   "options": "PP RNG Range Change",
+   "insert_after": "material_request_type",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1,
+   "depends_on": "pp_rng_change",
+   "description": "The change whose first order this request is."
+  }
+ ],
  "links": [
+  {
+   "doctype": "PP RNG Range Change",
+   "link_doctype": "Material Request",
+   "link_fieldname": "pp_rng_change",
+   "group": "First orders"
+  },
   {
    "doctype": "PP RNG Range Change",
    "link_doctype": "PP RNG Range Change Line",
@@ -1731,7 +2240,7 @@
    "channel": "Email",
    "condition": "doc.approved_on and not doc.starting_range",
    "subject": "Range change approved: {{ doc.change_title }}",
-   "message": "<p>{{ doc.change_title }} is approved.</p><p style=\"white-space: pre-line\">{{ doc.totals }}</p>{% if doc.starts_on %}<p>The first reorder levels start on {{ doc.starts_on }}.</p>{% endif %}{% if doc.stops_on %}<p>The first ordering stops on {{ doc.stops_on }}.</p>{% endif %}<p>{{ doc.how_ordered }}</p>{% if doc.needs_look %}<p><b>Needs a look</b></p><p style=\"white-space: pre-line\">{{ doc.needs_look }}</p>{% endif %}",
+   "message": "<p>{{ doc.change_title }} is approved.</p><p style=\"white-space: pre-line\">{{ doc.totals }}</p>{% if doc.starts_on %}<p>The first reorder levels start on {{ doc.starts_on }}.</p>{% endif %}{% if doc.stops_on %}<p>The first ordering stops on {{ doc.stops_on }}.</p>{% endif %}<p>{{ doc.how_ordered }}</p>{% if doc.first_orders %}<p><b>First orders</b></p><p style=\"white-space: pre-line\">{{ doc.first_orders }}</p>{% endif %}{% if doc.needs_look %}<p><b>Needs a look</b></p><p style=\"white-space: pre-line\">{{ doc.needs_look }}</p>{% endif %}",
    "recipients": [
     {
      "receiver_by_role": "PP RNG Range Reader"
@@ -1836,6 +2345,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-page"
+  },
+  {
+   "doc_type": "PP RNG Size Curve",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#a-size-curve"
   }
  ],
  "registered_applications": [
@@ -1901,11 +2416,33 @@
    ]
   },
   {
+   "doctype": "Item Attribute",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Brand",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Ledger Entry",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "doctype": "Material Request",
    "role": "PP RNG Integration",
    "rights": [
     "read",
-    "create"
+    "create",
+    "delete"
    ]
   },
   {
@@ -2028,6 +2565,20 @@
    "timeout_seconds": 10
   },
   {
+   "key": "start",
+   "point": "desk_action",
+   "label": "Start levels that wait",
+   "endpoint_url": "https://host.docker.internal:8125/rng/start",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "sizes",
+   "point": "desk_action",
+   "label": "Read a size curve",
+   "endpoint_url": "https://host.docker.internal:8125/rng/sizes",
+   "timeout_seconds": 10
+  },
+  {
    "key": "plan",
    "point": "page",
    "label": "Range plan",
@@ -2099,6 +2650,44 @@
    "send_fields": "name"
   },
   {
+   "record_type": "PP RNG Range Change",
+   "label": "Start the levels now",
+   "placement": "form",
+   "service": "start",
+   "roles": [
+    "PP RNG Range Planner",
+    "PP RNG Range Reader"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
+   "record_type": "PP RNG Store Range Notice",
+   "label": "Start the levels now",
+   "placement": "form",
+   "service": "start",
+   "roles": [
+    "PP RNG Range Planner",
+    "PP RNG Range Reader"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
+   "record_type": "PP RNG Size Curve",
+   "label": "Read the sizes",
+   "placement": "form",
+   "service": "sizes",
+   "roles": [
+    "PP RNG Range Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
    "record_type": "PP RNG Store Cluster",
    "label": "Open the range plan",
    "placement": "form",
@@ -2136,6 +2725,8 @@
     "PP RNG Store Range Notice": "Store range notice",
     "PP RNG Notice Line": "Notice line",
     "PP RNG Range Reading": "Range reading",
+    "PP RNG Size Curve": "Size curve",
+    "PP RNG Curve Size": "Curve size",
     "PP RNG Range Planner": "Range planner",
     "PP RNG Range Approver": "Range approver",
     "PP RNG Range Reader": "Range reader",
