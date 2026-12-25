@@ -651,7 +651,7 @@ class Service:
             out += sum(self.saved(door, fls.NOTE, n["name"], {**periods.then_of(doc, n["store"]), "modified": n["modified"]}, t) for n in new if n["period"] == period)
         if any("two_weeks" in r for r in have):         # a note filed before the update, whatever its period
             for n in door.rows(fls.NOTE, NOTE_FIELDS, [["filed", "=", 1], ["then_words", "is", "not set"]], timeout=t.left()):
-                out += self.saved(door, fls.NOTE, n["name"], {"then_words": periods.in_words(fls._num(n.get("against")), n.get("vs_target")),
+                out += self.saved(door, fls.NOTE, n["name"], {"then_words": periods.in_words(fls._num(n.get("against")), n.get("vs_target"), False),
                                                               "now_words": periods.in_words(fls._num(n.get("against_now")), n.get("vs_target_now")), "modified": n["modified"]}, t)
         old = {r["name"] for r in have if r.get("kind") == periods.WEEK and r.get("owner") == me and not periods.starts_on(visits.day_of(r["from_date"]), starts)}
         for n in [*self.named(door, fls.NOTE, NOTE_FIELDS, old, t, "period"),

@@ -160,15 +160,15 @@ def then_of(period: dict, store: str) -> dict:
     against, share = standing(period.get("lines"), store)
     first, days = str(period.get("from_date") or "")[:10], int(_num(period.get("days_over")))
     upto = (datetime.date.fromisoformat(first) + datetime.timedelta(days=days - 1)).isoformat() if first and days and share != NO_FIGURE else None
-    words = in_words(against, share)
-    return {"against": against, "vs_target": share, "counted_to": upto, "against_now": against, "vs_target_now": share, "then_words": words, "now_words": words, "filed": 1}
+    return {"against": against, "vs_target": share, "counted_to": upto, "against_now": against, "vs_target_now": share, "then_words": in_words(against, share, False), "now_words": in_words(against, share), "filed": 1}
 
 
-def in_words(against: float, share: str) -> str:
-    """A note's figure for the list, where a number not filled in yet would read 0: *25,243 behind, 78.3%*."""
+def in_words(against: float, share: str, both: bool = True) -> str:
+    """A note's figure for the list, where a number not filled in yet would read 0: *25,243 behind, 78.3%*, or the money alone."""
     if "%" not in (share or ""):
         return share or NO_FIGURE
-    return f"{f'{abs(against):,.0f}' if abs(against) >= 0.5 else 'Less than 1'} {'ahead' if against > 0 else 'behind'}, {share}" if abs(against) >= 0.005 else f"Just on it, {share}"
+    money = f"{f'{abs(against):,.0f}' if abs(against) >= 0.5 else 'Less than 1'} {'ahead' if against > 0 else 'behind'}" if abs(against) >= 0.005 else "Just on it"
+    return f"{money}, {share}" if both else money
 
 
 def summary_of(name: str, f: dict, length: int) -> str:

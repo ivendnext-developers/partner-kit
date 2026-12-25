@@ -74,6 +74,7 @@ class TwoWeeks(unittest.TestCase):
         self.work()
         self.assertEqual((self.two()[A], self.two(spring)), ("none, then 70.0%", {"": "None", A: "None"}))
         self.assertNotIn("whole weeks", self.record(spring)["summary"])
+        self.assertIn(" Of target in the last two whole weeks: none in the week of 23 Nov 2026, 70.0% in the week of 30 Nov 2026.", self.record()["summary"])
 
     def test_t5_fewer_than_two_whole_weeks_gone(self):
         self.day(D(2026, 12, 8), (A, 100.0, 1000.0))                          # the app's first days: no whole week yet
@@ -121,9 +122,12 @@ class TwoWeeks(unittest.TestCase):
         self.assertEqual((self.work(), self.read(n, "against", "then_words")), ({"made": 0, "written": 0}, (-900.0, None)))
         self.s.unknown = set()
         self.updated()
+        old_note = self.note(old)                                              # its week was let go of, so nothing works it out again: 900 behind then, 400 since
+        self.s.t[fls.NOTE][old_note].update(filed=1, period="", period_name="Week of 31 Aug 2026", against=-900.0, vs_target="10.0%", against_now=-400.0, vs_target_now="60.0%")
         self.assertEqual(self.work()["written"], len(self.s.t[fls.PERIOD]))
         self.assertEqual((self.two()[A], self.two(old)), ("90.0%, then 70.0%", {"": "None"}))
-        self.assertEqual(self.read(n, "against", "then_words", "now_words"), (-900.0, "900 behind, 10.0%", "900 behind, 10.0%"))
+        self.assertEqual(self.read(n, "against", "then_words", "now_words"), (-900.0, "900 behind", "900 behind, 10.0%"))
+        self.assertEqual(self.read(old_note, "then_words", "now_words"), ("900 behind", "400 behind, 60.0%"))
         self.assertEqual(self.work(), {"made": 0, "written": 0})
 
     def test_t9_weeks_from_another_first_day_are_not_the_last_two_until_they_are_made_again(self):
@@ -179,15 +183,16 @@ class TwoWeeks(unittest.TestCase):
         n = self.note()
         self.assertEqual(self.read(n, "then_words", "now_words"), (None, None))
         self.work()
-        self.assertEqual(self.read(n, "then_words", "now_words"), ("900 behind, 10.0%", "900 behind, 10.0%"))
+        self.assertEqual(self.read(n, "then_words", "now_words"), ("900 behind", "900 behind, 10.0%"))
         self.s.put(fls.NOTE, n, {"done": 1}, N.MAYA)
         self.day(D(2026, 12, 14), (A, 1500.0, 1000.0))
         self.work(N.NEXT)
-        self.assertEqual(self.read(n, "done", "then_words", "now_words", "note"), (1, "900 behind, 10.0%", "400 behind, 80.0%", "Visit on Tuesday"))
+        self.assertEqual(self.read(n, "done", "then_words", "now_words", "note"), (1, "900 behind", "400 behind, 80.0%", "Visit on Tuesday"))
 
     def test_d2_words(self):
         self.assertEqual([periods.in_words(*x) for x in ((25243.0, "110.0%"), (-0.3, "100.0%"), (0.0, "100.0%"), (0.0, "No target"), (0.0, None))],
                          ["25,243 ahead, 110.0%", "Less than 1 behind, 100.0%", "Just on it, 100.0%", "No target", periods.NO_FIGURE])
+        self.assertEqual([periods.in_words(*x, False) for x in ((-25243.0, "78.3%"), (0.0, "100.0%"), (0.0, "No target"))], ["25,243 behind", "Just on it", "No target"])
 
 
 if __name__ == "__main__":

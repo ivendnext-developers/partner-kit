@@ -1104,7 +1104,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2,
+     "columns": 3,
      "description": "The sales of the days that had a target, less those targets: below 0 is behind. 0 for a store with no target."
     },
     {
@@ -1720,7 +1720,7 @@
      "label": "Note",
      "reqd": 1,
      "in_list_view": 1,
-     "width": "210",
+     "width": "175",
      "description": "What you will do about it, and who does. Only you can change your note. The app adds the store's figures within the hour."
     },
     {
@@ -1728,7 +1728,7 @@
      "fieldtype": "Check",
      "label": "Done",
      "in_list_view": 1,
-     "width": "60",
+     "width": "55",
      "no_copy": 1,
      "description": "Tick it once it is done."
     },
@@ -1768,7 +1768,7 @@
      "fieldtype": "Data",
      "label": "Then",
      "in_list_view": 1,
-     "width": "150",
+     "width": "110",
      "hidden": 1,
      "read_only": 1,
      "no_copy": 1
