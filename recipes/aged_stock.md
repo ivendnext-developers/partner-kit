@@ -40,7 +40,7 @@ A planner decides by money: one sprinkler is not worth its carton. Add the worth
 
 ## One list of every store
 
-A report over the review's lines (`"columns": ["store", "lines.item_name", …]` in the manifest) is the list head office works from. Give each review a tick your service sets while it waits and for some days after, and filter on it: a filter on dates would lose a review that a store left waiting. Put the review's `currency` among the columns, or every amount shows in the site's own.
+A report over the review's lines (`"columns": ["store", "lines.item_name", …]` in the manifest) is the list head office works from. Filter it on the mark your service sets once a review's actions are made (`actions_made` is 0), so it holds what still waits: a filter on dates would lose a review that a store left waiting. Put the review's `currency` among the columns, or every amount shows in the site's own.
 
 ## What a part move leaves
 
