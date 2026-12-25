@@ -150,5 +150,10 @@ class TypedTest(unittest.TestCase):
         self.assertEqual(otb.unread([("Boots", MAR, "tbc")]), "1 figure could not be read and was left as it was: Boots, March 2027 (tbc). Write an amount, as 120,000.")
 
 
+class CellsTest(unittest.TestCase):
+    def test_three_cells_of_a_spreadsheet_are_no_one_figure(self):
+        self.assertEqual([otb.figure(w) for w in ("1000\t1200\t1300", "1000\n1200", "1000\t", " 1 000 ")], [None, None, 1000, 1000])
+
+
 if __name__ == "__main__":
     unittest.main()

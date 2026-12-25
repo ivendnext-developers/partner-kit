@@ -10,7 +10,8 @@ from test_budgets import FEB, JAN, MAR, Money
 from test_page import context
 from test_service import CONF
 
-import intake  # noqa: E402, I001
+import budgets  # noqa: E402, I001
+import intake  # noqa: E402
 import rng  # noqa: E402
 from retailer import TenantError  # noqa: E402
 
@@ -119,6 +120,27 @@ class FillTest(Making):
         self.give(cells=[["Shoes", MAR, "sales", "1,300", 1100]])
         self.assertEqual(self.fill("10")["said"], ["1 figure that was there before was written over."])
 
+        self.give(cells=[["Shoes", MAR, "weeks", "10", 4]])
+        self.assertEqual(self.fill("", "4")["said"], ["1 figure that was there before was written over."])      # the weeks she gave one month too
+
+    def test_a_season_ahead_fills_the_months_before_it_that_have_none(self):
+        """March is on the screen first, and starts with what February ends with."""
+        self.give(cells=[["Shoes", FEB, "weeks", "", ""]])
+        a = self.fill("10", "4", **{"from": MAR, "months": 2})
+        self.assertEqual(([self.of(a, month=m)[INTAKE] for m in (MAR, APR)], a["said"]), ([727, 976], ["February 2027 had no planned sales and was filled too: each month starts with what the one before it ends with."]))
+        self.give(cells=[["Shoes", FEB, "sales", "1,000", 1100]])
+        self.assertEqual(self.of(self.fill("10", "4", **{"from": MAR, "months": 2}), month=MAR)[START], 1500)      # one that has its figure keeps it
+
+    def test_a_season_ahead_with_no_last_year_before_it_says_where_to_begin(self):
+        for n in [n for n, r in self.d.t["Stock Ledger Entry"].items() if r["posting_date"] < "2026-03-01"]:
+            del self.d.t["Stock Ledger Entry"][n]
+        self.d.left("SHOE", 1, "2026-03-02")
+        a = self.fill("0", "4", **{"from": MAR, "months": 2})
+        self.assertEqual((self.of(a)[INTAKE], a["said"]), (None, ["February 2027 has no planned sales yet, and nothing can be worked out before it does: pick February 2027 under From."]))
+
+    def test_a_month_that_sold_nothing_last_year_is_said(self):
+        self.assertEqual(self.fill("0", "4", "Boots")["said"], ["Boots sold nothing in some of these months last year, so 0 is planned there. Type over it where that is wrong."])
+
     def test_a_plan_is_no_budget(self):
         self.fill()
         a = self.otb()
@@ -132,7 +154,7 @@ class FillTest(Making):
         self.d.item("HAT", group=self.d.put("Item Group", "Hats", lft=6, rgt=7))
         self.open(page="otb")
         a = self.fill("0", "", "Hats", "Shoes", **{"from": "2028-01", "months": 2})
-        self.assertEqual(a["said"], ["February 2028 has no whole month a year earlier to start from: type the planned sales.", "Hats sold nothing in the last year: type the planned sales."])
+        self.assertEqual(a["said"][-2:], ["February 2028 has no whole month a year earlier to start from: type the planned sales.", "Hats sold nothing in the last year: type the planned sales."])
         self.assertFalse(self.of(a, "Hats", "2028-01"))      # not even a nought
 
     def test_what_is_no_percentage_is_refused_whole(self):
@@ -188,6 +210,33 @@ class TakenTest(Making):
         self.assertEqual((r["budget"], r["no_budget"], r["stands"], r["planned_sales"], len(self.d.all(rng.BUDGET))), (727, 0, "727 open", 1100, 3))      # on the row of the plan, not a second one
         self.assertEqual(self.has("Shoes", MAR)[0], 727)
 
+    def test_a_budget_somebody_else_changed_meanwhile_is_not_taken_over(self):
+        self.fill("10")
+        self.put(("Shoes", MAR, "800"))
+        a = self.take(["Shoes", MAR, "727"])                 # the screen showed none
+        self.assertEqual((self.budget("Shoes", MAR)["budget"], a["said"][0][:33]), (800, "Somebody else changed 1 budget si"))
+
+    def test_every_category_of_a_large_chain_is_taken_at_once(self):
+        was, budgets.SET_MOST = budgets.SET_MOST, 1
+        self.addCleanup(setattr, budgets, "SET_MOST", was)
+        self.fill("10")
+        self.assertEqual(self.take(["Shoes", MAR, "727"], ["Shoes", APR, "976"])["set"], 2)
+
+    def test_an_order_overdue_since_last_month_is_counted_with_no_budget(self):
+        self.fill("10")
+        self.d.buy("SHOE", 1, 727, "2027-01-25")
+        self.d.buy("SHOE", 1, 40, "2026-05-05")
+        a = self.plan()
+        self.assertEqual((self.of(a, month=FEB)[BOUGHT], self.of(a)[INTAKE], a["older"]), (1227, 0, [1, 40]))
+
+    def test_a_budget_given_and_taken_away_the_same_day_was_never_the_first(self):
+        self.fill("10")
+        self.put(("Shoes", MAR, "7000"))
+        self.put(("Shoes", MAR, "", 7000))
+        self.move(5)
+        self.put(("Shoes", MAR, "900"))
+        self.assertEqual(self.budget("Shoes", MAR)["first_budget"], 900)
+
     def test_a_budget_of_nothing_is_a_budget(self):
         self.fill("-50")                                     # 500 a month: March starts with 2,000 and needs none
         a = self.take(["Shoes", MAR, "0"])
@@ -227,6 +276,15 @@ class PassTest(Making):
         self.run_pass()
         (r,) = [b for b in self.d.all(rng.BUDGET) if b["month"][:7] == MAR]
         self.assertEqual((r["budget"], r["planned_sales"], r["weeks_to_end"], r["first_budget"], r["stands"], r["planned_intake"]), (900, 1100, 4, 727, "900 open", 727))
+
+    def test_a_budget_of_nothing_stays_one_when_planned_sales_are_imported_over_it(self):
+        self.fill("-50")
+        self.take(["Shoes", MAR, "0"])
+        self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": "2027-03-01", "company": "Ace", "budget": 0, "planned_sales": 640})
+        for _ in range(2):
+            self.run_pass()
+            r = self.budget("Shoes", MAR)
+            self.assertEqual((r["no_budget"], r["budget"], r["planned_sales"], len(self.d.all(rng.BUDGET, item_group="Shoes"))), (0, 0, 640, 3))
 
     def test_planned_sales_imported_with_no_budget_are_a_plan(self):
         self.d.insert(rng.BUDGET, {"item_group": "Boots", "month": "2027-03-01", "company": "Ace", "budget": 0, "planned_sales": 640})

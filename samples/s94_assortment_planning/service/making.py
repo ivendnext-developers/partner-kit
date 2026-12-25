@@ -101,7 +101,7 @@ class MakeBudget:
                              if any(v is not None for v in (x.sales, x.weeks, b, inner[0])) or x.last is not None and g in p.sells or any(round(v or 0, 2) for v in (x.start, x.bought)) else 0)
             out.append([g, tree.depth(g), cells])
         totals = [cents(*t) if (t := p.total(m)) else 0 for m in months]
-        return {"months": [[m, otb.said(m), int(m > p.now)] for m in months], "rows": out, "totals": totals, "since": p.told_first(), "read_at": p.open.basis.read_at, "sales_at": p.read_at}
+        return {"months": [[m, otb.said(m), int(m > p.now)] for m in months], "rows": out, "totals": totals, "since": p.told_first(), "older": [p.older[0], round(p.older[1], 2)] if p.older else None, "read_at": p.open.basis.read_at, "sales_at": p.read_at}
 
     def page_otb_plan_set(self, door, seen, body: dict) -> dict:
         """One of: ``cells`` [category, month, sales or weeks, words, what the page showed] · ``paste``, planned sales as on *Open to buy* · ``fill`` {categories, percent, weeks} · ``budgets``
@@ -116,7 +116,7 @@ class MakeBudget:
             said = self.filled(p, [g for g in p.get("categories") or [] if g in seen.groups], months, self.plan_from(seen, basis, sales, rows), give)
         elif body.get("budgets"):
             cells = [[x[0], otb.month_typed(x[1]), rng.text(x[2]), x[3]] for x in body["budgets"] if ok(x, 4)]
-            new, said = self.typed_over(cells, budgets, otb.figure, "budget", otb.unread)
+            new, said = self.typed_over(cells, budgets, otb.figure, "budget", otb.unread, len(cells))      # what the page offered, however much
         else:
             cells, wrong = [], []
             if isinstance(p := body.get("paste"), dict):
@@ -149,17 +149,35 @@ class MakeBudget:
                 refuse(f"{rng.text(words)[:20]} could not be read. Write {what}.")
         if by is None and w is None:
             refuse("Type a percentage first: 0 plans the same as last year. Or the weeks of stock to end with.")
-        said, none, bare, over = [], [m for m in months if not plan.has_last(m)], [g for g in groups if g not in plan.sells], 0
+        ahead, m = [], plan.now                              # the months between this one and the first on the screen: each month starts with what the one before it ends with
+        while m < months[0]:
+            ahead, m = [*ahead, m], otb.plus(m, 1)
+        said, none, bare = [], [m for m in months if not plan.has_last(m)], [g for g in groups if g not in plan.sells]
+        over, before, gaps, nought = 0, set(), set(), set()
         for g in groups:
-            for m in months:
-                if by is not None and m not in none and g not in bare:
-                    v, was = intake.changed(plan.last_year(g, m), by), plan.sales(g, m)
+            for m in (*ahead, *months):
+                was, typed = plan.sales(g, m), plan.typed.get((g, m)) or intake.Typed(None, None)
+                if by is not None and plan.has_last(m) and g not in bare and (m in months or was is None):
+                    v = intake.changed(plan.last_year(g, m), by)
                     over += was is not None and was != v
+                    before |= {m} & set(ahead)
+                    if m in months and not v:
+                        nought.add(g)
                     give((g, m), sales=v)
-                if w is not None and m > plan.now:
+                elif m in ahead and was is None and g not in bare:
+                    gaps.add(m)
+                if w is not None and m > plan.now and (m in months or typed.weeks is None):
+                    over += typed.weeks is not None and typed.weeks != w
                     give((g, m), weeks=w)
         if over:
             said.append(f"{rng.many(over, 'figure')} that {'was' if over == 1 else 'were'} there before {'was' if over == 1 else 'were'} written over.")
+        span = lambda ms: otb.said(min(ms)) + (f" to {otb.said(max(ms))}" if len(ms) > 1 else "")      # noqa: E731
+        if before:
+            said.append(f"{span(before)} had no planned sales and {'was' if len(before) == 1 else 'were'} filled too: each month starts with what the one before it ends with.")
+        if gaps - before:
+            said.append(f"{span(gaps - before)} {'has' if len(gaps - before) == 1 else 'have'} no planned sales yet, and nothing can be worked out before {'it does' if len(gaps - before) == 1 else 'they do'}: pick {otb.said(min(gaps - before))} under From.")
+        if nought:
+            said.append(f"{rng.named(sorted(nought))} sold nothing in some of these months last year, so 0 is planned there. Type over it where that is wrong.")
         if by is not None and none:
             said.append(f"{rng.named(otb.said(m) for m in none)} {'has' if len(none) == 1 else 'have'} no whole month a year earlier to start from: type the planned sales.")
         if by is not None and bare and len(none) < len(months):

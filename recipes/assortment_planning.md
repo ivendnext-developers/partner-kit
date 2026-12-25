@@ -273,8 +273,9 @@ By hand, for bags with 2,000 in stock on 1 January, ten per cent more than last 
 - **The month a chain began in is no last year,** unless it sold from the first week: half a month would plan half a month. The page says from which month last year answers. Read one month more than a year to know.
 - **A site keeps an empty number as 0.** *Nothing is planned to sell* and *nobody has planned it* look the same there: say which 0 a person typed in a field of its own (`plan_typed`), and mark a row that has no budget yet, or a plan reads as a budget of nothing.
 - **An offer must not move as it is taken.** A month starts with what the plan of the month before ends with, not with what its budget would bring: else using January's figure changes February's under the planner's hand. An order that is already larger than the plan does count.
-- **The running month is no plan.** It starts with what the shelves held, and what comes in is what arrived and is ordered, with what is still open of its budget. For a department with no budget of its own, add what is open in the budgets under it, or it ends its month with less than its categories do.
-- **Set what the person read.** The button sends the figures on the screen, not *work it out and save it*.
+- **The running month is no plan.** It starts with what the shelves held, and what comes in is what arrived and is ordered, with what is still open of its budget. For a department with no budget of its own, add what is open in the budgets under it, or it ends its month with less than its categories do. Count an order that is a month or two overdue even where no budget began yet: the goods are still coming, and a planner who is not told buys them again.
+- **Say a sum only when all of it is known.** While one category has no planned intake yet, a total of the others reads as *nothing to buy* for it.
+- **Set what the person read.** The button sends the figures on the screen, not *work it out and save it*. A figure typed a moment before is worked in first, and budgets that are there already are asked about.
 - **Keep the first budget** as it stood at the end of the day it was given: a slip put right the same day is not what anybody promised.
 
 <a id="a-size-curve"></a>

@@ -47,7 +47,7 @@
     rows.forEach(function (r, i) {
       up.length = r[1]; r.up = up.slice(); up[r[1]] = i; r.kids = i + 1 < rows.length && rows[i + 1][1] > r[1];
       var has = r[2].some(function (c) { return c && (make ? c[P.SALES] != null || c[P.BUDGET] != null : c[BUDGET] != null); }), parent = r.up[r.up.length - 1];
-      if (q ? r[0].toLowerCase().indexOf(q) >= 0 : has || r[1] === 1 || r[1] > 1 && S.shown[rows[parent][0]] && keep[parent]) { keep[i] = 1; if (has || q) r.up.forEach(function (p) { if (rows[p][1] > 0) keep[p] = 1; }); }
+      r.found = !q || r[0].toLowerCase().indexOf(q) >= 0; if (q ? r.found : has || r[1] === 1 || r[1] > 1 && S.shown[rows[parent][0]] && keep[parent]) { keep[i] = 1; if (has || q) r.up.forEach(function (p) { if (rows[p][1] > 0) keep[p] = 1; }); }
     });
     rows.forEach(function (r, i) { if (keep[i]) out.push(r); }); return out;
   }
@@ -116,17 +116,19 @@
   function drawMake(rows) {
     var d = S.plan, heads = clear($("make-heads")), body = clear($("make")), foot = clear($("make-total")), scope = clear($("scope")); head(heads, "Planned sales, at cost"); d.months.forEach(function (m) { head(heads, m[1], true, m[2] ? "" : "this month"); });
     if (!rows.some(function (r) { return r[0] === S.cat; })) S.cat = rows.length ? rows[0][0] : "";
-    scope.appendChild(option("", rows.length === 1 ? "The category shown" : "The " + n(rows.length) + " categories shown")); rows.forEach(function (r) { scope.appendChild(option(r[0], r[0])); }); scope.value = rows.some(function (r) { return r[0] === S.scope; }) ? S.scope : S.scope = "";
+    var found = rows.filter(function (r) { return r.found; }).length; scope.appendChild(option("", found === 1 ? "The category shown" : "The " + n(found) + ($("q").value.trim() ? " categories found" : " categories shown"))); if (S.scope && !rows.some(function (r) { return r[0] === S.scope; })) scope.appendChild(option(S.scope, S.scope)); rows.forEach(function (r) { scope.appendChild(option(r[0], r[0])); }); scope.value = S.scope;
     rows.forEach(function (r, at) {
       var tr = make("tr"); tr.appendChild(name(r));
       d.months.forEach(function (m, i) {
         var c = r[2][i] || [], td = make("td", "is-num"), was = c[P.SALES] != null ? c[P.SALES] : "", label = function (x) { return "Planned sales of " + x[0] + ", " + m[1]; };
         if (S.plans) td.appendChild(typed(label(r), was, function (words) { save({ cells: [[r[0], m[0], "sales", words, was]] }); }, function (by) { return rows[at + by] && label(rows[at + by]); }, function (block) { save({ paste: pasted(block, rows, at, i) }); })); else td.appendChild(make("div", "", was === "" ? "–" : exact(was)));
+        if (c[P.INNER] != null && c[P.SALES] != null && Math.round(c[P.INNER] - c[P.SALES])) td.appendChild(make("div", "rng-sub rng-otb-over", "under it " + n(c[P.INNER])));
         if (c[P.LAST] != null) td.appendChild(make("div", "rng-sub", "last year " + n(c[P.LAST])));
         if (c[P.INTAKE] != null) td.appendChild(make("div", "rng-sub", n(c[P.INTAKE]) + " to come in")); tr.appendChild(td);
       }); body.appendChild(tr);
     });
     foot.appendChild(make("th", "", "All planned sales")); d.totals.forEach(function (t) { var td = make("td", "is-num"); if (t) { td.appendChild(make("b", "", n(t[0]))); if (t[1] != null) td.appendChild(make("div", "rng-sub", n(t[1]) + " to come in")); } foot.appendChild(td); });
+    var o = $("make-older"); show("make-older", !!d.older); if (d.older) o.textContent = (d.older[0] === 1 ? "1 order" : n(d.older[0]) + " orders") + " more than two months overdue, with " + n(d.older[1]) + " still to come, " + (d.older[0] === 1 ? "is" : "are") + " not counted. Close " + (d.older[0] === 1 ? "it if its" : "those whose") + " goods will not come.";
     show("since", !!d.since); $("since").textContent = d.since; show("make-bar", S.plans);
     $("make-how").textContent = (S.plans ? "Fill planned sales from the same months last year, or type them, or paste a block from a spreadsheet. What is to come in follows from them, your stock and the weeks to end with." : "Planned sales are typed by a planner or an approver.") + " In " + (S.money[$("company").value] || "the company's money") + ", at cost.";
   }
@@ -134,25 +136,34 @@
     var d = S.plan, r = rows.filter(function (x) { return x[0] === S.cat; })[0], heads = clear($("sheet-heads")), body = clear($("sheet")); show("sheet-card", !!r); if (!r) return;
     $("sheet-h").textContent = r[0] + ", month by month"; head(heads, ""); d.months.forEach(function (m) { head(heads, m[1], true, m[2] ? "" : "this month"); });
     var some = r[2].some(function (c) { return c && (c[P.SALES] != null || c[P.WEEKS] != null); });
-    var line = function (words, draw, cls) { var tr = make("tr", cls || ""), td = make("td", "", words); tr.appendChild(td); d.months.forEach(function (m, i) { var x = make("td", "is-num"), c = r[2][i] || []; draw(x, c, m); tr.appendChild(x); }); body.appendChild(tr); return tr; };
+    var line = function (words, draw, cls) { var tr = make("tr", cls || ""), td = make("td", "", words); tr.appendChild(td); d.months.forEach(function (m, i) { var x = make("td", "is-num"), c = r[2][i] || []; draw(x, c, m, i); tr.appendChild(x); }); body.appendChild(tr); return tr; };
     var plain = function (k) { return function (td, c, m) { td.textContent = c[k] == null ? "–" : n(c[k]); }; };
-    var asked = function (what, k, words) { return function (td, c, m) { if (k === P.WEEKS && !m[2]) { td.textContent = "–"; return; } var was = c[k] != null ? c[k] : ""; if (S.plans) td.appendChild(typed(words + ", " + m[1], was, function (w) { save({ cells: [[r[0], m[0], what, w, was]] }); })); else td.textContent = was === "" ? "–" : exact(was); }; };
+    var block = function (cells, i) { save({ paste: pasted(cells, [r], 0, i) }); };
+    var asked = function (what, k, words) { return function (td, c, m, i) { if (k === P.WEEKS && !m[2]) { td.textContent = "–"; return; } var was = c[k] != null ? c[k] : ""; if (S.plans) td.appendChild(typed(words + ", " + m[1], was, function (w) { save({ cells: [[r[0], m[0], what, w, was]] }); }, null, k === P.SALES && function (cells) { block(cells, i); })); else td.textContent = was === "" ? "–" : exact(was); }; };
     line("Last year, the same month", plain(P.LAST));
-    line("Planned sales", function (td, c, m) { asked("sales", P.SALES, "Planned sales")(td, c, m); if (!m[2] && c[P.SOLD]) td.appendChild(make("div", "rng-sub", n(c[P.SOLD]) + " sold so far")); });
+    line("Planned sales", function (td, c, m, i) { asked("sales", P.SALES, "Planned sales")(td, c, m, i); if (!m[2] && c[P.SOLD]) td.appendChild(make("div", "rng-sub", n(c[P.SOLD]) + " sold so far")); });
     line("Weeks of stock to end with", asked("weeks", P.WEEKS, "Weeks of stock to end with"));
     line("Stock to end with", plain(P.ENDS)); line("Less the stock at the start", plain(P.START));
     line("Planned intake", function (td, c, m) { td.textContent = c[P.INTAKE] == null ? "–" : n(c[P.INTAKE]); if (some && c[P.WHY] && (m[2] || c[P.SALES] == null)) td.appendChild(make("div", "rng-sub rng-otb-why", c[P.WHY])); }, "is-sum");
     line("Arrived or on order already", plain(P.BOUGHT));
-    line("Budget", function (td, c, m) { td.appendChild(make("div", "", c[P.BUDGET] == null ? "–" : exact(c[P.BUDGET]))); if (S.plans && c[P.INTAKE] != null && c[P.INTAKE] !== c[P.BUDGET]) td.appendChild(link("Use " + n(c[P.INTAKE]), function () { take([r], [m[0]]); }, "Use " + n(c[P.INTAKE]) + " as the budget of " + r[0] + ", " + m[1])); });
+    line("Budget", function (td, c, m) {
+      td.appendChild(make("div", "", c[P.BUDGET] == null ? "–" : exact(c[P.BUDGET]))); if (c[P.INTAKE] == null || c[P.INTAKE] === c[P.BUDGET]) return;
+      if (S.plans) td.appendChild(link("Use " + n(c[P.INTAKE]), function () { take([r[0]], [m[0]]); }, "Use " + n(c[P.INTAKE]) + " as the budget of " + r[0] + ", " + m[1]));
+      if (c[P.BUDGET] != null) td.appendChild(make("div", "rng-sub rng-otb-why", n(Math.abs(c[P.BUDGET] - c[P.INTAKE])) + (c[P.BUDGET] > c[P.INTAKE] ? " more" : " less") + " than the planned intake. The next month does not count that."));
+    });
     if (r[2].some(function (c) { return c && c[P.FIRST] != null; })) line("First budget", function (td, c) { td.textContent = c[P.FIRST] != null ? n(c[P.FIRST]) : c[P.BUDGET] != null ? n(c[P.BUDGET]) : "–"; });
     if (r[2].some(function (c) { return c && c[P.INNER] != null; })) { line("Planned sales of the categories under it", plain(P.INNER)); line("Planned intake of the categories under it", plain(P.INNER_IN)); }
   }
-  function scoped() { var rows = listed(); return S.scope ? rows.filter(function (r) { return r[0] === S.scope; }) : rows; }
-  function fill() { save({ fill: { categories: scoped().map(function (r) { return r[0]; }), percent: $("percent").value.trim(), weeks: $("weeks").value.trim() } }); }
-  function take(rows, months) {      /* the planned intake as it stands on the screen: what she read is what is set */
-    var cells = []; rows.forEach(function (r) { S.plan.months.forEach(function (m, i) { var c = r[2][i]; if (c && c[P.INTAKE] != null && c[P.INTAKE] !== c[P.BUDGET] && (!months || months.indexOf(m[0]) >= 0)) cells.push([r[0], m[0], String(c[P.INTAKE]), c[P.BUDGET] != null ? c[P.BUDGET] : ""]); }); });
-    if (!cells.length) { note(rows.some(function (r) { return r[2].some(function (c) { return c && c[P.INTAKE] != null; }); }) ? "Every planned intake here is the budget already." : "There is no planned intake here yet: give planned sales, and the weeks of stock to end with."); return; }
-    save({ budgets: cells });
+  function scoped() { return S.scope ? [S.scope] : listed().filter(function (r) { return r.found; }).map(function (r) { return r[0]; }); }      /* what a search found, and not the categories it stands in */
+  function fill() { save({ fill: { categories: scoped(), percent: $("percent").value.trim(), weeks: $("weeks").value.trim() } }); }
+  function take(names, months) {      /* the planned intake as it stands on the screen: what she read is what is set. A figure still on its way is worked in first */
+    S.saving = S.saving.then(function () {
+      if (S.view !== "make" || !S.plan) return; var rows = S.plan.rows.filter(function (r) { return names.indexOf(r[0]) >= 0; }), cells = [], any = false;
+      rows.forEach(function (r) { S.plan.months.forEach(function (m, i) { var c = r[2][i]; if (!c || c[P.INTAKE] == null || months && months.indexOf(m[0]) < 0) return; any = true; if (c[P.INTAKE] !== c[P.BUDGET]) cells.push([r[0], m[0], String(c[P.INTAKE]), c[P.BUDGET] != null ? c[P.BUDGET] : ""]); }); });
+      if (!cells.length) { note(any ? "Every planned intake here is the budget already." : "There is no planned intake here yet: give planned sales, and the weeks of stock to end with, from this month on."); return; }
+      var over = cells.filter(function (c) { return c[3] !== ""; }).length; if (months || !over) { save({ budgets: cells }); return; }
+      S.taking = cells; $("t-words").textContent = (cells.length === 1 ? "1 budget is" : n(cells.length) + " budgets are") + " set, from " + S.plan.months[0][1] + " to " + S.plan.months[S.plan.months.length - 1][1] + ". " + (over === 1 ? "1 takes" : n(over) + " take") + " the place of a budget that is there."; ivnKit.openDialog($("d-take"));
+    });
   }
   function draw() { if (S.view === "make") { if (!S.plan) return; var some = listed(); show("make-card", true); told(); drawMake(some); drawSheet(some); return; } if (!S.data) return; var rows = listed(); show("season-card", true); show("month-card", true); told(); drawSeason(rows); drawMonth(rows); }
 
@@ -168,7 +179,8 @@
       if (a.state !== "ok") { S.wrong = (a.why || "It was not saved. Try again.") + (a.state === "late" || what.fill ? "" : " The page shows what is saved."); if (!S.waits) { redraw(); note(S.wrong, true); S.wrong = ""; } return; }
       if (make) S.plan = a; else S.data = a; if (a.said.length) S.wrong = (S.wrong ? S.wrong + " " : "") + a.said.join(" ");
       if (S.waits) return;      /* more was typed meanwhile: drawn once, after the last */
-      redraw(); var many = a.set !== 1, took = (what.budgets || []).filter(function (c) { return c[3] !== ""; }).length; note([what.fill ? "Filled: " + n(a.set) + (many ? " months." : " month.") : what.paste || what.budgets ? (many ? n(a.set) : "1") + (make && what.paste ? many ? " months are" : " month is" : many ? " budgets are" : " budget is") + " set." : "", took ? (took === 1 ? "1 took" : n(took) + " took") + " the place of a budget that was there." : "", S.wrong].filter(Boolean).join(" "), !!S.wrong && !what.fill); S.wrong = "";
+      if (what.fill) $("percent").value = $("weeks").value = "";      /* pressed again for the weeks alone, it writes over no sales she corrected */
+      redraw(); var many = a.set !== 1, took = (what.budgets || []).filter(function (c) { return c[3] !== ""; }).length; note([what.fill ? "Filled: " + n(a.set) + (many ? " cells." : " cell.") : what.paste || what.budgets ? (many ? n(a.set) : "1") + (make && what.paste ? many ? " months are" : " month is" : many ? " budgets are" : " budget is") + " set." : "", took ? (took === 1 ? "1 took" : n(took) + " took") + " the place of a budget that was there." : "", S.wrong].filter(Boolean).join(" "), !!S.wrong && !what.fill); S.wrong = "";
     });
   }
   function redraw() {      /* the box a person is in stays theirs: found again by its label, with what is half typed in it */
@@ -208,7 +220,7 @@
     var hash = window.location.hash || "", ctx = hash.indexOf("#ctx=") === 0 ? hash.slice(5) : ""; if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
     $("company").addEventListener("change", function () { try { window.localStorage.setItem("rng:company", this.value); } catch (e) { /* a private window keeps nothing */ } S.data = null; S.plan = null; ["season-card", "month-card", "make-card", "sheet-card"].forEach(function (c) { show(c, false); }); read(); });
     $("from").addEventListener("change", function () { read(); }); $("count").addEventListener("change", function () { read(); }); $("again").addEventListener("click", function () { read(true); }); $("see-open").addEventListener("click", function () { see("open"); }); $("see-make").addEventListener("click", function () { see("make"); });
-    $("scope").addEventListener("change", function () { S.scope = this.value; if (S.scope) { S.cat = S.scope; draw(); } }); $("fill").addEventListener("click", fill); $("take").addEventListener("click", function () { take(scoped()); }); $("q").addEventListener("input", draw);
+    $("scope").addEventListener("change", function () { S.scope = this.value; if (S.scope) { S.cat = S.scope; draw(); } }); $("fill").addEventListener("click", fill); $("take").addEventListener("click", function () { take(scoped()); }); $("take-yes").addEventListener("click", function () { var cells = S.taking; S.taking = null; if (cells) save({ budgets: cells }); }); $("q").addEventListener("input", draw);
     if (!ctx) { note("Open this page from the menu in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });
   }

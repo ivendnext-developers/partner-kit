@@ -85,6 +85,21 @@ class SheetTest(unittest.TestCase):
         self.assertEqual((p.total(JAN)[0], p.inside("Dept", JAN), p.inside("All", JAN), p.inside("Shoes", JAN)), (3389, (1659, 0), (3389, 0), None))      # the department and bags; not shoes again
         self.assertIsNone(p.total(FEB))
 
+    def test_a_sum_with_a_category_that_has_no_intake_yet_has_none(self):
+        """1,100 planned to sell and *0 to come in* would read as nothing to buy."""
+        p = plan({("Bags", DEC): T(0, None), ("Bags", JAN): T(1100, 4), ("Shoes", DEC): T(420, None), ("Shoes", JAN): T(1659, None)})
+        self.assertEqual((p.total(JAN), p.inside("All", JAN)), ((2759, None), (2759, None)))
+
+    def test_an_order_that_is_a_month_overdue_is_waited_for_with_no_budget_too_and_one_of_years_ago_is_not(self):
+        # 1,000 of bags was due in November, 500 in October, and 9,000 a year ago: 2,000 + 1,500 - 100
+        due, t = {("Bags", "2026-11"): 1000, ("Bags", "2026-10"): 500, ("Bags", "2025-12"): 9000}, {("Bags", DEC): T(100, None)}
+        past = {m: {f"PO-{m}": v} for (_g, m), v in due.items()}
+        p = intake.Plan(otb.Open(otb.Tree(GROUPS), otb.Basis("2026-12", {}, due, past, [], ""), {}, TODAY), intake.Sales(LAST, START, {}, "2025-11-03", ""), t)
+        self.assertEqual((p.at("Bags", DEC).bought, p.at("All", DEC).bought, p.at("Bags", JAN).start, p.older), (1500, 1500, 3400, (1, 9000)))
+        # with a budget for October all three months are late as on Open to buy, and counted once
+        p = intake.Plan(otb.Open(otb.Tree(GROUPS), otb.Basis("2026-12", {}, due, past, [], ""), {("Bags", "2026-10"): 5}, TODAY), intake.Sales(LAST, START, {}, "2025-11-03", ""), t)
+        self.assertEqual(p.at("Bags", DEC).bought, 1500)
+
 
 class MissingTest(unittest.TestCase):
     def test_what_is_still_to_be_given_is_said_and_nothing_is_guessed(self):
@@ -139,6 +154,8 @@ class TypedTest(unittest.TestCase):
         f = intake.first_budget
         self.assertEqual(f({}, 1200000, "2027-01-04"), {"first_budget": 1200000, "first_on": "2027-01-04"})
         self.assertEqual(f({"first_budget": 1200000, "first_on": "2027-01-04"}, 120000, "2027-01-04"), {"first_budget": 120000, "first_on": "2027-01-04"})      # a slip put right
+        self.assertEqual(f({"first_budget": 7000, "first_on": "2027-01-04"}, None, "2027-01-04"), {"first_budget": 0, "first_on": None})      # typed on the wrong category, and taken away
+        self.assertEqual(f({"first_budget": 7000, "first_on": "2027-01-04"}, None, "2027-01-05"), {})
         self.assertEqual((f({"first_budget": 120000, "first_on": datetime.date(2027, 1, 4)}, 130000, "2027-02-01"), f({}, None, "2027-01-04")), ({}, {}))
 
     def test_two_rows_of_one_month_are_one_and_lose_nothing(self):

@@ -16,7 +16,7 @@ global.window = { location: { hash: "#ctx=a.b", search: "", pathname: "/rng/otb/
 global.ivnKit = { openDialog: (d) => { d.open = true; }, applyTheme() {}, applyDir() {} };
 const answers = opts.answers || {};
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""); sent.push([verb, JSON.parse(req.body)]); let a = answers[verb]; if (Array.isArray(a)) a = a.length > 1 ? a.shift() : a[0]; at_once.now += 1; at_once.most = Math.max(at_once.most, at_once.now); return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); }, (a && a.wait) || 0)); };
-const $ = document.getElementById; ["views", "pickers", "company-f", "season-card", "month-card", "older", "make-card", "sheet-card", "since"].forEach((x) => { $(x).hidden = true; });
+const $ = document.getElementById; ["views", "pickers", "company-f", "season-card", "month-card", "older", "make-card", "sheet-card", "since", "make-older"].forEach((x) => { $(x).hidden = true; });
 eval(fs.readFileSync(path.join(__dirname, "..", "service", "budget.js"), "utf8"));
 const fire = (e, k, more) => (e.handlers[k] || []).forEach((f) => f.call(e, { target: e, preventDefault() { page.prevented = (page.prevented || 0) + 1; }, ...more })), rest = () => new Promise((r) => setTimeout(r, opts.rest || 30));
 const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] === label)[0], press = (label) => every((e) => e.tag === "button" && (e.attrs["aria-label"] === label || e.textContent === label))[0];
@@ -28,6 +28,7 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
     if (what === "press") fire(press(a), "click");
     if (what === "click") fire($(a), "click");
     if (what === "fill") { $("percent").value = a; $("weeks").value = b; fire($("fill"), "click"); }
+    if (what === "typed_then") { const i = box(a); i.focus(); i.value = b[0]; fire(i, "change"); fire(press(b[1]), "click"); }      // typed, and the button at once
     if (what === "again") fire($("again"), "click");
     if (what === "type") { const i = box(a); i.focus(); i.value = b; fire(i, "change"); fire(i, "blur"); }
     if (what === "quick") for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); }      // typed one after the other, faster than an answer
@@ -40,9 +41,9 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
   }
   const rows = (id) => $(id).children.map((r) => r.children.map((c) => { const i = all(c, (e) => e.tag === "input")[0]; return i ? [i.value, ...c.children.slice(1).map((x) => x.textContent)] : c.textContent; }));
   const at = document.activeElement, line = (id) => $(id).children.map((c) => c.textContent);
-  Object.assign(page, { sent, together: at_once.most, note: $("note").hidden ? "" : $("note").textContent, bad: $("note").className.includes("banner"), read: $("read").textContent, how: $("how-to").textContent, company: $("company-f").hidden ? null : $("company").value, from: $("from").value,
+  Object.assign(page, { sent, boxes: [$("percent").value, $("weeks").value], asked: $("d-take").open ? $("t-words").textContent : "", together: at_once.most, note: $("note").hidden ? "" : $("note").textContent, bad: $("note").className.includes("banner"), read: $("read").textContent, how: $("how-to").textContent, company: $("company-f").hidden ? null : $("company").value, from: $("from").value,
     heads: line("season-heads"), season: rows("season"), total: line("season-total"), older: $("older").hidden ? "" : $("older").textContent, over: every((e) => /rng-otb-over/.test(e.className)).length, month: [$("month-h").textContent, line("month-heads"), rows("month"), $("month-total").hidden ? null : line("month-total")],
     lines: [$("l-title").textContent, $("l-note").textContent, line("l-heads"), rows("l-lines")], at: at && at.attrs ? [at.attrs["aria-label"], at.value] : null, shown: !$("season-card").hidden,
-    making: $("make-card").hidden ? null : { heads: line("make-heads"), rows: rows("make"), total: line("make-total"), since: $("since").hidden ? "" : $("since").textContent, bar: !$("make-bar").hidden, how: $("make-how").textContent, scope: line("scope") }, sheet: $("sheet-card").hidden ? null : [$("sheet-h").textContent, line("sheet-heads"), rows("sheet")] });
+    making: $("make-card").hidden ? null : { heads: line("make-heads"), rows: rows("make"), total: line("make-total"), since: $("since").hidden ? "" : $("since").textContent, bar: !$("make-bar").hidden, how: $("make-how").textContent, older: $("make-older").hidden ? "" : $("make-older").textContent, scope: line("scope") }, sheet: $("sheet-card").hidden ? null : [$("sheet-h").textContent, line("sheet-heads"), rows("sheet")] });
   process.stdout.write(JSON.stringify(page));
 })();

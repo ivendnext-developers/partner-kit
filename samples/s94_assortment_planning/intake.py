@@ -8,7 +8,7 @@ The rules, each one a buyer can check by hand:
 - *Stock to end with* is the planned sales of the weeks that follow the month, day by day: 4 weeks after February are 28 of March's 31 days. A month after it with no planned sales counts as last
   year's; where there is none, at the rate of the last month there was.
 - A month starts with what the one before it ends with: its start, and what comes in, less what it sells. **What comes in is the planned intake, or what is ordered already where that is more.** In the
-  running month it is what arrived and is ordered, with what is still open of its budget; its start is no plan, it is what the shelves held.
+  running month it is what arrived and is ordered, an order that is up to two months overdue with it, and what is still open of its budget; its start is no plan, it is what the shelves held.
 - A category that has more than it needs has a planned intake of 0, and the month after starts with what is over.
 """
 
@@ -27,6 +27,7 @@ Sales = namedtuple("Sales", "last start sold first read_at")
 Typed = namedtuple("Typed", "sales weeks")                    # what a person gave; None where nothing was
 Month = namedtuple("Month", "last sales start weeks ends intake bought sold why")
 FIRST_WEEK, WEEKS_MOST, PERCENT_MOST = 7, 52, 1000
+OVERDUE = 2                          # months before the running one whose orders are still waited for, budget or none
 YEAR = 12
 
 
@@ -60,6 +61,11 @@ class Plan:
         up = lambda d: {g: v for (g, _m), v in open_.tree.up({(g, ""): v for g, v in d.items()}).items()}      # noqa: E731
         self.last, self.start, self.sold = open_.tree.up(sales.last), up(sales.start), up(sales.sold)
         self.sells = {g for g, _m in self.last}
+        # *Late* on Open to buy begins with the first budget, for years of orders nobody closed are no goods to wait for; those of the last two months are
+        waited = [m for m in (otb.plus(self.now, -k) for k in range(1, OVERDUE + 1)) if not open_.counts_late(m)]
+        self.overdue = up({g: sum(open_.basis.due.get((g, m), 0.0) for m in waited) for g in {g for g, m in open_.basis.due if m in waited}})
+        old = [orders for m, orders in open_.basis.past.items() if not open_.counts_late(m) and m not in waited]
+        self.older = (len(set().union(*old)), sum(v for orders in old for v in orders.values())) if old else None
         self.kept: dict = {}
 
     def has_last(self, month: str) -> bool:
@@ -102,7 +108,7 @@ class Plan:
 
     def _month(self, g: str, m: str) -> Month:
         c, t = self.open.at(g, m), self.typed.get((g, m)) or Typed(None, None)
-        bought, last = c.arrived + c.to_come + c.late, self.last_year(g, m)
+        bought, last = c.arrived + c.to_come + c.late + (self.overdue.get(g, 0.0) if m == self.now else 0.0), self.last_year(g, m)
         if m == self.now:
             why = "" if t.sales is not None else f"Give {otb.said(m)} its planned sales first: {otb.said(otb.plus(m, 1))} starts with what it ends with."
             return Month(last, t.sales, self.start.get(g, 0.0), None, None, None, bought, self.sold.get(g, 0.0), why)
@@ -153,7 +159,9 @@ class Plan:
         return self._sums(tops, month) if tops else None
 
     def _sums(self, groups: list, month: str) -> tuple:
-        return sum(self.sales(g, month) for g in groups), sum(self.at(g, month).intake or 0.0 for g in groups) if month > self.now else None
+        """(the planned sales, the planned intakes) of these added up; no sum of intakes while one of them has none: it would read as nothing to buy."""
+        intakes = [self.at(g, month).intake for g in groups]
+        return sum(self.sales(g, month) for g in groups), None if None in intakes else sum(intakes)
 
     def told_first(self) -> str:
         """What a chain in its first year is told: from which month last year answers, and what to do until then."""
@@ -171,6 +179,8 @@ def first_budget(row: dict, v: float | None, today: str) -> dict:
     """The first budget of a category and month, kept beside the working one: as it stood at the end of the day it was first given, so that a slip put right the same day is not what is kept.
     ``row`` what stands (none for a new one), ``v`` the budget it gets now."""
     on = str(row.get("first_on") or "")[:10]
+    if v is None and on == today:                            # typed on the wrong category, and taken away again
+        return {"first_budget": 0, "first_on": None}
     return {"first_budget": v, "first_on": today} if v is not None and on in ("", today) else {}
 
 

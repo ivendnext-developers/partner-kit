@@ -202,7 +202,7 @@ class MakeTest(Page):
         self.assertEqual((title, heads), ("Shoes, month by month", ["", "February 2027this month", "March 2027"]))
         self.assertEqual({r[0]: r[1:] for r in rows}, {
             "Last year, the same month": ["1,000", "1,000"], "Planned sales": [["1,100", "200 sold so far"], ["1,100"]], "Weeks of stock to end with": ["–", ["4"]], "Stock to end with": ["–", "1,027"],
-            "Less the stock at the start": ["2,000", "1,400"], "Planned intake": ["–", "727"], "Arrived or on order already": ["500", "30"], "Budget": ["600", "700 Use 727"], "First budget": ["600", "650"]})
+            "Less the stock at the start": ["2,000", "1,400"], "Planned intake": ["–", "727"], "Arrived or on order already": ["500", "30"], "Budget": ["600", "700 Use 727 27 less than the planned intake. The next month does not count that."], "First budget": ["600", "650"]})
         rows = {r[0]: r[1:] for r in self.make(["press", "Show Boots month by month"])["sheet"][2]}
         self.assertEqual((rows["Planned intake"], "First budget" in rows), (["–", "–"], False))      # nothing was typed for it yet: nothing is asked for
         typed = copy.deepcopy(PLAN)
@@ -213,7 +213,7 @@ class MakeTest(Page):
     def test_filling_sends_the_percentage_and_the_weeks_for_what_is_on_the_screen_or_the_one_picked(self):
         out = self.make(["fill", " +5 ", "8"])
         self.assertEqual(self.sent(out, "otb_plan_set"), [{"company": "Ace", "from": "2027-02", "months": 6, "fill": {"categories": ["Shoes", "Boots"], "percent": "+5", "weeks": "8"}}])
-        self.assertEqual((out["note"], out["bad"]), ("Filled: 2 months.", False))
+        self.assertEqual((out["note"], out["bad"]), ("Filled: 2 cells.", False))
         out = self.make(["choose", "scope", "Boots"], ["fill", "5", ""])
         self.assertEqual((self.sent(out, "otb_plan_set")[0]["fill"]["categories"], out["sheet"][0]), (["Boots"], "Boots, month by month"))
         out = self.make(["fill", "ten", ""], otb_plan_set={"state": "refused", "why": "ten could not be read."})
@@ -221,13 +221,51 @@ class MakeTest(Page):
 
     def test_the_planned_intake_is_used_as_it_stands_on_the_screen(self):
         want = [{"company": "Ace", "from": "2027-02", "months": 6, "budgets": [["Shoes", "2027-03", "727", 700]]}]
-        self.assertEqual([self.sent(self.make(do), "otb_plan_set") for do in (["click", "take"], ["press", "Use 727 as the budget of Shoes, March 2027"])], [want, want])
-        out = self.make(["click", "take"], otb_plan_set={**PUT, "set": 1})
+        self.assertEqual([self.sent(self.make(*do), "otb_plan_set") for do in ([["click", "take"], ["click", "take-yes"]], [["press", "Use 727 as the budget of Shoes, March 2027"]])], [want, want])
+        out = self.make(["click", "take"])
+        self.assertEqual((self.sent(out, "otb_plan_set"), out["asked"]), ([], "1 budget is set, from February 2027 to March 2027. 1 takes the place of a budget that is there."))
+        out = self.make(["click", "take"], ["click", "take-yes"], otb_plan_set={**PUT, "set": 1})
         self.assertEqual(out["note"], "1 budget is set. 1 took the place of a budget that was there.")
         same = copy.deepcopy(PLAN)
         same["rows"][1][2][1][8] = 727
         self.assertEqual([(o["note"], self.sent(o, "otb_plan_set")) for o in [self.make(["click", "take"], otb_plan=same)]], [("Every planned intake here is the budget already.", [])])
         self.assertIn("There is no planned intake here yet", self.make(["choose", "scope", "Boots"], ["click", "take"])["note"])
+
+    def test_one_months_press_sets_that_month_alone(self):
+        more = copy.deepcopy(PLAN)
+        more["months"].append(["2027-04", "April 2027", 1])
+        for row in more["rows"]:
+            row[2].append(plan(1000, 1100, 1027, 4, 903.23, 976) if row[0] == "Shoes" else 0)
+        more["totals"].append([1100, None])
+        out = self.make(["press", "Use 976 as the budget of Shoes, April 2027"], otb_plan=more, otb_plan_set={**more, "set": 1, "said": []})
+        self.assertEqual(self.sent(out, "otb_plan_set")[0]["budgets"], [["Shoes", "2027-04", "976", ""]])
+        self.assertEqual(out["making"]["total"][3], "1,100")      # no intake yet somewhere: no sum that reads as nothing
+        out = self.make(["click", "take"], ["click", "take-yes"], otb_plan=more)
+        self.assertEqual([c[1] for c in self.sent(out, "otb_plan_set")[0]["budgets"]], ["2027-03", "2027-04"])
+
+    def test_a_figure_typed_just_before_the_press_is_worked_in_first(self):
+        moved = copy.deepcopy(PUT)
+        moved["rows"][1][2][1][5] = 927
+        out = self.make(["typed_then", SALES.format("Shoes"), ["1300", "Use 727 as the budget of Shoes, March 2027"]], rest=200, otb_plan_set={**moved, "wait": 30})
+        self.assertEqual([b.get("budgets") for b in self.sent(out, "otb_plan_set")], [None, [["Shoes", "2027-03", "927", 700]]])
+
+    def test_a_search_fills_what_it_found_and_not_the_category_it_stands_in(self):
+        under = copy.deepcopy(PLAN)
+        under["rows"][2][2] = [plan(5), plan(5)]
+        out = self.make(["find", "trail"], ["fill", "5", "8"], otb_plan=under, otb_plan_set={**under, "set": 2, "said": []})
+        self.assertEqual((self.sent(out, "otb_plan_set")[0]["fill"]["categories"], out["making"]["scope"][0], out["boxes"]), (["Trail"], "The category shown", ["", ""]))
+        out = self.make(["choose", "scope", "Boots"], ["find", "trail"], ["fill", "5", ""], otb_plan=under)      # the one she picked stays picked
+        self.assertEqual(self.sent(out, "otb_plan_set")[0]["fill"]["categories"], ["Boots"])
+
+    def test_a_department_says_what_is_planned_under_it_where_that_is_another_figure(self):
+        under = copy.deepcopy(PLAN)
+        under["rows"][1][2][1][10] = 1440
+        self.assertIn("under it 1,440", self.make(otb_plan=under)["making"]["rows"][0][2])
+        self.assertIn("1 order more than two months overdue, with 40 still to come, is not counted.", self.make(otb_plan={**PLAN, "older": [1, 40]})["making"]["older"])
+
+    def test_a_block_pasted_into_the_sheet_goes_along_its_months(self):
+        out = self.make(["paste", "Planned sales, February 2027", "1000\t1200\n"])
+        self.assertEqual(self.sent(out, "otb_plan_set")[0]["paste"], {"rows": [["1000", "1200"]], "categories": ["Shoes"], "months": ["2027-02", "2027-03"]})
 
     def test_planned_sales_and_weeks_typed_and_pasted(self):
         out = self.make(["type", SALES.format("Boots"), "650"])
@@ -244,7 +282,7 @@ class MakeTest(Page):
 
     def test_a_reader_sees_the_plan_and_has_no_box_and_no_button(self):
         out = self.make(open={**OPEN, "plans": False})
-        self.assertEqual((out["making"]["bar"], out["making"]["rows"][0][2], {r[0]: r[2] for r in out["sheet"][2]}["Budget"]), (False, "1,100 last year 1,000 727 to come in", "700"))
+        self.assertEqual((out["making"]["bar"], out["making"]["rows"][0][2], {r[0]: r[2] for r in out["sheet"][2]}["Budget"]), (False, "1,100 last year 1,000 727 to come in", "700 27 less than the planned intake. The next month does not count that."))
         self.assertIn("Planned sales are typed by a planner or an approver.", out["making"]["how"])
 
     def test_read_again_reads_the_sales_too_and_going_back_reads_open_to_buy(self):

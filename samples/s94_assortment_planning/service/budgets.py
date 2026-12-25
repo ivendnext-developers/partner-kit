@@ -246,9 +246,9 @@ class OpenToBuy:
         return [[g, m, w, None] for g, m, w in put], wrong
 
     @staticmethod
-    def typed_over(cells: list, have: dict, read, one: str, unread) -> tuple[dict, list]:
+    def typed_over(cells: list, have: dict, read, one: str, unread, most: int = 0) -> tuple[dict, list]:
         """({(category, month): the figure a person gave, None where the cell was emptied}, what is said of the others). ``cells`` [category, month, words, what the page showed]; ``have`` what stands."""
-        if len(cells) > SET_MOST:
+        if len(cells) > (most or SET_MOST):
             refuse(f"That is {len(cells):,} {one}s. Paste at most {SET_MOST:,} at a time.")
         new, bad, clash = {}, [], []
         for g, m, words, was in cells:
@@ -463,7 +463,7 @@ class OpenToBuy:
         for got in by.values():
             one = intake.joined(got)
             if len(got) > 1:
-                door.update(rng.BUDGET, one["name"], {k: one[k] for k in ("budget", "no_budget", "planned_sales", "weeks_to_end", "plan_typed", "first_budget", "first_on") if one.get(k) is not None})
+                door.update(rng.BUDGET, one["name"], {k: one[k] for k in ("budget", "no_budget", "planned_sales", "weeks_to_end", "plan_typed", "first_budget", "first_on", "budget_read", "read_at") if one.get(k) is not None})
                 for r in got[:-1]:
                     door.delete(rng.BUDGET, r["name"])
             out.append(one)
