@@ -1,7 +1,7 @@
 """S94 — first orders: a range change's first quantities as draft requests, and what becomes of them. A part of the service
 (``app.Service``), in a file of its own; ``buy.py`` holds the sums and the words.
 
-    at the send      each line with a first order gets its size curve (made here the first time, and reused), what a store gets of
+    at the send      each line with a first order gets the figures of its share rule and its size curve (made here the first time, and reused), what a store gets of
                      each size is fixed on the store's notice, and what a warehouse must buy on the warehouse's own
     at the approval  ``draft_first``: one draft request a store to buy, one a warehouse to move from, and one a warehouse for what it
                      buys. **Drafts only: the app's user has no right to submit one**
@@ -48,6 +48,7 @@ class FirstOrders:
         if not asked:
             return None
         site.ranks(items)
+        self.by_rules(door, asked)
         curves = self.curves(door, site, asked, items, report, first, last, page)
         wrong = buy.problems(lines, items, site.clusters, site.stores, curves, bool(rng.num(doc.get("starting_range"))), site.today)
         if page is not None:
@@ -62,11 +63,23 @@ class FirstOrders:
         stores = {s for x in asked for s in rng.scope(x, site.clusters)}
         units, supplied, (taken, waiting), (prices, money), open_ = together([lambda: site.units(items, codes), lambda: site.supplied(items, codes), lambda: site.requested(codes), lambda: site.prices(codes, stores),
                                                                               lambda: site.open_firsts(codes, doc["name"])])
-        week = {}
+        week, by_store = {}, {}
         for x in asked:
             like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
             week[x["name"]] = rng.shown(like, self.curve_stores(site, self.place(site, x)), items, report, first, last, color)["a_week"]
-        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None)
+            if buy.by_share(x) and rng.text(x.get("share_by")) == buy.BY_SIMILAR:
+                by_store[x["name"]] = {s: rng.week_at(like, s, items, report, first, last, color) for s in rng.scope(x, site.clusters)}
+        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None, by_store)
+
+    @staticmethod
+    def by_rules(door, lines: list) -> None:
+        """A line that names a share rule takes the rule's figures once, where it has none of its own (``buy.of_rule``)."""
+        named = [x for x in lines if buy.by_share(x) and x.get("share_rule")]
+        rules = {r["name"]: r for r in by_names(lambda b: door.rows(rng.RULE, ["name", *buy.OF_A_RULE], [["name", "in", b]]), {x["share_rule"] for x in named})}
+        for x in named:
+            if x["share_rule"] in rules:
+                x["by_rule"] = buy.of_rule(x, rules[x["share_rule"]])
+                x.update(x["by_rule"])
 
     @staticmethod
     def place(site: Site, line: dict) -> dict:

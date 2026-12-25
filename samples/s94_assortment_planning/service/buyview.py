@@ -24,8 +24,9 @@ import rng
 from rng import num
 from retailer import by_names, child, together
 
-SET = ("first_order", "a_store_gets", "in_packs", "pack_size", "by_size", "for_warehouse", "filled_from", "level_too", "size_curve", "similar_color")
-BUY = ["name", "item", "item_name", "color", "cluster", "store", "does", "from_date", "similar_item", "similar_color", "moved", "modified", *(k for k in SET if k != "similar_color")]
+SET = ("first_order", "a_store_gets", "in_packs", "pack_size", "by_size", "for_warehouse", "filled_from", "level_too", "size_curve", "similar_color", "share_total", "share_rule", *buy.OF_A_RULE)
+NUMBERS = ("a_store_gets", "pack_size", "for_warehouse", "share_total", "least_a_store", "most_a_store", "held_back")
+BUY = ["name", "item", "item_name", "color", "cluster", "store", "does", "from_date", "similar_item", "similar_color", "moved", "modified", "rule_filled", *(k for k in SET if k != "similar_color")]
 ITEMS_AT_ONCE = 60                                         # items worked out in one call
 CURVES_SHOWN = 300
 MOST = 1_000_000
@@ -49,15 +50,16 @@ class BuyView:
         ours = lambda x: (info.get(x["item"]) or {}).get("item_group") in under      # noqa: E731
         (doc,) = door.rows(rng.CHANGE, ["name", "start_levels"], [["name", "=", mine]]) if mine else ({},)
         return {"rows": [self.told(x, info) for x in here if ours(x)], "elsewhere": len(here) - sum(map(ours, here)), "items": sorted({x["item"] for x in lines if ours(x)}), "cluster": cluster, "clusters": every, "of": len(seen.site.clusters[cluster]), "start_levels": int(num(doc.get("start_levels", 1))),
-                "warehouses": sorted(s for s, w in seen.site.stores.items() if not num(w.get("custom_is_retail_store")) and (seen.only is None or s in seen.only)), "stores": len({s for c in every for s in seen.site.clusters[c]}), **seen.dated(period), **told, **self.my_change(seen, changes, open_lines, mine)}
+                "warehouses": sorted(s for s, w in seen.site.stores.items() if not num(w.get("custom_is_retail_store")) and (seen.only is None or s in seen.only)), "stores": len({s for c in every for s in seen.site.clusters[c]}),
+                "rules": [[r["name"], *(r.get(k) or ("" if k == "share_by" else 0) for k in buy.OF_A_RULE)] for r in door.rows(rng.RULE, ["name", *buy.OF_A_RULE], [], order_by="name asc")], "options": seen.options([cluster], [x for x in open_lines if x["range_change"] == mine]), **seen.dated(period), **told, **self.my_change(seen, changes, open_lines, mine)}
 
     @staticmethod
     def told(x: dict, info: dict) -> dict:
         """A line as the page holds it: what was typed on it."""
         row = info.get(x["item"]) or {}
-        return {**{k: x.get(k) or "" for k in ("name", "item", "color", "cluster", "store", "similar_item", "similar_color", "by_size", "filled_from", "level_too", "size_curve", "modified")}, "item_name": row.get("item_name") or x["item"], "image": row.get("image") or "",
-                "similar_name": (info.get(x.get("similar_item")) or {}).get("item_name") or x.get("similar_item") or "", "from_date": str(x.get("from_date") or "")[:10], "first": int(buy.asks(x)), "in_packs": int(num(x.get("in_packs"))),
-                **{k: num(x.get(k)) for k in ("a_store_gets", "pack_size", "for_warehouse")}, "style": int(num(row.get("has_variants")))}
+        return {**{k: x.get(k) or "" for k in ("name", "item", "color", "cluster", "store", "similar_item", "similar_color", "by_size", "filled_from", "level_too", "size_curve", "share_rule", "share_by", "modified")}, "item_name": row.get("item_name") or x["item"], "image": row.get("image") or "",
+                "similar_name": (info.get(x.get("similar_item")) or {}).get("item_name") or x.get("similar_item") or "", "from_date": str(x.get("from_date") or "")[:10], "first": int(buy.asks(x)), "shared": int(buy.by_share(x)), "in_packs": int(num(x.get("in_packs"))),
+                **{k: num(x.get(k)) for k in NUMBERS}, "style": int(num(row.get("has_variants")))}
 
     def page_split(self, door, seen, body: dict) -> dict:
         doc = seen.may_change(rng.text(body.get("change")))
@@ -85,6 +87,9 @@ class BuyView:
                                        else (x["item"], self.curve_stores(site, self.place(site, x)), items, report, first, last, x["color"])))["a_week"] for x in lines if x["does"] == rng.ADD}
         first_ = self.first_basis(door, site, doc, lines, items, report, first, last, {full}, wrong)
         plan = rng.Plan(lines, items, site.clusters, site.stores, book, report, held, site.today, site.usual, levels, {}, last, site.mostly, first_)
+        wrong.update(w.split(": ", 1) for w in first_.wrong.values()) if first_ else None
+        for x in lines:
+            typed_[x["name"]].update(x.get("by_rule", {}))
         out = {}
         for x in lines:
             if x["does"] == rng.ADD:
@@ -92,7 +97,7 @@ class BuyView:
         for name, why in wrong.items():
             out[name] = {**out.get(name, {}), "wrong": why[:1].upper() + why[1:]}
         for name, f in out.items():                          # what the line holds, so a page that was open shows it as it is
-            f["line"] = {k: typed_[name].get(k) or ("" if k not in ("a_store_gets", "pack_size", "for_warehouse", "in_packs") else 0) for k in (*SET, "modified")} | {"first": int(buy.asks(typed_[name]))}
+            f["line"] = {k: typed_[name].get(k) or (0 if k in (*NUMBERS, "in_packs") else "") for k in (*SET, "modified")} | {"first": int(buy.asks(typed_[name])), "shared": int(buy.by_share(typed_[name]))}
         return {"figs": out, "currency": first_.currency if first_ else "", "left": len(stores - set(report))}
 
     @staticmethod
@@ -124,11 +129,11 @@ class BuyView:
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         out = {"words": f.get("words") or [], "look": y["look"], "week": week, "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
                "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
-               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "stores")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
+               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
             by, units, words = {rng.fold(w): i for i, (w, _q) in enumerate(f.get("sizes") or [])}, f.get("units") or 0, {rng.fold(items.size_of(z)) for z in sized}
             rows = curve.figures() if curve else []
-            out["full"] = {"by": f.get("by") or [], "held": f.get("held") or [], "curve": {"name": x.get("curve") or "", "called": curve.called, "words": curve.words(), "sold": curve.sold} if curve else None,
+            out["full"] = {"by": f.get("by") or [], "held": f.get("held") or [], "share": f.get("share") or [], "curve": {"name": x.get("curve") or "", "called": curve.called, "words": curve.words(), "sold": curve.sold} if curve else None,
                            "rows": [[r["size"], r["sold"], r["from_sales"], r["yours"], r["share"], r["note"], round(float(curve.of(r["size"])) * units / 100, 1), f["sizes"][by[k]][1] if (k := rng.fold(r["size"])) in by else 0, int(k in words)] for r in rows]
                            + [[w, 0, 0, "", 0, "Not on this size curve. Type a share to plan it.", 0, f["sizes"][by[k]][1] if (k := rng.fold(w)) in by else 0, 1] for w in out["names"] if curve and rng.fold(w) not in curve.at],
                            "pack": buy.pack_of(x, [w for w, _q in f["sizes"]], curve) if f and buy.in_packs(x) else []}
@@ -151,22 +156,28 @@ class BuyView:
             if k not in new:
                 continue
             v = new[k]
-            if k in ("a_store_gets", "for_warehouse", "pack_size"):
-                v = min(max(num(v), 0), MOST)
+            if k in NUMBERS:
+                v = min(max(num(v), 0), 100 if k == "held_back" else MOST)
                 v = int(v) if k == "pack_size" else v
             elif k == "in_packs":
                 v = int(bool(v))
             elif k == "first_order":
-                v = buy.SAME if v == buy.SAME else buy.NONE
+                v = v if v in (buy.SAME, buy.SHARED) else buy.NONE
+            elif k == "share_by":
+                v = v if v in (buy.BY_CATEGORY, buy.BY_SIMILAR) else ""
             elif k == "level_too":
                 v = v if v in ("Yes", "No") else rng.AS_THE_CHANGE
             else:
                 v = rng.text(v)[:500]
                 if k == "filled_from" and v and v not in site.stores:
                     continue
-                v = v or (None if k in ("filled_from", "size_curve") else "")
+                v = v or (None if k in ("filled_from", "size_curve", "share_rule") else "")
             out[k] = v
         return out
+
+    @staticmethod
+    def rule(door, name: str) -> dict | None:
+        return next(iter(door.rows(rng.RULE, ["name", *buy.OF_A_RULE], [["name", "=", name]])), None)
 
     def line_of(self, door, doc: dict, name: str) -> dict:
         return next((x for x in door.rows(rng.LINE, BUY, [["range_change", "=", doc["name"]], ["name", "=", name]])), None) or {}
@@ -177,6 +188,13 @@ class BuyView:
         have = {x["name"]: x for x in by_names(lambda b: door.rows(rng.LINE, BUY, [["name", "in", b]]), put) if x["name"] in {r["name"] for r in door.rows(rng.LINE, ["name"], [["range_change", "=", doc["name"]]])}}
         clash = sorted(k for k, x in have.items() if rng.text(put[k].get("seen")) != x["modified"])
         new = [{"name": k, "modified": x["modified"], **self.clean(seen.site, put[k].get("set") or {})} for k, x in have.items() if k not in clash]
+        for x in new:
+            was, rule = have[x["name"]], x.get("share_rule") or ""
+            if "share_rule" in x:                            # another rule: its four figures, in place of the last one's
+                x["rule_filled"] = ""
+                x.update(buy.of_rule({}, self.rule(door, rule) or seen.refuse("This share rule was deleted meanwhile. Pick another.")) if rule else {})
+            elif was.get("share_rule") and not was.get("rule_filled") and set(x) & set(buy.OF_A_RULE):      # named on the form or in a sheet: filled in now, and what was typed over it
+                x.update({**buy.of_rule(was, self.rule(door, was["share_rule"]) or {"name": was["share_rule"]}), **x})
         if new:
             clash += door.update_many(rng.LINE, new)         # the site refuses one saved a moment ago
         if "levels" in body:

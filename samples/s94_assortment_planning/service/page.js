@@ -9,7 +9,7 @@
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var $ = function (id) { return document.getElementById(id); };
   var S = { t: null, plans: false, view: "cluster", group: "", clusters: [], all: [], grid: null, one: null, change: "", fresh: false, title: "", mine: {}, like: {}, sel: {}, filter: "all", q: "", brand: "", sort: "name",
-            storeFilter: "all", buy: null, buyAt: "", index: {}, prices: {}, currency: "", start: null, startFor: {}, startChange: "", last: [], job: 0, day: "", picked: false, saves: [] };
+            storeFilter: "all", buy: null, buyAt: "", index: {}, prices: {}, currency: "", made: null, attr: "", start: null, startFor: {}, startChange: "", last: [], job: 0, day: "", picked: false, saves: [] };
 
   /* ── small things ── */
   function make(tag, cls, words) { var e = document.createElement(tag); if (cls) e.className = cls; if (words != null) e.textContent = String(words); return e; }
@@ -115,7 +115,7 @@
   function passes(row) {
     var f = S.filter, any = function (test) { return row[8].some(test); };
     if (S.q && (row[1] + " " + row[0] + " " + row[2]).toLowerCase().indexOf(S.q) < 0) return false;
-    if (S.brand && row[2] !== S.brand) return false;
+    if (S.brand && row[2] !== S.brand || !fits(row[0])) return false;
     if (f === "all") return true;
     if (f === "in") return any(function (c) { return full(c[0])[0]; });
     if (f === "out") return any(function (c) { return !full(c[0])[0]; });
@@ -128,6 +128,26 @@
     var total = function (r) { return r[8].reduce(function (a, c) { return a + figs(c)[SOLD]; }, 0); }, rows = S.grid.rows.filter(passes);
     if (S.sort !== "name") { var way = S.sort === "most" ? -1 : 1; rows = rows.map(function (r) { return [total(r), r]; }).sort(function (a, b) { return way * (a[0] - b[0]); }).map(function (x) { return x[1]; }); }
     return rows;
+  }
+
+  /* ── a color, a size, a material: read once for an item group, while the page is in use already ── */
+  function fits(item, color) {      /* it is made in the value picked; a line for one color, in that color */
+    if (S.attr === "" || !S.made) return true;
+    var v = S.made.flat[+S.attr]; return color && v[1] ? v[2].toLowerCase() === color.toLowerCase() : (S.made.has[item] || []).indexOf(+S.attr) >= 0;
+  }
+  function askMade() {
+    if (S.made || S.asking === S.group) return; var group = S.asking = S.group;
+    post("attributes", about({})).then(function (a) {
+      if (S.group !== group) return; if (a.state !== "ok") { S.asking = ""; return; }      /* asked again at the next load */
+      S.made = { list: a.attributes, has: a.has, flat: [] }; a.attributes.forEach(function (x) { x[2].forEach(function (v) { S.made.flat.push([x[0], x[1], v]); }); }); madeOf();
+    });
+  }
+  function madeOf() {      /* the same list over the grid and over the buy */
+    ["attr", "buy-attr"].forEach(function (id) {
+      var sel = put($(id)), at = 0; sel.hidden = !S.made || !S.made.list.length; if (sel.hidden) return;
+      sel.appendChild(option("", "Any " + S.made.list.slice(0, 3).map(function (x) { return x[0].toLowerCase(); }).join(", ")));
+      S.made.list.forEach(function (x) { var g = make("optgroup"); g.label = x[0]; x[2].forEach(function (v) { g.appendChild(option(String(at), v)); at += 1; }); sel.appendChild(g); }); sel.value = S.attr;
+    });
   }
 
   /* ── a table that draws only the rows in sight, so 5,000 items scroll as 20 do ── */
@@ -171,7 +191,7 @@
     columns().forEach(function (k) {
       var c = S.grid.clusters[k], x = make("th", "", c[0]), inside = 0, joins = 0, leaves = 0; x.scope = "col"; x.dir = "auto";
       S.grid.rows.forEach(function (r) { var s = full(r[8][k][0]), now = s[0] && !s[1]; inside += now ? 1 : 0; joins += !now && joining(r, k) ? 1 : 0; leaves += leaving(r, k) ? 1 : 0; });
-      x.appendChild(make("small", "", many(c[1], "store") + ". " + (S.start ? many(S.grid.rows.filter(function (r) { return S.start[key(r[0], c[0])]; }).length, "item") + " suggested" : many(inside, "item") + " in range" + (joins ? ", " + n(joins) + " joining" : "") + (leaves ? ", " + n(leaves) + " leaving" : "")))); tr.appendChild(x);
+      x.appendChild(make("small", "", many(c[1], "store") + ". " + (S.start ? many(S.grid.rows.filter(function (r) { return S.start[key(r[0], c[0])]; }).length, "item") + " suggested" : many(inside, "item") + " in range" + (joins ? ", " + n(joins) + " joining" : "") + (leaves ? ", " + n(leaves) + " leaving" : "") + ((S.grid.options || {})[c[0]] ? ". " + S.grid.options[c[0]] : "")))); tr.appendChild(x);
     });
   }
   function columns() { return S.grid.clusters.map(function (_c, k) { return k; }).filter(function (k) { return !S.start || !S.grid.clusters[k][2]; }); }
@@ -348,7 +368,7 @@
     var clash = [], made = [], at = 0, parts = Math.max(1, Math.ceil(lines.length / CHUNK), Math.ceil(drop.length / 100));
     (function next() {
       if (at >= parts) {
-        S.last = made.length ? made : S.last.filter(function (x) { return drop.indexOf(x) < 0; }); note(""); if (S.view === "buy") load(); else draw(); if (clash.length) clashed(clash);
+        S.last = made.length ? made : S.last.filter(function (x) { return drop.indexOf(x) < 0; }); note(""); if (S.view === "buy") load(); else { draw(); recount(); } if (clash.length) clashed(clash);
         if (done) done(made.length); saved(); return;
       }
       if (parts > 1) note("Saving " + n(Math.min(lines.length + drop.length, at * CHUNK)) + " of " + n(lines.length + drop.length) + " lines.");
@@ -358,6 +378,10 @@
         at += 1; next();
       });
     })();
+  }
+  function recount() {      /* the options against the number set for each cluster, once a line is saved */
+    if (S.view !== "cluster" || !S.grid || !Object.keys(S.grid.options || {}).length) return; var g = S.grid;
+    post("options", about({})).then(function (a) { if (a.state !== "ok" || S.grid !== g) return; g.options = a.options; if (S.view === "cluster") heads(); });
   }
   function took(a) {      /* what the server wrote, into what the page holds */
     var g = page();
@@ -600,7 +624,7 @@
       if (!S.picked && a.days) { $("compare").value = "pick"; $("from").value = a.from; $("to").value = a.to; show("dates", true); }      /* the days her change is compared with */ show("plan", !store); show("buy", buying); show("grid-card", !buying); if (!store && !buying) brands();
       $("read-at").textContent = a.read_at ? "Sales and stock read on " + said(a.read_at.slice(0, 10)) + " at " + a.read_at.slice(11, 16) + (a.left ? "." : " from " + (store ? "this store" : many(a.stores, "store")) + ".") : ""; show("again", !!a.read_at);
       if (!store && !buying && S.start && !a.unread) suggestNew();
-      if (buying) { show("panel", true); $("plan").classList.toggle("is-wide", false); buyView.load(a, top); drawPanel(); } else draw(top); if (then) then(); if (a.left) read(false);
+      if (buying) { show("panel", true); $("plan").classList.toggle("is-wide", false); buyView.load(a, top); drawPanel(); } else draw(top); if (then) then(); if (!store) askMade(); if (a.left) read(false);
     });
   }
   function read(again) {      /* asks until every store is read; the page can be used meanwhile, or closed: what was read is kept */
@@ -633,7 +657,7 @@
   }
   function within(a, b) { var x = S.tree[a], y = S.tree[b]; return x && y && x[0] >= y[0] && x[1] <= y[1]; }      /* a is under b */
   function pickGroup(g, first) {      /* first: the cluster the page was opened from, shown whatever its name */
-    S.group = g; S.grid = S.one = S.buy = null; S.start = null; S.startFor = {}; S.startChange = ""; S.prices = {}; S.sel = {}; S.like = {}; S.filter = S.storeFilter = "all"; S.brand = S.title = ""; S.last = [];
+    S.group = g; S.grid = S.one = S.buy = null; S.start = null; S.startFor = {}; S.startChange = ""; S.prices = {}; S.sel = {}; S.like = {}; S.filter = S.storeFilter = "all"; S.brand = S.title = S.attr = S.asking = ""; S.made = null; madeOf(); S.last = [];
     S.clusters = S.all.filter(function (c) { return !c[2] || c[2] === g || within(c[2], g) || within(g, c[2]); }).map(function (c) { return c[0]; }); if (S.clusters.indexOf(first) > 0) S.clusters.unshift(S.clusters.splice(S.clusters.indexOf(first), 1)[0]); S.clusters = S.clusters.slice(0, S.most).sort(); drawPickers();
   }
   function brands() { var b = {}, sel = put($("brand")); S.grid.rows.forEach(function (r) { if (r[2]) b[r[2]] = 1; }); sel.appendChild(option("", "Every brand")); Object.keys(b).sort().forEach(function (x) { sel.appendChild(option(x, x)); }); sel.value = S.brand; sel.hidden = Object.keys(b).length < 2; }
@@ -663,6 +687,7 @@
     $("again").addEventListener("click", function () { read(true); });
     $("q").addEventListener("input", function () { S.q = this.value.trim().toLowerCase(); drawGrid(true); }); $("store-q").addEventListener("input", function () { drawStore(true); });
     $("brand").addEventListener("change", function () { S.brand = this.value; drawGrid(true); }); $("sort").addEventListener("change", function () { S.sort = this.value; drawGrid(true); });
+    ["attr", "buy-attr"].forEach(function (id) { $(id).addEventListener("change", function () { S.attr = this.value; ["attr", "buy-attr"].forEach(function (x) { $(x).value = S.attr; }); draw(true); }); });
     $("add-to").addEventListener("click", function () { openMany("Add"); }); $("take-out").addEventListener("click", function () { openMany("Take out"); });
     $("m-do").addEventListener("click", function () { var l = manyLines(); ivnKit.closeDialog($("d-many")); save(l[1], l[2], function (made) { S.sel = {}; drawGrid(); if (!made) ivnKit.toast(many(l[2].length, "line") + " taken off this change."); if (made) ivnKit.toast(many(made, "line") + " added to this change."); }); });
     $("paste-open").addEventListener("click", openPaste); $("p-do").addEventListener("click", paste);
@@ -675,6 +700,6 @@
     note("Opening…"); post("open", { ctx: ctx, cluster: q.get("cluster") || "", change: q.get("change") || "" }).then(function (a) { note(""); opened(a, q); });
   }
 
-  buyView = window.rngBuy({ S: S, $: $, ROW: ROW, make: make, put: put, n: n, many: many, said: said, button: button, option: option, note: note, show: show, money: money, post: post, about: about, itemCell: itemCell, Table: Table, load: load, save: save, view: view, readAll: readAll });
+  buyView = window.rngBuy({ S: S, $: $, ROW: ROW, make: make, put: put, n: n, many: many, said: said, button: button, option: option, note: note, show: show, money: money, post: post, about: about, itemCell: itemCell, Table: Table, load: load, save: save, view: view, readAll: readAll, fits: fits });
   start();
 })();

@@ -6,11 +6,12 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 
 | Where | What happens |
 |---|---|
-| **Range plan** | the page a planner works on: one item group, the clusters across the top, last season's sales beside each choice. It says what needs a look, shows one store's range, makes the first plan from what the stores already sell, and takes a spreadsheet's rows. Its view **Buy** takes the first orders: a quantity for each new item, and beside it what each size gets. Every press is a line of a range change |
-| **Store cluster** | a name and its stores (*Flagship*, *Main street*, *Small*). **Read sales** puts each store's sales of the category beside it, as a week's sales |
+| **Range plan** | the page a planner works on: one item group, the clusters across the top, last season's sales beside each choice. It says what needs a look, shows one store's range, makes the first plan from what the stores already sell, and takes a spreadsheet's rows. Its view **Buy** takes the first orders: a quantity for each new item, or a total shared among the cluster's stores, and beside it what each size gets. Items can be filtered by any color, size or other attribute. Every press is a line of a range change |
+| **Store cluster** | a name and its stores (*Flagship*, *Main street*, *Small*). **Read sales** puts each store's sales of the category beside it, as a week's sales. *Most options* is the number of options the planner wants there at most: the page counts against it |
 | **Range change** | items to add or take out, for a cluster or one store, with their days. A new item names a similar one. **Send for approval** works the change out: how many stores get a level, on which day, and where nothing would be ordered. One person approves or rejects |
-| **First order**, on a line | how many of a new item each store of the cluster gets, one color at a time, in units or in the supplier's packs. The app splits it by size, rounds what is bought to the item's least order and buying unit, and says before the approval what will be drafted. Once approved, each store has a draft request to buy or to move, and a warehouse that fills stores has one for what it must buy. A buyer submits them. The item's reorder level starts once those goods have arrived |
+| **First order**, on a line | how many of a new item each store of the cluster gets, one color at a time, in units or in the supplier's packs; or a total for the cluster, shared by what each store sells. The app splits it by size, rounds what is bought to the item's least order and buying unit, and says before the approval what will be drafted. Once approved, each store has a draft request to buy or to move, and a warehouse that fills stores has one for what it must buy. A buyer submits them. The item's reorder level starts once those goods have arrived |
 | **Size curve** | how the sizes of a style share a buy: what each size sold in the cluster, in how many stores it ran out, and the share it gets. Each line has its own. The planner may type a share, and the line uses it when its change is next sent |
+| **Share rule** | how a total is shared, kept to use again: by which sales, the least and the most a store gets, and the part held back at the warehouse. A line that names one takes its figures, and the planner may type over them |
 | **Range line** | the plan itself: which item (or one color of it), which cluster or store, from when to when. Only an approved change writes it. It exports as any Desk list does |
 | **Store range notice** | one for each store and change: what joins, what leaves, and what became of each size. It goes to the store's own e-mail address once the change is approved. **Draft the order** drafts what the store's levels call for today |
 
@@ -21,6 +22,8 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 ![Buy: a quantity a store for each new item, what each size gets in all, how many weeks of sales that is, and what needs a look](screenshots/08_buy.png)
 
 ![The sizes of one line: what each sold, the share it gets, a share typed over it, and what the stores get](screenshots/09_buy_sizes.png)
+
+![A total shared: the rule, its figures on this line, and what each store gets](screenshots/10_shared.png)
 
 ![One store: its range beside its own sales, stock and reorder levels](screenshots/05_one_store.png)
 
@@ -52,6 +55,7 @@ What a partner usually changes:
 - **What a color is:** `COLOR` in `rng.py` knows a color attribute by its name in seven languages. A retailer that names it otherwise adds its word.
 - **The view Buy:** `service/buyview.py` answers it and `service/buy.js` draws it. It has no sum of its own: it calls the plan the send calls.
 - **How a first order is split:** `deal` in `buy.py` hands the units out one at a time across the cluster's stores; `Curve` works out the shares. Fewer than ten sold for each size (`FEW_SOLD`) is said to be too few to trust.
+- **How a total is shared:** `out` in `share.py`. It has no word of a first order in it: it also takes what each store has already, for goods that go out later.
 - **How far ahead a level starts:** `AHEAD` in `rng.py`, two days before the lead time.
 - **What is suggested for a first plan:** `suggestNew` in `service/page.js`: an item that at least half of a cluster's stores sold.
 - **What needs a look:** `looks` in `service/page.js`.
@@ -74,7 +78,7 @@ More: the [recipe](../../recipes/assortment_planning.md).
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read and write; create changes, lines, range lines, notices, readings and size curves; delete lines, range lines, notices and readings (`permissions` in `manifest.json`);
+- on the record types the app adds, read and write (a *Share rule* it only reads); create changes, lines, range lines, notices, readings and size curves; delete lines, range lines, notices and readings (`permissions` in `manifest.json`);
 - from `role_rights`, read Warehouse, POS Profile, Item Group, Item Attribute, Brand, Bin, Stock Ledger Entry, Purchase Order, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read, create and delete Material Request, never submit one; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
 
 That last right is for one thing. Many sites copy a style's reorder levels onto its sizes each time the style is saved, which would undo the level of each size. The report's own writer takes that copying off the first time it writes a size's level, and it can only do so for a user who may change that setting.
@@ -99,7 +103,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - Make a cluster of two stores that sell an item, and press **Open the range plan** on it.
 - Pick an item group, press **Start from what sold**, then **Make this the range**, and approve it with *Range approver*.
 - Press a new item's cell, give the day and the item it is like, and press **Add to**. Press **Send for approval**, open the change under *Range change* and read *Line by line*.
-- Press **Actions**, **Take back**. Open the line, name one color of the style, and save. On **Range plan**, press **Buy**, pick the cluster and type 6 in the line's box: the sizes come up beside it. Open **Sizes, packs and more** and type a share for one size. Then press **Send for approval**: the line says how many of each size the stores get in all, and the store's notice says its own.
+- Press **Actions**, **Take back**. Open the line, name one color of the style, and save. On **Range plan**, press **Buy**, pick the cluster and type 6 in the line's box: the sizes come up beside it. Open **Sizes, packs and more** and type a share for one size. In the list beside the box choose **in all, shared**: the 6 a store become 18 in all. Type 60 instead, and the stores share it by what they sell; under **Sizes, shares and more**, type a least, a most or a part held back. Then press **Send for approval**: the line says how many of each size the stores get in all, and the store's notice says its own.
 - Under **One store**, press **Its first order** on that item, change a size and press **Save for this store**.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.
@@ -109,7 +113,9 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - It works out no reorder quantity and submits no request.
 - It plans a style whole or one color of it, never one size.
 - It does not correct a size that ran out: its sales are too low, and so is its share. The size curve marks it, and the planner raises it.
-- A first order is the same for each store of a line. To give one store another quantity, type its sizes under **One store**: it then has a line of its own. **Undo** takes that off while the change is not sent; once it is approved, **Follow its cluster again**, there, does.
+- A total is shared by each store's sales, in the category or of the similar item. It takes no account of what a store has in stock, and a line in packs is not shared. What the least and the most do not allow is said, and never bought without a word.
+- It counts a cluster's options and stops nobody. A style planned whole counts as one, however many colors it has.
+- A first order is the same for each store of a line, or shared by its rule. To give one store another quantity, type its sizes under **One store**: it then has a line of its own. **Undo** takes that off while the change is not sent; once it is approved, **Follow its cluster again**, there, does.
 - A pack is ordered size by size, each its own line on the request. It does not order an item that stands for the whole pack.
 - It buys for a warehouse only for the first orders of the stores it fills, and for what the planner adds. After that the change says if the warehouse has no reorder level of its own.
 - The grid plans a style whole, and shows which of its colors are in range by a line of their own. **Plan it by color**, in the view **Buy**, turns a line for the whole style into one for each color.
@@ -124,6 +130,13 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plan from one app to another, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.5.0
+
+- **By share:** a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. The new record *Share rule* keeps those figures.
+- *Most options* on a cluster: the page and the approver see how many options its range holds against that number.
+- The grid and the view **Buy** filter by any color, size or other attribute.
+- No right more on the retailer's own records.
 
 ### 0.4.0
 
