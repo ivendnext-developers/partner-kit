@@ -183,7 +183,7 @@ class ManifestTest(unittest.TestCase):
     def test_0_6_the_weeks_have_a_report_of_their_own_and_leave_the_months_as_they_were(self):
         against, week = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
         self.assertEqual((against["filters"], week["filters"], week["order_by"]), ([["kind", "!=", periods.WEEK]], [["kind", "=", periods.WEEK]], "from_date desc"))
-        self.assertEqual(week["columns"][:2], ["from_date", "lines.store"])      # Desk cuts a period's name at some 13 letters: the day tells the weeks apart
+        self.assertEqual(week["columns"][:3], ["from_date", "days_held", "lines.store"])      # a week still running says how many days it has. Desk cuts a period's name at some 13 letters: the day tells the weeks apart
         kind = next(f for f in self.types[fls.PERIOD]["fields"] if f["fieldname"] == "kind")
         self.assertEqual((kind["options"].split("\n"), kind["in_standard_filter"]), (["", periods.WEEK, periods.MONTH, periods.SEASON], 1))
 

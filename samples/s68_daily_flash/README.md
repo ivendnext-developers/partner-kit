@@ -125,7 +125,7 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 ### 0.6.0
 
 - **Weeks.** The app makes each week as it makes each month, with the same figures: behind or ahead in money, the share, last year, the same stores and where it ends at this rate. The week starts on the **First Day of the Week** in System Settings; the first pass after the update makes the last eight.
-- **Is one store getting worse?** A new report, *PP FLS Stores week by week*: type a store under its heading and read its weeks in a row, the newest first. **Check First Day of the Week in System Settings before you update.** *PP FLS Stores against target* keeps the months and the seasons.
+- **Is one store getting worse?** A new report, *PP FLS Stores week by week*: type a store under its heading and read its weeks in a row, the newest first, each with its days so far (*Days with a flash*). **Check First Day of the Week in System Settings before you update.** *PP FLS Stores against target* keeps the months and the seasons.
 - Each period says its **Kind** (week, month or season), to filter the list by, and how many **stores are behind**.
 - No new right, and the flash, its approval, its service and its button are as they were. A site still on an earlier version gets no weeks. In a copy of S68, take `service/app.py`, `periods.py`, `app.json` and `manifest.json`.
 

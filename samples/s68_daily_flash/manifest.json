@@ -1769,6 +1769,7 @@
    "report_type": "Report Builder",
    "columns": [
     "from_date",
+    "days_held",
     "lines.store",
     "lines.against",
     "lines.vs_target",
