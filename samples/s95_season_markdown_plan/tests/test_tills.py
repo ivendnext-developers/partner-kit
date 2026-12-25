@@ -545,7 +545,7 @@ class ChangeTest(TillsCase):
         name = self.d.plan("Known", ["Bangor"], [("2027-03-04", 50), ("2027-03-18", 60)], ["CAP", "GLOVE"], last="2027-04-14")
         self.approve(name)
         self.assertEqual(self.p(name)["to_know"].split("\n")[:5], [
-            "Below cost from step 2: 1 line, 10 units. The stock on hand at that step's prices is $100.00 over cost.", "Your site refuses a sale below cost. From 18 March the tills will refuse 1 line, or a store will not be able to close its day: Knit cap. Switch off Validate Selling Price in Selling Settings, or keep the step above cost.",
+            "Below cost from step 2: 1 line, 10 units. The stock on hand at that step's prices is $100.00 over cost.", "Your site refuses a sale below cost. From 18 March the tills will refuse 1 line, or a store will not be able to close its day: Knit cap. In Selling Settings, switch off Validate selling price for Item against purchase or valuation rate, or keep the step above cost.",
             "Your site does not refund promotional items (Retail Setting): nothing sold at a step's price can be returned.", "1 store has no e-mail address, so the notice will be in iVendNext Desk only: Bangor.",
             "Some lots of New glove have a price of their own: the step's percentage comes off that price."])
         self.assertIn("From 18 March a till may refuse Knit cap, or the day may not close, because your site refuses a sale below cost.", self.notices("Bangor")[0]["other_offers"])

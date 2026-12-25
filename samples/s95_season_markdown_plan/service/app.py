@@ -169,7 +169,7 @@ class Service(Tills):
             out.append(f"Below cost from step {low.n}: {got['steps'][low.n - 1]['below_cost']}. The stock on hand at that step's prices is {got['steps'][low.n - 1]['against_cost']}.")
         if low and site.no_loss:
             its = [work.called(ln["item"]) for ln, row in got["lines"] if row[f"below_{low.n}"]]
-            out.append(f"Your site refuses a sale below cost. From {mdp.said(max(low.first, site.today))} the tills will refuse {mdp.many(len(its), 'line')}, or a store will not be able to close its day: {mdp.names(its)}. Switch off Validate Selling Price in Selling Settings, or keep the step above cost.")
+            out.append(f"Your site refuses a sale below cost. From {mdp.said(max(low.first, site.today))} the tills will refuse {mdp.many(len(its), 'line')}, or a store will not be able to close its day: {mdp.names(its)}. In Selling Settings, switch off Validate selling price for Item against purchase or valuation rate, or keep the step above cost.")
         if not site.refunds:
             out.append("Your site does not refund promotional items (Retail Setting): nothing sold at a step's price can be returned.")
         late = [s for s in plan.steps if s.first and s.first <= site.today and s.n not in {x["n"] for x in was.get("steps") or []}]

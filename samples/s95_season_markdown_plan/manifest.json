@@ -1316,7 +1316,7 @@
      "fieldtype": "Small Text",
      "label": "How it works",
      "read_only": 1,
-     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it the till offers the full ticket price, even while the markdown runs: decide first whether to take the goods."
+     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nA sale of more than 30 marked-down units: look at every price before the customer pays. An item can show the ticket price. If one does, ring the goods as two sales.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it the till offers the full ticket price, even while the markdown runs: decide first whether to take the goods."
     },
     {
      "fieldname": "currency",
