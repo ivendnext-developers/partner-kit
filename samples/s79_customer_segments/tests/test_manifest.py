@@ -110,6 +110,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((month["fieldname"], month["options"].split("\n"), month["default"]), ("month", list(seg.MONTHS), seg.MONTHS[0]))
         b, line = self.f[seg.BOUGHT], self.f[f"{seg.BOUGHT} Line"]
         self.assertEqual((b["store"]["fieldtype"], b["store"]["options"]), ("Link", "Warehouse"))    # a person kept to a store reads its answers alone
+        self.assertEqual((b["company"]["options"], b["company"]["fetch_from"]), ("Company", "store.company"))      # and one kept to a company
         self.assertEqual(b["segment"]["fieldtype"], "Data")               # a link would stop the segment's deletion
         self.assertEqual(set(line), {"item_group", "spent_year", "share_pct", "spent_month"})
         self.assertNotIn("customer", {f.get("options", "").lower() for f in [*b.values(), *line.values()]})

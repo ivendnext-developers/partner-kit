@@ -236,6 +236,16 @@ class LoyaltyTest(Base):
         self.assertIn("QUIET", s.activity())
         self.assertIn("Read on Loyalty Journal", s.records[a]["note"])
         self.assertIn("Read on Loyalty Journal", self.count(a))
+        s.records[a].update(consent_purpose="Offers and news", consent_channel="SMS")          # one who says no leaves all the same
+        for c in ("AFTER", "IN", "NONE", "QUIET"):
+            s.consent(c, "SMS")
+        self.run_pass()
+        self.assertEqual((s.members(a), s.records[a]["size_now"]), (["AFTER", "IN", "NONE", "QUIET"], 4))
+        s.consent_missing = True                                                                # consent unread too: nobody moves
+        self.run_pass()
+        self.assertEqual(len(s.members(a)), 4)
+        s.consent_missing = False
+        s.records[a].update(consent_purpose="", consent_channel="")
         n = len([c for c in s.calls if c[1] == "POS Invoice"])
         self.run_pass()                                                   # not again every hour: the next night
         self.assertEqual(len([c for c in s.calls if c[1] == "POS Invoice"]), n)
@@ -251,10 +261,12 @@ class LoyaltyTest(Base):
 
     def test_no_customer_is_named_in_an_address(self):
         s = self.shop
+        s.sale("O-1", "NOT", "2026-12-14", 20.0, mode="Order")                    # a last visit in doubt: read again by the customer's name
+        s.cancel("X-1", "O-1", "2026-12-15", 20.0)
         self.run_pass()
         self.press(s.segment("Members", loyalty_member=1, state=seg.DRAFT), store="All stores")
         by_name = [c for c in s.calls if c[0] == "rows" and any(f[0] == "customer" and f[1] == "in" for f in c[2])]
-        self.assertGreater(len(by_name), 4)
+        self.assertGreater(len(by_name), 5)
         self.assertTrue(all(c[5] for c in by_name))
         door, sent = app.Tenant("https://shop.example", "k", "s"), []
         door._open = lambda method, url, what, body: sent.append((method, url, json.loads(body) if body else None)) or {"data": []}
@@ -296,6 +308,7 @@ class BoughtTest(Base):
         s.invoices[-1]["lines"] = {"Vases": -33.0}
         s.sale("10", "A", "2025-12-20", 15.0, lines={"Candles": 15.0})                                   # inside both: the year and last December
         s.sale("11", "A", "2025-12-05", 12.0, lines={"Candles": 12.0})                                   # last December, before the year
+        s.sale("16", "B", "2025-12-04", 6.0, lines={"Wreaths": 6.0})                                     # a group sold last December alone
         s.sale("12", "A", "2026-01-31", 9.0, lines={"Tea": 9.0})
         s.sale("13", "OTHER", "2026-03-01", 999.0)
         self.list = s.segment("A and B", groups=["Individual"], by_spend=1, spend_period="365 days", spend_min=1, spend_max=900)
@@ -308,11 +321,11 @@ class BoughtTest(Base):
     def test_by_hand_over_every_store(self):
         code, got = self.press(self.list, store="All stores")
         lines, r = self.lines()
-        self.assertEqual(lines, {"Soap": (50.0, 0.0), "Tea": (99.0, 0.0), "Shoes": (80.0, 0.0), "Hats": (50.0, 0.0), "Candles": (15.0, 27.0)})
-        self.assertEqual((r["spent_year"], r["spent_month"], r["customers"], r["month_shown"], r["status"]), (294.0, 27.0, 2, "December 2025", "Done"))
+        self.assertEqual(lines, {"Soap": (50.0, 0.0), "Tea": (99.0, 0.0), "Shoes": (80.0, 0.0), "Hats": (50.0, 0.0), "Candles": (15.0, 27.0), "Wreaths": (0.0, 6.0)})
+        self.assertEqual((r["spent_year"], r["spent_month"], r["customers"], r["month_shown"], r["status"]), (294.0, 33.0, 2, "December 2025", "Done"))
         self.assertEqual(r["spent_year"], sum(self.shop.activity()[c]["spend_365"] for c in ("A", "B")))        # it is their net spend
         self.assertEqual((code, got["open_record"]), (200, {"doctype": seg.BOUGHT, "name": r["name"]}))
-        self.assertEqual(got["message"]["body"], "In the last 365 days most on Tea and Shoes. In December 2025 most on Candles.")
+        self.assertEqual(got["message"]["body"], "In the last 365 days most on Tea and Shoes. In December 2025 most on Candles and Wreaths.")
         self.assertIn("members, less returns", r["note"])
 
     def test_the_month_being_planned_may_be_the_next_one(self):
@@ -343,7 +356,14 @@ class BoughtTest(Base):
         self.assertIn("No till sells at Store E", got["message"]["body"])
         empty = self.shop.segment("Nobody", groups=["Gold"])
         _, got = self.press(empty, store="All stores")
+        self.assertEqual((got["message"]["body"], got.get("open_record")), ("Nobody gets its members within the hour: press again then.", None))
+        self.shop.records[empty]["refreshed_at"] = "2026-12-16 12:00:00"
+        _, got = self.press(empty, store="All stores")
         self.assertEqual((got["message"]["body"], got.get("open_record")), ("No customer is on Nobody now, so there is nothing to add up.", None))
+        self.shop.settings["loyalty_read"] = 0
+        waits = self.shop.segment("Gold ones", state=seg.DRAFT, loyalty_levels=[{"loyalty_level": "Gold"}])
+        self.assertIn("being worked out for the first time", self.press(waits, store="All stores")[1]["message"]["body"])
+        self.assertNotIn("being worked out", self.count(self.list))                # a list with no loyalty condition waits for nothing
         self.assertEqual(self.shop.bought(), {})
 
     def test_pressed_twice_it_is_one_answer_and_the_same(self):
@@ -367,13 +387,31 @@ class BoughtTest(Base):
         s, clock = self.shop, [0.0]
         self.svc = service(s, NOW, clock=lambda: clock[0])
         s.late = lambda: clock.__setitem__(0, clock[0] + 5)
-        _, got = self.press(self.list, store="All stores")
+        _, got = self.press(self.list, store="All stores", month="Next month")
         self.assertEqual(self.lines()[1]["status"], "Working")
         self.assertIn("within the hour", got["message"]["body"])
         self.assertIn("open_record", got)
         self.assertEqual(self.run_pass()["added_up"], 1)
-        self.assertEqual((self.lines()[1]["status"], self.lines()[1]["spent_year"]), ("Done", 294.0))
+        done = self.lines()
+        self.assertEqual((done[1]["status"], done[1]["spent_year"], done[1]["month_shown"], done[1]["spent_month"]), ("Done", 294.0, "January 2026", 9.0))
         self.assertNotIn("added_up", self.run_pass())
+        _, got = self.press(self.list, store="All stores", month="Next month")            # pressed again, as slow: the answer stays
+        self.assertEqual((self.lines()[0], self.lines()[1]["status"], got["open_record"]["name"]), (done[0], "Done", done[1]["name"]))
+        self.assertIn("the answer worked out today at 13:00", got["message"]["body"])
+        self.press(self.list, store="All stores")                                         # another month is another question
+        self.assertEqual(self.lines()[1]["status"], "Working")
+
+    def test_a_list_that_cannot_even_be_read_in_time_is_left_to_the_pass(self):
+        s, clock = self.shop, [0.0]
+        self.svc = service(s, NOW, clock=lambda: clock[0])
+        read, s.doc = s.doc, lambda dt, n: (clock.__setitem__(0, 9.0), read(dt, n))[1]
+        s.calls.clear()
+        self.press(self.list, store="All stores")
+        self.assertEqual((self.lines()[1]["status"], self.lines()[1]["customers"]), ("Working", 2))
+        self.assertFalse([c for c in s.calls if c[1] == seg.MEMBER])
+        s.doc = read
+        self.assertEqual(self.run_pass()["added_up"], 1)
+        self.assertEqual(self.lines()[1]["spent_year"], 294.0)
 
     def test_a_site_slow_to_answer_leaves_it_to_the_pass_and_a_refusal_is_said(self):
         s = self.shop
@@ -397,6 +435,8 @@ class BoughtTest(Base):
 
     def test_the_press_is_signed_with_its_own_secret_and_names_a_store(self):
         self.assertEqual(self.press(self.list, secret=SECRET, store="All stores")[0], 401)
+        raw = b"{}"
+        self.assertEqual(json.loads(self.svc.handle("POST", "/seg/buys", dict(signed(raw, BUYS_SECRET), **{"X-iVendNext-Test": "1"}), raw)[1]), {"test": "ok", "point": "buys"})
         self.assertEqual(self.press(self.list)[0], 400)
         self.assertEqual(self.press(self.list, store="All stores", month="Last month")[0], 400)
 

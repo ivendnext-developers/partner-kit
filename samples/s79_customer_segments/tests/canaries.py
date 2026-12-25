@@ -201,10 +201,13 @@ CANARIES = [
     ("a group of stores is every store under it", R, ' or lo <= tree[t["warehouse"]][0] and tree[t["warehouse"]][1] <= hi))', '))', B + "test_a_store_and_a_group_of_stores_count_their_own_tills_alone"),
     ("the month is last year's", R, '(choice == MONTHS[1]) - 12\n', '(choice == MONTHS[1])\n', LR + "test_the_month_a_year_ago_over_the_turn_of_the_year"),
     ("the lines past 99 are added up", R, 'got = got[:GROUPS_SHOWN] + [(', 'got = got[:GROUPS_SHOWN] + [][:0] and [(', LR + "test_the_lines_add_up_to_the_totals_the_largest_first_and_past_99_the_others_are_one"),
-    ("one answer a segment and store", S, '            name = had[0]["name"] if had else None', '            name = None', B + "test_pressed_twice_it_is_one_answer_and_the_same"),
-    ("the press stops in time", S, '            if self.clock() >= until:\n                raise TooLong\n            return', '            return', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
+    ("one answer a segment and store", S, '        old = had[0] if had else {}', '        old = {}', B + "test_pressed_twice_it_is_one_answer_and_the_same"),
+    ("the press stops in time", S, '            if self.clock() >= until:\n                raise TooLong\n            return door.rows("POS Invoice"', '            return door.rows("POS Invoice"', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
     ("the pass finishes it", S, '                elif r.get("status") == "Working":', '                elif False:', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
     ("an answer goes with its segment", S, '                if r["segment"] not in there:', '                if False:', B + "test_the_answers_of_a_segment_deleted_go_with_it"),
+    ("a finished answer is not taken away by another press", S, 'if not done and (old.get("status"),', 'if False and (old.get("status"),', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
+    ("the list itself is read within the time", S, '            if self.clock() >= until:\n                raise TooLong\n            return door.rows(what,', '            return door.rows(what,', B + "test_a_list_that_cannot_even_be_read_in_time_is_left_to_the_pass"),
+    ("who withdraws leaves while the loyalty records are unread", S, 'if m["customer"] not in (yes or ())]', 'if False]', L + "test_loyalty_records_that_cannot_be_read_leave_those_lists_as_they_were_and_the_others_go_on"),
     ("a person kept to a store reads its answers alone", MF, '"label": "Store, or group of stores",\n     "options": "Warehouse"', '"label": "Store, or group of stores",\n     "options": "Customer Group"', M + "test_what_they_buy_is_a_press_of_its_own_that_asks_for_a_store_the_person_may_see"),
 ]
 

@@ -200,7 +200,7 @@
     {
      "fieldname": "share_pct",
      "fieldtype": "Percent",
-     "label": "Share of it",
+     "label": "Share of the year",
      "read_only": 1,
      "in_list_view": 1,
      "columns": 2
@@ -241,6 +241,15 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "columns": 2
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "fetch_from": "store.company",
+     "read_only": 1,
+     "hidden": 1
     },
     {
      "fieldname": "customers",
@@ -538,7 +547,7 @@
      "fieldname": "section_who",
      "fieldtype": "Section Break",
      "label": "Who fits",
-     "description": "Tick each condition to use; a customer fits when every ticked condition holds. Save, then press Count to see how many fit now. Only customers who bought at a till fit; with a condition under Loyalty, a member who never bought at one fits too."
+     "description": "Tick each condition to use; a customer fits when every ticked condition holds. Save, then press Count to see how many fit now. Only customers who bought at a till fit. With a condition under Loyalty, a loyalty member who never bought at one can fit too."
     },
     {
      "fieldname": "by_last_visit",
@@ -1198,7 +1207,7 @@
    "inputs": [
     {
      "fieldname": "store",
-     "label": "Store, or a group (the top one is every store)",
+     "label": "Store, or a group of stores",
      "fieldtype": "Link",
      "options": "Warehouse",
      "reqd": 1
