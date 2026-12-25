@@ -179,7 +179,7 @@ class Check(unittest.TestCase):
         (x,) = c["check_items"]
         self.assertEqual([x[k] for k in ("price_now", "price_offer", "cost", "margin_now", "margin_offer", "units_before", "look")], [80, 64, 50, 30, 14, 10, "Short at 1 of 2 stores"])
         self.assertEqual([(s["store"], s["units_before"], s["on_hand"], s["on_order"], s["short"], s["short_items"]) for s in c["check_stores"]],
-                         [(B, 4, 1, 2, 1, "X (1)"), (A, 6, 6, 0, 0, "")])
+                         [(B, 4, 1, 2, 1, "X name (1)"), (A, 6, 6, 0, 0, "")])
         self.assertEqual((c["check_below"], c["check_left_out"], c["check_short"]), (0, 0, 1))
 
     def test_the_suppliers_money_is_in_the_margin_up_to_its_cap(self):
@@ -219,7 +219,7 @@ class Check(unittest.TestCase):
         c = check(sold={("X", A): 3}, stock={("X", A): (9, 0)})
         self.assertEqual([(s["store"], s["short"], s["short_items"]) for s in c["check_stores"]], [(B, 1, "None of these items is in stock"), (A, 0, "")])
         self.assertEqual(check()["check_items"][0]["look"], "No stock")                      # nowhere, and never sold
-        self.assertEqual(check(stores=(A,), sold={("X", A): 3}, stock={("X", A): (-2, 0)})["check_stores"][0]["short_items"], "X (3)")
+        self.assertEqual(check(stores=(A,), sold={("X", A): 3}, stock={("X", A): (-2, 0)})["check_stores"][0]["short_items"], "X name (3)")
 
     def test_the_like_promotions_units_by_store(self):
         c = check(like={("X", A): 7, ("W", A): 2, ("X", C): 9})
@@ -239,7 +239,7 @@ class Check(unittest.TestCase):
         self.assertEqual((c["check_short"], [x["look"] for x in c["check_items"]]), (0, ["No stock", ""]))
         kw["stock"][("N", A)] = (5, 0)          # the offer names it, it never sold, and it has reached one store of two
         c = check(master([ANY], [side("X", pct=20, must=0), side("N", pct=20, must=0)]), **kw)
-        self.assertEqual({s["store"]: s["short_items"] for s in c["check_stores"]}, {A: "", B: "N"})
+        self.assertEqual({s["store"]: s["short_items"] for s in c["check_stores"]}, {A: "", B: "N name"})
 
     def test_the_suppliers_money_is_by_the_unit_the_till_counts(self):
         boxes = master([ANY], [side("X", pct=20, must=0, uom="Box")])
@@ -361,7 +361,7 @@ class Press(unittest.TestCase):
                                "To earn the same: 22 units, from 10 (+120%). 1 of 2 stores short of stock.")
         self.assertEqual((f["check_days"], f["lift_words"], f["units"], f["checked_at"]), ("The same weekdays last year, 2025-12-19 to 2025-12-25", "Not started", 0, f["worked_out_at"]))
         self.assertTrue(f["summary"].startswith("It starts 2026-12-18: nothing has sold on it yet."))
-        self.assertEqual([(s["store"], s["short_items"]) for s in f["check_stores"]], [(B, "X (4)"), (A, "")])
+        self.assertEqual([(s["store"], s["short_items"]) for s in f["check_stores"]], [(B, "X name (4)"), (A, "")])
         self.assertIn("None is named", f["check_like"])
         self.assertNotIn("Press Work out again", says)
 
