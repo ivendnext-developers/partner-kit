@@ -1,6 +1,6 @@
 # S75: Aged stock (`pp_ags`)
 
-This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved line becomes an action with an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit, and an action that is cancelled comes off its draft. A finished transfer or markdown then says what sold since.
+This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved line becomes an action with an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit, and an action that is cancelled comes off its draft. A finished transfer or markdown then says what sold since. A second report lists what was decided, with its worth, and the owner of a transfer whose draft still waits the day after is told.
 
 The day's review comes from the site's own *Stock Ageing* report, run by the app's service as the app's user, once for each *Aged after (days)* set on the item groups, so each store sees only its own lines: a store manager never needs the report itself, which in its default layout shows every store.
 
@@ -37,6 +37,19 @@ For the day's old items the service reads, once for the whole site, what every s
 - ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. Both hold only what still waits, so no stock is counted twice. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
 - **Sold here** and **Weeks left**: what the store itself sold in the same days as *Sold there*, and how long its stock lasts at that rate (999: it sold none). **Last sold there** is a date to read, and hides nothing: a season's line sold until October still counts in December.
 
+## What was decided
+
+**The report *Aged stock, decided*** is the list for the trade meeting: every line that somebody decided on a review whose actions are made, with its quantity and worth, the newest review first. Its lines keep the worth they were approved at. A line nobody decided is not in it.
+
+- **For one meeting,** filter it first: *Review date* (the day head office approved), and *Company* where you have more than one, or two currencies are added together.
+- **Moves apart from markdowns:** then **Add Group** on *Treatment*, *Sum* and *Value (Aged item)* gives each treatment's worth. Not the plain *Value* in that list: it is the whole review's, added once for every line.
+- **A *Keep* can show a *Qty* of 0:** its worth is then all of the item's old stock. A move drafted for fewer than were approved keeps the approved figure here; its action says how many went.
+- **A move cancelled later stays,** since it was decided; *Aged stock action* says what became of it. A line whose stock had gone when it was approved says so in its *Note*, and made no action.
+- **Review date** is the day the review was made until it is approved, and then the day it was approved: a review that a store sat on for three weeks is among this week's decisions. One approved before this version keeps the day it was made.
+- It reads the reviews as they are: no field and no right is new.
+
+**A transfer that still waits:** approving a transfer drafts it, and the goods leave only when a person submits the draft. The day after, each transfer whose draft is still not submitted rings its owner's bell once. After its *Act by* date the overdue e-mail follows, as before.
+
 ## What sold since
 
 A planner asks on Monday whether last week's decisions worked. **Since then**, on each finished transfer and markdown, answers in one line: *5 sold since 16 Dec 2026; 8 arrived*.
@@ -65,7 +78,7 @@ What a partner usually changes:
 
 - **The rules:** `ags.py`: which items are listed (`candidates`, `MAX_LINES`), the act-by date (`ACT_BY_DAYS`), how long a done step keeps an item off (`DONE_DAYS`), which store is suggested and for how many (`share`, `MOST_DAYS`), what a finished step says of its sales (`since_then`), what a line is worth (`price_of`), the drafts (`drafts_of`).
 - **The steps:** the two workflows in `manifest.json` (a second approval above a value, a *Return to supplier* drafted against the receipt).
-- **Who is told:** the two notifications in `manifest.json` (an action overdue, a review left proposed), and who owns an action (`actions_of`).
+- **Who is told:** the three notifications in `manifest.json` (an action overdue, a review left proposed, a transfer whose draft waits), and who owns an action (`actions_of`).
 - **The names:** the record types in `manifest.json`; `AGS_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/aged_stock.md).
@@ -126,6 +139,14 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.6.0
+
+- A new report, *Aged stock, decided*: what was decided over the reviews already made, with its worth.
+- A notice to the owner of a transfer whose draft still waits the day after it was made.
+- *To store* and *Sold there* stand beside *Qty* in *Aged stock in all stores*, before *Value*. *Sold there* is what the *Suggested store* sold, as before.
+- **Review date** becomes the day of the approval once a review is approved. Until now it stayed at the day the review was made. Every site you serve gets this from the service, updated or not.
+- **To update a copy:** take `service/app.py` and `manifest.json`. No new right and no new field, and neither workflow changes, so the retailer's own steps stay. A retailer who saved a copy of a report keeps it as saved.
 
 ### 0.5.1
 

@@ -324,6 +324,15 @@ class PassTest(unittest.TestCase):
         self.assertEqual(len(self.shop.all("Stock Entry")), 2)
         self.assertEqual(len([t for t in self.shop.all("ToDo").values() if t["reference_type"] == ags.ACTION]), 3)
 
+    def test_a_review_is_dated_the_day_it_was_approved_however_long_its_store_sat_on_it(self):
+        r = self.shop.all(ags.REVIEW)["AGS-1"]
+        r.update(review_date="2025-11-25", workflow_state=ags.R_PROPOSED, currency="USD")
+        self.svc.pass_site(self.shop)
+        self.assertEqual(r["review_date"], "2025-11-25")
+        r["workflow_state"] = ags.R_APPROVED
+        self.svc.pass_site(self.shop)
+        self.assertEqual((r["review_date"], r["actions_made"]), ("2025-12-16", 1))
+
     def test_a_retry_after_the_draft_was_submitted_makes_no_second_one(self):
         self.svc.pass_site(self.shop)
         for d in self.shop.all("Stock Entry").values():
