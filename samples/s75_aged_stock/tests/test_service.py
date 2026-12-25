@@ -27,18 +27,19 @@ MANIFEST = json.load(open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8
 NEW = {ags.REVIEW: {"finished_as", "quantity_rule"}, ags.ACTION: {"finished_as", "checked_move"}, ags.LINE: set(ags.SUGGESTED)}
 NEWEST = {ags.REVIEW: {"company", "currency", "value"}, ags.LINE: set(ags.FIGURES)}      # 0.3.0's
 FOLLOWED = {ags.REVIEW: {"open_actions"}, ags.ACTION: {"late", "approved_by"}, "Stock Entry": {"pp_ags_note"}, ags.LINE: set()}      # 0.4.0's
-FIELDS = ((2, NEW), (3, NEWEST), (4, FOLLOWED))
+RESULTS = {ags.ACTION: {"company", *ags.SINCE}, ags.LINE: set()}                                   # 0.5.0's
+FIELDS = ((2, NEW), (3, NEWEST), (4, FOLLOWED), (5, RESULTS))
 SERVICE, BOSS = "app@integration", "boss@hq"                                             # the app's own user; who takes a person's step
 
 
 class Shop:
-    """A stand-in retailer. ``new``: the app's version there: 4 (True), 3 (0.3.0), 2 (0.2.0) or 0 (0.1.0). A read that names a field that
+    """A stand-in retailer. ``new``: the app's version there: 5 (True), 4 (0.4.0), 3 (0.3.0), 2 (0.2.0) or 0 (0.1.0). A read that names a field that
     version does not have answers 417, a read it has no right to 403 (the sales, the stock and the tills before 0.2.0, the
     prices before 0.3.0), and a write's new fields are dropped, as the site does. A record read alone leaves its empty fields out. A step is taken only as the workflow allows the app's user,
     its condition read on the record as it was last saved, as the site does."""
 
     def __init__(self, new=True):
-        self.new, self.lock = 4 if new is True else int(new), threading.RLock()
+        self.new, self.lock = 5 if new is True else int(new), threading.RLock()
         self.docs = {}                       # doctype -> {name: doc}
         self.n = 0
         self.stores = {"Store A": {"company": "Co", "pp_ags_reviewer": "mgr@a"}, "Store B": {"company": "Co", "pp_ags_reviewer": "mgr@b"}}
@@ -60,7 +61,7 @@ class Shop:
         return self.docs.setdefault(dt, {})
 
     def sell(self, item, store, qty, on="2025-12-01", kind="Sales Invoice", **more):
-        self.ledger.append(dict({"item_code": item, "warehouse": store, "actual_qty": -qty, "posting_date": on, "voucher_type": kind,
+        self.ledger.append(dict({"item_code": item, "warehouse": store, "actual_qty": -qty, "posting_date": on[:10], "posting_datetime": on if len(on) > 10 else f"{on} 12:00:00", "voucher_type": kind,
                                  "is_cancelled": 0}, **more))
 
     def _records(self, doctype):
@@ -109,7 +110,7 @@ class Shop:
                         out.append({f.split(" as ")[-1].split(".")[-1]: (c if "`" in f else r).get(f.split(" as ")[0].split(".")[-1].rstrip(")").split("(")[-1])
                                     for f in fields})
             if group_by:                                            # the site's own sums: one row for each group
-                worked, by = {f.split(" as ")[-1]: sum if f.startswith("sum(") else max for f in fields if "(" in f}, {}
+                worked, by = {f.split(" as ")[-1]: {"sum": sum, "min": min}.get(f.split("(")[0], max) for f in fields if "(" in f}, {}
                 for r in out:
                     by.setdefault(tuple(r[k.split(".")[-1].strip()] or "" for k in group_by.split(",")), []).append(r)
                 out = [dict(rs[0], **{k: how(r[k] or (0 if how is sum else "") for r in rs) for k, how in worked.items()}) for rs in by.values()]

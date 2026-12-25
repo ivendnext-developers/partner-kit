@@ -88,7 +88,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([f["fieldname"] for f in self.dt[ags.REVIEW]["fields"]], ["store", "review_date", "actions_made", "finished_as", "quantity_rule", "head_office_note", "lines", "value", "company", "currency", "open_actions"])
         order = json.loads(next(p["value"] for p in self.m["property_setters"] if p["property"] == "field_order"))      # and the count stands by *Actions made* on both
         self.assertEqual((set(order), order.index("open_actions") - order.index("actions_made")), (set(self.f[ags.REVIEW]), 1))
-        self.assertEqual([f["fieldname"] for f in self.dt[ags.ACTION]["fields"]][-2:], ["late", "approved_by"])
+        self.assertEqual([f["fieldname"] for f in self.dt[ags.ACTION]["fields"]][-6:], ["late", "approved_by", "company", *ags.SINCE])
+        acts = json.loads(next(p["value"] for p in self.m["property_setters"] if p["property"] == "field_order" and p["doc_type"] == ags.ACTION))
+        i = acts.index("done_note")
+        self.assertEqual((set(acts), acts[i:i + 4]), (set(self.f[ags.ACTION]), ["done_note", "since_then", "sold_since", "counted_from"]))
         self.assertEqual(self.f[ags.ACTION]["item"]["in_list_view"], 0)
         self.assertNotIn("in_list_view", self.f[ags.REVIEW]["open_actions"])              # 0 on a review not approved yet would read as nothing left to do
 
@@ -109,6 +112,13 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("currency", r["columns"])                                         # the money of each line's own store
         self.assertNotIn("add_total_row", r)                                            # two companies' money is never added up: ags.VALUE does it
         self.assertFalse([p for p in self.dt[ags.VALUE]["permissions"] if p["role"] == ags.REVIEWER])
+
+    def test_the_second_report_lists_what_sold_since_in_words_beside_the_figure(self):
+        r = self.m["reports"][1]
+        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (ags.ACTION, [["since_then", "is", "set"]], "counted_from desc"))
+        self.assertLessEqual({"store", "item_name", "treatment", "qty", "to_store", "company", *ags.SINCE}, set(r["columns"]))
+        self.assertLess(r["columns"].index("since_then"), r["columns"].index("sold_since"))        # a 0 stands beside *Too early to say*
+        self.assertTrue(all(self.f[ags.ACTION][k]["read_only"] and self.f[ags.ACTION][k]["no_copy"] and self.f[ags.ACTION][k]["depends_on"] for k in ags.SINCE))
 
     def ask(self, doctype, state, action, allowed, **doc):
         t = next(t for t in self.wf[doctype]["transitions"] if (t["state"], t["action"], t["allowed"]) == (state, f"PP AGS {action}", allowed))
@@ -169,7 +179,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_no_person_reads_a_code_name(self):
         words = self.m["translations"][0]["words"]
-        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE, ags.VALUE, "PP AGS All stores"} <= set(words))
+        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE, ags.VALUE, "PP AGS All stores", "PP AGS What sold since"} <= set(words))
         self.assertNotIn(ags.PREFIX, self.m["description"])
 
 

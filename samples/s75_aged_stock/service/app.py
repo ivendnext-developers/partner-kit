@@ -13,6 +13,7 @@ decision (standard library only).
                         office approves what will go, a line whose quantity changed is valued again, and one that is no transfer any more names no store; each newly approved review gets its actions (one to-do each) and its drafts
                         (a stock transfer per destination store, a write-off), for no more than the store still has; a transfer is owned by whoever approved it; an action whose draft was submitted, or
                         whose to-do its owner closed, is Done; a cancelled action's item comes off its draft; an action is late the day after its date; a review counts its open actions;
+                        a finished transfer or markdown starts to say what sold since (the review brings it up to date each night);
                         a to-do whose action or review moved on is closed.
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
@@ -313,6 +314,7 @@ class Service:
         store that sells them suggested on each line, over all the stores read; then each draft review kept up to date. A
         store not read before the run's time runs out is reviewed next time. The schedule calls it every hour; it runs at
         REVIEW_HOUR on the site's own clock (before the stores open, and never while a manager is editing), or ``now``."""
+        end = time.monotonic() + seconds * 0.95      # what sold since comes last, with the writes' own time
         stop = time.monotonic() + max(0.0, seconds - min(KEEP_S, seconds * 0.4))
         clock = self.local(door)
         if not now and clock.hour != ags.REVIEW_HOUR:
@@ -415,6 +417,8 @@ class Service:
                 out[kind] += 1
         if new >= 3:
             self.totals(door)
+        if new >= 4:
+            out["counted"] = self.sold_since(door, today, end)
         return out
 
     def acting(self, door, new: int, more=()) -> list:
@@ -604,6 +608,7 @@ class Service:
         out["dropped"] = self.dropped(door, new)
         out["moved"] = self.new_owner(door, new)
         if new >= 4:
+            out["counted"] = self.sold_since(door, today, stop, first=True)      # before *Late* is taken off: that saves the action again
             out["late"] = self.lateness(door, today)
             self.still_open(door)
         out["todos_closed"] = self.close_todos(door, new)
@@ -696,15 +701,16 @@ class Service:
         for a in self.acting(door, new, [["store", "=", doc["store"]], ["review", "!=", doc["name"]], ["treatment", "in", list(ags.GOES)]]) if new else []:
             if not a["gone"]:                  # the rest of a part move: another draft takes its share of the same stock
                 ags.add(going, a["item"], ags.num(a.get("qty")))
+        company = s.get("company") or doc.get("company") or ""
         wanted, gone = ags.actions_of(doc, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going, approver=approver,
                                       stock=self.on_hand(door, doc["store"], doc.get("lines") or []) if new else None)
         for a in wanted:                       # made on an earlier pass that did not finish: as it was made
             a["qty"] = ags.num((have.get(a["line"]) or a)["qty"])
+            a["company"] = company
         made, none = [], set()
         for a in wanted:
             made.append(have.get(a["line"]) or door.insert(ags.ACTION, a))
             out["actions"] += a["line"] not in have
-        company = s.get("company") or doc.get("company") or ""
         for doctype, body, idx in ags.drafts_of(doc["store"], company, doc["name"], wanted, today.isoformat()):
             draft = next((made[i]["draft"] for i in idx if made[i].get("draft")), None)
             try:
@@ -885,6 +891,77 @@ class Service:
         for name, n in was.items():
             if count.get(name, 0) != (n or 0):
                 self.moved(door, ags.REVIEW, name, {"open_actions": count.get(name, 0)})
+
+    def sold_since(self, door, today: datetime.date, stop: float, first: bool = False) -> int:
+        """On each finished transfer, what the receiving store sold of the item since it arrived; on each finished markdown, what
+        the store sold since. The review counts them all each night, the pass only those not counted yet (``first``). A site
+        that is not updated has no place for it. A failure costs these figures alone."""
+        try:
+            return self.results(door, today, stop, first)
+        except TenantError as e:
+            if e.code != 417:
+                print(json.dumps({"no_sold_since": str(e)}), flush=True)
+            return 0
+
+    def results(self, door, today: datetime.date, stop: float, first: bool) -> int:
+        oldest = (today - datetime.timedelta(days=ags.MOST_DAYS + ags.SPARE_DAYS)).isoformat()
+        acts = {a["name"]: a for done in (["workflow_state", "=", ags.A_DONE], ["finished_as", "=", ags.DONE]) for a in door.rows(
+            ags.ACTION, ["name", "store", "item", "treatment", "qty", "to_store", "draft", "modified", "company", *ags.SINCE],
+            [done, ["treatment", "in", list(ags.TOLD)], ["modified", ">=", oldest], *([["counted_from", "is", "not set"]] if first else [])])
+            if not a.get("counted_from") or str(a["counted_from"]) >= oldest}
+        came, by_store = self.arrived(door, {a["draft"] for a in acts.values() if a["treatment"] == ags.TRANSFER and a.get("draft")}), {}
+        for a in acts.values():
+            a["at"] = a.get("to_store") if a["treatment"] == ags.TRANSFER else a["store"]
+            if a["treatment"] == ags.TRANSFER and a.get("draft"):       # from the ledger: a clerk may send fewer, or in two parts
+                a["from"], a["units"] = came.get((a["draft"], a["item"], a["at"])) or ("", 0)
+            else:                                                       # the first pass after it was finished: that is its last save
+                a["from"], a["units"] = str(a.get("counted_from") or a["modified"]), ags.num(a.get("qty")) if a["treatment"] == ags.MARK_DOWN else None
+            if a["from"]:
+                by_store.setdefault(a["at"], []).append(a)
+        sales: dict = {}
+        for store, some in by_store.items():
+            if time.monotonic() > stop:                                 # not read, so not written: the next night's
+                for a in some:
+                    del acts[a["name"]]
+                continue
+            since = min(a["from"] for a in some)
+            for r in self.batched(lambda b, store=store, since=since: door.rows(
+                    "Stock Ledger Entry", ["item_code", "posting_datetime", "sum(actual_qty) as moved"],
+                    [["item_code", "in", b], ["warehouse", "=", store], ["posting_datetime", ">=", since], ["voucher_type", "in", ags.SALES],
+                     ["is_cancelled", "=", 0]], group_by="item_code, posting_datetime"), {a["item"] for a in some}):
+                sales.setdefault((store, r["item_code"]), []).append(r)
+
+        of = {w["name"]: w.get("company") for w in self.batched(lambda b: door.rows(      # an action made before it carried one
+            "Warehouse", ["name", "company"], [["name", "in", b]]), {a["store"] for a in acts.values() if not a.get("company")})}
+
+        def write(a, change):
+            return lambda: self.moved(door, ags.ACTION, a["name"], change) if time.monotonic() < stop else 0
+        writes = []
+        for a in acts.values():
+            sold = ags.sold_after(sales.get((a["at"], a["item"])) or [], a["from"]) if a["from"] else 0
+            now = {"counted_from": a["from"] or None, "sold_since": sold, "since_then": ags.since_then(a["treatment"], a["units"], sold, a["from"], today)}
+            if of.get(a["store"]) and not a.get("company"):
+                now["company"] = of[a["store"]]
+            if (str(a.get("counted_from") or ""), ags.num(a.get("sold_since")), a.get("since_then")) != (a["from"], sold, now["since_then"]) or "company" in now:
+                writes.append(write(a, now))
+        return sum(self.together(writes)) if writes else 0
+
+    def arrived(self, door, drafts: set) -> dict:
+        """{(draft, item, store): (when its first unit arrived, how many have)}, from the stock ledger. A draft sent through a transit
+        warehouse arrives with the entries that receive it, in one part or several; one that a clerk canceled and amended, with its amendment."""
+        of: dict = {}
+        for link in ("amended_from", "outgoing_stock_entry"):
+            of.update({r["name"]: of.get(r[link], r[link]) for r in self.batched(lambda b, link=link: door.rows(
+                "Stock Entry", ["name", link], [[link, "in", b], ["docstatus", "=", 1]]), drafts | set(of))})
+        came: dict = {}
+        for r in self.batched(lambda b: door.rows(
+                "Stock Ledger Entry", ["voucher_no", "item_code", "warehouse", "min(posting_datetime) as first_on", "sum(actual_qty) as moved"],
+                [["voucher_no", "in", b], ["voucher_type", "=", "Stock Entry"], ["actual_qty", ">", 0], ["is_cancelled", "=", 0]],
+                group_by="voucher_no, item_code, warehouse"), drafts | set(of)):
+            key = (of.get(r["voucher_no"], r["voucher_no"]), r["item_code"], r["warehouse"])
+            was, units = came.get(key) or (str(r["first_on"]), 0)
+            came[key] = (min(was, str(r["first_on"])), round(units + ags.num(r["moved"]), ags.ROUND))
+        return came
 
     def close_todos(self, door, new: bool) -> int:
         """The app's open to-dos whose action is finished, or whose review was proposed, are closed."""
