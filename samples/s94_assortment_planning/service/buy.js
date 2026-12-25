@@ -136,7 +136,10 @@ window.rngBuy = function (P) {
     var f = fig(r) || {}, stores = f.stores || S.buy.of; B.way = v;
     if (!r.first) { B.rows.forEach(paint); return; }
     if (!now(r)) { save(r, { first_order: v }); return; }      /* imported with its way and no number */
-    if (v === SHARED) save(r, total_(r, Math.round(r.a_store_gets * stores / (r.held_back < 100 ? 1 - r.held_back / 100 : 1))));      /* what is held back comes on top of what the stores get */ else save(r, { first_order: SAME, a_store_gets: Math.max(1, Math.round(f.a_store || r.share_total / stores)) });
+    if (v === SHARED) {      /* what is held back, by the line or by the rule it takes now, comes on top of what the stores get */
+      var set = total_(r, 0), rule = (S.buy.rules || []).filter(function (x) { return x[0] === set.share_rule; })[0], held = rule ? rule[4] : r.held_back;
+      set.share_total = Math.round(r.a_store_gets * stores / (held < 100 ? 1 - held / 100 : 1)); save(r, set);
+    } else save(r, { first_order: SAME, a_store_gets: Math.max(1, Math.round(f.a_store || r.share_total / stores)) });
   }
   function next(r, box) {      /* Enter goes to the next line's box, as in a spreadsheet */
     var rows = shown(), at = rows.indexOf(r) + 1; box.blur(); if (at >= rows.length) return;

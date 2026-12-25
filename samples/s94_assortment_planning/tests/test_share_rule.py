@@ -352,6 +352,11 @@ class OptionsTest(PageCase):
         self.assertEqual((d["workflow_state"], d["totals"]), (rng.WAITING, f"Main street (3 stores): 2 items join. {words}."))      # it is said, never refused
         self.assertIn(f"Main street: {words}.", d["needs_look"])
 
+    def test_a_first_plan_is_counted_too(self):
+        c = self.d.change("First plan", ("Add", "HAT", "Main street"), ("Add", "MUG", "Main street"), starting_range=1)
+        self.send(c)
+        self.assertEqual((self.c(c)["totals"], self.c(c)["needs_look"]), ("Main street (3 stores): 2 items join. 5 options, 1 over the 4 set for it.", "Main street: 5 options, 1 over the 4 set for it."))
+
     def test_with_no_number_nothing_is_read_or_said(self):
         self.d.t[rng.CLUSTER]["Main street"]["most_options"] = 0
         self.d.calls.clear()

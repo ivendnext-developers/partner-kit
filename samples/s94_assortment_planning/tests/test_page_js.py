@@ -318,6 +318,11 @@ class PageTest(unittest.TestCase):
         out = self.buy([{**self.ROW, **line}], {"L1": {**self.FIG, "stores": 8, "line": line}}, [["way", 0, "By share"]], first=ok)
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "By share", "share_total": 480})
 
+    def test_a_quantity_that_takes_a_rule_with_a_part_held_back_sends_what_it_sent(self):
+        ok, fig = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, {**self.FIG, "stores": 8, "line": {**self.LINE, "a_store_gets": 24}}
+        out = self.buy([{**self.ROW, **self.SHARED}, {**self.ROW, "name": "L2", "color": "Sand", "first": 1, "a_store_gets": 24}], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}, "L2": fig}, [["open", 0], ["box", "b-share-rule", "Launch"], ["way", 1, "By share"]], first=ok, buy={"rules": self.RULES})
+        self.assertEqual([b["put"][0]["set"] for v, b in out["sent"] if v == "first"][-1], {"first_order": "By share", "share_total": 320, "share_rule": "Launch"})      # 24 in 8 stores is 192, and 40% of 320 is held
+
     def test_the_rule_picked_last_never_replaces_what_a_line_has(self):
         row, ok = {**self.ROW, "name": "L2", "color": "Sand", "least_a_store": 5}, {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}
         out = self.buy([{**self.ROW, **self.SHARED}, row], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}, "L2": {**self.EMPTY, "line": {**self.EMPTY["line"], "least_a_store": 5}}}, [["open", 0], ["box", "b-share-rule", "Launch"], ["way", 1, "By share"], ["type", 1, "90"]], first=ok, buy={"rules": self.RULES})

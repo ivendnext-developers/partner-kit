@@ -245,7 +245,7 @@ class Service(RangePlan, BuyView, FirstOrders):
         if {(x["name"], x["modified"]) for x in self.lines(door, name)} != read:
             raise Changed
         self.drop_notices(door, name)
-        options = {} if start else site.options(lines)
+        options = site.options(lines)
         body, look = [], buy.not_asked(lines, items) + rng.over(options)
         for x in [] if noted else lines:
             figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last, x["color"]), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
