@@ -249,6 +249,84 @@ class PageTest(unittest.TestCase):
                                        ["join", "Joins on 1 Mar 2027. Its reorder levels start on 20 Feb 2027."], ["leave", "Ordering stops 24 Feb 2027, in range until 31 Mar 2027. 7 in stock and 2 on order."]])
         self.assertIn("4Items in its range178Sold in these days", out["cards"])
 
+    # ---- the view Buy ----
+    ROW = {"name": "L1", "item": "TR2", "item_name": "TR2", "color": "Slate", "cluster": "Main street", "store": "", "similar_item": "RUNNER", "similar_name": "Runner", "similar_color": "", "by_size": "", "filled_from": "", "level_too": "", "size_curve": "", "modified": "10",
+           "image": "", "from_date": "2027-03-14", "first": 0, "in_packs": 0, "a_store_gets": 0, "pack_size": 0, "for_warehouse": 0, "style": 1}
+    LINE = {"first_order": "The same for each store", "a_store_gets": 6, "in_packs": 0, "pack_size": 0, "by_size": "", "for_warehouse": 0, "filled_from": "", "level_too": "", "size_curve": "", "similar_color": "", "modified": "11", "first": 1}
+    FIG = {"words": ["First order: 6 for each of 22 stores, 132 in all (9: 44, 10: 88).", "About 2 weeks of sales: Runner sells 2.9 a week in a store that has it."], "look": ["TR2, Slate: size 10 ran out."], "week": 2.9, "whose": "Runner", "colors": [], "likes": ["Black"], "sized": 1,
+           "bought": 0, "a_store": 6, "units": 132, "sent": 132, "made": 132, "value": 15840, "stores": 22, "sizes": [["9", 44, 33.3, 0], ["10", 88, 66.7, 1]], "line": LINE}
+    EMPTY = {**FIG, "words": [], "look": [], "a_store": 0, "units": 0, "sent": 0, "made": 0, "value": 0, "stores": 0, "sizes": [], "line": {**LINE, "first_order": "None", "a_store_gets": 0, "first": 0, "modified": "10"}}
+
+    def buy(self, rows, figs, todo=(), **more):
+        a = {"state": "ok", "rows": rows, "elsewhere": 0, "items": sorted({r["item"] for r in rows}), "cluster": "Main street", "clusters": ["Main street", "Small"], "of": 22, "start_levels": 1, "warehouses": ["Central"], "stores": 32, "from": "2026-08-03", "to": "2027-01-31",
+             "read_at": "2027-02-12 08:10:00", "left": 0, "unread": 0, "days": 0, "change": "C1", "drafts": [["C1", "Spring", "dana@ace.example", 0, 0, ""]], "lines": [], "moved": [], **more.pop("buy", {})}
+        return self.run_("buy", grid=GRID, state={"change": "C1", "all": [["Main street", 22, ""]]}, do=list(todo), answers={"buy": a, "split": {"state": "ok", "figs": figs, "currency": "USD", "left": 0}, **more})
+
+    def test_a_quantity_is_typed_saved_and_its_split_shown(self):
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": []})
+        self.assertEqual(sent(out, "first")["put"], [{"name": "L1", "seen": "10", "set": {"first_order": "The same for each store", "a_store_gets": 6}}])
+        self.assertEqual(sent(out, "split")["clusters"], ["Main street", "Small"])
+        self.assertEqual(out["rows"][0][1:], ["944" + "1088", "132 in 22 stores$15,840.00About 2 weeks of sales1 thing needs a look"])
+        self.assertEqual(out["foot"], "Main street: 132 units on 1 line, $15,840.00 at list price.")
+
+    def test_emptied_it_has_no_first_order(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["type", 0, ""]], first={"state": "ok", "figs": {"L1": {**self.EMPTY, "line": {**self.EMPTY["line"], "modified": "12"}}}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "a_store_gets": 0})
+        self.assertIn("Type a quantity to see its sizes.", out["rows"][0][1])
+
+    def test_figures_asked_before_a_save_never_come_over_it(self):
+        out = self.buy([{**self.ROW, "modified": "20", "first": 1, "a_store_gets": 9}], {"L1": self.FIG})      # its figures are of 6, at 11
+        self.assertEqual((out["boxes"], out["rows"][0][1]), (["9"], "Working it out"))
+
+    def test_a_line_changed_by_somebody_else_shows_what_is_there(self):
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "9"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "", "clash": ["L1"], "gone": []})
+        self.assertIn("TR2, Slate was changed by somebody else meanwhile, so nothing was written.", out["toasts"][0])
+        self.assertEqual(out["boxes"], ["6"])
+
+    def test_a_style_in_several_colors_is_planned_by_color(self):
+        out = self.buy([{**self.ROW, "color": ""}], {"L1": {**self.EMPTY, "colors": ["Sand", "Slate"]}})
+        self.assertEqual((out["rows"][0][0], out["boxes"]), ("Made in 2 colors: a first order is given color by color.Plan it by color", [None]))
+
+    def test_units_become_whole_packs_and_it_says_so(self):
+        full = {"by": [["Oak Street", [2, 4]]], "held": [], "curve": {"name": "S1", "called": "its size curve", "words": "", "sold": 300}, "rows": [["9", 100, 33.3, "", 33.3, "", 44, 44, 1], ["10", 200, 66.7, "", 66.7, "", 88, 88, 1]], "pack": []}
+        at = lambda n, **more: {"state": "ok", "figs": {"L1": {**self.FIG, "a_store": 30, "full": {**full, **more.pop("full", {})}, "line": {**self.LINE, "modified": n, "a_store_gets": 30, **more}}}, "currency": "", "clash": [], "gone": []}      # noqa: E731
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 30}], at("11")["figs"], [["open", 0], ["tick", "b-in-packs", True], ["box", "b-units-in-a-pack", "12"]],
+                       first=[at("12", in_packs=1), at("13", in_packs=1, pack_size=12, a_store_gets=3, full={"pack": [4, 8]})])
+        put = [b["put"][0] for v, b in out["sent"] if v == "first"]
+        self.assertEqual([(x["seen"], x["set"]) for x in put], [("11", {"in_packs": 1}), ("12", {"pack_size": 12, "a_store_gets": 3})])
+        self.assertIn("30 a store is 2.5 packs: 3 packs, 36.", out["seen"][-1][1])
+        self.assertEqual(out["boxes"], ["3"])
+
+    def test_no_item_of_the_change_joins_the_cluster(self):
+        out = self.buy([], {})
+        self.assertEqual(out["none"], [False, "No item of this change joins Main streetAdd items under By cluster, then say here how many each store gets first.By cluster"])
+        out = self.buy([], {}, buy={"elsewhere": 2})
+        self.assertIn("2 items of it are in another item group: pick that group above.", out["none"][1])
+
+    def test_one_stores_sizes(self):
+        r = ["TR2", "TR2", "", 1, 4, None, [], [], 0, 0, 1, 1, [], [], {}, 0]
+        mine = {**line("TR2", similar_item="RUNNER"), "color": "Slate", "first": 1}
+        fig = {**self.FIG, "full": {"by": [["Mill Road", [3, 3]], ["Oak Street", [2, 4]]], "held": [], "curve": None, "rows": [], "pack": []}}
+        out = self.run_("own", one={"rows": [r], "member": ["Main street"]}, lines=[mine], type="5", answers={"split": {"state": "ok", "figs": {"L1": fig}, "left": 0}, "own": {"state": "ok", "line": "L2"}, "store": {"state": "slow"}})
+        self.assertEqual((out["know"], out["values"]), (["join", "Adding Slate, not sent yet."], ["2", "4"]))
+        x = sent(out, "own")
+        self.assertEqual((x["line"], x["store"], x["sizes"]), ("L1", "Oak Street", [["9", 5], ["10", 4]]))
+
+    def test_a_store_follows_its_cluster_again(self):
+        r = ["runner", "Runner", "", 1, 3, [0, "", "2027-01-05", ""], [], [""], [26, 0.143, 7, 0, 0, 0, 0, 0, 0, 0], 0, 1, 1, [], [], {}, 1]
+        out = self.run_("storecell", one={"rows": [r], "member": ["Main street"]}, press="Follow its cluster again", answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        (x,) = sent(out, "lines")["put"]
+        self.assertEqual(x, {"item": "runner", "cluster": "", "store": "Oak Street", "does": "Follow its cluster", "similar_item": "", "seen": [[0, "", "2027-01-05", ""], []]})
+        self.assertNotIn("Follow its cluster again", self.run_("storecell", one={"rows": [r[:15] + [0]], "member": ["Main street"]}, answers={})["buttons"])
+
+    def test_the_new_sizes_of_one_color(self):
+        g = {**GRID, "rows": [row("kids", [None, NONE, {"colors": ["Slate"], "fresher": {"Slate": ["13"]}}], [1, SELLS])]}
+        out = self.run_("cell", grid=g, press="Start the new sizes of Slate", answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        (x,) = sent(out, "lines")["put"]
+        self.assertEqual((x["color"], x["similar_item"], x["does"], x["from_date"], x["cluster"]), ("Slate", "kids", "Add", "2027-02-12", "Main street"))
+        self.assertIn("New size with no level: Slate 13", self.run_("cells", grid=g)["cells"][0][0])
+        self.assertEqual(self.run_("cells", grid=g, lines=[{**line("kids"), "color": "Moss"}])["cells"][0][0][0], "Adding Moss, not sent yet")
+
 
 if __name__ == "__main__":
     unittest.main()

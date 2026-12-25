@@ -1,0 +1,281 @@
+/* S94 — the view *Buy* of the page *Range plan*, and one store's sizes. page.js makes it with its own small tools (P) and calls draw, load and one.
+   It works nothing out: every split, every sum and every warning comes from the server, which works them out as the send does. What is
+   typed is saved at once on the line of the planner's change, and the line's figures come back with it. */
+window.rngBuy = function (P) {
+  "use strict";
+  var S = P.S, $ = P.$, make = P.make, put = P.put, n = P.n, many = P.many, said = P.said, button = P.button, option = P.option, note = P.note;
+  var SAME = "The same for each store", AT_ONCE = 40;      /* items whose figures are asked for in one call */
+  var B = { rows: [], figs: {}, parts: {}, open: null, at: "", job: 0, asking: 0, packing: null, q: "", curves: null }, table;
+
+  function tell(words, bad) {      /* said where she looks: in the open dialog, which stands over the page, else as the page says things */
+    if (B.open) { B.told = words; B.bad = !!bad; dialog(); } else ivnKit.toast(words, bad ? { kind: "error" } : undefined);
+  }
+  function byName(name) { return B.rows.filter(function (r) { return r.name === name; })[0]; }
+  function fig(r) { return B.figs[r.name] || null; }
+  function title(r) { return r.item_name + (r.color ? ", " + r.color : ""); }
+  function starting() { return (S.buy.drafts || []).some(function (d) { return d[0] === S.change && d[3]; }); }
+
+  /* ── the figures, some lines at a time: the ones of this cluster first ── */
+  function load(a, top) {
+    B.rows = a.rows; B.figs = {}; B.parts = {}; B.job += 1; B.asking = 0; draw(top);
+    if (a.unread) return;                                    /* once the sales are read, the page loads it again */
+    var here = {}, job = B.job; a.rows.forEach(function (r) { here[r.item] = 1; });
+    var items = Object.keys(here).concat(a.items.filter(function (i) { return !here[i]; })), at = 0;
+    B.asking = items.length;
+    (function next() {
+      if (job !== B.job) return;
+      if (at >= items.length) { B.asking = 0; foot(); return; }
+      P.post("split", ask({ items: items.slice(at, at + AT_ONCE) })).then(function (x) {
+        if (job !== B.job) return;
+        if (x.state !== "ok") { B.asking = 0; note(x.why || "The figures could not be worked out.", function () { note(""); load(a); }); return; }
+        at += AT_ONCE; B.asking = Math.max(0, items.length - at); took(x); next();
+      });
+    })();
+  }
+  function ask(more) { more.clusters = S.buy ? S.buy.clusters : S.clusters; return P.about(more); }
+  function took(x) {      /* figures that came: into what the page holds, and into the rows in sight */
+    if (x.currency) S.currency = x.currency;
+    for (var name in x.figs) {
+      var r = byName(name), f = x.figs[name], l = f.line; if (r && l.modified < r.modified) continue;      /* asked for before what she typed was saved */
+      if (!f.full && B.open === name && B.figs[name]) f.full = B.figs[name].full;
+      B.figs[name] = f;
+      if (r) { for (var k in l) r[k] = l[k]; r.in_packs = l.in_packs ? 1 : 0; paint(r); }
+    }
+    foot(); if (B.open && x.figs[B.open]) dialog();
+  }
+  function save(r, set, after) {      /* one thing typed on one line */
+    B.told = "";
+    B.saving = (B.saving || Promise.resolve()).then(function () {
+      return P.post("first", ask({ put: [{ name: r.name, seen: r.modified, set: set }], full: B.open === r.name ? r.name : "" })).then(function (x) {
+        if (x.state !== "ok") { note((x.why || "It was not saved.") + " The page shows what is saved: look, and type it again.", null, true); P.load(); return; }
+        note(""); took(x);
+        if (x.clash.length) tell(title(r) + " was changed by somebody else meanwhile, so nothing was written. Look at it, then type it again.", true);
+        else if (x.gone.length) { ivnKit.toast("This line was taken off meanwhile.", { kind: "error" }); P.load(); }
+        else if (after) after(x);
+      });
+    });
+  }
+  function share(r, body) {
+    B.told = ""; if (body.how === "category") tell("Reading the category's sales.");
+    P.post("share", ask(Object.assign({ line: r.name }, body))).then(function (x) {
+      if (x.state !== "ok") { tell(x.why || "It was not saved.", true); return; }
+      B.curves = null; B.told = x.said || ""; B.bad = false; took(x);
+    });
+  }
+
+  /* ── the table ── */
+  function shown() { return B.rows.filter(function (r) { return !B.q || (title(r) + " " + r.item).toLowerCase().indexOf(B.q) >= 0; }); }
+  function draw(top) {
+    var a = S.buy, heads = put($("buy-heads"));
+    ["Item", "First order", "This cluster, by size", "This cluster"].forEach(function (h) { var th = make("th", "", h); th.scope = "col"; heads.appendChild(th); });
+    $("buy-levels").checked = !!a.start_levels; $("buy-levels").disabled = !S.plans || !S.change;
+    var none = !a.rows.length; P.show("buy-none", none); P.show("buy-wrap", !none); P.show("buy-bar", !none);
+    if (none) {
+      var box = put($("buy-none")); box.appendChild(make("div", "ivn-empty-title", "No item of this change joins " + a.cluster));
+      box.appendChild(make("p", "", a.elsewhere ? many(a.elsewhere, "item") + " of it " + (a.elsewhere === 1 ? "is" : "are") + " in another item group: pick that group above." : S.plans ? "Add items under By cluster, then say here how many each store gets first." : "A range planner adds them, and says how many each store gets first."));
+      if (S.plans && !a.elsewhere) box.appendChild(button("By cluster", "ivn-btn-primary", function () { P.view("cluster"); }));
+    }
+    table.set(shown(), top); foot();
+  }
+  function row(r) {
+    var tr = make("tr"), td = P.itemCell(r.item, title(r), r.image, r.item === r.item_name ? "" : r.item), like = make("div", "rng-sub");
+    td.firstChild.lastChild.appendChild(make("div", "rng-sub", r.from_date ? "Joins " + said(r.from_date) : "Joins today")); td.firstChild.lastChild.appendChild(like); tr.appendChild(td);
+    var parts = B.parts[r.name] = { like: like, first: make("td", "rng-first-cell"), sizes: make("td"), sum: make("td") };
+    [parts.first, parts.sizes, parts.sum].forEach(function (x) { tr.appendChild(x); }); paint(r); return tr;
+  }
+  function paint(r) {      /* a line's cells, in place: the box the planner types in stays hers */
+    var p = B.parts[r.name], f = fig(r); if (!p) return;
+    p.like.textContent = !f ? "" : f.week ? f.whose + ": " + n(f.week) + " a week a store" : r.similar_item ? f.whose + " sold none here" : "No similar item";
+    p.like.title = p.like.textContent; first(r, p.first, f); sizes(r, p.sizes, f); sum(r, p.sum, f);
+  }
+  function first(r, td, f) {
+    var box = td.firstChild && td.firstChild.rngQty, colors = f && f.colors.length > 1;
+    if (starting()) { put(td, make("div", "rng-sub", "A starting range has no first orders")); return; }
+    if (colors) { put(td, make("div", "rng-sub", "Made in " + f.colors.length + " colors: a first order is given color by color."), S.plans ? button("Plan it by color", "ivn-btn-sm", function () { byColor(r); }) : null); return; }
+    var typed = r.by_size && !r.in_packs, unit = typed ? "a store, sizes typed" : r.in_packs ? "packs a store" : "a store", value = r.first && r.a_store_gets ? String(r.a_store_gets) : "";
+    if (!box) {
+      put(td); var line = make("div", "ivn-row rng-qty"), i = make("input", "ivn-input"); line.rngQty = i; i.type = "number"; i.min = "0"; i.step = "1"; i.setAttribute("inputmode", "numeric"); i.setAttribute("aria-label", "First order of " + title(r) + ", for each store");
+      i.addEventListener("change", function () { quantity(r, i.value); });
+      i.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); next(r, i); } });
+      line.appendChild(i); line.appendChild(make("span", "ivn-muted", "")); td.appendChild(line); td.appendChild(button("Sizes, packs and more", "rng-link", function () { openLine(r); })); box = i;
+    }
+    if (document.activeElement !== box) box.value = value;
+    box.disabled = !S.plans || !!typed; box.title = typed ? "Its sizes are typed one by one: open Sizes, packs and more to change them." : "Leave it empty for no first order: its starting reorder level orders it."; box.parentNode && (box.parentNode.lastChild.textContent = unit);
+  }
+  function quantity(r, v) {
+    var q = Math.max(0, Number(v) || 0), was = r.first ? r.a_store_gets : 0; if (q === was) return;
+    save(r, { first_order: q ? SAME : "None", a_store_gets: q });
+  }
+  function next(r, box) {      /* Enter goes to the next line's box, as in a spreadsheet */
+    var rows = shown(), at = rows.indexOf(r) + 1; box.blur(); if (at >= rows.length) return;
+    var wrap = $("buy-wrap"), top = at * P.ROW; if (top + 2 * P.ROW > wrap.scrollTop + wrap.clientHeight) { wrap.scrollTop = top - P.ROW; table.again(); }
+    var p = B.parts[rows[at].name], to = p && p.first.firstChild && p.first.firstChild.rngQty; if (to) { to.focus(); if (to.select) to.select(); }
+  }
+  function sizes(r, td, f) {
+    put(td); if (!f) { td.appendChild(make("span", "ivn-muted", S.buy.unread ? "Once the sales are read" : "Working it out")); return; }
+    if (f.wrong) { td.appendChild(make("div", "rng-warn rng-know", f.wrong)); td.firstChild.title = f.wrong; return; }
+    if (!f.units) { td.appendChild(make("span", "ivn-muted", f.sized ? "Type a quantity to see its sizes." : "No sizes")); return; }
+    if (!f.sized) { td.appendChild(make("span", "ivn-muted", "One size: " + n(f.units))); return; }
+    var box = make("button", "ivn-btn rng-sizes"); box.type = "button"; box.setAttribute("aria-label", "The sizes of " + title(r)); box.addEventListener("click", function () { openLine(r); });
+    f.sizes.forEach(function (s) { var x = make("span", s[3] ? "is-dry" : ""); if (s[3]) x.title = "Ran out in some stores, so its share is too low"; x.appendChild(make("small", "", s[0])); x.appendChild(make("b", "", n(s[1]))); box.appendChild(x); }); td.appendChild(box);
+  }
+  function sum(r, td, f) {
+    put(td); if (!f || f.wrong || !f.units) return;
+    td.appendChild(make("b", "", n(f.units) + " in " + many(f.stores, "store")));
+    if (f.value) td.appendChild(make("div", "rng-sub", P.money(f.value)));
+    var weeks = f.words.filter(function (w) { return / of sales: /.test(w); })[0]; if (weeks) td.appendChild(make("div", "rng-sub", weeks.split(" of sales: ")[0] + " of sales"));
+    if (f.look.length) td.appendChild(button(many(f.look.length, "thing needs", "things need") + " a look", "rng-link", function () { openLine(r); }));
+  }
+  function total(rows) {
+    return rows.reduce(function (a, f) { return [a[0] + f.units, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value)]; }, [0, 0, 0, 0, 0, false]);
+  }
+  function told(t) { return n(t[0]) + " units on " + many(t[4], "line") + (t[1] && !t[5] ? ", " + P.money(t[1]) + " at list price" : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (t[3] ? "; " + n(t[3]) + " bought for warehouses" : ""); }
+  function foot() {
+    var here = B.rows.map(fig).filter(Boolean), every = Object.keys(B.figs).map(function (k) { return B.figs[k]; }), others = every.length > here.length, words = [];
+    if (S.buy.unread) words.push("Reading the sales first.");
+    else if (B.asking) words.push("Working out " + many(B.asking, "more item") + ".");
+    if (here.length) words.push(S.buy.cluster + ": " + told(total(here)) + ".");
+    if (others && !B.asking) words.push("The whole change, all its clusters: " + told(total(every)) + ".");
+    if (S.buy.elsewhere) words.push(many(S.buy.elsewhere, "more item") + " of this change " + (S.buy.elsewhere === 1 ? "is" : "are") + " in another item group.");
+    $("buy-foot").textContent = words.join(" ");
+  }
+
+  /* ── one line: its sizes, packs, warehouse ── */
+  function openLine(r) {
+    B.open = r.name; B.at = ""; B.packing = null; B.told = ""; dialog(); ivnKit.openDialog($("d-buy"));
+    P.post("split", ask({ items: [r.item], full: r.name })).then(function (x) { if (B.open !== r.name) return; if (x.state !== "ok") { tell(x.why || "Its sizes could not be read.", true); return; } took(x); });
+  }
+  function field(label, control, help) { var d = make("div", "ivn-field"), l = make("label", "ivn-label", label); control.id = "b-" + label.toLowerCase().replace(/[^a-z]+/g, "-"); l.htmlFor = control.id; d.appendChild(l); d.appendChild(control); if (help) d.appendChild(make("span", "ivn-help", help)); return d; }
+  function typing(i, value, press) {      /* a box that says once what was typed in it, also when the dialog was drawn again meanwhile */
+    var go = function () { if (i.value === i.rngWas) return; i.rngWas = i.value; press(i.value); };
+    i.value = value; i.rngWas = i.value; i.addEventListener("change", go); i.addEventListener("blur", go); return i;
+  }
+  function number(value, press, off) { var i = make("input", "ivn-input rng-num"); i.type = "number"; i.min = "0"; i.step = "1"; i.disabled = !!off; return typing(i, value ? String(value) : "", function (v) { press(Math.max(0, Number(v) || 0)); }); }
+  function pick(options, value, press, off) { var s = make("select", "ivn-select"); options.forEach(function (o) { s.appendChild(option(o[0], o[1])); }); s.value = value || ""; s.disabled = !!off; s.addEventListener("change", function () { press(s.value); }); return s; }
+  function dialog() {
+    var r = byName(B.open), f = r && fig(r), body = $("b-body"), at = document.activeElement, half = at && at.rngWas != null && at.value !== at.rngWas ? at.value : null; if (!r) return; at = at && at.id;
+    $("b-title").textContent = title(r) + " in " + S.buy.cluster + " (" + many(S.buy.of, "store") + ")"; put(body); if (!f) { body.appendChild(make("p", "ivn-muted", "Working it out")); return; }
+    var off = !S.plans, full = f.full;
+    if (B.told) { var t = make("p", B.bad ? "rng-warn" : "rng-info", B.told); t.setAttribute("role", "status"); body.appendChild(t); }
+    if (f.wrong) body.appendChild(make("p", "rng-warn", f.wrong));
+    f.words.forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; body.appendChild(p); });
+    if (!f.units && !f.wrong) body.appendChild(make("p", "ivn-muted", "Type a quantity a store on its line first: its sizes, packs and warehouse are here then."));
+    if (full && full.rows.length) body.appendChild(sizesTable(r, f, full, off));
+    if (r.first && f.sized) body.appendChild(curveOf(r, f, off));
+    if (r.first) { body.appendChild(packs(r, f, full, off)); body.appendChild(more(r, f, off)); }
+    if (f.look.length) { body.appendChild(make("h3", "ivn-label", "Needs a look")); var ul = make("ul", "rng-list"); f.look.forEach(function (w) { var li = make("li", "", w); li.dir = "auto"; ul.appendChild(li); }); body.appendChild(ul); }
+    if (at && $(at) && $(at).focus) { if (half != null) $(at).value = half; $(at).focus(); }
+  }
+  function sizesTable(r, f, full, off) {
+    var box = make("div"), stores = [["", "All " + many(f.stores, "store") + " together"]].concat(full.by.map(function (s) { return [s[0], s[0]]; }), full.held.length ? [["*", "Kept for the warehouse"]] : []), fixed = !!r.by_size;
+    if (B.at && !stores.some(function (s) { return s[0] === B.at; })) B.at = "";
+    box.appendChild(field("Sizes of", pick(stores, B.at, function (v) { B.at = v; dialog(); })));
+    var one = B.at === "*" ? full.held : B.at ? full.by.filter(function (s) { return s[0] === B.at; })[0][1] : null, all = one ? one.reduce(function (a, b) { return a + b; }, 0) : f.units, place = {};
+    f.sizes.forEach(function (s, i) { place[s[0].toLowerCase()] = i; });
+    var t = make("table", "rng-by"), h = make("tr"); ["Size", "Sold", "From sales, %", "Yours, %", "Used, %", "By its share", one ? "Gets" : "In all", "What to know"].forEach(function (x, i) { h.appendChild(make("th", i && i < 7 ? "is-num" : "", x)); }); t.appendChild(h);
+    full.rows.forEach(function (s) {
+      var tr = make("tr"), td = make("td", "is-num"), i = place[s[0].toLowerCase()], gets = i == null ? 0 : one ? one[i] : f.sizes[i][1];
+      tr.appendChild(make("td", "", s[0])); [s[1], s[2]].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); });
+      var y = make("input", "ivn-input rng-share"); y.type = "text"; y.disabled = off || fixed; y.id = "b-size-" + s[0]; y.setAttribute("aria-label", "Your share of size " + s[0]); y.setAttribute("inputmode", "decimal");
+      typing(y, s[3], function (v) { share(r, { how: "type", size: s[0], value: v.trim() }); }); td.appendChild(y); tr.appendChild(td);
+      [n(s[4]), n(Math.round(s[4] * all / 10) / 10), n(gets)].forEach(function (v) { tr.appendChild(make("td", "is-num", v)); }); tr.appendChild(make("td", "ivn-muted", s[8] ? s[5] : "Not made in this size.")); t.appendChild(tr);
+    });
+    var scroll = make("div", "rng-by-box rng-tall"); scroll.appendChild(t); box.appendChild(scroll);
+    if (full.curve && full.curve.words) box.appendChild(make("p", "rng-warn", full.curve.words));
+    if (r.in_packs) box.appendChild(make("p", "ivn-help", "Every store gets the same pack. By its share is what each size would get without packs."));
+    else if (r.by_size) box.appendChild(make("p", "ivn-help", "Its sizes are typed. By its share is what each would get from the shares."));
+    return box;
+  }
+  function curveOf(r, f, off) {
+    var d = make("div", "ivn-row rng-curve"), full = f.full, own = !full || !full.curve || !r.size_curve;
+    if (off || r.by_size && !r.in_packs) return d;
+    if (B.curves) { var list = [["", "Its own sizes"]].concat(B.curves.filter(function (c) { return !full || !full.curve || c[0] !== full.curve.name; }).map(function (c) { return [c[0], c[1] + " (" + n(c[2]) + " sold)"]; })); d.appendChild(pick(list, "", function (v) { if (v) save(r, { size_curve: v }); })); }
+    else d.appendChild(button("Pick another size curve", "ivn-btn-sm", function () { P.post("curves", ask({})).then(function (x) { B.curves = x.curves || []; if (B.curves.length) dialog(); else tell("There is no other size curve yet."); }); }));
+    d.appendChild(button("Use its whole category's sizes", "ivn-btn-sm", function () { share(r, { how: "category" }); }));
+    if (!own) d.appendChild(button("Back to its own sales", "ivn-btn-sm", function () { share(r, { how: "own" }); }));
+    return d;
+  }
+  function words(list) { return list.filter(function (s) { return s[1]; }).map(function (s) { return s[0] + ": " + s[1]; }).join(", "); }
+  function packs(r, f, full, off) {
+    var box = make("div", "ivn-stack rng-packs"), l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.id = "b-in-packs"; i.checked = !!r.in_packs; i.disabled = off || (r.by_size && !r.in_packs);
+    i.addEventListener("change", function () {
+      if (i.checked) { B.packing = r.a_store_gets; save(r, { in_packs: 1 }); }
+      else { var units = Math.round(f.a_store || r.a_store_gets); B.packing = null; save(r, { in_packs: 0, by_size: "", pack_size: 0, a_store_gets: units, first_order: SAME }, function () { tell("A store gets " + n(units) + " again, and its sizes follow the shares."); }); }
+    });
+    l.appendChild(i); l.appendChild(make("span", "", "In packs: the supplier sells it in packs of several sizes")); box.appendChild(l); if (!r.in_packs) return box;
+    var typed = !!r.by_size, pack = full ? full.pack : [], size = pack.reduce(function (a, b) { return a + b; }, 0);
+    box.appendChild(field("Units in a pack", number(typed ? size : r.pack_size, function (v) { packed(r, { pack_size: Math.round(v) }, Math.round(v)); }, off || typed), typed ? "You typed the pack below." : "Shared among the sizes by their shares. If your supplier packs it otherwise, type the pack below."));
+    if (f.sized && (pack.length || !r.pack_size)) {
+      var line = make("div", "rng-pack"), names = f.sizes.length ? f.sizes.map(function (s) { return s[0]; }) : (full ? full.rows : []).map(function (s) { return s[0]; }), now = names.map(function (s, k) { return [s, pack[k] || 0]; });
+      now.forEach(function (s, k) { var c = make("label", ""); c.appendChild(make("small", "", s[0])); var q = number(s[1], function (v) { now[k][1] = Math.round(v); packed(r, { by_size: words(now) }, now.reduce(function (a, b) { return a + b[1]; }, 0)); }, off); q.id = "b-pack-" + s[0]; q.setAttribute("aria-label", "Size " + s[0] + " in one pack"); c.appendChild(q); line.appendChild(c); });
+      box.appendChild(line); if (typed && !off && r.pack_size) box.appendChild(button("Back to the pack from its shares", "ivn-btn-sm", function () { save(r, { by_size: "" }); }));
+    }
+    return box;
+  }
+  function packed(r, set, size) {      /* the pack's size is known: a quantity typed in units before becomes whole packs, and says so */
+    var units = B.packing, count; if (!units || !size) { save(r, set); return; }
+    count = Math.ceil(units / size - 1e-9); B.packing = null; set.a_store_gets = count;
+    save(r, set, function () { tell(n(units) + " a store is " + n(Math.round(100 * units / size) / 100) + " packs: " + many(count, "pack") + ", " + n(count * size) + "."); });
+  }
+  function more(r, f, off) {
+    var d = make("div", "ivn-stack"), homes = [["", "The item's usual one"]].concat(S.buy.warehouses.map(function (w) { return [w, w]; })); if (r.filled_from && S.buy.warehouses.indexOf(r.filled_from) < 0) homes.push([r.filled_from, r.filled_from]);
+    if (f.likes.length > 1) d.appendChild(field("Sells like the color", pick([["", "All its colors together"]].concat(f.likes.map(function (c) { return [c, c]; })), r.similar_color, function (v) { save(r, { similar_color: v }); }, off), "Of " + r.similar_name + "."));
+    d.appendChild(field("Filled from", pick(homes, r.filled_from, function (v) { save(r, { filled_from: v }); }, off), "Only for stores a warehouse fills. The app then drafts the warehouse's buy too."));
+    d.appendChild(field("And for the warehouse", number(r.for_warehouse, function (v) { save(r, { for_warehouse: Math.round(v) }); }, off), (r.in_packs ? "In packs. " : "") + "Bought beyond what the stores are sent, so that their first reorders find stock."));
+    d.appendChild(field("Start a reorder level too", pick([["As the change says", "As the change says"], ["Yes", "Yes"], ["No", "No"]], r.level_too || "As the change says", function (v) { save(r, { level_too: v }); }, off), "It starts once this first order has arrived."));
+    return d;
+  }
+
+  /* ── a style in several colors ── */
+  function byColor(r) {
+    var f = fig(r), box = put($("k-body")); $("k-title").textContent = "The colors of " + r.item_name; box.appendChild(make("p", "", "Each color you tick gets a line of its own in " + S.buy.cluster + ", in place of the line for the whole style. A color you leave out does not join."));
+    f.colors.forEach(function (c) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.value = c; i.checked = true; l.appendChild(i); l.appendChild(make("span", "", c)); box.appendChild(l); });
+    $("k-do").onclick = function () {
+      var colors = Array.prototype.filter.call(box.querySelectorAll("input"), function (i) { return i.checked; }).map(function (i) { return i.value; }); if (!colors.length) { ivnKit.toast("Tick at least one color."); return; }
+      ivnKit.closeDialog($("d-colors")); P.post("colors", ask({ line: r.name, colors: colors })).then(function (x) { if (x.state !== "ok") { note(x.why || "It was not saved.", null, true); return; } P.load(); });
+    };
+    ivnKit.openDialog($("d-colors"));
+  }
+
+  /* ── one store's sizes ── */
+  function lines(item) {      /* this change's first orders that reach the store: its own line of a color wins over its cluster's */
+    var out = {}, store = S.one.store; Object.keys(S.mine).map(function (k) { return S.mine[k]; }).forEach(function (x) {
+      if (x.item !== item || x.does !== "Add" || !(x.store === store || !x.store && S.one.member.indexOf(x.cluster) >= 0)) return; if (!out[x.color] || x.store) out[x.color] = x; });
+    return Object.keys(out).sort().map(function (k) { return out[k]; }).filter(function (x) { return x.first; });
+  }
+  function one(rowName, item, at) {
+    var ls = lines(item), x = ls[at || 0], store = S.one.store, body = put($("o-body")); if (!x) return; $("o-title").textContent = rowName + " at " + store; $("o-do").disabled = true;
+    if (ls.length > 1) body.appendChild(field("Color", pick(ls.map(function (l, i) { return [String(i), l.color]; }), String(at || 0), function (v) { one(rowName, item, +v); })));
+    body.appendChild(make("p", "ivn-muted", "Working it out")); ivnKit.openDialog($("d-own"));
+    var get = function () { return P.post("split", P.about({ clusters: x.cluster ? [x.cluster] : S.clusters, items: [item], full: x.name })); };
+    var show = function (a) {
+      var f = a.figs && a.figs[x.name], got = f && f.full && f.full.by.filter(function (s) { return s[0] === store; })[0]; body.removeChild(body.lastChild);
+      if (a.state !== "ok" || !got) { body.appendChild(make("p", "rng-warn", a.why || (f && f.wrong) || "Its sizes could not be worked out.")); return; }
+      body.appendChild(make("p", "", x.store ? "This store's own first order. Change a size and save." : "What this store gets of " + x.cluster + "'s first order. Change a size and save: the store then has a line of its own, and later changes of its cluster do not reach this item here."));
+      var line = make("div", "rng-pack"), sum = make("p", "", ""), total_ = function () { sum.textContent = "In all " + n(boxes.reduce(function (t, b) { return t + Math.max(0, Math.round(Number(b.value) || 0)); }, 0)); }, boxes = f.sizes.map(function (s, k) {
+        var c = make("label", ""), i = number(got[1][k], total_); c.appendChild(make("small", "", s[0] || "Units")); i.addEventListener("input", total_); i.setAttribute("aria-label", (s[0] ? "Size " + s[0] : "Units") + " at " + store); c.appendChild(i); line.appendChild(c); return i; });
+      body.appendChild(line); body.appendChild(sum); if (x.store && S.one.member.length) body.appendChild(button("Take this store's own line off", "rng-link", function () { ivnKit.closeDialog($("d-own")); P.save([], [x.name]); })); total_(); $("o-do").disabled = false;
+      $("o-do").onclick = function () {
+        $("o-do").disabled = true;
+        P.post("own", P.about({ line: x.name, store: store, sizes: f.sizes.map(function (s, k) { return [s[0], Math.max(0, Math.round(Number(boxes[k].value) || 0))]; }) })).then(function (b) {
+          if (b.state !== "ok") { $("o-do").disabled = false; ivnKit.toast(b.why || "It was not saved.", { kind: "error" }); return; }
+          ivnKit.closeDialog($("d-own")); ivnKit.toast(store + " has a line of its own in your change."); P.load();
+        });
+      };
+    };
+    get().then(function (a) {
+      if (a.state !== "ok" || !a.left) { show(a); return; }      /* the cluster's other stores are not read yet: their sales share the sizes too */
+      body.lastChild.textContent = "Reading the sales of the other stores of " + x.cluster; P.readAll([x.cluster], function () { get().then(show); });
+    });
+  }
+
+  function start() {
+    table = P.Table($("buy-wrap"), $("buy-body"), P.ROW, row);
+    $("buy-q").addEventListener("input", function () { B.q = this.value.trim().toLowerCase(); draw(true); });
+    $("buy-levels").addEventListener("change", function () {
+      var on = this.checked; P.post("first", ask({ put: [], levels: on ? 1 : 0 })).then(function (x) { if (x.state !== "ok") { note(x.why || "It was not saved.", null, true); return; } S.buy.start_levels = on ? 1 : 0; ivnKit.toast(on ? "Reorder levels start once the first orders have arrived." : "No reorder level starts for these items, but for a line that says otherwise."); load(S.buy); });
+    });
+    $("d-buy").addEventListener("close", function () { B.open = null; });
+  }
+  return { start: start, load: load, draw: draw, one: one, lines: lines, state: B, openLine: openLine, byColor: byColor };
+};

@@ -28,7 +28,7 @@ from collections import namedtuple
 PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = CURVE = CURVE_SIZE = FIELD = ""
 DRAFT = WAITING = APPROVED = REJECTED = CANCELED = SEND = ""
 YES, NO = "Approved", "Canceled"                       # the mark the workflow writes in ``decided``
-ADD, OUT, AS_THE_CHANGE = "Add", "Take out", "As the change says"
+ADD, OUT, FOLLOW, AS_THE_CHANGE = "Add", "Take out", "Follow its cluster", "As the change says"
 JOIN, LEAVE, KEEP = "Join", "Leave", "Keep"
 # a pair's result. The first five end it; the last two are tried again each day, for RETRY_DAYS
 STARTED, STOPPED, ALREADY, NOT_NEEDED, NO_LEVEL = "Started", "Stopped", "Already ordered", "Not needed", "No level"
@@ -364,9 +364,18 @@ class Book:
         colors = [x["color"] for (i_, k_, c_, s_), x in self.lines.items() if (i_, c_, s_) == (i, c, s) and k_] if line["does"] == OUT and not k else []
         return [line, *({**line, "color": x} for x in sorted(colors))]
 
+    def own(self, line: dict) -> list:
+        """The lines a store has of its own for this item, or for one color of it: what *Follow its cluster* takes away."""
+        i, k, _c, s = self.key(line)
+        return [x for (i_, k_, _c_, s_), x in self.lines.items() if i_ == i and s_ == s and not _c_ and k_ in ((k,) if k else (k_,))]
+
     def take(self, line: dict) -> None:
         """The range as it will be once this line of a change is approved. A line for one store of a cluster (a store that
         joined it or left it) decides nothing: the cluster's own lines say what the store sells."""
+        if line["does"] == FOLLOW:
+            for x in self.own(line):
+                del self.lines[self.key(x)]
+            return
         for x in self.covered(line):
             self.lines[self.key(x)] = after(self.lines.get(self.key(x)), x)
 
@@ -402,6 +411,7 @@ def problems(lines: list, items: Items, clusters: dict, stores: dict, today: dat
         start, last, stop, like = day(x.get("from_date")), day(x.get("last_day")), day(x.get("stop_on")), items.row.get(x.get("similar_item") or "") or {}
         add = x["does"] == ADD
         wrong = (f"name a cluster or a store for {what}" if not at
+                 else f"name the store that follows its cluster again for {what}" if x["does"] == FOLLOW and not x.get("store")
                  else f"the item {i} was not found" if not row
                  else f"{what} is one size. Range its style, {row['variant_of']}, and all its sizes follow" if row.get("variant_of")
                  else f"{what} at {at} is also on {twin}. Keep one of the two" if twin != x["name"]
@@ -499,6 +509,8 @@ class Plan:
 
     def _line(self, line: dict) -> dict:
         """What this line will do when the change is approved: its pairs, its figures and its words."""
+        if line["does"] == FOLLOW:
+            return self._follow(line)
         item, color, stores = line["item"], line.get("color") or "", scope(line, self.clusters)
         whole, by = self.items.is_style(item) and not color, {}
         for z in self.items.opened(item, color):
@@ -535,6 +547,45 @@ class Plan:
                     if not p["result"] and not p["already"]:
                         p.update(result=NEVER, why="No reorder level was asked for.", waits=0)
         return self._words(line, out, like)
+
+    def _follow(self, line: dict) -> dict:
+        """A store's own line goes, and its clusters' lines decide for it again: what they have in joins there, on their day or
+        today, and stops when theirs stops; what they do not have stops today."""
+        item, store, color, by = line["item"], line["store"], line.get("color") or "", {}
+        out = {"joins": [], "leaves": [], "stands": 0, "stores": 1, "apart": set(), "first": None}
+        what, clusters = self.items.named_as(line), named(self.now.member.get(store, ()))
+        if not self.was.own(line):
+            return {**self._words({**line, "stop_on": None}, out, None), "words": f"{store} has no line of its own for {what}: nothing changes."}
+        for z in self.items.opened(item, color):
+            by.setdefault(self.items.color_of(z), []).append(z)
+        like, days, group = None, {}, self.group(line)
+        for c, sizes in by.items():
+            rule = min((x for x in self.now.rules(store, item, c) if self.live(x, self.today)), key=lambda x: day(x.get("from_date")) or self.today, default=None)
+            if rule:
+                sub = {**line, "does": ADD, "from_date": max(day(rule.get("from_date")) or self.today, self.today), "stop_on": day(rule.get("stop_on")), "last_day": day(rule.get("to_date"))}
+                like, own = (Likeness(self.items, self.report, i, group, k) for i, k in ((rule.get("similar_item") or "", rule.get("similar_color") or ""), (item, "")))
+                days = {k: sub[k] for k in ("from_date", "last_day")}
+                out["joins"] += [self._join(sub, store, z, like, own) for z in sizes if self.items.kept(z, self.today)]
+            else:
+                sub = {**line, "does": OUT, "stop_on": self.today}
+            if sub["stop_on"]:
+                days["stop_on"] = sub["stop_on"]
+                out["leaves"] += [p for z in sizes if (p := self._leave(sub, store, z))]
+        if not wants_level(line):
+            for p in out["joins"]:
+                if not p["result"] and not p["already"]:
+                    p.update(result=NEVER, why="No reorder level was asked for.")
+        row = self._row(item, store) if self.items.is_style(item) and not color else {}
+        if out["joins"] and row.get("stop"):                 # its style was stopped here: a size made later would be too
+            self._pair(line, store, item, JOIN, days["from_date"], style=1, had_row=1)
+        elif not out["joins"] and self.items.is_style(item) and not color:
+            self._pair(line, store, item, LEAVE, self.today, style=1, had_row=int(bool(row)), was_level=num(row.get("level")), was_qty=num(row.get("qty")))
+        got = self._words({**line, "does": ADD if out["joins"] else OUT, "stop_on": None, **days, "similar_item": like.similar if like else ""}, out, like)
+        return {**got, "words": f"Its own line goes: {store} follows {clusters or 'no cluster'} for {what} again. {got['words']}"}
+
+    @staticmethod
+    def live(line: dict, on: datetime.date) -> bool:
+        return Book.live(line, on)
 
     def _apart(self, line: dict, color: str) -> bool:
         """This color has a line of its own where a line for the style whole stands."""
@@ -647,7 +698,7 @@ class Plan:
         kept = [z for z in self.items.opened(line["item"], line.get("color") or "") if self.items.kept(z, self.today)]
         out = []
         for stores, sizes in groups.items():
-            which = what if len(sizes) == len(kept) else f"{what}, {named(self.items.size_words(z) for z in sizes)}"
+            which = what if len(sizes) == len(kept) else f"{what}, {named(self.items.size_of(z) if line.get('color') else self.items.size_words(z) for z in sizes)}"
             hint = "" if line.get("similar_item") else " Name a similar item, or set its levels by hand."
             out.append(f"{which}: no starting level in {many(len(stores), 'store')}. " + ("After the first order nothing reorders" if after else "Nothing will be ordered for") + f" {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
         return out
@@ -773,8 +824,9 @@ def totals(lines: list, clusters: dict) -> str:
     by: dict = {}
     for x in lines:
         where = x.get("store") or f"{x['cluster']} ({many(len(clusters.get(x['cluster'], ())), 'store')})"
-        by.setdefault(where, [0, 0])[x["does"] == OUT] += 1
-    return "\n".join(f"{k}: " + ", ".join([f"{many(a, 'item')} {'joins' if a == 1 else 'join'}"] * bool(a) + [f"{many(b, 'item')} {'leaves' if b == 1 else 'leave'}"] * bool(b)) + "." for k, (a, b) in sorted(by.items()))
+        by.setdefault(where, [0, 0, 0])[(ADD, OUT, FOLLOW).index(x["does"])] += 1
+    return "\n".join(f"{k}: " + ", ".join([f"{many(a, 'item')} {'joins' if a == 1 else 'join'}"] * bool(a) + [f"{many(b, 'item')} {'leaves' if b == 1 else 'leave'}"] * bool(b)
+                                       + [f"{many(c, 'item')} {'follows' if c == 1 else 'follow'} its cluster again"] * bool(c)) + "." for k, (a, b, c) in sorted(by.items()))
 
 
 SUBMITS = "This site submits its own requests from reorder levels: what the new levels call for is submitted too."

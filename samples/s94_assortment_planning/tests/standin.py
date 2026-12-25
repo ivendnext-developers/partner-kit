@@ -152,7 +152,7 @@ class Door:
             it = self.t["Item"].get(doc.get("item")) or {}
             doc.update(item_name=it.get("item_name"), **({"item_group": it.get("item_group")} if doctype == self.rng.RANGE else {}))
         if doctype == self.rng.CHANGE:
-            doc = {"workflow_state": self.flow["states"][0]["state"], "asked": 0, "progress": "", "begun": 0, "carried_out": 0, "starting_range": 0, **doc}
+            doc = {"workflow_state": self.flow["states"][0]["state"], "asked": 0, "progress": "", "begun": 0, "carried_out": 0, "starting_range": 0, "start_levels": 1, **doc}
         for k, v in doc.items():
             if isinstance(v, list):
                 doc[k] = [{"name": f"{name}/{i}", **x} for i, x in enumerate(v)]
