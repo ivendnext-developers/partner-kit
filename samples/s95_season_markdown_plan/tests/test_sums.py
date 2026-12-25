@@ -497,9 +497,8 @@ class WayTest(Case):
         self.assertEqual(self.way(stores=("Duluth", "Depot")), ["Depot has no selling price list, or is closed. Take it off this plan, or give it one."])
 
     def test_more_than_a_plan_holds(self):
-        for i in range(301):
-            self.d.item(f"I{i}", price=5.0)
-        self.assertEqual(self.way(lines=[f"I{i}" for i in range(301)])[0], "The plan has 301 lines. A plan holds 300: put the others on a second plan.")
+        self.assertEqual(self.way(lines=[f"I{i}" for i in range(301)]), ["The plan has 301 lines. A plan holds 300: put the others on a second plan."])
+        self.assertFalse([c for c in self.d.calls if c[0] == "rows" and c[1] in ("Bin", "Item", "Item Price")])          # and nothing is read of them
         self.assertEqual(self.way([(f"2027-01-0{n}", 10 * n) for n in range(1, 6)])[0], "The plan has 5 steps. A plan holds 4: take out the others.")
 
 

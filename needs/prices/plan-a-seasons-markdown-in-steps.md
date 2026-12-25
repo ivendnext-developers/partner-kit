@@ -11,7 +11,7 @@ recipe: recipes/season_markdown_plan.md
 sample: samples/s95_season_markdown_plan
 request: -
 related: expiry-markdown, this-weeks-tag-colour-markdown
-verified: 2026-12-25 · laptop (69 tests, 48 of 48 canaries RED) · our test bench, on the code of release 26.12.0 (two worked examples to the cent, tax in the price and added; an outlet's own list; a price dated inside a step; a sale rung before and after its day was closed; 300 lines at 40 stores)
+verified: 2026-12-25 · laptop (80 tests, 63 of 63 canaries RED) · our test bench, on the code of release 26.12.0 (two worked examples to the cent, tax in the price and added; an outlet's own list; a price dated inside a step; a sale rung before and after its day was closed; 300 lines at 40 stores)
 ---
 ## What you build
 One record in iVendNext Desk, your manifest's own: the stores, up to four steps and up to 300 lines. A button reads stock, cost, prices and sales, and writes every figure of the plan, with what must be put right in it.

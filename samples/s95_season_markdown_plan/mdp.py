@@ -328,6 +328,10 @@ class Plan:
         return own(line, step.n) or step.percent
 
 
+def too_many(plan: Plan) -> str:
+    return f"The plan has {len(plan.lines)} lines. A plan holds {LINES_MAX}: put the others on a second plan."
+
+
 def put_right(plan: Plan, work: "Work") -> list:
     """What must be put right in a plan: each would put a wrong price on a till once the plan is carried out, or a wrong sum in front of
     whoever reads it. Read again at every *Work out*, so a planner meets it while she can still mend it."""
@@ -342,8 +346,6 @@ def put_right(plan: Plan, work: "Work") -> list:
         out.append(f"The last day, {said(plan.last, True)}, has passed. Give the plan a later one.")
     if not plan.lines:
         out.append("The plan has no lines. Add them by hand, paste a column of item codes, or press Add lines.")
-    if len(plan.lines) > LINES_MAX:
-        out.append(f"The plan has {len(plan.lines)} lines. A plan holds {LINES_MAX}: put the others on a second plan.")
     for a, b in zip([None, *steps], steps):
         if not b.first:
             out.append(f"Step {b.n} has no first day. Give it one.")

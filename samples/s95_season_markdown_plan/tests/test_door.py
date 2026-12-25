@@ -46,6 +46,14 @@ class DoorTest(unittest.TestCase):
             self.door.update("Plan", "N", {})
         self.assertEqual((len(self.asked), e.exception.words, str(e.exception)), (1, "Item CAP is odd", "PUT Plan -> HTTP 417"))
 
+    def test_a_field_the_site_leaves_out_is_said_and_never_counted_as_nothing(self):
+        self.replies = [(200, {}, {"data": [{"item_code": "CAP", "warehouse": "Duluth", "actual_qty": 3}]})]
+        with self.assertRaises(app.TenantError) as e:
+            self.door.rows("Bin", ["item_code", "warehouse", "actual_qty", "valuation_rate"], [])
+        self.assertEqual(e.exception.words, "The app's user may not read valuation_rate of Bin. Ask your administrator to let its role read it.")
+        self.replies = [(200, {}, {"data": [{"item": "CAP", "units": 3, "plain": 1}]})]
+        self.assertEqual(len(self.door.rows("POS Invoice", ["`tabPOS Invoice Item`.`item_code` as item", "sum(`tabPOS Invoice Item`.stock_qty) as units", "plain"], [])), 1)
+
     def test_a_key_follows_no_redirect(self):
         self.replies = [(302, {"Location": f"http://127.0.0.1:{self.servers[1].server_port}/elsewhere"}, {})]
         with self.assertRaises(app.TenantError):

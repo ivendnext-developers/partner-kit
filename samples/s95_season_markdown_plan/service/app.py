@@ -56,7 +56,7 @@ import testcall  # noqa: E402
 import mdp  # noqa: E402
 from retailer import Late, Site, Tenant, TenantError, tenant_of, together  # noqa: E402, F401
 
-PRESS_S = 7.0                        # reading, in a press: Desk waits 10 seconds, and the save comes after
+PRESS_S = 6.0                        # reading, in a press: Desk waits 10 seconds, and the save comes after
 SPARE_S = 60                         # kept at the end of a pass
 SKEW_S = 300                         # how far a press's time may be from ours
 NIGHT = 2                            # the hour on the site's clock from which a night's figures are worked out
@@ -128,6 +128,7 @@ class Service:
         def in_time():
             if time.monotonic() > end:
                 raise Late
+        in_time()                                            # *Add lines* has searched already
         stores, bare = site.stores_of(plan.doc)
         (items, sizes), money = together([lambda: site.items({ln["item"] for ln in plan.lines if ln.get("item")}), lambda: site.money(stores)])
         codes = {c for its in sizes.values() for c in its}
@@ -150,6 +151,10 @@ class Service:
         """Every figure of the plan ``doc`` (as it was read, with any line just added), written in one save that a person's own save in
         between refuses. ``said``: what the press did before."""
         plan = mdp.Plan(doc)
+        if len(plan.lines) > mdp.LINES_MAX:                  # said at once: nothing is read for a plan that must be cut first
+            over = mdp.too_many(plan)
+            door.update(mdp.PLAN, doc["name"], {"in_the_way": over, "asked": 0, "progress": "", "modified": doc["modified"]})
+            return over, "warning"
         facts, money, bare, know = self.facts(site, plan, end)
         work = mdp.Work(plan, facts, money, site.today)
         got = work.run()
@@ -226,6 +231,8 @@ class Service:
                 out[kind] += 1
             except (TenantError, Late) as e:
                 out["failed"] = f"{type(e).__name__} {e}"[:200]
+            except Exception as e:      # noqa: BLE001 — one odd plan never stops the next
+                out["failed"] = type(e).__name__
         return out
 
     # ---- every call ------------------------------------------------------------------------------------------------------------

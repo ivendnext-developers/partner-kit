@@ -112,7 +112,11 @@ class Tenant:
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0, group_by: str = "") -> list:
         query = {"fields": fields, "filters": filters, "limit_page_length": limit, **({"order_by": order_by} if order_by else {}), **({"group_by": group_by} if group_by else {})}
-        return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        out = [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        hidden = [f for f in fields if out and f.split(" as ")[-1].split(".")[-1].strip("`") not in out[0]]
+        if hidden:                                           # a site leaves out, without a word, a field the role may not read: a cost would then count as nothing
+            raise TenantError(f"GET {doctype} -> a field left out", 417, "PermissionError", f"The app's user may not read {hidden[0].split(' as ')[0]} of {doctype}. Ask your administrator to let its role read it.")
+        return out
 
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body, timeout=WRITE_S)

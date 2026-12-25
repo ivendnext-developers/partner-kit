@@ -112,6 +112,15 @@ class AddTest(Case):
         self.assertEqual(len(self.add(name, item_group="Garden", in_stock=0)), 300)
         self.assertTrue(self.said[0].startswith("299 lines added. 7 more left out: a plan holds 300 lines. "), self.said)
 
+    def test_a_search_that_took_the_presss_time_leaves_the_lines_to_the_pass(self):
+        was, clock = app.time.monotonic, [0.0]
+        self.addCleanup(setattr, app.time, "monotonic", was)
+        app.time.monotonic = lambda: clock[0]
+        self.d.fail = lambda what, *about: clock.__setitem__(0, 9.0) if what == "rows" and about[0] == "Bin" else None
+        name = self.plan()
+        self.assertEqual(sorted(self.add(name)), ["CAP", "PARKA"])
+        self.assertEqual((self.said[1], self.d.t[mdp.PLAN][name]["asked"], [c for c in self.d.calls if c[1] == "Item Price"]), ("info", 1, []))
+
     def test_what_was_added_is_kept_when_there_is_no_time_to_work_it_out(self):
         was, app.PRESS_S = app.PRESS_S, -1
         self.addCleanup(setattr, app, "PRESS_S", was)
@@ -147,6 +156,14 @@ class PassTest(Case):
         self.d.fail = lambda what, *about: app.TenantError("GET -> HTTP 500", 500) if what == "doc" and about[1] == a else None
         got = self.night(2026, 12, 28, 3, 0)
         self.assertEqual((got["night"], got["failed"]), (1, "TenantError GET -> HTTP 500"))
+        self.assertEqual(self.d.t[mdp.PLAN][b]["on_hand"], 10)
+
+    def test_one_odd_plan_does_not_stop_the_next(self):
+        a, b = (self.d.plan(t, ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31") for t in "AB")
+        self.d.t[mdp.PLAN][a]["lines"] = [{}]
+        self.d.t[mdp.PLAN][a]["steps"] = 7
+        got = self.night(2026, 12, 28, 3, 0)
+        self.assertEqual((got["night"], got["failed"]), (1, "TypeError"))
         self.assertEqual(self.d.t[mdp.PLAN][b]["on_hand"], 10)
 
     def test_the_night_is_the_sites_own(self):
