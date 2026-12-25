@@ -47,7 +47,7 @@ A short, damaged or overcharged delivery has no return to start from: goods that
 
 A person makes each claim. A delivery that comes in parts looks short, only the person at the door knows which it is, and a flow cannot read a receipt's lines.
 
-**What was refused at the door** is on the receipt already, in **Rejected Quantity**: S81's *Rejected at receipt* is a saved report on Purchase Receipt with columns and a filter from its lines (`items.rejected_qty`), without returns. Name your roles on a report on a retailer's record type (`roles`): one with none named takes the roles that record type has as the report is made, which on a first install is before yours has its right there. The role needs **Report** on Purchase Receipt too.
+**What was refused at the door** is on the receipt already, in **Rejected Quantity**: S81's *Rejected at receipt* is a saved report on Purchase Receipt with columns and a filter from its lines (`items.rejected_qty`), without returns. Name your roles on a report on a retailer's record type (`roles`): one with none named takes the roles that record type has as the report is made, which on a first install is before yours has its right there. The role needs **Report** on Purchase Receipt too. A receipt has no field of its own that says something was rejected, so this one report filters on its lines, and Desk's **Export** does not carry that: the plain list's file can have a line with nothing rejected in place of a rejected one. A grouped list's file is right.
 
 ## When the retailer changes the steps
 

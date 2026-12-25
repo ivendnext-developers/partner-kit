@@ -72,6 +72,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({b["label"]: (b["service"], b["roles"]) for b in self.m["desk_actions"]}, {"Refresh list": ("refresh", [rgc.CHECKER]), "Send on": ("send", [rgc.CHECKER, MANAGER])})
         self.assertTrue(all(b["conditions"] == [{"field": "sent_at", "operator": "is not set"}] and b["placement"] == "form" for b in self.m["desk_actions"]))
 
+    def test_no_report_hides_a_piece_or_the_exported_file_has_it_in_place_of_one_on_the_screen(self):
+        self.assertEqual([[f for f in r["filters"] if "." in f[0]] for r in self.m["reports"]], [[["pieces.item", "is", "set"]]] * 2)       # every piece has an item
+        self.assertLessEqual({"pieces.outcome", "pieces.result"}, set(self.m["reports"][1]["columns"]))      # what tells a decided piece from the rest
+
     def test_the_reports_go_by_the_time_never_by_a_states_name(self):
         said = json.dumps([self.m["reports"], self.m["number_cards"]])
         self.assertNotIn("workflow_state", said)

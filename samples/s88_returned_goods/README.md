@@ -8,7 +8,7 @@ When a customer brings goods back, iVendNext POS can hold them in a returns stor
 | **Returned goods sheet** → **Refresh list** | the same, now |
 | **Returned goods sheet** → **Send on** | the service checks every row with an outcome, takes the sheet to *Sent on*, drafts one stock entry for each store the goods go to and one write-off, and makes the store's next sheet. A row with no outcome is on it again |
 | **Connections** on the sheet | its stock entries. Someone with *Stock User* opens each, checks it and submits it |
-| **Returned goods waiting** and **Returned goods findings** | what is still on each store's list; what the checks found and where the goods went |
+| **Returned goods waiting** and **Returned goods findings** | what is still on each store's list; every piece of the sheets sent on, with what the check found, where it went and its result. A piece nobody had decided has no *Outcome* there |
 | **Moves to submit** | how many of the app's stock entries nobody has submitted yet |
 
 ![A returns store's sheet on our test bench: each piece with its serial number or lot, the reason the cashier picked, an outcome and a finding](screenshots/01_sheet.png)
@@ -79,6 +79,7 @@ The tests: `python3 -m unittest discover -s samples/s88_returned_goods/tests -p 
 - A return to a supplier is still the buyer's: **Create › Purchase Return** on the receipt.
 - A return made in Desk is listed only if it is booked into the returns store, with no return named.
 - A recalled lot is listed and cannot be sent on from here.
+- Desk's **Export** does not carry a filter on a piece: filter the two reports on the store or the date before you export, and pick outcomes in the spreadsheet.
 - A deleted draft is not made again: its pieces come back to be decided again.
 
 ## Make it your own
@@ -90,3 +91,4 @@ The app's prefix is a setting (`RGC_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.1.0
 
 - First version in the kit: one sheet for each returns store, each piece with its return and reason, checked and sent on in one press, with the stock entries left for a person to submit.
+- Manifest 0.1.1 (reports only): both reports show every piece of their sheets. They hid some with a filter on the piece, which Desk's **Export** does not carry: the file could have a hidden piece in place of one on the screen. If you copied 0.1.0, take `manifest.json`; the service and its package are unchanged.

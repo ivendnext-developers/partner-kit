@@ -90,7 +90,7 @@ The tests: `python3 -m unittest discover -s samples/s81_supplier_returns/tests -
 
 - It books nothing and matches nothing: the debit note, and any difference between the return's value and the credit, are your accounts' work.
 - It makes no claim by itself: nobody but the person at the door can tell a short delivery from one that comes in parts. A claim holds text and a photo, not a table of lines.
-- **Rejected at receipt** shows what was typed in **Rejected Quantity** on a goods receipt in Desk.
+- **Rejected at receipt** shows what was typed in **Rejected Quantity** on a goods receipt in Desk. Nobody can export goods receipts until an administrator gives a role **Export** on Purchase Receipt. Then press **Add Group** before the export (by supplier or item, *Sum* of *Rejected Quantity*): that file is right. The file of the plain list can have a line with nothing rejected in place of a rejected one, because Desk's **Export** does not carry a filter on a line.
 - A claim on a receipt that is cancelled and typed again keeps the first receipt: the buyer picks the new one on the claim.
 - It never writes to the supplier. To tell the supplier when a return is made, add your own Notification on Purchase Receipt for returns, to the supplier's e-mail.
 - A return made before the install has no follow-up until the buyer adds one by hand (**+ Add Return follow-up**, pick the return). One return has one follow-up: a second is refused. The bell comes once, on the 14th day, so a follow-up added later than that gets none.
