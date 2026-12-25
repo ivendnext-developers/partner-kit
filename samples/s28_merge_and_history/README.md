@@ -1,6 +1,6 @@
 # S28: Merge counts and a customer's history
 
-This app has two doors. A door is one of the ways that an app reaches the retailer's iVendNext, such as a Desk action or a till key. In Desk, a stock user ticks several draft stock counts and presses **Merge counts**. The app makes one new draft count with every item of the ticked counts, for the user to check and submit. A cashier presses **Customer history** with a customer on the sale, or a back-office user opens the page for a customer. Either one sees that customer's last sales: the date, the store, who served, and each discount.
+This app has two doors. A door is one of the ways that an app reaches the retailer's iVendNext, such as a Desk action or a till key. In Desk, a stock user ticks several draft stock counts and presses **Merge counts**. The app makes one new draft count with every item of the ticked counts, for the user to check and submit. A cashier presses **Customer history** with a customer on the sale, or a back-office user opens the page at an address that names a customer. Either one sees that customer's last sales: the date, the store, who served, and each discount.
 
 **Industries:** every industry
 
@@ -33,12 +33,16 @@ ivn try
 
 ## Try it at the till
 
-- Choose a customer and press Customer history; the till shows their last sales and who served.
+- Add an item and a customer to the sale and press Customer history; the till shows their last sales and who served.
 - In Desk, tick two draft stock counts and press Merge counts; one new draft count has the items of both.
 - We have not yet pressed the button on the Desk list and its dialog, or the till's Customer history key. We drove both only through the same server calls.
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.3.6
+
+- Opened in Desk with no customer, as from its row in the *Retail* menu (release 27.1.0), the history page says how to open it on the till. Before, it said to open the page from a customer, where nothing opens it. The manifest is unchanged: in a copy, take `service/history.html` again.
 
 ### 0.3.5
 

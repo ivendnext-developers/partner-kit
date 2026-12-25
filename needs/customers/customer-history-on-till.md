@@ -13,7 +13,7 @@ request: -
 verified: run on a sandbox 2026-10-16 · POS 2.0.0.648 · the sample's page with the context the retailer signed in Desk: three sales by three people, each discount, the roll-up skipped, no sales; not run: the till's own key and card (no till sign-in)
 ---
 ## What you build
-A partner page, opened by a till key with the customer on the sale (or in Desk for a customer); your server reads the sales over the record API and shows who served and the discount on each.
+A partner page, opened by a till key with the customer on the sale (in Desk, it opens only at an address that names the customer); your server reads the sales over the record API and shows who served and the discount on each.
 
 ## Limits
 - The till's own customer card already shows, read from the code at the pinned build and not run on a site: name, phone, e-mail, member since, credit limit and balance, lifetime spend, visits, what they buy, loyalty and the last 10 sales, each with its number, date, first item, store, amount, whether a return and its mode.

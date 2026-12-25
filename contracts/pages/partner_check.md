@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 290d06ee4064, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -136,6 +136,9 @@ tick the consent (section 5).
   booked comes without it: that return is already in the store's records, and counted twice it would allow too
   much. A return without its sale with new goods in the same basket is one call (`return_of.channel` `"none"`),
   with no `exchange_of`.
+- The new goods of an exchange are a new sale: do not count on the original sale's *Sale details* (a boarding pass,
+  a prescription number) being on them. If your check needs one and it is missing, name it in your `reason`: the
+  cashier fills it under *Sale details* and tries again.
 - When an order is changed, `changes_order`: the name of the order (its POS Invoice) that this one replaces.
   The order still stands when you are asked about its change, so leave it out of what the customer holds, or
   you count it twice. The question at placement could not name it (the order did not exist yet): count a
@@ -222,8 +225,8 @@ own buttons. Your service may be asked for a sale another check refuses.
 **first** card method stops card payments at the till and the exchange (the split screen checks the type
 its leg names); excluding another card method lets the card through, and a sale the cashier then marks as
 that type books and is flagged. An exchange's credit note books store credit whatever the replacement
-costs, so excluding the store credit method on a return refuses every exchange. On an exchange and on a
-return against its sale, the sale details sent are the ones carried over from the sale; a correction the
+costs, so excluding the store credit method on a return refuses every exchange. For the lines an exchange takes
+back, and on a return against its sale, the sale details sent are the ones carried over from the sale; a correction the
 cashier makes when iVendNext refuses a carried detail is booked after your answer, without a new call. An
 exchange's replacement is a sale: a `fill` there writes onto the replacement, never the return.
 ⛔ **Never refuse a return against its sale for a missing sale detail** — a refund of a sale found by its

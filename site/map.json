@@ -77,7 +77,9 @@
   "brief_sections": "The sections of one brief (morning, buyer, owner, finance, admin), and what each takes.",
   "promotion_conflicts": "A promotion's overlaps with other active promotions, which the till applies first, and lines it sells below cost.",
   "replenishment_draft": "Writes one draft request per store for today from the items' reorder levels, to buy or to move stock from another warehouse; never submitted.",
-  "till_close_review": "One submitted till close: what came out short or over by payment method, the sales that gave change, and the cash in and out."
+  "till_close_review": "One submitted till close: what came out short or over by payment method, the sales that gave change, and the cash in and out.",
+  "set_reorder_levels": "Write each store's reorder level, quantity and maximum for up to 200 items, or the day it stops ordering one; answers row by row (release 27.1.0).",
+  "insert_many": "Create up to 200 records in one call, each with the caller's rights: all of them, or none when one is refused (release 27.1.0)."
  },
  "other_calls": [
   {

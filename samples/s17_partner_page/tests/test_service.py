@@ -103,6 +103,16 @@ class BoardTest(unittest.TestCase):
         code, out = self.call("/board/api/open", {"ctx": ctx(doctype="Sales Order", name="SO-0042")})
         self.assertEqual((code, out["where"]), (200, {"on": "desk", "doctype": "Sales Order", "name": "SO-0042"}))
 
+    def test_open_in_desk_with_no_record_is_no_till(self):
+        # the app's row in the Retail menu opens the page with no record: a board that took it for a till offered
+        # *Attach to sale* with no sale to attach to
+        code, out = self.call("/board/api/open", {"ctx": ctx(user="clerk@shop.example")})
+        self.assertEqual((code, out["where"]), (200, {"on": "desk"}))
+        self.assertNotIn("delivery_order", out)
+        html = open(os.path.join(os.path.dirname(HERE), "service", "board.html")).read()
+        words = html.split('if (w.on === "desk" && !w.doctype) {', 1)[1].split("return;", 1)[0]
+        self.assertIn("press <b>Deliveries</b>", words)
+
     def test_a_forged_context_is_refused(self):
         code, out = self.call("/board/api/open", {"ctx": ctx(secret="not-the-shops-secret")})
         self.assertEqual((code, out["error"]), (403, "the context's signature does not match"))

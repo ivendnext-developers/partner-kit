@@ -3,6 +3,7 @@
     python3 -m unittest discover -s samples/s28_merge_and_history/tests -p 'test_*.py'
 """
 
+import os
 import time
 import unittest
 
@@ -128,6 +129,9 @@ class Visits(unittest.TestCase):
     def test_a_desk_page_with_no_record_is_desk(self):
         out = service()[0].open({"ctx": context(desk=("", ""), nonce="f" * 32)})[1]
         self.assertEqual((out["on"], out["state"]), ("desk", "no_customer"))
+        # the app's row in the Retail menu opens it so: the page names a key that is there, never a sale that is not
+        html = open(os.path.join(app.HERE, "history.html")).read()
+        self.assertIn(': empty("No customer chosen", "On the till, add an item and the customer to the sale, then press Customer history. No such key? Your administrator switches it on in POS Studio, under Apps.")', html)
 
     def test_a_returns_discount_is_shown_as_taken_off(self):
         ret = sale("RET-1", "Ann", "2026-10-09", items=[{"item_code": "X", "item_name": "X", "qty": -2, "discount_amount": 1.5,

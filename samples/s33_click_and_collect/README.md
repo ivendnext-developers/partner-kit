@@ -41,7 +41,7 @@ ivn try
 
 ### 0.1.3
 
-- The Delivery Note list shows the till's *POS Pickup Handed At* beside *Handed over* (in place of *% Installed*). So an order handed over at the till's *Pickup & curbside* board shows as handed over in the app's *Delivery notes* list.
+- The Delivery Note list shows the till's *POS Pickup Handed At* beside *Handed over* (in place of *% Installed*). So an order handed over at the till's *Pickup & delivery* board (*Pickup & curbside* on release 26.12.0) shows as handed over in the app's *Delivery notes* list.
 - A saved waiting list keeps *Handed over No* when opened: *Handed over* is no longer in the list's filter bar, whose tick box could not keep *No*.
 - A waiting list saved before 0.1.3 never stored *Handed over No*, because the filter bar dropped it when someone saved the list. Open it, set *Handed over* to No again, and save it.
 - On a screen 1366 pixels wide or less, Desk's list shows four columns: the till's hand-over time is then on the delivery note's form and in the list's Report view.
