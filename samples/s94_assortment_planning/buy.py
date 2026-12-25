@@ -274,17 +274,18 @@ class First:
     ``weeks`` {store: a week's sales of the category}; ``curves`` {a line's name: its ``Curve``}; ``units`` {item: (its buying unit,
     how many are in one)}; ``supplied`` the items with a usual supplier; ``taken`` {(item, warehouse): what open transfers still take
     from it}, ``asked`` {(item, warehouse): what is on purchase requests nobody submitted yet}; ``open`` {(item, store): (the change whose
-    first order has not arrived there, whether that one starts the level)}; ``prices`` {item: its list price}; ``week_of`` {a line's name: a week's sales of its similar item
+    first order has not arrived there, whether that one starts the level)}; ``prices`` {item: its list price}; ``costs`` ({item: what one costs to buy, as open to buy counts it}, the money); ``week_of`` {a line's name: a week's sales of its similar item
     in a store that sells it}; ``draft`` it is worked out for the page, where a share is typed beside the figures; ``like`` {the name of a line shared by
     its similar item's sales: {store: a week of them}}. ``wrong`` {a line's name: why its total cannot be shared out}, once the plan is made."""
 
-    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None):
+    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None, costs: tuple | None = None):
         self.draft, self.like, self.wrong = draft, like or {}, {}
         self.weeks, self.curves, self.units, self.supplied, self.taken, self.asked, self.open = weeks, curves, units, supplied, taken, asked, open_
         self.prices, self.currency, self.week_of = prices, currency, week_of
+        self.costs, self.cost_money = costs or ({}, "")
         self.packs: dict = {}                                # {a line in packs: {item: how many one pack holds}}
         self.need: dict = {}                                 # {warehouse: {item: [units to send, the line, the day it is needed, units to keep there]}}
-        self.stats = {"units": 0.0, "stores": set(), "value": 0.0, "priced": True, "bought": 0.0}
+        self.stats = {"units": 0.0, "stores": set(), "value": 0.0, "priced": True, "cost": 0.0, "costed": True, "bought": 0.0}
 
     # ---- one line ----
 
@@ -363,13 +364,16 @@ class First:
         self.stats["stores"] |= buyers | movers
         price = [self.prices.get(z) for z in codes]
         value = sum(p["first_qty"] * num(self.prices.get(p["item"])) for ps in by.values() for p in ps.values()) if all(price) else 0
+        cost = sum(p["first_qty"] * num(self.costs.get(p["item"])) for ps in by.values() for p in ps.values()) if all(self.costs.get(z) for z in codes) else 0
+        self.stats["cost"] += cost
+        self.stats["costed"] = self.stats["costed"] and bool(cost or not made)
         self.stats["value"] += value
         self.stats["priced"] = self.stats["priced"] and bool(value or not made)
         free = curve if not sizes_ else None                 # the sizes are typed: what the curve says of them is not used
         look = self._shared_look(plan, line, shared, len(order), kept, no_home) if shared else []
-        return {"words": self._words(line, items, q, planned, sent, made, value, codes, sizes, already, waiting, len(order), movers, buyers, homes, short, shared),
+        return {"words": self._words(line, items, q, planned, sent, made, self._money(value, cost), codes, sizes, already, waiting, len(order), movers, buyers, homes, short, shared),
                 "look": look + self._look(plan, line, by, free, codes, num(line.get("for_warehouse")) if shared else more, kept, no_home, joins) + [f"{items.named_as(line)}: what {many(len(broken), 'store')} {'buys' if len(broken) == 1 else 'buy'} is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells. Look at {'that request' if len(broken) == 1 else 'those requests'} before {'it is' if len(broken) == 1 else 'they are'} submitted."] * bool(broken), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
-                "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
+                "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "cost": cost, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
                 "by": [[s, got] for s, got in zip(order, dealt)], "held": dealt[-1] if more else [],
                 "share": [[s, round(w, 1), v] for (s, v), w in zip(shared["gets"].items(), shared["weeks"])] if shared else [], "held_back": shared["held"] if shared else 0, "left": shared["left"] if shared else 0}
 
@@ -442,6 +446,10 @@ class First:
             if line["from_date"] < at[2]:
                 at[1:3] = [line, line["from_date"]]
 
+    def _money(self, value: float, cost: float) -> str:
+        """28,512 USD at list price, 14,256 USD at cost: the budget is kept at cost."""
+        return ", ".join([f"{n(round(value, 2))} {self.currency} at list price"] * bool(value) + [f"{n(round(cost, 2))} {self.cost_money} at cost"] * bool(cost))
+
     def _words(self, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short, shared=None) -> list:
         out, week, packs = [], num(self.week_of.get(line["name"])), num(line.get("a_store_gets")) if in_packs(line) else 0
         gets = f"{many(int(packs), 'pack')} of {n(q / packs)}, {n(q)}" if packs else n(q)
@@ -467,7 +475,7 @@ class First:
             why = [f"whole units of {n(unit)}"] * (unit > 1) + [f"the item's least order of {n(short)}"] * bool(short)
             out.append(f"{n(made)} for {n(sent)} planned: {n(made - sent)} added in the stores that buy, to reach {' and '.join(why) or 'what the supplier sells'}.")
         if value:
-            out.append(f"{n(value)} {self.currency} at list price.")
+            out.append(f"{value}.")
         if movers:
             out.append(f"{many(len(movers), 'store')} {'is' if len(movers) == 1 else 'are'} filled" + (f" from {named(sorted(homes))}" if homes else " by transfer") + (f"; {many(len(buyers), 'store')} {'buys' if len(buyers) == 1 else 'buy'} direct" if buyers else "") + ".")
         return [x for x in out if x]
@@ -572,7 +580,7 @@ class First:
                     kinds[kind] += len(parts)
         by = min(p["first_submit"] for _s, p in pairs)
         s = self.stats
-        said_ = [f"{n(s['units'])} {'unit' if s['units'] == 1 else 'units'} for {many(len(s['stores']), 'store')}" + (f", {n(s['value'])} {self.currency} at list price" if s["value"] and s["priced"] else "") + "."]
+        said_ = [f"{n(s['units'])} {'unit' if s['units'] == 1 else 'units'} for {many(len(s['stores']), 'store')}" + (f", {worth}" if (worth := self._money(s["value"] * s["priced"], s["cost"] * s["costed"])) else "") + "."]
         if s["bought"]:
             said_.append(f"{n(s['bought'])} bought for the warehouses that fill them.")
         said_.append(f"{many(sum(kinds.values()), 'draft request')}: " + " and ".join(f"{k} to {w}" for k, w in ((kinds[TO_BUY], "buy"), (kinds[TO_MOVE], "move")) if k) + ". Your buyer submits them: nothing is ordered before that.")

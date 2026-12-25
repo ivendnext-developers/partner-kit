@@ -31,8 +31,10 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
   const c = opts.case;
   if (c === "tally") { out.tally = P.tally(); out.rows = {}; for (const f of ["all", "in", "out", "new", "ending", "changed", ...Object.keys(out.tally)]) { S.filter = f; out.rows[f] = P.rowsShown().map((r) => r[0]); } }
   if (c === "cells") out.cells = S.grid.rows.map((r) => r[8].map((_x, k) => [P.cellPill(r, k)[0], ...P.cellLines(r, k)]));
+  if (c === "worth") { $("cls").hidden = true; $("cls").value = S.cls; $("sort").value = S.sort; P.drawGrid(); out.rows = P.rowsShown().map((r) => r[0]); out.cell = P.cellLines(S.grid.rows[0], 0); out.hidden = $("cls").hidden; out.sort = S.sort; out.off = !!$("sort-value").disabled; }
+  if (c === "again") { P.load(); await tick(); $("again").handlers.click[0](); for (let i = 0; i < 5; i++) await tick(); }
   if (c === "parse") out.parsed = P.parse(opts.text);
-  if (c === "cell") { P.openCell(S.grid.rows[opts.row || 0], opts.at || 0); out.now = $("c-now").textContent; out.stores = $("c-stores").textContent; out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); out.help = [$("c-from-h").textContent, $("c-stop-h").textContent];
+  if (c === "cell") { P.openCell(S.grid.rows[opts.row || 0], opts.at || 0); out.figs = $("c-figs").textContent; out.now = $("c-now").textContent; out.stores = $("c-stores").textContent; out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); out.help = [$("c-from-h").textContent, $("c-stop-h").textContent];
     if (opts.last) { $("c-last").value = opts.last; $("c-last").oninput(); out.stop = $("c-stop").value; }
     if (opts.press) { buttons("c-foot").find((b) => b.textContent === opts.press).click(); await tick(); } }
   if (c === "store") { P.drawStore(); out.know = S.one.rows.map((r) => P.know(r)); out.levels = S.one.rows.map((r) => P.levels(r)); out.cards = $("cards").textContent; out.bar = [$("store-change").hidden, $("store-lines").textContent]; }

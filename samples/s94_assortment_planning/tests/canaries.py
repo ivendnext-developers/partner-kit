@@ -37,6 +37,9 @@ YO, YP, YC, YT = (f"test_otb.{x}Test." for x in ("Open", "Planned", "Price", "Ty
 ZR, ZT, ZC, ZP = (f"test_budgets.{x}Test." for x in ("Read", "Typed", "Change", "Pass"))
 YJ = "test_budget_js.BudgetTest."
 IN, MK, KJ = "intake.py", "service/making.py", "test_budget_js.MakeTest."
+WE, TR, WO, WJ = "week.py", "service/trading.py", "service/worth.py", "service/week.js"
+WW, WR, WH = (f"test_week.{x}Test." for x in ("Weeks", "Rate", "Where"))
+TW, TH, TK, KW = "test_trading.WeekTest.", "test_trading.WhereTest.", "test_trading.KeptTest.", "test_week_js.WeekTest."
 IS, IF, IT = (f"test_intake.{x}Test." for x in ("Sheet", "FirstYear", "Typed"))
 MR, MF_, MT, MK_, MP = (f"test_making.{x}Test." for x in ("Read", "Fill", "Typed", "Taken", "Pass"))
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
@@ -110,7 +113,7 @@ CANARIES = [
     ("a store that joins starts a new item like its cluster did", S, '"similar_item": x.get("similar_item") or None', '"similar_item": None', K + "test_a_store_that_joins_starts_a_new_item_like_the_cluster_did"),
     ("a store that joins takes the days still to come", S, 'if (d := rng.day(x.get(f))) and d > site.today}', "if (d := None)}", K + "test_a_store_that_joins_takes_the_days_still_to_come"),
     ("a store that joined while the change waited", S, "                self.joined_since(door, site, lines,", "                (lambda *a: 0)(door, site, lines,", K + "test_a_store_that_joins_while_a_change_waits_gets_one_of_its_own"),
-    ("a finished change's old notices go", S, "self.keep_budgets, self.old_notices, self.old_readings,", "self.keep_budgets, self.old_readings,", W + "test_the_notices_of_a_change_finished_over_a_year_ago_go"),
+    ("a finished change's old notices go", S, "self.keep_worth, self.old_notices, self.old_readings,", "self.keep_worth, self.old_readings,", W + "test_the_notices_of_a_change_finished_over_a_year_ago_go"),
     ("a line that cannot be done is given up", S, '[["day", ">=", floor.isoformat()]]', "[]", W + "test_what_cannot_be_done_is_given_up_after_fourteen_days"),
     ("a store's transfers are drafted too", S, 'for kind in ("Purchase", rng.TRANSFER):', 'for kind in ("Purchase",):', O + "test_a_transfer_is_drafted_too_and_what_is_left_out_says_why"),
     ("how the store is supplied with the similar item", R, "for i in (item, source) if (k :=", "for i in (item,) if (k :=", G + "test_a_store_filled_from_the_warehouse_stays_so_though_its_figure_comes_from_another"),
@@ -563,9 +566,9 @@ CANARIES = [
     ("a screen that is old takes over nobody's budget", MK, "cells = [[x[0], otb.month_typed(x[1]), rng.text(x[2]), x[3]] for x in body", "cells = [[x[0], otb.month_typed(x[1]), rng.text(x[2]), None] for x in body", MK_ + "test_a_budget_somebody_else_changed_meanwhile_is_not_taken_over"),
     ("a large chain takes all of it at once", MK, "otb.unread, len(cells))", "otb.unread)", MK_ + "test_every_category_of_a_large_chain_is_taken_at_once"),
     ("a budget of nothing stays one through a merge", BG, '"first_on", "budget_read", "read_at") if', '"first_on") if', MP + "test_a_budget_of_nothing_stays_one_when_planned_sales_are_imported_over_it"),
-    ("only sales are sales", MK, '[*mine, ["voucher_type", "in", SOLD], ', "[*mine, ", MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
+    ("only sales are sales", MK, 'if r["kind"] not in SOLD:', "if False:", MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
     ("goods sent on a note are sold", MK, '["Sales Invoice", "Delivery Note"]', '["Sales Invoice"]', MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
-    ("the stock is what it was on the first", MK, 'start[r["category"]] = start.get(r["category"], 0.0) - rng.num(r["amount"])', "pass", MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
+    ("the stock is what it was on the first", MK, "start[g] = start.get(g, 0.0) - amount", "pass", MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
     ("the day's reading is read once", MK, "if kept and not fresh and", "if False and", MR + "test_the_days_first_reading_answers_the_rest_of_the_day"),
     ("and the next day's anew", MK, 'str(kept.get("read_at") or "")[:10] == today and', "", MR + "test_the_days_first_reading_answers_the_rest_of_the_day"),
     ("one company's sales alone", MK, '["is_cancelled", "=", 0], ["company", "=", company]]', '["is_cancelled", "=", 0]]', MR + "test_two_companies_are_never_added"),
@@ -577,7 +580,7 @@ CANARIES = [
     ("a budget taken away leaves the plan", BG, "if v is None and typed == intake.Typed(None, None):", "if v is None:", MK_ + "test_a_budget_typed_on_open_to_buy_stands_on_the_plans_row_and_one_taken_away_leaves_the_plan"),
     ("a file imported again loses no plan", BG, 'if one.get(k) is not None})', "if False})", MP + "test_a_file_imported_again_loses_neither_the_plan_nor_the_first_budget"),
     ("the pass works each plan out once a day", BG, "plan, body = self.plan_in_pass(door, site, company, o, mine, end) if", "plan, body = None if", MP + "test_once_a_day_the_plans_figures_are_worked_out_again"),
-    ("sales that cannot be read hold no budget up", MK, "        except TenantError as e:\n", "        except KeyError as e:\n", MP + "test_sales_that_cannot_be_read_hold_no_budget_up"),
+    ("sales that cannot be read hold no budget up", MK, "        except TenantError as e:\n            print(json.dumps({\"sales_not_read\"", "        except KeyError as e:\n            print(json.dumps({\"sales_not_read\"", MP + "test_sales_that_cannot_be_read_hold_no_budget_up"),
     # its view
     ("what she read is what is set", BJ, "cells.push([r[0], m[0], String(c[P.INTAKE]),", "cells.push([r[0], m[0], String(c[P.SALES]),", KJ + "test_the_planned_intake_is_used_as_it_stands_on_the_screen"),
     ("one month's press sets one month", BJ, "|| months && months.indexOf(m[0]) < 0) return;", ") return;", KJ + "test_one_months_press_sets_that_month_alone"),
@@ -590,6 +593,73 @@ CANARIES = [
     ("a reader has no box in the plan either", BJ, "        if (S.plans) td.appendChild(typed(label(r)", "        if (true) td.appendChild(typed(label(r)", KJ + "test_a_reader_sees_the_plan_and_has_no_box_and_no_button"),
     ("Read again reads the sales too", BJ, "make && fresh === true ? { fresh: 1 } : {}", "{}", KJ + "test_read_again_reads_the_sales_too_and_going_back_reads_open_to_buy"),
     ("a month that is over is not planned", BJ, 'if (view === "make" && $("from").value < S.month) ', "if (false) ", KJ + "test_the_view_opens_on_the_running_month_with_last_year_and_what_is_to_come_in_under_each_cell"),
+    # the week: its sums
+    ("the week starts on the site's own day", WE, "DAYS.index(starts if starts in DAYS else \"Sunday\")", "DAYS.index(\"Monday\")", WW + "test_a_week_starts_on_the_sites_own_first_day"),
+    ("the stock at a week's end is worked back", WE, "now -= self.of(category, j, what)", "now -= 0", WW + "test_the_stock_at_a_weeks_end_is_the_shelves_less_what_moved_since"),
+    ("a week across two months takes its days of each", WE, "sum(self.plans[category, m] * self.part(category, m, k) for m in months)", "max(self.plans[category, m] * self.part(category, m, k) for m in months)", WW + "test_with_no_last_year_a_week_of_a_plan_is_its_days_share_of_each_month"),
+    ("a month's plan falls in its weeks as last year's sales did", WE, "weights = weights if sum(weights.values()) > 0 else days", "weights = days", WW + "test_a_months_plan_falls_in_its_weeks_as_last_years_sales_did"),
+    ("a week in two months has each month's own days", TR, "if otb.month_of(datetime.date.fromisoformat(str(r[\"day\"])[:10]) + then) ==", "if True or otb.month_of(datetime.date.fromisoformat(str(r[\"day\"])[:10]) + then) ==", "test_trading.SheetTest.test_a_week_in_two_months_is_asked_for_what_each_months_days_sold"),
+    ("a store's press names no category", WJ, "{ store: at.store, category: \"\" }", "{ store: at.store }", KW + "test_a_press_on_a_store_lists_its_categories"),
+    ("an order late since before any budget is not waited for", WE, "or open_.counts_late(otb.month_of(d))", "or True", WW + "test_what_is_late_or_due_already_comes_in_the_running_week_as_make_the_budget_waits_for_it"),
+    ("last year is not made up before the chain sold", WE, "return bool(self.began) and self.began <= self.first(k - YEAR)", "return True", WW + "test_last_year_answers_from_the_first_whole_week_the_chain_sold_in"),
+    ("the rate is the last four weeks'", WE, "rate = whole[-RATE:]", "rate = whole", WR + "test_the_season_at_the_rate_of_the_last_four_weeks"),
+    ("a month over its budget adds nothing", WE, "sum(max(0.0, self.open.at(category, m).open)", "sum((self.open.at(category, m).open)", WR + "test_a_month_over_its_budget_adds_nothing_and_one_with_none_is_named"),
+    ("a season that runs out says when", WE, "self.first(out) if out is not None else None", "None", WR + "test_a_season_that_runs_out_says_the_week"),
+    ("what arrived since is in the stock", WE, "self.stock(category, -1) + self.arrived(category, 0)[0]", "self.stock(category, -1)", WR + "test_what_arrived_since_the_last_whole_week_is_in_the_stock"),
+    ("a turn over fewer weeks is brought to a year", WE, "cost / average * year / periods", "cost / average", "test_week.TurnTest.test_the_designs_two_examples"),
+    ("a turn starts with the first whole week", WE, "self.began + datetime.timedelta(days=6)", "self.began", "test_week.TurnTest.test_a_chain_of_five_weeks_is_brought_to_a_year_and_says_over_how_many"),
+    ("A ends at 80 per cent", WE, "A if share < FIRST", "A if share <= FIRST", "test_week.ClassTest.test_on_the_line_and_in_a_tie"),
+    ("nothing sold has no class", WE, "if v > 0), key", "if True), key", "test_week.ClassTest.test_the_designs_ten_styles"),
+    ("the same stores alone are compared", WE, "if (s, k) in self.same:", "if True:", WH + "test_same_stores_leave_out_one_that_opened_and_one_that_shut"),
+    ("a store is asked by each category's own plan", WE, "out[s] = (was[0] + f[5] * self.pace(g), was[1] + f[4])", "out[s] = (was[0] + f[5], was[1] + f[4])", WH + "test_a_store_is_asked_for_its_own_last_year_by_each_category"),
+    ("a plan is not measured on weeks nobody read", WE, "k - YEAR < -HEAD or ", "", WH + "test_a_week_older_than_the_ledger_has_no_pace"),
+    # what is read for it
+    ("an order is not sold twice", TR, 'NOT_SOLD = ["Order", "Delivery", "Quotation"]', 'NOT_SOLD = ["Quotation"]', TW + "test_last_week_beside_the_same_week_last_year"),
+    ("what a till's day close made is not counted again", TR, '["is_consolidated", "=", 0], ', "", TW + "test_an_invoice_beside_the_tills_counts_and_one_a_till_made_does_not"),
+    ("an opening balance is no sale", TR, ', ["is_opening", "!=", "Yes"]', "", TW + "test_an_invoice_beside_the_tills_counts_and_one_a_till_made_does_not"),
+    ("goods given back count at the store of their invoice", TR, 'r.get("store") or r.get("against") or r.get("place")', 'r.get("store") or r.get("place")', TW + "test_an_invoice_beside_the_tills_counts_and_one_a_till_made_does_not"),
+    ("one company's sales", TR, 'mine = [["docstatus", "=", 1], ["company", "=", company]]', 'mine = [["docstatus", "=", 1]]', TW + "test_last_week_beside_the_same_week_last_year"),
+    ("the week's day changed on the site is followed at once", TR, "if not kept or kept.start != week.first_of(site.today, site.week_starts).isoformat():", "if not kept:", TW + "test_a_week_that_starts_on_monday_where_the_site_says_so"),
+    ("a category with no plan is not set against the others'", TR, "sum(t.sum(h, ks, week.COST) for h in tops)", "cell[5]", TW + "test_the_plan_stands_beside_what_was_sold_at_cost"),
+    ("the store furthest behind stands first", TR, "return sorted(out, key=_behind)", "return sorted(out, key=lambda r: -r[1][0])", TH + "test_the_furthest_behind_stands_first_though_another_sells_more"),
+    ("a season's orders are read when the page opens", TR, 'not body.get("again")', "False", "test_trading.SheetTest.test_orders_are_read_anew_when_it_opens_and_not_at_the_next_press"),
+    ("the weeks are written once a day", TR, '(str(read.get("written_on") or "")[:10] == today or', "(False or", TK + "test_the_pass_writes_the_weeks_of_the_first_levels_once_a_day"),
+    ("a week that did not change is not saved", TR, "round(rng.num(was.get(f)), 2) != v for f", "True for f", TK + "test_the_next_week_moves_the_mark_and_writes_what_changed_alone"),
+    ("weeks of another first day go", TR, "            door.delete(rng.WEEK, r[\"name\"])", "            pass", TK + "test_weeks_from_before_the_week_started_on_another_day_go"),
+    ("a pass with a minute left does not begin", TR, "            if end - time.monotonic() < TIME_FOR_SALES:\n", "            if False:\n", TK + "test_a_pass_cut_off_goes_on_with_the_next"),
+    ("a deep category without a budget is not kept", TR, "if 0 < tree.depth(g) <= 2}", "if tree.depth(g)}", TK + "test_a_deeper_category_is_kept_where_it_has_a_budget"),
+    # what an item is worth
+    ("a cluster's value is its own units", GR, "round(max(0.0, f[0]) * one.get(i, (0.0, 0.0))[0], 2)", "round(chain.get(i, [0])[0], 2)", "test_worth.GridTest.test_the_figures_stand_in_each_cell_once_they_are_read"),
+    ("a write-off is no sale", WO, ', ["voucher_type", "in", SOLD], span', ", span", "test_worth.GridTest.test_the_figures_stand_in_each_cell_once_they_are_read"),
+    ("two moneys are not added", WO, 'if len(money) == 1 else ([], "")', 'if money else ([], "")', "test_worth.GridTest.test_stores_with_books_in_two_moneys_have_no_sales_value"),
+    ("an item out of the range gets no class", WO, ', ["in_range", "=", 1]]', "]", "test_worth.LinesTest.test_the_pass_writes_them_on_the_range_lines_that_were_read"),
+    ("the lines are written once for a reading", WO, 'door.update(rng.READING, r["name"], {"written_on": site.today.isoformat()})', "pass", "test_worth.LinesTest.test_the_pass_writes_them_on_the_range_lines_that_were_read"),
+    ("half a buy's cost is not shown as all of it", BY, "if all(self.costs.get(z) for z in codes) else 0", "", "test_worth.CostTest.test_a_first_order_says_what_it_costs_beside_its_list_price"),
+    # what the reviews found
+    ("a line has its own money's figures", WO, ' if kept.get((site.stores.get(x["store"]) or {}).get("company")) == r["size_figures"]}', "}", "test_worth.LinesTest.test_each_money_has_its_own_figures_on_its_own_stores"),
+    ("the chain is every company of that money", WO, "return (sorted(f for f, m in kept.items() if m in money),", "return (sorted(f for f in firms if f),", "test_worth.LinesTest.test_the_whole_chain_is_every_company_that_keeps_its_books_in_that_money"),
+    ("a new store's growth is its own", WE, "whole * (f[4] / f[0]) / (f[5] / f[2]) if", "whole if", WH + "test_a_new_stores_growth_is_not_asked_of_the_old_ones"),
+    ("what is two months late is waited for", WE, "otb.month_of(d) >= otb.plus(open_.now, -OVERDUE)", "otb.month_of(d) >= open_.now", WW + "test_what_is_late_or_due_already_comes_in_the_running_week_as_make_the_budget_waits_for_it"),
+    ("a budget is made without the tills", MK, "print(json.dumps({\"tills_not_read\": e.code or 0}), flush=True)\n            return None", "raise", TK + "test_tills_that_do_not_answer_hold_up_neither_the_budget_nor_another_company"),
+    ("another company's weeks do not wait", TR, "print(json.dumps({\"weeks_not_read\": e.code or 0}), flush=True)\n                continue", "raise", TK + "test_tills_that_do_not_answer_hold_up_neither_the_budget_nor_another_company"),
+    ("tills that do not answer are asked once an hour", TR, 'read["read_at"][:13] == self.otb_clock(site)[:13]', "False", TK + "test_tills_that_do_not_answer_hold_up_neither_the_budget_nor_another_company"),
+    ("no cost known is no margin of 100", WE, "if net > 0 and cost > 0 else None", "if net > 0 else None", "test_week.ClassTest.test_sold_through_margin_and_the_price_of_one"),
+    ("a gap before a late delivery is said", WE, 'if r["out"] and r["ends"] >= 0:', "if False:", WR + "test_a_gap_before_a_late_delivery_is_said_though_the_season_ends_with_stock"),
+    ("a department is measured by its categories' plans", WE, "(category is None or category in self.t.tree.above[g])", "(category in (None, g))", TH + "test_a_department_planned_through_its_categories_is_measured_by_them"),
+    ("a store's stock is its own", TR, "if s == store else ())\n        for g, f in", "if True else ())\n        for g, f in", TH + "test_the_categories_of_a_store_beside_what_the_plan_asks"),
+    ("what she searched for goes with the list", WJ, 'function look(at) { $("q").value = "";', "function look(at) {", KW + "test_what_she_searched_for_does_not_hide_the_next_list"),
+    ("stores that could not be read are said", WJ, 'if (a.state !== "ok") { P.note(a.why || "It could not be read. Try again.", true); W.at = null; drawWhere(); return; }', "", KW + "test_stores_that_could_not_be_read_are_said_and_the_categories_come_back"),
+    ("a class that is not read yet filters nothing", PJ, 'S.cls = $("cls").value = ""; if (S.sort', "if (S.sort", J + "test_the_grid_sorts_by_sell_through_and_by_value_and_keeps_one_class"),
+    ("the least sold through stands first", PJ, 'if (S.sort === "through") total', "if (false) total", J + "test_the_grid_sorts_by_sell_through_and_by_value_and_keeps_one_class"),
+    ("Read again reads the value too", PJ, "S.worthNew ? { again: 1 } : {}", "{}", J + "test_read_again_reads_the_sales_value_again"),
+    # its view
+    ("Back goes one list back", WJ, "W.at = W.trail.pop() || null;", "W.at = null;", KW + "test_from_a_categorys_stores_on_to_one_of_them_and_back_one_at_a_time"),
+    ("a season long over is not opened on", TR, "// 7 >= -FOUR:", "// 7 >= -99:", "test_trading.SheetTest.test_the_season_is_hers_to_pick_and_stays_inside_the_year"),
+    ("a press on a category lists its stores", WJ, "look({ category: r[0] }); }, \"Show the stores of \" + r[0]), tr); body", "look({ store: r[0] }); }, \"Show the stores of \" + r[0]), tr); body", KW + "test_a_press_on_a_category_lists_its_stores"),
+    ("a store not compared says so", WJ, "if (!c[COMPARED]) sub(td,", "if (false) sub(td,", KW + "test_a_press_on_a_category_lists_its_stores"),
+    ("a plan is behind in words", WJ, '(by < 0 ? " behind" : " ahead")', '""', KW + "test_the_categories_of_last_week"),
+    ("another company's weeks are not left on the screen", BJ, "week.clear(); CARDS", "CARDS", KW + "test_what_fails_leaves_the_last_figures_and_going_back_opens_the_other_view"),
+    ("Read again reads the sales", WJ, "fresh ? { fresh: 1 } : again", "false ? { fresh: 1 } : again", KW + "test_read_again_reads_sales_too_and_with_no_plan_there_is_no_column_for_one"),
 ]
 
 

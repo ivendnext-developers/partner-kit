@@ -12,6 +12,7 @@
     POST /rng/api/item               one item in one cluster, store by store
     POST /rng/api/prices             the list prices of the rows on the screen
     POST /rng/api/attributes         which styles of an item group are made in which color, size, material: what the page filters by
+    POST /rng/api/worth              what the items of a category sold for and cost, in the whole chain (worth.py)
     POST /rng/api/options            the options in the clusters' ranges against the number their planner set, once a line was saved
     POST /rng/api/lines              lines put into the planner's change, or taken off it
     POST /rng/api/paste              rows of a spreadsheet: each difference from the range becomes a line
@@ -48,11 +49,11 @@ from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver", "/rng/otb": "otb", "/rng/otb-look": "otb_look"}         # extension_subscriptions[].key, by route
 HTML = {"/rng/deliver": "deliver.html", "/rng/otb": "budget.html", "/rng/otb-look": "budget.html"}      # the others open page.html
-STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "budget.js": ("budget.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
+STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "budget.js": ("budget.js", "text/javascript; charset=utf-8"), "week.js": ("week.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
-API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options")
+API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options", "worth")
 OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
-OTB = ("otb_read", "otb_set", "otb_lines", "otb_plan", "otb_plan_set")      # the page *Open to buy* (budgets.py) and its view *Make the budget* (making.py)
+OTB = ("otb_read", "otb_set", "otb_lines", "otb_plan", "otb_plan_set", "otb_week", "otb_where")      # the page *Open to buy* (budgets.py) and its views *Make the budget* (making.py) and *By week* (trading.py)
 VERBS = {**dict.fromkeys(API, ("plan", "look")), **dict.fromkeys(OUT, ("deliver",)), **dict.fromkeys(OTB, ("otb", "otb_look"))}      # which pages may make a call
 WRITES = {**dict.fromkeys(("lines", "paste", "start", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), **dict.fromkeys(("otb_set", "otb_plan_set"), ("otb", "Budgets are typed by a range planner or an approver. You can read them."))}      # and the one that may write
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
@@ -262,6 +263,10 @@ class RangePlan:
             if store and not color:
                 own.setdefault(item, {})[store] = int(bool(cells.book.live(x, today)))
         figs = [grid.figures(seen.site.clusters[c], readings["figs"], own) for c in clusters]
+        chain, money, worth_at = self.worth_of(door, seen, group, period, stores)
+        for f in figs if chain is not None else ():           # [.., its sales value here, its margin, its class here and in the chain]
+            for i, v in grid.worth(f, chain).items():
+                f[i] += [round(v[0]), v[1], v[3], v[5]]
         fresh = self.fresh(seen, [(r["name"], c, "", [x], seen.site.clusters[c]) for r in rows for c in clusters if (x := book.line(r["name"], c)) and book.live(x, today)]
                            + [(i, x["cluster"], x["color"], [x], seen.site.clusters[x["cluster"]]) for i, xs in cells.apart.items() for x in xs if x.get("cluster") in clusters and not x.get("store") and book.live(x, today)])
         busy = {x["item"] for x in open_lines}
@@ -279,7 +284,7 @@ class RangePlan:
                             next((x["similar_item"] for x in (book.line(i, c) for c in clusters) if x and x.get("similar_item")), ""), int(rng.num(r.get("lead_time_days"))), row, int(seen.orderable(r))])
         started = {x["cluster"] for x in lines if x.get("cluster")}
         options = seen.options(clusters, [x for x in open_lines if x["range_change"] == mine])
-        return {"rows": out, "clusters": [[c, len(seen.site.clusters[c]), int(c in started)] for c in clusters], "options": options, "stores": len(stores), **seen.dated(period), **readings["told"], **self.my_change(seen, changes, open_lines, mine)}
+        return {"rows": out, "clusters": [[c, len(seen.site.clusters[c]), int(c in started)] for c in clusters], "options": options, "stores": len(stores), "money": money, "worth": int(chain is not None and worth_at >= f"{today.isoformat()} 00:00:00"), **seen.dated(period), **readings["told"], **self.my_change(seen, changes, open_lines, mine)}
 
     @staticmethod
     def fresh(seen: Seen, places: list) -> dict:
@@ -689,9 +694,9 @@ class Seen:
                                                                               "unread": len(stores) - len(got)}}
 
     def held_at(self, store: str) -> dict:
-        """{item: (in stock, on order)} at one store, what it asked for counted as on its way."""
-        return {b["item_code"]: (rng.num(b.get("actual_qty")), rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))) for b in
-                self.door.rows("Bin", ["item_code", "actual_qty", "ordered_qty", "indented_qty"], [["warehouse", "=", store]])}
+        """{item: (in stock, on order, what that stock is worth)} at one store, what it asked for counted as on its way."""
+        return {b["item_code"]: (rng.num(b.get("actual_qty")), rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty")), rng.num(b.get("stock_value"))) for b in
+                self.door.rows("Bin", ["item_code", "actual_qty", "ordered_qty", "indented_qty", "stock_value"], [["warehouse", "=", store]])}
 
     def work(self, body: dict, items=None) -> tuple[dict, list, str]:
         """(the changes not carried into the range yet, their lines, the draft the page is on: the one it names, else this

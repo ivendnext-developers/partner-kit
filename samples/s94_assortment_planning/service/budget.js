@@ -1,11 +1,12 @@
 /* S94 — the page *Open to buy*. It holds no secret: Desk opens it with a signed context in the address's fragment (#ctx=…), sent once to the page's own
    server, which answers with a session kept in memory. It works nothing out: every figure and every sum comes from the server. A budget is saved as it is typed.
-   Two views: *Open to buy*, and *Make the budget*, where planned sales are filled or typed and the planned intake that follows is used as the budget. */
+   Three views: *Open to buy*; *Make the budget*, where planned sales are filled or typed and the planned intake that follows is used as the budget; and *By week*, in week.js. */
 (function () {
   "use strict";
   var BUDGET = 0, ARRIVED = 1, COMES = 2, LATE = 3, OPEN = 4, PLANNED = 5, AFTER = 6, INNER = 7, STANDS = 8, WAS_FIRST = 9;      /* a cell, as the server lists it */
   var P = { LAST: 0, SALES: 1, START: 2, WEEKS: 3, ENDS: 4, INTAKE: 5, BOUGHT: 6, SOLD: 7, BUDGET: 8, FIRST: 9, INNER: 10, INNER_IN: 11, WHY: 12 };      /* a cell of the plan */
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var CARDS = ["season-card", "month-card", "make-card", "sheet-card", "week-card", "weeks-card"], week;      /* week: the view By week, in week.js */
   var $ = function (id) { return document.getElementById(id); };
   var S = { t: null, plans: false, data: null, shown: {}, at: "", job: 0, waits: 0, saving: Promise.resolve(), drawing: false, money: {}, view: "open", plan: null, cat: "", scope: "" };
 
@@ -29,6 +30,7 @@
 
   /* ── what is read ── */
   function read(fresh) {
+    if (S.view === "week") { week.read(fresh === true); return; }
     var job = ++S.job, make = S.view === "make"; $("read").textContent = make ? "Reading a year of sales. The first time in a day this can take a minute…" : "Reading orders and receipts…"; $("again").disabled = true;
     S.saving = S.saving.then(function () { return post(make ? "otb_plan" : "otb_read", about(make && fresh === true ? { fresh: 1 } : {})); }).then(function (a) {
       if (job !== S.job) return; $("again").disabled = false;
@@ -42,18 +44,19 @@
   function told() { var a = shown(); $("read").textContent = !a ? "" : S.view === "make" ? "Sales and stock read " + when(a.sales_at) + "; orders " + when(a.read_at) + "." : "Orders and receipts read " + when(a.read_at) + "."; }
 
   /* ── which categories stand on the screen: the first level; what a person opened; what has a budget, with the categories it is in; what is searched for ── */
-  function listed() {
-    var make = S.view === "make", rows = shown().rows, q = $("q").value.trim().toLowerCase(), up = [], out = [], keep = {};
+  function listed(rows, has_) {      /* rows, has_: another view's own, and which of them it has something for */
+    var make = S.view === "make", q = $("q").value.trim().toLowerCase(), up = [], out = [], keep = {}; rows = rows || shown().rows;
     rows.forEach(function (r, i) {
       up.length = r[1]; r.up = up.slice(); up[r[1]] = i; r.kids = i + 1 < rows.length && rows[i + 1][1] > r[1];
-      var has = r[2].some(function (c) { return c && (make ? c[P.SALES] != null || c[P.BUDGET] != null : c[BUDGET] != null); }), parent = r.up[r.up.length - 1];
+      var has = has_ ? has_(r) : r[2].some(function (c) { return c && (make ? c[P.SALES] != null || c[P.BUDGET] != null : c[BUDGET] != null); }), parent = r.up[r.up.length - 1];
       r.found = !q || r[0].toLowerCase().indexOf(q) >= 0; if (q ? r.found : has || r[1] === 1 || r[1] > 1 && S.shown[rows[parent][0]] && keep[parent]) { keep[i] = 1; if (has || q) r.up.forEach(function (p) { if (rows[p][1] > 0) keep[p] = 1; }); }
     });
     rows.forEach(function (r, i) { if (keep[i]) out.push(r); }); return out;
   }
-  function name(r) {
+  function name(r, press, label) {
     var td = make("td", "rng-otb-name rng-in-" + Math.min(4, Math.max(0, r[1] - 1))), t = S.shown[r[0]];
     if (r.kids && r[1] > 0) { var b = link(t ? "−" : "+", function () { S.shown[r[0]] = !t; draw(); }, (t ? "Close " : "Open ") + r[0]); b.className += " rng-otb-tick"; b.setAttribute("aria-expanded", t ? "true" : "false"); td.appendChild(b); }
+    if (press) { var w = link(r[0], press, label); w.dir = "auto"; td.appendChild(w); return td; }
     if (S.view === "make") { var c = link(r[0], function () { S.cat = r[0]; draw(); }, "Show " + r[0] + " month by month"); c.dir = "auto"; c.setAttribute("aria-pressed", r[0] === S.cat ? "true" : "false"); td.appendChild(c); return td; }
     var s = make("span", "", r[0]); s.dir = "auto"; td.appendChild(s); return td;
   }
@@ -166,7 +169,7 @@
       S.taking = cells; $("t-words").textContent = "This sets " + (cells.length === 1 ? "1 budget" : n(cells.length) + " budgets") + (at.length > 1 ? ", from " + at[0][1] + " to " + at[at.length - 1][1] : ", for " + at[0][1]) + ". " + (over === 1 ? "1 takes" : n(over) + " take") + " the place of a budget that is there."; ivnKit.openDialog($("d-take"));
     });
   }
-  function draw() { if (S.view === "make") { if (!S.plan) return; var some = listed(); show("make-card", true); told(); drawMake(some); drawSheet(some); return; } if (!S.data) return; var rows = listed(); show("season-card", true); show("month-card", true); told(); drawSeason(rows); drawMonth(rows); }
+  function draw() { if (S.view === "week") { week.draw(); return; } if (S.view === "make") { if (!S.plan) return; var some = listed(); show("make-card", true); told(); drawMake(some); drawSheet(some); return; } if (!S.data) return; var rows = listed(); show("season-card", true); show("month-card", true); told(); drawSeason(rows); drawMonth(rows); }
 
   /* ── what was typed, filled or taken ── */
   function save(what) {
@@ -214,13 +217,15 @@
     show("views", true); show("pickers", true); read();
   }
   function see(view) {
-    if (view === S.view) return; S.view = view; S.data = S.plan = null; ["open", "make"].forEach(function (v) { $("see-" + v).setAttribute("aria-pressed", v === view ? "true" : "false"); }); ["season-card", "month-card", "make-card", "sheet-card"].forEach(function (c) { show(c, false); });
+    if (view === S.view) return; S.view = view; S.data = S.plan = null; ++S.job; ["open", "make", "week"].forEach(function (v) { $("see-" + v).setAttribute("aria-pressed", v === view ? "true" : "false"); }); CARDS.forEach(function (c) { show(c, false); }); show("from-f", view !== "week"); show("count-f", view !== "week");
     if (view === "make" && $("from").value < S.month) $("from").value = S.month; read();      /* a month that is over is not planned */
   }
+  week = window.rngWeek({ $: $, make: make, clear: clear, show: show, n: n, head: head, link: link, day: day, option: option, post: post, name: name, listed: listed, note: note, when: when, on: function () { return S.view === "week"; }, money: function () { return S.money[$("company").value]; },
+    reading: function (words) { $("read").textContent = words; $("again").disabled = true; }, done: function () { $("again").disabled = false; } });
   function wire() {
     var hash = window.location.hash || "", ctx = hash.indexOf("#ctx=") === 0 ? hash.slice(5) : ""; if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
-    $("company").addEventListener("change", function () { try { window.localStorage.setItem("rng:company", this.value); } catch (e) { /* a private window keeps nothing */ } S.data = null; S.plan = null; ["season-card", "month-card", "make-card", "sheet-card"].forEach(function (c) { show(c, false); }); read(); });
-    $("from").addEventListener("change", function () { read(); }); $("count").addEventListener("change", function () { read(); }); $("again").addEventListener("click", function () { read(true); }); $("see-open").addEventListener("click", function () { see("open"); }); $("see-make").addEventListener("click", function () { see("make"); });
+    $("company").addEventListener("change", function () { try { window.localStorage.setItem("rng:company", this.value); } catch (e) { /* a private window keeps nothing */ } S.data = null; S.plan = null; week.clear(); CARDS.forEach(function (c) { show(c, false); }); read(); });
+    $("from").addEventListener("change", function () { read(); }); $("count").addEventListener("change", function () { read(); }); $("again").addEventListener("click", function () { read(true); }); $("see-open").addEventListener("click", function () { see("open"); }); $("see-make").addEventListener("click", function () { see("make"); }); $("see-week").addEventListener("click", function () { see("week"); });
     $("scope").addEventListener("change", function () { S.scope = this.value; if (S.scope) { S.cat = S.scope; draw(); } }); $("fill").addEventListener("click", fill); $("take").addEventListener("click", function () { take(scoped()); }); $("take-yes").addEventListener("click", function () { var cells = S.taking; S.taking = null; if (cells) save({ budgets: cells }); }); $("q").addEventListener("input", draw);
     if (!ctx) { note("Open this page from the menu in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });

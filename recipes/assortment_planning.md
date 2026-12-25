@@ -278,6 +278,29 @@ By hand, in December, for bags that will have 2,000 in stock on 1 January with n
 - **Set what the person read.** The button sends the figures on the screen, not *work it out and save it*. A figure typed a moment before is worked in first, and budgets that are there already are asked about.
 - **Keep the first budget** as it stood at the end of the day it was given: a slip put right the same day is not what anybody promised.
 
+<a id="by-week"></a>
+### By week
+
+On a Monday a planner is asked why one store is behind, and which department it is. The view *By week* sets each category's last week beside the same week last year and beside its plan; a press on a category lists its stores, and a press on a store lists its categories. The code is `week.py` (the sums and the words), `service/trading.py` (the reads, the page's calls and the pass) and `service/week.js`.
+
+![By week: last week by category, and one category week by week](../samples/s94_assortment_planning/screenshots/15_by_week.png)
+
+**What the plan asks of one store** is that store's own last year, moved as the plan moves the category's. By hand, for shoes in one week: the chain's sales cost 640 a year ago and 700 is planned, so the plan asks for 700 ÷ 640 of last year, 1.094. A store that opened since made 300 of this year's 1,700 in sales, and that part of the plan is its own: 1.094 × 1,400 ÷ 1,700 = 0.901 is asked of the others. A store that sold 1,200 a year ago is asked for 1,081; it sold 900, and is 181 behind.
+
+**What to copy:**
+
+- **Read sales as sums.** `sum(base_net_amount)` and `sum(stock_qty)` on the lines of *POS Invoice* and of *Sales Invoice*, grouped by item group and day. Of the first, leave out the modes *Order*, *Delivery* and *Quotation*; of the second, those with `is_consolidated` 1, which a till's day close made, and opening invoices. [*Sales vs last year*](sales_vs_last_year.md) and [*Daily flash report*](daily_flash.md) count the same. No sale, customer or cashier is read.
+- **The same week last year is 52 weeks back,** so a Saturday stands beside a Saturday. Start the week on the site's own day: `first_day_of_the_week` in *System Settings*, Sunday where nobody set it.
+- **Leave a new store's part of the plan with the new store.** Growth planned for a store that opened in spring, asked of every store, makes each of the old ones read as behind.
+- **Compare the same stores.** A store counts in a week where it sold in that week both years. One that opened since is shown and not compared, or the chain looks better than its stores are.
+- **Keep money at one measure in a sum.** A plan, a cost and a stock are at cost, and sales at selling price: set the plan beside the cost of what was sold, and say on each column which it is.
+- **Give each week the part of the month's plan that it had of last year's sales.** Spread evenly, December's plan asks too little of the week before Christmas and too much of the first, and every store reads as ahead or behind for no reason of its own. With no last year, each day has the same.
+- **The stock at the end of a week that is over** is what the shelves are worth now, less what the ledger says moved since that day.
+- **Keep what is read each day, and work out the rest when asked.** Two years of 1.2 million till lines and thirteen months of 3 million ledger lines take 10 seconds together: once a day, on one small record. The stores of a week are 0.6 seconds: read then, and never kept. 300 stores by 10 categories by 78 weeks would be 234,000 records.
+- **Say where a rate comes from.** The season goes on as its last four weeks did: *At the rate of the last 4 weeks, …*. It adds what is ordered to come by the last day and what is overdue, and names the month that has no budget.
+
+**Stock turn** is the cost of a year's sales, divided by the average of the stock at its week ends. A chain that has sold for less than a year is brought to a year, and the record says over how many weeks. **ABC classes** sort the items of a category by sales value, the largest first: an item is A while those before it make less than 80% of the sales, B while they make less than 95%, then C. Both are Report Builder reports over records the app writes, since such a report neither adds nor divides.
+
 <a id="a-size-curve"></a>
 ### A size curve
 

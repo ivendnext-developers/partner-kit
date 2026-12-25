@@ -98,7 +98,7 @@ class BuyView:
             out[name] = {**out.get(name, {}), "wrong": why[:1].upper() + why[1:]}
         for name, f in out.items():                          # what the line holds, so a page that was open shows it as it is
             f["line"] = {k: typed_[name].get(k) or (0 if k in (*NUMBERS, "in_packs") else "") for k in (*SET, "modified")} | {"first": int(buy.asks(typed_[name])), "shared": int(buy.by_share(typed_[name]))}
-        return {"figs": out, "currency": first_.currency if first_ else "", "left": len(stores - set(report))}
+        return {"figs": out, "currency": first_.currency if first_ else "", "cost_money": first_.cost_money if first_ else "", "left": len(stores - set(report))}
 
     @staticmethod
     def whole(door, seen, site, every: list) -> tuple[str, set]:
@@ -129,7 +129,7 @@ class BuyView:
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         out = {"words": f.get("words") or [], "look": y["look"], "week": week, "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
                "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
-               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
+               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
             by, units, words = {rng.fold(w): i for i, (w, _q) in enumerate(f.get("sizes") or [])}, f.get("units") or 0, {rng.fold(items.size_of(z)) for z in sized}
             rows = curve.figures() if curve else []

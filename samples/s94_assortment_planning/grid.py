@@ -16,8 +16,9 @@ import re
 import zlib
 
 import rng
+import week
 
-SOLD, DAY, STOCK, COMING, ORDERED, DRY, LOW, HIGH, LEAST, MOST = range(10)      # a reading's figures for one style at one store
+SOLD, DAY, STOCK, COMING, ORDERED, DRY, LOW, HIGH, LEAST, MOST, STOCK_COST = range(11)      # a reading's figures for one style at one store
 YES, NO = {"yes", "y", "1", "x", "true", "in"}, {"no", "n", "0", "false", "out"}
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
 
@@ -32,25 +33,26 @@ def _short(v: float, places: int = 3):
 
 def reading(items: rng.Items, report: dict, held: dict, first: datetime.date, last: datetime.date) -> dict:
     """{style or item: its figures at one store}, those with none left out. ``report`` {item: the report's line}, ``held`` {item:
-    (in stock, on order)}."""
+    (in stock, on order, what that stock is worth)}."""
     out: dict = {}
     for code in {*report, *held}:
         row = items.row.get(code)
         if not row or rng.num(row.get("has_variants")):
             continue
-        r, (stock, coming) = report.get(code) or {}, held.get(code, (0.0, 0.0))
-        f = out.setdefault(row.get("variant_of") or code, [0.0, 0.0, 0.0, 0.0, 0, 0, None, None, None, None])
+        r, (stock, coming, cost) = report.get(code) or {}, held.get(code, (0.0, 0.0, 0.0))
+        f = out.setdefault(row.get("variant_of") or code, [0.0, 0.0, 0.0, 0.0, 0, 0, None, None, None, None, 0.0])
         sold = rng.num(r.get("sold"))
         f[SOLD] += sold
         f[DAY] += rng.a_day(r, first, last) if sold > 0 else 0
         f[STOCK] += stock
         f[COMING] += coming
+        f[STOCK_COST] += cost
         f[DRY] |= int(bool(r.get("ran_out")))
         if rng.ordered(r):
             f[ORDERED] += 1
             for k, better, v in ((LOW, min, r.get("level_now")), (HIGH, max, r.get("level_now")), (LEAST, min, r.get("qty_now")), (MOST, max, r.get("qty_now"))):
                 f[k] = rng.num(v) if f[k] is None else better(f[k], rng.num(v))
-    return {k: [_short(f[SOLD]), _short(f[DAY], 4), _short(f[STOCK]), _short(f[COMING]), f[ORDERED], f[DRY], *(_short(v or 0) for v in f[LOW:])] for k, f in out.items() if any(f)}
+    return {k: [_short(f[SOLD]), _short(f[DAY], 4), _short(f[STOCK]), _short(f[COMING]), f[ORDERED], f[DRY], *(_short(v or 0) for v in f[LOW:STOCK_COST]), _short(f[STOCK_COST], 2)] for k, f in out.items() if any(f)}
 
 
 # what a report's line keeps of itself for the view *Buy*, which works the sizes out as the send does (``buy.First``, ``rng.Plan``)
@@ -99,13 +101,13 @@ def unpack(text: str | None) -> dict:
 
 def figures(stores, readings: dict, own: dict) -> dict:
     """{item: [sold, stores that sold it, a week in those stores, in stock, on order, stores that order it, stores where it ran
-    out, stores that order it and have no line of their own]} for a group of stores. ``readings`` {store: its reading, packed: one
+    out, stores that order it and have no line of their own, what its stock is worth at cost, how much of it sold through in per cent]} for a group of stores. ``readings`` {store: its reading, packed: one
     is opened at a time, for all of a large chain's at once would fill the function's memory}, ``own`` {item: the stores with a
     line of their own}."""
     acc: dict = {}
     for s in sorted(stores):
         for item, r in unpack(readings.get(s)).items():
-            a = acc.setdefault(item, [0, 0, 0.0, 0, 0, 0, 0, 0])
+            a = acc.setdefault(item, [0, 0, 0.0, 0, 0, 0, 0, 0, 0.0])
             a[0] += r[SOLD]
             if r[SOLD] > 0:
                 a[1] += 1
@@ -115,10 +117,22 @@ def figures(stores, readings: dict, own: dict) -> dict:
             a[5] += r[ORDERED] > 0
             a[6] += r[DRY]
             a[7] += r[ORDERED] > 0 and s not in own.get(item, ())
+            a[8] += r[STOCK_COST] if len(r) > STOCK_COST else 0
     for a in acc.values():
+        a.append(week.sold_through(a[0], a[3]))
+        a[8] = round(a[8])
         a[2] = _short(a[2] / a[1], 1) if a[1] else 0
         a[0], a[3], a[4] = (_short(a[k]) for k in (0, 3, 4))
     return acc
+
+
+def worth(figs: dict, chain: dict) -> dict:
+    """{item: [its sales value in these stores, its margin, how much of it sold through, its class here, what its stock is worth, its class in the chain]}: its units here at what one sold for on average
+    in the chain. ``figs`` from ``figures``, ``chain`` {item: [net, units, cost, units that cost it]}."""
+    one = {i: week.unit_price(dict(zip(("net", "units", "cost", "cost_units"), v))) for i, v in chain.items()}
+    value = {i: (round(max(0.0, f[0]) * one.get(i, (0.0, 0.0))[0], 2), f[0]) for i, f in figs.items()}
+    here, everywhere = week.classes(value), week.classes({i: (v[0], v[1]) for i, v in chain.items()})
+    return {i: [value[i][0], week.margin(*one[i]) if i in one else None, f[9], here[i], f[8], everywhere.get(i, week.NONE)] for i, f in figs.items()}
 
 
 # ---- how an item stands --------------------------------------------------------------------------------------------------

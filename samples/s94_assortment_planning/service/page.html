@@ -58,7 +58,8 @@
         <span id="filters" class="rng-chips" role="group" aria-label="Show"></span>
         <select id="brand" class="ivn-select rng-small" aria-label="Brand"></select>
         <select id="attr" class="ivn-select rng-small" aria-label="Made in" hidden></select>
-        <select id="sort" class="ivn-select rng-small" aria-label="Sort"><option value="name">By name</option><option value="most">Sold, most first</option><option value="least">Sold, least first</option></select>
+        <select id="sort" class="ivn-select rng-small" aria-label="Sort"><option value="name">By name</option><option value="most">Sold, most first</option><option value="least">Sold, least first</option><option value="through">Sold through, lowest first</option><option id="sort-value" value="value">Sales value, most first</option></select>
+        <select id="cls" class="ivn-select rng-small" aria-label="Class" hidden><option value="">Any class</option><option value="A">A: the first 80% of sales</option><option value="B">B: the next 15%</option><option value="C">C: the last 5%</option><option value="No sales">No sales</option></select>
         <span class="ivn-spacer"></span>
         <span id="many" class="ivn-row planner"><span id="ticked" class="ivn-muted">No rows ticked</span>
           <button id="add-to" type="button" class="ivn-btn ivn-btn-sm" disabled>Add to</button><button id="take-out" type="button" class="ivn-btn ivn-btn-sm" disabled>Take out of</button></span>

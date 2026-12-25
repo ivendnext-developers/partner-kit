@@ -1,6 +1,7 @@
 """Open to buy end to end against the stand-in retailer: budgets typed, pasted and imported; what arrived, what is still to come and what is late; a first order from its draft to its
 order; what a change says of the budget; and what the pass keeps in step. The day is 12 February 2027, and every figure is worked out by hand."""
 
+import time
 import unittest
 
 from standin import NOW
@@ -8,7 +9,8 @@ from test_page import PageCase
 from test_orders import Firsts
 from test_service import SEASON
 
-import budgets  # noqa: E402, I001
+import app  # noqa: E402, I001
+import budgets  # noqa: E402
 import rng  # noqa: E402
 from retailer import TenantError  # noqa: E402
 
@@ -394,7 +396,7 @@ class ChangeTest(Money, Firsts):
         self.d.calls.clear()
         c = self.launch()
         self.send(c)
-        self.run_pass()
+        self.svc.keep_budgets(self.d, app.Site(self.d, self.svc.now()), time.monotonic() + 900)      # the weeks read them, once a day
         self.assertEqual((self.said(c), [x for x in self.d.calls if x[1] in ("Purchase Receipt", "Purchase Invoice")]), ([""], []))
 
 

@@ -48,6 +48,40 @@ class PageTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr[-1500:])
         return json.loads(p.stdout)
 
+    def test_a_cell_says_what_it_sold_through_its_class_its_value_and_its_stock_at_cost(self):
+        worth = [116, 4, 2.3, 71, 0, 4, 2, 0, 3887, 62.0, 12976, 51.1, "B", "A"]
+        out = self.run_("cells", grid={"clusters": [["Main street", 4, 1], ["Small", 3, 1]], "money": "USD", "worth": 1, "rows": [row("coast", [1, worth], [1, [0, 0, 0, 7, 0, 0, 0, 0, 351, 0, 0, 51.1, "No sales", "A"]])]})
+        two = self.run_("cells", grid={"clusters": [["Main street", 4, 1]], "money": "", "worth": 0, "rows": [row("coast", [1, worth[:10]])]})
+        self.assertEqual(two["cells"][0][0][3:], ["71 in stock", "62% sold through", "2 stores ran out"])      # clusters with their books in two moneys: no amount is shown
+        self.assertEqual([c[1:] for c in out["cells"][0]], [["116 sold in 4 of 4 stores", "2.3 a week a store", "71 in stock, 3,887 at cost", "62% sold through · class B", "2 stores ran out"], ["Sold none", "7 in stock, 351 at cost"]])
+
+    def test_the_grid_sorts_by_sell_through_and_by_value_and_keeps_one_class(self):
+        cell = lambda sold, stock, value, cls: [1, [sold, 1, 1, stock, 0, 1, 0, 0, 10, 0, value, 40, cls, cls]]      # noqa: E731
+        grid = {"clusters": [["Main street", 4, 1]], "money": "USD", "worth": 1, "rows": [row("all", cell(9, 1, 90, "B")), row("half", cell(5, 5, 900, "A")), row("none", [1, [0, 0, 0, 0, 0, 0, 0, 0, 0, None, 0, None, "No sales", "No sales"]]), row("few", cell(1, 9, 10, "C"))]}
+        look = lambda **s: self.run_("worth", grid=grid, state=s)      # noqa: E731
+        self.assertEqual(look(sort="through")["rows"], ["few", "half", "all", "none"])      # what was neither sold nor held stands last
+        out = look(sort="value")
+        self.assertEqual((out["rows"][:3], out["cell"][3]), (["half", "all", "few"], "sales 90 · class B"))
+        self.assertEqual((look(cls="A")["rows"], look(cls="A")["hidden"]), (["half"], False))
+        # another period, whose value is not read yet: no filter is left that would empty the grid
+        bare = {**grid, "worth": 0, "rows": [row("all", [1, SELLS + [10, 90]])]}
+        out = self.run_("worth", grid=bare, state={"cls": "A", "sort": "value"})
+        self.assertEqual((out["rows"], out["hidden"], out["sort"], out["off"]), (["all"], True, "name", True))
+
+    def test_a_cells_dialog_says_what_it_is_worth(self):
+        worth = [116, 4, 2.3, 71, 0, 4, 0, 0, 3887, 62.0, 12976, 51.1, "B", "A"]
+        said = lambda f: self.run_("cell", grid={"clusters": [["Main street", 4, 1]], "money": "USD", "worth": 1, "rows": [row("coast", [1, f])]}, answers={"item": {"state": "ok", "stores": []}})["figs"]      # noqa: E731
+        self.assertTrue(said(worth).endswith("Of what these stores had to sell, 62% has sold. Their stock is worth $3,887.00 at cost. Sales value $12,976.00, margin 51.1%, at the chain's average price in these days. Class B here, class A in the whole chain."), said(worth))
+        self.assertTrue(said([0, 0, 0, 7, 0, 0, 0, 0, 351, 0, 0, 51.1, "No sales", "A"]).endswith("Their stock is worth $351.00 at cost. No sales here, class A in the whole chain."))
+
+    def test_read_again_reads_the_sales_value_again(self):
+        out = self.run_("again", state={"clusters": ["Main street"]}, answers={"grid": {**ANSWER, "money": "USD", "worth": 1}, "read": {"state": "ok", "since": "x", "of": 1, "done": 1}, "worth": {"state": "ok"}})
+        self.assertEqual([(v, b.get("again")) for v, b in out["sent"] if v in ("read", "worth")], [("read", True), ("worth", 1)])
+
+    def test_the_sales_value_is_asked_for_once_when_the_stores_are_read(self):
+        out = self.run_("load", state={"clusters": ["Main street"]}, answers={"grid": {**ANSWER, "money": "USD", "worth": 0}, "worth": {"state": "ok"}})
+        self.assertEqual([v for v, _b in out["sent"] if v in ("worth", "grid")], ["grid", "worth", "grid"])      # and not again after it, whatever came of it
+
     def test_what_needs_a_look(self):
         out = self.run_("tally", grid=GRID, lines=[line("runner 2")])
         got = {k: (v["items"], v["stores"]) for k, v in out["tally"].items()}
@@ -268,7 +302,7 @@ class PageTest(unittest.TestCase):
         out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"], [{"name": "L1", "seen": "10", "set": {"first_order": "The same for each store", "a_store_gets": 6}}])
         self.assertEqual(sent(out, "split")["clusters"], ["Main street", "Small"])
-        self.assertEqual(out["rows"][0][1:], ["944" + "1088", "132 in 22 stores$15,840.00About 2 weeks of sales1 thing needs a look"])
+        self.assertEqual(out["rows"][0][1:], ["944" + "1088", "132 in 22 stores$15,840.00 at list priceAbout 2 weeks of sales1 thing needs a look"])
         self.assertEqual(out["foot"], "Main street: 132 units on 1 line, $15,840.00 at list price.")
 
     def test_what_is_ordered_there_already_is_not_counted_again(self):

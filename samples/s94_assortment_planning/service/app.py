@@ -37,7 +37,7 @@ RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
 On CitiXsys hosting it runs as a FUNCTION with a schedule (app.json "runs": "function"; ``lambda_handler`` below).
 
 The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s, first orders are ``orders.py``'s, goods sent
-out ``deliveries.py``'s, open to buy ``budgets.py``'s. The press is S93's
+out ``deliveries.py``'s, open to buy ``budgets.py``'s, the week ``trading.py``'s. The press is S93's
 (``samples/s93_sales_vs_last_year/service/app.py``), kit ``main`` ``b658b396``: a defect here is a defect there — report it
 on the Partner Programme's board.
 """
@@ -73,6 +73,8 @@ from page import PAGES, VERBS, RangePlan  # noqa: E402
 from deliveries import SendToStores  # noqa: E402
 from budgets import OpenToBuy  # noqa: E402
 from making import MakeBudget  # noqa: E402
+from trading import TradingWeeks  # noqa: E402
+from worth import Worth  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
 PRESS_S = 7.5                        # a press: Desk waits 10 seconds
@@ -93,14 +95,14 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, FirstOrders):
+class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWeeks, Worth, FirstOrders):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but RNG_PREFIX is not (IVENDNEXT RNG for the App library's app)")
         rng.use_prefix(prefix or "PP RNG")
-        self.tenants, self.now, self.kept = tenants, now, {}      # kept: open to buy's last readings, for the budgets typed after them
+        self.tenants, self.now, self.kept, self.looked = tenants, now, {}, {}      # kept: open to buy's last readings, for the budgets typed after them; looked: which stores sold a week, for the next press
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
@@ -318,7 +320,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, FirstOrde
         """Everything a retailer has waiting, each piece on its own: one that fails is tried again by the next pass."""
         end, out = time.monotonic() + seconds, {}
         site = Site(door, self.now())
-        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.keep_budgets, self.old_notices, self.old_readings, self.old_allocations):
+        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.keep_budgets, self.keep_weeks, self.keep_worth, self.old_notices, self.old_readings, self.old_allocations):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = job.__name__
                 break

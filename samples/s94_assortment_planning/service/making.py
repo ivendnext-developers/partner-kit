@@ -6,8 +6,9 @@
     in the pass                  ``plan_in_pass``: the figures beside each plan, once a day
 
 **Last year at cost is what the site's own stock ledger says its sales took out,** by the day the goods left: invoices that move stock, which a till day becomes, and delivery notes; returns come off. No
-invoice, price or customer is read. The ledger has no index by day, so each read passes over all of it: thirteen months of 3 million lines take 5 to 9 seconds (measured). The day's first reading is
-therefore kept on a *Range reading* of its own, one for each company, and every press of that day is worked out from it.
+price of an invoice is in it. The ledger has no index by day, so each read passes over all of it: thirteen months of 3 million lines, with two years of 1.2 million till lines beside them for the view
+*By week* (``trading.py``), take 9 to 10 seconds (measured). The day's first reading is therefore kept on a *Range reading* of its own, one for each company, and every press of that day is worked out
+from it.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from retailer import Late, Site, TenantError, together
 
 SLE, SOLD = "Stock Ledger Entry", ["Sales Invoice", "Delivery Note"]
 PARTS = (-13, -8, -4, 0)             # thirteen months in three reads side by side; one more than a year tells whether the first of the twelve was a whole one
+SIDE_BY_SIDE = 5                     # reads of the ledger and of the sales at once
 TIME_FOR_SALES = 120.0               # the pass begins to read them only with this left
 OVER = "The budget is made for the running month and later ones. Pick a later month under From."
 
@@ -32,29 +34,43 @@ class MakeBudget:
     # ---- what is read --------------------------------------------------------------------------------------------------------
 
     def sales_read(self, door, site: Site, company: str) -> intake.Sales:
+        """Thirteen months of the stock ledger, by item group, day and kind of paper: what sales took out by month, for the budget; and with it, from the same reading, what the weeks need
+        (``trading.py``)."""
         now, clock = otb.month_of(site.today), self.otb_clock(site)
         mine = [["is_cancelled", "=", 0], ["company", "=", company]]
-        starts = [otb.plus(now, k) for k in PARTS]
+        starts = [otb.first_day(otb.plus(now, k)) for k in PARTS]
+        cuts = [min(starts[0], self.weeks_from(site)), *starts[1:]]
 
-        def part(a: str, b: str) -> list:
-            return door.rows(SLE, ["item_code.item_group as category", "posting_date as day", "sum(stock_value_difference) as amount"],
-                             [*mine, ["voucher_type", "in", SOLD], ["posting_date", "between", [otb.first_day(a).isoformat(), (otb.first_day(b) - datetime.timedelta(days=1)).isoformat()]]], group_by="category, day")
-        *parts, moved, held = together([
-            *(lambda a=a, b=b: part(a, b) for a, b in zip(starts, starts[1:])),
-            lambda: door.rows(SLE, ["item_code.item_group as category", "voucher_type as kind", "sum(stock_value_difference) as amount"], [*mine, ["posting_date", ">=", otb.first_day(now).isoformat()]], group_by="category, kind"),
-            lambda: door.rows("Bin", ["item_code.item_group as category", "sum(stock_value) as amount"], [["warehouse.company", "=", company]], group_by="category")])
+        def part(a: datetime.date, b: datetime.date | None) -> list:
+            days = ["posting_date", "between", [a.isoformat(), (b - datetime.timedelta(days=1)).isoformat()]] if b else ["posting_date", ">=", a.isoformat()]
+            return door.rows(SLE, ["item_code.item_group as category", "posting_date as day", "voucher_type as kind", "sum(stock_value_difference) as amount", "sum(actual_qty) as units"], [*mine, days], group_by="category, day, kind")
+        shelf, sold_, came, *parts = together([
+            lambda: door.rows("Bin", ["item_code.item_group as category", "sum(stock_value) as amount", "sum(actual_qty) as units"], [["warehouse.company", "=", company]], group_by="category"),
+            lambda: self.sold_or_none(door, site, company), lambda: self.otb_arrived(door, company, self.weeks_from(site), site.today, self.otb_services(door)),
+            *(lambda a=a, b=b: part(a, b) for a, b in zip(cuts, [*cuts[1:], None]))], SIDE_BY_SIDE)
         last, start, sold, began = {}, {}, {}, ""
-        for r in (r for p in parts for r in p):
-            k, d = (r["category"], otb.month_of(r["day"])), str(r["day"])[:10]
-            last[k] = last.get(k, 0.0) - rng.num(r["amount"])
-            began = min(began or d, d)
-        for r in held:
+        for r in shelf:
             start[r["category"]] = start.get(r["category"], 0.0) + rng.num(r["amount"])
-        for r in moved:                                      # the shelves now, less what moved since the first: what they held then
-            start[r["category"]] = start.get(r["category"], 0.0) - rng.num(r["amount"])
-            if r["kind"] in SOLD:
-                sold[r["category"]] = sold.get(r["category"], 0.0) - rng.num(r["amount"])
-        return intake.Sales(last, start, sold, began, clock)
+        for r in (r for p in parts for r in p):
+            g, d, amount = r["category"], str(r["day"])[:10], rng.num(r["amount"])
+            if d >= starts[-1].isoformat():                  # the shelves now, less what moved since the first: what they held then
+                start[g] = start.get(g, 0.0) - amount
+            if r["kind"] not in SOLD:
+                continue
+            began = min(began or d, d)
+            if d >= starts[-1].isoformat():
+                sold[g] = sold.get(g, 0.0) - amount
+            elif d >= starts[0].isoformat():
+                last[g, d[:7]] = last.get((g, d[:7]), 0.0) - amount
+        return intake.Sales(last, start, sold, began, clock, self.weeks_kept(site, shelf, sold_, came, [r for p in parts for r in p], clock) if sold_ is not None else None)
+
+    def sold_or_none(self, door, site: Site, company: str) -> list | None:
+        """The weeks' sales; none where the tills' sales could not be read: a budget is made without them."""
+        try:
+            return self.sold_by_day(door, site, company)
+        except TenantError as e:
+            print(json.dumps({"tills_not_read": e.code or 0}), flush=True)
+            return None
 
     def sales_of(self, door, site: Site, company: str, fresh: bool = False) -> intake.Sales:
         """The day's reading, where there is one; else a new one, kept for the day."""
@@ -64,7 +80,7 @@ class MakeBudget:
             x = json.loads(kept["figures"])
             return intake.Sales({(g, m): v for g, m, v in x["last"]}, x["start"], x["sold"], x["first"], kept["read_at"])
         s = self.sales_read(door, site, company)
-        row = {"compared": f"Sales at cost, {company}"[:140], "read_at": s.read_at, "figures": json.dumps({"last": [[g, m, round(v, 2)] for (g, m), v in s.last.items()], "start": s.start, "sold": s.sold, "first": s.first})}
+        row = {"compared": f"Sales at cost, {company}"[:140], "read_at": s.read_at, "figures": json.dumps({"last": [[g, m, round(v, 2)] for (g, m), v in s.last.items()], "start": s.start, "sold": s.sold, "first": s.first}), "size_figures": s.weeks, "written_on": None}
         door.update(rng.READING, kept["name"], row) if kept else door.insert(rng.READING, {**row, "pair_key": key})
         return s
 

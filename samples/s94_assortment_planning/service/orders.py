@@ -61,15 +61,20 @@ class FirstOrders:
             raise Wrong(wrong)
         codes = {z for x in asked for z in items.opened(x["item"], x.get("color") or "")}
         stores = {s for x in asked for s in rng.scope(x, site.clusters)}
-        units, supplied, (taken, waiting), (prices, money), open_ = together([lambda: site.units(items, codes), lambda: site.supplied(items, codes), lambda: site.requested(codes), lambda: site.prices(codes, stores),
-                                                                              lambda: site.open_firsts(codes, doc["name"])])
+        units, supplied, (taken, waiting), (prices, money), open_, costs = together([lambda: site.units(items, codes), lambda: site.supplied(items, codes), lambda: site.requested(codes), lambda: site.prices(codes, stores),
+                                                                              lambda: site.open_firsts(codes, doc["name"]), lambda: self.costs_of(door, site, codes, stores)])
         week, by_store = {}, {}
         for x in asked:
             like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
             week[x["name"]] = rng.shown(like, self.curve_stores(site, self.place(site, x)), items, report, first, last, color)["a_week"]
             if buy.by_share(x) and rng.text(x.get("share_by")) == buy.BY_SIMILAR:
                 by_store[x["name"]] = {s: rng.week_at(like, s, items, report, first, last, color) for s in rng.scope(x, site.clusters)}
-        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None, by_store)
+        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None, by_store, costs)
+
+    def costs_of(self, door, site: Site, codes: set, stores: set) -> tuple[dict, str]:
+        """({item: what one costs to buy}, the money), as open to buy counts a buy; nothing where the stores keep their books in more than one money."""
+        firms, money = self.one_money(door, site, stores)
+        return (self.otb_priced(door, site, firms[0], codes)[1], money) if money else ({}, "")
 
     @staticmethod
     def by_rules(door, lines: list) -> None:

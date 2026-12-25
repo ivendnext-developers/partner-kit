@@ -3,9 +3,9 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.8.0",
+ "version": "0.9.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, and drafts a transfer for each store, for the warehouse to submit. The page Open to buy keeps a buying budget for each category and month, typed, pasted or imported, and shows beside it what has arrived, what is ordered and still to come, what is late, and what is open; a change with first orders says what it buys against the budget before it is approved, and is never refused for it. Its view Make the budget works a budget out as a planner's spreadsheet does: planned sales, from the same month last year at cost and one percentage, or typed; the weeks of stock to end the month with; and the planned intake that follows, taken as the budget with one press, with the first budget kept beside the working one. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the items and quantities on a purchase receipt somebody picks, what a warehouse keeps for orders, the transfers on their way, for open to buy the open purchase orders with each line's item group, date, quantity, received quantity and net amount and the supplier's name, what receipts and supplier's invoices that book goods in brought by item group and day, each company's money and the buying prices of items with a first order, for a budget that is made what the sales of each item group took out of stock at cost, day by day over thirteen months and added up by the site, and what each item group's stock is worth, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer and no single sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, and drafts a transfer for each store, for the warehouse to submit. The page Open to buy keeps a buying budget for each category and month, typed, pasted or imported, and shows beside it what has arrived, what is ordered and still to come, what is late, and what is open; a change with first orders says what it buys against the budget before it is approved, and is never refused for it. Its view Make the budget works a budget out as a planner's spreadsheet does: planned sales, from the same month last year at cost and one percentage, or typed; the weeks of stock to end the month with; and the planned intake that follows, taken as the budget with one press, with the first budget kept beside the working one. Its view By week shows each category's week beside the same week last year and its plan, which stores it was and which categories a store was, and one category week by week with where its season ends at the rate of the last four weeks. The grid shows each item's sales value, margin, class, how much of it sold through and its stock at cost, and two reports give stock turn by category and ABC classes. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the items and quantities on a purchase receipt somebody picks, what a warehouse keeps for orders, the transfers on their way, for open to buy the open purchase orders with each line's item group, date, quantity, received quantity and net amount and the supplier's name, what receipts and supplier's invoices that book goods in brought by item group and day, each company's money and the buying prices of items with a first order, for a budget that is made what the sales of each item group took out of stock at cost, day by day over thirteen months and added up by the site, and what each item group's stock is worth, for the weeks what was sold by item group, day, store and item, added up by the site from the tills' sales and the invoices, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer, no cashier and no single sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
@@ -456,6 +456,84 @@
      "read_only": 1
     },
     {
+     "fieldname": "sec_worth",
+     "fieldtype": "Section Break",
+     "label": "What it is worth in its category",
+     "depends_on": "worth_to",
+     "description": "From the last time this category's sales were read on the page Range plan, within a day of it. At the chain's average price on those days."
+    },
+    {
+     "fieldname": "sales_value",
+     "fieldtype": "Currency",
+     "label": "Sales value",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "margin",
+     "fieldtype": "Percent",
+     "label": "Margin",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sell_through",
+     "fieldtype": "Percent",
+     "label": "Sold through",
+     "description": "Sold, of what was sold and is still in stock.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stock_at_cost",
+     "fieldtype": "Currency",
+     "label": "Stock at cost",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_worth",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "class_here",
+     "fieldtype": "Data",
+     "label": "Class here",
+     "description": "A: with the items before it, the first 80% of the category's sales value in this cluster or store. B: the next 15%. C: the rest.",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "class_in_chain",
+     "fieldtype": "Data",
+     "label": "Class in the chain",
+     "read_only": 1
+    },
+    {
+     "fieldname": "classed_in",
+     "fieldtype": "Link",
+     "label": "Classed within",
+     "options": "Item Group",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worth_from",
+     "fieldtype": "Date",
+     "label": "From",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worth_to",
+     "fieldtype": "Date",
+     "label": "To",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
      "fieldname": "pair_key",
      "fieldtype": "Data",
      "label": "Key",
@@ -557,6 +635,14 @@
      "fieldname": "size_figures",
      "fieldtype": "Long Text",
      "label": "Figures by size",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "written_on",
+     "fieldtype": "Date",
+     "label": "Written on",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -1645,6 +1731,280 @@
      "fieldname": "budget_read",
      "fieldtype": "Float",
      "label": "Budget when it was read",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Trading Week",
+   "autoname": "hash",
+   "title_field": "item_group",
+   "sort_field": "last_whole_week",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Category",
+     "options": "Item Group",
+     "description": "It counts everything under it too.",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "week",
+     "fieldtype": "Date",
+     "label": "Week from",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "last_day",
+     "fieldtype": "Date",
+     "label": "To",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_week",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "last_whole_week",
+     "fieldtype": "Check",
+     "label": "Last week",
+     "description": "The last week that is over.",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "read_at",
+     "fieldtype": "Data",
+     "label": "Read at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_sales",
+     "fieldtype": "Section Break",
+     "label": "Sales"
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales",
+     "options": "Company:company:default_currency",
+     "description": "At selling price, before tax, with returns taken off.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "last_year",
+     "fieldtype": "Currency",
+     "label": "Sales last year",
+     "options": "Company:company:default_currency",
+     "description": "The same week 52 weeks earlier.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Units",
+     "read_only": 1
+    },
+    {
+     "fieldname": "units_last_year",
+     "fieldtype": "Float",
+     "label": "Units last year",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_cost",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cost",
+     "fieldtype": "Currency",
+     "label": "Cost of sales",
+     "options": "Company:company:default_currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "margin",
+     "fieldtype": "Percent",
+     "label": "Margin",
+     "read_only": 1
+    },
+    {
+     "fieldname": "planned_sales",
+     "fieldtype": "Currency",
+     "label": "Planned sales at cost",
+     "options": "Company:company:default_currency",
+     "description": "The week's part of the months' planned sales.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_stock",
+     "fieldtype": "Section Break",
+     "label": "Stock at cost"
+    },
+    {
+     "fieldname": "stock_at_end",
+     "fieldtype": "Currency",
+     "label": "Stock at its end",
+     "options": "Company:company:default_currency",
+     "description": "On the last day of the week; in the running week, when it was read.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stock_units",
+     "fieldtype": "Float",
+     "label": "Units in stock at its end",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_came",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "arrived",
+     "fieldtype": "Currency",
+     "label": "Arrived",
+     "options": "Company:company:default_currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "arrived_units",
+     "fieldtype": "Float",
+     "label": "Units arrived",
+     "read_only": 1
+    },
+    {
+     "fieldname": "still_to_come",
+     "fieldtype": "Currency",
+     "label": "Still to come",
+     "options": "Company:company:default_currency",
+     "description": "On orders due in this week; in the running week, what is late as well.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_turn",
+     "fieldtype": "Section Break",
+     "label": "Stock turn",
+     "depends_on": "stock_turn"
+    },
+    {
+     "fieldname": "stock_turn",
+     "fieldtype": "Float",
+     "label": "Stock turn, a year",
+     "precision": "1",
+     "description": "The cost of a year's sales, divided by the average stock at the week ends.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "turn_weeks",
+     "fieldtype": "Int",
+     "label": "Over weeks",
+     "description": "Fewer than 52 where the chain has sold for less than a year: brought to a year.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_turn",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "year_cost",
+     "fieldtype": "Currency",
+     "label": "Cost of sales in those weeks",
+     "options": "Company:company:default_currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "average_stock",
+     "fieldtype": "Currency",
+     "label": "Average stock at cost",
+     "options": "Company:company:default_currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "pair_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "unique": 1,
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -3476,6 +3836,74 @@
    ]
   }
  ],
+ "reports": [
+  {
+   "name": "PP RNG Stock turn by category",
+   "ref_doctype": "PP RNG Trading Week",
+   "report_type": "Report Builder",
+   "columns": [
+    "item_group",
+    "company",
+    "week",
+    "last_day",
+    "stock_turn",
+    "turn_weeks",
+    "year_cost",
+    "average_stock",
+    "stock_at_end",
+    "sales",
+    "margin"
+   ],
+   "filters": [
+    [
+     "last_whole_week",
+     "=",
+     1
+    ],
+    [
+     "turn_weeks",
+     ">",
+     0
+    ]
+   ],
+   "order_by": "stock_turn asc"
+  },
+  {
+   "name": "PP RNG ABC classes",
+   "ref_doctype": "PP RNG Range Line",
+   "report_type": "Report Builder",
+   "columns": [
+    "item",
+    "item_name",
+    "item_group",
+    "cluster",
+    "store",
+    "class_here",
+    "class_in_chain",
+    "sales_value",
+    "margin",
+    "sell_through",
+    "stock_at_cost",
+    "classed_in",
+    "worth_from",
+    "worth_to",
+    "currency"
+   ],
+   "filters": [
+    [
+     "class_here",
+     "is",
+     "set"
+    ],
+    [
+     "in_range",
+     "=",
+     1
+    ]
+   ],
+   "order_by": "sales_value desc"
+  }
+ ],
  "custom_fields": [
   {
    "dt": "Material Request",
@@ -3788,6 +4216,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#open-to-buy"
+  },
+  {
+   "doc_type": "PP RNG Trading Week",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#by-week"
   }
  ],
  "registered_applications": [
@@ -3898,6 +4332,20 @@
   },
   {
    "doctype": "Purchase Invoice",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Sales Invoice",
    "role": "PP RNG Integration",
    "rights": [
     "read"
@@ -4267,6 +4715,9 @@
     "PP RNG Curve Size": "Curve size",
     "PP RNG Share Rule": "Share rule",
     "PP RNG Category Budget": "Category budget",
+    "PP RNG Trading Week": "Trading week",
+    "PP RNG Stock turn by category": "Stock turn by category",
+    "PP RNG ABC classes": "ABC classes",
     "PP RNG Store Allocation": "Store allocation",
     "PP RNG Store Allocation Item": "Store allocation item",
     "PP RNG Allocation Store": "Allocation store",
