@@ -104,6 +104,15 @@ class ShownTest(BuyCase):
         self.assertIn("so nothing can order it", f[n["GONE", "", "Main street"]]["wrong"])
         self.assertEqual(f[n["TR2", "Slate", "Small"]]["units"], 6)
 
+    def test_a_store_that_has_it_on_its_way_gets_no_second(self):
+        first = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
+        self.ask("send", **self.about(change=first))
+        self.d.step(first, "Approve")
+        self.run_pass()
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}), ("TR2/Sand", "Main street", {**SAME, "a_store_gets": 6}))
+        f, n = self.split(c), self.names(c)
+        self.assertEqual([(f[n["TR2", k, "Main street"]]["sent"], f[n["TR2", k, "Main street"]]["units"]) for k in ("Slate", "Sand")], [(0, 18), (18, 18)])
+
     def test_nothing_is_written_by_looking(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
         x = self.names(c)["TR2", "Slate", "Main street"]

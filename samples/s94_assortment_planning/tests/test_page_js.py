@@ -269,6 +269,11 @@ class PageTest(unittest.TestCase):
         self.assertEqual(out["rows"][0][1:], ["944" + "1088", "132 in 22 stores$15,840.00About 2 weeks of sales1 thing needs a look"])
         self.assertEqual(out["foot"], "Main street: 132 units on 1 line, $15,840.00 at list price.")
 
+    def test_what_is_ordered_there_already_is_not_counted_again(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": {**self.FIG, "sent": 60, "made": 60, "value": 7200, "look": []}})
+        self.assertTrue(out["rows"][0][2].startswith("60 of 132 in 22 storesThe rest is ordered there already$7,200.00"), out["rows"][0][2])
+        self.assertEqual(out["foot"], "Main street: 60 units on 1 line, $7,200.00 at list price.")
+
     def test_emptied_it_has_no_first_order(self):
         out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["type", 0, ""]], first={"state": "ok", "figs": {"L1": {**self.EMPTY, "line": {**self.EMPTY["line"], "modified": "12"}}}, "currency": "", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "a_store_gets": 0})

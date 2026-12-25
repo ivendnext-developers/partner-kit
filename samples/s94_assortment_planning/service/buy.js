@@ -132,14 +132,15 @@ window.rngBuy = function (P) {
   }
   function sum(r, td, f) {
     put(td); if (!f || f.wrong || !f.units) return;
-    td.appendChild(make("b", "", n(f.units) + " in " + many(f.stores, "store")));
+    td.appendChild(make("b", "", (f.sent < f.units ? n(f.sent) + " of " : "") + n(f.units) + " in " + many(f.stores, "store")));
+    if (f.sent < f.units) td.appendChild(make("div", "rng-sub", "The rest is ordered there already"));      /* a store that orders it, or has a first order on its way, gets no second */
     var apart = S.buy.of - f.stores; if (apart > 0) td.appendChild(make("div", "rng-sub", many(apart, "store has a line of its own", "stores have a line of their own")));
     if (f.value) td.appendChild(make("div", "rng-sub", P.money(f.value)));
     var weeks = f.words.filter(function (w) { return / of sales: /.test(w); })[0]; if (weeks) td.appendChild(make("div", "rng-sub", weeks.split(" of sales: ")[0] + " of sales"));
     if (f.look.length) td.appendChild(button(many(f.look.length, "thing needs", "things need") + " a look", "rng-link", function () { openLine(r); }));
   }
   function total(rows) {
-    return rows.reduce(function (a, f) { return [a[0] + f.units, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value)]; }, [0, 0, 0, 0, 0, false]);
+    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value)]; }, [0, 0, 0, 0, 0, false]);
   }
   function told(t) { return n(t[0]) + " units on " + many(t[4], "line") + (t[1] && !t[5] ? ", " + P.money(t[1]) + " at list price" : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (t[3] ? "; " + n(t[3]) + " bought for warehouses" : ""); }
   function foot() {

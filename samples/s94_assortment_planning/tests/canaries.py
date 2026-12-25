@@ -301,6 +301,7 @@ CANARIES = [
     ("a new style with no sales has its sizes to type", BV, "if full and (f or curve):", "if full and f:", VH + "test_a_new_style_nothing_is_known_of_has_its_shares_typed"),
     ("a sent change takes nothing more", BV, 'if doc.get("workflow_state") != rng.DRAFT or num(doc.get("asked")):', "if False:", VH + "test_a_change_that_was_sent_takes_nothing_more"),
     ("curves of other people's stores are not offered", BV, '(r["cluster"] in seen.clusters if r.get("cluster") else', '(True if r.get("cluster") else', VH + "test_the_curves_of_other_peoples_stores_are_not_offered"),
+    ("what is ordered there already is not counted again", BU, "return [a[0] + f.sent,", "return [a[0] + f.units,", J + "test_what_is_ordered_there_already_is_not_counted_again"),
     ("send waits for what was typed", PJ, "buyView.settled(sendNow);", "sendNow();", J + "test_send_waits_for_what_was_typed_just_now"),
     ("a store's own line can be given a first order", BU, "return x.first || x.store;", "return x.first;", J + "test_an_item_added_for_one_store_only_gets_its_first_order_there"),
     ("a store's broken pack is said", BY, "] * bool(broken), \"none\"", "] * 0, \"none\"", VP + "test_a_store_whose_pack_is_broken_is_said"),
