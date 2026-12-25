@@ -2,6 +2,7 @@
 (``app.Service``), in a file of its own.
 
     GET  /rng/deliver/               the page *Send to stores*, whose calls are in ``deliveries.py``
+    GET  /rng/otb/ · /rng/otb-look/  the page *Open to buy*, whose calls are in ``budgets.py``
     GET  /rng/plan/ · /rng/look/     the page. Desk opens it with #ctx=<payload>.<signature>: *plan* for a planner, *look* for the
                                      people who read. Which of the two a person may open is the site's own rule (page_roles).
     POST /rng/api/open   {ctx}       a session of the page's own, and the item groups, clusters and stores this person may see
@@ -45,12 +46,15 @@ import rng
 from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver"}         # extension_subscriptions[].key, by route
-STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
+PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver", "/rng/otb": "otb", "/rng/otb-look": "otb_look"}         # extension_subscriptions[].key, by route
+HTML = {"/rng/deliver": "deliver.html", "/rng/otb": "budget.html", "/rng/otb-look": "budget.html"}      # the others open page.html
+STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "budget.js": ("budget.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
 API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options")
 OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
-WRITES = ("lines", "paste", "start", "send", "first", "share", "colors", "own")               # a planner's calls: the page *look* may not make them
+OTB = ("otb_read", "otb_set", "otb_lines")                 # the page *Open to buy* (budgets.py)
+VERBS = {**dict.fromkeys(API, ("plan", "look")), **dict.fromkeys(OUT, ("deliver",)), **dict.fromkeys(OTB, ("otb", "otb_look"))}      # which pages may make a call
+WRITES = {**dict.fromkeys(("lines", "paste", "start", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), "otb_set": ("otb", "Budgets are typed by a range planner or an approver. You can read them.")}      # and the one that may write
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
 SEND_S = 25.0                                              # a change is worked out while the planner waits this long, then by the pass
@@ -63,7 +67,7 @@ LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store"
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes", "read_on"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
-LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept."}
+LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept.", **dict.fromkeys(("otb", "otb_look"), "This page was open for a long time. Open Open to buy again: the budgets you typed are kept.")}
 LATE_PLAN = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
 YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
 ALREADY_SELL = "What the stores already sell. No level starts, none stops, and no store gets a notice."
@@ -147,7 +151,7 @@ class RangePlan:
         for route in PAGES:
             if path == route or path.startswith(route + "/"):
                 name, kind = STATIC.get(path[len(route):].lstrip("/"), ("", ""))
-                name = "deliver.html" if (name, route) == ("page.html", "/rng/deliver") else name
+                name = HTML.get(route, name) if name == "page.html" else name
                 if name:
                     with open(os.path.join(HERE, name), "rb") as f:
                         return f.read(), {"Content-Type": kind, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache",
@@ -175,10 +179,10 @@ class RangePlan:
             if verb == "open":
                 return self.page_open(body)
             user, page, door = self.page_session(body)
-            if (verb in OUT) != (page == "deliver"):
+            if page not in VERBS[verb]:
                 return {"state": "unknown"}
-            if verb in WRITES and page != "plan":
-                refuse("Changes are made by a range planner. You can read the plan.")
+            if verb in WRITES and page != WRITES[verb][0]:
+                refuse(WRITES[verb][1])
             return {"state": "ok", **getattr(self, f"page_{verb}")(door, Seen(door, self.now(), user), body)}
         except Answer as a:
             return a.body
@@ -217,9 +221,12 @@ class RangePlan:
                         return {"state": "unknown"}
                     if door is None:
                         return {"state": "not_set_up", "why": "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."}
-                    return {"state": "ok", "t": make_session(secret.decode(), site, user, page, self.now()), "plans": page == "plan", "user": user, "lang": payload.get("lang") or "en",
-                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **(self.out_facts(door, Seen(door, self.now(), user)) if page == "deliver" else self.first_facts(door, Seen(door, self.now(), user), body))}
+                    return {"state": "ok", "t": make_session(secret.decode(), site, user, page, self.now()), "plans": page in ("plan", "otb"), "user": user, "lang": payload.get("lang") or "en",
+                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **self.facts(page, door, Seen(door, self.now(), user), body)}
         return {"state": "late" if late else "unknown", "why": LATE.get(late, LATE_PLAN) if late else ""}
+
+    def facts(self, page: str, door, seen: Seen, body: dict) -> dict:
+        return self.out_facts(door, seen) if page == "deliver" else self.otb_facts(door, seen) if page in VERBS["otb_read"] else self.first_facts(door, seen, body)
 
     @staticmethod
     def first_facts(door, seen: Seen, body: dict) -> dict:
@@ -517,7 +524,7 @@ class RangePlan:
         said, level = self.send(door, name, seen.user, SEND_S)
         after = door.doc(rng.CHANGE, name)
         return {"said": said, "level": level, "sent": int(after.get("workflow_state") != rng.DRAFT or bool(rng.num(after.get("asked")))), "waits": int(after.get("workflow_state") != rng.DRAFT), "look": rng.text(after.get("needs_look")).split("\n") if after.get("needs_look") else [],
-                "totals": after.get("totals") or "", "starts_on": after.get("starts_on"), "stops_on": after.get("stops_on"), "how_ordered": after.get("how_ordered") or "", "first": after.get("first_orders") or ""}
+                "totals": after.get("totals") or "", "starts_on": after.get("starts_on"), "stops_on": after.get("stops_on"), "how_ordered": after.get("how_ordered") or "", "first": after.get("first_orders") or "", "budget": rng.text(after.get("against_budget")).split("\n") if after.get("against_budget") else []}
 
     @staticmethod
     def old_readings(door, site: Site, end: float) -> int:

@@ -74,6 +74,17 @@ class DoorTest(unittest.TestCase):
         self.assertLess(max(len(f"GET {p} HTTP/1.1") for _m, p, _a, _r in self.asked), 4094)
 
 
+class PartsTest(unittest.TestCase):
+    def test_no_two_parts_of_the_service_have_a_name_in_common(self):
+        """They are one class: the second of two would never run, and nothing would say so."""
+        seen: dict = {}
+        for part in app.Service.__mro__[:-1]:
+            for name in vars(part):
+                if not name.startswith("__"):
+                    seen.setdefault(name, []).append(part.__name__)
+        self.assertEqual({k: v for k, v in seen.items() if len(v) > 1}, {})
+
+
 class ManyTest(Case):
     def test_one_retailers_trouble_never_stops_the_next_ones_levels(self):
         good = self.d

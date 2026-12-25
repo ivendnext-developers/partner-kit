@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Open to buy</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn rng">
+<main class="rng-main">
+  <h1 class="ivn-sr-only">Open to buy</h1>
+  <p id="note" class="rng-info rng-note" role="status" dir="auto" hidden></p>
+
+  <section id="pickers" class="ivn-card rng-pickers" hidden>
+    <div id="company-f" class="rng-pick" hidden><label class="ivn-label" for="company">Company</label><select id="company" class="ivn-select"></select></div>
+    <div class="rng-pick"><label class="ivn-label" for="from">From</label><select id="from" class="ivn-select"></select></div>
+    <div class="rng-pick"><label class="ivn-label" for="count">Show</label><select id="count" class="ivn-select"><option value="6">6 months</option><option value="12">12 months</option></select></div>
+    <div class="rng-pick"><label class="ivn-label" for="q">Find a category</label><input id="q" class="ivn-input" type="search"></div>
+    <p class="rng-read ivn-muted"><span id="read"></span> <button id="again" type="button" class="ivn-btn rng-link">Read again</button></p>
+  </section>
+
+  <section id="season-card" class="ivn-card rng-grid-card" hidden>
+    <p id="how-to" class="rng-foot ivn-muted"></p>
+    <div class="rng-by-box rng-otb-box"><table class="rng-by rng-otb"><thead><tr id="season-heads"></tr></thead><tbody id="season"></tbody><tfoot><tr id="season-total"></tr></tfoot></table></div>
+    <p id="older" class="rng-foot" dir="auto" hidden></p>
+  </section>
+
+  <section id="month-card" class="ivn-card rng-grid-card" hidden>
+    <div class="rng-bar"><h2 id="month-h" class="ivn-section-title rng-out-h"></h2><span class="ivn-muted">Press a figure to see what is behind it.</span></div>
+    <div class="rng-by-box rng-otb-box"><table class="rng-by"><thead><tr id="month-heads"></tr></thead><tbody id="month"></tbody><tfoot><tr id="month-total"></tr></tfoot></table></div>
+    <details class="rng-foot"><summary>How this is counted</summary>
+      <ul class="rng-otb-how">
+        <li><b>Open</b> is your budget, less what has arrived, less what is ordered and still to come, less what is late.</li>
+        <li>It counts at the cost on the order, before tax, in the company's own money. Freight and duty added later are not in it.</li>
+        <li>An order counts in the month its goods are due. If they have not come when that month ends, they are <b>late</b>, and count in the running month until they arrive or the order is closed. An order on hold still counts.</li>
+        <li>Goods sent back to a supplier are taken off what arrived. While their order is open they read as still to come again: close the order if no more is coming.</li>
+        <li><b>Planned</b> is a buy drafted in Assortment planning that is not on an order yet: first orders waiting to be submitted or ordered, and changes waiting for approval. It is shown beside, and not taken off Open.</li>
+        <li>A category counts everything under it. The total adds the highest category with a budget in each branch, so nothing is counted twice.</li>
+        <li>A month that is over cannot be spent: it shows what was left over.</li>
+        <li>Only orders and receipts kept in iVendNext are counted. An order raised in your ERP counts once it is in iVendNext.</li>
+        <li>This is not the budget in your accounts: whether an order has been invoiced changes nothing here, unless the invoice itself books the goods in.</li>
+        <li>It works from your budget and never changes it. It stops no order.</li>
+      </ul></details>
+    <p class="rng-foot ivn-muted">Each budget is a record under Category budget, in the menu, with these figures as they were last read, each night at least. Export or import them there.</p>
+  </section>
+</main>
+
+<dialog class="ivn-dialog rng-wide-dialog" id="d-lines" aria-labelledby="l-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="l-title" dir="auto"></h2></div>
+  <div class="ivn-dialog-body ivn-stack"><p id="l-note" class="ivn-muted" dir="auto"></p><div class="rng-by-box rng-tall"><table class="rng-by"><thead><tr id="l-heads"></tr></thead><tbody id="l-lines"></tbody></table></div></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn ivn-btn-primary" type="button" data-ivn-close="ok">Close</button></div>
+</dialog>
+
+<script src="ivn-kit.js"></script>
+<script src="budget.js"></script>
+</body>
+</html>

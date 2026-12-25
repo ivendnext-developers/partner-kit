@@ -414,7 +414,7 @@
       if (a.state !== "ok") { note(a.why || "It was not sent. Try again.", null, true); draw(); return; }
       if (a.sent) { S.change = ""; S.last = []; S.title = ""; }
       load();
-      say(a.waits ? "Sent for approval" : a.sent ? "Being worked out" : "Not sent yet", [a.said, a.totals, a.sent && a.first ? "First orders: " + a.first.split("\n").join(" ") : "", a.starts_on ? "The first reorder levels start on " + said(a.starts_on) + "." : "", a.stops_on ? "The first ordering stops on " + said(a.stops_on) + "." : "", a.sent ? a.how_ordered : "", a.look.length ? "Needs a look:" : "", a.look.length ? a.look : null,
+      say(a.waits ? "Sent for approval" : a.sent ? "Being worked out" : "Not sent yet", [a.said, a.totals, a.sent && a.first ? "First orders: " + a.first.split("\n").join(" ") : "", a.starts_on ? "The first reorder levels start on " + said(a.starts_on) + "." : "", a.stops_on ? "The first ordering stops on " + said(a.stops_on) + "." : "", a.sent && a.budget && a.budget.length ? "Against the budget:" : "", a.sent && a.budget && a.budget.length ? a.budget : null, a.sent ? a.how_ordered : "", a.look.length ? "Needs a look:" : "", a.look.length ? a.look : null,
         a.waits ? "It is under Range change, in the menu. You can take it back there, under Actions, until it is approved." : ""]);
     });
   }

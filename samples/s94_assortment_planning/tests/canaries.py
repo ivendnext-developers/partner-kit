@@ -32,6 +32,10 @@ SU, SR = "test_share.ShareTest.", "share.py"
 DS, DV, DJ = "send.py", "service/deliveries.py", "service/deliver.js"
 XS, XT, XJ = "test_send.SendTest.", "test_send.TransferTest.", "test_deliver_js.DeliverTest."
 XP, XW, XO, XF, XR = (f"test_deliveries.{x}Test." for x in ("Pick", "Work", "Sent", "Follow", "Steps"))
+OT, BG, BJ = "otb.py", "service/budgets.py", "service/budget.js"
+YO, YP, YC, YT = (f"test_otb.{x}Test." for x in ("Open", "Planned", "Price", "Typed"))
+ZR, ZT, ZC, ZP = (f"test_budgets.{x}Test." for x in ("Read", "Typed", "Change", "Pass"))
+YJ = "test_budget_js.BudgetTest."
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
 CANARIES = [
@@ -392,7 +396,7 @@ CANARIES = [
     ("returns are no receipt", H, '["is_return", "=", 0], ["posting_date"', '["posting_date"', XP + "test_the_receipts_of_the_last_thirty_days_the_newest_first"),
     ("what a receipt has left", DV, 'out[r["item"]] = max(0.0, out[r["item"]] - rng.num(r["units"]))', "pass", XP + "test_the_part_held_back_is_what_a_receipt_has_left_the_second_time"),
     ("a store limited person is refused at every call", DV, "        if seen.only is not None:\n            refuse(CHAIN)", "        pass", XP + "test_a_store_limited_person_is_told_whose_job_it_is"),
-    ("its calls are its own pages", PG, 'if (verb in OUT) != (page == "deliver"):', "if False:", XP + "test_its_calls_are_its_own_pages"),
+    ("its calls are its own pages", PG, 'if page not in VERBS[verb]:', "if False:", XP + "test_its_calls_are_its_own_pages"),
     ("500 items at once", DV, "if len(codes) > ITEMS_MAX:", "if False:", XP + "test_too_many_at_once_is_said"),
     ("no goods on the road or rejected are offered", DV, 'if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))', "", XP + "test_the_warehouses_offered_are_those_goods_are_kept_at"),
     ("a store where it is stopped is not listed", DV, "if not first or stop and stop <= today:", "if not first:", XW + "test_which_stores_are_listed_and_ticked"),
@@ -445,6 +449,72 @@ CANARIES = [
     ("one figure after the other", DJ, "S.saving = S.saving.then(go).then(function () { S.waits -= 1; });", "S.saving = go().then(function () { S.waits -= 1; });", XJ + "test_figures_typed_fast_are_sent_one_after_the_other"),
     ("a half typed figure survives", DJ, "if (half != null) to.value = half; else", "", XJ + "test_what_is_half_typed_survives_the_answer"),
     ("sent it is read only", DJ, "function can() { return !!S.doc && !!S.doc.draft && !S.busy; }", "function can() { return !!S.doc; }", XJ + "test_sent_it_is_read_only_and_says_what_became_of_each"),
+    # open to buy: what is counted
+    ("an order counts what is not received yet, not all of it", OT, 'max(0.0, qty - num(line.get("got")))', "qty", YO + "test_an_orders_line_counts_the_part_not_received"),
+    ("one received over its quantity counts as nothing", OT, 'max(0.0, qty - num(line.get("got")))', '(qty - num(line.get("got")))', YO + "test_an_orders_line_counts_the_part_not_received"),
+    ("what is late is taken off what is open", OT, "budget - arrived - to_come_ - late", "budget - arrived - to_come_", YO + "test_example_a_a_month_of_running_shoes"),
+    ("late begins at the first month with a budget", OT, "return bool(self.first) and self.first <= month < self.now", "return month < self.now", YO + "test_what_was_due_before_the_first_budget_is_not_late_and_is_counted_apart"),
+    ("an order due in two old months is one order", OT, "len(set().union(*old)) if old else 0", "sum(len(x) for x in old)", YO + "test_what_was_due_before_the_first_budget_is_not_late_and_is_counted_apart"),
+    ("a month that is over has nothing to come", OT, "for k, v in basis.due.items() if k[1] >= self.now}", "for k, v in basis.due.items()}", YO + "test_a_month_that_is_over_is_left_over_or_over_and_never_open"),
+    ("a month that is over is left over, never open", OT, "{'left over' if month < self.now else 'open'}", "open", YO + "test_a_month_that_is_over_is_left_over_or_over_and_never_open"),
+    ("a category counts everything under it", OT, "            for g in self.above.get(group, ()):", "            for g in self.above.get(group, ())[:1]:", YO + "test_a_category_counts_everything_under_it_and_the_total_nothing_twice"),
+    ("a total adds nothing to its own parent", OT, "if g in groups and not groups & set(self.above[g][1:])", "if g in groups", YO + "test_a_category_counts_everything_under_it_and_the_total_nothing_twice"),
+    ("rejected goods sent back take nothing off what arrived", BG, '[[PRI, "return_qty_from_rejected_warehouse", "=", 0]]', "[]", ZR + "test_what_arrived_what_is_coming_and_what_is_late"),
+    ("an invoice counts only where it books goods in", BG, '[["update_stock", "=", 1]]', "[]", ZR + "test_an_invoice_that_books_no_goods_in_changes_nothing"),
+    ("goods booked in on the supplier's invoice have arrived", BG, '(PI, PII, [["update_stock", "=", 1]])]', "]", ZR + "test_what_arrived_what_is_coming_and_what_is_late"),
+    ("a closed order counts for nothing more", BG, '["status", "!=", "Closed"], ', "", ZR + "test_what_arrived_what_is_coming_and_what_is_late"),
+    ("a draft order is no order", BG, 'OPEN = [["docstatus", "=", 1], ', 'OPEN = [["docstatus", "<", 2], ', ZR + "test_what_arrived_what_is_coming_and_what_is_late"),
+    ("a service on an order is not waited for", BG, "            if r[\"item\"] in services:                        # a repair or a fee is billed, and never comes in", "            if False:", ZR + "test_a_service_on_an_order_never_comes_in_and_is_not_waited_for"),
+    ("every page of the order lines is read", BG, "            if len(got) < PAGE:", "            if True:", ZR + "test_more_lines_than_one_read_holds"),
+    ("an order counts for its own company", BG, '[*OPEN, ["company", "=", company], ', "[*OPEN, ", ZR + "test_two_companies_are_never_added"),
+    ("a list adds up to the figure that was pressed", BG, 'if first and what == "late" else', "if first else", ZR + "test_what_is_behind_a_figure"),
+    # who may
+    ("a reader types no budget", PG, 'if verb in WRITES and page != WRITES[verb][0]:', "if False:", ZR + "test_who_may_read_and_who_may_type"),
+    ("a person kept to some stores does not see the chain's", BG, "return firms if seen.only is None else {c for c in firms if all(s in seen.only for s, w in seen.site.stores.items() if w.get(\"company\") == c)}", "return firms", ZR + "test_a_person_kept_to_some_stores_is_told_it_is_for_the_chain"),
+    # a budget typed
+    ("three figures after a sign are thousands", OT, "cents = parts.pop() if len(parts[-1]) != 3 else \"\"", 'cents = parts.pop() if signs[-1] == "." else ""', YT + "test_a_figure_as_people_and_spreadsheets_write_it"),
+    ("what is less than nothing is no budget", OT, "[^\\w.,+()%=-])|", "[^\\w.,])|", YT + "test_what_is_no_figure_is_left"),
+    ("a figure that cannot be read leaves the budget as it was", BG, "            if words and v is None:", "            if False:", ZT + "test_what_cannot_be_read_is_left_as_it_was_and_named"),
+    ("two people never write over each other", BG, "            elif was is not None and (budgets.get((g, m)) is None) != (was == \"\") or was not in (None, \"\") and round(rng.num(was), 2) != round(budgets.get((g, m), 0.0), 2):", "            elif False:", ZT + "test_two_people_never_write_over_each_other"),
+    ("an emptied cell takes the budget away", BG, "                gone += rows\n                continue", "                continue", ZT + "test_typed_pasted_and_imported_give_the_same_rows"),
+    ("two rows of a month become one", BG, "            gone += rows[1:]                                 # two rows of one month become the one that was typed over\n", "", ZT + "test_two_rows_of_one_month_are_one_budget_and_become_one_when_typed_over"),
+    ("two rows of a month are one budget", BG, 'out[r["item_group"], m] = out.get((r["item_group"], m), 0.0) + rng.num(r["budget"])', 'out[r["item_group"], m] = rng.num(r["budget"])', ZT + "test_two_rows_of_one_month_are_one_budget_and_become_one_when_typed_over"),
+    ("a typed budget reads no order again", BG, "if fresh or not got or", "if True or not got or", ZT + "test_a_typed_budget_reads_no_order_again"),
+    ("an opened page reads everything again", BG, "min(months[0], now), fresh=True), self.budgets_of(rows))", "min(months[0], now)), self.budgets_of(rows))", ZT + "test_a_typed_budget_reads_no_order_again"),
+    ("a pasted block's own names win", OT, "category = by.get(name.casefold(), \"\") if has_names else", "category = \"\" if has_names else", YT + "test_a_block_goes_down_from_the_cell_or_by_its_own_names_and_months"),
+    # what is planned, and the change against the budget
+    ("a buy waiting for approval is planned", BG, '[["status", "in", [rng.PROPOSED, rng.ON]], ', '[["status", "=", rng.ON], ', ZC + "test_from_draft_to_order_the_buy_is_in_one_place_and_never_in_two_or_none"),
+    ("a buy approved and not drafted yet is planned", BG, '[["status", "in", [rng.PROPOSED, rng.ON]], ', '[["status", "=", rng.PROPOSED], ', ZC + "test_a_buy_the_site_refused_to_draft_is_still_planned"),
+    ("a submitted request is planned until it is ordered", BG, '[[rng.FIELD, "is", "set"], ["docstatus", "<", 2], ', '[[rng.FIELD, "is", "set"], ["docstatus", "=", 0], ', ZC + "test_from_draft_to_order_the_buy_is_in_one_place_and_never_in_two_or_none"),
+    ("what is ordered of a request is planned no more", BG, 'rng.num(r["qty"]) - rng.num(r["ordered"])) > 1e-6', 'rng.num(r["qty"])) > 1e-6', ZC + "test_from_draft_to_order_the_buy_is_in_one_place_and_never_in_two_or_none"),
+    ("a stopped request is planned no more", BG, '["status", "not in", ["Stopped", "Cancelled"]], ', "", ZC + "test_from_draft_to_order_the_buy_is_in_one_place_and_never_in_two_or_none"),
+    ("a line with a request is counted on the request alone", BG, ', [t, "request", "is", "not set"]]', "]", ZC + "test_from_draft_to_order_the_buy_is_in_one_place_and_never_in_two_or_none"),
+    ("a change taken back plans nothing", BG, '                      if r["range_change"] not in back and ', "                      if ", ZC + "test_a_change_taken_back_plans_nothing"),
+    ("a move from the warehouse is no buy", BG, ', [t, "first_kind", "=", "Purchase"]', "", ZC + "test_what_is_moved_from_a_warehouse_is_no_buy_but_what_the_warehouse_buys_is"),
+    ("a price in another money is not used", BG, '["currency", "=", money], ', "", ZC + "test_an_items_buying_price"),
+    ("one customer's price is not what we pay", BG, ', ["customer", "is", "not set"]', "", ZC + "test_an_items_buying_price"),
+    ("a price for all before one supplier's", BG, 'for whose in ("not set", "set"):', 'for whose in ("set", "not set"):', ZC + "test_an_items_buying_price"),
+    ("a price for a case is divided by what is in it", OT, 'num(r["price_list_rate"]) / each)', 'num(r["price_list_rate"]))', YC + "test_what_one_stock_unit_costs"),
+    ("next season's price is not today's", OT, "since and since > today or ", "", YC + "test_what_one_stock_unit_costs"),
+    ("what others plan is taken off before a change is judged", OT, "left = open_.at(g, m).after + buys", "left = open_.at(g, m).open", YP + "test_what_other_changes_plan_is_taken_off_first_and_each_level_with_a_budget_is_said"),
+    ("nothing is said of a month with no budget", OT, "            if k not in open_.budgets:", "            if False:", ZC + "test_a_change_says_what_it_buys_before_it_is_approved_and_is_never_refused"),
+    ("the approver reads it before the approval", S, "**drafts, **budget, ", "**drafts, ", ZC + "test_a_change_says_what_it_buys_before_it_is_approved_and_is_never_refused"),
+    ("a budget typed while a change waits is said on it at once", BG, "        if new:\n            self.say_again(", "        if False:\n            self.say_again(", ZC + "test_a_change_says_what_it_buys_before_it_is_approved_and_is_never_refused"),
+    ("a budget that cannot be read stops no change", BG, "        except TenantError as e:\n            print(f'{{\"budget_not_read\"", "        except KeyError as e:\n            print(f'{{\"budget_not_read\"", ZC + "test_a_change_is_sent_though_the_budget_could_not_be_read"),
+    ("and the next pass says it", BG, 'if not c.get("budget_on") or', "if c.get(\"budget_on\") and", ZC + "test_a_change_is_sent_though_the_budget_could_not_be_read"),
+    # the pass
+    ("a budget changed in Desk is worked out at the next pass", BG, 'or round(rng.num(r["budget"]), 2) != round(rng.num(r.get("budget_read")), 2)]', "]", ZP + "test_each_budgets_figures_once_a_day_and_one_typed_in_desk_at_the_next_pass"),
+    ("once a day, not at every pass", BG, 'and str(r.get("read_at") or "")[:10] < clock[:10]]', "]", ZP + "test_each_budgets_figures_once_a_day_and_one_typed_in_desk_at_the_next_pass"),
+    ("a month long over is left as it was read", BG, 'daily = [r for r in mine if otb.month_of(r["month"]) >= old and ', "daily = [r for r in mine if ", ZP + "test_a_month_long_over_is_left_as_it_was_read"),
+    ("no two parts of the service share a name", BG, "    def otb_told(seen", "    def told(seen", "test_door.PartsTest.test_no_two_parts_of_the_service_have_a_name_in_common"),
+    # the page
+    ("a budget goes with what the page showed", BJ, 'c[3] = k && k[BUDGET] != null ? k[BUDGET] : "";', "", YJ + "test_the_second_of_two_figures_in_one_cell_is_set_against_the_first"),
+    ("typed fast, one goes after the other", BJ, "    S.saving = S.saving.then(function () {\n      if (what.cells)", "    S.saving = Promise.resolve().then(function () {\n      if (what.cells)", YJ + "test_budgets_typed_fast_go_one_after_the_other_and_what_is_half_typed_stays"),
+    ("what is half typed stays", BJ, "if (half != null) to.value = half; else to.select();", "to.select();", YJ + "test_budgets_typed_fast_go_one_after_the_other_and_what_is_half_typed_stays"),
+    ("a failed reading leaves the last good figures", BJ, 'told(); return; }      /* the last', 'S.data = null; told(); return; }      /* the last', YJ + "test_a_reading_that_fails_leaves_the_last_good_figures_with_their_own_time"),
+    ("a reader has no box", BJ, "if (S.plans) td.appendChild(box(", "if (true) td.appendChild(box(", YJ + "test_a_reader_reads_and_has_no_box"),
+    ("one pasted figure goes into its box", BJ, '!/[\\t\\n]/.test(words.replace(/\\r?\\n$/, ""))', "false", YJ + "test_a_pasted_block_goes_down_the_categories_on_the_screen"),
+    ("a month that is over shows nothing to come", BJ, 'if (!over) cols.push(["Still to come"', 'if (true) cols.push(["Still to come"', YJ + "test_one_month_figure_by_figure"),
 ]
 
 

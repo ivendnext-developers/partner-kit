@@ -71,7 +71,8 @@ class ManifestTest(unittest.TestCase):
     def test_who_plans_and_who_reads_have_a_page_each(self):
         pages = {s["key"]: s for s in self.m["extension_subscriptions"] if s["point"] == "page"}
         self.assertEqual({k: (s["label"], s["page_roles"], s["page_placement"], s["page_send_user"], s["page_send_sale"]) for k, s in pages.items()},
-                         {"plan": ("Range plan", [PLANNER], "Desk page", 1, 0), "look": ("Range plan, to read", [APPROVER, READER], "Desk page", 1, 0), "deliver": ("Send to stores", [PLANNER], "Desk page", 1, 0)})
+                         {"plan": ("Range plan", [PLANNER], "Desk page", 1, 0), "look": ("Range plan, to read", [APPROVER, READER], "Desk page", 1, 0), "deliver": ("Send to stores", [PLANNER], "Desk page", 1, 0),
+                          "otb": ("Open to buy", [PLANNER, APPROVER], "Desk page", 1, 0), "otb_look": ("Open to buy, to read", [READER], "Desk page", 1, 0)})
         self.assertEqual({s["endpoint_url"] for s in self.m["extension_subscriptions"]}, set(self.m["allowed_urls"]))
 
     def test_a_request_opens_its_change_and_a_change_lists_its_requests(self):
@@ -104,12 +105,12 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
         mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}
-        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Company": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Item Attribute": ["read"], "Brand": ["read"], "Stock Ledger Entry": ["read"], "Material Request": ["read", "create", "delete"], "Purchase Order": ["read"], "Purchase Receipt": ["read"], "Stock Entry": ["read", "create", "delete"], "Stock Settings": ["read"],
+        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Company": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Item Attribute": ["read"], "Brand": ["read"], "Stock Ledger Entry": ["read"], "Material Request": ["read", "create", "delete"], "Purchase Order": ["read"], "Purchase Receipt": ["read"], "Purchase Invoice": ["read"], "Item Price": ["read"], "Buying Settings": ["read"], "Stock Entry": ["read", "create", "delete"], "Stock Settings": ["read"],
                                 "System Settings": ["read"], "Retail AI Agents": ["read"], "Item Variant Settings": ["read", "write"], "Reorder Levels by Store": None})
 
     def test_the_planner_can_fill_the_forms(self):
         theirs = {r["doctype"]: r["rights"] for r in self.m["role_rights"] if r["role"] == PLANNER}
-        self.assertEqual(theirs, {"Item": ["read"], "Item Group": ["read"], "Warehouse": ["read"]})      # a field fetched from a link needs Read
+        self.assertEqual(theirs, {"Item": ["read"], "Item Group": ["read"], "Warehouse": ["read"], "Company": ["select"]})      # a field fetched from a link needs Read
 
     def test_the_approval_is_the_retailers_to_change_and_two_steps_are_kept(self):
         w = self.m["workflows"][0]
@@ -129,7 +130,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(rules["only_in_draft"]["conditions"], [{"field": "change_state", "operator": "!=", "value": rng.DRAFT}])
         self.assertEqual(self.f[rng.LINE]["change_state"]["fetch_from"], "range_change.workflow_state")
         self.assertEqual(rules["cluster"]["conditions"], [{"field": "store", "operator": "is not set"}])
-        self.assertEqual({r["record_type"] for r in rules.values()}, {rng.LINE})
+        self.assertEqual({r["record_type"] for k, r in rules.items() if k != "item_group"}, {rng.LINE})
+        self.assertEqual((rules["item_group"]["record_type"], rules["item_group"]["kind"], rules["item_group"]["scope_fields"]), (rng.BUDGET, "unique_across", ["month", "company"]))
 
     def test_a_store_is_told_at_its_own_address_never_through_a_role(self):
         for x in self.m["notifications"]:
@@ -154,7 +156,8 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("custom_is_retail_store", self.f[rng.CLUSTER_STORE]["store"]["link_filters"])
 
     def test_its_planning_screens_are_its_own(self):
-        page, out, tool, setup, rules = self.m["planning_screens"]
+        page, otb, out, tool, setup, rules = self.m["planning_screens"]
+        self.assertEqual(otb, {"kind": "page", "name": "otb"})
         self.assertEqual((out["kind"], out["name"], out["line"]["number_card"]), ("page", "deliver", self.m["number_cards"][1]["name"]))
         self.assertEqual((self.m["number_cards"][1]["document_type"], self.m["number_cards"][1]["filters"]), (rng.ALLOCATION, [["workflow_state", "=", rng.DRAFT]]))
         self.assertTrue(len(out["line"]["text"]) <= 40 and out["line"]["text"].count("{0}") == 1)
@@ -179,6 +182,21 @@ class ManifestTest(unittest.TestCase):
         steps = [(t["state"], t["action"], t["next_state"], t["allowed"], t.get("condition")) for t in w["transitions"]]
         self.assertEqual(steps, [(rng.DRAFT, rng.SEND_OUT, rng.SENT_OUT, PLANNER, "doc.worked"), (rng.DRAFT, rng.SEND_OUT, rng.SENT_OUT, APP, "doc.worked"), (rng.DRAFT, "PP RNG Cancel", rng.CANCELED, PLANNER, None), (rng.SENT_OUT, "PP RNG Cancel", rng.CANCELED, PLANNER, "not doc.carried_out")])
         self.assertTrue(w["workflow_data"] and all(x.get("workflow_builder_id") for x in w["states"] + w["transitions"]))
+
+    def test_a_budget_is_typed_by_planners_and_approvers_and_everything_beside_it_is_read(self):
+        look = {"read", "report", "export", "print"}
+        every = look | {"write", "create", "delete", "import"}
+        self.assertEqual(self.may(rng.BUDGET), {ADMIN: every, PLANNER: every, APPROVER: every, READER: look, APP: {"read", "write", "create", "delete"}})
+        f = self.f[rng.BUDGET]
+        self.assertEqual((self.d[rng.BUDGET]["allow_import"], {k for k, x in f.items() if "Break" not in x["fieldtype"] and not x.get("read_only")}, {k for k, x in f.items() if x.get("reqd")}), (1, *[{"item_group", "month", "budget", "company"}] * 2))
+        import budgets
+        import otb
+        self.assertEqual(set(budgets.ROW) - set(f), {"name", "modified"})
+        o = otb.Open(otb.Tree([{"name": "A", "lft": 1, "rgt": 2}]), otb.Basis("2027-01", {}, {}, {}, [], ""), {("A", "2027-03"): 1.0}, rng.day("2027-03-03"))
+        self.assertEqual(set(budgets.OpenToBuy.otb_beside(o, ("A", "2027-03"), o.basis)) - {k for k, x in f.items() if x.get("read_only")}, set())
+        self.assertEqual({x["options"] for x in f.values() if x["fieldtype"] == "Currency"}, {"Company:company:default_currency"})
+        self.assertEqual([k for k in ("against_budget", "budget_on") if k not in self.f[rng.CHANGE]], [])
+        self.assertNotIn(rng.BUDGET, {w["document_type"] for w in self.m["workflows"]})      # nobody says yes before something happens: the retailer may add a workflow of its own
 
     def test_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]

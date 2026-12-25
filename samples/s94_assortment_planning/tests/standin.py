@@ -33,7 +33,7 @@ class Row(dict):
 class Door:
     def __init__(self, rng, app, workflow=None):
         self.rng, self.app = rng, app
-        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes", rng.ALLOCATION_STORE: "stores", rng.ALLOCATION_TRANSFER: "transfers", "Stock Entry Detail": "items", "Purchase Receipt Item": "items"}
+        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes", rng.ALLOCATION_STORE: "stores", rng.ALLOCATION_TRANSFER: "transfers", "Stock Entry Detail": "items", "Purchase Receipt Item": "items", "Purchase Invoice Item": "items"}
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
         self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
@@ -44,6 +44,8 @@ class Door:
         self.put("Retail AI Agents", "Retail AI Agents", usual_lead_time=7, days_each_order_lasts=28, agents=[{"agent": "Replenishment", "enabled": 1}])
         self.put("Stock Settings", "Stock Settings", auto_indent=0)
         self.put("System Settings", "System Settings", time_zone="UTC")
+        self.put("Buying Settings", "Buying Settings", buying_price_list="Buying")
+        self.put("Company", "Ace", default_currency="USD", lft=1, rgt=2)
         self.put("Item Group", "All Item Groups", lft=1, rgt=10)
         self.put("Item Group", "Shoes", lft=2, rgt=3)
         self.put("Item Group", "Boots", lft=4, rgt=5)
@@ -136,6 +138,8 @@ class Door:
             if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
                 to = n["recipients"][0]
                 self.mail.append(("readers" if "receiver_by_role" in to else doc[to["receiver_by_document_field"]], doc.get("status") or ("Canceled" if doc.get("canceled_on") else "Approved"), doc.get("store") or doc["name"]))
+        if doctype == self.rng.BUDGET and [d for d in self.all(doctype, item_group=doc["item_group"], company=doc["company"], month=doc["month"]) if d["name"] != doc["name"]]:
+            raise self.app.TenantError("a second budget", 417, "ValidationError", "This category has a budget for this month already.")
         if doctype in (self.rng.RANGE, self.rng.READING) and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:
             raise self.app.TenantError("a second line for one pair", 409, "UniqueValidationError")
 
@@ -256,7 +260,7 @@ class Door:
         if len({x["item_code"] for x in doc["items"]}) != len(doc["items"]):
             raise self.app.TenantError("POST Material Request -> HTTP 417", 417, "ValidationError", "Same item cannot be entered multiple times.")
         assert len(doc["title"]) <= 140 and "set_warehouse" not in doc
-        return {"docstatus": 0, "status": "Draft", "transfer_status": "", "amended_from": None, **doc,
+        return {"docstatus": 0, "status": "Draft", "transfer_status": "", "amended_from": None, "per_ordered": 0, **doc,
                 "items": [{"from_warehouse": None, **x, "stock_qty": x["qty"] * (x.get("conversion_factor") or 1), "ordered_qty": 0, "received_qty": 0} for x in doc["items"]]}
 
     def _entry(self, doc):
@@ -301,17 +305,31 @@ class Door:
         for n in names:
             self.t["Material Request"][n].update(docstatus=1, status="Pending")
 
-    def order(self, request, item, qty=None, status="To Receive", docstatus=1, factor=1):
-        """An order made from a request's line: some of it, or all."""
-        ln = next(x for x in self.t["Material Request"][request]["items"] if x["item_code"] == item)
+    def order(self, request, item, qty=None, status="To Receive", docstatus=1, factor=1, each=0):
+        """An order made from a request's line: some of it, or all, at ``each`` a unit."""
+        r = self.t["Material Request"][request]
+        ln = next(x for x in r["items"] if x["item_code"] == item)
         qty = ln["stock_qty"] - ln["ordered_qty"] if qty is None else qty
         ln["ordered_qty"] += qty if docstatus == 1 else 0
-        return self.put("Purchase Order", f"PO-{self.count + 1:05}", docstatus=docstatus, status=status, items=[{"material_request": request, "material_request_item": ln["name"], "item_code": item, "warehouse": ln["warehouse"], "stock_qty": qty, "received_qty": 0, "conversion_factor": factor}])
+        r["per_ordered"] = 100 * sum(x["ordered_qty"] for x in r["items"]) / sum(x["stock_qty"] for x in r["items"])
+        return self.buy(item, qty, qty * each, ln["schedule_date"], docstatus=docstatus, status=status, material_request=request, material_request_item=ln["name"], warehouse=ln["warehouse"], conversion_factor=factor)
+
+    def buy(self, item, qty, amount, due, got=0, docstatus=1, status="To Receive and Bill", company="Ace", supplier="Shoes Co", **line):
+        """A supplier's order of one line, ``got`` of it received: its net amount in the company's money, before tax."""
+        n = f"PO-{self.count + 1:05}"
+        return self.put("Purchase Order", n, docstatus=docstatus, status=status, company=company, supplier_name=supplier, per_received=100 * min(got, qty / line.get("conversion_factor", 1)) / (qty / line.get("conversion_factor", 1)),
+                        items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "schedule_date": due, "stock_qty": qty, "qty": qty / line.get("conversion_factor", 1), "received_qty": got, "base_net_amount": amount, "conversion_factor": 1, **line}])
+
+    def came(self, item, amount, on, kind="Purchase Receipt", company="Ace", rejected=0, **head):
+        """Goods booked in, on a receipt or on a supplier's own invoice; below nought, a return."""
+        n = f"{'PR' if kind == 'Purchase Receipt' else 'PI'}-{self.count + 1:05}"
+        return self.put(kind, n, docstatus=1, company=company, posting_date=on, update_stock=1, is_return=int(amount < 0), **head, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": amount, "return_qty_from_rejected_warehouse": rejected}])
 
     def receive(self, order, qty=None):
         (ln,) = self.t["Purchase Order"][order]["items"]
         qty = ln["stock_qty"] if qty is None else qty
         ln["received_qty"] += qty / ln["conversion_factor"]
+        self.t["Purchase Order"][order]["per_received"] = 100 * min(1, ln["received_qty"] / ln["qty"])
         mr = next(x for x in self.t["Material Request"][ln["material_request"]]["items"] if x["name"] == ln["material_request_item"])
         mr["received_qty"] += qty
         self.moved("Purchase Receipt", ln["item_code"], ln["warehouse"], qty)

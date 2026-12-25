@@ -110,3 +110,21 @@
 .rng-out-h { margin: 0; }
 .rng-out-told { padding: var(--ivn-s3) var(--ivn-s4); display: grid; gap: var(--ivn-s2); }
 .rng-out-told p { margin: 0; }
+/* Open to buy */
+.rng-otb-box { max-height: 62vh; }
+.rng-otb-box th { position: sticky; inset-block-start: 0; background: var(--ivn-surface-2); z-index: 1; }
+.rng-otb-box th small { display: block; font-weight: 400; color: var(--ivn-text-muted); }
+.rng-otb-box tfoot td, .rng-otb-box tfoot th { position: sticky; inset-block-end: 0; inset-block-start: auto; background: var(--ivn-surface-2); }
+.rng-otb td:first-child, .rng-otb th:first-child { position: sticky; inset-inline-start: 0; background: var(--ivn-surface); z-index: 1; min-width: 190px; }
+.rng-otb th:first-child { z-index: 2; background: var(--ivn-surface-2); }
+.rng-otb td.is-num { min-width: 118px; vertical-align: top; }
+.rng-otb td.is-at { background: var(--ivn-primary-tint); }
+.rng-otb-in { width: 106px; text-align: end; background: var(--ivn-surface); border: 1px solid var(--ivn-border); }
+.rng-otb-name { vertical-align: top; }
+.rng-in-1 { padding-inline-start: 24px !important; }
+.rng-in-2 { padding-inline-start: 44px !important; }
+.rng-in-3 { padding-inline-start: 64px !important; }
+.rng-in-4 { padding-inline-start: 84px !important; }
+.rng-otb-tick { width: 18px; text-decoration: none; font-weight: 600; }
+.rng-otb-over, .rng-sub.rng-otb-over { color: var(--ivn-pill-orange-ink); font-weight: 600; }
+.rng-otb-how { margin: var(--ivn-s2) 0 0; padding-inline-start: 1.2em; display: grid; gap: var(--ivn-s1); }
