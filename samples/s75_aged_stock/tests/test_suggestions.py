@@ -341,14 +341,14 @@ class SentBackTest(Chain):
 
 class UpdateTest(Chain):
     def test_the_first_night_after_the_update_keeps_the_choices_and_clears_what_the_app_wrote(self):
-        self.shop.new = False
+        self.shop.new = 0
         self.shop.steps = {k: None for k in self.shop.steps}
         self.reviewed()
         self.assertEqual([self.line(s)["qty"] for s in ("Store A", "Store B", "Store C")], [30, 60, 20])      # as 0.1.0 made it
         self.assertFalse(set(self.line("Store A")) & set(ags.SUGGESTED))
         self.line("Store B").update(treatment=ags.TRANSFER, to_store="Best")            # the app's own 60
         self.line("Store C").update(treatment=ags.MARK_DOWN)
-        self.shop.new = True
+        self.shop.new = 3
         self.reviewed()
         self.assertEqual([self.says(s) for s in ("Store A", "Store B", "Store C")],
                          [("Best", 50, 30, 0), ("Best", 50, 15, 0), (None, None, None, 20)])
@@ -427,11 +427,22 @@ class AddressTest(Chain):
                                          if dt == "Stock Ledger Entry" else real(dt, *a, **k))
         stores = {"Store A": {"company": "Co", "reviewer": "m"}}
         ready = {"Store A": ({}, [w[2] for w in lines], False)}
-        self.svc.suggest(door, ready, stores, {"Tools": 180}, base.datetime.date(2025, 12, 16), [], [])
+        today, listed = base.datetime.date(2025, 12, 16), [w[2] for w in lines]
+        sold = self.svc.sold(door, listed, {"Tools": 180}, today)
+        self.svc.suggest(door, ready, stores, {"Tools": 180}, sold, [], [])
+        self.svc.figures(door, [("Store A", ln) for ln in listed], {"Tools": 180}, today, sold)
+        for ln in listed:
+            ln["suggested_store"] = "Store B"
+        self.svc.figures(door, [("Store A", ln) for ln in listed], {"Tools": 180}, today, sold)
+        door.rows = lambda dt, *a, **k: [{"name": "Store A", "company": "Co", "custom_selling_price_list": "سعر المتجر"}] if dt == "Warehouse" else real(dt, *a, **k)
+        self.svc.money(door, {"Store A": listed}, today)
+        self.svc.unvalued(door, {f"IVN-AGS-{i:05d}" for i in range(300)})
+        self.svc.totals(door)
+        self.svc.acting(door, 3, [["store", "=", "A store with a long name in a long street - Co"]])
         self.svc.blanks(door, {f"IVN-AGS-{i:05d}" for i in range(300)})
         self.svc.on_hand(door, "A store with a long name in a long street - Co", [dict(w[2], treatment=ags.TRANSFER) for w in lines])
         self.svc.drafts_submitted(door, True)
-        self.assertEqual(set(longest) >= {"Stock Ledger Entry", "Bin", "Item", ags.REVIEW}, True, longest)
+        self.assertEqual(set(longest) >= {"Stock Ledger Entry", "Bin", "Item", "Item Price", ags.REVIEW}, True, longest)
         self.assertLess(max(longest.values()), 4094, longest)
 
 

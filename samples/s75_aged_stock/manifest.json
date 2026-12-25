@@ -3,9 +3,9 @@
  "app": "pp_ags",
  "prefix": "PP AGS",
  "title": "Aged stock",
- "version": "0.2.0",
+ "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. Each line also suggests a store that sells the item, with what it sold there in the group's own days (at most 90) and how many more it could take; each store's room is given out once over the whole chain. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; a transfer goes to the suggested store, for that many, unless the store manager says otherwise. Head office takes Approve or Send back. Each approved line that needs doing becomes an action with an owner (the store's reviewer), an act-by date and a to-do; a transfer is drafted as a stock entry per destination store and a write-off as one stock entry, for no more than the store still has, both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or, with no draft, when its owner takes Done, and an open action the day after its act-by date e-mails its owner. Fields on Warehouse (Aged stock reviewed by) and Item Group (Aged after (days)). The service reads stores, item groups, items, the Stock Ageing report, the units sold and the stock by store with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values those rows carry.",
+ "description": "Each store decides what to do with its old stock, head office approves, and every step is followed until it is done. The service's daily review runs the site's Stock Ageing report for each store with a reviewer, once for each Aged after (days) set on the item groups, and lists in the store's review the items with stock older than their group's days: the store's stock, the quantity past the age and the oldest unit's age, oldest first, at most 200. Each line also suggests a store that sells the item, with what it sold there in the group's own days (at most 90) and how many more it could take; each store's room is given out once over the whole chain; it also shows what the store itself sold, the weeks its stock lasts, the day the suggested store last sold the item, and what the line is worth at the store's shelf price. The report Aged stock in all stores lists every store's lines, and Aged stock value adds them up for each company, by treatment. The store manager picks a treatment per line (mark down, transfer, return to supplier, write off or keep) and takes Propose; a transfer goes to the suggested store, for that many, unless the store manager says otherwise. Head office takes Approve or Send back. Each approved line that needs doing becomes an action with an owner (the store's reviewer), an act-by date and a to-do; a transfer is drafted as a stock entry per destination store and a write-off as one stock entry, for no more than the store still has, both left as drafts for a person to submit; submitting them moves the stock. An action is Done when its draft is submitted or, with no draft, when its owner takes Done, and an open action the day after its act-by date e-mails its owner. Fields on Warehouse (Aged stock reviewed by) and Item Group (Aged after (days)). The service reads stores, item groups, items, the Stock Ageing report, the units sold, the stock by store and the shelf prices with the app's own user, and writes reviews, actions, to-dos and drafts; it submits nothing, reads no customer, and keeps none of the stock values those rows carry.",
  "doctypes": [
   {
    "name": "PP AGS Line",
@@ -38,25 +38,23 @@
      "fieldname": "stock",
      "fieldtype": "Float",
      "label": "Stock here",
-     "in_list_view": 1,
-     "columns": 1,
      "read_only": 1
     },
     {
      "fieldname": "aged_qty",
      "fieldtype": "Float",
-     "label": "Older than the group's days",
+     "label": "Aged",
      "in_list_view": 1,
      "columns": 1,
-     "read_only": 1
+     "read_only": 1,
+     "description": "How many have been here longer than the item group's days: what you decide about. What an open transfer or write-off takes is left out."
     },
     {
      "fieldname": "oldest_days",
      "fieldtype": "Int",
      "label": "Oldest unit (days)",
-     "in_list_view": 1,
-     "columns": 1,
-     "read_only": 1
+     "read_only": 1,
+     "description": "How long the oldest one has been in stock."
     },
     {
      "fieldname": "treatment",
@@ -70,10 +68,10 @@
     {
      "fieldname": "qty",
      "fieldtype": "Float",
-     "label": "Quantity",
+     "label": "Qty",
      "in_list_view": 1,
      "columns": 1,
-     "description": "Left at 0: for a transfer to the suggested store, what it could take (Could send); for anything else, all of the old stock. Changed the treatment? Set it back to 0."
+     "description": "Left at 0: for a transfer to the suggested store, what it could take (Room); for anything else, all of the aged stock. Changed the treatment? Set it back to 0."
     },
     {
      "fieldname": "to_store",
@@ -173,10 +171,43 @@
      "read_only": 1
     },
     {
+     "fieldname": "value",
+     "fieldtype": "Currency",
+     "label": "Value",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1,
+     "description": "What the lines below are worth at the store's shelf price."
+    },
+    {
      "fieldname": "actions_made",
      "fieldtype": "Check",
      "label": "Actions made",
      "read_only": 1
+    },
+    {
+     "fieldname": "column_note",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "head_office_note",
+     "fieldtype": "Small Text",
+     "label": "Head office's note",
+     "description": "Why head office sent it back, or what to watch: the store reads it before proposing again."
     },
     {
      "fieldname": "finished_as",
@@ -196,10 +227,8 @@
      "description": "1 once the app's service has listed this review with the suggested stores; a review an earlier version made has 0 until its next daily refresh."
     },
     {
-     "fieldname": "head_office_note",
-     "fieldtype": "Small Text",
-     "label": "Head office's note",
-     "description": "Why head office sent it back, or what to watch: the store reads it before proposing again."
+     "fieldname": "section_lines",
+     "fieldtype": "Section Break"
     },
     {
      "fieldname": "lines",
@@ -385,19 +414,167 @@
      "description": "Written by the app's service once it saw the draft submitted or the to-do closed. The app's own Done needs it, so no person is offered that step."
     }
    ]
+  },
+  {
+   "name": "PP AGS Value",
+   "autoname": "AGS-V-.###",
+   "title_field": "company",
+   "sort_field": "company",
+   "sort_order": "ASC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP AGS Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_total",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "total",
+     "fieldtype": "Currency",
+     "label": "Total",
+     "options": "currency",
+     "in_list_view": 1,
+     "read_only": 1,
+     "description": "Every line of the list Aged stock in all stores, at each store's shelf price."
+    },
+    {
+     "fieldname": "section_by",
+     "fieldtype": "Section Break",
+     "label": "By treatment"
+    },
+    {
+     "fieldname": "transfers",
+     "fieldtype": "Currency",
+     "label": "Transfers",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "markdowns",
+     "fieldtype": "Currency",
+     "label": "Markdowns",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "returns",
+     "fieldtype": "Currency",
+     "label": "Returns to supplier",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_by",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "write_offs",
+     "fieldtype": "Currency",
+     "label": "Write-offs",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "kept",
+     "fieldtype": "Currency",
+     "label": "Kept",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "not_decided",
+     "fieldtype": "Currency",
+     "label": "Not decided",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1
+    }
+   ]
   }
  ],
  "custom_fields": [
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "sold_here",
+   "fieldtype": "Float",
+   "label": "Sold here",
+   "insert_after": "oldest_days",
+   "read_only": 1,
+   "description": "What this store sold of it in the same days as Sold there: the item group's own, at most 90."
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "weeks_left",
+   "fieldtype": "Float",
+   "label": "Weeks left",
+   "insert_after": "sold_here",
+   "read_only": 1,
+   "description": "How long the stock here lasts at that rate. 999: this store sold none.",
+   "precision": "1"
+  },
   {
    "dt": "PP AGS Line",
    "fieldname": "suggested_store",
    "fieldtype": "Link",
    "options": "Warehouse",
    "label": "Suggested store",
-   "insert_after": "oldest_days",
+   "insert_after": "weeks_left",
    "ignore_user_permissions": 1,
    "in_list_view": 1,
-   "columns": 2,
+   "columns": 3,
    "read_only": 1,
    "description": "A store of the same company that sells this item and has room for more. Blank: none has, or this store sells what it has itself."
   },
@@ -407,21 +584,59 @@
    "fieldtype": "Float",
    "label": "Sold there",
    "insert_after": "suggested_store",
-   "in_list_view": 1,
-   "columns": 1,
    "read_only": 1,
-   "description": "Units the suggested store sold in the item group's own days, at most 90."
+   "description": "What the suggested store sold of it in the item group's own days, at most 90."
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "last_sold_there",
+   "fieldtype": "Date",
+   "label": "Last sold there",
+   "insert_after": "sold_there",
+   "read_only": 1,
+   "description": "The last day the suggested store sold it. On a season's line, an old date can mean the season is over."
   },
   {
    "dt": "PP AGS Line",
    "fieldname": "could_send",
    "fieldtype": "Float",
-   "label": "Could send",
-   "insert_after": "sold_there",
+   "label": "Room",
+   "insert_after": "last_sold_there",
    "in_list_view": 1,
    "columns": 1,
    "read_only": 1,
-   "description": "How many more it could take: what it sold, less what it has, has on the way or is already being sent. Never more than its maximum or your old stock."
+   "description": "How many more the suggested store could take: what it sold, less what it has, has on the way or is already being sent. Never more than its maximum or your aged stock."
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "price",
+   "fieldtype": "Currency",
+   "label": "Shelf price",
+   "insert_after": "to_store",
+   "read_only": 1,
+   "description": "The price of one on this store's price list, for this quantity. A price made for a customer, a supplier or a lot is not used.",
+   "options": "currency"
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "value",
+   "fieldtype": "Currency",
+   "label": "Value",
+   "insert_after": "price",
+   "read_only": 1,
+   "description": "Qty at the shelf price; all of the aged stock while nothing is decided. Worked out each night while the review is a draft, and within half an hour of a change once it is proposed.",
+   "options": "currency",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "dt": "PP AGS Line",
+   "fieldname": "no_value",
+   "fieldtype": "Data",
+   "label": "Why no value",
+   "insert_after": "value",
+   "read_only": 1,
+   "description": "Why the value is 0: the store has no price list, or its list has no price for this quantity."
   },
   {
    "dt": "Warehouse",
@@ -730,6 +945,49 @@
    ]
   }
  ],
+ "reports": [
+  {
+   "name": "PP AGS All stores",
+   "ref_doctype": "PP AGS Review",
+   "report_type": "Report Builder",
+   "columns": [
+    "store",
+    "lines.item_name",
+    "lines.treatment",
+    "lines.aged_qty",
+    "lines.qty",
+    "lines.value",
+    "lines.to_store",
+    "lines.suggested_store",
+    "lines.oldest_days",
+    "lines.weeks_left",
+    "lines.sold_here",
+    "lines.stock",
+    "lines.sold_there",
+    "lines.last_sold_there",
+    "lines.could_send",
+    "lines.item_group",
+    "lines.no_value",
+    "lines.note",
+    "lines.item",
+    "currency"
+   ],
+   "filters": [
+    [
+     "actions_made",
+     "=",
+     0
+    ],
+    [
+     "lines.item",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "value desc",
+   "page_length": 2500
+  }
+ ],
  "property_setters": [
   {
    "doc_type": "PP AGS Review",
@@ -742,6 +1000,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/aged_stock.html#the-review"
+  },
+  {
+   "doc_type": "PP AGS Value",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/aged_stock.html#what-it-is-worth"
   }
  ],
  "registered_applications": [
@@ -813,6 +1077,13 @@
    ]
   },
   {
+   "doctype": "Item Price",
+   "role": "PP AGS Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "report": "Stock Ageing",
    "role": "PP AGS Integration"
   },
@@ -875,7 +1146,9 @@
     "PP AGS Cancel": "Cancel",
     "PP AGS Action overdue": "Aged stock step overdue",
     "PP AGS Reviewer": "Aged stock reviewer",
-    "PP AGS Approver": "Aged stock approver"
+    "PP AGS Approver": "Aged stock approver",
+    "PP AGS Value": "Aged stock value",
+    "PP AGS All stores": "Aged stock in all stores"
    }
   }
  ],
