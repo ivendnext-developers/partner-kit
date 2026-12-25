@@ -263,7 +263,11 @@ class Periods(unittest.TestCase):
 
             def get_formatted(self, field):
                 return self[field]
-        out = jinja2.Environment().from_string(html).render(doc=Doc(self.record()), _=lambda s: s, letter_head="", no_letterhead=1, ivn_rows=lambda *a, limit=50, start=0, **k: [dict(n) for n in notes[start:start + min(limit, 200)]])
+
+        def asked(record_type, *, fields, filters, order_by, limit=50, start=0):
+            self.assertEqual((record_type, filters, order_by), (fls.NOTE, [["period", "=", MONTH]], "creation desc"))
+            return [{k: n[k] for k in fields} for n in notes[start:start + min(limit, 200)]]
+        out = jinja2.Environment().from_string(html).render(doc=Doc(self.record()), _=lambda s: s, letter_head="", no_letterhead=1, ivn_rows=asked)
         rows = [[re.sub("<[^>]+>", "", c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r)] for r in re.findall(r"<tr[^>]*>(.*?)</tr>", out, re.S)]
         if notes:                                       # S68 0.7, test_notes.py: each note stands under its own store's line
             return rows, out

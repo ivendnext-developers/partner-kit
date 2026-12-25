@@ -104,7 +104,9 @@ A week starts on the **First Day of the Week** in System Settings, which iVendNe
 
 So the Monday after, the list reads *Brattleboro, −24,535 then, −25,243 now* beside what was said. *Store and its notes* opens one store: its notes on every week, month and season in a row. The period's **Print** has each note under its store's line at once, without waiting for the pass: it is the page for the trade meeting.
 
-Anyone who reads the period may write a note, and only its writer changes or deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
+Write on the month or the season to see the store move: a week that is over moves only when one of its flashes does.
+
+Anyone who reads the period may write a note. Only its writer changes it, and only its writer or an administrator deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
 
 A note stays when its month ends. Desk refuses to delete a period that has notes, and names the note. To change the weeks' first day, change the setting, wait for the next pass, then delete the old weeks: their notes stay, with the week's name and figures.
 

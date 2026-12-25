@@ -1536,7 +1536,6 @@
      "label": "Store",
      "options": "Warehouse",
      "reqd": 1,
-     "unique": 1,
      "in_list_view": 1,
      "read_only": 1,
      "description": "The app adds each store with a flash or a target, within the hour. Its notes are under Connections."
@@ -1696,7 +1695,7 @@
      "reqd": 1,
      "in_list_view": 1,
      "width": "250",
-     "description": "What you will do about it, and who does. Only you can change or delete your note."
+     "description": "What you will do about it, and who does. Only you can change your note."
     },
     {
      "fieldname": "sb_then",
@@ -1712,19 +1711,22 @@
      "in_list_view": 1,
      "width": "105",
      "read_only": 1,
-     "description": "How far the store was behind (below 0) or ahead of its target when the note was written."
+     "description": "How far the store was behind (below 0) or ahead of its target when the note was written.",
+     "no_copy": 1
     },
     {
      "fieldname": "vs_target",
      "fieldtype": "Data",
      "label": "Then, of target",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "counted_to",
      "fieldtype": "Date",
      "label": "Then, sales up to",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "cb_now",
@@ -1739,7 +1741,8 @@
      "in_list_view": 1,
      "width": "105",
      "read_only": 1,
-     "description": "The same, as the period stands now."
+     "description": "The same, as the period stands now.",
+     "no_copy": 1
     },
     {
      "fieldname": "vs_target_now",
@@ -1747,14 +1750,16 @@
      "label": "Now, of target",
      "in_list_view": 1,
      "width": "115",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "filed",
      "fieldtype": "Check",
      "label": "Filed",
      "hidden": 1,
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "sb_about",
@@ -1807,7 +1812,8 @@
      "options": "User",
      "default": "__user",
      "hidden": 1,
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "writer_name",
@@ -1816,7 +1822,8 @@
      "in_list_view": 1,
      "width": "110",
      "fetch_from": "writer.full_name",
-     "read_only": 1
+     "read_only": 1,
+     "no_copy": 1
     }
    ]
   }
