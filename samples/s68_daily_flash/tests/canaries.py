@@ -24,7 +24,7 @@ C = "test_core."
 O, R = "test_orders.Orders.", "test_retailer_steps.RetailerSteps."
 MF = "test_manifest.ManifestTest."
 V, PE, VP, PP_, WK = "test_visitors.Visitors.", "test_periods.Periods.", "visits.py", "periods.py", "test_weeks.Weeks."
-NT = "test_notes.Notes."
+NT, TW = "test_notes.Notes.", "test_two_weeks.TwoWeeks."
 
 CANARIES = [
     ("the till days are read with their terminal", S, '"pos_closing_entry",\n                  "custom_shift_start_on_terminal"]', '"pos_closing_entry"]',
@@ -262,7 +262,7 @@ CANARIES = [
     ("seven days are a week", PP_, "(last - first).days == 6", "(last - first).days == 7", WK + "test_w10_kinds"),
     ("the stores behind are counted", PP_, 'sum(1 for x in lines if x["against"] <= -0.005)', "len(lines)", WK + "test_w1_a_week_across_two_months_holds_both_and_the_month_its_own_days"),
     ("the weeks stay out of the months' report", "manifest.json", '     "!=",\n     "Week"', '     "=",\n     "Week"', MF + "test_0_6_the_weeks_have_a_report_of_their_own_and_leave_the_months_as_they_were"),
-    ("then is what the writer saw, whatever moves after", S, '{"against_now": against, "vs_target_now": share, "modified"', '{"against": against, "against_now": against, "vs_target_now": share, "modified"', NT + "test_n1_the_monday_after_a_note_has_the_figure_it_was_written_against_and_todays"),
+    ("then is what the writer saw, whatever moves after", S, '{"against_now": against, "vs_target_now": share, "now_words"', '{"against": against, "against_now": against, "vs_target_now": share, "now_words"', NT + "test_n1_the_monday_after_a_note_has_the_figure_it_was_written_against_and_todays"),
     ("then says the last day it counts", PP_, "timedelta(days=days - 1)).isoformat() if first", "timedelta(days=days)).isoformat() if first", NT + "test_n1_the_monday_after_a_note_has_the_figure_it_was_written_against_and_todays"),
     ("a note on a period not worked out yet waits", S, 'for r in have if r.get("summary")}', "for r in have}", NT + "test_n13_on_a_season_made_within_the_hour_it_waits_for_the_seasons_first_figures"),
     ("a note its writer is changing is not written over", S, '{**periods.then_of(doc, n["store"]), "modified": n["modified"]}', 'periods.then_of(doc, n["store"])', NT + "test_n11_changed_by_its_writer_meanwhile_it_is_left_for_the_next_pass"),
@@ -275,6 +275,25 @@ CANARIES = [
     ("the print reads on past 200 notes", "manifest.json", "said.more = part|length == 200", "said.more = 0", NT + "test_n12_the_print_has_each_note_under_its_own_store"),
     ("a note with nothing to compare says so", "manifest.json", '\\"%\\" in n.vs_target', '1', NT + "test_n12_the_print_has_each_note_under_its_own_store"),
     ("a note prints as it was typed, never as markup", "manifest.json", '(n.note or \\"\\")|e', '(n.note or \\"\\")', NT + "test_n12_the_print_has_each_note_under_its_own_store"),
+    ("a note that is done says so on the print", "manifest.json", "{% if n.done %}", "{% if 0 %}", NT + "test_n12_the_print_has_each_note_under_its_own_store"),
+    ("a week still running is not one of the last two", PP_, "if w[2] <= upto][1::-1]", "if w[1] <= upto][1::-1]", TW + "test_t10_last_two"),
+    ("the older week stands first", PP_, "if w[2] <= upto][1::-1]", "if w[2] <= upto][:2]", TW + "test_t10_last_two"),
+    ("the weeks are worked out before the periods that read them", S, "(not week(r), ", "(week(r), ", TW + "test_t1_a_store_that_falls_and_one_that_rises_on_the_month_and_the_season"),
+    ("a week with no target for the store reads none", PP_, """got = [x if "%" in (x or "") else "none" for""", "got = [x for", TW + "test_t6_shut_for_a_week_with_its_targets_with_them_at_0_and_a_store_with_none"),
+    ("a company reads its own weeks", S, '{(r["company"], str(r["from_date"])[:10]', '{("Other", str(r["from_date"])[:10]', TW + "test_t7_a_second_company_reads_its_own_weeks"),
+    ("a period over reads the weeks that ended in it", S, "company, first, min(last, yesterday), seen, t))", "company, first, yesterday, seen, t))", TW + "test_t3_a_period_that_is_over_reads_the_weeks_that_ended_in_it"),
+    ("a season not begun reads no weeks", S, "if upto >= first else []:", "if upto else []:", TW + "test_t4_a_week_the_app_holds_no_record_of_and_a_season_not_begun"),
+    ("the update works out an old period once more", S, '"two_weeks" in r and not r["two_weeks"])', '"two_weeks" in r and 0)', TW + "test_t8_the_update_fills_every_period_once_and_a_site_not_updated_is_left_as_it_was"),
+    ("a site not updated is not written every hour", S, "        if seen[\"weeks\"] is not None:\n", "        if 1:\n            seen[\"weeks\"] = seen[\"weeks\"] or {}\n", TW + "test_t8_the_update_fills_every_period_once_and_a_site_not_updated_is_left_as_it_was"),
+    ("a note filed before the update gets its words", S, '["then_words", "is", "not set"]', '["then_words", "is", "set"]', TW + "test_t8_the_update_fills_every_period_once_and_a_site_not_updated_is_left_as_it_was"),
+    ("a note filed before the update gets each its own words", S, 'periods.in_words(fls._num(n.get("against_now")), n.get("vs_target_now"))', 'periods.in_words(fls._num(n.get("against")), n.get("vs_target"))', TW + "test_t8_the_update_fills_every_period_once_and_a_site_not_updated_is_left_as_it_was"),
+    ("the line at the top says a week with no figure", PP_, "if '%' in (shares.get('') or '') else 'none'}", "if 1 else 'none'}", TW + "test_t4_a_week_the_app_holds_no_record_of_and_a_season_not_begun"),
+    ("a note's now moves in words too", S, '"vs_target_now": share, "now_words": periods.in_words(against, share), ', '"vs_target_now": share, ', TW + "test_d1_a_note_is_blank_until_it_is_filled_in_and_done_stays"),
+    ("a day corrected late moves the week after its own", S, "a) - datetime.timedelta(days=7)", "a) - datetime.timedelta(days=0)", TW + "test_t11_a_day_corrected_weeks_later_moves_the_week_after_it_too"),
+    ("a site not updated is never asked for a field it lacks", S, '"filed", "against", "vs_target", "against_now"', '"filed", "then_words", "vs_target", "against_now"', TW + "test_t8_the_update_fills_every_period_once_and_a_site_not_updated_is_left_as_it_was"),
+    ("behind and ahead where it ends", PP_, "'ahead of' if gap > 0 else 'behind'", "'ahead of' if gap < 0 else 'behind'", TW + "test_g1_the_gap_where_it_ends_ahead_behind_and_on_it"),
+    ("a new note shows no money", "manifest.json", '"fieldname": "against",\n     "fieldtype": "Currency",\n     "label": "Then",\n     "options": "currency",\n     "in_list_view": 0,', '"fieldname": "against",\n     "fieldtype": "Currency",\n     "label": "Then",\n     "options": "currency",\n     "in_list_view": 1,', MF + "test_0_8_a_note_not_filled_in_shows_no_figure_on_the_form_nor_in_the_list"),
+    ("a note not filled in shows no figure on its form", "manifest.json", '"depends_on": "eval:doc.filed==1"', '"depends_on": ""', MF + "test_0_8_a_note_not_filled_in_shows_no_figure_on_the_form_nor_in_the_list"),
 ]
 
 

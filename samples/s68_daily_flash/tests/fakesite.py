@@ -78,6 +78,8 @@ class Site:
             raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
         if doctype not in self.t:
             return []
+        if self.unknown & {re.split(r"[.`]", f.split(" as ")[0])[-1] for f in [*fields, *(x[-3] for x in filters)]}:
+            raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")          # named by a read or a filter
         table = next((f.split(".")[0] for f in fields if re.match(r"\w+\.\w+ as", f)), "")
         for f in [*fields, *(x[0] for x in filters if len(x) == 4)]:
             table = next((v for k, v in TABLE_OF.items() if k in f), table)
