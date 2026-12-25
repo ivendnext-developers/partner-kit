@@ -149,11 +149,23 @@ check("the catalogue and the index arrive when the box is first used, not with t
 check("the home page's box is a plain form to the finder", /<form class="finder-strip" action="needs\/index\.html" method="get">/.test(home) && /<textarea id="home-list" name="list"/.test(home));
 
 // the Samples page's filters, over the built page's own cards
-const built = [...samplesPage.matchAll(/<li class="card sample" data-text="([^"]*)" data-door="([^"]*)" data-ind="([^"]*)">/g)]
-  .map((m) => ({ text: unescape(m[1]), door: unescape(m[2]), industries: unescape(m[3]).split("|") }));
+const CARD = /<li class="card sample" data-sn="([^"]*)" data-job="([^"]*)" data-text="([^"]*)" data-door="([^"]*)" data-ind="([^"]*)">/g;
+const everyCard = [...samplesPage.matchAll(CARD)]
+  .map((m) => ({ sn: m[1], job: unescape(m[2]), text: unescape(m[3]), door: unescape(m[4]), industries: unescape(m[5]).split("|") }));
 const index = JSON.parse(readFileSync(path.join(out, "samples/index.json"), "utf8")).samples;
-const shown = (f) => built.filter((c) => samples.matches(c, f)).length;
-check("every sample has a card with what the filters read", built.length === index.length && built.every((c) => c.text && c.industries.length));
+const planned = index.filter((e) => e.planning).length;
+const built = everyCard.filter((c) => c.job !== "Planning");          // a sample with a planning tool has a second card under Planning
+const shown = (f) => samples.count(everyCard, f);
+check("every sample has a card with what the filters read", built.length === index.length && built.every((c) => c.sn && c.job && c.text && c.industries.length));
+check("a sample with a planning tool has a second card under Planning, counted once",
+      planned > 0 && everyCard.length === index.length + planned && shown({}) === index.length && shown({ job: "Planning" }) === planned);
+const stock = index.filter((e) => e.job === "Stock").length;
+check("a job narrows to its samples, and a job with an industry to both",
+      stock > 0 && shown({ job: "Stock" }) === stock &&
+      shown({ job: "Stock", industry: "Grocery" }) === index.filter((e) => e.job === "Stock" && (e.industries.includes("Grocery") || e.industries.includes("every industry"))).length);
+check("the address carries the choice, its parts in one order",
+      samples.query({ words: " bin  ", job: "Stock", industry: "Hardware and DIY", door: "Manifest" }) === "?q=bin&job=Stock&industry=Hardware%20and%20DIY&way=Manifest" &&
+      samples.query({ words: "", job: "", industry: "", door: "" }) === "");
 check("no filter shows them all", shown({}) === built.length);
 check("words narrow, all of them must match", shown({ words: "bin" }) > 0 && shown({ words: "bin" }) < built.length && shown({ words: "BIN zzqxv" }) === 0);
 const someDoor = built.find((c) => c.door).door;
@@ -162,35 +174,71 @@ const every = built.filter((c) => c.industries.includes("every industry")).lengt
 const grocery = built.filter((c) => c.industries.includes("Grocery")).length;
 check("an industry shows its own samples and those for every industry", every > 0 && grocery > 0 && shown({ industry: "Grocery" }) === every + grocery && shown({ industry: "Grocery" }) < built.length);
 const groups = [...samplesPage.matchAll(/<section class="sgroup" data-group="([^"]+)"><h2 id="[^"]+">[^<]*<span class="gcount">(\d+)<\/span>/g)];
-check("each group's count is its cards, and the groups hold every sample", groups.length > 1 && groups.reduce((n, g) => n + Number(g[2]), 0) === built.length);
+check("each group's count is its cards, and the groups hold every sample", groups.length > 1 && groups.reduce((n, g) => n + Number(g[2]), 0) === everyCard.length);
 
 // the filters on the page itself: a small stand-in for the browser's document, holding the built page's own groups and cards
 {
   const node = (attrs = {}) => ({ hidden: false, attrs, value: "", textContent: "", listeners: {}, getAttribute(k) { return this.attrs[k]; },
     addEventListener(k, f) { this.listeners[k] = f; } });
   const sections = [...samplesPage.matchAll(/<section class="sgroup" data-group="([^"]+)">(.*?)<\/section>/gs)];
+  const tocLines = {};
   const groupNodes = sections.map((m) => {
-    const cardsIn = [...m[2].matchAll(/<li class="card sample" data-text="([^"]*)" data-door="([^"]*)" data-ind="([^"]*)">/g)]
-      .map((c) => node({ "data-text": unescape(c[1]), "data-door": unescape(c[2]), "data-ind": unescape(c[3]) }));
-    const g = node({ group: m[1] }), count = node();
+    const cardsIn = [...m[2].matchAll(CARD)]
+      .map((c) => node({ "data-sn": c[1], "data-job": unescape(c[2]), "data-text": unescape(c[3]), "data-door": unescape(c[4]), "data-ind": unescape(c[5]) }));
+    const g = node({ "data-group": m[1] }), count = node();
     g.cardsIn = cardsIn; g.count = count;
     g.querySelector = () => count;
     g.querySelectorAll = () => cardsIn.filter((c) => !c.hidden);
+    tocLines[m[1]] = node();
     return g;
   });
-  const ids = Object.fromEntries(["sample-filters", "sf-q", "sf-ind", "sf-door", "sf-count", "sf-none"].map((k) => [k, node()]));
+  const ids = Object.fromEntries(["sample-filters", "sf-q", "sf-job", "sf-ind", "sf-door", "sf-count", "sf-none"].map((k) => [k, node()]));
+  const options = (id) => [...samplesPage.match(new RegExp(`<select id="${id}">(.*?)</select>`))[1].matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)]
+    .map((o) => ({ value: unescape(o[1]), textContent: unescape(o[2]) }));
+  for (const id of ["sf-job", "sf-ind", "sf-door"]) ids[id].options = options(id);
   const all = groupNodes.flatMap((g) => g.cardsIn);
-  const doc = { getElementById: (k) => ids[k], querySelectorAll: (s) => (s === ".sgroup" ? groupNodes : all) };
-  const run = samples.wire(doc);
+  const doc = { getElementById: (k) => ids[k], querySelectorAll: (s) => (s === ".sgroup" ? groupNodes : all),
+                querySelector: (s) => { const m = /href="#([^"]+)"/.exec(s); return m && tocLines[m[1]] ? { parentNode: tocLines[m[1]] } : null; } };
+  const diy = built.filter((c) => c.industries.includes("Hardware and DIY")).length;
+  const loc = { pathname: "/samples/", search: "?industry=Hardware%20and%20DIY&job=Stock&q=zzqxv&way=Nowhere", hash: "#stock" };
+  const hist = { at: null, replaceState(_s, _t, url) { this.at = url; } };
+  const run = samples.wire(doc, loc, hist);
   check("the script shows the filters", ids["sample-filters"].hidden === false);
-  ids["sf-ind"].value = "Grocery"; run();
+  check("a link's choice is on the page when it opens, and a value off the list is no choice",
+        diy > 0 && ids["sf-ind"].value === "Hardware and DIY" && ids["sf-job"].value === "Stock" && ids["sf-q"].value === "zzqxv" && ids["sf-door"].value === "" &&
+        ids["sf-count"].textContent === "0 samples" && hist.at === null);
+  ids["sf-q"].value = ""; ids["sf-job"].value = ""; run({ type: "input" });
+  check("a change is kept in the address, with the place on the page", hist.at === "/samples/?industry=Hardware%20and%20DIY#stock", hist.at);
+  check("a link with a space in its industry opens on that industry", ids["sf-count"].textContent === `${every + diy} samples`, ids["sf-count"].textContent);
+  ids["sf-ind"].value = "Grocery"; run({ type: "change" });
   check("the count follows the filter", ids["sf-count"].textContent === `${every + grocery} samples` && groupNodes.every((g) => g.hidden === (g.count.textContent === 0)),
         ids["sf-count"].textContent);
-  check("a group's count is the cards it still shows", groupNodes.reduce((n, g) => n + Number(g.count.textContent), 0) === every + grocery);
+  const said = (id, value) => ids[id].options.find((o) => o.value === value).textContent;
+  check("beside each choice, what it would show with the others as they are",
+        said("sf-job", "Stock") === `Stock (${shown({ industry: "Grocery", job: "Stock" })})` && said("sf-job", "") === `Any job (${every + grocery})` &&
+        said("sf-ind", "") === `Any industry (${index.length})` && said("sf-ind", "Grocery") === `Grocery (${every + grocery})`,
+        `${said("sf-job", "Stock")} · ${said("sf-ind", "")}`);
   ids["sf-q"].value = "zzqxv"; run();
   check("no match: every group hides, and the page says so", groupNodes.every((g) => g.hidden) && ids["sf-none"].hidden === false && ids["sf-count"].textContent === "0 samples");
   ids["sf-q"].value = ""; ids["sf-ind"].value = ""; run();
-  check("cleared: every sample again", ids["sf-count"].textContent === `${built.length} samples` && ids["sf-none"].hidden === true && groupNodes.every((g) => !g.hidden));
+  check("cleared: every sample again, each once", ids["sf-count"].textContent === `${index.length} samples` && ids["sf-none"].hidden === true && groupNodes.every((g) => !g.hidden));
+  ids["sf-job"].value = "Planning"; run();
+  check("Planning shows its group alone", ids["sf-count"].textContent === `${planned} samples` && groupNodes.filter((g) => !g.hidden).map((g) => g.attrs["data-group"]).join() === "planning");
+  check("a hidden group's line in On this page hides with it",
+        groupNodes.some((g) => g.hidden) && groupNodes.every((g) => tocLines[g.attrs["data-group"]].hidden === g.hidden));
+}
+
+// the browser's own entry: the built file, run as a page runs it, opens on the link's choice
+{
+  const vm = await import("node:vm");
+  const el = (extra = {}) => ({ hidden: false, value: "", textContent: "", options: [], addEventListener() {}, getAttribute: () => "", ...extra });
+  const ids = { "sample-filters": el(), "sf-q": el(), "sf-job": el(), "sf-door": el(), "sf-count": el(), "sf-none": el(),
+                "sf-ind": el({ options: [{ value: "", textContent: "Any industry" }, { value: "Hardware and DIY", textContent: "Hardware and DIY" }] }) };
+  const win = { document: { getElementById: (k) => ids[k], querySelectorAll: () => [], querySelector: () => null },
+                location: { pathname: "/samples/", search: "?industry=Hardware%20and%20DIY", hash: "" }, history: { replaceState() {} }, addEventListener() {} };
+  win.globalThis = win;
+  vm.runInNewContext(readFileSync(path.join(out, "assets/samples.js"), "utf8"), win);
+  check("opened in a browser, the page reads the choice from its address", ids["sample-filters"].hidden === false && ids["sf-ind"].value === "Hardware and DIY", ids["sf-ind"].value);
 }
 
 console.log(red ? `FINDER RED: ${red} failure(s)` : "FINDER GREEN");
