@@ -1,0 +1,969 @@
+{
+ "manifest_version": 2,
+ "app": "pp_mdp",
+ "prefix": "PP MDP",
+ "title": "Season markdown plan",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "End a season in steps. A buyer names the stores, up to four steps (a first day and a percentage off the ticket price) and up to 300 lines. Beside each line the plan shows the units on hand at those stores, what they cost, what has sold, how many weeks of stock are left at the rate of the last four weeks, and what the stock on hand is worth at each step's prices. Lines that would sell below cost are marked, and each step shows how the stock stands against its cost. Nothing is forecast and nothing is suggested: every date and percentage is the buyer's, and every figure is a sum of the retailer's own stock, prices and sales, worked out by the app's service when the buyer presses Work out, and each night. This version plans; it changes no price and writes no promotion. It reads no customer.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/mdp/work",
+  "https://host.docker.internal:8125/mdp/add"
+ ],
+ "doctypes": [
+  {
+   "name": "PP MDP Plan Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "reqd": 1,
+     "ignore_user_permissions": 1,
+     "link_filters": "[[\"Warehouse\", \"is_group\", \"=\", 0], [\"Warehouse\", \"disabled\", \"=\", 0]]",
+     "columns": 10,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Plan Step",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "from_date",
+     "fieldtype": "Date",
+     "label": "From",
+     "columns": 2,
+     "description": "Its first day. It runs to the day before the next step.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "percent",
+     "fieldtype": "Float",
+     "label": "% off",
+     "precision": "1",
+     "columns": 1,
+     "description": "Always off the ticket price, never off the step before: 30, then 50, is half the ticket price at step 2.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "stock_value",
+     "fieldtype": "Currency",
+     "label": "At this step's prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "columns": 3,
+     "description": "What the stock on hand today would bring if every unit sold at this step. It is not a forecast.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "taken_off",
+     "fieldtype": "Currency",
+     "label": "Taken off",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "columns": 2,
+     "description": "Stock at ticket prices, less the stock at this step's prices.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "against_cost",
+     "fieldtype": "Data",
+     "label": "Against cost",
+     "columns": 3,
+     "description": "The stock at this step's prices, without tax, against the stock at cost.",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "below_cost",
+     "fieldtype": "Data",
+     "label": "Below cost",
+     "columns": 3,
+     "description": "Lines whose till price, without tax, is under the store's cost or the last purchase price of a size it has in stock, and the units in them.",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_more",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "to_date",
+     "fieldtype": "Date",
+     "label": "To",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "lines_on",
+     "fieldtype": "Int",
+     "label": "Lines marked down in it",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "own_lines",
+     "fieldtype": "Int",
+     "label": "Lines at a percentage of their own",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "below_lines",
+     "fieldtype": "Int",
+     "label": "Lines below cost",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "below_units",
+     "fieldtype": "Float",
+     "label": "Units below cost",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_changes",
+     "fieldtype": "Section Break",
+     "depends_on": "price_changes"
+    },
+    {
+     "fieldname": "price_changes",
+     "fieldtype": "Small Text",
+     "label": "Ticket prices that change in this step",
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Plan Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "columns": 2,
+     "link_filters": "[[\"Item\", \"variant_of\", \"is\", \"not set\"]]",
+     "description": "A style, or an item with no sizes. All the sizes of a style are marked down together.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "on_hand",
+     "fieldtype": "Float",
+     "label": "On hand",
+     "columns": 1,
+     "description": "Units in these stores now, less what tills have sold and not posted yet.",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sold_through",
+     "fieldtype": "Data",
+     "label": "Sold through",
+     "columns": 1,
+     "description": "Sold ÷ (sold + on hand).",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "weeks_of_stock",
+     "fieldtype": "Data",
+     "label": "Weeks of stock",
+     "columns": 1,
+     "description": "On hand ÷ a week. Set it beside Weeks left on the plan.",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "starts_at",
+     "fieldtype": "Select",
+     "label": "Starts at",
+     "options": "\n1\n2\n3\n4",
+     "columns": 1,
+     "description": "The step this line starts at. Blank: step 1. A best seller held back from the first step starts at step 2.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "col_figures",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "ticket_price",
+     "fieldtype": "Data",
+     "label": "Ticket price",
+     "description": "One unit's price today on the stores' own price lists.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold",
+     "description": "Units these stores sold from Sales counted from to yesterday, less what customers brought back.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "a_week",
+     "fieldtype": "Float",
+     "label": "A week",
+     "precision": "1",
+     "description": "Sold in the last four whole weeks ÷ 4.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "to_be_gone",
+     "fieldtype": "Float",
+     "label": "To be gone by the last day, a week",
+     "precision": "1",
+     "description": "On hand ÷ weeks left.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "on_order",
+     "fieldtype": "Float",
+     "label": "On order",
+     "description": "Units on order for these stores.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "elsewhere",
+     "fieldtype": "Float",
+     "label": "In other warehouses",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cost_value",
+     "fieldtype": "Currency",
+     "label": "Stock at cost",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "On hand × each store's own cost."
+    },
+    {
+     "fieldname": "ticket_value",
+     "fieldtype": "Currency",
+     "label": "Stock at ticket prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "On hand × each store's ticket price today."
+    },
+    {
+     "fieldname": "sec_till",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "till_prices",
+     "fieldtype": "Small Text",
+     "label": "Till price from each step's date",
+     "description": "What a till charges for one unit: the percentage off the ticket price, that price rounded as your site rounds.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_1",
+     "fieldtype": "Section Break",
+     "label": "Step 1",
+     "depends_on": "price_1"
+    },
+    {
+     "fieldname": "own_1",
+     "fieldtype": "Data",
+     "label": "Step 1 %",
+     "length": 10,
+     "columns": 1,
+     "description": "This line's own percentage off the ticket at step 1. Blank: the step's.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_1",
+     "fieldtype": "Data",
+     "label": "Till price at step 1",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "value_1",
+     "fieldtype": "Currency",
+     "label": "Stock on hand at step 1's prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "What the stock on hand today would bring if every unit sold at this step. It is not a forecast."
+    },
+    {
+     "fieldname": "below_1",
+     "fieldtype": "Float",
+     "label": "Units below cost at step 1",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_2",
+     "fieldtype": "Section Break",
+     "label": "Step 2",
+     "depends_on": "price_2"
+    },
+    {
+     "fieldname": "own_2",
+     "fieldtype": "Data",
+     "label": "Step 2 %",
+     "length": 10,
+     "columns": 1,
+     "description": "This line's own percentage off the ticket at step 2. Blank: the step's.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_2",
+     "fieldtype": "Data",
+     "label": "Till price at step 2",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_2",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "value_2",
+     "fieldtype": "Currency",
+     "label": "Stock on hand at step 2's prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "What the stock on hand today would bring if every unit sold at this step. It is not a forecast."
+    },
+    {
+     "fieldname": "below_2",
+     "fieldtype": "Float",
+     "label": "Units below cost at step 2",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_3",
+     "fieldtype": "Section Break",
+     "label": "Step 3",
+     "depends_on": "price_3"
+    },
+    {
+     "fieldname": "own_3",
+     "fieldtype": "Data",
+     "label": "Step 3 %",
+     "length": 10,
+     "columns": 1,
+     "description": "This line's own percentage off the ticket at step 3. Blank: the step's.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_3",
+     "fieldtype": "Data",
+     "label": "Till price at step 3",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_3",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "value_3",
+     "fieldtype": "Currency",
+     "label": "Stock on hand at step 3's prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "What the stock on hand today would bring if every unit sold at this step. It is not a forecast."
+    },
+    {
+     "fieldname": "below_3",
+     "fieldtype": "Float",
+     "label": "Units below cost at step 3",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_4",
+     "fieldtype": "Section Break",
+     "label": "Step 4",
+     "depends_on": "price_4"
+    },
+    {
+     "fieldname": "own_4",
+     "fieldtype": "Data",
+     "label": "Step 4 %",
+     "length": 10,
+     "columns": 1,
+     "description": "This line's own percentage off the ticket at step 4. Blank: the step's.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_4",
+     "fieldtype": "Data",
+     "label": "Till price at step 4",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_4",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "value_4",
+     "fieldtype": "Currency",
+     "label": "Stock on hand at step 4's prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "What the stock on hand today would bring if every unit sold at this step. It is not a forecast."
+    },
+    {
+     "fieldname": "below_4",
+     "fieldtype": "Float",
+     "label": "Units below cost at step 4",
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Plan",
+   "autoname": "MDP-.#####",
+   "title_field": "plan_title",
+   "show_title_field_in_link": 1,
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "plan_title",
+     "fieldtype": "Data",
+     "label": "Title",
+     "reqd": 1,
+     "width": "320",
+     "description": "For example: Winter outerwear, cold-weather stores.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "sold_from",
+     "fieldtype": "Date",
+     "label": "Sales counted from",
+     "description": "The day these goods went on sale. Blank: 13 weeks before the first step."
+    },
+    {
+     "fieldname": "last_day",
+     "fieldtype": "Date",
+     "label": "Last day",
+     "description": "The last day of the last step. From the next morning the goods are back at the ticket price.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "col_top",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "weeks_left",
+     "fieldtype": "Float",
+     "label": "Weeks left to the last day",
+     "precision": "1",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Figures worked out",
+     "description": "By Work out, and each night. After you change something, save and press Work out.",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "stores_words",
+     "fieldtype": "Data",
+     "label": "This plan is for",
+     "depends_on": "stores_words",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "progress",
+     "fieldtype": "Data",
+     "label": "Under way",
+     "depends_on": "progress",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_way",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.in_the_way || doc.to_know"
+    },
+    {
+     "fieldname": "in_the_way",
+     "fieldtype": "Small Text",
+     "label": "What stands in the way of approval",
+     "depends_on": "in_the_way",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "to_know",
+     "fieldtype": "Small Text",
+     "label": "What to know",
+     "depends_on": "to_know",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_stores",
+     "fieldtype": "Section Break",
+     "label": "Stores",
+     "collapsible": 1,
+     "collapsible_depends_on": "eval:!doc.stores_words"
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Its stores",
+     "options": "PP MDP Plan Store",
+     "description": "Pick them, or paste a column. With none, the plan is for every selling store."
+    },
+    {
+     "fieldname": "sec_steps",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "steps",
+     "fieldtype": "Table",
+     "label": "Steps",
+     "options": "PP MDP Plan Step",
+     "description": "Up to four. Each percentage is off the ticket price."
+    },
+    {
+     "fieldname": "sec_totals",
+     "fieldtype": "Section Break",
+     "label": "All lines"
+    },
+    {
+     "fieldname": "on_hand",
+     "fieldtype": "Float",
+     "label": "On hand",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sold",
+     "fieldtype": "Float",
+     "label": "Sold",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sold_through",
+     "fieldtype": "Data",
+     "label": "Sold through",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_totals",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "cost_value",
+     "fieldtype": "Currency",
+     "label": "Stock at cost",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "ticket_value",
+     "fieldtype": "Currency",
+     "label": "Stock at ticket prices",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_lines",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Lines",
+     "options": "PP MDP Plan Line",
+     "allow_bulk_edit": 1,
+     "description": "Up to 300, in the order of the last Work out: slowest sold through first. Open a line for all its figures."
+    },
+    {
+     "fieldname": "asked",
+     "fieldtype": "Check",
+     "label": "Asked to be worked out",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP MDP Plan",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/season_markdown_plan.html"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP MDP Markdown plan feed",
+   "description": "the service works markdown plans out as this user",
+   "events": [
+    "PP MDP Plan"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Item",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Bin",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Ledger Entry",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Price",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Price List",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Currency",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Selling Settings",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Sales Taxes and Charges Template",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Tax Template",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP MDP Planner",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP MDP Planner",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Brand",
+   "role": "PP MDP Planner",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP MDP Planner",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Currency",
+   "role": "PP MDP Planner",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP MDP Reader",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP MDP Reader",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Currency",
+   "role": "PP MDP Reader",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "work",
+   "point": "desk_action",
+   "label": "Work a markdown plan out",
+   "endpoint_url": "https://host.docker.internal:8125/mdp/work",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "add",
+   "point": "desk_action",
+   "label": "Add lines to a markdown plan",
+   "endpoint_url": "https://host.docker.internal:8125/mdp/add",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP MDP Plan",
+   "label": "Work out",
+   "placement": "form",
+   "service": "work",
+   "roles": [
+    "PP MDP Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
+   "record_type": "PP MDP Plan",
+   "label": "Add lines",
+   "placement": "form",
+   "service": "add",
+   "roles": [
+    "PP MDP Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "inputs": [
+    {
+     "fieldname": "item_group",
+     "label": "Item group, with its sub-groups",
+     "fieldtype": "Link",
+     "options": "Item Group",
+     "reqd": 1
+    },
+    {
+     "fieldname": "brand",
+     "label": "Brand (may be left empty)",
+     "fieldtype": "Link",
+     "options": "Brand"
+    },
+    {
+     "fieldname": "in_stock",
+     "label": "Only items in stock at these stores",
+     "fieldtype": "Check",
+     "default": "1"
+    }
+   ]
+  }
+ ],
+ "planning_screens": [
+  {
+   "kind": "doctype",
+   "name": "PP MDP Plan"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP MDP": "Season markdown plan",
+    "PP MDP Plan": "Markdown plan",
+    "PP MDP Plan Store": "Markdown plan store",
+    "PP MDP Plan Step": "Markdown plan step",
+    "PP MDP Plan Line": "Markdown plan line",
+    "PP MDP Planner": "Markdown planner",
+    "PP MDP Reader": "Markdown reader",
+    "PP MDP Integration": "Season markdown plan service",
+    "PP MDP Markdown plan feed": "Season markdown plan feed"
+   }
+  }
+ ]
+}

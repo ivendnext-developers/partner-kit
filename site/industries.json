@@ -44,7 +44,8 @@
       "s75_aged_stock",
       "s79_customer_segments",
       "s87_missing_prices",
-      "s94_assortment_planning"
+      "s94_assortment_planning",
+      "s95_season_markdown_plan"
     ],
     "Grocery": [
       "s2_bins",
@@ -66,7 +67,8 @@
       "s82_cycle_count_planner",
       "s87_missing_prices",
       "s88_returned_goods",
-      "s94_assortment_planning"
+      "s94_assortment_planning",
+      "s95_season_markdown_plan"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -78,7 +80,8 @@
       "s77_bought_together",
       "s81_supplier_returns",
       "s85_tool_rental",
-      "s94_assortment_planning"
+      "s94_assortment_planning",
+      "s95_season_markdown_plan"
     ],
     "Hospitality": [
       "s22_customer_loyalty",
