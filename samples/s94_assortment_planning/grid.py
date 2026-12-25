@@ -18,7 +18,6 @@ import zlib
 import rng
 
 SOLD, DAY, STOCK, COMING, ORDERED, DRY, LOW, HIGH, LEAST, MOST = range(10)      # a reading's figures for one style at one store
-PARTS = 3                      # a cluster's sales are named store by store where this many sold it, or fewer
 YES, NO = {"yes", "y", "1", "x", "true", "in"}, {"no", "n", "0", "false", "out"}
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
 
@@ -58,33 +57,31 @@ def pack(figs: dict) -> str:
     return base64.b64encode(zlib.compress(json.dumps(figs, separators=(",", ":")).encode(), 6)).decode()
 
 
-def unpack(text: str) -> dict:
+def unpack(text: str | None) -> dict:
     return json.loads(zlib.decompress(base64.b64decode(text))) if text else {}
 
 
 def figures(stores, readings: dict, own: dict) -> dict:
     """{item: [sold, stores that sold it, a week in those stores, in stock, on order, stores that order it, stores where it ran
-    out, stores that sold or order it and have no line of their own, {store: sold} where few sold it]} for a group of stores.
-    ``own`` {item: the stores with a line of their own}."""
+    out, stores that order it and have no line of their own]} for a group of stores. ``readings`` {store: its reading, packed: one
+    is opened at a time, for all of a large chain's at once would fill the function's memory}, ``own`` {item: the stores with a
+    line of their own}."""
     acc: dict = {}
     for s in sorted(stores):
-        for item, r in readings.get(s, {}).items():
-            a = acc.setdefault(item, [0, 0, 0.0, 0, 0, 0, 0, 0, {}])
+        for item, r in unpack(readings.get(s)).items():
+            a = acc.setdefault(item, [0, 0, 0.0, 0, 0, 0, 0, 0])
             a[0] += r[SOLD]
             if r[SOLD] > 0:
                 a[1] += 1
                 a[2] += r[DAY] * 7
-                if len(a[8]) <= PARTS:
-                    a[8][s] = r[SOLD]
             a[3] += r[STOCK]
             a[4] += r[COMING]
             a[5] += r[ORDERED] > 0
             a[6] += r[DRY]
-            a[7] += (r[SOLD] > 0 or r[ORDERED] > 0) and s not in own.get(item, ())
+            a[7] += r[ORDERED] > 0 and s not in own.get(item, ())
     for a in acc.values():
         a[2] = _short(a[2] / a[1], 1) if a[1] else 0
         a[0], a[3], a[4] = (_short(a[k]) for k in (0, 3, 4))
-        a[8] = a[8] if 0 < a[1] <= PARTS and a[1] < len(stores) else {}
     return acc
 
 
@@ -122,7 +119,7 @@ class Cells:
             c = changes.get(x.get("range_change"))
             if c and x["range_change"] != mine:
                 where = ("", x["store"]) if x.get("store") else (x.get("cluster") or "", "")
-                self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])
+                self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), 2 if c.get("decided") == rng.YES else int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])
 
     def cluster(self, item: str, cluster: str) -> list:
         return [stands(self.book.lines.get((item, cluster, "")), self.today), self.open.get((item, cluster, "")) or []]
@@ -179,11 +176,12 @@ def answer(text: str) -> bool | None | str:
     return None if not t else True if t in YES else False if t in NO else rng.text(text)
 
 
-def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.date) -> dict:
+def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.date, mine: dict | None = None) -> dict:
     """What a spreadsheet asks for that the range does not say yet. ``heads`` [(cluster, store)] for its columns, ``items`` {code in
-    lower case: the item}; a row is [code, [an answer for each column], similar item, date]. Nothing is guessed: what cannot be read
-    is named, and the rest goes in."""
-    put, kept, wrong = [], 0, []
+    lower case: the item}; a row is [code, [an answer for each column], similar item, date]; ``mine`` {(item, cluster, store): the
+    line this change has there}, taken off (``drop``) where the sheet now says what the range does. Nothing is guessed: what cannot
+    be read is named, and the rest goes in."""
+    put, kept, wrong, drop = [], 0, [], []
     for code, says, like, when in rows:
         it, on, twin = items.get(rng.text(code).casefold()), a_day(when), items.get(rng.text(like).casefold())
         said = (f"the item {rng.text(code)[:60]} was not found" if not it
@@ -205,9 +203,12 @@ def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.d
                 wrong.append(f"{it['name']} at {store or cluster} is in another change, {others[0][6]}, so it was left as it is")
                 continue
             inside, stops = (bool(now), "") if not isinstance(now, list) else (bool(now[0]), now[2])
-            if v == inside and not (v and stops):
+            if v == inside and not (v and stops) or not v and inside and stops and not on:      # No to what leaves already, on its day
+                line = (mine or {}).get((it["name"], "" if store else cluster, store))
+                if line:
+                    drop.append(line)
                 kept += 1
                 continue
             put.append({"item": it["name"], "cluster": cluster, "store": store, "does": rng.ADD if v else rng.OUT, "from_date": (on or today).isoformat() if v else None,
                         "stop_on": None if v else (on or today).isoformat(), "last_day": None, "similar_item": twin["name"] if v and twin else None})
-    return {"put": put, "same": kept, "wrong": wrong}
+    return {"put": put, "same": kept, "wrong": wrong, "drop": drop}

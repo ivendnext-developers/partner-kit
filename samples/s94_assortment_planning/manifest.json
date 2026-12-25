@@ -1865,6 +1865,13 @@
    ]
   },
   {
+   "doctype": "Company",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "doctype": "Item",
    "role": "PP RNG Integration",
    "rights": [

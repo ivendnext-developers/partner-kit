@@ -61,6 +61,10 @@
 .rng-cards b { display: block; font-size: 1.3em; }
 .rng-store .rng-row, .rng-store .rng-row td { height: 84px; }
 .rng-know { max-width: 330px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rng-by-box { max-height: 190px; overflow: auto; border: 1px solid var(--ivn-border); border-radius: var(--ivn-radius); }
+.rng-by { width: 100%; border-collapse: collapse; }
+.rng-by th, .rng-by td { text-align: start; padding: var(--ivn-s1) var(--ivn-s2); border-block-end: 1px solid var(--ivn-border); }
+.rng-by .is-num { text-align: end; font-variant-numeric: tabular-nums; }
 .rng-now { margin: 0; }
 .ivn-dialog-body p { margin: 0; }
 .rng-paste { min-height: 180px; white-space: pre; }

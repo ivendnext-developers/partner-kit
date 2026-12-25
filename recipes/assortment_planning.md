@@ -29,12 +29,15 @@ A chain's range is one list: which store may order which item, and from when to 
 - **Let the page ask for the reading in pieces.** One call reads stores for 18 seconds and says how many are done; the page asks until all are. The hosting's load balancer closes a call after 60 seconds, and a page that is closed loses nothing.
 - **Save every press at once,** as a line of a record in Desk (here, a *Range change* in *Draft*). Nothing has to be kept in the browser.
 - **Send back what the page showed.** Each press carries how the cell stood when the page drew it. If another planner's change or an approval altered it since, the service writes nothing for that cell and answers how it stands now. The planner sees it and decides.
-- **Keep to the person's stores yourself.** Your service signs in as the app's own user, so iVendNext's user permissions do not apply to what it reads. Read *User Permission* for the person in the signed context at every call: rows for *Warehouse* (a group stands for the stores under it) and for *Company*.
+- **Keep to the person's stores yourself.** Your service signs in as the app's own user, so iVendNext's user permissions do not apply to what it reads. Read *User Permission* for the person in the signed context at every call, rows for *Warehouse* and for *Company*. Read them as iVendNext does: a group, or a parent company, stands for all under it unless *Hide Descendants* is ticked, and a row with *Applicable For* counts for that record type alone. Keep to them for what a call **names** too: a person kept to one store must not read, change or send a draft about another.
+- **Save one press after the other.** Two quick presses on a page with no draft yet would each make one.
+- **Keep the figures packed until you add them up.** 300 stores of 6,000 items took 521 MB opened at once, and 46 MB one store at a time.
+- **Say nothing of what was not read.** While a store's sales are missing, the page says so, and suggests no plan.
 - **Draw only the rows in sight.** 2,000 items by five clusters scroll at 60 frames a second when some 20 rows are in the page and the rest is empty height.
 - **Zip a large answer.** A function behind the load balancer may answer with 1 MB at most.
 - **Never guess a date in a paste.** *03/04/2027* is two dates. Name the row and leave it out.
 
-**What needs a look** counts, for the category on the screen: new items with no starting level; items sold or ordered in stores whose range does not have them; items in range that sold nothing; items that ran out; what leaves this month, with what is in stock and on order; a size or a color made since its style was planned; and stores that changed cluster.
+**What needs a look** counts, for the category on the screen: items new to a cluster with no sales there and no similar item; items ordered in stores whose range does not have them; items in range that sold nothing; items that ran out; what leaves this month, with what is in stock and on order; a size or a color made since its style was planned; and stores that changed cluster.
 
 **Start from what sold** suggests an item for a cluster if at least half of its stores sold it. *Make this the range* writes that down as a *Starting range*. It changes nothing in the ordering, so an item left out keeps the levels it has until somebody stops it.
 

@@ -64,7 +64,7 @@ from page import API, PAGES, RangePlan  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
 PRESS_S = 7.5                        # a press: Desk waits 10 seconds
-FEW = 6                              # a change for this many stores is worked out while the planner waits
+FEW, SMALL = 6, 5_000                # a change for this many stores, and pairs of a store and a size, is worked out while the planner waits
 ITEMS = 200                          # items in one call to the report's writer: its own limit
 SPARE_S = 60                         # kept at the end of a pass, for what was read to be written
 CHANGE_S = 780                       # the longest one change may take to work out
@@ -143,11 +143,12 @@ class Service(RangePlan):
             return f"Put {rng.many(len(wrong), 'line')} right first. " + " ".join(wrong[:3]) + (" The rest are under Needs a look." if len(wrong) > 3 else ""), "warning"
         stores = {s for x in lines for s in rng.scope(x, site.clusters)}
         size = sum(len(rng.scope(x, site.clusters)) * len(items.opened(x["item"])) for x in lines)
-        if size > PAIRS_MAX and not self.noted(doc, lines):
+        noted = self.noted(doc, lines)
+        if size > PAIRS_MAX and not noted:
             return f"It is about {size:,} pairs of a store and a size, too many for one change. Send it for fewer clusters or fewer items at a time.", "warning"
         # from here a pass that looks in leaves it alone: its notices are being written
         doc = {**doc, **door.update(rng.CHANGE, name, {"asked_by": user, "needs_look": "", "progress": f"Being worked out from the sales of {rng.many(len(stores), 'store')}"})}
-        if (len(stores) <= FEW * within / PRESS_S or self.noted(doc, lines)) and time.monotonic() - start < within / 2:
+        if (noted or len(stores) <= FEW * within / PRESS_S and size <= SMALL) and time.monotonic() - start < within / 2:
             try:
                 return self.work_out(door, site, doc, lines, items, start + within)
             except Late:
@@ -157,8 +158,9 @@ class Service(RangePlan):
 
     @staticmethod
     def noted(doc: dict, lines: list) -> bool:
-        """A starting range the page made: each line has its figures from the reading the planner saw, so no sales are read."""
-        return bool(rng.num(doc.get("starting_range"))) and all(x.get("sizes") for x in lines)
+        """A starting range the page made: each line has its figures from the reading the planner saw, so no sales are read. One
+        that was changed in Desk since, to another item or cluster, has lost them."""
+        return bool(rng.num(doc.get("starting_range"))) and all(json.loads(x.get("filled") or "{}").get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)
 
     def work_out(self, door, site: Site, doc: dict, lines: list, items: rng.Items, end: float) -> tuple[str, str]:
         """The change opened into pairs, each store's notice written, and the change sent to its approver."""

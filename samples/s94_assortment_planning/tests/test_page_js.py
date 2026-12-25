@@ -9,26 +9,34 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODE = shutil.which("node")
-#        sold, stores that sold it, a week, in stock, on order, stores that order it, ran out, sold or ordered and not in range
+#        sold, stores that sold it, a week, in stock, on order, stores that order it, ran out, ordered outside the range
 SELLS = [1584, 22, 2.9, 840, 12, 22, 3, 0]
 NONE = 0
 
 
-def row(code, *cells, new=0, like="", brand="Velo", lead=0):
-    return [code, code.title(), brand, "", new, 0, like, lead, [list(c) for c in cells]]
+def row(code, *cells, new=0, like="", brand="Velo", lead=0, can=1):
+    return [code, code.title(), brand, "", new, 0, like, lead, [list(c) for c in cells], can]
 
 
 GRID = {"clusters": [["Main street", 22, 1], ["Small", 10, 1]], "rows": [
-    row("runner", [1, SELLS], [1, [21, 3, 0.3, 62, 0, 10, 0, 0], {"parts": {"Dockside": 9, "Ferry Gate": 7, "Hill Stop": 5}}]),
+    row("runner", [1, SELLS], [1, [21, 3, 0.3, 62, 0, 10, 0, 0]]),
     row("runner 2", [None, NONE], [None, NONE], new=1),
-    row("road", [1, SELLS], [None, [38, 2, 0.7, 5, 0, 1, 0, 2]]),
+    row("road", [1, SELLS], [None, [38, 2, 0.7, 5, 0, 1, 0, 1]]),
     row("tempo", [[1, "", "2027-02-24", "2027-03-31"], [286, 18, 0.6, 118, 12, 22, 0, 0]], [None, NONE]),
     row("aero", [[1, "2027-03-01", "", ""], NONE], [None, NONE], new=1, like="runner"),
     row("kids", [None, NONE, {"w": [["sam@ace.example", 1, "2027-03-15", "", "", 1, "Kids"]]}], [1, SELLS[:6] + [0, 0], {"fresh": ["Black 13"]}])]}
 
 
+ANSWER = {"state": "ok", "from": "2026-08-03", "to": "2027-01-31", "read_at": "2027-02-12 08:10:00", "left": 0, "unread": 0, "days": 0, "stores": 32, "change": "", "lines": [], "drafts": [], "moved": [], **GRID}
+
+
 def line(item, does="Add", cluster="Main street", name="L1", **more):
     return {"name": name, "item": item, "item_name": item.title(), "cluster": cluster, "store": "", "does": does, "from_date": "2027-03-01" if does == "Add" else "", "stop_on": "" if does == "Add" else "2027-02-20", "last_day": "", "similar_item": "", "moved": 0, **more}
+
+
+def sent(out, verb):
+    """What the page sent of one kind, the first time."""
+    return next(b for v, b in out["sent"] if v == verb)
 
 
 @unittest.skipUnless(NODE, "node is not here")
@@ -43,15 +51,30 @@ class PageTest(unittest.TestCase):
     def test_what_needs_a_look(self):
         out = self.run_("tally", grid=GRID, lines=[line("runner 2")])
         got = {k: (v["items"], v["stores"]) for k, v in out["tally"].items()}
-        self.assertEqual(got, {"nolevel": (1, 22),                   # runner 2 is being added to 22 stores, with nothing to start from; aero has a similar item
-                               "outside": (1, 2),                    # road at 2 of the Small stores
+        self.assertEqual(got, {"nolevel": (2, 44),                   # runner 2 and kids join 22 stores that never sold them, with nothing to start from; aero has a similar item
+                               "outside": (1, 1),                    # road is ordered at one of the Small stores
                                "nosale": (1, 7),                     # runner: 3 of Small's 10 sold it
                                "ranout": (2, 6), "leaving": (1, 22), "newsize": (1, 10)})
         self.assertEqual((out["tally"]["leaving"]["stock"], out["tally"]["leaving"]["coming"]), (118, 12))
         self.assertEqual({k: out["rows"][k] for k in ("new", "ending", "changed", "nosale", "newsize")}, {"new": ["runner 2", "aero"], "ending": ["tempo"], "changed": ["runner 2", "kids"], "nosale": ["runner"], "newsize": ["kids"]})
 
+    def test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold(self):
+        out = self.run_("cell", grid={**GRID, "rows": [row("road", [1, SELLS], [None, NONE])]}, at=1)
+        self.assertEqual((out["fields"], out["buttons"]), (["from", "like", "last"], ["Close", "Add to Small"]))
+        out = self.run_("tally", grid={**GRID, "rows": [row("road", [1, SELLS], [None, NONE])]}, lines=[line("road", cluster="Small")])
+        self.assertEqual((out["tally"]["nolevel"]["items"], out["tally"]["nolevel"]["stores"]), (1, 10))
+
+    def test_nothing_is_said_of_sales_that_were_not_read(self):
+        out = self.run_("heads", grid={**GRID, "unread": 3})
+        self.assertTrue(all(s.endswith("once the sales are read") for s in out["strip"][:6]), out["strip"])
+        self.assertEqual(self.run_("cells", grid={**GRID, "unread": 3})["cells"][1][0], ["Not in range", "Its sales are not read yet"])
+
+    def test_the_heads_count_what_is_in_and_what_is_coming(self):
+        # Main street: runner, road and tempo are in; aero joins on 1 March and kids waits; tempo leaves. Small: runner and kids are in; road is being added
+        self.assertEqual([h.split("stores. ")[1] for h in self.run_("heads", grid=GRID, lines=[line("road", cluster="Small")])["heads"][1:]], ["3 items in range, 2 joining, 1 leaving", "2 items in range, 1 joining"])
+
     def test_a_similar_item_answers_the_missing_level(self):
-        self.assertEqual(self.run_("tally", grid=GRID, lines=[line("runner 2", similar_item="runner")])["tally"]["nolevel"]["items"], 0)
+        self.assertEqual(self.run_("tally", grid=GRID, lines=[line("runner 2", similar_item="runner")])["tally"]["nolevel"]["items"], 1)      # kids alone
 
     def test_a_similar_item_in_somebody_elses_change_counts_too(self):
         rows = [row("runner 2", [None, NONE, {"w": [["sam@ace.example", 1, "2027-03-01", "", "", 1, "Spring", like]]}], [None, NONE], new=1) for like in ("runner", "")]
@@ -62,19 +85,40 @@ class PageTest(unittest.TestCase):
         self.assertEqual(c[0], [["In range", "1,584 sold in 22 of 22 stores", "2.9 a week a store", "840 in stock", "3 stores ran out"], ["In range", "21 sold in 3 of 10 stores", "0.3 a week in those 3", "62 in stock"]])
         self.assertEqual(c[2], [["Taking out: ordering stops 20 Feb 2027, not sent yet", "1,584 sold in 22 of 22 stores", "2.9 a week a store", "840 in stock", "3 stores ran out"], ["Not in range", "38 sold in 2 of 10 stores", "0.7 a week in those 2", "5 in stock", "Ordered in 1 store"]])
         self.assertEqual(c[3][0][0], "Ordering stops 24 Feb 2027, in range until 31 Mar 2027")
-        self.assertEqual(c[4][0], ["New from 1 Mar 2027", "No sales of its own. Runner here:", "1,584 sold, 2.9 a week a store"])
+        self.assertEqual(c[4][0], ["New from 1 Mar 2027", "No sales of its own", "Like Runner:", "1,584 sold, 2.9 a week a store"])
         self.assertEqual((c[5][0][0], c[5][1][-1]), ("Joins 15 Mar 2027, waiting for approval", "New size with no level: Black 13"))
 
     def test_the_box_names_what_can_be_done_and_chooses_nothing(self):
         out = self.run_("cell", grid=GRID)
         self.assertEqual((out["now"], out["fields"], out["buttons"]), ("In range.", ["stop", "last"], ["Close", "Take out of Main street"]))
         out = self.run_("cell", grid=GRID, row=1)
-        self.assertEqual((out["now"], out["fields"], out["buttons"]), ("Not in range.", ["from", "like"], ["Close", "Add to Main street"]))
+        self.assertEqual((out["now"], out["fields"], out["buttons"]), ("Not in range.", ["from", "like", "last"], ["Close", "Add to Main street"]))
         out = self.run_("cell", grid=GRID, row=2, at=1)      # one store orders it, though it is not in the range
         self.assertEqual((out["now"], out["buttons"]), ("Not in range. 1 store orders it all the same.", ["Close", "Stop ordering it in this store", "Add to Small"]))
         out = self.run_("cell", grid=GRID, row=5)            # it waits for its approver
         self.assertEqual((out["buttons"], "waits for its approver" in out["stores"]), (["Close"], True))
         self.assertEqual(self.run_("cell", grid=GRID, state={"plans": False})["buttons"], ["Close"])
+
+    def test_what_nothing_can_order_is_not_offered(self):
+        out = self.run_("cell", grid={**GRID, "rows": [row("dead", [None, SELLS[:5] + [0, 0, 0]], [None, NONE], can=0)]})
+        self.assertEqual((out["buttons"], "nothing can order it" in out["now"]), (["Close"], True))
+
+    def test_a_first_day_changed_keeps_its_seasons_end(self):
+        season, ok = row("xmas", [[1, "2027-03-04", "2027-04-13", "2027-05-03"], NONE], [None, NONE]), {"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}}
+        (x,) = sent(self.run_("cell", grid={**GRID, "rows": [season]}, press="Change its first day", answers=ok), "lines")["put"]
+        self.assertEqual((x["does"], x["from_date"], x["stop_on"], x["last_day"]), ("Add", "2027-03-04", "2027-04-13", "2027-05-03"))
+        (x,) = sent(self.run_("cell", grid={**GRID, "rows": [season]}, last="2027-06-30", press="Change its first day", answers=ok), "lines")["put"]
+        self.assertEqual((x["stop_on"], x["last_day"]), ("", "2027-06-30"))      # another last day: the service works its stop out
+
+    def test_new_sizes_start_like_their_own_style(self):
+        out = self.run_("cell", grid=GRID, row=5, at=1, press="Start its new sizes", answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        self.assertIn("like", out["fields"])
+        self.assertEqual(sent(out, "lines")["put"][0]["similar_item"], "kids")
+
+    def test_two_quick_presses_are_one_change(self):
+        made = [{"state": "ok", "change": "C1", "title": "t", "put": [line("runner 2", cluster=c, name=n)], "dropped": [], "clash": []} for c, n in (("Main street", "L1"), ("Small", "L2"))]
+        out = self.run_("two", grid=GRID, answers={"lines": made})
+        self.assertEqual(([b["change"] for v, b in out["sent"] if v == "lines"], sorted(out["mine"])), (["", "C1"], ["L1", "L2"]))
 
     def test_the_stop_follows_a_last_day(self):
         # an order takes 7 days and lasts 28: 35 days before 30 April is 26 March
@@ -96,23 +140,42 @@ class PageTest(unittest.TestCase):
         self.assertEqual((out["mine"], out["toasts"]), ([], []))
 
     def test_an_answer_that_is_lost_is_said(self):
-        out = self.run_("cell", grid=GRID, press="Take out of Main street", answers={"lines": "lost"})
+        out = self.run_("cell", grid=GRID, press="Take out of Main street", answers={"lines": "lost", "grid": ANSWER})
         self.assertIn("The app did not answer", out["note"])
-        self.assertEqual((out["mine"], out["toasts"]), ([], []))
+        self.assertIn("The page shows what is saved", out["note"])      # it was asked for again, in case the line was written after all
+        self.assertEqual((out["mine"], out["toasts"], "grid" in [v for v, _b in out["sent"]]), ([], [], True))
 
     def test_the_first_plan_takes_what_half_the_stores_sold(self):
         grid = {"clusters": [["Main street", 22, 0], ["Small", 10, 0]], "rows": [row("half", [None, [11, 11, 1, 0, 0, 0, 0, 11]], [None, NONE]), row("less", [None, [10, 10, 1, 0, 0, 0, 0, 10]], [None, [5, 5, 1, 0, 0, 0, 0, 5]])]}
-        out = self.run_("first", grid=grid, answers={"start": {"state": "ok", "change": "C9", "made": 2}, "send": {"state": "ok", "sent": 1, "level": "success", "said": "Worked out and sent for approval."}})
+        out = self.run_("first", grid=grid, answers={"start": {"state": "ok", "change": "C9", "made": 2}, "send": {"state": "ok", "sent": 1, "waits": 1, "level": "success", "said": "Worked out and sent for approval."}})
         self.assertIn("2 items were sold or ordered in these stores between 3 Aug 2026 and 31 Jan 2027", out["first"][1])
         self.assertEqual(sorted(out["suggested"]), [["half", "Main street"], ["less", "Small"]])
         self.assertEqual([s[0] for s in out["sent"]][:2], ["start", "send"])
         self.assertEqual((out["sent"][1][1]["change"], out["said"][0]), ("C9", "Sent for approval"))
+
+    def test_the_first_plan_leaves_out_what_nothing_can_order(self):
+        grid = {"clusters": [["Main street", 2, 0]], "rows": [row("live", [None, [9, 2, 1, 0, 0, 0, 0, 0]]), row("dead", [None, [9, 2, 1, 0, 0, 0, 0, 0]], can=0)]}
+        self.assertEqual(self.run_("first", grid=grid)["suggested"], [["live", "Main street"]])
+
+    def test_a_first_plan_that_stopped_goes_on_and_says_so(self):
+        grid = {"clusters": [["Main street", 2, 0]], "rows": [row("one", [None, [9, 2, 1, 0, 0, 0, 0, 0]])]}
+        self.assertIn("Press Make this the range again", self.run_("first", grid=grid, answers={"start": "lost"})["note"])
+        out = self.run_("first", grid=grid, answers={"start": {"state": "ok", "change": "C9", "made": 1}, "send": "lost", "grid": {**ANSWER, "change": "C9", **grid}})
+        self.assertIn("Its lines are kept, under This change", out["note"])
+
+    def test_a_corrected_suggestion_stands_when_a_cluster_is_added(self):
+        grid = {"clusters": [["Main street", 2, 0]], "rows": [row(i, [None, [9, 2, 1, 0, 0, 0, 0, 0]]) for i in ("one", "two")]}
+        out = self.run_("stay", grid=grid)
+        self.assertEqual((out["before"], sorted(out["suggested"])), (1, [["one", "Kiosks"], ["two", "Kiosks"], ["two", "Main street"]]))
 
     def test_many_rows_leave_out_what_is_so_already_or_waits(self):
         out = self.run_("many", grid=GRID, does="Add", sel=["runner", "road", "kids", "tempo"], at=[0, 1])
         # Main street: runner and road are in, kids waits, tempo is leaving and is kept; Small: runner and kids are in, road and tempo join
         self.assertEqual([(x["item"], x["cluster"]) for x in out["lines"]], [("road", "Small"), ("tempo", "Main street"), ("tempo", "Small")])
         self.assertIn("4 items, 2 clusters: 32 stores. 5 are so already or wait for approval, and are left as they are.", out["count"])
+        # a line of hers that said the opposite of what she asks for now, where the range says it already, goes
+        out = self.run_("many", grid=GRID, does="Take out", sel=["runner 2"], at=[0], lines=[line("runner 2", name="L7")])
+        self.assertEqual((out["lines"], out["off"]), ([], ["L7"]))
         out = self.run_("many", grid=GRID, does="Take out", sel=["road", "tempo"], at=[1])
         self.assertEqual([(x["item"], x["cluster"]) for x in out["lines"]], [("road", "Small")])      # one store orders road there
 
@@ -121,18 +184,41 @@ class PageTest(unittest.TestCase):
         self.assertEqual(p, {"heads": ["Main street", "Small"], "rows": [["runner 2", ["Yes", "No"], "runner", "2027-03-01"], ["road", ["No", ""], "", ""]]})
         p = self.run_("parse", text='Item;"Main street"\nroad;Yes')["parsed"]
         self.assertEqual(p, {"heads": ["Main street"], "rows": [["road", ["Yes"], "", ""]]})
-        out = self.run_("paste", grid=GRID, text="Item\tMain street\tDockside\nroad\tNo\tYes", answers={"paste": {"state": "ok", "change": "C1", "title": "t", "put": [line("road", "Take out")], "same": 0, "wrong": ["There is no cluster or store called Dockside: its column was left out"]}})
+        out = self.run_("paste", grid=GRID, text="Item\tMain street\tDockside\nroad\tNo\tYes", answers={"paste": {"state": "ok", "change": "C1", "title": "t", "put": [line("road", "Take out")], "same": 0, "taken_off": 0, "wrong": ["There is no cluster or store called Dockside: its column was left out"]}})
         self.assertEqual(out["said"][0], "1 line added to this change")
         self.assertIn("1 thing needs a look, and was left out:There is no cluster or store called Dockside", out["said"][1])
 
+    def test_an_item_for_one_store_only(self):
+        new = ["runner 2", "Runner 2", "", 1, 3, None, [], [], 0, 0, 0, 1]
+        out = self.run_("storecell", one={"rows": [new], "member": ["Main street"]}, answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        self.assertEqual((out["fields"], out["buttons"]), (["from", "like", "last"], ["Close", "Add for this store only"]))
+        (x,) = sent(out, "lines")["put"]
+        self.assertEqual((x["store"], x["cluster"], x["does"], x["seen"]), ("Oak Street", "", "Add", [None, []]))
+
+    def test_send_says_what_became_of_it(self):
+        base = {"state": "ok", "level": "warning", "look": ["Runner 2, Black 13: no starting level in 3 stores."], "totals": "Main street (22 stores): 1 item joins.", "starts_on": "2027-02-20", "stops_on": None, "how_ordered": "x"}
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 1, "waits": 1, "said": "Worked out and sent for approval."}})
+        self.assertEqual((sent(out, "send")["title"], out["said"][0]), ("Spring", "Sent for approval"))
+        self.assertIn("The first reorder levels start on 20 Feb 2027.", out["said"][1])
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 0, "waits": 0, "said": "Put 1 line right first."}})
+        self.assertEqual((out["said"][0], out["change"]), ("Not sent yet", "C1"))
+
+    def test_the_days_compared(self):
+        grid = {**ANSWER, "days": 1, "change": "C1", "drafts": [["C1", "Spring", "dana@ace.example", 0, 0, ""]]}
+        out = self.run_("load", grid=GRID, answers={"grid": grid})      # her change has days of its own: the page takes them
+        self.assertEqual((out["compare"], "from" in out["sent"][0][1]), (["pick", "2026-08-03", "2027-01-31"], False))
+        out = self.run_("load", grid=GRID, compare="year", answers={"grid": grid})
+        # yesterday is 11 February 2027; 52 weeks before it, 12 February 2026; 90 days up to that day begin on 15 November 2025
+        self.assertEqual((sent(out, "grid")["from"], sent(out, "grid")["to"], sent(out, "grid")["picked"], out["compare"][0]), ("2025-11-15", "2026-02-12", 1, "year"))
+
     def test_one_store_in_words(self):
         # sold, a day, in stock, on order, sizes ordered, ran out, levels, quantities
-        rows = [["runner", "Runner", "", 1, 8, 1, [], ["Main street"], [118, 0.648, 39, 6, 8, 0, 1, 3, 3, 8], 0], ["oat", "Oat", "", 0, 1, 1, [], ["Main street"], [0, 0, 14, 0, 1, 0, 21, 21, 84, 84], 0],
-                ["kids", "Kids", "", 1, 6, None, [], [], [41, 0.225, 6, 0, 3, 0, 1, 1, 2, 2], 0], ["aero", "Aero", "", 1, 8, [1, "2027-03-01", "", ""], [], ["Main street"], 0, 0],
-                ["tempo", "Tempo", "", 1, 8, [1, "", "2027-02-24", "2027-03-31"], [], ["Main street"], [19, 0.1, 7, 2, 8, 0, 1, 1, 2, 2], 0]]
+        rows = [["runner", "Runner", "", 1, 8, 1, [], ["Main street"], [118, 0.648, 39, 6, 8, 0, 1, 3, 3, 8], 0, 1, 1], ["oat", "Oat", "", 0, 1, 1, [], ["Main street"], [0, 0, 14, 0, 1, 0, 21, 21, 84, 84], 0, 1, 1],
+                ["kids", "Kids", "", 1, 6, None, [], [], [41, 0.225, 6, 0, 3, 0, 1, 1, 2, 2], 0, 1, 1], ["aero", "Aero", "", 1, 8, [1, "2027-03-01", "", ""], [], ["Main street"], 0, 0, 1, 1],
+                ["tempo", "Tempo", "", 1, 8, [1, "", "2027-02-24", "2027-03-31"], [], ["Main street"], [19, 0.1, 7, 2, 8, 0, 1, 1, 2, 2], 0, 1, 1]]
         out = self.run_("store", one={"rows": rows, "member": ["Main street"]})
         self.assertEqual(out["levels"], ["All 8 sizes: levels of 1 to 3, orders of 3 to 8", "Level 21, order 84", "3 of 6 sizes: levels of 1, orders of 2", "None", "All 8 sizes: levels of 1, orders of 2"])
-        self.assertEqual(out["know"], [["", ""], ["look", "In its range, and sold none in these days."], ["look", "Sold and ordered here, though it is not in this store's range."],
+        self.assertEqual(out["know"], [["", ""], ["look", "In its range, and sold none in these days."], ["look", "Ordered here, though it is not in this store's range."],
                                        ["join", "Joins on 1 Mar 2027. Its reorder levels start on 20 Feb 2027."], ["leave", "Ordering stops 24 Feb 2027, in range until 31 Mar 2027. 7 in stock and 2 on order."]])
         self.assertIn("4Items in its range178Sold in these days", out["cards"])
 

@@ -62,11 +62,11 @@ More: the [recipe](../../recipes/assortment_planning.md).
 What the app's role may do, and no more:
 
 - on the record types the app adds, read and write; create changes, lines, notices and readings; delete lines, range lines, notices and readings (`permissions` in `manifest.json`);
-- from `role_rights`, read Warehouse, POS Profile, Item Group, Bin, Purchase Order, Stock Settings, System Settings, Retail AI Agents and User Permission; read, report on and write Item, to write its reorder rows; read and create Material Request; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
+- from `role_rights`, read Warehouse, POS Profile, Item Group, Bin, Purchase Order, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read and create Material Request; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
 
 That last right is for one thing. Many sites copy a style's reorder levels onto its sizes each time the style is saved, which would undo the level of each size. The report's own writer takes that copying off the first time it writes a size's level, and it can only do so for a user who may change that setting.
 
-*User Permission* is for the page: it reads which stores the person who opened it may see, and keeps to them. *POS Profile* is for the prices on the page, which are the ones a till of those stores charges.
+*User Permission* and *Company* are for the page: it reads which stores the person who opened it may see, and keeps to them. *POS Profile* is for the prices on the page, which are the ones a till of those stores charges.
 
 It opens no customer, supplier, cost or sale record. Sales figures come from the report; of an order it reads the number, the item and the store. It submits nothing. Each store's figures are kept in the retailer's own iVendNext (*Range reading*, 14 days), so the page opens at once; the service itself keeps nothing.
 
@@ -94,7 +94,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - It does not buy for a warehouse that fills the stores: the change says which warehouse has none of a new item.
 - It refuses nothing at the till. An item outside a store's range can still be sold there.
 - It hands no file to the browser: the plan is taken out as a spreadsheet from the list *Range line*.
-- A size or a color made after a change was approved gets no level by itself. *Range plan* names it under *A new size of a ranged style*; press the cell, then **Start its new sizes**.
+- A size or a color made after a change was approved gets no level by itself. *Range plan* names it under *A new size of a ranged style*; press the cell, then **Start its new sizes**. A new color starts from the color of its own style that sold most; a new size that sold nowhere has no level.
 - The page shows at most 6,000 items and eight clusters at once: pick a smaller item group.
 
 ## Make it your own
@@ -106,7 +106,7 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.2.0
 
 - The page *Range plan*: a category in a grid, *What needs a look*, one store's range, the first plan from what the stores sold, and rows pasted from a spreadsheet. A size or a color made after a change was approved is named there.
-- Two rights more for the app's user: read *POS Profile* and *User Permission*.
+- Three rights more for the app's user: read *POS Profile*, *User Permission* and *Company*.
 
 ### 0.1.0
 

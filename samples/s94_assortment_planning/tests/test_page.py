@@ -151,8 +151,8 @@ class GridTest(PageCase):
         self.assertEqual((a["done"], a["of"]), (4, 4))
         a = self.grid()
         self.assertEqual((a["left"], a["read_at"], a["from"], a["to"]), (0, "2027-02-12 06:00:00", "2026-08-03", "2027-01-31"))
-        # sold, stores that sold it, a week, in stock, on order, stores that order it, ran out, sold or ordered and not in the range
-        self.assertEqual(self.cell(a, "RUNNER"), [None, [32, 2, 1, 13, 4, 2, 1, 3], {"parts": {"Oak Street": 26, "Mill Road": 6}}])
+        # sold, stores that sold it, a week, in stock, on order, stores that order it, ran out, stores that order it outside the range
+        self.assertEqual(self.cell(a, "RUNNER"), [None, [32, 2, 1, 13, 4, 2, 1, 2]])
         self.assertEqual(self.cell(a, "RUNNER", "Small"), [None, 0])
         self.assertEqual(next(r for r in a["rows"] if r[0] == "RUNNER")[:7], ["RUNNER", "RUNNER", "Northpeak", "", 0, 1, ""])
 
@@ -214,6 +214,8 @@ class GridTest(PageCase):
         self.d.item("RUNNER")
         self.d.sold("RUNNER", "Oak Street", 9)
         self.d.sold("RUNNER", "Mill Road", 9)
+        for s in ("Oak Street", "Mill Road"):
+            self.d.level("RUNNER", s, 1, 4)
         self.range("RUNNER", store="Oak Street")
         self.open()
         self.read()
@@ -241,8 +243,10 @@ class GridTest(PageCase):
         self.addCleanup(setattr, page, "ROWS_MAX", page.ROWS_MAX)
         page.ROWS_MAX = 2
         for i in range(3):
-            self.d.item(f"I{i}")
+            self.d.item(f"I{i}", disabled=int(i == 2))
         self.open()
+        self.assertEqual(self.grid()["state"], "ok")          # what is switched off does not count
+        self.d.item("I3")
         self.assertIn("Pick one of the item groups under it", self.ask("grid", **self.about())["why"])
 
     def test_prices_are_the_tills_and_a_styles_is_its_first_sizes(self):
@@ -321,6 +325,52 @@ class ChangeTest(PageCase):
         self.c(a["change"])["workflow_state"] = rng.REJECTED
         self.assertEqual(len(self.cell(self.grid(), "RUNNER")), 2)
 
+    def test_the_days_a_change_is_compared_with_stay_its_own(self):
+        a = self.put(self.add())
+        plain = {"group": "Shoes", "clusters": ["Main street", "Small"]}
+        g = self.ask("grid", **plain)                        # opened again the next day: the page names no days
+        self.assertEqual((g["change"], g["days"], g["from"], g["to"]), (a["change"], 1, SEASON["sales_from"], SEASON["sales_to"]))
+        g = self.ask("grid", **plain, picked=1)              # she picks the last 90 days
+        self.assertEqual((g["days"], g["from"], g["to"]), (0, "2026-11-14", "2027-02-11"))
+        self.assertEqual(self.ask("grid", **plain, new=1)["days"], 0)      # a new change starts from the last 90 days, and is on no draft
+        self.assertEqual(self.ask("grid", **plain, new=1)["change"], "")
+
+    def test_a_large_change_is_worked_out_by_the_pass(self):
+        self.addCleanup(setattr, app, "SMALL", app.SMALL)
+        app.SMALL = 2
+        a = self.put(self.add())
+        s = self.ask("send", **self.about(change=a["change"]))
+        self.assertEqual((s["sent"], s["waits"], self.d.all(rng.NOTICE)), (1, 0, []))
+        self.run_pass()
+        self.assertEqual(self.c(a["change"])["workflow_state"], rng.WAITING)
+
+    def test_one_approved_a_moment_ago_reads_so(self):
+        a = self.put(self.add())
+        self.ask("send", **self.about(change=a["change"]))
+        self.d.step(a["change"], "Approve")                  # the pass has not come by yet
+        self.assertEqual(self.seen(self.grid(), "RUNNER")[1][0][5], 2)
+
+    def test_only_a_line_of_the_change_is_taken_off(self):
+        a = self.put(self.add())
+        other = self.d.change("Sam's", ("Add", "PACK", "Main street"), asked_by="sam@ace.example")
+        self.put(change=a["change"], drop=[self.line(other)["name"], "gone"])
+        self.assertEqual(len(self.d.all(rng.LINE)), 2)
+
+    def test_a_cell_store_by_store(self):
+        self.d.level("RUNNER", "Pier 9", 1, 4)
+        self.read()
+        a = self.ask("item", **self.about(item="RUNNER", cluster="Main street"))
+        # 26 in 182 days is 1.0 a week; Pier 9 orders it and sold none; the last figure: its sales were read
+        self.assertEqual(a["stores"], [["Mill Road", 0, 0, 0, 0, 0, 0, 1], ["Oak Street", 26, 1.0, 10, 0, 0, 0, 1], ["Pier 9", 0, 0, 0, 0, 1, 0, 1]])
+
+    def test_what_nothing_can_order_is_marked(self):
+        self.d.item("DEAD", disabled=1)
+        self.d.sold("DEAD", "Oak Street", 9)
+        self.d.style("OLD", ("9",), end_of_life=ago(3))
+        self.read()
+        g = self.grid()
+        self.assertEqual({r[0]: r[9] for r in g["rows"]}, {"RUNNER": 1, "PACK": 1, "DEAD": 0})      # a style whose sizes have all ended is shown only where it sold
+
     def test_a_change_sent_from_another_window_takes_no_more_lines(self):
         a = self.put(self.add())
         self.ask("send", **self.about(change=a["change"]))
@@ -391,6 +441,22 @@ class PasteTest(PageCase):
         self.assertEqual(a["wrong"], ["the item NOPE was not found", "BOOT-Black-9 is one size: use its style, BOOT", "RUNNER: the date 03/04/2027 can be read two ways: write it as 2027-04-03 or 2027-03-04",
                                       "RUNNER2 at Main street: write Yes or No, not maybe", "RUNNER2: the similar item GHOST was not found", "RUNNER2: the date soon was not understood: write it as 2027-03-01"])
 
+    def test_a_corrected_sheet_corrects_the_change(self):
+        a = self.paste(["Main street"], ["RUNNER", ["Yes"], "", ""], ["PACK", ["No"], "", ""])
+        self.assertEqual(len(self.lines()), 2)
+        b = self.paste(["Main street"], ["RUNNER", ["No"], "", ""], ["PACK", ["Yes"], "", ""], change=a["change"])
+        self.assertEqual((self.lines(), b["taken_off"], b["same"], b["put"]), ([], 2, 0, []))
+
+    def test_an_item_on_two_rows_is_one_line_and_the_later_row_stands(self):
+        self.paste(["Main street"], ["RUNNER", ["Yes"], "", "2027-03-01"], ["RUNNER", ["Yes"], "", "2027-03-08"])
+        self.assertEqual(self.lines(), [("RUNNER", "Add", "Main street", "", "", "2027-03-08")])
+
+    def test_no_to_an_item_that_is_leaving_leaves_its_days(self):
+        self.d.t[rng.RANGE][self.d.all(rng.RANGE)[0]["name"]].update(stop_on=ahead(30), to_date=ahead(60))
+        self.assertEqual((self.paste(["Main street"], ["PACK", ["No"], "", ""])["same"], self.lines()), (1, []))
+        self.paste(["Main street"], ["PACK", ["No"], "", "2027-02-20"])      # with a day of its own it is a change
+        self.assertEqual(self.lines(), [("PACK", "Take out", "Main street", "", "", "2027-02-20")])
+
     def test_dates_as_spreadsheets_show_them(self):
         for text, want in (("2027-03-01", "2027-03-01"), ("2027-03-01 00:00:00", "2027-03-01"), ("1-Mar-27", "2027-03-01"), ("1 March 2027", "2027-03-01"), ("Mar 1, 2027", "2027-03-01"), ("31/03/2027", "2027-03-31"), ("3/31/27", "2027-03-31"), ("4/4/2027", "2027-04-04")):
             self.assertEqual(str(grid.a_day(text)), want)
@@ -430,6 +496,43 @@ class StartTest(PageCase):
         g = self.grid()
         self.assertEqual((self.cell(g, "RUNNER")[0], [c[2] for c in g["clusters"]]), (1, [1, 0]))
 
+    def test_an_answer_that_was_lost_makes_no_second_draft(self):
+        for i in ("RUNNER", "PACK"):
+            self.d.item(i)
+        self.open()
+        a = self.ask("start", **self.about(first=1, put=[["RUNNER", "Main street"], ["PACK", "Main street"]]))
+        b = self.ask("start", **self.about(first=1, put=[["RUNNER", "Main street"], ["RUNNER", "Small"]]))      # the page never heard; she corrected the suggestion
+        self.assertEqual((a["change"], len(self.d.all(rng.CHANGE))), (b["change"], 1))
+        self.assertEqual({(x["item"], x["cluster"]) for x in self.d.all(rng.LINE)}, {("RUNNER", "Main street"), ("RUNNER", "Small")})
+
+    def test_a_line_changed_in_desk_has_its_own_sales_read(self):
+        for i, units in (("RUNNER", 26), ("PACK", 9)):
+            self.d.item(i)
+            self.d.sold(i, "Oak Street", units)
+        self.open()
+        self.read()
+        a = self.ask("start", **self.about(put=[["RUNNER", "Main street"]]))
+        x = self.d.all(rng.LINE)[0]
+        self.d.update(rng.LINE, x["name"], {"item": "PACK"})
+        self.ask("send", **self.about(change=a["change"]))
+        self.assertEqual((self.line(a["change"])["sold"], self.line(a["change"])["sizes"]), (9, '["PACK"]'))
+
+    def test_a_line_added_to_a_rejected_first_plan_has_its_figures_too(self):
+        for i, units in (("RUNNER", 26), ("PACK", 9)):
+            self.d.item(i)
+            self.d.sold(i, "Oak Street", units)
+        self.open()
+        self.read()
+        a = self.ask("start", **self.about(put=[["RUNNER", "Main street"]]))
+        self.ask("send", **self.about(change=a["change"]))
+        self.d.step(a["change"], "Reject")
+        self.d.step(a["change"], "Edit and send again")
+        was = sum(c[0] == "report" for c in self.d.calls)
+        g = self.grid()
+        self.put({"item": "PACK", "cluster": "Main street", "does": "Add", "seen": self.seen(g, "PACK")}, change=g["change"])
+        self.assertEqual(self.ask("send", **self.about(change=g["change"]))["sent"], 1)
+        self.assertEqual((self.line(g["change"], "PACK")["sold"], sum(c[0] == "report" for c in self.d.calls) - was), (9, 0))
+
     def test_a_starting_range_of_many_sizes_is_not_too_large(self):
         self.addCleanup(setattr, app, "PAIRS_MAX", app.PAIRS_MAX)
         app.PAIRS_MAX = 3
@@ -459,7 +562,8 @@ class StoreTest(PageCase):
         self.ask("read", **self.about(store="Oak Street"))
         a = self.ask("store", **self.about(store="Oak Street"))
         r = self.rows(a)
-        self.assertEqual((a["member"], set(r)), (["Main street"], {"RUNNER", "PACK", "ONLY"}))
+        self.assertEqual((a["member"], {k for k, x in r.items() if x[10]}), (["Main street"], {"RUNNER", "PACK", "ONLY"}))
+        self.assertEqual(set(r) - {"RUNNER", "PACK", "ONLY"}, {"NOT", "NONE"})      # the rest is there to be found and added
         # sold 26, 26 / 182 a day; both sizes ordered, levels of 1 to 2 and quantities of 4 to 8
         self.assertEqual(r["RUNNER"][3:9], [1, 2, 1, [], ["Main street"], [26, 0.1429, 7, 0, 2, 0, 1, 2, 4, 8]])
         self.assertEqual((r["PACK"][5], r["PACK"][7], r["ONLY"][5], r["ONLY"][7]), (None, [], 1, [""]))
@@ -490,7 +594,7 @@ class FenceTest(PageCase):
     who = "oak@ace.example"
 
     def limit(self, allow, value, **more):
-        self.d.put("User Permission", f"{allow} {value}", user=self.who, **{"allow": allow, "for_value": value, "apply_to_all_doctypes": 1, **more})
+        self.d.put("User Permission", f"{allow} {value}", user=self.who, **{"allow": allow, "for_value": value, **more})
 
     def test_a_person_kept_to_two_stores(self):
         self.limit("Warehouse", "Oak Street")
@@ -520,9 +624,64 @@ class FenceTest(PageCase):
         self.limit("Warehouse", "North")
         self.assertEqual(self.open()["stores"], ["Mill Road", "Oak Street"])
 
+    def test_a_region_that_hides_its_stores_opens_none_of_them(self):
+        self.d.put("Warehouse", "North", is_group=1, disabled=0, lft=1, rgt=6)
+        for i, s in enumerate(("Oak Street", "Mill Road")):
+            self.d.t["Warehouse"][s].update(lft=2 + 2 * i, rgt=3 + 2 * i)
+        self.limit("Warehouse", "North", hide_descendants=1)
+        self.limit("Warehouse", "Oak Street")
+        self.assertEqual(self.open()["stores"], ["Oak Street"])
+
+    def test_a_parent_company_stands_for_the_companies_under_it(self):
+        self.d.put("Company", "Group", lft=1, rgt=4)
+        self.d.put("Company", "Ace", lft=2, rgt=3)
+        self.d.put("Company", "Bay", lft=5, rgt=6)
+        self.d.t["Warehouse"]["Kiosk 7"]["company"] = "Bay"
+        self.limit("Company", "Group")
+        self.assertEqual([c[0] for c in self.open()["clusters"]], ["Main street"])
+
+    def test_a_person_with_no_selling_store_is_told_whom_to_ask(self):
+        self.d.store("Depot", custom_is_retail_store=0)
+        self.limit("Warehouse", "Depot")
+        self.assertIn("Ask your administrator", self.open()["elsewhere"])
+
+    def test_a_change_about_other_stores_is_not_theirs_to_read_change_or_send(self):
+        self.d.item("RUNNER")
+        self.limit("Warehouse", "Oak Street")
+        other = self.d.change("Mill Road only", ("Add", "RUNNER", "Mill Road"), asked_by="sam@ace.example")
+        moved = self.d.change("Oak Street joins", ("Add", "RUNNER", "Oak Street", {"moved": 1}))
+        self.open()
+        a = self.ask("store", **self.about(store="Oak Street", change=other))
+        self.assertEqual(([d[0] for d in a["drafts"]], a["change"], a["lines"], a["moved"]), ([moved], "", [], ["Oak Street"]))
+        for verb, more in (("send", {}), ("lines", {"drop": [self.line(other)["name"]]}), ("lines", {"put": [{"item": "RUNNER", "store": "Oak Street", "does": "Add", "seen": [None, [["", 1, "", "", "", 0, "Oak Street joins", ""]]]}]})):
+            self.assertIn("not yours to change or send", self.ask(verb, **self.about(change=other, **more)).get("why", ""), verb)
+        self.assertEqual((len(self.d.all(rng.LINE)), self.c(other)["workflow_state"]), (2, rng.DRAFT))
+
     def test_a_permission_on_another_record_type_is_none_here(self):
-        self.limit("Warehouse", "Oak Street", apply_to_all_doctypes=0, applicable_for="Stock Entry")
+        self.limit("Warehouse", "Oak Street", applicable_for="Stock Entry")
         self.assertEqual(len(self.open()["stores"]), 4)
+
+
+class ManyTest(PageCase):
+    """The App library's app: one service, many retailers, each with its own secrets and its own door."""
+
+    def test_a_context_opens_its_own_retailer_and_a_session_reaches_no_other(self):
+        doors = {s: self.d for s in ("ace.example", "bay.example")}
+        doors["bay.example"] = type(self.d)(rng, app)
+        doors["bay.example"].store("Bay Street")
+
+        class Store:
+            sites = staticmethod(lambda: sorted(doors))
+            get = staticmethod(lambda s: {"url": f"https://{s}", "secrets": {"user:x": s, **{f"ivendnext_rng:sub:{k}": f"{s} {k}" for k in ("plan", "look")}}} if s in doors else None)
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_rng", "RNG_PREFIX": "PP RNG"}, store=Store, tenants=lambda url, key: doors[key], now=lambda: AT.timestamp())
+        a = svc.api("open", json.dumps({"ctx": context(secret="bay.example plan")}).encode())
+        self.assertEqual((a["state"], a["stores"]), ("ok", ["Bay Street"]))
+        body, sig = a["t"].split(".")
+        claims = json.loads(base64.urlsafe_b64decode(body + "=="))
+        self.assertEqual(claims["s"], "bay.example")
+        for change in ({"s": "ace.example"}, {"p": "look"}):
+            forged = base64.urlsafe_b64encode(json.dumps({**claims, **change}, separators=(",", ":")).encode()).rstrip(b"=").decode()
+            self.assertEqual(svc.api("grid", json.dumps({"t": f"{forged}.{sig}", "group": "Shoes"}).encode())["state"], "late")
 
 
 class OldTest(PageCase):
