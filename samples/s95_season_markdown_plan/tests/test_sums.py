@@ -103,7 +103,7 @@ class FashionTest(Case):
         for t in self.d.t["POS Profile"].values():
             t["taxes_and_charges"] = "VAT"
         p = self.work(self.name)
-        self.assertEqual(self.steps(p, "against_cost", "below_cost", "stock_value"), [("prices include tax: not worked out", "", v) for v in (204816.7, 136512.5, 81907.5)])
+        self.assertEqual(self.steps(p, "against_cost", "below_cost", "stock_value"), [("prices include tax: not worked out", "prices include tax: not worked out", v) for v in (204816.7, 136512.5, 81907.5)])
         self.assertEqual(p["to_know"], "Prices include tax, and a tax in the price is worked out on another tax: no step is set against cost, and what sells below cost is not counted.")
 
     def test_an_items_own_rate_and_its_groups_are_taken_out(self):
@@ -452,6 +452,9 @@ class WayTest(Case):
 
     def test_a_percentage_before_the_line_starts(self):
         self.assertEqual(self.way(lines=[("PARKA", {"starts_at": "2", "own_1": "60"})]), ["Blue parka starts at step 2 and has 60% at step 1. Clear the percentage, or start it earlier."])
+
+    def test_a_percentage_for_a_step_the_plan_has_not(self):
+        self.assertEqual(self.way(lines=[("PARKA", {"own_3": "60"})]), ["Blue parka has 60 at step 3, and the plan has 2 steps. Clear it, or add the step."])
 
     def test_a_last_day_that_has_passed(self):
         self.assertEqual(self.way([("2026-11-01", 30)], last="2026-12-27"), ["The last day, 27 December 2026, has passed. Give the plan a later one."])

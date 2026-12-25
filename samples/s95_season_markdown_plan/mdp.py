@@ -378,6 +378,9 @@ def put_right(plan: Plan, work: "Work") -> list:
             if was and p and p < was[1] and (mine or was[2]):             # both the steps' own: said once, of the steps
                 out.append(f"{name} is {pct(was[1])} at step {was[0]} and {pct(p)} at step {s.n}. A later step cannot be less: its price would go back up. Raise step {s.n} or lower step {was[0]}.")
             was = (s.n, p, mine) if p else was
+        for n in range(len(steps) + 1, STEPS + 1):
+            if text(ln.get(f"own_{n}")):
+                out.append(f"{name} has {text(ln.get(f'own_{n}'))} at step {n}, and the plan has {many(len(steps), 'step')}. Clear it, or add the step.")
     if len(work.currencies) > 1:
         out.append(f"These stores sell in {len(work.currencies)} currencies ({names(sorted(work.currencies))}). Make a plan for each.")
     if not work.stores:
@@ -539,17 +542,17 @@ class Work:
             value, nets, on = sum((x["value"] for _l, x in its), Decimal(0)), [x["net"] for _l, x in its], [x for _l, x in its if x["percent"]]
             net = None if None in nets else sum(nets, Decimal(0)) - total["cost_value"]
             below = [x["below"] for _l, x in its if x["below"]] if net is not None else []
+            unsure = NO_TAX_KNOWN if net is None and self.same_money else ""
             out = {"to_date": s.last.isoformat() if s.last else None, "lines_on": len(on), "own_lines": sum(x["own"] for x in on), "stock_value": m(value), "taken_off": m(total["ticket_value"] - value),
-                   "against_cost": NO_TAX_KNOWN if net is None and self.same_money else "" if net is None else f"{say(abs(net))} {'over' if net >= 0 else 'under'}",
-                   "below_cost": f"{many(len(below), 'line')}, {units(sum(below))} units" if below else "", "below_lines": len(below), "below_units": sum(below),
+                   "against_cost": unsure if net is None else f"{say(abs(net))} {'over' if net >= 0 else 'under'}",
+                   "below_cost": f"{many(len(below), 'line')}, {units(sum(below))} units" if below else unsure, "below_lines": len(below), "below_units": sum(below),
                    "price_changes": first_of([f"{self.called(ln['item'])}: from {said(d)} its price on {plist} {'is ' + say(now) if now is not None else 'ends'}" + (f", and the till charges {say(till)}" if now is not None else "")
                                               for ln, x in its for d, plist, now, till in sorted(x["changes"], key=lambda c: (c[0], c[1]))], 20)}
             steps.append(out)
         left = weeks_left(self.plan.last, self.today)
         whole = total["sold"] + total["on_hand"]
         head = {"on_hand": total["on_hand"], "sold": total["sold"], "sold_through": f"{max(0.0, total['sold']) / whole * 100:.1f}%" if whole > 0 else "",
-                "cost_value": m(total["cost_value"]), "ticket_value": m(total["ticket_value"]), "weeks_left": left, "currency": self.money.currency or None,
-                "stores_count": len(self.stores), "lines_count": len(got)}
+                "cost_value": m(total["cost_value"]), "ticket_value": m(total["ticket_value"]), "weeks_left": left, "currency": self.money.currency or None}
         lines = []
         for ln, f in got:
             row = {k: f[k] for k in ("on_hand", "sold", "sold_through", "a_week", "weeks_of_stock", "to_be_gone", "on_order", "elsewhere", "ticket_price", "till_prices")}

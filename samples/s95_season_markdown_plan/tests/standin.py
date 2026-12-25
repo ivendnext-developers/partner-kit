@@ -41,7 +41,7 @@ class Door:
     # ---- what the retailer has ----
     def put(self, doctype, name, **row):
         self.count += 1
-        self.t.setdefault(doctype, {})[name] = {"name": name, "modified": f"{self.count:06}", **row}
+        self.t.setdefault(doctype, {})[name] = {"name": name, "modified": f"{self.count:06}", "creation": "2026-11-01 08:00:00", **row}
         return name
 
     def price_list(self, name, currency="USD"):

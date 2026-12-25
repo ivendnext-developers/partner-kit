@@ -153,6 +153,8 @@ class Service:
         plan = mdp.Plan(doc)
         if len(plan.lines) > mdp.LINES_MAX:                  # said at once: nothing is read for a plan that must be cut first
             over = mdp.too_many(plan)
+            if over == doc.get("in_the_way") and not mdp.num(doc.get("asked")):
+                return over, "warning"                       # said already: a save would only take the form from under her
             door.update(mdp.PLAN, doc["name"], {"in_the_way": over, "asked": 0, "progress": "", "modified": doc["modified"]})
             return over, "warning"
         facts, money, bare, know = self.facts(site, plan, end)
@@ -166,8 +168,7 @@ class Service:
             ln.update(figures, idx=i)                       # a site keeps the number a row came with, so the new order is said
             lines.append(ln)
         named = bool(doc.get("stores"))
-        head = {k: v for k, v in got["head"].items() if k not in ("stores_count", "lines_count")}
-        n = len(facts["stores"])
+        head, n = got["head"], len(facts["stores"])
         door.update(mdp.PLAN, doc["name"], {
             **head, "steps": doc.get("steps") or [], "lines": lines, "worked_out_at": site.now.strftime("%Y-%m-%d %H:%M:%S"), "asked": 0, "progress": "",
             "stores_words": mdp.many(n, "store") if named else f"Every selling store: {n}", "in_the_way": mdp.first_of(way), "to_know": mdp.first_of([*know, *work.know]), "modified": doc["modified"]})
@@ -214,14 +215,15 @@ class Service:
     # ---- the pass ------------------------------------------------------------------------------------------------------------
 
     def pass_site(self, door, seconds: float = 900) -> dict:
-        """The plans a press left, then, once a night, every plan whose last day has not passed. Each on its own: one that fails is
+        """The plans a press left, then, once a night, every plan whose last day has not passed (one begun today waits for its buyer's own
+        press: nothing is written while she is still typing it). Each on its own: one that fails is
         tried again by the next pass."""
         end, site, out = time.monotonic() + seconds, Site(door, self.now()), {"asked": 0, "night": 0}
         due = [("asked", r["name"]) for r in door.rows(mdp.PLAN, ["name"], [["asked", "=", 1]], order_by="modified asc")]
         tonight = site.now.replace(hour=NIGHT, minute=0, second=0, microsecond=0)
         if site.now >= tonight:
-            due += [("night", r["name"]) for r in door.rows(mdp.PLAN, ["name", "worked_out_at"], [["last_day", ">=", site.today.isoformat()], ["asked", "=", 0]], order_by="modified asc")
-                    if str(r.get("worked_out_at") or "") < tonight.strftime("%Y-%m-%d %H:%M:%S")]
+            due += [("night", r["name"]) for r in door.rows(mdp.PLAN, ["name", "worked_out_at", "creation"], [["last_day", ">=", site.today.isoformat()], ["asked", "=", 0]], order_by="modified asc")
+                    if str(r.get("worked_out_at") or r.get("creation") or "") < tonight.strftime("%Y-%m-%d %H:%M:%S")]
         for kind, name in due:
             if time.monotonic() > end - SPARE_S:
                 out["later"] = out.get("later", 0) + 1

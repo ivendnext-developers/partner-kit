@@ -151,6 +151,21 @@ class PassTest(Case):
         self.assertEqual(self.night(2027, 1, 31, 9, 0)["night"], 1)                     # its last day still
         self.assertEqual(self.night(2027, 2, 1, 2, 1)["night"], 0)
 
+    def test_a_plan_begun_today_is_left_to_her_until_the_night(self):
+        name = self.d.plan("P", ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31", creation="2026-12-28 10:02:11")
+        self.assertEqual(self.night(2026, 12, 28, 10, 5)["night"], 0)
+        self.assertEqual(self.night(2026, 12, 29, 2, 5)["night"], 1)
+        self.assertEqual(self.d.t[mdp.PLAN][name]["on_hand"], 10)
+
+    def test_a_plan_of_too_many_lines_is_told_once_and_then_left_alone(self):
+        name = self.d.plan("P", ["Duluth"], [("2027-01-04", 50)], [f"I{i}" for i in range(301)], last="2027-01-31")
+        saves = lambda: len([c for c in self.d.calls if c[0] == "update"])      # noqa: E731
+        self.night(2026, 12, 28, 2, 5)
+        self.assertEqual((saves(), self.d.t[mdp.PLAN][name]["in_the_way"][:23]), (1, "The plan has 301 lines."))
+        for minute in (10, 15):
+            self.night(2026, 12, 28, 2, minute)
+        self.assertEqual(saves(), 1)
+
     def test_a_plan_that_fails_does_not_stop_the_next(self):
         a, b = (self.d.plan(t, ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31") for t in "AB")
         self.d.fail = lambda what, *about: app.TenantError("GET -> HTTP 500", 500) if what == "doc" and about[1] == a else None

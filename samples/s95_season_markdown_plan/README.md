@@ -30,7 +30,7 @@ What a partner usually changes:
 - **What must be put right:** `put_right` in `mdp.py`. A retailer with a deepest markdown of its own adds a line there.
 - **What counts as sold:** `Site.sold` in `service/retailer.py` reads the stock ledger, so a sale counts once, however it was rung, ordered or delivered.
 - **How far back sales are counted when nobody says:** `SOLD_WEEKS` in `mdp.py`, 13 weeks before the first step.
-- **The hour of the night's work:** `NIGHT` in `service/app.py`, 02:00 on the site's clock.
+- **The hour of the night's work:** `NIGHT` in `service/app.py`, 02:00 on the site's clock. A plan begun today waits for its buyer's own press until then.
 - **The names:** the record types in `manifest.json`; `MDP_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/season_markdown_plan.md).

@@ -1,7 +1,7 @@
 """S95 — the retailer as the service sees it: the only door into iVendNext (``Tenant``), and what a plan's sums read of one
 retailer (``Site``). ``app.py`` holds the work, ``mdp.py`` the sums.
 
-Named fields only, and general prices alone: no customer, supplier or sale is read. What left a store by a sale comes from the
+Named fields, and general prices alone. No customer and no supplier is read; of the tills' sales, sums by item and store. What left a store by a sale comes from the
 stock ledger, added up by item and store, so a sale counts once however it was rung, ordered or delivered.
 
 The door and the names read in batches are S94's (``samples/s94_assortment_planning/service/retailer.py``), the tax reads S80's

@@ -99,6 +99,7 @@ This sample sets up nothing at the tills. If your app does, use iVendNext's own 
 - **Names in batches.** A site refuses a request line over 4,094 bytes, so names are cut by their length in the address, at most 100 a read.
 - **The order of a table.** A site keeps the number each row came with. To move the rows, send each with its new `idx`.
 - **A save refuses a newer one.** The service sends the plan's `modified`, so what a person saved meanwhile stands, and the press says to press again.
+- **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
 - **A plan too large for a press** is marked, and the next pass works it out.
 
 ### What was proven where
