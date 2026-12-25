@@ -608,14 +608,13 @@ class Service:
         out["dropped"] = self.dropped(door, new)
         out["moved"] = self.new_owner(door, new)
         if new >= 4:
+            out["counted"] = self.sold_since(door, today, stop, first=True)      # before *Late* is taken off: that saves the action again
             out["late"] = self.lateness(door, today)
             self.still_open(door)
         out["todos_closed"] = self.close_todos(door, new)
         out["sent_back"] = self.sent_back(door, new)
         if new >= 3:
             self.totals(door)
-        if new >= 4:
-            out["counted"] = self.sold_since(door, today, stop, first=True)
         return out
 
     def blanks(self, door, names: set) -> set:

@@ -70,6 +70,12 @@ class SinceTest(unittest.TestCase):
         self.assertEqual(self.says("A1"), (12, "12 sold since 9 Dec 2025; 12 marked down"))
         self.assertEqual(self.shop.all(ags.ACTION)["A1"]["counted_from"], "2025-12-09 10:00:00")
 
+    def test_a_markdown_finished_late_counts_from_when_it_was_done_not_from_the_pass_that_took_late_off(self):
+        self.done("A1", "TAPE", ags.MARK_DOWN, late=1, act_by="2025-12-05")
+        self.svc.pass_site(self.shop)
+        a = self.shop.all(ags.ACTION)["A1"]
+        self.assertEqual((a["late"], a["counted_from"]), (0, "2025-12-09 10:00:00"))
+
     def test_a_sale_brought_back_comes_off_and_never_under_none(self):
         self.done("A1", "SAW")
         self.done("A2", "BOX")

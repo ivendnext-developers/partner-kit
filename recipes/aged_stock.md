@@ -56,7 +56,7 @@ The Monday after, a planner asks what sold. The stock ledger answers with the ri
 3. **Then the sales:** `item_code`, `posting_datetime` and `sum(actual_qty) as moved` for one store at a time, *Sales Invoice* and *Delivery Note*, not cancelled, grouped by item and moment. Returns come off by themselves, an order is there once, when it is handed over, and an opening invoice is not there at all, since it moves no stock.
 4. **Say it in words beside the number.** A number field cannot be empty in iVendNext: a transfer that arrived this morning reads 0, like one that nobody wanted. *Too early to say* until a whole day has passed, *Nothing has arrived there yet* before that. Put the figure first in the sentence, since a list cuts the end off.
 5. **Write only what changed,** and stop after a while (90 days here). With the date in the sentence instead of *six days ago*, a step that sold nothing is not saved again every night.
-6. **Say what it is:** all the store sold of the item since. Units are not marked by where they came from, so two transfers of one item to one store show the same sales.
+6. **Say what it is:** all the store sold of the item since. Units are not marked by where they came from, so two transfers of one item to one store can count the same sale twice.
 
 ## When somebody cancels
 
