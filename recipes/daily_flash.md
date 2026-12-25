@@ -89,7 +89,7 @@ The figures are the flashes' own as they stand, approved or not yet, up to yeste
 
 ![One store's weeks in a row, on a test site: 93% of its target in November, falling to 65% by the week of 21 December](../samples/s68_daily_flash/screenshots/06_weeks.png)
 
-A week starts on the **First Day of the Week** in System Settings, which iVendNext sets to Sunday: check it before the first pass. That pass makes the week of yesterday and the seven before it. If the setting changes later, the weeks already made stay, and the app makes none over them: delete them (an Accounts Manager may) and it makes the last eight again within the hour. Until then, up to six days are in no week.
+A week starts on the **First Day of the Week** in System Settings, which iVendNext sets to Sunday: check it before the first pass. That pass makes the week of yesterday and the seven before it. If the setting changes later, the weeks already made stay, and the app makes none over them: after the next pass, delete them (an Accounts Manager may) and it makes the last eight again within the hour. Until then, up to six days are in no week.
 
 **The same stores** are the flashes' like-for-like lines, so a store counts on each day it sold both this year and last. A day it was shut counts on neither side.
 

@@ -158,6 +158,12 @@ class Notes(unittest.TestCase):
         rows, out = p.test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(notes=said)
         self.assertEqual([r[0] for r in rows[1:6]], [B, "2026-12-08, Maya Okafor (-300 then): Visit &lt;b&gt;Tuesday&lt;/b&gt;", A, "2026-12-09, Dana: Just written", P.C])
 
+        none = {"store": P.C, "note": "No plan yet", "against": 0.0, "vs_target": "No target", "writer_name": "Dana", "creation": "2026-12-09 09:12:00"}      # filed, with nothing to compare
+        many = [*({**none, "note": f"Note {i}"} for i in range(450)), said[0]]
+        p.setUp()
+        rows, out = p.test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(notes=many)
+        self.assertEqual((out.count("Dana (No target then): Note "), out.count("+0 then"), out.count("Visit &lt;b")), (450, 0, 1))      # a print reads 200 a call
+
 
 if __name__ == "__main__":
     unittest.main()

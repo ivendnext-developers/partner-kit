@@ -272,6 +272,8 @@ CANARIES = [
     ("a note that has not moved is not written", S, ' and (abs(fls._num(n.get("against_now")) - against) >= 0.005 or n.get("vs_target_now") != share)', "", NT + "test_n4_the_hourly_pass_leaves_every_note_and_figure_and_writes_nothing_twice"),
     ("only its writer changes a note", "manifest.json", '"role": "PP FLS Reader",\n     "if_owner": 1,', '"role": "PP FLS Reader",\n     "if_owner": 0,', MF + "test_0_7_a_reader_writes_a_note_and_only_its_writer_changes_it"),
     ("a note prints under its own store", "manifest.json", " if n.store == r.store %}", " %}", NT + "test_n12_the_print_has_each_note_under_its_own_store"),
+    ("the print reads on past 200 notes", "manifest.json", "said.more = part|length == 200", "said.more = 0", NT + "test_n12_the_print_has_each_note_under_its_own_store"),
+    ("a note with nothing to compare says so", "manifest.json", '\\"%\\" in n.vs_target', '1', NT + "test_n12_the_print_has_each_note_under_its_own_store"),
     ("a note prints as it was typed, never as markup", "manifest.json", '(n.note or \\"\\")|e', '(n.note or \\"\\")', NT + "test_n12_the_print_has_each_note_under_its_own_store"),
 ]
 
