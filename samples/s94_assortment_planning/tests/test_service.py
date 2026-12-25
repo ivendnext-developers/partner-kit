@@ -19,7 +19,7 @@ from standin import NOW, TODAY, Door, ago, ahead  # noqa: E402
 
 SEASON = {"sales_from": "2026-08-03", "sales_to": "2027-01-31"}
 AT = datetime.datetime(TODAY.year, TODAY.month, TODAY.day, 6, tzinfo=datetime.timezone.utc)
-CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_SEND_SECRET": "one", "IVN_SALES_SECRET": "two", "IVN_ORDER_SECRET": "three", "IVN_OPEN_SECRET": "four", "IVN_PLAN_SECRET": "five", "IVN_LOOK_SECRET": "six"}
+CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_SEND_SECRET": "one", "IVN_SALES_SECRET": "two", "IVN_ORDER_SECRET": "three", "IVN_OPEN_SECRET": "four", "IVN_START_SECRET": "seven", "IVN_SIZES_SECRET": "eight", "IVN_PLAN_SECRET": "five", "IVN_LOOK_SECRET": "six"}
 
 
 class Case(unittest.TestCase):

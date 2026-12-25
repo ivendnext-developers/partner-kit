@@ -89,11 +89,30 @@ The figures are the flashes' own as they stand, approved or not yet, up to yeste
 
 ![One store's weeks in a row, on a test site: 93% of its target in November, falling to 65% by the week of 21 December](../samples/s68_daily_flash/screenshots/06_weeks.png)
 
-A week starts on the **First Day of the Week** in System Settings, which iVendNext sets to Sunday: check it before the first pass. That pass makes the week of yesterday and the seven before it. If the setting changes later, the weeks already made stay, and the app makes none over them: delete them (an Accounts Manager may) and it makes the last eight again within the hour. Until then, up to six days are in no week.
+A week starts on the **First Day of the Week** in System Settings, which iVendNext sets to Sunday: check it before the first pass. That pass makes the week of yesterday and the seven before it. If the setting changes later, the weeks already made stay, and the app makes none over them: after the next pass, delete them (an Accounts Manager may) and it makes the last eight again within the hour. Until then, up to six days are in no week.
 
 **The same stores** are the flashes' like-for-like lines, so a store counts on each day it sold both this year and last. A day it was shut counts on neither side.
 
 **A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts.
+
+## Store notes
+
+*What are we doing about each store behind its target, and what did we say last Monday?* A planner opens the period, presses **+** beside *Store note*, chooses the store and writes the note: the period is filled in already. Within the hour the pass adds two figures:
+
+- **Then:** how far the store was behind or ahead of its target when the note was written, its share, and the last day those sales count. It never changes.
+- **Now:** the same figure as the period stands. It moves with the period, until 7 days after a week ends and 35 days after a month or a season does.
+
+So the Monday after, the list reads *Brattleboro, −24,535 then, −25,243 now* beside what was said. *Store and its notes* opens one store: its notes on every week, month and season in a row. The period's **Print** has each note under its store's line at once, without waiting for the pass: it is the page for the trade meeting.
+
+Write on the month or the season to see the store move: a week that is over moves only when one of its flashes does.
+
+![A printed month on a test site: each store's line, the furthest behind first, with its notes under it: the date, who wrote it and how far behind the store was then](../samples/s68_daily_flash/screenshots/07_notes.png)
+
+Anyone who reads the period may write a note. Only its writer changes it or hands it on, and only its writer or an administrator deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
+
+A note stays when its month ends. Desk refuses to delete a period that has notes, and names the note. To change the weeks' first day, change the setting, wait for the next pass, then delete the old weeks: their notes stay, with the week's name and figures.
+
+**If your app keeps what a person wrote beside a figure that moves,** do as `service/app.py` `file_notes` does: give the note a record of its own, never a field on a line your service writes again, and copy the figure before you work it out again.
 
 ## Limits
 
@@ -104,6 +123,7 @@ A week starts on the **First Day of the Week** in System Settings, which iVendNe
 - **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
 - **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, sort *Behind or ahead*.
 - **At this rate is arithmetic, not a forecast:** it knows nothing of the days to come but their targets. Where only part of a season's targets are loaded, it ends that part.
+- **A note is not a task:** it has no due date and reminds nobody. Its writer hands it on with Desk's **Assign**, which takes a date and lets that person open the note, with no role of this app's.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 

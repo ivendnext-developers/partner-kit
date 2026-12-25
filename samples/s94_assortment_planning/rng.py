@@ -5,8 +5,12 @@ question the ordering asks of it: does this store order this item on this day? A
 add an item or take it out. ``Plan`` opens the lines into pairs of store and item (a cluster into its stores, a style into
 its sizes) and says for each pair what will be written on the item's reorder row, and when.
 
-It never works out how much to order. A level, a quantity and a maximum are read from the retailer's own report *Reorder
-Levels by Store* (``figure``): for a new item, the similar item's figure at that store (``Likeness.at``).
+A line may be one color of a style. In one place, a color's own line wins over its style's; a store's own line wins over
+its cluster's, whichever of the two names a color.
+
+It never works out how much to reorder. A level, a quantity and a maximum are read from the retailer's own report *Reorder
+Levels by Store* (``figure``): for a new item, the similar item's figure at that store (``Likeness.at``). A **first order** is
+the planner's own figure: ``buy.py`` splits it.
 """
 
 from __future__ import annotations
@@ -21,14 +25,15 @@ import re
 import time
 from collections import namedtuple
 
-PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = ""
+PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = CURVE = CURVE_SIZE = FIELD = ""
 DRAFT = WAITING = APPROVED = REJECTED = CANCELED = SEND = ""
 YES, NO = "Approved", "Canceled"                       # the mark the workflow writes in ``decided``
-ADD, OUT = "Add", "Take out"
+ADD, OUT, AS_THE_CHANGE = "Add", "Take out", "As the change says"
 JOIN, LEAVE, KEEP = "Join", "Leave", "Keep"
 # a pair's result. The first five end it; the last two are tried again each day, for RETRY_DAYS
 STARTED, STOPPED, ALREADY, NOT_NEEDED, NO_LEVEL = "Started", "Stopped", "Already ordered", "Not needed", "No level"
 NOT_STARTED, NOT_STOPPED = "Not started", "Not stopped"
+BUY, FIRST_ONLY, NEVER = "Buy", "First order", "Not asked for"      # what a warehouse buys, and its result; a level the planner did not ask for
 PROPOSED, ON = "Waiting for approval", "Approved"      # a notice's status; NO is the third
 TRANSFER = "Transfer"
 
@@ -45,9 +50,9 @@ COLOR = re.compile(r"colou?r|couleur|farbe|\bcor\b|colore|لون", re.I)
 
 def use_prefix(prefix: str) -> None:
     names = {"CLUSTER": "Store Cluster", "CLUSTER_STORE": "Cluster Store", "RANGE": "Range Line", "CHANGE": "Range Change", "LINE": "Range Change Line",
-             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
+             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "CURVE": "Size Curve", "CURVE_SIZE": "Curve Size", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
              "REJECTED": "Rejected", "CANCELED": "Canceled", "SEND": "Send for approval"}
-    globals().update({k: f"{prefix} {v}" for k, v in names.items()}, PREFIX=prefix)
+    globals().update({k: f"{prefix} {v}" for k, v in names.items()}, PREFIX=prefix, FIELD=f"{prefix.lower().replace(' ', '_')}_change")      # FIELD: on the retailer's own request
 
 
 use_prefix("PP RNG")
@@ -101,9 +106,13 @@ def spread(values) -> str:
     return n(low) if low == high else f"{n(low)} to {n(high)}"
 
 
-def key_of(item: str, cluster: str = "", store: str = "") -> str:
-    """One range line for an item and a cluster, or an item and a store: the name that keeps it one."""
-    return hashlib.sha256(json.dumps([item, cluster or "", store or ""]).encode()).hexdigest()[:40]
+def fold(v) -> str:
+    return text(v).casefold()
+
+
+def key_of(item: str, cluster: str = "", store: str = "", color: str = "") -> str:
+    """One range line for an item (or one color of it) and a cluster, or a store: the name that keeps it one."""
+    return hashlib.sha256(json.dumps([item, cluster or "", store or "", *([fold(color)] if color else [])]).encode()).hexdigest()[:40]
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -179,11 +188,11 @@ class Items:
 
     def __init__(self, rows: list, attributes: list = (), homes: list = ()):
         self.row = {r["name"]: r for r in rows}
-        self.sizes, self.attr, self.home = {}, {}, {}
+        self.sizes, self.attr, self.home, self.rank = {}, {}, {}, {}      # rank {(attribute, value): its place in the attribute's own order}
         for r in rows:
             if r.get("variant_of"):
                 self.sizes.setdefault(r["variant_of"], []).append(r["name"])
-        for a in attributes:
+        for a in sorted(attributes, key=lambda a: num(a.get("idx"))):
             if text(a.get("attribute")):
                 self.attr.setdefault(a["name"], {})[text(a["attribute"])] = text(a.get("value"))
         for h in homes:
@@ -202,9 +211,34 @@ class Items:
         end = day(r.get("end_of_life"))
         return bool(r) and not num(r.get("disabled")) and bool(num(r.get("is_stock_item"))) and not (end and end <= today)
 
-    def opened(self, item: str) -> list:
-        """A style into its sizes; an item with none is itself."""
-        return sorted(self.sizes.get(item) or []) if self.is_style(item) else [item]
+    def opened(self, item: str, color: str = "") -> list:
+        """A style into its sizes, or those of one color; an item with none is itself."""
+        sizes = sorted(self.sizes.get(item) or []) if self.is_style(item) else [item]
+        return [z for z in sizes if fold(self.color_of(z)) == fold(color)] if color else sizes
+
+    def color_of(self, item: str) -> str:
+        return next((v for a, v in self.attr.get(item, {}).items() if COLOR.search(a)), "")
+
+    def colors(self, style: str) -> dict:
+        """{a color as it compares: as it is written}"""
+        return {fold(c): c for z in self.opened(style) if (c := self.color_of(z))}
+
+    def size_of(self, item: str) -> str:
+        """Everything but the color that tells a style's items apart, in the style's own order: 9, or 32 / 34."""
+        return " / ".join(v for a, v in self.attr.get(item, {}).items() if not COLOR.search(a))
+
+    def place(self, item: str) -> tuple:
+        """Where a size stands among the sizes: by the attributes' own order; one they do not list, by its number, then by its name."""
+        out = []
+        for a, v in self.attr.get(item, {}).items():
+            if not COLOR.search(a):
+                n_ = re.match(r"\d+(?:\.\d+)?", v)
+                out.append((self.rank.get((a.casefold(), v.casefold()), 10**6), float(n_[0]) if n_ else 10**6, v))
+        return tuple(out)
+
+    def named_as(self, line: dict) -> str:
+        """What a line is about: Trail Runner 2, Slate"""
+        return self.called(line["item"]) + (f", {line['color']}" if line.get("color") else "")
 
     def size_words(self, item: str) -> str:
         """Black 9: the color first."""
@@ -219,11 +253,12 @@ class Likeness:
 
     The similar item's same size and color. **A color the similar item was never made in** starts from the same size of the
     similar item's color that sold most in these stores, and ``words`` says so. A size it was never made in, or that sold
-    nowhere here, has no figure. A style may be its own similar item: a color made after it was planned starts the same way."""
+    nowhere here, has no figure. A style may be its own similar item: a color made after it was planned starts the same way.
+    ``color``: the similar color the planner named; then no other is looked at, and there is nothing to say."""
 
-    def __init__(self, items: Items, report: dict, similar: str, stores):
-        self.items, self.report, self.similar, self.stores, self.words, self._known = items, report, similar, sorted(stores), {}, {}
-        self.have = {i: self._folded(i) for i in items.opened(similar)} if similar and items.is_style(similar) else {}
+    def __init__(self, items: Items, report: dict, similar: str, stores, color: str = ""):
+        self.items, self.report, self.similar, self.stores, self.words, self._known, self.color = items, report, similar, sorted(stores), {}, {}, color
+        self.have = {i: self._folded(i) for i in items.opened(similar, color)} if similar and items.is_style(similar) else {}
         by: dict = {}                                        # {the color attribute: {color: units sold here}}
         for i, h in self.have.items():
             for a in h:
@@ -254,7 +289,8 @@ class Likeness:
                 like = next((i for i, h in self.have.items() if h == {**mine, a: v}), "")
                 if like and like != item:
                     ours, theirs = (next(w for k, w in self.items.attr[i].items() if k.casefold() == a) for i in (item, like))
-                    self.words.setdefault((ours, theirs, mine[a] in self.colors[a]), []).append(item)
+                    if not self.color:
+                        self.words.setdefault((ours, theirs, mine[a] in self.colors[a]), []).append(item)
                     return like
         return ""
 
@@ -272,7 +308,8 @@ class Likeness:
 
 
 class Book:
-    """The range as it stands. A store's own line wins over its clusters'; of its clusters, one that has the item in is enough."""
+    """The range as it stands. A store's own line wins over its clusters'; of its clusters, one that has the item in is enough.
+    In one place, the line of a color wins over the style's."""
 
     def __init__(self, clusters: dict, lines: list = ()):
         self.clusters = clusters                             # {cluster: {store}}
@@ -280,43 +317,67 @@ class Book:
         for c, stores in clusters.items():
             for s in stores:
                 self.member.setdefault(s, []).append(c)
-        self.lines = {(r["item"], r.get("cluster") or "", r.get("store") or ""): dict(r) for r in lines}
+        self.lines = {self.key(r): dict(r) for r in lines}
+
+    @staticmethod
+    def key(r: dict) -> tuple:
+        return r["item"], fold(r.get("color")), r.get("cluster") or "", r.get("store") or ""
+
+    def line(self, item: str, cluster: str = "", store: str = "", color: str = "") -> dict | None:
+        return self.lines.get((item, fold(color), cluster or "", store or ""))
+
+    def _at(self, item: str, color: str, cluster: str = "", store: str = "") -> dict | None:
+        """The line that decides in one place: the color's, else the style's."""
+        return (self.line(item, cluster, store, color) if color else None) or self.line(item, cluster, store)
 
     @staticmethod
     def live(line: dict | None, on: datetime.date) -> bool:
         stop = day((line or {}).get("stop_on"))
         return bool(line) and bool(num(line.get("in_range"))) and not (stop and stop <= on)
 
-    def rules(self, store: str, item: str) -> list:
-        """The lines that decide for this store: its own, else its clusters'."""
-        own = self.lines.get((item, "", store))
-        return [own] if own else [x for c in self.member.get(store, ()) if (x := self.lines.get((item, c, "")))]
+    def rules(self, store: str, item: str, color: str = "") -> list:
+        """The lines that decide for this store, for the style or for one color of it: its own, else its clusters'."""
+        own = self._at(item, color, "", store)
+        return [own] if own else [x for c in self.member.get(store, ()) if (x := self._at(item, color, c))]
 
-    def orders(self, store: str, item: str, on: datetime.date) -> bool:
+    def decides(self, line: dict, store: str, color: str = "") -> bool:
+        """This line of a change is one that decides for this store; a line for one store of a cluster stands for the cluster's."""
+        return bool(line.get("cluster") and line.get("store")) or any(self.key(x) == self.key(line) for x in self.rules(store, line["item"], color))
+
+    def orders(self, store: str, item: str, on: datetime.date, color: str = "") -> bool:
         """The store orders the item on this day, or will once it joins: in range, and its ordering not stopped."""
-        return any(self.live(x, on) for x in self.rules(store, item))
+        return any(self.live(x, on) for x in self.rules(store, item, color))
 
-    def first_day(self, store: str, item: str, on: datetime.date) -> datetime.date | None:
+    def first_day(self, store: str, item: str, on: datetime.date, color: str = "") -> datetime.date | None:
         """The first day the item is in this store's range, of the lines that still have it in; None where none has."""
-        return min((day(x.get("from_date")) or on for x in self.rules(store, item) if self.live(x, on)), default=None)
+        return min((day(x.get("from_date")) or on for x in self.rules(store, item, color) if self.live(x, on)), default=None)
 
     def of_store(self, store: str, on: datetime.date) -> set:
-        items = {i for i, c, s in self.lines if s == store or c and c in self.member.get(store, ())}
-        return {i for i in items if self.orders(store, i, on)}
+        """{(item, a color's own line or blank)} that this store orders."""
+        here = {(i, k) for i, k, c, s in self.lines if s == store or c and c in self.member.get(store, ())}
+        return {(i, k) for i, k in here if self.orders(store, i, on, k)}
+
+    def covered(self, line: dict) -> list:
+        """The lines of the range that this line of a change writes: its own; a style taken out whole takes its colors' lines in that
+        place with it."""
+        i, k, c, s = self.key(line)
+        colors = [x["color"] for (i_, k_, c_, s_), x in self.lines.items() if (i_, c_, s_) == (i, c, s) and k_] if line["does"] == OUT and not k else []
+        return [line, *({**line, "color": x} for x in sorted(colors))]
 
     def take(self, line: dict) -> None:
         """The range as it will be once this line of a change is approved. A line for one store of a cluster (a store that
         joined it or left it) decides nothing: the cluster's own lines say what the store sells."""
-        k = (line["item"], line.get("cluster") or "", line.get("store") or "")
-        self.lines[k] = after(self.lines.get(k), line)
+        for x in self.covered(line):
+            self.lines[self.key(x)] = after(self.lines.get(self.key(x)), x)
 
 
 def after(was: dict | None, line: dict) -> dict:
     """A range line once this line of a change is approved."""
     was = was or {}
-    base = {"item": line["item"], "cluster": line.get("cluster") or "", "store": line.get("store") or "", "stop_on": line.get("stop_on") or None, "to_date": line.get("last_day") or None}
+    base = {"item": line["item"], "color": line.get("color") or "", "cluster": line.get("cluster") or "", "store": line.get("store") or "", "stop_on": line.get("stop_on") or None, "to_date": line.get("last_day") or None}
     if line["does"] == ADD:
-        return {**was, **base, "in_range": 1, "from_date": line.get("from_date"), "similar_item": line.get("similar_item") or was.get("similar_item") or ""}
+        return {**was, **base, "in_range": 1, "from_date": line.get("from_date"), "similar_item": line.get("similar_item") or was.get("similar_item") or "",
+                "similar_color": line.get("similar_color") or ("" if line.get("similar_item") else was.get("similar_color") or "")}
     return {**was, **base, "in_range": int(num(was.get("in_range")))}      # it stays in range until its last day: ``ended``
 
 
@@ -335,9 +396,9 @@ def problems(lines: list, items: Items, clusters: dict, stores: dict, today: dat
     """What must be put right before the change can be sent, each naming its line."""
     out, seen = [], {}
     for x in lines:
-        i, what, row = x["item"], items.called(x["item"]), items.row.get(x["item"])
+        i, what, row, color, twin_color = x["item"], items.named_as(x), items.row.get(x["item"]), x.get("color") or "", x.get("similar_color") or ""
         at = x.get("store") or x.get("cluster") or ""
-        twin = seen.setdefault((i, x.get("cluster") or "", x.get("store") or ""), x["name"])
+        twin = seen.setdefault((i, fold(color), x.get("cluster") or "", x.get("store") or ""), x["name"])
         start, last, stop, like = day(x.get("from_date")), day(x.get("last_day")), day(x.get("stop_on")), items.row.get(x.get("similar_item") or "") or {}
         add = x["does"] == ADD
         wrong = (f"name a cluster or a store for {what}" if not at
@@ -347,10 +408,12 @@ def problems(lines: list, items: Items, clusters: dict, stores: dict, today: dat
                  else f"{x['store']} is a group of stores or is switched off" if x.get("store") and x["store"] not in stores
                  else f"the cluster {x['cluster']} was not found" if x.get("cluster") and x["cluster"] not in clusters
                  else f"{at} has no stores yet" if not scope(x, clusters)
-                 else f"{what} has no sizes yet. Make its sizes first" if add and items.is_style(i) and not items.opened(i)
-                 else f"{what} is disabled, past its end of life or not kept in stock, so nothing can order it" if add and not any(items.kept(z, today) for z in items.opened(i))
+                 else f"{items.called(i)} has no sizes yet. Make its sizes first" if add and items.is_style(i) and not items.opened(i)
+                 else f"{items.called(i)} is not made in {color}" + (f": it is made in {named(sorted(items.colors(i).values()))}" if items.colors(i) else ", or in any color: leave Color blank") if color and not items.opened(i, color)
+                 else f"{what} is disabled, past its end of life or not kept in stock, so nothing can order it" if add and not any(items.kept(z, today) for z in items.opened(i, color))
                  else f"the similar item {x['similar_item']} is one size. Name its style, {like['variant_of']}" if like.get("variant_of")
                  else f"{what} and the similar item {x['similar_item']}: one has sizes and the other has none. Name one that is made the same way" if like and add and items.is_style(i) != items.is_style(x["similar_item"])
+                 else f"the similar item {x['similar_item']} is not made in {twin_color}" if like and add and twin_color and not items.opened(x["similar_item"], twin_color)
                  else f"the last day of {what} is before its first" if start and last and last < start
                  else f"the ordering of {what} would stop before it is in range" if add and stop and stop <= (start or today) else "")
         if wrong:
@@ -381,23 +444,39 @@ def starts_on(start: datetime.date, lead: int) -> datetime.date:
 # ---- the plan ------------------------------------------------------------------------------------------------------------
 
 
+NO_FIRST = {"first_qty": 0.0, "first_kind": "", "first_from": "", "first_unit": "", "first_factor": 0.0, "first_by": "", "first_submit": "", "first_state": "", "first_open": 0, "first_need": 0.0, "waits": 0}
+WAITS_IN = "Its first order here is in {}, which starts its level."
+
+
+class Pair(dict):
+    """One size at one store. What a first order would add is read as nothing where there is none, and takes no room: one change may
+    hold 150,000 of these."""
+
+    def __missing__(self, key):
+        return NO_FIRST[key]
+
+
 class Plan:
     """A change opened into pairs of store and item.
 
     ``report`` {store: {item: the report's line}} for the dates; ``held`` {(item, store): {in_stock, on_order}}; ``levels``
     {item: [{store, level, qty, stop, kind}]}, every reorder row an item has; ``orders`` {(item, store): the numbers of the open
-    requests and orders that hold it}; ``usual`` the site's usual lead time."""
+    requests and orders that hold it}; ``usual`` the site's usual lead time; ``mostly`` {store: how most of its levels order};
+    ``first`` works out the first orders (``buy.First``), None where no line has one."""
 
     def __init__(self, lines: list, items: Items, clusters: dict, stores: dict, book: Book, report: dict, held: dict, today: datetime.date,
-                 usual: int = LEAD_TIME, levels: dict | None = None, orders: dict | None = None, last: datetime.date | None = None):
+                 usual: int = LEAD_TIME, levels: dict | None = None, orders: dict | None = None, last: datetime.date | None = None,
+                 mostly: dict | None = None, first=None):
         self.items, self.clusters, self.stores, self.report, self.held, self.today, self.usual, self.levels = items, clusters, stores, report, held, today, usual, levels or {}
-        self.orders, self.last = orders or {}, last or today      # the last day of the sales looked at
+        self.orders, self.last, self.mostly, self.first = orders or {}, last or today, mostly or {}, first      # the last day of the sales looked at
         self.was = Book(clusters, book.lines.values())       # the range as it stands
         self.now = book                                      # and with every line of the change taken in
         for x in lines:
             self.now.take(x)
         self.pairs: dict = {}                                # {store: [pair]}
         self.of_line = {x["name"]: self._line(x) for x in lines}
+        if first:
+            first.warehouses(self)
 
     def group(self, line: dict) -> set:
         """The stores whose sales a new item may start from: its cluster's, or those of the store's clusters."""
@@ -407,10 +486,11 @@ class Plan:
 
     def _pair(self, line: dict, store: str, item: str, does: str, on, **more) -> dict:
         r = self.report.get(store, {}).get(item) or {}
-        p = {"line": line["name"], "item": item, "ranged_item": line["item"], "does": does, "day": on.isoformat(), "level": 0.0, "qty": 0.0, "most": 0.0, "has_most": 0,
+        p = Pair({"line": line["name"], "item": item, "ranged_item": line["item"], "does": does, "day": on.isoformat(), "level": 0.0, "qty": 0.0, "most": 0.0, "has_most": 0,
              "request_type": r.get("request_type") or "", "result": "", "why": "", "starts_like": "", "style": 0, "already": 0,
+             "color": "" if more.get("style") else self.items.color_of(item), "named": self.items.named_as(line),
              "had_row": int(r.get("level_now") is not None), "was_level": num(r.get("level_now")), "was_qty": num(r.get("qty_now")), "was_most": num(r.get("max_now")),
-             "store": store, "last_day": line["last_day"].isoformat() if line.get("last_day") else "", **more}
+             "store": store, "last_day": line["last_day"].isoformat() if line.get("last_day") else "", **more})
         self.pairs.setdefault(store, []).append(p)
         return p
 
@@ -419,32 +499,51 @@ class Plan:
 
     def _line(self, line: dict) -> dict:
         """What this line will do when the change is approved: its pairs, its figures and its words."""
-        item, stores = line["item"], scope(line, self.clusters)
-        style, sizes = self.items.is_style(item), self.items.opened(item)
-        out = {"joins": [], "leaves": [], "stands": 0, "stores": len(stores)}
-        like, own = ((Likeness(self.items, self.report, i, self.group(line)) for i in (line.get("similar_item") or "", item)) if line["does"] == ADD else (None, None))
+        item, color, stores = line["item"], line.get("color") or "", scope(line, self.clusters)
+        whole, by = self.items.is_style(item) and not color, {}
+        for z in self.items.opened(item, color):
+            by.setdefault(self.items.color_of(z), []).append(z)
+        by = by or {"": []}
+        out = {"joins": [], "leaves": [], "stands": 0, "stores": len(stores), "apart": set(), "first": None}
+        add = line["does"] == ADD
+        like, own = ((Likeness(self.items, self.report, i, self.group(line), c) for i, c in ((line.get("similar_item") or "", line.get("similar_color") or ""), (item, ""))) if add else (None, None))
         for store in stores:
-            if line["does"] == ADD:
-                if not self.now.orders(store, item, self.today):
+            mine = {c: zs for c, zs in by.items() if not (add and self._apart(line, c))}      # a color with a line of its own here follows that one
+            out["apart"] |= set(by) - set(mine)
+            if add:
+                here = [c for c in mine if self.now.orders(store, item, self.today, c)]
+                if mine and not here:
                     out["stands"] += 1                       # the store's own line keeps it out
                     continue
-                out["joins"] += [self._join(line, store, z, like, own) for z in sizes if self.items.kept(z, self.today)]
-                if style and self._row(item, store).get("stop"):      # its style was stopped here: a size made later would be too
+                out["joins"] += [self._join(line, store, z, like, own) for c in here for z in mine[c] if self.items.kept(z, self.today)]
+                if whole and self._row(item, store).get("stop"):      # its style was stopped here: a size made later would be too
                     self._pair(line, store, item, JOIN, line["from_date"], style=1, had_row=1)
             if line.get("stop_on"):
-                if self.now.orders(store, item, line["stop_on"]):
+                stops = [c for c in mine if not self.now.orders(store, item, line["stop_on"], c)]
+                if mine and not stops:
                     out["stands"] += 1                       # its own line, or another of its clusters, keeps it in
                     continue
-                out["leaves"] += [p for z in sizes if (p := self._leave(line, store, z))]
-                if style:                                    # a size made later is stopped with its style
+                out["leaves"] += [p for c in stops for z in mine[c] if (p := self._leave(line, store, z))]
+                if whole and stops:                          # a size made later is stopped with its style
                     row = self._row(item, store)
                     self._pair(line, store, item, LEAVE, max(line["stop_on"], self.today), style=1, had_row=int(bool(row)), was_level=num(row.get("level")), was_qty=num(row.get("qty")))
+        if add and out["joins"]:
+            if self.first:
+                out["first"] = self.first.line(self, line, out["joins"])
+            if not wants_level(line):
+                for p in out["joins"]:
+                    if not p["result"] and not p["already"]:
+                        p.update(result=NEVER, why="No reorder level was asked for.", waits=0)
         return self._words(line, out, like)
 
+    def _apart(self, line: dict, color: str) -> bool:
+        """This color has a line of its own where a line for the style whole stands."""
+        return bool(color and not line.get("color") and self.now.line(line["item"], line.get("cluster") or "", "" if line.get("cluster") else line.get("store") or "", color))
+
     def _join(self, line: dict, store: str, item: str, like: Likeness, own: Likeness) -> dict:
-        start, row = line["from_date"], self.items.row.get(item) or {}
+        start, row, color = line["from_date"], self.items.row.get(item) or {}, self.items.color_of(item)
         ranged = {"range_from": start.isoformat()}
-        ends = self.was.first_day(store, line["item"], self.today) and not self.was.orders(store, line["item"], start)      # an earlier change stops it before this one starts it
+        ends = self.was.first_day(store, line["item"], self.today, color) and not self.was.orders(store, line["item"], start, color)      # an earlier change stops it before this one starts it
         if ordered(self.report.get(store, {}).get(item)) and not ends:
             r = self.report[store][item]                     # looked at again on the day: a stop may come before this change is approved
             kind = r.get("request_type") or "Purchase"
@@ -459,7 +558,7 @@ class Plan:
         if not f:
             return self._pair(line, store, item, JOIN, max(start, self.today), result=NO_LEVEL, why="No starting level: nothing will be ordered for it.", **ranged)
         # how this store is supplied with it, or with the item it is like
-        kind = next((k for i in (item, source) if (k := (self.report.get(store, {}).get(i) or {}).get("request_type"))), f.kind)
+        kind = next((k for i in (item, source) if (k := (self.report.get(store, {}).get(i) or {}).get("request_type"))), "") or line.get("first_order") not in (None, "", "None") and self.mostly.get(store) or f.kind
         size = f" ({self.items.size_words(source)})" if self.items.attr.get(source) else ""
         why = f"As {self.items.called(source)}{size} sold " + ("here" if f.store == store else f"at {f.store}")
         return self._pair(line, store, item, JOIN, max(starts_on(start, self._lead(row, kind)), self.today), level=f.level, qty=f.qty, most=f.most or 0.0, has_most=int(f.most is not None),
@@ -474,7 +573,7 @@ class Plan:
         no press of the report's button brings it back. One the store never had, or has stopped already, has nothing to stop."""
         r, h = self.report.get(store, {}).get(item), self.held.get((item, store)) or {}
         here = r and (has_level(r) or not no_longer_ordered(r)) or not r and (num(h.get("in_stock")) or num(h.get("on_order")))
-        if line["does"] == OUT and not here and not self.was.orders(store, line["item"], self.today):
+        if line["does"] == OUT and not here and not self.was.orders(store, line["item"], self.today, self.items.color_of(item)):
             return None
         return self._pair(line, store, item, LEAVE, max(line["stop_on"], self.today))
 
@@ -482,31 +581,40 @@ class Plan:
 
     def _words(self, line: dict, out: dict, like: Likeness | None) -> dict:
         items, item, joins, leaves = self.items, line["item"], out["joins"], out["leaves"]
-        what = items.called(item)
+        what = items.named_as(line)
         none, already = [p for p in joins if p["result"] == NO_LEVEL], [p for p in joins if p["already"]]
         start = [p for p in joins if not p["result"] and not p["already"]]
+        waits, soon = [p for p in start if p["waits"]], [p for p in start if not p["waits"]]
         at = lambda ps: len({p["store"] for p in ps})        # noqa: E731
         w, look, stock, coming = [], [], 0.0, 0.0
         if line["does"] == ADD:
             w.append(f"In range in {many(at(joins), 'store')} from {said(line['from_date'])}.")
+            if out["first"]:
+                w += out["first"]["words"]
+                look += out["first"]["look"]
+                none = [p for p in none if p["item"] not in out["first"]["none"]]      # the size curve says why, once
+            for ps in (soon, waits):
+                if ps:
+                    days = sorted({p["day"] for p in ps})
+                    w.append(f"Reorder levels of {spread([p['level'] for p in ps])} and order quantities of {spread([p['qty'] for p in ps])}{' a size' if items.is_style(item) else ''} start in "
+                             f"{many(at(ps), 'store')} " + ("once their first order has arrived." if ps is waits else f"on {said(days[0])}" + (f" to {said(days[-1])}" if len(days) > 1 else "") + "."))
+            if joins and not wants_level(line):
+                w.append("No reorder level starts: none was asked for.")
             if start:
-                days = sorted({p["day"] for p in start})
-                w.append(f"Reorder levels of {spread([p['level'] for p in start])} and order quantities of {spread([p['qty'] for p in start])}{' a size' if items.is_style(item) else ''} start in "
-                         f"{many(at(start), 'store')} on {said(days[0])}" + (f" to {said(days[-1])}" if len(days) > 1 else "") + ".")
                 least = num((items.row.get(item) or {}).get("min_order_qty"))
                 if any(p["qty"] < least and p["request_type"] != TRANSFER for p in start):
                     w.append(f"Its supplier's least order is {n(least)}, more than some of these quantities.")
             if already:
                 w.append(f"{many(at(already), 'store')} {'orders' if at(already) == 1 else 'order'} it already, and nothing changes there.")
-            look += self._none(line, none)
-            got = {p["item"] for p in start}
+            look += self._none(line, [p for p in none if not p["first_qty"]]) + self._none(line, [p for p in none if p["first_qty"]], True)
+            got, one = {p["item"] for p in start}, "" if whole_line(line) else what
             for (ours, theirs, made), z in like.words.items():
                 if (count := len(got & set(z))) and line["similar_item"] == item:
-                    look.append(f"{what}, {ours}: it has no sales yet, so {many(count, 'size')} {'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
+                    look.append(f"{one or f'{what}, {ours}'}: it has no sales yet, so {many(count, 'size')} {'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
                 elif count:
-                    look.append(f"{what}, {ours}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
+                    look.append(f"{one or f'{what}, {ours}'}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
-            look += self._from_warehouse(line, start)
+            look += self._from_warehouse(line, [p for p in start if not p["first_qty"]])
             if self.last < self.today - datetime.timedelta(days=ORDER_LASTS) and (left := {p["store"] for p in start if p.get("returns") and num((self.held.get((p["item"], p["store"])) or {}).get("in_stock")) > 0}):
                 look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Until it sells there again, Reorder Levels by Store offers to lower its level: leave those lines unticked.")
         if line.get("stop_on"):
@@ -516,31 +624,37 @@ class Plan:
                      else "No store has a reorder level for it or sold it, so no ordering stops.")
             w += [line["suggested"]] if line.get("suggested") else []
             look += self._last_store(line, leaves)
+        gone = sorted(c for c in out["apart"] if line["does"] == ADD and not Book.live(self.now.line(item, line.get("cluster") or "", "" if line.get("cluster") else line.get("store") or "", c), max(line["from_date"], self.today)))
+        if gone and whole_line(line):
+            look.append(f"{what}: {named(gone)} {'was' if len(gone) == 1 else 'were'} taken out here and {'stays' if len(gone) == 1 else 'stay'} out. To bring {'it' if len(gone) == 1 else 'one'} back, add a line that names the color.")
+        out["apart"] -= set(gone)
+        if out["apart"] and whole_line(line):
+            w.append(f"{named(sorted(out['apart']))} {'has a line' if len(out['apart']) == 1 else 'have lines'} of {'its' if len(out['apart']) == 1 else 'their'} own here, which {'stands' if len(out['apart']) == 1 else 'stand'}.")
         if out["stands"]:
             one = out["stands"] == 1
             w.append(f"{many(out['stands'], 'store')} {'has' if one else 'have'} it from {'its' if one else 'their'} own range line or another cluster, which stands.")
         figs = {f"{k}_{b}": f([p[k] for p in start], default=0) for k in ("level", "qty") for b, f in (("least", min), ("most", max))}
         return {**out, "words": " ".join(w), "look": look, "in_stock": stock, "on_order": coming, "with_level": at(start), "without_level": at(none), **figs}
 
-    def _none(self, line: dict, none: list) -> list:
-        """What gets no starting level, in words that cannot be missed."""
-        what, by = self.items.called(line["item"]), {}
+    def _none(self, line: dict, none: list, after: bool = False) -> list:
+        """What gets no starting level, in words that cannot be missed. ``after``: a first order brings it all the same."""
+        what, by = self.items.named_as(line), {}
         for p in none:
             by.setdefault(p["item"], set()).add(p["store"])
         groups: dict = {}
         for i, stores in sorted(by.items()):
             groups.setdefault(frozenset(stores), []).append(i)
-        kept = [z for z in self.items.opened(line["item"]) if self.items.kept(z, self.today)]
+        kept = [z for z in self.items.opened(line["item"], line.get("color") or "") if self.items.kept(z, self.today)]
         out = []
         for stores, sizes in groups.items():
             which = what if len(sizes) == len(kept) else f"{what}, {named(self.items.size_words(z) for z in sizes)}"
             hint = "" if line.get("similar_item") else " Name a similar item, or set its levels by hand."
-            out.append(f"{which}: no starting level in {many(len(stores), 'store')}. Nothing will be ordered for {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
+            out.append(f"{which}: no starting level in {many(len(stores), 'store')}. " + ("After the first order nothing reorders" if after else "Nothing will be ordered for") + f" {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
         return out
 
     def _from_warehouse(self, line: dict, start: list) -> list:
         """Stores filled from a warehouse nobody was told to buy the item for."""
-        dry, what = {}, self.items.called(line["item"])
+        dry, what = {}, self.items.named_as(line)
         for p in start:
             if p["request_type"] == TRANSFER:
                 home = self.items.home_of(p["item"], line["item"], (self.stores.get(p["store"]) or {}).get("company"))
@@ -553,7 +667,7 @@ class Plan:
 
     def _last_store(self, line: dict, leaves: list) -> list:
         """The warehouse that filled the last stores to order an item goes on being bought for."""
-        gone, homes, what = {(p["item"], p["store"]) for p in leaves}, set(), self.items.called(line["item"])
+        gone, homes, what = {(p["item"], p["store"]) for p in leaves}, set(), self.items.named_as(line)
         for p in leaves:
             home = p["request_type"] == TRANSFER and self.items.home_of(p["item"], line["item"], (self.stores.get(p["store"]) or {}).get("company"))
             if home and num(self._row(p["item"], home).get("level")) and (p["item"], home) not in gone and not any(
@@ -562,13 +676,23 @@ class Plan:
         return [f"No store will order {what} from {h} any more, and {h} still has a level for it. To stop it there too, add a line: Take out, store {h}." for h in sorted(homes)]
 
 
-def shown(item: str, stores, items: Items, report: dict, first: datetime.date, last: datetime.date) -> dict:
+def whole_line(line: dict) -> bool:
+    return not line.get("color")
+
+
+def wants_level(line: dict) -> bool:
+    """A reorder level is asked for: by the line, or by its change where the line leaves it to that."""
+    says = text(line.get("level_too"))
+    return bool(num(line.get("start_levels", 1))) if says in ("", AS_THE_CHANGE) else says == "Yes"
+
+
+def shown(item: str, stores, items: Items, report: dict, first: datetime.date, last: datetime.date, color: str = "") -> dict:
     """The figures beside an item in some stores: sold; the stores that sold it; a week in those stores; in stock; the
     stores that order it; the stores where it ran out. A style is its sizes together."""
     sold = week = stock = 0.0
     sellers = orders = dry = 0
     for s in stores:
-        got = [r for z in items.opened(item) if (r := report.get(s, {}).get(z))]
+        got = [r for z in items.opened(item, color) if (r := report.get(s, {}).get(z))]
         units = sum(num(r.get("sold")) for r in got)
         sold, stock = sold + units, stock + sum(num(r.get("in_stock")) for r in got)
         week += sum(a_day(r, first, last) for r in got if num(r.get("sold")) > 0) * 7
@@ -607,26 +731,34 @@ def notice_words(pairs: list, items: Items, held: dict, store: str) -> dict:
     """What a store reads: what joins its range and from when, what leaves and when its ordering stops, and what is there."""
     joins, leaves = {}, {}
     for p in pairs:
-        if not p["style"]:
-            (joins if p["does"] == JOIN else leaves).setdefault((p["range_from"] if p["does"] == JOIN else p["day"], items.called(p["ranged_item"]), p["ranged_item"]), []).append(p)
+        if not p["style"] and p["does"] != BUY:
+            (joins if p["does"] == JOIN else leaves).setdefault((p["range_from"] if p["does"] == JOIN else p["day"], p["named"], p["ranged_item"]), []).append(p)
     off = any(p["last_day"] for p in pairs)                  # a day it must be off the shelf by
+    sent = any(p["first_qty"] for p in pairs if p["does"] == JOIN)
     body, rows = "", []
     for (start, what, i), ps in sorted(joins.items()):
         on = [p for p in ps if not p["result"] and not p["already"]]
         bare = sum(p["result"] == NO_LEVEL for p in ps)
-        rows.append([what, said(start), f"level {spread([p['level'] for p in on])} and order {spread([p['qty'] for p in on])}{' a size' if items.is_style(i) else ''}, from {said(min(p['day'] for p in on))}" + (f"; {many(bare, 'size')} with no level" if bare else "") if on
-                     else "ordered here already" if any(p["already"] for p in ps) else "no level: nothing is ordered by itself", *([said(ps[0]["last_day"])] if off else [])])
+        firsts = [n(sum(p["first_qty"] for p in ps)) if any(p["first_qty"] for p in ps) else ""] if sent else []
+        when = lambda on: "once the first order has arrived" if all(p["waits"] for p in on) else f"from {said(min(p['day'] for p in on if not p['waits']))}" + ("; the rest once the first order has arrived" if any(p["waits"] for p in on) else "")      # noqa: E731
+        rows.append([what, said(start), *firsts, f"level {spread([p['level'] for p in on])} and order {spread([p['qty'] for p in on])}{' a size' if items.is_style(i) else ''}, {when(on)}" + (f"; {many(bare, 'size')} with no level" if bare else "") if on
+                     else "ordered here already" if any(p["already"] for p in ps) else "none: a one-off buy" if any(p["result"] == NEVER for p in ps) else "no level: nothing is ordered by itself", *([said(ps[0]["last_day"])] if off else [])])
     if rows:
-        body += "<h4>Joins your range</h4>" + _table(["Item", "In range from", "Reorder levels", *(["Off the shelf by"] if off else [])], rows)
+        body += "<h4>Joins your range</h4>" + _table(["Item", "In range from", *(["First order"] if sent else []), "Reorder levels", *(["Off the shelf by"] if off else [])], rows)
     rows = [[what, said(stop), *(n(sum(num((held.get((p["item"], store)) or {}).get(k)) for p in ps)) for k in ("in_stock", "on_order")), *([said(ps[0]["last_day"])] if off else [])] for (stop, what, _i), ps in sorted(leaves.items())]
     if rows:
         body += "<h4>Leaves your range</h4>" + _table(["Item", "Ordering stops on", "In stock today", "On order", *(["Off the shelf by"] if off else [])], rows)
+    rows = {}
+    for p in (p for p in pairs if p["does"] == BUY):
+        rows.setdefault((p["first_submit"], p["named"]), []).append(p["first_qty"])
+    if rows:
+        body += "<h4>First orders to buy for this warehouse</h4>" + _table(["Item", "Quantity", "Submit by"], [[what, n(sum(qs)), said(by)] for (by, what), qs in sorted(rows.items())])
     return {"summary": body, "joins": len({i for _d, _w, i in joins}), "leaves": len({i for _d, _w, i in leaves})}
 
 
 def change_words(plan: Plan, lines: list) -> str:
     """The change in one table: each line and what it does. The first 200; the list has them all."""
-    rows = [[f"{x['does']} {plan.items.called(x['item'])}: {x.get('store') or x.get('cluster')}", plan.of_line[x["name"]]["words"]] for x in lines[:200]]
+    rows = [[f"{x['does']} {plan.items.named_as(x)}: {x.get('store') or x.get('cluster')}", plan.of_line[x["name"]]["words"]] for x in lines[:200]]
     return _table(["Line", "What happens when it is approved"], rows) + (f"<p>And {len(lines) - 200:,} more: open Range change lines.</p>" if len(lines) > 200 else "")
 
 
@@ -645,7 +777,7 @@ def totals(lines: list, clusters: dict) -> str:
     return "\n".join(f"{k}: " + ", ".join([f"{many(a, 'item')} {'joins' if a == 1 else 'join'}"] * bool(a) + [f"{many(b, 'item')} {'leaves' if b == 1 else 'leave'}"] * bool(b)) + "." for k, (a, b) in sorted(by.items()))
 
 
-SUBMITS = "This site submits its own requests from reorder levels: the new items' first requests are submitted too."
+SUBMITS = "This site submits its own requests from reorder levels: what the new levels call for is submitted too."
 DRAFTS = "This site drafts each store's order every morning from its reorder levels (Replenishment). A buyer checks each draft and sends it."
 BY_HAND = "Nothing orders from reorder levels on this site by itself. Draft each store's order from its notice, or order as you do today."
 
@@ -655,13 +787,17 @@ def how_ordered(submits: bool, drafts: bool) -> str:
     return f"{SUBMITS if submits else DRAFTS if drafts else BY_HAND} Approved after a day it names, what was due that day is done at once."
 
 
-def carried(pending: list, trouble: int) -> str:
+def carried(pending: list, trouble: int, waits: int = 0, coming: int = 0) -> str:
     """How far an approved change is, in words. ``pending`` the pairs not done yet, as (does, day); KEEP a store that orders the
-    item already, looked at again on the day."""
+    item already, looked at again on the day. ``waits`` the levels that wait for their first order, ``coming`` the lines
+    of first orders whose goods have not all arrived."""
+    orders = [x for x in (f"{many(coming, 'line')} of first orders not all arrived" if coming else "", f"{many(waits, 'level')} {'waits' if waits == 1 else 'wait'} for {'its' if waits == 1 else 'their'} first order" if waits else "") if x]
+    if orders and not pending:
+        return f"Not yet: {', '.join(orders)}."
     if pending:
         first = {k: min(str(d) for w, d in pending if w == k) for k in {w for w, _d in pending}}
         words = [f"{what} on {said(first[k])}" for k, what in ((JOIN, "reorder levels start"), (LEAVE, "ordering stops")) if k in first] or [f"the stores that order it already are looked at again on {said(first[KEEP])}"]
-        return f"Not yet: {' and '.join(words)}."
+        return f"Not yet: {', '.join([' and '.join(words), *orders])}."
     if trouble:
         return f"Not finished: {many(trouble, 'line')} could not be done: the store notices say why. Tried daily for {RETRY_DAYS} days; after that, make a new change."
     return "Carried out."
