@@ -685,6 +685,18 @@ CANARIES = [
      '            add(taken, ln["item"], qty) ',
      '            add({}, ln["item"], qty) ',
      T7 + 'ApprovedTest.test_two_moves_of_one_item_never_draft_a_unit_twice'),
+    ('a review is dated the day it was approved', S,
+     '"actions_made": 1, "review_date": today.isoformat(), ',
+     '"actions_made": 1, ',
+     T + 'PassTest.test_a_review_is_dated_the_day_it_was_approved_however_long_its_store_sat_on_it'),
+    ('the decided report leaves out what nobody decided', "manifest.json",
+     '"lines.treatment",\n     "is",',
+     '"lines.item",\n     "is",',
+     M + 'ManifestTest.test_the_third_report_lists_what_was_decided_with_its_worth'),
+    ('a draft already submitted never rings', "manifest.json",
+     ' and not doc.checked_move"',
+     '"',
+     M + 'ManifestTest.test_a_transfers_draft_that_waits_rings_its_owners_bell_the_day_after_it_was_made'),
 ]
 
 

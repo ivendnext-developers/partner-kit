@@ -744,7 +744,8 @@ class Service:
             blank = self.written_in(lines)
             if blank or not doc.get("currency") or any(ags.stale(ln) for ln in lines):
                 head = self.valued(door, dict(doc, lines=lines), today)
-        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
+        # dated the day it was approved: one a store sat on for weeks is among this week's decisions
+        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, "review_date": today.isoformat(), **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
 
     def unfill(self, door, name: str) -> None:
         """A review sent back: the quantities the app wrote in are 0 again, so a line given another treatment is worked out anew."""
