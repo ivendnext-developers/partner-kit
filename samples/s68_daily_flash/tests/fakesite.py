@@ -18,6 +18,7 @@ class Site:
 
     def __init__(self, named_by):
         self.t, self.named_by, self.n, self.saves, self.reads = {}, named_by, 0, [], []
+        self.unknown = set()                # fields a site on an earlier version of the app does not have: it drops them on a save
 
     def _stamp(self, d, who):
         self.n += 1
@@ -44,7 +45,9 @@ class Site:
         d = self.t[doctype][name]
         if "modified" in body and body["modified"] != d["modified"]:
             raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, app.STALE)
-        d.update(json.loads(json.dumps(body)))
+        def kept(b):
+            return {k: [kept(r) for r in v] if isinstance(v, list) else v for k, v in b.items() if k not in self.unknown}
+        d.update(kept(json.loads(json.dumps(body))))
         self._rows_named(d)
         self._stamp(d, who)
         self.saves.append((doctype, name, body))

@@ -1,17 +1,23 @@
-"""S68 — *Sales against target*: a month's or a season's sales of each store against its targets (the pure core).
+"""S68 — *Sales against target*: a month's or a season's sales of each store against its targets and last year (the pure core).
 
 One record a company and period, *PP FLS Period*. The app makes each month's by itself; a season is a record someone makes with
 a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
 not yet: nothing is read from the sales again. ``figures`` compares only what can be compared: the sales of the days that had a
-target with those targets. What is still to sell is the target of the whole period (*PP FLS Target*) less all its sales.
+target with those targets (*Of target*, and *Behind or ahead* in money), and the stores are written furthest behind first. *At this
+rate* is the whole period's target times the share so far: arithmetic, not a forecast. *Same stores* adds up the flashes' like-for-like
+lines, so a store counts on the days it sold both this year and last, and a day it was shut counts on neither side.
 """
 
 from __future__ import annotations
 
 import datetime
 
-HEADS = ("currency", "sales", "target", "vs_target", "target_whole", "to_sell", "days_held", "days_over", "summary")
-COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell")
+HEADS = ("currency", "sales", "target", "vs_target", "target_whole", "to_sell", "days_held", "days_over", "summary", "against", "at_rate",
+         "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same")
+COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell", "area", "against", "at_rate", "last_year", "vs_last_year")
+SINCE_0_5 = {"area", "against", "at_rate", "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same"}      # a site not yet
+#                                                                  updated has none of these fields, and drops them on a save
+NO_TARGET, NO_LAST_YEAR = "No target", "No last year"      # words, where a number would read 0
 BACKWARDS = "The last day is before the first: correct the dates."
 EMPTY = "No daily flash is held for these days yet."
 
@@ -39,26 +45,55 @@ def month_of(day: datetime.date) -> tuple:
     return f"{names[day.month - 1]} {day.year}", first, last
 
 
+def growth(now: float, before: float) -> str:
+    return f"{(now - before) / before * 100:+.1f}%" if before > 0 else ""
+
+
+def areas_of(warehouses: list) -> dict:
+    """{store: the name of the group it sits in}, from the company's warehouses, groups and stores alike (``name``, ``warehouse_name``,
+    ``parent_warehouse``, ``is_group``). A store right under the company's top group has no area: every store would read the same."""
+    groups = {w["name"]: w for w in warehouses if w.get("is_group")}
+    out = {}
+    for w in warehouses:
+        if not w.get("is_group"):
+            g = groups.get(w.get("parent_warehouse")) or {}
+            out[w["name"]] = (g.get("warehouse_name") or g.get("name") or "") if g.get("parent_warehouse") else ""
+    return out
+
+
 def figures(name: str, first: datetime.date, last: datetime.date, yesterday: datetime.date, currency: str, sold: list,
-            on_target: list, whole: list, days: int) -> dict:
-    """The record's fields and its lines. ``sold``: by store, the flashes' ``sales`` and ``target`` added up over the period's days
-    so far; ``on_target``: by store, the ``sales`` of the days that had a target; ``whole``: by store, the ``amount`` of every
-    target of the period; ``days``: how many days so far have a flash."""
+            on_target: list, whole: list, days: int, same: list | None = None, areas: dict | None = None) -> dict:
+    """The record's fields and its lines. ``sold``: by store, the flashes' ``sales``, ``target`` and ``last_year`` added up over the
+    period's days so far; ``on_target``: by store, the ``sales`` of the days that had a target; ``whole``: by store, the ``amount`` of
+    every target of the period; ``days``: how many days so far have a flash; ``same``: by store, the ``sales`` and ``last_year`` of its
+    like-for-like days; ``areas``: {store: its area}."""
     if last < first:
-        return {**{k: "" if k in ("currency", "vs_target") else 0 for k in HEADS}, "summary": BACKWARDS, "lines": []}
-    by = {r["store"]: {"sales": _num(r.get("sales")), "target": _num(r.get("target")), "on": 0.0, "whole": 0.0} for r in sold if r.get("store")}
+        return {**{k: "" if k in ("currency", "vs_target", "vs_last_year", "vs_same") else 0 for k in HEADS}, "summary": BACKWARDS, "lines": []}
+    none = {"sales": 0.0, "target": 0.0, "last_year": 0.0, "on": 0.0, "whole": 0.0}
+    by = {r["store"]: {**none, **{k: _num(r.get(k)) for k in ("sales", "target", "last_year")}} for r in sold if r.get("store")}
     for rows, key, field in ((on_target, "on", "sales"), (whole, "whole", "amount")):
         for r in rows:
             if r.get("store"):
-                by.setdefault(r["store"], {"sales": 0.0, "target": 0.0, "on": 0.0, "whole": 0.0})[key] += _num(r.get(field))
-    lines = [{"store": s, "sales": _r(v["sales"]), "target": _r(v["target"]), "vs_target": pct(v["on"], v["target"]),
-              "target_whole": _r(v["whole"]), "to_sell": _r(max(v["whole"] - v["sales"], 0)) if v["whole"] else 0.0}
-             for s, v in sorted(by.items()) if any(v.values())]
-    over = max((min(last, yesterday) - first).days + 1, 0)
-    total = {k: sum(v[k] for v in by.values()) for k in ("sales", "target", "on")}
-    out = {"currency": currency, "sales": _r(total["sales"]), "target": _r(total["target"]), "vs_target": pct(total["on"], total["target"]),
-           "target_whole": _r(sum(x["target_whole"] for x in lines)), "to_sell": _r(sum(x["to_sell"] for x in lines)),
-           "days_held": days, "days_over": over, "lines": lines}
+                by.setdefault(r["store"], dict(none))[key] += _num(r.get(field))
+    over = last <= yesterday
+
+    def against(v):         # what the days with a target sold, less those targets; and where the period ends at that rate
+        rate = v["on"] if over else round(v["whole"] * v["on"] / v["target"]) if v["target"] else 0
+        return {"vs_target": pct(v["on"], v["target"]), "against": _r(v["on"] - v["target"]) if v["target"] else 0.0,
+                "at_rate": _r(rate) if v["target"] else 0.0, "vs_last_year": growth(v["sales"], v["last_year"])}
+    lines = []
+    for s, v in sorted(by.items(), key=lambda x: (not x[1]["target"], x[1]["on"] - x[1]["target"] if x[1]["target"] else 0, x[0])):
+        if any(v.values()):
+            f = against(v)
+            lines.append({"store": s, "sales": _r(v["sales"]), "target": _r(v["target"]), **f, "vs_target": f["vs_target"] or NO_TARGET,
+                          "target_whole": _r(v["whole"]), "to_sell": 0.0 if over or not v["whole"] else _r(max(v["whole"] - v["sales"], 0)),
+                          "area": (areas or {}).get(s, ""), "last_year": _r(v["last_year"]), "vs_last_year": f["vs_last_year"] or NO_LAST_YEAR})
+    total = {k: sum(v[k] for v in by.values()) for k in none}
+    alike = {k: sum(_num(r.get(k)) for r in same or []) for k in ("sales", "last_year")}
+    out = {"currency": currency, "sales": _r(total["sales"]), "target": _r(total["target"]), **against(total),
+           "target_whole": _r(total["whole"]), "to_sell": _r(sum(x["to_sell"] for x in lines)),
+           "days_held": days, "days_over": max((min(last, yesterday) - first).days + 1, 0), "last_year": _r(total["last_year"]),
+           "same_sales": _r(alike["sales"]), "same_last_year": _r(alike["last_year"]), "vs_same": growth(alike["sales"], alike["last_year"]), "lines": lines}
     out["summary"] = summary_of(name, out, (last - first).days + 1) if days else EMPTY
     return out
 
@@ -66,18 +101,31 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
 def summary_of(name: str, f: dict, length: int) -> str:
     cur = f" {f['currency']}" if f["currency"] else ""
     over = f["days_over"] >= length
-    s = f"{name}{'' if over else ', day %d of %d' % (f['days_over'], length)}: sales {f['sales']:,.2f}{cur}"
-    s += f", {f['vs_target']} of the target on the days that had one" if f["vs_target"] else ", with no target" + ("" if over else " so far")
-    s += f"; {f['to_sell']:,.2f}{cur} {'short of the whole target' if over else 'still to sell'}." if f["to_sell"] else (
-        "; sales have reached the whole target." if f["target_whole"] else ".")
+    s = f"{name}{', finished' if over else ', day %d of %d' % (f['days_over'], length)}: sales {f['sales']:,.2f}{cur}"
+    if f["vs_target"]:
+        gap = f["against"]
+        s += f", {f['vs_target']} of the target on the days that had one, " + (
+            f"{abs(gap):,.2f}{cur} {'ahead' if gap > 0 else 'behind'}" if abs(gap) >= 0.005 else "just on it")
+        n = sum(1 for x in f["lines"] if x["against"] <= -0.005)
+        s += f". Stores behind: {n} of {sum(1 for x in f['lines'] if x['target'])}"
+        if not over:
+            s += f". At this rate it ends at {f['at_rate']:,.0f}{cur}, against a target of {f['target_whole']:,.2f}{cur}"
+    else:
+        s += ", with no target" + ("" if over else " so far")
+    if f["vs_last_year"]:
+        s += f". On last year {f['vs_last_year']}" + (f", same stores {f['vs_same']}" if f["vs_same"] else "")
     gap = f["days_over"] - f["days_held"]
-    return s + (f" {gap} day{' has' if gap == 1 else 's have'} no daily flash." if gap > 0 else "")
+    return s + "." + (f" {gap} day{' has' if gap == 1 else 's have'} no daily flash." if gap > 0 else "")
 
 
 def changed(doc: dict, new: dict) -> bool:
+    """Whether the new figures differ from the record's. A site not yet updated has no field of 0.5's, and its periods would be written
+    again every hour: it is told by a number field, which a record holds as 0 where a text one that is empty is left out."""
+    skip = set() if "last_year" in doc else SINCE_0_5
+
     def same(a, b):
         return abs(_num(a) - b) < 0.005 if isinstance(b, (int, float)) else (a or "") == b
-    if not all(same(doc.get(k), new[k]) for k in HEADS):
+    if not all(same(doc.get(k), new[k]) for k in HEADS if k not in skip):
         return True
     old = doc.get("lines") or []
-    return len(old) != len(new["lines"]) or any(not all(same(o.get(c), n[c]) for c in COLUMNS) for o, n in zip(old, new["lines"]))
+    return len(old) != len(new["lines"]) or any(not all(same(o.get(c), n[c]) for c in COLUMNS if c not in skip) for o, n in zip(old, new["lines"]))

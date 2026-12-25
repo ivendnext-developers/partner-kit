@@ -3,9 +3,9 @@
  "app": "pp_fls",
  "prefix": "PP FLS",
  "title": "Daily flash report",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "Yesterday's sales flash for a chain's head office, approved by finance before it reaches management. One record a company and day, the daily flash, made by the app every morning and worked out again every hour while in Draft (and by its Desk button Work out again): sales before tax by store and till, the till against the invoices (a till order, once, on the day it is handed over or billed; and invoices made in Desk or by a connector, never an opening invoice), takings by store and tender (the retailer's own Tender Collection Report), against the store's day target (imported with Data Import), last year (or, in a first year on iVendNext, last year's sales imported with the target) (the same weekday 52 weeks back) and the like-for-like stores (those that sold on both days), and every till day not closed (still open, or its closing queued or failed) named with its till, store and cashier. Since 0.2: how many till sales named a customer (not the till's or the store's cash customer), by store and cashier, and the till use board: each store's sales and refunds by quarter hour, with how many tills rang them. The site's workflow: Accounts Manager approves it; the figures are then locked, and the site e-mails the summary with the PDF to everyone with the role Daily flash reader. The steps are the retailer's to change. Reopened and worked out again, it is the next version; the earlier figures stay in its history. The service reads, as the app's user, the day's submitted POS Invoices and Sales Invoices as totals (no lines), each till sale's till, cashier, time and customer (compared with the cash customers, then only counted: no customer is written on the flash), the till days and closings, the tills and stores (with their cash customers) and companies, the targets and the site's time zone. Since 0.4: Store visitors, one record a store and day, filled by a door counter's system or from its file, beside which the service writes how many bought (it reads each till sale's till, day, time and kind); and Sales against target, each store's month and any season the retailer names, added up from the flashes. Nothing moves money. The install makes the app's own role and the roles Daily flash reader, Visitor counter and Visitor reader, and gives the app's role the Tender Collection Report and the reads it asks for (Read and Report on POS Invoice; Read on Sales Invoice, POS Opening Entry, POS Closing Entry, POS Profile, Warehouse, Company and System Settings; Select on Mode of Payment and User). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Yesterday's sales flash for a chain's head office, approved by finance before it reaches management. One record a company and day, the daily flash, made by the app every morning and worked out again every hour while in Draft (and by its Desk button Work out again): sales before tax by store and till, the till against the invoices (a till order, once, on the day it is handed over or billed; and invoices made in Desk or by a connector, never an opening invoice), takings by store and tender (the retailer's own Tender Collection Report), against the store's day target (imported with Data Import), last year (or, in a first year on iVendNext, last year's sales imported with the target) (the same weekday 52 weeks back) and the like-for-like stores (those that sold on both days), and every till day not closed (still open, or its closing queued or failed) named with its till, store and cashier. Since 0.2: how many till sales named a customer (not the till's or the store's cash customer), by store and cashier, and the till use board: each store's sales and refunds by quarter hour, with how many tills rang them. The site's workflow: Accounts Manager approves it; the figures are then locked, and the site e-mails the summary with the PDF to everyone with the role Daily flash reader. The steps are the retailer's to change. Reopened and worked out again, it is the next version; the earlier figures stay in its history. The service reads, as the app's user, the day's submitted POS Invoices and Sales Invoices as totals (no lines), each till sale's till, cashier, time and customer (compared with the cash customers, then only counted: no customer is written on the flash), the till days and closings, the tills and stores (with their cash customers) and companies, the targets and the site's time zone. Since 0.4: Store visitors, one record a store and day, filled by a door counter's system or from its file, beside which the service writes how many bought (it reads each till sale's till, day, time and kind); and Sales against target, each store's month and any season the retailer names, added up from the flashes. Since 0.5 it says how far each store is behind or ahead in money, the furthest behind first, with its area, last year, the same stores on last year and where it ends at this rate; it prints on a page, and the report Stores against target lists every store's. Nothing moves money. The install makes the app's own role and the roles Daily flash reader, Daily flash target import, Visitor counter and Visitor reader, gives the target import role Desk's Data Import (Read, Write and Create), and gives the app's role the Tender Collection Report and the reads it asks for (Read and Report on POS Invoice; Read on Sales Invoice, POS Opening Entry, POS Closing Entry, POS Profile, Warehouse, Company and System Settings; Select on Mode of Payment and User). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/fls/work"
  ],
@@ -31,7 +31,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 2
     },
     {
      "fieldname": "target",
@@ -40,7 +40,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 2
     },
     {
      "fieldname": "vs_target",
@@ -58,7 +58,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1,
+     "columns": 2,
      "description": "The same weekday 52 weeks back."
     },
     {
@@ -69,6 +69,34 @@
      "in_list_view": 1,
      "columns": 1,
      "description": "0 when the store did not sell last year."
+    },
+    {
+     "fieldname": "compared",
+     "fieldtype": "Data",
+     "label": "Worth knowing",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "A store with no target, or that did not sell on last year's same weekday, shows 0% beside it: there is nothing to compare."
+    },
+    {
+     "fieldname": "invoice_sales",
+     "fieldtype": "Currency",
+     "label": "Invoices",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "capture",
+     "fieldtype": "Percent",
+     "label": "Customer named",
+     "read_only": 1,
+     "description": "The store's till sales with a customer named, not its cash customer; 0 when its tills sold nothing (an invoices-only store).",
+     "in_list_view": 1,
+     "columns": 1
     },
     {
      "fieldname": "like_for_like",
@@ -87,28 +115,10 @@
      "read_only": 1
     },
     {
-     "fieldname": "invoice_sales",
-     "fieldtype": "Currency",
-     "label": "Invoices",
-     "options": "currency",
-     "read_only": 1,
-     "in_list_view": 1,
-     "columns": 1
-    },
-    {
      "fieldname": "transactions",
      "fieldtype": "Int",
      "label": "Sales and invoices",
      "read_only": 1
-    },
-    {
-     "fieldname": "capture",
-     "fieldtype": "Percent",
-     "label": "Customer named",
-     "read_only": 1,
-     "description": "The store's till sales with a customer named, not its cash customer; 0 when its tills sold nothing (an invoices-only store).",
-     "in_list_view": 1,
-     "columns": 1
     }
    ]
   },
@@ -454,6 +464,19 @@
      "email": 0
     },
     {
+     "role": "PP FLS Target Import",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0,
+     "import": 1
+    },
+    {
      "role": "PP FLS Integration",
      "read": 1,
      "write": 0,
@@ -553,7 +576,7 @@
      "create": 0,
      "delete": 0,
      "report": 1,
-     "export": 0,
+     "export": 1,
      "share": 0,
      "print": 1,
      "email": 0
@@ -1062,47 +1085,96 @@
      "fieldtype": "Data",
      "label": "Store",
      "in_list_view": 1,
-     "read_only": 1
+     "read_only": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "area",
+     "fieldtype": "Data",
+     "label": "Area",
+     "read_only": 1,
+     "length": 140,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "The group the store sits in, in your warehouse tree. Empty when it sits right under the top one."
+    },
+    {
+     "fieldname": "against",
+     "label": "Behind or ahead",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 3,
+     "description": "The sales of the days that had a target, less those targets: below 0 is behind. 0 for a store with no target."
+    },
+    {
+     "fieldname": "vs_target",
+     "fieldtype": "Data",
+     "label": "Of target",
+     "in_list_view": 1,
+     "description": "The sales of the days that had a target, as a share of those targets. It is text: to rank the stores, sort Behind or ahead.",
+     "read_only": 1,
+     "columns": 2
     },
     {
      "fieldname": "sales",
      "fieldtype": "Currency",
-     "label": "Sales so far",
+     "label": "Sales",
      "options": "currency",
      "in_list_view": 1,
-     "read_only": 1
+     "read_only": 1,
+     "columns": 2
     },
     {
      "fieldname": "target",
      "fieldtype": "Currency",
      "label": "Target so far",
      "options": "currency",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "read_only": 1
     },
     {
-     "fieldname": "vs_target",
-     "fieldtype": "Data",
-     "label": "Of target, on days with one",
+     "fieldname": "at_rate",
+     "label": "At this rate",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1,
      "in_list_view": 1,
-     "description": "The sales of the days that had a target, as a share of those targets. Empty when the store has none.",
-     "read_only": 1
+     "columns": 2,
+     "description": "Where the store ends if it keeps its share so far: the whole target times that share, to the nearest whole. Once the period is over, what it sold."
     },
     {
      "fieldname": "target_whole",
      "fieldtype": "Currency",
-     "label": "Target, whole period",
+     "label": "Whole target",
      "options": "currency",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "read_only": 1
+    },
+    {
+     "fieldname": "vs_last_year",
+     "fieldtype": "Data",
+     "label": "On last year",
+     "read_only": 1,
+     "in_list_view": 0,
+     "description": "All the store's sales so far against all of last year's, a day it was shut included."
+    },
+    {
+     "fieldname": "last_year",
+     "label": "Last year",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1,
+     "description": "What the store sold on the same weekdays 52 weeks back, over the days so far."
     },
     {
      "fieldname": "to_sell",
      "fieldtype": "Currency",
      "label": "Still to sell",
      "options": "currency",
-     "in_list_view": 1,
-     "description": "The whole period's target less all the sales so far. 0 once it is reached, and for a store with no target.",
+     "in_list_view": 0,
+     "description": "The whole period's target less all the sales so far. 0 once it is reached, once the period is over, and for a store with no target.",
      "read_only": 1
     }
    ]
@@ -1158,7 +1230,7 @@
      "create": 0,
      "delete": 0,
      "report": 1,
-     "export": 0,
+     "export": 1,
      "share": 0,
      "print": 1,
      "email": 0
@@ -1180,10 +1252,10 @@
     {
      "fieldname": "period_name",
      "fieldtype": "Data",
-     "label": "Month or season",
+     "label": "Period",
      "reqd": 1,
      "in_list_view": 1,
-     "description": "The app makes each month by itself once it has a flash and a target. For a season, make one here: a name with its year (Winter 2026) and its two dates."
+     "description": "A month or a season. The app makes each month by itself once it has a flash and a target. For a season, make one here: a name with its year (Winter 2026) and its two dates."
     },
     {
      "fieldname": "company",
@@ -1203,7 +1275,7 @@
      "fieldtype": "Date",
      "label": "First day",
      "reqd": 1,
-     "in_list_view": 1,
+     "in_list_view": 0,
      "in_standard_filter": 1
     },
     {
@@ -1211,7 +1283,7 @@
      "fieldtype": "Date",
      "label": "Last day",
      "reqd": 1,
-     "in_list_view": 1
+     "in_list_view": 0
     },
     {
      "fieldname": "sb_total",
@@ -1224,6 +1296,24 @@
      "label": "In one line",
      "description": "Worked out within the hour, up to yesterday, from the daily flashes as they stand, approved or not yet.",
      "read_only": 1
+    },
+    {
+     "fieldname": "sb_lines",
+     "fieldtype": "Section Break",
+     "label": "By store"
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP FLS Period Store",
+     "read_only": 1,
+     "description": "The store furthest behind its target is first; one with no target is last. Press a line for its target, last year and what is still to sell."
+    },
+    {
+     "fieldname": "sb_company",
+     "fieldtype": "Section Break",
+     "label": "All stores"
     },
     {
      "fieldname": "sales",
@@ -1241,9 +1331,18 @@
      "read_only": 1
     },
     {
+     "fieldname": "against",
+     "label": "Behind or ahead",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "The sales of the days that had a target, less those targets: below 0 is behind."
+    },
+    {
      "fieldname": "vs_target",
      "fieldtype": "Data",
-     "label": "Of target, on days with one",
+     "label": "Of target",
      "in_list_view": 1,
      "description": "The sales of the days that had a target, as a share of those targets.",
      "read_only": 1
@@ -1256,17 +1355,26 @@
     {
      "fieldname": "target_whole",
      "fieldtype": "Currency",
-     "label": "Target, whole period",
+     "label": "Whole target",
      "options": "currency",
      "read_only": 1
+    },
+    {
+     "fieldname": "at_rate",
+     "label": "At this rate",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1,
+     "in_list_view": 1,
+     "description": "Where the period ends if the company keeps its share so far: the whole target times that share, to the nearest whole. It is not the stores' own added up. Once the period is over, what was sold."
     },
     {
      "fieldname": "to_sell",
      "fieldtype": "Currency",
      "label": "Still to sell",
      "options": "currency",
-     "in_list_view": 1,
-     "description": "Each store's own, added up: one store's extra sales do not make up for another's.",
+     "in_list_view": 0,
+     "description": "Each store's own, added up: one store's extra sales do not make up for another's. 0 once the period is over.",
      "read_only": 1
     },
     {
@@ -1286,20 +1394,54 @@
      "fieldtype": "Link",
      "label": "Currency",
      "options": "Currency",
-     "hidden": 1,
+     "hidden": 0,
      "read_only": 1
     },
     {
-     "fieldname": "sb_lines",
+     "fieldname": "sb_year",
      "fieldtype": "Section Break",
-     "label": "By store"
+     "label": "Against last year"
     },
     {
-     "fieldname": "lines",
-     "fieldtype": "Table",
-     "label": "Stores",
-     "options": "PP FLS Period Store",
+     "fieldname": "last_year",
+     "label": "Last year",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1,
+     "description": "What every store sold on the same weekdays 52 weeks back, over the days so far."
+    },
+    {
+     "fieldname": "vs_last_year",
+     "fieldtype": "Data",
+     "label": "On last year",
+     "read_only": 1,
+     "description": "All the sales so far against all of last year's, new stores and shut days included."
+    },
+    {
+     "fieldname": "cb_year",
+     "fieldtype": "Column Break",
+     "label": ""
+    },
+    {
+     "fieldname": "same_sales",
+     "label": "Same stores, sales",
+     "fieldtype": "Currency",
+     "options": "currency",
      "read_only": 1
+    },
+    {
+     "fieldname": "same_last_year",
+     "label": "Same stores, last year",
+     "fieldtype": "Currency",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "vs_same",
+     "fieldtype": "Data",
+     "label": "Same stores on last year",
+     "read_only": 1,
+     "description": "A store counts on each day it sold both this year and last. A day it was shut, this year or last, counts on neither side."
     }
    ]
   }
@@ -1526,6 +1668,13 @@
    "doc_type": "PP FLS Report",
    "print_format_type": "Jinja",
    "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set state = doc.workflow_state or \"\" %}\n{% if not state.endswith(\" Approved\") and (doc.finished_as != \"Approved\" or state.endswith(\" Draft\")) %}<p style=\"border: 1px solid #000; padding: 4px; margin: 0 0 8px;\">{{ _(\"Not approved: these figures may still change.\") }}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Daily flash\") }} {{ doc.get_formatted(\"flash_date\") }}</h2>\n<p style=\"margin: 0;\">{{ doc.company }} &middot; {{ _(\"Version\") }} {{ doc.flash_version }} &middot; {{ _(\"Worked out at\") }} {{ doc.get_formatted(\"worked_out_at\") }}</p>\n<p style=\"margin: 8px 0;\">{{ doc.summary or \"\" }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"4\">\n<tr><th style=\"text-align: start;\">{{ _(\"Sales before tax\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Like-for-like on last year\") }}</th><th style=\"text-align: end;\">{{ _(\"Tills not closed\") }}</th></tr>\n<tr><td>{{ doc.get_formatted(\"sales\") }}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.get_formatted(\"target\") }}{% endif %}</td><td style=\"text-align: end;\">{% if doc.target %}{{ doc.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.get_formatted(\"last_year\") }}</td><td style=\"text-align: end;\">{% if doc.last_year %}{{ doc.vs_last_year }}%{% endif %}</td><td style=\"text-align: end;\">{% if doc.lfl_last_year %}{{ doc.vs_lfl }}%{% endif %}</td><td style=\"text-align: end;\">{{ doc.tills_not_closed }}</td></tr>\n</table>\n<h3 style=\"margin: 12px 0 4px;\">{{ _(\"By store\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: end;\">{{ _(\"Sales\") }}</th><th style=\"text-align: end;\">{{ _(\"Target\") }}</th><th style=\"text-align: end;\">{{ _(\"Of target\") }}</th><th style=\"text-align: end;\">{{ _(\"Last year\") }}</th><th style=\"text-align: end;\">{{ _(\"On last year\") }}</th><th style=\"text-align: center;\">{{ _(\"Like-for-like\") }}</th><th style=\"text-align: end;\">{{ _(\"Invoices\") }}</th><th style=\"text-align: end;\">{{ _(\"Customer named\") }}</th></tr>\n{% for r in doc.store_lines %}<tr><td>{{ r.store }}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"sales\", doc) }}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.get_formatted(\"target\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.target %}{{ r.vs_target }}%{% endif %}</td><td style=\"text-align: end;\">{{ r.get_formatted(\"last_year\", doc) }}</td><td style=\"text-align: end;\">{% if r.last_year %}{{ r.vs_last_year }}%{% endif %}</td><td style=\"text-align: center;\">{% if r.like_for_like %}{{ _(\"Yes\") }}{% endif %}</td><td style=\"text-align: end;\">{% if r.invoice_sales %}{{ r.get_formatted(\"invoice_sales\", doc) }}{% endif %}</td><td style=\"text-align: end;\">{% if r.till_sales > 0 %}{{ r.capture }}%{% endif %}</td></tr>{% endfor %}\n</table>\n{% if doc.open_tills %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Tills not closed\") }}</h3>\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Till\") }}</th><th style=\"text-align: start;\">{{ _(\"Store\") }}</th><th style=\"text-align: start;\">{{ _(\"Cashier\") }}</th><th style=\"text-align: start;\">{{ _(\"Opened\") }}</th><th style=\"text-align: start;\">{{ _(\"Why\") }}</th></tr>\n{% for r in doc.open_tills %}<tr><td>{{ r.till }}</td><td>{{ r.store }}</td><td>{{ r.cashier }}</td><td>{{ r.get_formatted(\"opened\", doc) }}</td><td>{{ r.why }}</td></tr>{% endfor %}\n</table>{% endif %}\n{% if doc.tender_lines %}<h3 style=\"margin: 12px 0 4px;\">{{ _(\"Takings by tender\") }}</h3>\n<table style=\"width: 60%; border-collapse: collapse;\" border=\"1\" cellpadding=\"3\">\n<tr><th style=\"text-align: start;\">{{ _(\"Tender\") }}</th><th style=\"text-align: end;\">{{ _(\"Takings\") }}</th><th style=\"text-align: end;\">{{ _(\"Refunds\") }}</th></tr>\n{% for t in doc.tender_lines|map(attribute=\"tender\")|unique|sort %}{% set rows = doc.tender_lines|selectattr(\"tender\", \"equalto\", t)|list %}<tr><td>{{ t }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"takings\")) }}</td><td style=\"text-align: end;\">{{ \"{:,.2f}\".format(rows|sum(attribute=\"refunds\")) }}</td></tr>{% endfor %}\n<tr><th style=\"text-align: start;\">{{ _(\"All tenders\") }}</th><th style=\"text-align: end;\">{{ doc.get_formatted(\"takings\") }}</th><th></th></tr>\n</table>{% endif %}\n</div>\n"
+  },
+  {
+   "name": "PP FLS Sales against target",
+   "doc_type": "PP FLS Period",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" class=\"fls\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set money = \"{:,.0f}\" %}{% set gap = \"{:+,.0f}\" %}\n<h2>{{ doc.period_name }}: {{ _(\"Sales against target\") }}</h2>\n<p>{{ doc.company }} &middot; {{ doc.get_formatted(\"from_date\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"to_date\") }}{% if doc.currency %} &middot; {{ _(\"Figures in\") }} {{ doc.currency }}{% endif %}</p>\n<p>{{ doc.summary or \"\" }}</p>\n<table class=\"all\">\n<tr><th>{{ _(\"Store\") }}</th><th>{{ _(\"Area\") }}</th><th class=\"n\">{{ _(\"Behind or ahead\") }}</th><th class=\"n\">{{ _(\"Of target\") }}</th><th class=\"n\">{{ _(\"Sales\") }}</th><th class=\"n\">{{ _(\"Target so far\") }}</th><th class=\"n\">{{ _(\"At this rate\") }}</th><th class=\"n\">{{ _(\"Whole target\") }}</th><th class=\"n\">{{ _(\"Last year\") }}</th><th class=\"n\">{{ _(\"On last year\") }}</th></tr>\n{% for r in doc.lines %}<tr><td class=\"s\">{{ r.store }}</td><td class=\"s\">{{ r.area or \"\" }}</td><td class=\"n\">{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\"n\">{{ r.vs_target or \"\" }}</td><td class=\"n\">{{ money.format(r.sales) }}</td><td class=\"n\">{% if r.target %}{{ money.format(r.target) }}{% endif %}</td><td class=\"n\">{% if r.target %}{{ money.format(r.at_rate) }}{% endif %}</td><td class=\"n\">{% if r.target_whole %}{{ money.format(r.target_whole) }}{% endif %}</td><td class=\"n\">{% if r.last_year %}{{ money.format(r.last_year) }}{% endif %}</td><td class=\"n\">{{ r.vs_last_year or \"\" }}</td></tr>\n{% endfor %}<tr class=\"t\"><td>{{ _(\"All stores\") }}</td><td></td><td class=\"n\">{% if doc.target %}{{ gap.format(doc.against) }}{% endif %}</td><td class=\"n\">{{ doc.vs_target or \"\" }}</td><td class=\"n\">{{ money.format(doc.sales) }}</td><td class=\"n\">{% if doc.target %}{{ money.format(doc.target) }}{% endif %}</td><td class=\"n\">{% if doc.target %}{{ money.format(doc.at_rate) }}{% endif %}</td><td class=\"n\">{% if doc.target_whole %}{{ money.format(doc.target_whole) }}{% endif %}</td><td class=\"n\">{% if doc.last_year %}{{ money.format(doc.last_year) }}{% endif %}</td><td class=\"n\">{{ doc.vs_last_year or \"\" }}</td></tr>\n</table>\n{% if doc.lines|map(attribute=\"area\")|select|list %}{% set ns = namespace(rows=[]) %}{% for a in doc.lines|map(attribute=\"area\")|unique %}{% set of = doc.lines|selectattr(\"area\", \"equalto\", a)|list %}{% set ns.rows = ns.rows + [{\"area\": a or _(\"No area\"), \"against\": of|sum(attribute=\"against\"), \"sales\": of|sum(attribute=\"sales\"), \"target\": of|sum(attribute=\"target\")}] %}{% endfor %}\n<h3>{{ _(\"By area\") }}</h3>\n<table>\n<tr><th>{{ _(\"Area\") }}</th><th class=\"n\">{{ _(\"Behind or ahead\") }}</th><th class=\"n\">{{ _(\"Of target\") }}</th><th class=\"n\">{{ _(\"Sales\") }}</th><th class=\"n\">{{ _(\"Target so far\") }}</th></tr>\n{% for r in ns.rows|sort(attribute=\"against\") %}<tr><td class=\"s\">{{ r.area }}</td><td class=\"n\">{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\"n\">{% if r.target %}{{ \"%.1f\"|format((r.against + r.target) / r.target * 100) }}%{% endif %}</td><td class=\"n\">{{ money.format(r.sales) }}</td><td class=\"n\">{% if r.target %}{{ money.format(r.target) }}{% endif %}</td></tr>\n{% endfor %}</table>{% endif %}\n<p>{{ _(\"Behind or ahead and Of target count the days that had a target. At this rate is the whole target times that share, not a forecast.\") }}{% if doc.vs_same %} {{ _(\"Same stores: a store counts on each day it sold both this year and last; a day it was shut counts on neither side.\") }}{% endif %}</p>\n</div>\n",
+   "css": ".fls { font-family: Arial, sans-serif; font-size: 8pt; line-height: 1.3; }\n.fls h2 { font-size: 13pt; margin: 0 0 2px; }\n.fls h3 { font-size: 9.5pt; margin: 10px 0 3px; }\n.fls p { margin: 0 0 6px; }\n.fls table { border-collapse: collapse; margin: 0 0 8px; }\n.fls table.all { width: 100%; }\n.fls th, .fls td { border: 1px solid #000 !important; padding: 2px 4px !important; text-align: start; vertical-align: top; }\n.fls th { color: #000; font-weight: bold; }\n.fls .n { text-align: end; }\n.fls td.n, .fls td.s { white-space: nowrap; }\n.fls tr.t td { font-weight: bold; }\n"
   }
  ],
  "notifications": [
@@ -1561,10 +1710,32 @@
     "vs_last_year",
     "vs_lfl",
     "capture",
-    "tills_not_closed"
+    "tills_not_closed",
+    "currency"
    ],
    "filters": [],
    "order_by": "flash_date desc"
+  },
+  {
+   "name": "PP FLS Stores against target",
+   "ref_doctype": "PP FLS Period",
+   "report_type": "Report Builder",
+   "columns": [
+    "period_name",
+    "lines.store",
+    "lines.area",
+    "lines.against",
+    "lines.vs_target",
+    "lines.sales",
+    "lines.target",
+    "lines.at_rate",
+    "lines.target_whole",
+    "lines.last_year",
+    "lines.vs_last_year",
+    "currency"
+   ],
+   "filters": [],
+   "order_by": "from_date desc"
   }
  ],
  "property_setters": [
@@ -1591,6 +1762,30 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/daily_flash.html#sales-against-target"
+  },
+  {
+   "doc_type": "PP FLS Store Line",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"store\", \"sales\", \"target\", \"vs_target\", \"last_year\", \"vs_last_year\", \"compared\", \"invoice_sales\", \"capture\", \"like_for_like\", \"till_sales\", \"transactions\"]"
+  },
+  {
+   "doc_type": "PP FLS Period Store",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"store\", \"area\", \"against\", \"vs_target\", \"sales\", \"target\", \"at_rate\", \"target_whole\", \"vs_last_year\", \"last_year\", \"to_sell\"]"
+  },
+  {
+   "doc_type": "PP FLS Period",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"period_name\", \"company\", \"cb_dates\", \"from_date\", \"to_date\", \"sb_total\", \"summary\", \"sb_lines\", \"lines\", \"sb_company\", \"sales\", \"target\", \"against\", \"vs_target\", \"cb_total\", \"target_whole\", \"at_rate\", \"to_sell\", \"days_held\", \"days_over\", \"currency\", \"sb_year\", \"last_year\", \"vs_last_year\", \"cb_year\", \"same_sales\", \"same_last_year\", \"vs_same\"]"
+  },
+  {
+   "doc_type": "PP FLS Period",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP FLS Sales against target"
   }
  ],
  "registered_applications": [
@@ -1709,6 +1904,15 @@
   {
    "report": "Tender Collection Report",
    "role": "PP FLS Integration"
+  },
+  {
+   "doctype": "Data Import",
+   "role": "PP FLS Target Import",
+   "rights": [
+    "read",
+    "write",
+    "create"
+   ]
   }
  ],
  "translations": [
@@ -1737,7 +1941,10 @@
     "PP FLS Period": "Sales against target",
     "PP FLS Period Store": "Sales against target store",
     "PP FLS Visitor Counter": "Visitor counter",
-    "PP FLS Visitor Reader": "Visitor reader"
+    "PP FLS Visitor Reader": "Visitor reader",
+    "PP FLS Target Import": "Daily flash target import",
+    "PP FLS Stores against target": "Stores against target",
+    "PP FLS Sales against target": "Sales against target"
    }
   }
  ]

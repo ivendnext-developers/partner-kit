@@ -26,7 +26,7 @@ from validate import validate  # noqa: E402
 FEED = {"name": "PP FLS Daily flash feed",
         "description": "the daily flash service reads the day's sales, tills and targets and writes the flash as this user",
         "events": ["PP FLS Report"], "reads_events": False}
-ROLE, READER = "PP FLS Integration", "PP FLS Reader"
+ROLE, READER, IMPORTER = "PP FLS Integration", "PP FLS Reader", "PP FLS Target Import"
 
 
 class ManifestTest(unittest.TestCase):
@@ -73,7 +73,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in rights.items() if k[1] in (counter, reader)},
                          {(fls.VISITORS, counter): {"read", "write", "create"}, (fls.VISITORS, reader): {"read", "report", "export", "print"}})
         self.assertNotIn((fls.VISITORS, READER), rights)                         # the flash's mailing list is another role
-        self.assertFalse([r for r in self.m["role_rights"] if r["role"] != ROLE])      # no right on the retailer's own records
+        self.assertFalse([r for r in self.m["role_rights"] if r["role"] in (counter, reader, READER)])      # no right on the retailer's own records
 
     def test_0_4_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]
@@ -129,8 +129,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"]])
 
     def test_the_install_gives_the_role_its_reads_and_the_tender_report(self):
-        rights = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"]}
-        self.assertTrue(all(r["role"] == ROLE for r in self.m["role_rights"]))
+        rights = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == ROLE}
         self.assertEqual(rights["Tender Collection Report"], None)
         self.assertEqual(rights["POS Invoice"], ["read", "report"])
         for dt in ("Sales Invoice", "POS Opening Entry", "POS Closing Entry", "POS Profile", "Warehouse", "Company",
@@ -141,12 +140,48 @@ class ManifestTest(unittest.TestCase):
     def test_only_finance_and_the_app_write_and_the_reader_reads(self):
         perms = {p["role"]: p for p in self.types[fls.REPORT]["permissions"]}
         self.assertEqual(sorted(k for k, v in perms[ROLE].items() if v == 1), ["create", "read", "write"])
-        self.assertEqual(sorted(k for k, v in perms[READER].items() if v == 1), ["print", "read", "report"])
+        self.assertEqual(sorted(k for k, v in perms[READER].items() if v == 1), ["export", "print", "read", "report"])
         target = {p["role"]: p for p in self.types[fls.TARGET]["permissions"]}
         self.assertEqual(target["Accounts Manager"].get("import"), 1)
         self.assertEqual(self.types[fls.TARGET].get("allow_import"), 1)
         fields = {f["fieldname"] for f in self.types[fls.TARGET]["fields"]}
         self.assertEqual(fields, {"store", "target_date", "amount", "last_year"})       # what the service reads    # else the site refuses the import right
+
+    def test_0_5_finance_imports_the_targets_with_a_role_of_its_own(self):
+        """Desk's Data Import opens for a System Manager alone, and an update cannot put a right on a role that holds a copied row: a new role."""
+        rows = {p["role"]: p for p in self.types[fls.TARGET]["permissions"]}
+        self.assertEqual(sorted(k for k, v in rows[IMPORTER].items() if v == 1), ["create", "export", "import", "read", "report", "write"])
+        self.assertEqual([r for r in self.m["role_rights"] if r["role"] == IMPORTER], [{"doctype": "Data Import", "role": IMPORTER, "rights": ["read", "write", "create"]}])
+        self.assertFalse([d["name"] for d in self.m["doctypes"] for p in d["permissions"] if p["role"] == IMPORTER and d["name"] != fls.TARGET])
+
+    def test_0_5_the_planner_takes_the_period_away_and_changes_nothing(self):
+        perms = {p["role"]: p for p in self.types[fls.PERIOD]["permissions"]}
+        self.assertEqual(sorted(k for k, v in perms[READER].items() if v == 1), ["export", "print", "read", "report"])
+
+    def test_0_5_a_form_reads_the_same_on_a_new_site_and_on_an_updated_one(self):
+        # an update puts a new field at the end of the form, the end of its last table included: the setter holds the order
+        order = {p["doc_type"]: p["value"] for p in self.m["property_setters"] if p["property"] == "field_order"}
+        self.assertEqual(set(order), {fls.PERIOD, "PP FLS Period Store", fls.STORE_LINE})
+        for dt, value in order.items():
+            self.assertEqual(json.loads(value), [f["fieldname"] for f in self.types[dt]["fields"]], dt)
+        names = json.loads(order[fls.PERIOD])
+        self.assertLess(names.index("lines"), names.index("sales"))                      # the stores before the totals
+
+    def test_0_5_every_report_with_money_says_its_currency(self):
+        self.assertEqual({r["name"]: r["columns"][-1] for r in self.m["reports"]}, {"PP FLS Daily flashes": "currency", "PP FLS Stores against target": "currency"})
+        for dt in (fls.REPORT, fls.PERIOD):      # a hidden field is no column
+            self.assertFalse(next(f for f in self.types[dt]["fields"] if f["fieldname"] == "currency").get("hidden"))
+        line = {f["fieldname"] for f in self.types["PP FLS Period Store"]["fields"]}
+        (r,) = [r for r in self.m["reports"] if r["ref_doctype"] == fls.PERIOD]
+        self.assertTrue({c.split(".")[1] for c in r["columns"] if "." in c} == line - {"to_sell"})
+
+    def test_0_5_the_period_opens_its_own_print(self):
+        (p,) = [p for p in self.m["print_formats"] if p["doc_type"] == fls.PERIOD]
+        self.assertIn({"doc_type": fls.PERIOD, "property": "default_print_format", "property_type": "Data", "value": p["name"]}, self.m["property_setters"])
+        self.assertIn("letter_head and not no_letterhead", p["html"])
+        self.assertIn("a day it was shut counts on neither side", p["html"])
+        same = next(f for f in self.types[fls.PERIOD]["fields"] if f["fieldname"] == "vs_same")
+        self.assertIn("A day it was shut, this year or last, counts on neither side.", same["description"])       # the words under the figure
 
     def test_the_service_entry_is_the_listed_ones(self):
         # an update compares the whole entry: a changed one is switched off and its consent cleared for every retailer

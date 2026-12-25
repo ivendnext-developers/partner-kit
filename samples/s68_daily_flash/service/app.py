@@ -586,7 +586,7 @@ class Service:
         sold = {r.get("company") for r in door.rows(fls.REPORT, ["company"], [["flash_date", "between", within]], timeout=t.left())}
         there = {r["company"] for r in have if (str(r["from_date"])[:10], str(r["to_date"])[:10]) == tuple(within)}
         for company in sorted(sold - there - {None}):
-            if self.targets_of(door, company, first, last, t):
+            if self.targets_of(door, {w["name"] for w in self.warehouses(door, company, t)}, first, last, t):
                 try:
                     have.append(door.insert(fls.PERIOD, {"period_name": name, "company": company, "from_date": within[0], "to_date": within[1]},
                                             timeout=t.left()))
@@ -609,9 +609,12 @@ class Service:
                 print(json.dumps({"period_not_saved": r["name"], "error": str(e), "kind": e.kind}), flush=True)     # this one alone
         return out
 
-    def targets_of(self, door, company: str, first: datetime.date, last: datetime.date, t: Clock) -> list:
-        """Every target of the company's stores from ``first`` to ``last``, added up by store."""
-        stores = {r["name"] for r in door.rows("Warehouse", ["name"], [["company", "=", company], ["is_group", "=", 0]], timeout=t.left())}
+    def warehouses(self, door, company: str, t: Clock) -> list:
+        """The company's stores and the groups they sit in."""
+        return door.rows("Warehouse", ["name", "warehouse_name", "parent_warehouse", "is_group"], [["company", "=", company]], timeout=t.left())
+
+    def targets_of(self, door, stores, first: datetime.date, last: datetime.date, t: Clock) -> list:
+        """Every target of these stores from ``first`` to ``last``, added up by store."""
         return [r for r in door.rows(fls.TARGET, ["store", "sum(amount) as amount"], [
             ["target_date", "between", [first.isoformat(), last.isoformat()]]], timeout=t.left(), group_by="store") if r.get("store") in stores]
 
@@ -623,15 +626,17 @@ class Service:
             return 0
         line = lambda f: f"`tab{fls.STORE_LINE}`.{f}"          # noqa: E731
         so_far = [["company", "=", company], ["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]]
-        held, sold, on_target = ([], [], []) if min(last, yesterday) < first else self.together([
+        by_store = lambda fields, only: lambda: door.rows(      # noqa: E731
+            fls.REPORT, [f"{line('store')} as store", *(f"sum({line(f)}) as {f}" for f in fields)],
+            [*so_far, [fls.STORE_LINE, *only]], timeout=t.left(), group_by=line("store"))
+        held, sold, on_target, same = ([], [], [], []) if min(last, yesterday) < first else self.together([
             lambda: door.rows(fls.REPORT, ["name"], so_far, timeout=t.left()),
-            lambda: door.rows(fls.REPORT, [f"{line('store')} as store", f"sum({line('sales')}) as sales", f"sum({line('target')}) as target"],
-                              [*so_far, [fls.STORE_LINE, "store", "is", "set"]], timeout=t.left(), group_by=line("store")),
-            lambda: door.rows(fls.REPORT, [f"{line('store')} as store", f"sum({line('sales')}) as sales"],
-                              [*so_far, [fls.STORE_LINE, "target", ">", 0]], timeout=t.left(), group_by=line("store"))])
-        whole = self.targets_of(door, company, first, last, t) if last >= first else []
+            by_store(("sales", "target", "last_year"), ("store", "is", "set")), by_store(("sales",), ("target", ">", 0)),
+            by_store(("sales", "last_year"), ("like_for_like", "=", 1))])
+        places = self.warehouses(door, company, t)
+        whole = self.targets_of(door, {w["name"] for w in places}, first, last, t) if last >= first else []
         new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
-                              (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held))
+                              (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
         if not periods.changed(doc, new) and doc.get("modified_by") == me:
             return 0
         try:

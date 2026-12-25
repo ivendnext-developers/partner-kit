@@ -80,6 +80,14 @@ class Figures(unittest.TestCase):
         self.assertEqual([r["till"] for r in f["till_lines"]], ["A-1", "A-2", "B-1", "C-1"])     # another company's left out
         self.assertEqual(by[A]["transactions"], 15)
 
+    def test_0_5_a_store_line_says_what_it_has_nothing_to_compare_with(self):
+        new = "Store N"
+        f = flash(stores={*STORES, new}, invoice_rows=[*INVOICE_ROWS, {"store": new, "net": 10.0, "count": 1}],
+                  targets=[t for t in TARGETS if t["store"] != B])
+        by = {r["store"]: r for r in f["store_lines"]}
+        self.assertEqual((by[A]["compared"], by[B]["compared"], by[new]["compared"]), ("", "No target", "No target, no last year"))
+        self.assertEqual((by[new]["vs_target"], by[new]["vs_last_year"]), (None, None))
+
     def test_against_target_reads_only_the_stores_with_one(self):
         f = flash()
         by = {r["store"]: r for r in f["store_lines"]}
