@@ -1,0 +1,132 @@
+"""S94's manifest: the kit's copy of the site's checker takes it whole; the records hold what the service writes and nobody types there; who may do
+what; the app's user reads what the card says and submits nothing; no code name is read by a person; its planning screens are its own."""
+
+import json
+import os
+import re
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAMPLE = os.path.dirname(HERE)
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+import rng  # noqa: E402
+from site_rules import refusals  # noqa: E402
+from validate import validate  # noqa: E402
+
+APP, PLANNER, APPROVER, READER, ADMIN = "PP RNG Integration", "PP RNG Range Planner", "PP RNG Range Approver", "PP RNG Range Reader", "System Manager"
+
+
+class ManifestTest(unittest.TestCase):
+    def setUp(self):
+        rng.use_prefix("PP RNG")
+        with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
+            self.m = json.load(f)
+        with open(os.path.join(SAMPLE, "service", "app.py"), encoding="utf-8") as f:
+            self.service = f.read()
+        self.d = {d["name"]: d for d in self.m["doctypes"]}
+        self.f = {n: {x["fieldname"]: x for x in d["fields"]} for n, d in self.d.items()}
+
+    def may(self, name):
+        return {p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[name]["permissions"]}
+
+    def test_the_kits_copy_of_the_sites_checker_and_the_install_rules_take_it(self):
+        self.assertEqual((validate(self.m), refusals(self.m)), ([], []))
+        self.assertEqual((self.m["app"], self.m["prefix"], self.m["title"]), ("pp_rng", rng.PREFIX, "Assortment planning"))
+
+    def test_the_records_hold_every_field_the_service_writes(self):
+        pair = {"item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already"}
+        self.assertEqual(set(self.f[rng.NOTICE_LINE]) - {"item_name"}, pair)
+        self.assertTrue({"in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "pair_key", "was", "read_on"} <= set(self.f[rng.RANGE]))
+        self.assertTrue({"asked", "clusters_then", "asked_by", "begun", "decided", "approved_on", "canceled_on", "carried_out", "how_far", "progress", "needs_look", "totals", "what_it_does", "how_ordered", "starts_on", "stops_on"} <= set(self.f[rng.CHANGE]))
+        figures = {"what_happens", "stores", "with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "sold", "stores_sold", "a_week", "in_stock", "on_order", "stores_ordering", "ran_out"}
+        self.assertTrue({"moved", "filled"} <= set(self.f[rng.LINE]))
+        self.assertTrue(figures <= {k for k, x in self.f[rng.LINE].items() if x.get("read_only")})
+
+    def test_the_plan_is_written_by_approved_changes_alone(self):
+        self.assertEqual({r for r, p in self.may(rng.RANGE).items() if p & {"write", "create", "delete"}}, {APP})
+        self.assertEqual({r for r, p in self.may(rng.NOTICE).items() if p & {"write", "create"}}, {APP})
+        for name in (rng.RANGE, rng.NOTICE):
+            self.assertFalse([k for k, x in self.f[name].items() if "Break" not in x["fieldtype"] and not x.get("read_only")], name)
+
+    def test_who_may_do_what(self):
+        look = {"read", "report", "export", "print"}
+        every = look | {"write", "create", "delete"}
+        self.assertEqual(self.may(rng.CHANGE), {ADMIN: every, PLANNER: every, APPROVER: look | {"write"}, READER: look, APP: {"read", "write", "create"}})
+        for name in (rng.LINE, rng.CLUSTER):
+            self.assertEqual({r for r, p in self.may(name).items() if "import" in p}, {ADMIN, PLANNER})
+            self.assertEqual((self.d[name]["allow_import"], self.may(name)[APPROVER], self.may(name)[READER]), (1, look, look))
+        self.assertEqual({a["label"]: (a["record_type"], a["roles"]) for a in self.m["desk_actions"]},
+                         {"Send for approval": (rng.CHANGE, [PLANNER]), "Read sales": (rng.CLUSTER, [PLANNER]), "Draft the order": (rng.NOTICE, [PLANNER, READER])})
+
+    def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
+        mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}
+        self.assertEqual(mine, {"Warehouse": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Material Request": ["read", "create"], "Purchase Order": ["read"], "Stock Settings": ["read"],
+                                "System Settings": ["read"], "Retail AI Agents": ["read"], "Item Variant Settings": ["read", "write"], "Reorder Levels by Store": None})
+
+    def test_the_planner_can_fill_the_forms(self):
+        theirs = {r["doctype"]: r["rights"] for r in self.m["role_rights"] if r["role"] == PLANNER}
+        self.assertEqual(theirs, {"Item": ["read"], "Item Group": ["read"], "Warehouse": ["read"]})      # a field fetched from a link needs Read
+
+    def test_the_approval_is_the_retailers_to_change_and_two_steps_are_kept(self):
+        (w,) = self.m["workflows"]
+        marks = {s["state"]: (s["update_field"], s.get("update_value")) for s in w["states"]}
+        self.assertEqual(marks, {rng.DRAFT: ("decided", None), rng.WAITING: ("decided", None), rng.APPROVED: ("decided", rng.YES), rng.REJECTED: ("decided", None), rng.CANCELED: ("decided", rng.NO)})
+        steps = {(t["state"], t["action"]): t for t in w["transitions"]}
+        self.assertEqual((steps[rng.DRAFT, rng.SEND]["allowed"], steps[rng.DRAFT, rng.SEND]["condition"]), (APP, "by_the_app"))
+        self.assertEqual({(t["action"], t["allow_self_approval"]) for t in w["transitions"] if t["next_state"] in (rng.APPROVED, rng.REJECTED)}, {("PP RNG Approve", 1), ("PP RNG Reject", 1)})
+        self.assertEqual(steps[rng.APPROVED, "PP RNG Cancel"]["condition"], "not doc.begun")
+        self.assertEqual({t["allowed"] for t in w["transitions"] if t["next_state"] == rng.APPROVED}, {APPROVER})
+        self.assertTrue(w["workflow_data"] and all(x.get("workflow_builder_id") for x in w["states"] + w["transitions"]))
+        # nobody is mailed for a step the app alone takes
+        self.assertEqual({s["state"] for s in w["states"] if s["send_email"]}, {rng.WAITING, rng.REJECTED})
+
+    def test_a_sent_changes_lines_are_locked_and_a_line_names_where(self):
+        rules = {r["field"]: r for r in self.m["save_rules"]}
+        self.assertEqual(rules["only_in_draft"]["conditions"], [{"field": "change_state", "operator": "!=", "value": rng.DRAFT}])
+        self.assertEqual(self.f[rng.LINE]["change_state"]["fetch_from"], "range_change.workflow_state")
+        self.assertEqual(rules["cluster"]["conditions"], [{"field": "store", "operator": "is not set"}])
+        self.assertEqual({r["record_type"] for r in rules.values()}, {rng.LINE})
+
+    def test_a_store_is_told_at_its_own_address_never_through_a_role(self):
+        for x in self.m["notifications"]:
+            if x["document_type"] == rng.NOTICE:
+                self.assertEqual(x["recipients"], [{"receiver_by_document_field": "store_email"}])
+                self.assertIn("doc.part == 1", x["condition"])
+        readers = [x for x in self.m["notifications"] if x["document_type"] == rng.CHANGE]
+        told = [{"receiver_by_role": READER}, {"receiver_by_document_field": "asked_by"}]      # and the planner who sent it
+        self.assertEqual([(x["recipients"], x["value_changed"]) for x in readers], [(told, "approved_on"), (told, "canceled_on")])
+
+    def test_the_stores_e_mail_shows_on_its_record(self):
+        # iVendNext keeps the field and hides it: nobody could fill it in
+        self.assertIn({"doc_type": "Warehouse", "field_name": "email_id", "property": "hidden", "property_type": "Check", "value": "0"}, self.m["property_setters"])
+
+    def test_a_sent_changes_dates_and_kind_are_locked_for_the_approver_too(self):
+        for k in ("starting_range", "sales_from", "sales_to"):
+            self.assertIn(rng.DRAFT, self.f[rng.CHANGE][k]["read_only_depends_on"])
+
+    def test_a_store_keeps_its_fence_and_a_cluster_opens_for_all(self):
+        self.assertFalse(self.f[rng.NOTICE]["store"].get("ignore_user_permissions"))
+        self.assertEqual(self.f[rng.CLUSTER_STORE]["store"]["ignore_user_permissions"], 1)
+        self.assertIn("custom_is_retail_store", self.f[rng.CLUSTER_STORE]["store"]["link_filters"])
+
+    def test_its_planning_screens_are_its_own(self):
+        tool, setup = self.m["planning_screens"]
+        self.assertEqual((tool["name"], setup), (rng.CHANGE, {"kind": "doctype", "name": rng.CLUSTER, "set_up": True}))
+        (card,) = self.m["number_cards"]
+        self.assertEqual((tool["line"]["number_card"], card["document_type"], card["filters"]), (card["name"], rng.CHANGE, [["workflow_state", "=", rng.WAITING]]))
+        self.assertTrue(len(tool["line"]["text"]) <= 40 and tool["line"]["text"].count("{0}") == 1)
+
+    def test_no_code_name_is_read_by_a_person(self):
+        words = self.m["translations"][0]["words"]
+        names = set(self.d) | {rng.PREFIX, PLANNER, APPROVER, READER} | {x["name"] for k in ("notifications", "number_cards") for x in self.m[k]} | {x["rule_name"] for x in self.m["save_rules"]}
+        for w in self.m["workflows"]:
+            names |= {s["state"] for s in w["states"]} | {t["action"] for t in w["transitions"]}
+        self.assertEqual({x for x in names if x not in words}, set())
+        self.assertFalse([v for v in words.values() if rng.PREFIX in v])
+        read = [self.m["description"], *(x.get("description", "") for f in self.f.values() for x in f.values()), *(x.get("message", "") for x in self.m["notifications"] + self.m["save_rules"])]
+        self.assertFalse([t for t in read if re.search(r"\bPP\b|\bRNG\b", t)])
+
+
+if __name__ == "__main__":
+    unittest.main()
