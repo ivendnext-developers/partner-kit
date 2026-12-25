@@ -60,6 +60,10 @@ Does the offer make money, and is there stock for it? Make a *Promotion funding*
 | **By item** | the price now and in the offer, the cost, what a unit earns now and will earn, the units sold then, and what to look at. Where stores differ, the store that earns the least |
 | **By store** | the units sold then, on hand, on order, what the store sold on the *Last like promotion*, and what it is short of |
 
+![An offer checked before its first day, on a demo site: 1 of 3 items below cost, 56.02 of margin in the offer beside 214.12 now, 333 units needed from 87, one store short of stock, and the days compared](../samples/s70_supplier_funding/screenshots/07_offer_check.png)
+
+![The same check by item: the price now and offered, the cost, what a unit earns now and will earn, the units sold then, and what to look at](../samples/s70_supplier_funding/screenshots/08_offer_items.png)
+
 - **Change the promotion and press again,** as often as you like. From the first day on, the check stays as it was, beside the results.
 - **Next week's offers side by side:** the list *Offer checks*.
 - **The last like promotion:** choose it on the funding, and each store shows the units it sold on it.

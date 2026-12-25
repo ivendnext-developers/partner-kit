@@ -327,6 +327,7 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
     lines, total = [], {"units": 0.0, "now": 0.0, "there": 0.0, "paid": 0.0, "sales_now": 0.0, "sales_there": 0.0}
     for item in names:
         row = items[item]
+        name = _t(row.get("item_name")) or item
         kept = row.get("is_stock_item") is None or _n(row.get("is_stock_item")) == 1
         met = [s for s in stores if sold.get((item, s), 0) > 0 or sum(stock.get((item, s), (0, 0))) > 0]
         unsold = item in named and not any(sold.get((item, s), 0) > 0 for s in stores)       # a new line: a store that holds none has it to come
@@ -346,7 +347,7 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
             if kept and (miss > 0.0005 or ((unsold or not met) and miss > -0.0005)):
                 short.append(c["store"])
                 if miss > 0.0005 or unsold:         # a line of a group that no store has or sells says so on its own line alone
-                    b["short"].append((-miss, f"{item} ({_q(miss)})" if miss > 0.0005 else item))
+                    b["short"].append((-miss, name + (f" ({_q(miss)})" if miss > 0.0005 else "")))
         low = min(good, key=lambda c: (c["there"] - c["cost"], c["store"])) if good else None
         under = [c for c in good if below(c["there"], c["cost"])]
         words, why = [], sorted({c["why"] for c in cells} - {""})
@@ -361,7 +362,7 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
             words.append("No store has sold it yet")
         units = sum(c["units"] for c in cells)
         shown = low or next((c for c in cells if "now" in c), {})
-        lines.append({"item": item, "item_name": _t(row.get("item_name")) or item, "units_before": spf._r(units),
+        lines.append({"item": item, "item_name": name, "units_before": spf._r(units),
                       "price_now": spf._r(shown.get("now", 0.0)), "price_offer": spf._r(shown.get("there", 0.0)), "currency": currency,
                       "cost": spf._r(low["cost"]) if low else 0.0,
                       "margin_now": spf._r(low["now"] - low["cost"]) if low else 0.0,

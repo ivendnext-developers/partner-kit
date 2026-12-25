@@ -41,6 +41,8 @@ More: the [recipe](../../recipes/supplier_funding.md).
 
    ![The supplier pays set to Nothing (our own promotion), with its help text](screenshots/03_own_promotion.png)
 4. Before the promotion's first day, press **Work out** on its *Promotion funding*: **Before the first day** says what to look at. Change the promotion or drop it, and press again. The list *Offer checks* puts next week's offers side by side.
+
+   ![An offer checked before its first day, on a demo site: 1 of 3 items below cost, 56.02 of margin in the offer beside 214.12 now, 333 units needed from 87, one store short of stock, and the days compared](screenshots/07_offer_check.png)
 5. Press **Work out** whenever you want the results. After the promotion's last day, press it again: it makes the claim in *Draft*. The buyer opens it (under *Connections* on the funding, or the *Supplier claims* list) and presses **Check and send**. The app works the claim out again. If its amount is still right, the claim is *Sent*: print it and give it to the supplier (the app sends nothing outside iVendNext). If goods came back, an order was cancelled or the terms changed since, the claim stays in *Draft* with the new figures and the message says both amounts: look it over and press **Check and send** again. The buyer presses **Agree** (under *Actions*) once the supplier accepts it. When the accounts team books the supplier's credit note, the buyer types its number on the claim.
 
    ![A Supplier claim: 25.00 a unit on 7 units, one returned unit taken off, 150.00 with the cap applied, and the credit note number](screenshots/04_claim.png)
@@ -121,6 +123,10 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - One calendar of promotions, campaigns and store events is iVendFramework's **Calendar View** on the promotion, set up in Desk: no app part.
 
 ## Versions
+
+### 0.8.1
+
+- **By store** names the items that a store is short of. 0.8.0 gave their codes (found on the walk of 25 December). The service only; the manifest is unchanged.
 
 ### 0.8.0
 
