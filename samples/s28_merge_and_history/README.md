@@ -33,7 +33,7 @@ ivn try
 
 ## Try it at the till
 
-- Choose a customer and press Customer history; the till shows their last sales and who served.
+- Add an item and a customer to the sale and press Customer history; the till shows their last sales and who served.
 - In Desk, tick two draft stock counts and press Merge counts; one new draft count has the items of both.
 - We have not yet pressed the button on the Desk list and its dialog, or the till's Customer history key. We drove both only through the same server calls.
 - Close the till day when you are done.

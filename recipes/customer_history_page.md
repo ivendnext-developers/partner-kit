@@ -4,7 +4,7 @@
 
 *The page opened with a till-shaped context for a customer with three sales: the store, who served and each discount.*
 
-This recipe shows a customer's last visits on the till, with who served them and each discount. A cashier wants to see, for the customer on the sale, the last visits: when, in which store, **who served** them, and **the discount** on the sale and on each line. The recipe builds it as a **partner page**, a web page of yours that iVendNext opens inside the till or Desk. A key on the till (and a page in Desk for a customer) opens your page. Your server reads the customer's sales over the record API and shows them. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who has read [the partner page recipe](partner_page.md).
+This recipe shows a customer's last visits on the till, with who served them and each discount. A cashier wants to see, for the customer on the sale, the last visits: when, in which store, **who served** them, and **the discount** on the sale and on each line. The recipe builds it as a **partner page**, a web page of yours that iVendNext opens inside the till or Desk. A key on the till opens your page. In Desk, it opens at an address that names the customer. Your server reads the customer's sales over the record API and shows them. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who has read [the partner page recipe](partner_page.md).
 
 **Reference implementation:** `samples/s28_merge_and_history/` (*Customer history*). The sample's other way in is a Desk button ([the merge recipe](merge_documents.md)).
 
