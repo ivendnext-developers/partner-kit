@@ -10,7 +10,7 @@ A customer group in iVendNext is a static list, and it carries prices, tax and c
 
 1. Make a record type of your own for **customer activity**: the customer (fetch their name), the customer group, the home store, the last visit, and visits and net spend for each period you count (S79: 90 and 365 days). Make every field read only: your service writes them.
 2. Make a record type for the **segment**: a tick and figures for each condition, a table of stores and one of customer groups, and the fields your service writes back (how many members, how many still to come, a note).
-3. Make a record type for the **member**: the segment, the customer, and the customer's name, phone and e-mail fetched by the site (`fetch_from`), so your service never reads them. Show the members under the segment with a `links` entry (list the member type before the segment in the manifest).
+3. Make a record type for the **member**: the segment, the customer, and the customer's name, phone and e-mail fetched by the site (`fetch_from`), so your service never asks for them (the site's answer to a member written brings the whole record back: drop it, and say so). Show the members under the segment with a `links` entry (list the member type before the segment in the manifest).
 4. Put a workflow on the segment (*Draft*, *Active*, *Paused*), held by the people who build lists.
 5. A hosted function on an hourly schedule, and a Desk action **Count** on the segment. A second one, **What they buy**, has a service of its own: a button added to a listed service clears its consent at the update.
 

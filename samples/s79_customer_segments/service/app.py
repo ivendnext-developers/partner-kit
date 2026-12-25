@@ -27,9 +27,10 @@ Profile, Warehouse, Customer and System Settings, the Consent app's purposes and
 Read on them, the Loyalty Journal, Loyalty Level and Loyalty Setup, and the app's own records. It reads per-customer
 counts and net totals, the days of the sales of a customer whose last visit was an order cancelled whole, and each
 loyalty member's tick, program, level and points by expiry day, by customer ID (on a site that names customers by their
-name, the ID is the name); and, for *What they buy*, net totals by item group. Never a phone, an e-mail, an item or a
-sale line by itself; the members' names and phones are fetched by the retailer's own site. Nothing it reads is kept here
-after the pass or the press.
+name, the ID is the name); and, for *What they buy*, net totals by item group. It never asks for a phone, an e-mail, an
+item or a sale line by itself: the members' names and phones are fetched by the retailer's own site, whose answer to a
+member written brings them back, and ``insert`` and ``update`` drop it. Nothing it reads is kept here after the pass or
+the press.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_COUNT_SECRET and IVN_BUYS_SECRET
