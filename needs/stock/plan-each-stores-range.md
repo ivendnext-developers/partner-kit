@@ -3,7 +3,7 @@ id: plan-each-stores-range
 title: Plan each store's range item by item, and let the ordering follow
 area: stock
 topic: who-sees-stock
-asks: Decide which items each store or group of stores sells, from when to when, with one approval, and start and stop their reordering from the plan
+asks: Decide which items each store or group of stores sells, from when to when, with one approval, and start and stop their reordering from the plan; buy the first quantity by color and size
 status: ready-with-limits
 door: desk-action
 blocked-by: -
@@ -18,9 +18,10 @@ Record types in iVendNext Desk, your manifest's own: store clusters, the range, 
 
 ## Limits
 - It needs release 27.1.0.
-- It plans a style whole, never one color or size, and works out no quantity.
+- It plans a style whole or one color of it, never one size, and works out no reorder quantity.
+- A first order is a draft for a buyer to submit. A size that ran out last season is marked, not corrected.
 - It places no order. *Replenishment* drafts each store's request for a buyer to submit, the site submits its own daily requests, or a buyer orders by hand.
 - An item outside a store's range can still be sold at its till.
 
 ## Tell the customer
-You decide what each store sells and from which day. Once a change is approved, each new item that has a similar item with sales gets its reorder level in time, and the change names any that do not. Items that leave stop being ordered, and each store with an e-mail address is told.
+You decide what each store sells and from which day. Once a change is approved, each new item that has a similar item with sales gets its reorder level in time, and the change names any that do not. Items that leave stop being ordered, and each store with an e-mail address is told. For a launch you type how many each store gets: the app splits it by size and drafts the requests.

@@ -88,6 +88,10 @@ class PageTest(unittest.TestCase):
         self.assertEqual(c[4][0], ["New from 1 Mar 2027", "No sales of its own", "Like Runner:", "1,584 sold, 2.9 a week a store"])
         self.assertEqual((c[5][0][0], c[5][1][-1]), ("Joins 15 Mar 2027, waiting for approval", "New size with no level: Black 13"))
 
+    def test_a_style_in_range_by_its_colors_is_not_said_to_be_outside_it(self):
+        g = {**GRID, "rows": [row("road", [None, [38, 2, 0.7, 5, 0, 1, 0, 1], {"colors": ["Slate", "Sand"]}], [None, NONE])]}
+        self.assertEqual(self.run_("tally", grid=g, lines=[])["tally"]["outside"]["items"], 0)
+
     def test_the_box_names_what_can_be_done_and_chooses_nothing(self):
         out = self.run_("cell", grid=GRID)
         self.assertEqual((out["now"], out["fields"], out["buttons"]), ("In range.", ["stop", "last"], ["Close", "Take out of Main street"]))

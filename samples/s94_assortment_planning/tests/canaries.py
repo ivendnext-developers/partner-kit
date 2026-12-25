@@ -22,6 +22,9 @@ E, C, G = "test_service.ExamplesTest.", "test_service.ChangeTest.", "test_servic
 W, K, O, B = "test_service.WritingTest.", "test_service.ClusterTest.", "test_service.OrderTest.", "test_service.PressTest."
 M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.ManyTest.", "test_retailer_steps.RetailerStepsTest."
 PJ, J = "service/page.js", "test_page_js.PageTest."
+BY, OR = "buy.py", "service/orders.py"
+BC, BD, BB, BR = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Request"))
+OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "Move", "Cancel", "Curve", "Color"))
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
 CANARIES = [
@@ -112,6 +115,62 @@ CANARIES = [
     ("a key follows no redirect", H, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_key_follows_no_redirect"),
     ("names are cut by the length of the address", H, "or len(out[-1]) == BATCH or size > room:", "or len(out[-1]) == BATCH:", D + "test_long_names_are_read_in_addresses_a_site_takes"),
     ("one retailer's odd record stops no other", S, "            except Exception as e:      # noqa: BLE001 — one retailer's odd record never stops the next one's levels", "            except ZeroDivisionError as e:", N + "test_one_retailers_trouble_never_stops_the_next_ones_levels"),
+    # a first order: the split
+    ("dealt across the cluster, not store by store alike", BY, "        got = [0] * len(shares)\n        for _", "        got, count, has = [0] * len(shares), 0, [0] * len(shares)\n        for _", BD + "test_example_a_the_same_for_each_store"),
+    ("a tie goes to the smaller size", BY, "w[i], -i))", "w[i], i))", BD + "test_a_tie_goes_to_the_smaller_size"),
+    ("typed shares pass no hundred", BY, "typed[i] = min(got, left)", "typed[i] = got", BC + "test_typed_shares_pass_no_hundred_and_the_one_cut_says_so"),
+    ("the others share what is left", BY, "left * free[i] / total", "Fraction(100) * free[i] / total", BC + "test_a_typed_share_is_kept_and_the_others_share_what_is_left"),
+    ("a size that came and one that never did are told apart", BY, 'if came else "Never received', 'if True else "Never received', BC + "test_two_different_facts_of_a_size_that_sold_none_and_one_that_ran_out"),
+    ("too few sold is said", BY, "0 < self.sold < FEW_SOLD * len(self.rows)", "0 < self.sold < 0", BC + "test_fewer_than_ten_for_each_size_is_too_few"),
+    ("the store that sells most is dealt first", BY, "key=lambda s: (-num(self.weeks.get(s)), s)", "key=lambda s: s", OD + "test_the_store_that_sells_most_is_dealt_first"),
+    ("sizes stand in the retailer's own order", H, 'items.rank[(r["name"].casefold(), rng.fold(r.get("value")))] = int(rng.num(r.get("idx")))', "pass", OC + "test_letters_stand_in_the_retailers_own_order_and_a_waist_with_its_length"),
+    ("a share a person typed stands at the next send", OR, "doc = before or made.get(key)", "doc = made.get(key)", OC + "test_it_is_made_once_and_a_share_typed_on_it_stands_at_the_next_send"),
+    ("the shares typed stand when it is read again", OR, '{rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []}', "{}", OC + "test_read_again_the_shares_a_person_typed_stand"),
+    ("a size's stores are read from the ledger", H, '["actual_qty", ">", 0], ["is_cancelled", "=", 0], ["posting_date", "<=",', '["actual_qty", "<", 0], ["is_cancelled", "=", 0], ["posting_date", "<=",', OC + "test_it_is_made_once_and_a_share_typed_on_it_stands_at_the_next_send"),
+    # what is drafted
+    ("raised to the least order", BY, "    qty = max(qty, least)\n", "", "test_buy.BoughtTest.test_example_c_cases_and_a_least_order"),
+    ("the header names no store", BY, '{"material_request_type": kind,', '{"set_warehouse": store, "material_request_type": kind,', BR + "test_the_header_names_no_store_and_the_title_the_day"),
+    ("a day that has passed is today", BY, "max(rng.day(v) or today, today)", "rng.day(v) or today", OD + "test_a_change_approved_after_its_day_drafts_requests_required_today_and_says_so"),
+    ("five hundred lines a request", BY, "        if len(lots[-1]) == LINES:\n            lots.append([])\n", "", BR + "test_five_hundred_lines_a_request_and_one_for_each_warehouse_it_is_moved_from"),
+    ("a draft made by a pass that was cut off is found", OR, 'elif (was := made.get((p["first_kind"], p["item"]))):', "elif (was := None):", OD + "test_a_pass_cut_off_after_a_draft_makes_no_second_one"),
+    ("one refused is tried again the next day", OR, '**({"to_draft": 1} if undrafted else {})', "**{}", OD + "test_a_request_the_site_refuses_says_why_and_is_tried_again_the_next_day"),
+    ("a style of several colors is ordered color by color", BY, 'if sized and not x.get("color") and len(items.colors(item)) > 1', "if False", OD + "test_what_is_wrong_with_a_first_order_is_said_before_the_send"),
+    ("no split, no send", BY, "if c and (c.wrong or not sum(c.share))", "if c and c.wrong", OD + "test_a_similar_item_that_sold_nothing_gives_no_split_and_the_line_says_what_to_do"),
+    ("a missing supplier is said", BY, "        return out + self._bare(", "        return out or self._bare(", OD + "test_an_item_with_no_usual_supplier_is_named_before_the_approval"),
+    # a first order and a level never order the same goods
+    ("a level waits for its goods", S, '["status", "=", rng.ON], [t, "waits", "=", 0], ', '["status", "=", rng.ON], ', OL + "test_nothing_starts_the_level_but_the_goods"),
+    ("their arrival starts it", OR, 'now.update(waits=0, day=today.isoformat())', "pass", OL + "test_nothing_starts_the_level_but_the_goods"),
+    ("a store that orders it already gets none", BY, '                if p["already"]:\n', "                if False:\n", OL + "test_a_store_that_orders_it_already_gets_no_first_order"),
+    ("a store's own line has its own quantity", BY, 'if plan.now.decides(line, p["store"], p["color"]):', "if True:", OL + "test_a_store_with_a_line_of_its_own_takes_its_own_quantity_alone"),
+    ("a store of two clusters gets it once", BY, "                self.open[(z, store)] = HERE", "                pass", OL + "test_a_store_of_two_clusters_gets_it_once"),
+    ("no second first order while one is coming", BY, "                if (z, store) in self.open:\n", "                if False:\n", OL + "test_a_second_change_drafts_no_second_first_order"),
+    ("nor of two approved side by side", OR, 'if p["does"] == rng.JOIN and (other := taken.get((p["item"], store))):', "if (other := None):", OL + "test_of_two_sent_side_by_side_the_second_approved_drafts_none"),
+    ("a lost first order is said", BY, "    return bool(num(p.get(\"waits\"))) and not num(p.get(\"first_open\"))", "    return False and not num(p.get(\"first_open\"))", OL + "test_a_deleted_draft_starts_nothing_until_a_person_says_so"),
+    ("the press leaves what is coming", OR, "mine = [p for p in waits if buy.may_start(p, site.today)]", "mine = waits", OL + "test_a_press_leaves_the_levels_whose_goods_are_coming"),
+    ("a week with nothing arrived may be handed over", BY, "need and need <= today - datetime.timedelta(days=7))\n\n\ndef", "False)\n\n\ndef", OL + "test_sent_a_week_ago_with_nothing_arrived_may_be_handed_over"),
+    ("no level where none was asked for", R, "            if not wants_level(line):\n                for p", "            if False:\n                for p", OL + "test_no_level_where_none_was_asked_for"),
+    ("a first quantity at its level is said", BY, 'p["first_qty"] <= p["level"]', 'p["first_qty"] < p["level"]', OL + "test_a_first_quantity_at_its_level_is_said_before_the_approval"),
+    ("a change is not carried out while an order is coming", S, "not trouble and not waits and not coming)", "not trouble and not waits)", OL + "test_a_one_off_buy_is_carried_out_once_it_has_arrived"),
+    ("an amended request is followed", OR, "        rows += read(set(amended.values()))\n", "        amended = {}\n", OL + "test_a_request_canceled_and_amended_is_followed_under_its_new_number"),
+    ("nothing to start for an item taken out since", OR, "            self.no_longer_ranged(door, site, names)\n", "", OL + "test_an_item_taken_out_while_its_level_waits_for_goods_that_will_not_come"),
+    ("a closed order is not still coming", BY, 'o["status"] not in ("Closed", "Cancelled", "Completed")', "True", BB + "test_an_order_closed_leaves_the_request_as_it_was_so_the_order_is_read"),
+    ("goods on the road have not arrived", BY, 'if got.get("transfer_status") == "In Transit" else ordered', "if False else ordered", OM + "test_goods_moved_in_one_step_and_through_another_warehouse"),
+    # the warehouse's buy
+    ("what it has is taken off", BY, "free = min(units, max(0.0, there + coming - taken))", "free = 0.0", OM + "test_a_warehouse_with_enough_buys_nothing"),
+    ("what it promised is not free", BY, "there + coming - taken", "there + coming", OM + "test_what_the_warehouse_has_and_has_coming_is_taken_off_and_what_it_promised_is_not"),
+    ("a purchase nobody submitted yet is on its way", BY, 'num(h.get("on_order")) + num(self.asked.get((z, wh)))', 'num(h.get("on_order"))', OM + "test_what_the_warehouse_has_and_has_coming_is_taken_off_and_what_it_promised_is_not"),
+    ("no 1.0 warning where the buy is drafted", R, "self._from_warehouse(line, [p for p in start if not p[\"first_qty\"]])", "self._from_warehouse(line, start)", OM + "test_example_c_each_store_a_transfer_and_the_warehouse_one_purchase_in_whole_cases"),
+    # canceled
+    ("a canceled change's drafts go", OR, "        for k in sorted(gone):\n            door.delete(MR, k)\n", "", OX + "test_a_change_canceled_the_day_before_takes_its_drafts_with_it_and_names_what_was_submitted"),
+    ("a draft a buyer added to is left", OR, "if state == 0 and items <= ours}", "if state == 0}", OX + "test_a_change_canceled_the_day_before_takes_its_drafts_with_it_and_names_what_was_submitted"),
+    ("goods in a store: no cancel", OR, '**({"begun": 1} if arrived else {})', "**{}", OX + "test_once_goods_have_arrived_it_cannot_be_canceled"),
+    # one color
+    ("a color's line wins over its style's", R, "(self.line(item, cluster, store, color) if color else None) or self.line(item, cluster, store)", "self.line(item, cluster, store) or self.line(item, cluster, store, color)", OK + "test_one_color_taken_out_leaves_the_others_and_the_sizes_made_later"),
+    ("a style's line leaves such a color alone", R, "if not (add and self._apart(line, c))}", "}", OK + "test_in_one_place_a_colors_line_wins_over_its_styles"),
+    ("a style taken out takes its colors' lines", R, 'if line["does"] == OUT and not k else []', "if False else []", OK + "test_a_style_taken_out_whole_takes_its_colors_with_it_and_a_cancel_gives_them_back"),
+    ("one color taken out stops no style", R, "                if whole and stops:  ", "                if stops:  ", OK + "test_one_color_taken_out_leaves_the_others_and_the_sizes_made_later"),
+    ("the similar color named is the one read", R, "items.opened(similar, color)}", "items.opened(similar)}", OC + "test_the_similar_color_alone_is_read_where_the_planner_names_it"),
+    ("the page writes over no color's line", PG, 'if not x.get("color")}      # a color', "}      # a color", "test_page.ColorTest.test_a_press_on_the_style_leaves_the_colors_line_in_the_change_as_it_is"),
     # the page: whose it is
     ("a context is the site's own", PG, "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n", "    if False:\n", PO + "test_the_sites_context_opens_it_and_a_forged_or_an_old_one_does_not"),
     ("a session is the service's own", PG, "if not any(hmac.compare_digest(_sign(s.decode(), token.split(\".\")[0]), token.split(\".\")[1]) for s in secrets)", "if not secrets", PO + "test_a_session_runs_out_and_cannot_be_made_up"),
@@ -139,7 +198,7 @@ CANARIES = [
     ("one line for an item on two rows", PG, "put = list({(x[\"item\"], x[\"cluster\"], x[\"store\"]): x for x in put}.values())", "pass", PP + "test_an_item_on_two_rows_is_one_line_and_the_later_row_stands"),
     ("a lost answer makes no second draft", PG, "body = {**body, \"change\": lost[0][\"name\"]} if lost else body", "pass", PS + "test_an_answer_that_was_lost_makes_no_second_draft"),
     ("a line changed in Desk has its own sales read", S, '.get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)', '.get("noted") for x in lines)', PS + "test_a_line_changed_in_desk_has_its_own_sales_read"),
-    ("a size made after a store's own line is named there", PG, "fresh.get((i, store), [])])", "[]])", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
+    ("a size made after a store's own line is named there", PG, "fresh.get((i, store), []), cells", "[], cells", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
     ("a new color starts like its own style's best", R, "if same and (same != item or any(figure(", "if same or (same != item or any(figure(", PR + "test_a_color_made_after_the_plan_starts_like_its_own_styles_best"),
     ("page: an item needs a similar one where it never sold", PJ, "&& quietAt(row, k) && !likeOf(row)) out.nolevel", "&& quiet(row) && !likeOf(row)) out.nolevel", J + "test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold"),
     ("page: nothing is said of sales not read", PJ, "if (S.grid.unread && !c[1]) return [", "if (false) return [", J + "test_nothing_is_said_of_sales_that_were_not_read"),

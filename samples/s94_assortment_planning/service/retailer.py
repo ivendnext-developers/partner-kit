@@ -24,11 +24,12 @@ READ_S, REPORT_S, WRITE_S = 30.0, 110.0, 110.0      # one read; one store's repo
 READERS = 3                          # stores read at once: more is no faster (50,000 items a store: 3 in 17 s, 6 in 40 s)
 BATCH, NAMES_BYTES = 100, 2400       # names in one read's filter, and their length in its address: a site refuses a line over 4,094 bytes
 INSERTS, UPDATES = 200, 500          # records in one call: the site's own limit for new ones
+REQUESTS = 20                        # requests of up to 500 lines each in one read
 REPORT, WRITER, DRAFTER = "Reorder Levels by Store", "set_reorder_levels", "replenishment_draft"
 API = "ivendnext_mpos.api.v1."
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
 AGENTS, REPLENISHMENT = "Retail AI Agents", "Replenishment"
-ITEM_FIELDS = ["name", "item_name", "item_group", "variant_of", "has_variants", "stock_uom", "disabled", "end_of_life", "is_stock_item", "lead_time_days", "min_order_qty"]
+ITEM_FIELDS = ["name", "item_name", "item_group", "variant_of", "has_variants", "stock_uom", "disabled", "end_of_life", "is_stock_item", "lead_time_days", "min_order_qty", "purchase_uom", "default_material_request_type", "brand"]
 
 
 class TenantError(Exception):
@@ -205,6 +206,7 @@ class Site:
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
             self.zone = datetime.timezone.utc
         self.today = datetime.datetime.fromtimestamp(now, self.zone).date()
+        self.weeks, self.mostly = {}, {}                     # filled by ``sold``
 
     # ---- reads ----
 
@@ -216,7 +218,7 @@ class Site:
         rows += [r for r in by_names(lambda b: door.rows("Item", ITEM_FIELDS, [["variant_of", "in", b]]), styles) if r["name"] not in names]
         every, sizes = [r["name"] for r in rows], [r["name"] for r in rows if r.get("variant_of")]
         attr, home = "Item Variant Attribute", "Item Default"
-        return rng.Items(rows, by_names(lambda b: door.rows("Item", ["name", f"{child(attr, 'attribute')} as attribute", f"{child(attr, 'attribute_value')} as value"], [["name", "in", b]]), sizes),
+        return rng.Items(rows, by_names(lambda b: door.rows("Item", ["name", f"{child(attr, 'attribute')} as attribute", f"{child(attr, 'attribute_value')} as value", f"{child(attr, 'idx')} as idx"], [["name", "in", b]]), sizes),
                          by_names(lambda b: door.rows("Item", ["name", f"{child(home, 'company')} as company", f"{child(home, 'default_warehouse')} as warehouse"], [["name", "in", b]]), every))
 
     def levels(self, names, stores=None) -> dict:
@@ -245,7 +247,7 @@ class Site:
         return out
 
     def book(self, items) -> rng.Book:
-        fields = ["name", "item", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change"]
+        fields = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "similar_color", "range_change"]
         return rng.Book(self.clusters, by_names(lambda b: self.door.rows(rng.RANGE, fields, [["item", "in", b]]), items))
 
     def group_of(self, groups: set) -> str:
@@ -258,7 +260,8 @@ class Site:
         return min((g for g in rows.values() if g["lft"] <= low and g["rgt"] >= high), key=lambda g: g["rgt"] - g["lft"], default={"name": ""})["name"]
 
     def sold(self, stores, group: str, first, last, wanted: set | None, end: float, told=None) -> dict:
-        """{store: {item: the report's line}}, one run for each store."""
+        """{store: {item: the report's line}}, one run for each store. ``weeks`` and ``mostly`` keep what the whole answer says of a
+        store: a week's sales of the category, and how most of its levels order."""
         out, stores, lock = {}, sorted(stores), threading.Lock()
 
         def run(store):
@@ -272,9 +275,88 @@ class Site:
                 if e.code is None and time.monotonic() >= end - 1:
                     raise Late from None
                 raise
+            kinds = [k for r in got if r.get("level_now") is not None and (k := r.get("request_type"))]
             with lock:
+                self.weeks[store] = sum(rng.a_day(r, first, last) for r in got if rng.num(r.get("sold")) > 0) * 7
+                self.mostly[store] = min(set(kinds), key=lambda k: (-kinds.count(k), k), default="")
                 out[store] = {r["item_code"]: r for r in got if wanted is None or r["item_code"] in wanted}
                 if told and len(out) % 10 == 0:
                     told(len(out))
         together([lambda s=s: run(s) for s in stores], READERS)
         return out
+
+    # ---- what a first order needs ----
+
+    def ranks(self, items: rng.Items) -> None:
+        """Each attribute's values in the order the retailer keeps them: S, M, L, XL."""
+        t, names = "Item Attribute Value", {a for got in items.attr.values() for a in got if not rng.COLOR.search(a)}
+        for r in by_names(lambda b: self.door.rows("Item Attribute", ["name", f"{child(t, 'attribute_value')} as value", f"{child(t, 'idx')} as idx"], [["name", "in", b]]), names):
+            items.rank[(r["name"].casefold(), rng.fold(r.get("value")))] = int(rng.num(r.get("idx")))
+
+    def group_items(self, group: str) -> rng.Items:
+        """The sizes of every style of a category."""
+        rows = {g["name"]: g for g in self.door.rows("Item Group", ["name", "lft", "rgt"], [])}
+        top = rows.get(group) or {"lft": 0, "rgt": -1}
+        names = [g["name"] for g in rows.values() if top["lft"] <= g["lft"] and g["rgt"] <= top["rgt"]]
+        return self.items({r["name"] for r in by_names(lambda b: self.door.rows("Item", ["name"], [["item_group", "in", b], ["has_variants", "=", 1]]), names)})
+
+    def came(self, items, last) -> dict:
+        """{item: the stores it ever came to, by the last day}: from what the stock ledger shows coming in, never from a stock record,
+        which can stand though nothing ever arrived."""
+        out: dict = {}
+        for r in by_names(lambda b: self.door.rows("Stock Ledger Entry", ["item_code", "warehouse", "count(name) as times"],
+                                                   [["item_code", "in", b], ["actual_qty", ">", 0], ["is_cancelled", "=", 0], ["posting_date", "<=", last.isoformat()]], group_by="item_code, warehouse"), items):
+            out.setdefault(r["item_code"], set()).add(r["warehouse"])
+        return out
+
+    def moved_in(self, items, since) -> dict:
+        """{(item, store): what transfers brought there since a day}: a request that travels in two steps never says what was received."""
+        return {(r["item_code"], r["warehouse"]): rng.num(r["qty"]) for r in by_names(lambda b: self.door.rows("Stock Ledger Entry", ["item_code", "warehouse", "sum(actual_qty) as qty"],
+                [["item_code", "in", b], ["voucher_type", "=", "Stock Entry"], ["actual_qty", ">", 0], ["is_cancelled", "=", 0], ["posting_date", ">=", since.isoformat()]], group_by="item_code, warehouse"), items)}
+
+    def units(self, items: rng.Items, codes) -> dict:
+        """{item: (its buying unit, how many are in one)}, for the items bought in another unit than they are stocked in."""
+        t, buys = "UOM Conversion Detail", {c: u for c in codes if (u := (items.row.get(c) or {}).get("purchase_uom")) and u != items.row[c].get("stock_uom")}
+        return {r["name"]: (r["uom"], rng.num(r["factor"])) for r in by_names(lambda b: self.door.rows("Item", ["name", f"{child(t, 'uom')} as uom", f"{child(t, 'conversion_factor')} as factor"], [["name", "in", b]]), buys)
+                if r.get("uom") == buys[r["name"]] and rng.num(r.get("factor"))}
+
+    def supplied(self, items: rng.Items, codes) -> set:
+        """The items with a usual supplier: their own, their group's or their brand's, as *PO Builder* looks for one. No name is read."""
+        t = "Item Default"
+        read = lambda kind, names: {r["name"] for r in by_names(lambda b: self.door.rows(kind, ["name"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names)}      # noqa: E731
+        row = {c: items.row.get(c) or {} for c in codes}
+        own, groups, brands = together([lambda: read("Item", codes), lambda: read("Item Group", {r.get("item_group") for r in row.values()}), lambda: read("Brand", {r.get("brand") for r in row.values()})])
+        return {c for c, r in row.items() if c in own or r.get("item_group") in groups or r.get("brand") in brands}
+
+    def requested(self, codes) -> tuple[dict, dict]:
+        """({(item, warehouse): what open transfer requests still take from it}, {(item, warehouse): what purchase requests nobody has
+        submitted yet would bring it}). The stock record counts neither."""
+        t, taken, asked = "Material Request Item", {}, {}
+        fields = ["name", "docstatus", "material_request_type as type", *(f"{child(t, f)} as {a}" for f, a in (("item_code", "item"), ("warehouse", "store"), ("from_warehouse", "source"), ("stock_qty", "qty"), ("ordered_qty", "sent")))]
+        for r in by_names(lambda b: self.door.rows("Material Request", fields, [["docstatus", "<", 2], ["status", "not in", ["Stopped", "Cancelled", "Transferred"]], ["material_request_type", "in", ["Purchase", "Material Transfer"]],
+                                                                               [t, "item_code", "in", b]]), codes):
+            if r["type"] == "Material Transfer" and r.get("source"):
+                k = (r["item"], r["source"])
+                taken[k] = taken.get(k, 0.0) + max(0.0, rng.num(r["qty"]) - rng.num(r["sent"]))
+            elif r["type"] == "Purchase" and not rng.num(r["docstatus"]):
+                k = (r["item"], r["store"])
+                asked[k] = asked.get(k, 0.0) + rng.num(r["qty"])
+        return taken, asked
+
+    def prices(self, codes, stores) -> tuple[dict, str]:
+        """({item: its list price}, the money), at the list the till of one of these stores uses; nothing where none has a till."""
+        till = next((p["name"] for p in self.door.rows("POS Profile", ["name", "warehouse"], [["disabled", "=", 0]], order_by="name asc") if p["warehouse"] in stores), "")
+        codes, out, money = sorted(codes), {}, ""
+        for i in range(0, len(codes) if till else 0, 500):
+            got = self.door.call("item_prices", pos_profile=till, items=codes[i:i + 500]) or {}
+            money = got.get("currency") or money
+            out.update({p["item_code"]: rng.num(p.get("price_list_rate")) for p in got.get("items") or []})
+        return out, money
+
+    def open_firsts(self, codes, but: str = "", drafted_for: str = "") -> dict:
+        """{(item, store): the change whose first order has not arrived there yet}. ``drafted_for``: at that store alone, and only those
+        that have a request."""
+        t = rng.NOTICE_LINE
+        rows = by_names(lambda b: self.door.rows(rng.NOTICE, ["store", "range_change", "change_title", f"{child(t, 'item')} as item"],
+                                                 [["status", "=", rng.ON], [t, "first_open", "=", 1], [t, "arrived", "=", 0], [t, "does", "=", rng.JOIN], *([["store", "=", drafted_for], [t, "request", "is", "set"]] if drafted_for else []), [t, "item", "in", b]]), codes)
+        return {(r["item"], r["store"]): r.get("change_title") or r["range_change"] for r in rows if r["range_change"] != but}

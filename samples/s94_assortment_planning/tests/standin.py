@@ -13,6 +13,7 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIELD = re.compile(r"^`tab(.+?)`\.(\w+)(?: as (\w+))?$")
 SUM = re.compile(r"^(min|count)\(`tab(.+?)`\.(\w+)\) as (\w+)$")
+PLAIN = re.compile(r"^(sum|count)\((\w+)\) as (\w+)$")
 TODAY = datetime.date(2027, 2, 12)
 NOW = [TODAY]                        # the day it is at the site: a test moves it
 
@@ -32,7 +33,7 @@ class Row(dict):
 class Door:
     def __init__(self, rng, app, workflow=None):
         self.rng, self.app = rng, app
-        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items"}
+        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes"}
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
         self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
@@ -46,6 +47,8 @@ class Door:
         self.put("Item Group", "All Item Groups", lft=1, rgt=10)
         self.put("Item Group", "Shoes", lft=2, rgt=3)
         self.put("Item Group", "Boots", lft=4, rgt=5)
+        self.put("Item Attribute", "Size", values=[{"attribute_value": str(v), "idx": i} for i, v in enumerate(("XS", "S", "M", "L", *range(6, 14)), start=1)])
+        self.put("Item Attribute", "Color", values=[])
 
     # ---- what the retailer has ----
     def put(self, doctype, name, **row):
@@ -57,10 +60,10 @@ class Door:
         return self.put("Warehouse", name, **{"company": "Ace", "is_group": 0, "disabled": 0, "custom_is_retail_store": 1, "email_id": email or f"{name.lower().replace(' ', '.')}@ace.example", **more})
 
     def item(self, code, group="Shoes", of=None, warehouse=None, **more):
-        attrs = more.pop("attrs", {})
+        attrs, supplier = more.pop("attrs", {}), more.pop("supplier", None)
         return self.put("Item", code, **{"item_name": code, "item_group": group, "variant_of": of, "has_variants": 0, "stock_uom": "Nos", "disabled": 0, "end_of_life": None, "is_stock_item": 1, "lead_time_days": 0, "brand": "", "image": "", "creation": "2026-01-05 09:00:00",
-                                         "min_order_qty": 0, "reorder_levels": [], "attributes": [{"attribute": a, "attribute_value": v} for a, v in attrs.items()],
-                                         "item_defaults": [{"company": "Ace", "default_warehouse": warehouse}] if warehouse else [], **more})
+                                         "min_order_qty": 0, "reorder_levels": [], "attributes": [{"attribute": a, "attribute_value": v, "idx": i} for i, (a, v) in enumerate(attrs.items(), start=1)], "uoms": [], "purchase_uom": None, "default_material_request_type": "Purchase",
+                                         "item_defaults": [{"company": "Ace", "default_warehouse": warehouse, "default_supplier": supplier}] if warehouse or supplier else [], **more})
 
     def style(self, code, sizes, colors=("Black",), **more):
         self.item(code, has_variants=1, **more)
@@ -82,10 +85,11 @@ class Door:
         self.put("Bin", f"{item}@{store}", item_code=item, warehouse=store, actual_qty=stock, ordered_qty=0, indented_qty=0)
 
     def change(self, title, *lines, **more):
-        """``lines`` as (what, item, where, {more})."""
+        """``lines`` as (what, item, where, {more}); an item as TR2/Slate is one color of it."""
         name = self.insert(self.rng.CHANGE, {"change_title": title, **more})["name"]
         for does, item, where, *x in lines:
-            self.insert(self.rng.LINE, {"range_change": name, "does": does, "item": item, ("cluster" if where in self.t.get(self.rng.CLUSTER, {}) else "store"): where, **(x[0] if x else {})})
+            item, _, color = item.partition("/")
+            self.insert(self.rng.LINE, {"range_change": name, "does": does, "item": item, "color": color, ("cluster" if where in self.t.get(self.rng.CLUSTER, {}) else "store"): where, **(x[0] if x else {})})
         return name
 
     def all(self, doctype, **where):
@@ -142,6 +146,8 @@ class Door:
         self._call("insert", doctype, body)
         name = f"{doctype.split()[-1][:3].upper()}-{self.count + 1:05}"
         doc = {k: v for k, v in body.items() if k != "doctype"}
+        if doctype == "Material Request":
+            doc = self._request(doc)
         if doctype in (self.rng.LINE, self.rng.RANGE):       # fetched from the item, as the site does at a save
             it = self.t["Item"].get(doc.get("item")) or {}
             doc.update(item_name=it.get("item_name"), **({"item_group": it.get("item_group")} if doctype == self.rng.RANGE else {}))
@@ -199,6 +205,12 @@ class Door:
 
     def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
         self._call("rows", doctype, filters)
+        if group_by and (sums := [m for f in fields if (m := PLAIN.match(f))]):      # one record type's own rows added up
+            keys, groups = [k.strip() for k in group_by.split(",")], {}
+            for d in self.t.get(doctype, {}).values():
+                if all(self._passes(d.get(f[0]), f[1], f[2]) for f in filters):
+                    groups.setdefault(tuple(d.get(k) for k in keys), []).append(d)
+            return [{**dict(zip(keys, k)), **{m[3]: sum(d[m[2]] for d in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
         if group_by:
             sums = [m for f in fields if (m := SUM.match(f))]
             plain = [f for f in fields if not SUM.match(f)]
@@ -225,6 +237,51 @@ class Door:
             if all(name in r for r in out):
                 out.sort(key=lambda r, name=name: (r[name] is not None, r[name] or 0 if isinstance(r[name], (int, float)) else str(r[name] or "")), reverse=way == "desc")
         return out[:limit] if limit else out
+
+    # ---- requests and orders, as the retailer's people and iVendNext leave them ----
+    def _request(self, doc):
+        """A draft request as the site saves it, with what it refuses: a day before today, one item on two lines."""
+        for x in doc["items"]:
+            if x["schedule_date"] < doc["transaction_date"] or doc["transaction_date"] != NOW[0].isoformat():
+                raise self.app.TenantError("POST Material Request -> HTTP 417", 417, "ValidationError", "Row #1: Required By cannot be before Transaction Date.")
+            if self.t["Item"][x["item_code"]].get("refused"):
+                raise self.app.TenantError("POST Material Request -> HTTP 417", 417, "ValidationError", f"Item {x['item_code']} is not active or end of life has been reached")
+        if len({x["item_code"] for x in doc["items"]}) != len(doc["items"]):
+            raise self.app.TenantError("POST Material Request -> HTTP 417", 417, "ValidationError", "Same item cannot be entered multiple times.")
+        assert len(doc["title"]) <= 140 and "set_warehouse" not in doc
+        return {"docstatus": 0, "status": "Draft", "transfer_status": "", "amended_from": None, **doc,
+                "items": [{"from_warehouse": None, **x, "stock_qty": x["qty"] * (x.get("conversion_factor") or 1), "ordered_qty": 0, "received_qty": 0} for x in doc["items"]]}
+
+    def submit(self, *names):
+        for n in names:
+            self.t["Material Request"][n].update(docstatus=1, status="Pending")
+
+    def order(self, request, item, qty=None, status="To Receive", docstatus=1, factor=1):
+        """An order made from a request's line: some of it, or all."""
+        ln = next(x for x in self.t["Material Request"][request]["items"] if x["item_code"] == item)
+        qty = ln["stock_qty"] - ln["ordered_qty"] if qty is None else qty
+        ln["ordered_qty"] += qty if docstatus == 1 else 0
+        return self.put("Purchase Order", f"PO-{self.count + 1:05}", docstatus=docstatus, status=status, items=[{"material_request": request, "material_request_item": ln["name"], "item_code": item, "warehouse": ln["warehouse"], "stock_qty": qty, "received_qty": 0, "conversion_factor": factor}])
+
+    def receive(self, order, qty=None):
+        (ln,) = self.t["Purchase Order"][order]["items"]
+        qty = ln["stock_qty"] if qty is None else qty
+        ln["received_qty"] += qty / ln["conversion_factor"]
+        mr = next(x for x in self.t["Material Request"][ln["material_request"]]["items"] if x["name"] == ln["material_request_item"])
+        mr["received_qty"] += qty
+        self.moved("Purchase Receipt", ln["item_code"], ln["warehouse"], qty)
+
+    def send_on(self, request, item, qty=None, road=False):
+        """A transfer of a request's line: in one step, or on its way through another warehouse."""
+        r = self.t["Material Request"][request]
+        ln = next(x for x in r["items"] if x["item_code"] == item)
+        ln["ordered_qty"] += ln["stock_qty"] if qty is None else qty
+        r["transfer_status"] = "In Transit" if road else r["transfer_status"]
+        if not road:
+            self.moved("Stock Entry", item, ln["warehouse"], ln["ordered_qty"])
+
+    def moved(self, kind, item, store, qty, on=None):
+        self.put("Stock Ledger Entry", f"SLE-{self.count + 1}", item_code=item, warehouse=store, actual_qty=qty, is_cancelled=0, voucher_type=kind, posting_date=on or NOW[0].isoformat())
 
     # ---- the wrapper names ----
     def call(self, method, timeout=None, **args):

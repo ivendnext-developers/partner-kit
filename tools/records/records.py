@@ -363,6 +363,8 @@ SKIP = {
     "Retail POS Theme": "the till's look, set in POS Studio; your field rules are declared in a manifest (`field_rules`)",
     "Retail POS Theme Field": "a till theme's field rules, declared in a manifest (`field_rules`); the field rules contract describes them",
     "Fulfillment Charges": "a row of a sale's delivery charges, named once by the kit's print check",
+    "Item Attribute Value": "a row of an item attribute, one size or colour of it, read for its place in the list",
+    "Color": "the palette behind a colour field; the kit's recipes and samples say *Color* for a field of their own, never this record",
     "Item Attribute": "the sizes or colours a style's variants are made in, read by one sample for the order of their values; "
                       "not yet fetched into this reference",
     "Retail Option Group": "the option groups a dish or item offers at the till (a sample's role reads them to answer a menu); "

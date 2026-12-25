@@ -114,20 +114,28 @@ class Cells:
     """How items stand in clusters and at stores. ``changes`` {name: a change not carried into the range yet}, ``lines`` their lines."""
 
     def __init__(self, book: rng.Book, changes: dict, lines: list, today: datetime.date, mine: str = ""):
-        self.book, self.today, self.open = book, today, {}
+        self.book, self.today, self.open, self.apart = book, today, {}, {}
+        for x in book.lines.values():
+            if x.get("color"):
+                self.apart.setdefault(x["item"], []).append(x)
         for x in lines:
             c = changes.get(x.get("range_change"))
-            if c and x["range_change"] != mine:
+            if c and x["range_change"] != mine and not x.get("color"):      # a color's line says nothing of the style whole: ``colors``
                 where = ("", x["store"]) if x.get("store") else (x.get("cluster") or "", "")
                 self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), 2 if c.get("decided") == rng.YES else int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])
 
     def cluster(self, item: str, cluster: str) -> list:
-        return [stands(self.book.lines.get((item, cluster, "")), self.today), self.open.get((item, cluster, "")) or []]
+        return [stands(self.book.line(item, cluster), self.today), self.open.get((item, cluster, "")) or []]
 
     def store(self, item: str, store: str) -> list:
         """What decides at this store, and every open change that touches it: its own and its clusters'."""
         return [together([stands(x, self.today) for x in self.book.rules(store, item)]),
                 [w for k in (("", store), *((c, "") for c in sorted(self.book.member.get(store, ())))) for w in self.open.get((item, *k), [])]]
+
+    def colors(self, item: str, cluster: str = "", store: str = "") -> list:
+        """The colors in range here by a line of their own."""
+        places = [(c, "") for c in self.book.member.get(store, ())] if store else [(cluster, "")]
+        return sorted({x["color"] for x in self.apart.get(item, ()) if ((x.get("cluster") or "", x.get("store") or "") in places or store and x.get("store") == store) and self.book.live(x, self.today)})
 
     def of(self, item: str, cluster: str, store: str) -> list:
         return self.store(item, store) if store else self.cluster(item, cluster)
