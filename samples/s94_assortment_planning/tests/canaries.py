@@ -27,6 +27,8 @@ BC, BD, BB, BR = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Req
 BV, BU = "service/buyview.py", "service/buy.js"
 VS, VH, VP, VO, VC, VF, VR = (f"test_buyview.{x}Test." for x in ("Shown", "Shares", "Pack", "Own", "Colors", "Follow", "Reading"))
 OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "Move", "Cancel", "Curve", "Color"))
+SH, SO, SM, SB, SV = (f"test_share_rule.{x}Test." for x in ("Share", "Options", "Made", "Flagship", "View"))
+SU, SR = "test_share.ShareTest.", "share.py"
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
 CANARIES = [
@@ -305,6 +307,41 @@ CANARIES = [
     ("send waits for what was typed", PJ, "buyView.settled(sendNow);", "sendNow();", J + "test_send_waits_for_what_was_typed_just_now"),
     ("a store's own line can be given a first order", BU, "return x.first || x.store;", "return x.first;", J + "test_an_item_added_for_one_store_only_gets_its_first_order_there"),
     ("a store's broken pack is said", BY, "] * bool(broken), \"none\"", "] * 0, \"none\"", VP + "test_a_store_whose_pack_is_broken_is_said"),
+    # a total shared
+    ("a store raised to the least", SR, "math.ceil(exact(least) / unit) if top is None", "0 if top is None", SU + "test_a_store_that_sold_none_gets_the_least_alone"),
+    ("a store held to the most", SR, "([most] if num(most) > 0 else [])", "[]", SU + "test_every_store_at_its_most_leaves_the_rest"),
+    ("the stores in between get one multiple, found again when others are held", SR, "got = ends(at + (pool - sum(ends(at).values())) / pace) if pace else ends(at)", "got = ends(Fraction(pool) / sum(weight.values()))", SU + "test_a_first_order_with_a_least_and_a_most"),
+    ("the largest parts first", SR, "key=lambda s: (units[s] - gets[s], -weight[s], s))", "key=lambda s: s)", SU + "test_by_weight_alone"),
+    ("a tie goes to the larger store", SR, "key=lambda s: (units[s] - gets[s], -weight[s], s))", "key=lambda s: (units[s] - gets[s], s))", SU + "test_a_tie_goes_to_the_larger_store_then_to_its_name"),
+    ("what a store has already counts", SR, "math.ceil(exact(has.get(s)) / unit)", "0", SU + "test_a_part_held_back_goes_out_by_what_each_store_has"),
+    ("a part case a store has is a case", SR, "max(0, math.ceil(exact(has.get(s)) / unit))", "max(0, math.floor(exact(has.get(s)) / unit))", SU + "test_a_pallet_in_cases"),
+    ("a store's own maximum", SR, "([tops[s]] if s in tops else [])", "[]", SU + "test_a_stores_own_maximum_is_its_ceiling_and_one_over_it_keeps_what_it_has"),
+    ("a least that cannot be met sends nothing", SR, "if (short := sum(low.values()) - pool) > 0:", "if (short := sum(low.values()) - pool) > 10**9:", SU + "test_a_least_that_cannot_be_met_sends_nothing_and_says_how_short_it_is"),
+    ("no sales anywhere: all the same", SR, "    if even:\n", "    if False:\n", SU + "test_no_store_sold_any_all_count_the_same"),
+    ("a line that cannot be shared out holds the send", S, "        if first_ and first_.wrong:  ", "        if False:  ", SB + "test_a_least_that_cannot_be_met_holds_the_send"),
+    ("the part held back is bought for the warehouse", BY, 'more += shared["held"] + shared["left"]', 'more += shared["left"]', SB + "test_the_share_the_sizes_and_the_warehouses_buy"),
+    ("what no store may take is bought too", BY, 'more += shared["held"] + shared["left"]', 'more += shared["held"]', SB + "test_what_no_store_may_take_is_bought_and_stays_and_the_total_that_avoids_it_is_named"),
+    ("a typed figure stands over the rule's", BY, "if not (mine := clean(k, line.get(k))) or k in was and mine == was[k]}", "}", SB + "test_a_figure_typed_over_stands_and_a_rule_changed_later_changes_no_line"),
+    ("a rule changed later changes no line", BY, """    if was.get("rule") == rule["name"]:\n        return {}\n""", "", SB + "test_a_figure_typed_over_stands_and_a_rule_changed_later_changes_no_line"),
+    ("another rule brings its figures", BY, "or k in was and mine == was[k]}", "}", SB + "test_another_rule_picked_on_the_form_brings_its_figures"),
+    ("a rule's figures are saved on the line", S, '**x.get("by_rule", {}), **figs', "**figs", SB + "test_the_share_the_sizes_and_the_warehouses_buy"),
+    ("by the similar item's own sales", BY, 'if text(line.get("share_by")) == BY_SIMILAR else self.weeks\n', "if False else self.weeks\n", SH + "test_by_the_similar_items_sales_a_store_that_sold_none_gets_the_least"),
+    ("held back with no warehouse is said", BY, 'if held and not kept and not no_home:', "if False:", SH + "test_with_no_warehouse_nothing_can_be_held"),
+    ("shared in whole cases where a store buys", BY, "unit = factor if factor > 1 else 1", "unit = 1", SH + "test_what_is_bought_in_cases_is_shared_in_cases"),
+    ("in single units where a warehouse sends it", BY, "and any(not self._supply(plan, line, p)[2] for ps in by.values() for p in ps.values()) else 0", "else 0", SH + "test_what_a_warehouse_sends_is_shared_in_single_units"),
+    ("a pack is not shared", BY, 'if shared and (packs or text(x.get("by_size")))', "if False", SH + "test_what_cannot_be_shared_is_said_before_any_sale_is_read"),
+    ("a total beside no first order is said", BY, '("share_total", "in all", SHARED)) if num(', '("size_curve", "in all", SHARED)) if num(', SH + "test_a_total_that_stands_beside_no_first_order_is_said"),
+    ("another rule on the page replaces the last one's figures", BV, 'x.update(buy.of_rule({}, next', 'x.update({} and buy.of_rule({}, next', SV + "test_another_rule_replaces_the_last_ones_figures_and_none_leaves_them"),
+    ("a line that cannot be shared says so on the page", BV, 'wrong.update(w.split(": ", 1) for w in first_.wrong.values()) if first_ else None', "None", SV + "test_a_least_too_high_is_said_on_the_line_and_the_others_stay"),
+    ("the options of the change count", H, "            for x in mine.get(c, ()):\n                book.take(x)\n", "", SO + "test_what_the_change_adds_and_takes_out_is_counted_on_the_day_the_last_has_joined"),
+    ("counted on the day the last has joined", H, "on = max([self.today, *joins])", "on = self.today", SO + "test_what_the_change_adds_and_takes_out_is_counted_on_the_day_the_last_has_joined"),
+    ("each color is an option", R, 'len({(x["item"], fold(x.get("color")))', 'len({(x["item"], "")', SO + "test_a_style_in_one_color_is_one_and_so_is_an_item_with_no_colors"),
+    ("a size that is disabled is no value to pick", H, '["variant_of", "is", "set"], ["disabled", "=", 0]], group_by', '["variant_of", "is", "set"]], group_by', SM + "test_the_values_of_an_item_groups_styles_in_the_retailers_own_order"),
+    ("the retailer's own order of sizes", H, "        self.ranks(items)\n        place = ", "        place = ", SM + "test_the_values_of_an_item_groups_styles_in_the_retailers_own_order"),
+    ("only what is made in the value picked", PJ, "|| !fits(row[0])", "", J + "test_only_the_items_made_in_the_value_picked_are_shown"),
+    ("a color's line is of that color", PJ, "return color && v[1] ? v[2].toLowerCase() === color.toLowerCase() :", "return", J + "test_in_the_buy_a_line_for_one_color_is_of_that_color"),
+    ("a stores quantity becomes a total", BU, "Math.round(r.a_store_gets * stores)", "Math.round(r.a_store_gets)", J + "test_a_stores_quantity_becomes_the_clusters_total_and_back"),
+    ("the way alone writes nothing", BU, "    if (!r.first || !now(r)) { B.rows.forEach(paint); return; }\n", "", J + "test_a_total_is_typed_in_the_row_and_the_next_empty_lines_open_on_it"),
     ("one press after the other", BU, "B.saving = (B.saving || Promise.resolve()).then(press);", "press();", J + "test_shares_typed_one_after_the_other_wait_for_each_other"),
     ("clusters are read eight at a time", PJ, "if (a.done >= a.of && left && left.length > 8)", "if (false)", J + "test_more_than_eight_clusters_are_read_eight_at_a_time"),
     ("an emptied box is no first order", BU, 'first_order: q ? SAME : "None"', "first_order: SAME", J + "test_emptied_it_has_no_first_order"),

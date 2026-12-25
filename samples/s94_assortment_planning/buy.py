@@ -1,7 +1,7 @@
 """S94 — *Assortment planning*: first orders (no framework, no network).
 
 A line of a range change that adds an item may carry a **first order**: a quantity for each store of a cluster, which the
-planner types. ``Curve`` says which part of it each size gets: what the similar item's sizes sold in those stores, or the
+planner types, or a total for the cluster that ``share.py`` divides among its stores (``First._shared``). ``Curve`` says which part of it each size gets: what the similar item's sizes sold in those stores, or the
 planner's own shares. ``deal`` hands the units out one at a time across the cluster, so that the cluster's total for each size
 comes out right and not each store's alone. ``First`` puts the quantities on the pairs of a plan (``rng.Plan``), rounds what is
 bought to what a supplier sells, and works out what a warehouse that fills the stores must buy. ``became`` reads what became
@@ -14,14 +14,18 @@ reorder level only once those goods have arrived (``waits``), so the two never o
 from __future__ import annotations
 
 import datetime
+import json
 import math
 import re
 from fractions import Fraction
 
 import rng
+import share
 from rng import NO_FIRST, TRANSFER, many, n, named, num, said, text
 
-NONE, SAME = "None", "The same for each store"
+NONE, SAME, SHARED = "None", "The same for each store", "By share"
+BY_CATEGORY, BY_SIMILAR = "This category's weekly sales", "The similar item's weekly sales"      # what a store's part follows
+OF_A_RULE = ("share_by", "least_a_store", "most_a_store", "held_back")      # a line's own, filled in from the share rule it names
 TO_BUY, TO_MOVE = "Purchase", "Material Transfer"            # the two kinds of request, as iVendNext names them
 LINES = 500                                                  # lines on one request: a save of 500 takes 2.4 s, of 2,000 takes 7.3
 FEW_SOLD = 10                                                # fewer sold than this for each size it has: too few to trust
@@ -31,7 +35,29 @@ HERE = "another line of this change"
 
 
 def asks(line: dict) -> bool:
-    return line["does"] == rng.ADD and text(line.get("first_order")) == SAME
+    return line["does"] == rng.ADD and text(line.get("first_order")) in (SAME, SHARED)
+
+
+def by_share(line: dict) -> bool:
+    return asks(line) and text(line["first_order"]) == SHARED
+
+
+def of_rule(line: dict, rule: dict) -> dict:
+    """What a line takes from the share rule it names: each of the four figures that is blank, or that an earlier rule filled in. One that
+    was typed over stands, a nought too; and a rule changed later changes no line that has its figures already (``rule_filled``)."""
+    was = json.loads(line.get("rule_filled") or "{}")
+    if was.get("rule") == rule["name"]:
+        return {}
+    clean = lambda k, v: text(v) if k == "share_by" else num(v)      # noqa: E731
+    got = {k: clean(k, rule.get(k)) for k in OF_A_RULE}
+    return {**{k: v for k, v in got.items() if not (mine := clean(k, line.get(k))) or k in was and mine == was[k]}, "rule_filled": json.dumps({"rule": rule["name"], **got})}
+
+
+def held_of(line: dict) -> tuple[int, int]:
+    """(what is sent of a total, what is held back of it: rounded down to a whole unit)."""
+    total = int(num(line.get("share_total")))
+    held = int(total * share.exact(line.get("held_back")) / 100)
+    return total - held, held
 
 
 def typed(words) -> dict | str:
@@ -198,8 +224,8 @@ def bought(qty: float, least: float, factor: float) -> float:
 
 def not_asked(lines: list, items: rng.Items) -> list:
     """A quantity somebody typed, or imported, where no first order was asked for."""
-    return [f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}: {n(num(x['a_store_gets']))} a store stands on its line, and its First order is None, so nothing is drafted. Set it to {SAME}, or clear the quantity."
-            for x in lines if x["does"] == rng.ADD and num(x.get("a_store_gets")) > 0 and not asks(x)]
+    return [f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}: {n(num(x[k]))} {what} stands on its line, and its First order is None, so nothing is drafted. Set it to {way}, or clear the quantity."
+            for x in lines if x["does"] == rng.ADD and not asks(x) for k, what, way in (("a_store_gets", "a store", SAME), ("share_total", "in all", SHARED)) if num(x.get(k)) > 0]
 
 
 def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves: dict, starting: bool, today: datetime.date) -> list:
@@ -208,7 +234,8 @@ def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves
     for x in lines:
         if not asks(x):
             continue
-        (q, sizes), packs = one_store(x), in_packs(x)
+        (q, sizes), packs, shared = one_store(x), in_packs(x), by_share(x)
+        q = num(x.get("share_total")) if shared else q
         what, item, more, home = items.named_as(x), x["item"], num(x.get("for_warehouse")), x.get("filled_from") or ""
         c, sized, says = curves.get(x["name"]), items.is_style(item), typed(x.get("by_size"))
         kept = [z for z in items.opened(item, x.get("color") or "") if items.kept(z, today)]
@@ -217,6 +244,12 @@ def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves
         company = {(stores.get(s) or {}).get("company") for s in rng.scope(x, clusters)}
         wrong = ("a starting range writes down what the stores sell already, so it carries no first order" if starting
                  else f"{items.called(item)} is made in {many(len(items.colors(item)), 'color')}: {named(sorted(items.colors(item).values()))}. A first order is given color by color: name one" if sized and not x.get("color") and len(items.colors(item)) > 1
+                 else f"{what} is shared, and {'a pack is' if packs else 'typed sizes are'} the same for each store: {'untick In packs' if packs else 'clear Size by size'}, or choose {SAME}" if shared and (packs or text(x.get("by_size")))
+                 else f"say how many of {what} the cluster gets in all, under Total for the cluster, or set its first order to None" if shared and (q <= 0 or more < 0)
+                 else f"{what}: a total is shared in whole units" if shared and q != int(q)
+                 else f"{what}: all of it is held back, so nothing is left to send. Hold back less than 100%, or set its first order to None" if shared and not held_of(x)[0]
+                 else f"{what}: what is held back is a share of the total, from 0 to 100" if shared and num(x.get("held_back")) < 0
+                 else f"{what}: its most a store, {n(num(x.get('most_a_store')))}, is under its least, {n(num(x.get('least_a_store')))}" if shared and 0 < num(x.get("most_a_store")) < num(x.get("least_a_store"))
                  else f"{what}, Size by size: {says}" if isinstance(says, str)
                  else f"{what} is not made in size {named(strange)}, or no longer: it is made in {named(made[w] for w in sorted(made, key=lambda w: w.zfill(9)))}" if strange and made
                  else f"{what} has no sizes: leave Size by size blank" if strange
@@ -242,10 +275,11 @@ class First:
     how many are in one)}; ``supplied`` the items with a usual supplier; ``taken`` {(item, warehouse): what open transfers still take
     from it}, ``asked`` {(item, warehouse): what is on purchase requests nobody submitted yet}; ``open`` {(item, store): (the change whose
     first order has not arrived there, whether that one starts the level)}; ``prices`` {item: its list price}; ``week_of`` {a line's name: a week's sales of its similar item
-    in a store that sells it}; ``draft`` it is worked out for the page, where a share is typed beside the figures."""
+    in a store that sells it}; ``draft`` it is worked out for the page, where a share is typed beside the figures; ``like`` {the name of a line shared by
+    its similar item's sales: {store: a week of them}}. ``wrong`` {a line's name: why its total cannot be shared out}, once the plan is made."""
 
-    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False):
-        self.draft = draft
+    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None):
+        self.draft, self.like, self.wrong = draft, like or {}, {}
         self.weeks, self.curves, self.units, self.supplied, self.taken, self.asked, self.open = weeks, curves, units, supplied, taken, asked, open_
         self.prices, self.currency, self.week_of = prices, currency, week_of
         self.packs: dict = {}                                # {a line in packs: {item: how many one pack holds}}
@@ -269,7 +303,15 @@ class First:
         codes, curve = sorted({p["item"] for p in joins}, key=items.place), self.curves.get(line["name"])
         words = [items.size_of(z) for z in codes]
         line_packs = q                                       # packs a store, where the line is in packs
-        if in_packs(line):                                   # every store the same pack, so many times
+        shared = self._shared(plan, line, order, by, codes) if by_share(line) else None
+        if by_share(line) and not shared:
+            return None                                      # ``wrong`` says why
+        if shared:                                           # each store its own quantity; what is held back, or no store may take, is dealt last
+            more += shared["held"] + shared["left"]
+            wants = list(shared["gets"].values())
+            q = sum(wants) / len(wants)
+            dealt = deal([curve.of(w) for w in words], [*wants, more]) if curve else [[v] for v in (*wants, more)]
+        elif in_packs(line):                                   # every store the same pack, so many times
             pack = pack_of(line, words, curve)
             dealt = [[q * k for k in pack]] * len(order) + [[more * k for k in pack]]
             q, more = q * sum(pack), more * sum(pack)
@@ -298,7 +340,7 @@ class First:
                     if starts and not p["result"]:           # else that one brings the goods alone, and this line's level starts on its day
                         p.update(result=rng.NOT_NEEDED, why=rng.WAITS_IN.format(other)[:140])
                     continue
-                self._pair(plan, line, p, units, home)
+                self._pair(plan, line, p, units)
                 self.open[(z, store)] = (HERE, bool(p["waits"]))      # a store of two clusters gets it once
                 sent += units
                 made += p["first_qty"]
@@ -313,7 +355,7 @@ class First:
                     least = num((items.row.get(z) or {}).get("min_order_qty"))
                     short = max(short, least if least > units else 0.0)
         broken = {s for s, ps in by.items() for z, k in self.packs.get(line["name"], {}).items() if k and s in buyers and num((ps.get(z) or {"first_qty": 0})["first_qty"]) != line_packs * k} if in_packs(line) else set()
-        kept = homes | ({home} if home else set())
+        kept = homes | ({home} if home else set()) or ({w for p in joins if (w := self._supply(plan, line, p)[1])} if more else set())      # also where every store orders it already
         if more:
             for z, units in zip(codes, dealt[-1]) if kept else ():
                 self._needs(sorted(kept)[0], z, 0.0, line, units)
@@ -324,17 +366,65 @@ class First:
         self.stats["value"] += value
         self.stats["priced"] = self.stats["priced"] and bool(value or not made)
         free = curve if not sizes_ else None                 # the sizes are typed: what the curve says of them is not used
-        return {"words": self._words(line, items, q, planned, sent, made, value, codes, sizes, already, waiting, len(order), movers, buyers, homes, short),
-                "look": self._look(plan, line, by, free, codes, more, kept, no_home, joins) + [f"{items.named_as(line)}: what {many(len(broken), 'store')} {'buys' if len(broken) == 1 else 'buy'} is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells. Look at {'that request' if len(broken) == 1 else 'those requests'} before {'it is' if len(broken) == 1 else 'they are'} submitted."] * bool(broken), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
+        look = self._shared_look(plan, line, shared, len(order), kept, no_home) if shared else []
+        return {"words": self._words(line, items, q, planned, sent, made, value, codes, sizes, already, waiting, len(order), movers, buyers, homes, short, shared),
+                "look": look + self._look(plan, line, by, free, codes, num(line.get("for_warehouse")) if shared else more, kept, no_home, joins) + [f"{items.named_as(line)}: what {many(len(broken), 'store')} {'buys' if len(broken) == 1 else 'buy'} is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells. Look at {'that request' if len(broken) == 1 else 'those requests'} before {'it is' if len(broken) == 1 else 'they are'} submitted."] * bool(broken), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
                 "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
-                "by": [[s, got] for s, got in zip(order, dealt)], "held": dealt[-1] if more else []}
+                "by": [[s, got] for s, got in zip(order, dealt)], "held": dealt[-1] if more else [],
+                "share": [[s, round(w, 1), v] for (s, v), w in zip(shared["gets"].items(), shared["weeks"])] if shared else [], "held_back": shared["held"] if shared else 0, "left": shared["left"] if shared else 0}
 
-    def _pair(self, plan: rng.Plan, line: dict, p: dict, units: float, home: str) -> None:
+    @staticmethod
+    def _supply(plan: rng.Plan, line: dict, p: dict) -> tuple[str, str, bool]:
+        """(how one pair is ordered, the warehouse it is moved from, blank where none is named; whether it is moved at all)."""
+        row = plan.items.row.get(p["item"]) or {}
+        kind = p["request_type"] or plan.mostly.get(p["store"]) or (TRANSFER if text(row.get("default_material_request_type")) == TO_MOVE else "Purchase")
+        source = line.get("filled_from") or plan.items.home_of(p["item"], line["item"], (plan.stores.get(p["store"]) or {}).get("company"))
+        move = kind == TRANSFER and source != p["store"]
+        return kind, source if move else "", move
+
+    def _shared(self, plan: rng.Plan, line: dict, order: list, by: dict, codes: list) -> dict | None:
+        """A total shared among the stores this line decides for (``share.out``): by a week of each one's sales, in whole buying units where a
+        store buys an item that has no sizes. None, and ``wrong`` says it, where the least cannot be met."""
+        items, what, least, most = plan.items, plan.items.named_as(line), num(line.get("least_a_store")), num(line.get("most_a_store"))
+        send, held = held_of(line)
+        weeks = self.like.get(line["name"], {}) if text(line.get("share_by")) == BY_SIMILAR else self.weeks
+        factor = self.units.get(codes[0], ("", 0.0))[1] if len(codes) == 1 and any(not self._supply(plan, line, p)[2] for ps in by.values() for p in ps.values()) else 0
+        unit = factor if factor > 1 else 1
+        got = share.out(send, {s: num(weeks.get(s)) for s in order}, least, most, unit=unit)
+        if got.short:
+            each = math.ceil(least / unit) * unit
+            self.wrong[line["name"]] = (f"{line['name']}: {what} cannot be shared out. {many(len(order), 'store')} with a least of {n(each)}{f', in whole units of {n(unit)},' if each != least else ''} "
+                                        f"{'needs' if len(order) == 1 else 'need'} {n(each * len(order))}, more than the {n(send)} being sent. Lower the least, {'send more, or hold back less' if held else 'or send more'}.")
+            return None
+        return {"gets": got.gets, "left": got.left, "held": held, "send": send, "weeks": [num(weeks.get(s)) for s in order], "even": got.even and len(order) > 1, "unit": unit, "odd": send % unit, "none": any(not num(weeks.get(s)) for s in order)}
+
+    def _shared_look(self, plan: rng.Plan, line: dict, shared: dict, stores: int, kept: set, no_home: int) -> list:
+        """What a rule leaves over is never bought, or left out, without a word."""
+        what, out, most, left, held = plan.items.named_as(line), [], num(line.get("most_a_store")), shared["left"], shared["held"]
+        at, whose = named(sorted(kept)[:1]), self._whose(line, plan.items)
+        if shared["even"]:
+            out.append(f"{what}: no store here sold {'any of ' + whose if text(line.get('share_by')) == BY_SIMILAR else 'any of this category'} in these days, so it is shared evenly.")
+        if held and not kept and not no_home:
+            out.append(f"{what}: the {n(held)} held back are not ordered. These stores buy direct, so there is no warehouse to hold them: name one under Filled from, or hold back nothing.")
+        full = left - shared["odd"]
+        if full > 0:
+            placed = sum(shared["gets"].values())
+            enough = math.floor((placed - 1) / (1 - share.exact(line.get("held_back")) / 100)) + 1      # the smallest total that sends just that
+            out.append(f"{what}: {n(full)} could not be placed: every store{' that sells it' if shared['none'] and not shared['even'] and text(line.get('share_by')) == BY_SIMILAR else ' with sales' if shared['none'] and not shared['even'] else ''} is at its most of {n(most)}. "
+                       + (f"They are bought and stay at {at}. Make the total {n(enough)} to buy only what the stores get" + (" and what is held back." if held else ".") if kept else "They are not ordered."))
+        if shared["odd"]:
+            out.append(f"{what}: {n(shared['odd'])} of the total are less than a whole unit of {n(shared['unit'])}, so no store gets them" + (f": they stay at {at}." if kept else " and they are not ordered."))
+        return out
+
+    @staticmethod
+    def _whose(line: dict, items: rng.Items) -> str:
+        like, color = (line["similar_item"], line.get("similar_color") or "") if line.get("similar_item") else (line["item"], line.get("color") or "")
+        return f"{items.called(like)}{', ' + color if color else ''}"
+
+    def _pair(self, plan: rng.Plan, line: dict, p: dict, units: float) -> None:
         """One size at one store: bought or moved, how many, and by when."""
         store, z, items, row = p["store"], p["item"], plan.items, plan.items.row.get(p["item"]) or {}
-        kind = p["request_type"] or plan.mostly.get(store) or (TRANSFER if text(row.get("default_material_request_type")) == TO_MOVE else "Purchase")
-        source = home or items.home_of(z, line["item"], (plan.stores.get(store) or {}).get("company"))
-        move = kind == TRANSFER and source != store
+        kind, source, move = self._supply(plan, line, p)
         unit, factor = self.units.get(z, ("", 0.0))
         need = line["from_date"]
         lead = plan._lead(row, TRANSFER if move else "Purchase")
@@ -350,11 +440,17 @@ class First:
             if line["from_date"] < at[2]:
                 at[1:3] = [line, line["from_date"]]
 
-    def _words(self, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short) -> list:
+    def _words(self, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short, shared=None) -> list:
         out, week, packs = [], num(self.week_of.get(line["name"])), num(line.get("a_store_gets")) if in_packs(line) else 0
         gets = f"{many(int(packs), 'pack')} of {n(q / packs)}, {n(q)}" if packs else n(q)
-        out.append(f"First order: {gets} for " + ("1 store" if stores == 1 else f"each of {many(stores, 'store')}, {n(planned)} in all")
+        if shared:
+            low, high = min(shared["gets"].values()), max(shared["gets"].values())
+            by = "evenly" if shared["even"] else f"by their weekly sales of {self._whose(line, items) if text(line.get('share_by')) == BY_SIMILAR else 'this category'}"
+            head = f"First order: {n(planned)} shared among {many(stores, 'store')} {by}, {n(low)}{f' to {n(high)}' if high > low else ''} a store" + (f", in whole units of {n(shared['unit'])}" if shared["unit"] > 1 else "")
+        out.append((head if shared else f"First order: {gets} for " + ("1 store" if stores == 1 else f"each of {many(stores, 'store')}, {n(planned)} in all"))
                    + (f" ({sizes_said((items.size_of(z), sizes[z]) for z in codes)})" if any(items.size_of(z) for z in codes) else "") + ".")
+        if shared and shared["held"]:
+            out.append(f"{n(shared['held'])} of the {n(num(line['share_total']))} held back.")
         if week:
             like, color = (line["similar_item"], line.get("similar_color") or "") if line.get("similar_item") else (line["item"], line.get("color") or "")
             whose = f"{items.called(like)}{', ' + color if color else ', all its colors together,' if len(items.colors(like)) > 1 else ''}"

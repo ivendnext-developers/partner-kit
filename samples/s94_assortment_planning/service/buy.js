@@ -4,8 +4,8 @@
 window.rngBuy = function (P) {
   "use strict";
   var S = P.S, $ = P.$, make = P.make, put = P.put, n = P.n, many = P.many, said = P.said, button = P.button, option = P.option, note = P.note;
-  var SAME = "The same for each store", AT_ONCE = 40;      /* items whose figures are asked for in one call */
-  var B = { rows: [], figs: {}, parts: {}, open: null, at: "", job: 0, asking: 0, packing: null, q: "", curves: null }, table;
+  var SAME = "The same for each store", SHARED = "By share", AT_ONCE = 40;      /* items whose figures are asked for in one call */
+  var B = { rows: [], figs: {}, parts: {}, open: null, at: "", job: 0, asking: 0, packing: null, q: "", curves: null, way: SAME, rule: "" }, table;      /* way, rule: what she picked last, which the next empty lines open on */
 
   function tell(words, bad) {      /* said where she looks: in the open dialog, which stands over the page, else as the page says things */
     if (B.open) { B.told = words; B.bad = !!bad; dialog(); } else ivnKit.toast(words, bad ? { kind: "error" } : undefined);
@@ -75,7 +75,7 @@ window.rngBuy = function (P) {
   }
 
   /* ── the table ── */
-  function shown() { return B.rows.filter(function (r) { return !B.q || (title(r) + " " + r.item).toLowerCase().indexOf(B.q) >= 0; }); }
+  function shown() { return B.rows.filter(function (r) { return P.fits(r.item, r.color); }).filter(function (r) { return !B.q || (title(r) + " " + r.item).toLowerCase().indexOf(B.q) >= 0; }); }
   function draw(top) {
     var a = S.buy, heads = put($("buy-heads"));
     ["Item", "First order", "This cluster, by size", "This cluster"].forEach(function (h) { var th = make("th", "", h); th.scope = "col"; heads.appendChild(th); });
@@ -103,19 +103,38 @@ window.rngBuy = function (P) {
     var box = td.firstChild && td.firstChild.rngQty, colors = f && f.colors.length > 1;
     if (starting()) { put(td, make("div", "rng-sub", "A starting range has no first orders")); return; }
     if (colors) { put(td, make("div", "rng-sub", "Made in " + f.colors.length + " colors: a first order is given color by color."), S.plans ? button("Plan it by color", "ivn-btn-sm", function () { byColor(r, f.colors, r.item_name, S.buy.cluster); }) : null); return; }
-    var typed = r.by_size && !r.in_packs, unit = typed ? "a store, sizes typed" : r.in_packs ? "packs a store" : "a store", value = r.first && r.a_store_gets ? String(r.a_store_gets) : "";
+    var typed = r.by_size && !r.in_packs && !r.shared, unit = typed ? "a store, sizes typed" : r.in_packs && !r.shared ? "packs a store" : "", value = r.first && now(r) ? String(now(r)) : "";
     if (!box) {
-      put(td); var line = make("div", "ivn-row rng-qty"), i = make("input", "ivn-input"); line.rngQty = i; i.type = "number"; i.min = "0"; i.step = "1"; i.setAttribute("inputmode", "numeric"); i.setAttribute("aria-label", "First order of " + title(r) + ", for each store");
+      put(td); var line = make("div", "ivn-row rng-qty"), i = make("input", "ivn-input"); line.rngQty = i; i.type = "number"; i.min = "0"; i.step = "1"; i.setAttribute("inputmode", "numeric"); i.setAttribute("aria-label", "First order of " + title(r));
+      var w = pick([[SAME, "a store"], [SHARED, "in all, shared"]], way(r), function (v) { turn(r, v); }); w.className += " rng-way"; w.setAttribute("aria-label", "How the first order of " + title(r) + " is given"); line.rngWay = w;
       i.addEventListener("change", function () { quantity(r, i.value); });
       i.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); next(r, i); } });
-      line.appendChild(i); line.appendChild(make("span", "ivn-muted", "")); td.appendChild(line); td.appendChild(button("Sizes, packs and more", "rng-link", function () { openLine(r); })); box = i;
+      line.appendChild(i); line.appendChild(w); line.appendChild(make("span", "ivn-muted", "")); td.appendChild(line); line.rngUnder = make("div", "rng-sub"); td.appendChild(line.rngUnder); line.rngMore = button("", "rng-link", function () { openLine(r); }); td.appendChild(line.rngMore); box = i;
     }
+    var ways = td.firstChild.rngWay, under = td.firstChild.rngUnder; ways.hidden = !!unit; ways.disabled = !S.plans; if (document.activeElement !== ways) ways.value = way(r);
+    under.textContent = r.first && r.shared ? ruled(r) : ""; under.title = under.textContent; under.hidden = !under.textContent; td.firstChild.rngMore.textContent = way(r) === SHARED ? "Sizes, shares and more" : "Sizes, packs and more";
+
     if (document.activeElement !== box) box.value = value;
     box.disabled = !S.plans || !!typed; box.title = typed ? "Its sizes are typed one by one: open Sizes, packs and more to change them." : "Leave it empty for no first order: its starting reorder level orders it."; box.parentNode && (box.parentNode.lastChild.textContent = unit);
   }
+  function way(r) { return r.first ? (r.shared ? SHARED : SAME) : B.way; }
+  function now(r) { return r.shared ? r.share_total : r.a_store_gets; }      /* what its box holds: each store's, or the cluster's total */
+  function ruled(r) {      /* the figures a total is shared by, in a few words */
+    var least = r.least_a_store, most = r.most_a_store;
+    return [r.share_rule, least && most ? n(least) + " to " + n(most) : least ? "at least " + n(least) : most ? "at most " + n(most) : "", r.held_back ? n(r.held_back) + "% held back" : ""].filter(Boolean).join(", ") || "By what each store sells";
+  }
+  function total_(r, q) {      /* a total, with the rule she picked last where the line has no figures of its own */
+    var set = { first_order: SHARED, share_total: q }; if (B.rule && !r.share_rule && !r.share_by && !r.least_a_store && !r.most_a_store && !r.held_back) set.share_rule = B.rule; return set;
+  }
   function quantity(r, v) {
-    var q = Math.max(0, Number(v) || 0), was = r.first ? r.a_store_gets : 0; if (q === was) return;
-    save(r, { first_order: q ? SAME : "None", a_store_gets: q });
+    var q = Math.max(0, Number(v) || 0), was = r.first ? now(r) : 0; if (q === was) return;
+    if (way(r) === SHARED) save(r, q ? total_(r, q) : { first_order: "None", share_total: 0 });
+    else save(r, { first_order: q ? SAME : "None", a_store_gets: q });
+  }
+  function turn(r, v) {      /* a store's quantity becomes the cluster's total, or the other way round; on a line with none yet it is only how the next number is read */
+    var f = fig(r) || {}, stores = f.stores || S.buy.of; B.way = v;
+    if (!r.first || !now(r)) { B.rows.forEach(paint); return; }
+    if (v === SHARED) save(r, total_(r, Math.round(r.a_store_gets * stores))); else save(r, { first_order: SAME, a_store_gets: Math.max(1, Math.round(f.a_store || r.share_total / stores)) });
   }
   function next(r, box) {      /* Enter goes to the next line's box, as in a spreadsheet */
     var rows = shown(), at = rows.indexOf(r) + 1; box.blur(); if (at >= rows.length) return;
@@ -132,7 +151,7 @@ window.rngBuy = function (P) {
   }
   function sum(r, td, f) {
     put(td); if (!f || f.wrong || !f.units) return;
-    td.appendChild(make("b", "", (f.sent < f.units ? n(f.sent) + " of " : "") + n(f.units) + " in " + many(f.stores, "store")));
+    td.appendChild(make("b", "", (f.sent < f.units ? n(f.sent) + " of " : "") + n(f.units) + " in " + many(f.stores, "store") + (f.held_back ? ", " + n(f.held_back) + " held back" : "")));
     if (f.sent < f.units) td.appendChild(make("div", "rng-sub", "The rest is ordered there already"));      /* a store that orders it, or has a first order on its way, gets no second */
     var apart = S.buy.of - f.stores; if (apart > 0) td.appendChild(make("div", "rng-sub", many(apart, "store has a line of its own", "stores have a line of their own")));
     if (f.value) td.appendChild(make("div", "rng-sub", P.money(f.value)));
@@ -150,6 +169,7 @@ window.rngBuy = function (P) {
     else if (B.asking) words.push("Working out " + many(B.asking, "more item") + ".");
     if (here.length) words.push(S.buy.cluster + ": " + told(total(here)) + ".");
     if (others && !B.asking) words.push("The whole change, all its clusters: " + told(total(every)) + ".");
+    if ((S.buy.options || {})[S.buy.cluster]) words.push(S.buy.cluster + ": " + S.buy.options[S.buy.cluster] + ".");
     if (S.buy.elsewhere) words.push(many(S.buy.elsewhere, "more item") + " of this change " + (S.buy.elsewhere === 1 ? "is" : "are") + " in another item group.");
     $("buy-foot").textContent = words.join(" ");
   }
@@ -174,10 +194,11 @@ window.rngBuy = function (P) {
     if (B.told) { var t = make("p", B.bad ? "rng-warn" : "rng-info", B.told); t.setAttribute("role", "status"); body.appendChild(t); }
     if (f.wrong) body.appendChild(make("p", "rng-warn", f.wrong));
     f.words.forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; body.appendChild(p); });
-    if (!f.units && !f.wrong) body.appendChild(make("p", "ivn-muted", "Type a quantity a store on its line first: its sizes, packs and warehouse are here then."));
+    if (!f.units && !f.wrong) body.appendChild(make("p", "ivn-muted", "Type a quantity on its line first: its sizes and warehouse are here then."));
+    if (r.first && r.shared) body.appendChild(shareOf(r, full, off));
     if (full && full.rows.length) body.appendChild(sizesTable(r, f, full, off));
     if (r.first && f.sized) body.appendChild(curveOf(r, f, off));
-    if (r.first) { body.appendChild(packs(r, f, full, off)); body.appendChild(more(r, f, off)); }
+    if (r.first) { if (!r.shared) body.appendChild(packs(r, f, full, off)); body.appendChild(more(r, f, off)); }
     if (f.look.length) { body.appendChild(make("h3", "ivn-label", "Needs a look")); var ul = make("ul", "rng-list"); f.look.forEach(function (w) { var li = make("li", "", plain(r, w)); li.dir = "auto"; ul.appendChild(li); }); body.appendChild(ul); }
     if (at && $(at) && $(at).focus) { if (half != null) $(at).value = half; $(at).focus(); }
   }
@@ -212,6 +233,22 @@ window.rngBuy = function (P) {
   }
   function plain(r, w) { var t = title(r) + ": "; if (w.indexOf(t) !== 0) return w; w = w.slice(t.length); return w.charAt(0).toUpperCase() + w.slice(1); }      /* the dialog's title names the item already */
   function words(list) { return list.filter(function (s) { return s[1]; }).map(function (s) { return s[0] + ": " + s[1]; }).join(", "); }
+  function shareOf(r, full, off) {      /* a total: the rule, its figures on this line, and what each store gets */
+    var box = make("div", "ivn-stack rng-packs"), line = make("div", "rng-shares"), rules = S.buy.rules || [], names = [["", "None"]].concat(rules.map(function (x) { return [x[0], x[0]]; })), set = function (k) { return function (v) { var s = {}; s[k] = v; save(r, s); }; };
+    if (r.share_rule && !rules.some(function (x) { return x[0] === r.share_rule; })) names.push([r.share_rule, r.share_rule]);
+    box.appendChild(make("h3", "ivn-label", "How the total is shared"));
+    line.appendChild(field("Total for the cluster", number(r.share_total, function (v) { quantity(r, v); }, off)));
+    line.appendChild(field("Share rule", pick(names, r.share_rule, function (v) { B.rule = v; save(r, { share_rule: v }); }, off)));
+    line.appendChild(field("Share by", pick([["", "This category's weekly sales"], ["The similar item's weekly sales", "The similar item's weekly sales"]], r.share_by === "The similar item's weekly sales" ? r.share_by : "", set("share_by"), off)));
+    [["Least a store", "least_a_store"], ["Most a store", "most_a_store"], ["Held back, %", "held_back"]].forEach(function (x) { line.appendChild(field(x[0], number(r[x[1]], set(x[1]), off))); });
+    box.appendChild(line); box.appendChild(make("p", "ivn-help", rules.length ? "A rule fills in the four figures beside it. Type over them for this line alone." : "To use the same figures again, make a rule under Share rule, in the menu."));
+    if (full && full.share.length) {
+      var t = make("table", "rng-by"), h = make("tr"), scroll = make("div", "rng-by-box"); ["Store", "Sells a week", "Gets"].forEach(function (x, i) { h.appendChild(make("th", i ? "is-num" : "", x)); }); t.appendChild(h);
+      full.share.forEach(function (s) { var tr = make("tr"), td = make("td", "", s[0]); td.dir = "auto"; tr.appendChild(td); [s[1], s[2]].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); t.appendChild(tr); });
+      scroll.appendChild(t); box.appendChild(scroll);
+    }
+    return box;
+  }
   function packs(r, f, full, off) {
     var box = make("div", "ivn-stack rng-packs"), l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.id = "b-in-packs"; var on = r.in_packs || B.packing != null; i.checked = !!on; i.disabled = off || (r.by_size && !r.in_packs);
     i.addEventListener("change", function () {
@@ -271,7 +308,7 @@ window.rngBuy = function (P) {
       var f = a.figs && a.figs[x.name], got = f && f.full && f.full.by.filter(function (s) { return s[0] === store; })[0]; body.removeChild(body.lastChild);
       if (a.state !== "ok" || !f || !got && !x.store) { body.appendChild(make("p", "rng-warn", a.why || (f && f.wrong) || (a.wider && "This change holds items of more than one item group. Pick " + a.wider + " under Item group first.") || "Its sizes could not be worked out.")); return; }
       if (f.colors.length > 1) { body.appendChild(make("p", "", "It is made in " + f.colors.length + " colors, and a first order is given color by color.")); body.appendChild(button("Plan it by color", "ivn-btn-sm", function () { ivnKit.closeDialog($("d-own")); byColor(x, f.colors, rowName, store); })); return; }
-      body.appendChild(make("p", "", x.store ? "This store's own first order. Type how many it gets, or each size, and save." : "What this store gets of " + x.cluster + "'s first order. Change a size and save: the store then has a line of its own, and later changes of its cluster do not reach this item here."));
+      body.appendChild(make("p", "", x.store ? "This store's own first order. Type how many it gets, or each size, and save." : "What this store gets of " + x.cluster + "'s first order. Change a size and save: the store then has a line of its own, and later changes of its cluster do not reach this item here." + (x.shared ? " The cluster's total is then shared among its other stores." : "")));
       var line = make("div", "rng-pack"), sum = make("p", "", ""), names = f.sizes.length ? f.sizes.map(function (s) { return s[0]; }) : f.names.length ? f.names : [""];
       var total_ = function () { var all = boxes.reduce(function (t, b) { return t + Math.max(0, Math.round(Number(b.value) || 0)); }, 0); sum.textContent = all ? "In all " + n(all) : "This store gets no first order then. Where reorder levels start for this item, its level orders it, on its day."; };
       var boxes = names.map(function (s, k) {
@@ -304,5 +341,5 @@ window.rngBuy = function (P) {
     $("d-buy").addEventListener("close", function () { B.open = null; });
   }
   function settled(go) { (B.saving || Promise.resolve()).then(go); }      /* once everything typed is saved */
-  return { settled: settled, start: start, load: load, draw: draw, one: one, lines: lines, state: B, openLine: openLine, byColor: byColor };
+  return { settled: settled, start: start, load: load, draw: draw, one: one, lines: lines, state: B, openLine: openLine, byColor: byColor, shown: shown };
 };

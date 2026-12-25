@@ -3,9 +3,9 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The app works out no reorder quantity and submits no request. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and draft requests, and it deletes a draft of its own when its change is canceled. It reads no customer, no supplier's name, no cost and no sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The app works out no reorder quantity and submits no request. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and draft requests, and it deletes a draft of its own when its change is canceled. It reads no customer, no supplier's name, no cost and no sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
@@ -191,6 +191,16 @@
      "label": "Read on",
      "no_copy": 1,
      "read_only": 1
+    },
+    {
+     "fieldname": "sec_options",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "most_options",
+     "fieldtype": "Int",
+     "label": "Most options",
+     "description": "How many options you want in its range at most: a style in one color is one, and so is an item with no colors. The page counts against it and never stops you. Blank: no count."
     },
     {
      "fieldname": "sec_stores",
@@ -1073,16 +1083,60 @@
      "fieldname": "first_order",
      "fieldtype": "Select",
      "label": "First order",
-     "options": "None\nThe same for each store",
+     "options": "None\nThe same for each store\nBy share",
      "default": "None",
-     "description": "None: the starting reorder level orders it. A style made in several colors is ordered color by color."
+     "description": "None: the starting reorder level orders it. By share: a total for the cluster, shared among its stores by what each sells. A style made in several colors is ordered color by color."
+    },
+    {
+     "fieldname": "share_total",
+     "fieldtype": "Float",
+     "label": "Total for the cluster",
+     "description": "In all stores and sizes together, with the part held back.",
+     "depends_on": "eval:doc.first_order == 'By share'"
+    },
+    {
+     "fieldname": "share_rule",
+     "fieldtype": "Link",
+     "label": "Share rule",
+     "options": "PP RNG Share Rule",
+     "description": "Fills in the four below when the change is worked out, where you left them blank. Type over them afterwards.",
+     "depends_on": "eval:doc.first_order == 'By share'"
+    },
+    {
+     "fieldname": "share_by",
+     "fieldtype": "Select",
+     "label": "Share by",
+     "options": "\nThis category's weekly sales\nThe similar item's weekly sales",
+     "description": "Blank: this category's.",
+     "depends_on": "eval:doc.first_order == 'By share'"
+    },
+    {
+     "fieldname": "least_a_store",
+     "fieldtype": "Float",
+     "label": "Least a store",
+     "depends_on": "eval:doc.first_order == 'By share'"
+    },
+    {
+     "fieldname": "most_a_store",
+     "fieldtype": "Float",
+     "label": "Most a store",
+     "description": "Blank: no most.",
+     "depends_on": "eval:doc.first_order == 'By share'"
+    },
+    {
+     "fieldname": "held_back",
+     "fieldtype": "Float",
+     "label": "Held back, %",
+     "precision": "1",
+     "description": "Of the total: bought, and kept at the warehouse that fills these stores.",
+     "depends_on": "eval:doc.first_order == 'By share'"
     },
     {
      "fieldname": "a_store_gets",
      "fieldtype": "Float",
      "label": "A store gets",
      "description": "In all sizes together: the size curve splits it. In packs: how many packs.",
-     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+     "depends_on": "eval:doc.first_order == 'The same for each store'"
     },
     {
      "fieldname": "size_curve",
@@ -1098,13 +1152,13 @@
      "fieldtype": "Check",
      "label": "In packs",
      "description": "The supplier sells it in packs of several sizes. Every store then gets whole packs, each with the same sizes.",
-     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+     "depends_on": "eval:doc.first_order == 'The same for each store'"
     },
     {
      "fieldname": "pack_size",
      "fieldtype": "Int",
      "label": "Units in a pack",
-     "depends_on": "eval:doc.first_order && doc.first_order != 'None' && doc.in_packs",
+     "depends_on": "eval:doc.first_order == 'The same for each store' && doc.in_packs",
      "description": "Shared among the sizes by the size curve, unless you type the pack below."
     },
     {
@@ -1112,7 +1166,7 @@
      "fieldtype": "Small Text",
      "label": "Size by size",
      "description": "Only to type the sizes yourself, as 7: 1, 8: 2, 9: 3. What one pack holds, or, without packs, what each store gets.",
-     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+     "depends_on": "eval:doc.first_order == 'The same for each store'"
     },
     {
      "fieldname": "col_first",
@@ -1277,12 +1331,136 @@
      "no_copy": 1
     },
     {
+     "fieldname": "rule_filled",
+     "fieldtype": "Small Text",
+     "label": "Its share rule as it was filled in",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
      "fieldname": "sizes",
      "fieldtype": "Long Text",
      "label": "Its sizes when it was sent",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Share Rule",
+   "autoname": "field:rule_name",
+   "title_field": "rule_name",
+   "sort_field": "rule_name",
+   "sort_order": "ASC",
+   "allow_rename": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "rule_name",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "unique": 1,
+     "description": "What your planners call it: Launch, Top-up."
+    },
+    {
+     "fieldname": "share_by",
+     "fieldtype": "Select",
+     "label": "Share by",
+     "options": "This category's weekly sales\nThe similar item's weekly sales",
+     "default": "This category's weekly sales",
+     "reqd": 1,
+     "description": "What a store's part follows.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "col_figures",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "least_a_store",
+     "fieldtype": "Float",
+     "label": "Least a store",
+     "description": "Every store gets at least this many, in all sizes together.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "most_a_store",
+     "fieldtype": "Float",
+     "label": "Most a store",
+     "description": "Blank: no most.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "held_back",
+     "fieldtype": "Float",
+     "label": "Held back, %",
+     "precision": "1",
+     "description": "Of the total: bought, and kept at the warehouse that fills the stores.",
+     "in_list_view": 1
     }
    ]
   },
@@ -2346,6 +2524,11 @@
    "kind": "doctype",
    "name": "PP RNG Store Cluster",
    "set_up": true
+  },
+  {
+   "kind": "doctype",
+   "name": "PP RNG Share Rule",
+   "set_up": true
   }
  ],
  "property_setters": [
@@ -2397,6 +2580,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#a-size-curve"
+  },
+  {
+   "doc_type": "PP RNG Share Rule",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#a-share-rule"
   }
  ],
  "registered_applications": [
@@ -2773,6 +2962,7 @@
     "PP RNG Range Reading": "Range reading",
     "PP RNG Size Curve": "Size curve",
     "PP RNG Curve Size": "Curve size",
+    "PP RNG Share Rule": "Share rule",
     "PP RNG Range Planner": "Range planner",
     "PP RNG Range Approver": "Range approver",
     "PP RNG Range Reader": "Range reader",

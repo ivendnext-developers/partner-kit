@@ -9,6 +9,8 @@
     POST /rng/api/read               reads the next stores' sales; the page asks again until all are read
     POST /rng/api/item               one item in one cluster, store by store
     POST /rng/api/prices             the list prices of the rows on the screen
+    POST /rng/api/attributes         which styles of an item group are made in which color, size, material: what the page filters by
+    POST /rng/api/options            the options in the clusters' ranges against the number their planner set, once a line was saved
     POST /rng/api/lines              lines put into the planner's change, or taken off it
     POST /rng/api/paste              rows of a spreadsheet: each difference from the range becomes a line
     POST /rng/api/start              the starting range of a category, from what its stores sold
@@ -45,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAGES = {"/rng/plan": "plan", "/rng/look": "look"}         # extension_subscriptions[].key, by route
 STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
-API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own")
+API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options")
 WRITES = ("lines", "paste", "start", "send", "first", "share", "colors", "own")               # a planner's calls: the page *look* may not make them
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
@@ -55,7 +57,7 @@ CLUSTERS_MAX = 8
 PUT_MAX, DROP_MAX = 500, 100                               # lines put, and lines taken off, in one call: each of these is a delete of its own
 KEEP_READING_DAYS = 14
 ITEM = ["name", "item_name", "item_group", "brand", "image", "variant_of", "has_variants", "disabled", "end_of_life", "is_stock_item", "lead_time_days", "creation"]
-LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled", "first_order"]
+LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "moved", "filled", "first_order", "share_total"]
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes", "read_on"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
@@ -263,7 +265,8 @@ class RangePlan:
                 out.append([i, r.get("item_name") or i, r.get("brand") or "", r.get("image") or "", int(str(r.get("creation"))[:10] >= period[1].isoformat()), int(rng.num(r.get("has_variants"))),
                             next((x["similar_item"] for x in (book.line(i, c) for c in clusters) if x and x.get("similar_item")), ""), int(rng.num(r.get("lead_time_days"))), row, int(seen.orderable(r))])
         started = {x["cluster"] for x in lines if x.get("cluster")}
-        return {"rows": out, "clusters": [[c, len(seen.site.clusters[c]), int(c in started)] for c in clusters], "stores": len(stores), **seen.dated(period), **readings["told"], **self.my_change(seen, changes, open_lines, mine)}
+        options = seen.options(clusters, [x for x in open_lines if x["range_change"] == mine])
+        return {"rows": out, "clusters": [[c, len(seen.site.clusters[c]), int(c in started)] for c in clusters], "options": options, "stores": len(stores), **seen.dated(period), **readings["told"], **self.my_change(seen, changes, open_lines, mine)}
 
     @staticmethod
     def fresh(seen: Seen, places: list) -> dict:
@@ -357,6 +360,14 @@ class RangePlan:
             together([lambda s=s: one(s) for s in todo], READERS)
             todo = [s for s in todo if s not in done]
         return {"since": since, "of": len(stores), "done": len(stores) - len(todo)}
+
+    def page_attributes(self, door, seen: Seen, body: dict) -> dict:
+        attributes, has = seen.site.attributes(seen.under(seen.group(body)))
+        return {"attributes": attributes, "has": has}
+
+    def page_options(self, door, seen: Seen, body: dict) -> dict:
+        clusters, change = seen.named_clusters(body), rng.text(body.get("change"))
+        return {"options": seen.options(clusters, door.rows(rng.LINE, LINE, [["range_change", "=", change]]) if change else [])}
 
     def page_prices(self, door, seen: Seen, body: dict) -> dict:
         """List prices, a style at its first size's, at the price list the till of one of these stores uses."""
@@ -521,7 +532,7 @@ def day_of(v):
 
 
 def line_out(x: dict) -> dict:
-    return {**{k: x.get(k) or "" for k in ("name", "item", "item_name", "color", "cluster", "store", "does", "similar_item")}, **{k: str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")}, "moved": int(rng.num(x.get("moved"))), "first": int(buy.asks(x))}
+    return {**{k: x.get(k) or "" for k in ("name", "item", "item_name", "color", "cluster", "store", "does", "similar_item")}, **{k: str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")}, "moved": int(rng.num(x.get("moved"))), "first": int(buy.asks(x)), "shared": int(buy.by_share(x))}
 
 
 class Seen:
@@ -574,6 +585,10 @@ class Seen:
         if self.only is not None and not self.theirs(self.door.rows(rng.LINE, ["store", "cluster"], [["range_change", "=", name]])):
             refuse(NOT_ALL_YOURS)
         return doc
+
+    def options(self, clusters: list, mine: list) -> dict:
+        """{cluster: what its heading says of its options}, for those whose planner set a number."""
+        return {c: rng.options_said(*got) for c, got in self.site.options(mine, clusters).items()} if any(self.site.most.get(c) for c in clusters) else {}
 
     def clock(self) -> str:
         return datetime.datetime.fromtimestamp(self.now, self.site.zone).strftime("%Y-%m-%d %H:%M:%S")

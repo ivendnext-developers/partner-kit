@@ -288,6 +288,58 @@ class PageTest(unittest.TestCase):
         self.assertIn("TR2, Slate was changed by somebody else meanwhile, so nothing was written.", out["toasts"][0])
         self.assertEqual(out["boxes"], ["6"])
 
+    # ---- a total, shared ----
+    RULES = [["Launch", "This category's weekly sales", 18, 48, 40]]
+    SHARED = {"shared": 1, "first": 1, "share_total": 480, "share_rule": "Launch", "share_by": "", "least_a_store": 18, "most_a_store": 48, "held_back": 40}
+
+    def test_a_total_is_typed_in_the_row_and_the_next_empty_lines_open_on_it(self):
+        fig = {"L1": {**self.FIG, "a_store": 36, "units": 288, "sent": 288, "made": 288, "stores": 8, "held_back": 192, "line": {**self.LINE, **self.SHARED, "first_order": "By share", "a_store_gets": 0}}}
+        out = self.buy([self.ROW, {**self.ROW, "name": "L2", "color": "Sand"}], {"L1": self.EMPTY, "L2": {**self.EMPTY, "line": {**self.EMPTY["line"]}}}, [["way", 0, "By share"], ["type", 0, "480"], ["open", 0], ["box", "b-share-rule", "Launch"], ["type", 1, "90"]],
+                       first={"state": "ok", "figs": fig, "currency": "USD", "clash": [], "gone": []}, buy={"rules": self.RULES})
+        put = [b["put"][0]["set"] for v, b in out["sent"] if v == "first"]
+        self.assertEqual(put, [{"first_order": "By share", "share_total": 480}, {"share_rule": "Launch"}, {"first_order": "By share", "share_total": 90, "share_rule": "Launch"}])      # the way alone writes nothing; the rule she picked goes with the next
+        self.assertEqual(out["boxes"][0], "480")
+        self.assertIn("Launch, 18 to 48, 40% held back", out["seen"][1][0][0][0])
+        self.assertIn("288 in 8 stores, 192 held back", out["seen"][1][0][0][2])
+
+    def test_a_stores_quantity_becomes_the_clusters_total_and_back(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["way", 0, "By share"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "By share", "share_total": 132})      # 6 in each of 22 stores
+        out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "a_store": 36, "line": {**self.LINE, **self.SHARED}}}, [["way", 0, "The same for each store"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "The same for each store", "a_store_gets": 36})
+        out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}}, [["type", 0, ""]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "share_total": 0})
+
+    def test_the_lines_own_figures_and_what_each_store_gets(self):
+        full = {"by": [["Harbour Mall", [16, 32]]], "held": [64, 128], "share": [["Harbour Mall", 62, 48], ["Airport", 12, 18]], "curve": None, "rows": [], "pack": []}
+        line = {**self.LINE, **self.SHARED, "a_store_gets": 0}
+        out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "full": full, "line": line}}, [["open", 0], ["box", "b-held-back-", "30"], ["box", "b-share-by", "The similar item's weekly sales"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, buy={"rules": self.RULES})
+        self.assertEqual([b["put"][0]["set"] for v, b in out["sent"] if v == "first"], [{"held_back": 30}, {"share_by": "The similar item's weekly sales"}])
+        self.assertIn("StoreSells a weekGetsHarbour Mall6248Airport1218", out["seen"][0][1])
+        self.assertNotIn("In packs", out["seen"][0][1])
+
+    # ---- what the page filters by, and the options ----
+    MADE = {"state": "ok", "attributes": [["Color", 1, ["Sand", "Slate"]], ["Size", 0, ["9", "10"]]], "has": {"runner": [0, 2], "runner 2": [1, 3], "TR2": [0, 1, 2]}}
+
+    def test_only_the_items_made_in_the_value_picked_are_shown(self):
+        out = self.run_("made", grid=GRID, pick=["0", "3"], answers={"grid": ANSWER, "attributes": self.MADE})
+        self.assertEqual(out["list"], ["Any color, size", ["Color", ["Sand", "Slate"]], ["Size", ["9", "10"]]])
+        self.assertEqual((len(out["rows"][""]), out["rows"]["0"], out["rows"]["3"]), (6, ["runner"], ["runner 2"]))
+        self.assertEqual(sum(v == "attributes" for v, _b in out["sent"]), 1)
+
+    def test_in_the_buy_a_line_for_one_color_is_of_that_color(self):
+        rows = [self.ROW, {**self.ROW, "name": "L2", "color": "Sand"}, {**self.ROW, "name": "L3", "item": "CAP", "color": ""}]
+        got = lambda v: self.buy(rows, {"L1": self.EMPTY}, [["made", None, v]], attributes=self.MADE)["kept"]      # noqa: E731
+        self.assertEqual((got("0"), got("2"), got("")), (["L2"], ["L1", "L2"], ["L1", "L2", "L3"]))
+
+    def test_the_heading_counts_the_options_again_after_a_press(self):
+        grid = {**GRID, "options": {"Main street": "3 of the 4 options you set"}}
+        self.assertIn("1 leaving. 3 of the 4 options you set", self.run_("heads", grid=grid)["heads"][1])
+        out = self.run_("recount", grid=grid, answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [line("runner 2")], "dropped": [], "clash": []}, "options": {"state": "ok", "options": {"Main street": "5 options, 1 over the 4 you set"}}})
+        self.assertIn("5 options, 1 over the 4 you set", out["heads"][1])
+        self.assertFalse([v for v, _b in self.run_("recount", grid=GRID, answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})["sent"] if v == "options"])
+        self.assertIn("Main street: 38 of the 40 options you set.", self.buy([self.ROW], {"L1": self.EMPTY}, buy={"options": {"Main street": "38 of the 40 options you set"}})["foot"])
+
     def test_a_style_in_several_colors_is_planned_by_color(self):
         out = self.buy([{**self.ROW, "color": ""}], {"L1": {**self.EMPTY, "colors": ["Sand", "Slate"]}})
         self.assertEqual((out["rows"][0][0], out["boxes"]), ("Made in 2 colors: a first order is given color by color.Plan it by color", [None]))

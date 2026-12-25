@@ -122,7 +122,7 @@ class Service(RangePlan, BuyView, FirstOrders):
         """The change's lines. A line that names a store is about that store alone: a cluster beside it counts only where the app
         put it there, for a store that joined the cluster or left it."""
         fields = ["name", "item", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "similar_color", "moved", "filled", "sizes", "modified",
-                  "first_order", "a_store_gets", "in_packs", "pack_size", "by_size", "for_warehouse", "filled_from", "size_curve", "level_too"]
+                  "first_order", "a_store_gets", "in_packs", "pack_size", "by_size", "for_warehouse", "filled_from", "size_curve", "level_too", "share_total", "share_rule", "rule_filled", *buy.OF_A_RULE]
         rows = sorted(door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc"), key=lambda x: bool(x.get("color")))      # a style before its colors: *take it out, keep Slate* reads the same in either order
         for x in rows:
             if x.get("store") and not rng.num(x.get("moved")):
@@ -238,17 +238,20 @@ class Service(RangePlan, BuyView, FirstOrders):
         except Wrong as e:
             return self.put_right(door, name, e.lines)
         plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last, site.mostly, first_)
+        if first_ and first_.wrong:                          # a total its least and most do not let it share out
+            return self.put_right(door, name, list(first_.wrong.values()))
         if time.monotonic() >= end:
             raise Late
         if {(x["name"], x["modified"]) for x in self.lines(door, name)} != read:
             raise Changed
         self.drop_notices(door, name)
-        body, look = [], buy.not_asked(lines, items)
+        options = {} if start else site.options(lines)
+        body, look = [], buy.not_asked(lines, items) + rng.over(options)
         for x in [] if noted else lines:
             figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last, x["color"]), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
             auto = {k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}
-            row = {"name": x["name"], "cluster": x.get("cluster") or None, "color": x["color"], **days, "filled": json.dumps(auto), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"], x["color"])), "size_curve": x.get("curve") or x.get("size_curve") or None, **figs,
-                   **({"a_store_gets": gets} if buy.asks(x) and (gets := buy.one_store(x)[0]) != rng.num(x.get("a_store_gets")) else {})}      # sizes typed for a store say its quantity
+            row = {"name": x["name"], "cluster": x.get("cluster") or None, "color": x["color"], **days, "filled": json.dumps(auto), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"], x["color"])), "size_curve": x.get("curve") or x.get("size_curve") or None, **x.get("by_rule", {}), **figs,
+                   **({"a_store_gets": gets} if buy.asks(x) and not buy.by_share(x) and (gets := buy.one_store(x)[0]) != rng.num(x.get("a_store_gets")) else {})}      # sizes typed for a store say its quantity
             if plan:
                 y = plan.of_line[x["name"]]
                 look += y["look"]
@@ -263,7 +266,7 @@ class Service(RangePlan, BuyView, FirstOrders):
             self.write_notices(door, site, doc, plan, items, held)
         days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
         door.update(rng.CHANGE, name, {
-            "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters),
+            "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters, options),
             "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "follows": self.follows(site, lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
             **(first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}), "first_look": "",
             "needs_look": rng.first_of(look), "what_it_does": rng.change_words(plan, lines) if plan else "",
