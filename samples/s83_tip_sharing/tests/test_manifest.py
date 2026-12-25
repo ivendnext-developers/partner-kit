@@ -75,7 +75,7 @@ class ManifestTest(unittest.TestCase):
         (button,) = self.m["desk_actions"]
         self.assertEqual((button["roles"], button["conditions"]), ([MANAGER], [{"field": tip.MARK, "operator": "is not set"}]))
         (report,) = self.m["reports"]
-        self.assertIn([tip.MARK, "=", "Approved"], report["filters"])
+        self.assertEqual(report["filters"], [[tip.MARK, "=", "Approved"], ["shares.person", "is", "set"]])      # every line has a person: no line is hidden, or the exported file has it in place of one on the screen
         self.assertIn("shares.total", report["columns"])
         self.assertEqual(set(report["roles"]), {MANAGER, APPROVER, PAYROLL, "System Manager"})
 

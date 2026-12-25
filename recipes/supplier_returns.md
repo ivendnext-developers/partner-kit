@@ -47,7 +47,7 @@ A short, damaged or overcharged delivery has no return to start from: goods that
 
 A person makes each claim. A delivery that comes in parts looks short, only the person at the door knows which it is, and a flow cannot read a receipt's lines.
 
-**What was refused at the door** is on the receipt already, in **Rejected Quantity**: S81's *Rejected at receipt* is a saved report on Purchase Receipt with columns and a filter from its lines (`items.rejected_qty`), without returns. Name your roles on a report on a retailer's record type (`roles`): one with none named takes the roles that record type has as the report is made, which on a first install is before yours has its right there. The role needs **Report** on Purchase Receipt too.
+**What was refused at the door** is on the receipt already, in **Rejected Quantity**: S81's *Rejected at receipt* is a saved report on Purchase Receipt with columns and a filter from its lines (`items.rejected_qty`), without returns. Name your roles on a report on a retailer's record type (`roles`): one with none named takes the roles that record type has as the report is made, which on a first install is before yours has its right there. The role needs **Report** on Purchase Receipt too. This report has to filter on a line, because the receipt itself does not say that something was rejected: on release 26.12.0, take that filter out before an export ([why](aged_stock.md#one-list-of-every-store)).
 
 ## When the retailer changes the steps
 
