@@ -21,7 +21,7 @@ import re
 import time
 from collections import namedtuple
 
-PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = ""
+PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = ""
 DRAFT = WAITING = APPROVED = REJECTED = CANCELED = SEND = ""
 YES, NO = "Approved", "Canceled"                       # the mark the workflow writes in ``decided``
 ADD, OUT = "Add", "Take out"
@@ -45,7 +45,7 @@ COLOR = re.compile(r"colou?r|couleur|farbe|\bcor\b|colore|لون", re.I)
 
 def use_prefix(prefix: str) -> None:
     names = {"CLUSTER": "Store Cluster", "CLUSTER_STORE": "Cluster Store", "RANGE": "Range Line", "CHANGE": "Range Change", "LINE": "Range Change Line",
-             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
+             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
              "REJECTED": "Rejected", "CANCELED": "Canceled", "SEND": "Send for approval"}
     globals().update({k: f"{prefix} {v}" for k, v in names.items()}, PREFIX=prefix)
 
@@ -219,7 +219,7 @@ class Likeness:
 
     The similar item's same size and color. **A color the similar item was never made in** starts from the same size of the
     similar item's color that sold most in these stores, and ``words`` says so. A size it was never made in, or that sold
-    nowhere here, has no figure."""
+    nowhere here, has no figure. A style may be its own similar item: a color made after it was planned starts the same way."""
 
     def __init__(self, items: Items, report: dict, similar: str, stores):
         self.items, self.report, self.similar, self.stores, self.words, self._known = items, report, similar, sorted(stores), {}, {}
@@ -247,12 +247,12 @@ class Likeness:
         if not mine or not self.have:                        # an item with no sizes starts like an item with no sizes
             return "" if mine or self.have else self.similar
         same = next((i for i, h in self.have.items() if h == mine), "")
-        if same:
-            return same
+        if same and (same != item or any(figure(self.report.get(s, {}).get(item)) for s in self.stores)):
+            return same                                      # its own style's: itself, once it sells
         for a, v in self.best.items():
             if a in mine:
                 like = next((i for i, h in self.have.items() if h == {**mine, a: v}), "")
-                if like:
+                if like and like != item:
                     ours, theirs = (next(w for k, w in self.items.attr[i].items() if k.casefold() == a) for i in (item, like))
                     self.words.setdefault((ours, theirs, mine[a] in self.colors[a]), []).append(item)
                     return like
@@ -501,7 +501,9 @@ class Plan:
             look += self._none(line, none)
             got = {p["item"] for p in start}
             for (ours, theirs, made), z in like.words.items():
-                if count := len(got & set(z)):
+                if (count := len(got & set(z))) and line["similar_item"] == item:
+                    look.append(f"{what}, {ours}: it has no sales yet, so {many(count, 'size')} {'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
+                elif count:
                     look.append(f"{what}, {ours}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
             look += self._from_warehouse(line, start)

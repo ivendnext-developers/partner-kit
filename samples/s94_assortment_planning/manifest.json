@@ -3,13 +3,16 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. The app works out no quantity and submits no request. Its service reads stores, items, stock, reorder rows, the numbers of open orders, that report and how the site orders, with the app's own user, and writes its own records, the reorder rows of items and, on a press, a draft request. It reads no customer, supplier, price or sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, and shows one store's range; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. The app works out no quantity and submits no request. Its service reads stores, items and their list prices, stock, reorder rows, the numbers of open orders, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and, on a press, a draft request. It reads no customer, supplier, cost or sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
-  "https://host.docker.internal:8125/rng/order"
+  "https://host.docker.internal:8125/rng/order",
+  "https://host.docker.internal:8125/rng/open",
+  "https://host.docker.internal:8125/rng/plan/",
+  "https://host.docker.internal:8125/rng/look/"
  ],
  "doctypes": [
   {
@@ -439,6 +442,96 @@
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "sizes",
+     "fieldtype": "Long Text",
+     "label": "Its sizes when it was last planned",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Range Reading",
+   "autoname": "hash",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "compared",
+     "fieldtype": "Data",
+     "label": "Sales compared with",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sales_from",
+     "fieldtype": "Date",
+     "label": "From",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sales_to",
+     "fieldtype": "Date",
+     "label": "To",
+     "read_only": 1
+    },
+    {
+     "fieldname": "read_at",
+     "fieldtype": "Data",
+     "label": "Read at",
+     "description": "The site's own clock.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "figures",
+     "fieldtype": "Long Text",
+     "label": "Figures",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "pair_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "unique": 1,
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ]
   },
@@ -765,7 +858,7 @@
      "read": 1,
      "write": 1,
      "create": 1,
-     "delete": 0,
+     "delete": 1,
      "report": 0,
      "export": 0,
      "share": 0,
@@ -998,6 +1091,14 @@
      "fieldname": "filled",
      "fieldtype": "Small Text",
      "label": "Days the app filled in",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sizes",
+     "fieldtype": "Long Text",
+     "label": "Its sizes when it was sent",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -1675,6 +1776,10 @@
  ],
  "planning_screens": [
   {
+   "kind": "page",
+   "name": "plan"
+  },
+  {
    "kind": "doctype",
    "name": "PP RNG Range Change",
    "line": {
@@ -1725,6 +1830,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-notice"
+  },
+  {
+   "doc_type": "PP RNG Range Reading",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#the-page"
   }
  ],
  "registered_applications": [
@@ -1740,6 +1851,27 @@
  "role_rights": [
   {
    "doctype": "Warehouse",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "User Permission",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
    "role": "PP RNG Integration",
    "rights": [
     "read"
@@ -1887,6 +2019,42 @@
    "label": "Draft a store's order",
    "endpoint_url": "https://host.docker.internal:8125/rng/order",
    "timeout_seconds": 10
+  },
+  {
+   "key": "open",
+   "point": "desk_action",
+   "label": "Open the range plan",
+   "endpoint_url": "https://host.docker.internal:8125/rng/open",
+   "timeout_seconds": 10
+  },
+  {
+   "key": "plan",
+   "point": "page",
+   "label": "Range plan",
+   "endpoint_url": "https://host.docker.internal:8125/rng/plan/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP RNG Range Planner"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "look",
+   "point": "page",
+   "label": "Range plan, to read",
+   "endpoint_url": "https://host.docker.internal:8125/rng/look/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP RNG Range Approver",
+    "PP RNG Range Reader"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
   }
  ],
  "desk_actions": [
@@ -1929,6 +2097,30 @@
    "on_draft": 1,
    "on_submitted": 0,
    "send_fields": "name"
+  },
+  {
+   "record_type": "PP RNG Store Cluster",
+   "label": "Open the range plan",
+   "placement": "form",
+   "service": "open",
+   "roles": [
+    "PP RNG Range Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  },
+  {
+   "record_type": "PP RNG Range Change",
+   "label": "Open the range plan",
+   "placement": "both",
+   "service": "open",
+   "roles": [
+    "PP RNG Range Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
   }
  ],
  "translations": [
@@ -1943,6 +2135,7 @@
     "PP RNG Range Change Line": "Range change line",
     "PP RNG Store Range Notice": "Store range notice",
     "PP RNG Notice Line": "Notice line",
+    "PP RNG Range Reading": "Range reading",
     "PP RNG Range Planner": "Range planner",
     "PP RNG Range Approver": "Range approver",
     "PP RNG Range Reader": "Range reader",

@@ -54,11 +54,11 @@ class Door:
         return name
 
     def store(self, name, email="", **more):
-        return self.put("Warehouse", name, **{"company": "Ace", "is_group": 0, "disabled": 0, "email_id": email or f"{name.lower().replace(' ', '.')}@ace.example", **more})
+        return self.put("Warehouse", name, **{"company": "Ace", "is_group": 0, "disabled": 0, "custom_is_retail_store": 1, "email_id": email or f"{name.lower().replace(' ', '.')}@ace.example", **more})
 
     def item(self, code, group="Shoes", of=None, warehouse=None, **more):
         attrs = more.pop("attrs", {})
-        return self.put("Item", code, **{"item_name": code, "item_group": group, "variant_of": of, "has_variants": 0, "stock_uom": "Nos", "disabled": 0, "end_of_life": None, "is_stock_item": 1, "lead_time_days": 0,
+        return self.put("Item", code, **{"item_name": code, "item_group": group, "variant_of": of, "has_variants": 0, "stock_uom": "Nos", "disabled": 0, "end_of_life": None, "is_stock_item": 1, "lead_time_days": 0, "brand": "", "image": "", "creation": "2026-01-05 09:00:00",
                                          "min_order_qty": 0, "reorder_levels": [], "attributes": [{"attribute": a, "attribute_value": v} for a, v in attrs.items()],
                                          "item_defaults": [{"company": "Ace", "default_warehouse": warehouse}] if warehouse else [], **more})
 
@@ -129,7 +129,7 @@ class Door:
             if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
                 to = n["recipients"][0]
                 self.mail.append(("readers" if "receiver_by_role" in to else doc[to["receiver_by_document_field"]], doc.get("status") or ("Canceled" if doc.get("canceled_on") else "Approved"), doc.get("store") or doc["name"]))
-        if doctype == self.rng.RANGE and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:
+        if doctype in (self.rng.RANGE, self.rng.READING) and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:
             raise self.app.TenantError("a second line for one pair", 409, "UniqueValidationError")
 
     def doc(self, doctype, name):
@@ -142,6 +142,9 @@ class Door:
         self._call("insert", doctype, body)
         name = f"{doctype.split()[-1][:3].upper()}-{self.count + 1:05}"
         doc = {k: v for k, v in body.items() if k != "doctype"}
+        if doctype in (self.rng.LINE, self.rng.RANGE):       # fetched from the item, as the site does at a save
+            it = self.t["Item"].get(doc.get("item")) or {}
+            doc.update(item_name=it.get("item_name"), **({"item_group": it.get("item_group")} if doctype == self.rng.RANGE else {}))
         if doctype == self.rng.CHANGE:
             doc = {"workflow_state": self.flow["states"][0]["state"], "asked": 0, "progress": "", "begun": 0, "carried_out": 0, "starting_range": 0, **doc}
         for k, v in doc.items():
@@ -188,7 +191,8 @@ class Door:
         if op == "is":
             return bool(value) == (want == "set")
         if op in ("in", "not in"):
-            return ((value or "") in want) == (op == "in")
+            fold = lambda v: v.casefold() if isinstance(v, str) else v      # noqa: E731 — the site's database reads no difference of case
+            return (fold(value or "") in [fold(w) for w in want]) == (op == "in")
         if op in ("=", "!="):
             return ((value or 0 if isinstance(want, int) else value or "") == want) == (op == "=")
         return not empty and {"<=": value <= want, "<": value < want, ">=": value >= want, ">": value > want}[op] if value is not None else False
@@ -288,6 +292,9 @@ class Door:
                 row.update(warehouse_reorder_level=new[0], warehouse_reorder_qty=new[1], custom_mpos_max_stock_level=new[2], custom_mpos_not_ordered_from=new[3])
             out.append({"item_code": r["item_code"], "store": r["store"], "written": not why, "why": why or None})
         return {"rows": out, "note": self.note}
+
+    def _item_prices(self, pos_profile, items):
+        return {"pos_profile": pos_profile, "currency": "USD", "items": [{"item_code": i, "price_list_rate": self.t["Item"][i].get("price") or 0} for i in items if i in self.t["Item"]]}
 
     def _replenishment_draft(self, store, request_type):
         if self.t["Stock Settings"]["Stock Settings"]["auto_indent"]:

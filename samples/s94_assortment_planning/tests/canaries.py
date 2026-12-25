@@ -17,10 +17,12 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S, R, MF = "service/app.py", "rng.py", "manifest.json"
+S, H, PG, GR, R, MF = "service/app.py", "service/retailer.py", "service/page.py", "grid.py", "rng.py", "manifest.json"
 E, C, G = "test_service.ExamplesTest.", "test_service.ChangeTest.", "test_service.WarehouseTest."
 W, K, O, B = "test_service.WritingTest.", "test_service.ClusterTest.", "test_service.OrderTest.", "test_service.PressTest."
 M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.ManyTest.", "test_retailer_steps.RetailerStepsTest."
+PJ, J = "service/page.js", "test_page_js.PageTest."
+PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
 CANARIES = [
     # what a level starts from
@@ -65,10 +67,10 @@ CANARIES = [
     ("a day the planner gave stands", S, "                if str(x.get(k) or \"\") == v:\n", "                if True:\n", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
     ("the suggested stop is the supplier's time before the last day", S, "rng.dated(x, today, lead(x[\"item\"]), site.lasts)", "rng.dated(x, today, site.usual, site.lasts)", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
     ("the lead time is the item's own", R, '(kind != TRANSFER and int(num(row.get("lead_time_days")))) or self.usual', "self.usual", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
-    ("the site's usual lead time counts", S, 'int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME', "rng.LEAD_TIME", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
+    ("the site's usual lead time counts", H, 'int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME', "rng.LEAD_TIME", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
     ("a line for one store is that store's own", S, '            if x.get("store") and not rng.num(x.get("moved")):\n', "            if False:\n", C + "test_a_line_with_a_cluster_and_a_store_is_the_stores_own"),
     ("a store with nothing to read gets no e-mail", S, ' if told or x["part"] != 1 else ""})', "})", C + "test_a_store_that_never_had_a_dropped_style_gets_no_e_mail"),
-    ("the store reads what is on order", S, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
+    ("the store reads what is on order", H, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
     ("many sentences fit the field", R, "lines[:most]) + (f", "lines) + (f", C + "test_many_things_to_look_at_fit_the_field"),
     ("an item in its first weeks counts in a week's sales", R, '    return num(line.get("sold")) / (', '    return 0 * num(line.get("sold")) / (', E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
     ("a season's leftovers are warned of", R, "(left := {p[\"store\"] for p in start if p.get(\"returns\")", "(left := {p[\"store\"] for p in () if p.get(\"returns\")", C + "test_a_season_that_returns_with_some_left_is_warned_of_the_reports_offer"),
@@ -91,7 +93,7 @@ CANARIES = [
     ("a store that joins starts a new item like its cluster did", S, '"similar_item": x.get("similar_item") or None', '"similar_item": None', K + "test_a_store_that_joins_starts_a_new_item_like_the_cluster_did"),
     ("a store that joins takes the days still to come", S, 'if (d := rng.day(x.get(f))) and d > site.today}', "if (d := None)}", K + "test_a_store_that_joins_takes_the_days_still_to_come"),
     ("a store that joined while the change waited", S, "                self.joined_since(door, site, lines,", "                (lambda *a: 0)(door, site, lines,", K + "test_a_store_that_joins_while_a_change_waits_gets_one_of_its_own"),
-    ("a finished change's old notices go", S, "self.work_asked, self.old_notices):", "self.work_asked):", W + "test_the_notices_of_a_change_finished_over_a_year_ago_go"),
+    ("a finished change's old notices go", S, "self.work_asked, self.old_notices, self.old_readings):", "self.work_asked, self.old_readings):", W + "test_the_notices_of_a_change_finished_over_a_year_ago_go"),
     ("a line that cannot be done is given up", S, '[["day", ">=", floor.isoformat()]]', "[]", W + "test_what_cannot_be_done_is_given_up_after_fourteen_days"),
     ("a store's transfers are drafted too", S, 'for kind in ("Purchase", rng.TRANSFER):', 'for kind in ("Purchase",):', O + "test_a_transfer_is_drafted_too_and_what_is_left_out_says_why"),
     ("how the store is supplied with the similar item", R, "for i in (item, source) if (k :=", "for i in (item,) if (k :=", G + "test_a_store_filled_from_the_warehouse_stays_so_though_its_figure_comes_from_another"),
@@ -105,11 +107,53 @@ CANARIES = [
     ("the button works in Draft alone", S, "        if state != rng.DRAFT:\n", "        if state == rng.REJECTED:\n", T + "test_a_step_before_approved_holds_everything_and_one_after_it_loses_nothing"),
     # the door
     ("a press has its own secret", S, "or all(rng.verify(ts, sig, raw, s.decode()) for s in secrets)", "", B + "test_a_press_is_checked_against_its_own_secret"),
-    ("two saves that met are sent again", S, 'if e.kind != "QueryDeadlockError" or not left:', "if True:", D + "test_two_saves_that_met_are_sent_again"),
-    ("only those are sent again", S, 'if e.kind != "QueryDeadlockError" or not left:', "if not left:", D + "test_any_other_refusal_is_sent_once_and_its_words_stay_out_of_the_log"),
-    ("a key follows no redirect", S, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_key_follows_no_redirect"),
-    ("names are cut by the length of the address", S, "or len(out[-1]) == BATCH or size > room:", "or len(out[-1]) == BATCH:", D + "test_long_names_are_read_in_addresses_a_site_takes"),
+    ("two saves that met are sent again", H, 'if e.kind != "QueryDeadlockError" or not left:', "if True:", D + "test_two_saves_that_met_are_sent_again"),
+    ("only those are sent again", H, 'if e.kind != "QueryDeadlockError" or not left:', "if not left:", D + "test_any_other_refusal_is_sent_once_and_its_words_stay_out_of_the_log"),
+    ("a key follows no redirect", H, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_key_follows_no_redirect"),
+    ("names are cut by the length of the address", H, "or len(out[-1]) == BATCH or size > room:", "or len(out[-1]) == BATCH:", D + "test_long_names_are_read_in_addresses_a_site_takes"),
     ("one retailer's odd record stops no other", S, "            except Exception as e:      # noqa: BLE001 — one retailer's odd record never stops the next one's levels", "            except ZeroDivisionError as e:", N + "test_one_retailers_trouble_never_stops_the_next_ones_levels"),
+    # the page: whose it is
+    ("a context is the site's own", PG, "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n", "    if False:\n", PO + "test_the_sites_context_opens_it_and_a_forged_or_an_old_one_does_not"),
+    ("a session is the service's own", PG, "if not any(hmac.compare_digest(_sign(s.decode(), token.split(\".\")[0]), token.split(\".\")[1]) for s in secrets)", "if not secrets", PO + "test_a_session_runs_out_and_cannot_be_made_up"),
+    ("a session runs out", PG, " or self.now() > claims[\"x\"]:", ":", PO + "test_a_session_runs_out_and_cannot_be_made_up"),
+    ("who reads cannot change", PG, "if verb in WRITES and page != \"plan\":", "if False:", PO + "test_who_reads_cannot_change"),
+    ("a person kept to some stores sees those alone", PG, "and (self.only is None or s in self.only))", ")", PF + "test_a_person_kept_to_two_stores"),
+    ("and plans no cluster that is not all theirs", PG, "if ss and (self.only is None or ss <= self.only))", "if ss)", PF + "test_a_person_kept_to_two_stores"),
+    ("a group of stores is a limit too", PG, "if s in names or under(w, trees)}", "if s in names}", PF + "test_a_region_of_stores_is_a_limit_too"),
+    ("a permission on another record type is none here", PG, "if not r.get(\"applicable_for\") or", "if True or", PF + "test_a_permission_on_another_record_type_is_none_here"),
+    # the page: what it shows and what it writes
+    ("a week is in the stores that sold it", GR, "a[2] = _short(a[2] / a[1], 1) if a[1] else 0", "a[2] = _short(a[2] / len(stores), 1)", PR + "test_a_clusters_figures_are_the_reports"),
+    ("a store's own line is not outside the range", GR, " and s not in own.get(item, ())", "", PR + "test_a_stores_own_line_is_named_and_not_counted_as_outside"),
+    ("a size made after the plan is named", PG, "if then and all(then) and (new := [", "if False and (new := [", PR + "test_a_size_made_after_the_plan_is_shown_until_it_has_a_level"),
+    ("a cell changed meanwhile is not written over", PG, "put = [x for x, n in zip(put, now) if grid.same(x.get(\"seen\"), n)]", "pass", PC + "test_two_merchandisers_on_one_cluster_at_once"),
+    ("a change waits at any step of the retailer's", GR, "int(c[\"workflow_state\"] != rng.DRAFT)", "int(c[\"workflow_state\"] == rng.WAITING)", PC + "test_what_waits_for_its_approver_is_on_the_page_at_any_step_of_the_retailers"),
+    ("a second press changes the first one's line", PG, "            if was:\n                old.append", "            if False:\n                old.append", PC + "test_a_press_is_a_line_and_a_second_press_changes_it"),
+    ("a region that hides its stores opens none", PG, "if not rng.num(r.get(\"hide_descendants\"))}", "}", PF + "test_a_region_that_hides_its_stores_opens_none_of_them"),
+    ("a parent company stands for those under it", PG, "if under(c, trees)}", "if False}", PF + "test_a_parent_company_stands_for_the_companies_under_it"),
+    ("a change about other stores is not theirs", PG, "        if self.only is not None and not self.theirs(", "        if False and not self.theirs(", PF + "test_a_change_about_other_stores_is_not_theirs_to_read_change_or_send"),
+    ("nor offered to them", PG, "and (items is not None or self.theirs(by.get(n, [])))}", "}", PF + "test_a_change_about_other_stores_is_not_theirs_to_read_change_or_send"),
+    ("only a line of the change is taken off", PG, "            if r[\"range_change\"] == change:\n", "            if True:\n", PC + "test_only_a_line_of_the_change_is_taken_off"),
+    ("the days a change is compared with are its own", PG, "if not (first and last) and not body.get(\"picked\"):", "if False:", PC + "test_the_days_a_change_is_compared_with_stay_its_own"),
+    ("a large change is left to the pass", S, " and size <= SMALL) and", ") and", PC + "test_a_large_change_is_worked_out_by_the_pass"),
+    ("a corrected sheet corrects the change", GR, "                if line:\n                    drop.append(line)\n", "", PP + "test_a_corrected_sheet_corrects_the_change"),
+    ("one line for an item on two rows", PG, "put = list({(x[\"item\"], x[\"cluster\"], x[\"store\"]): x for x in put}.values())", "pass", PP + "test_an_item_on_two_rows_is_one_line_and_the_later_row_stands"),
+    ("a lost answer makes no second draft", PG, "body = {**body, \"change\": lost[0][\"name\"]} if lost else body", "pass", PS + "test_an_answer_that_was_lost_makes_no_second_draft"),
+    ("a line changed in Desk has its own sales read", S, '.get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)', '.get("noted") for x in lines)', PS + "test_a_line_changed_in_desk_has_its_own_sales_read"),
+    ("a size made after a store's own line is named there", PG, "fresh.get((i, store), [])])", "[]])", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
+    ("a new color starts like its own style's best", R, "if same and (same != item or any(figure(", "if same or (same != item or any(figure(", PR + "test_a_color_made_after_the_plan_starts_like_its_own_styles_best"),
+    ("page: an item needs a similar one where it never sold", PJ, "&& quietAt(row, k) && !likeOf(row)) out.nolevel", "&& quiet(row) && !likeOf(row)) out.nolevel", J + "test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold"),
+    ("page: nothing is said of sales not read", PJ, "if (S.grid.unread && !c[1]) return [", "if (false) return [", J + "test_nothing_is_said_of_sales_that_were_not_read"),
+    ("page: one save after the other", PJ, "if (S.saves.length === 1) saveNext(); }", "saveOne(lines, drop, done); }", J + "test_two_quick_presses_are_one_change"),
+    ("page: a season keeps its end", PJ, "if (o.can.last && !b[3]) {", "if (false) {", J + "test_a_first_day_changed_keeps_its_seasons_end"),
+    ("page: nothing can order it, nothing suggests it", PJ, "if (r[9] && figs(", "if (figs(", J + "test_the_first_plan_leaves_out_what_nothing_can_order"),
+    ("a store is read once a day", PG, "if (have.get(s) or {}).get(\"read_at\", \"\") < since]", "]", PR + "test_a_store_is_read_once_a_day_and_again_when_asked"),
+    ("the first plan reads no sales again", S, "report = {} if noted else site.sold(", "report = site.sold(", PS + "test_the_first_plan_is_made_from_what_sold_and_reads_no_sales_again"),
+    ("a date that can be read two ways is not guessed", GR, "        if one <= 12 and two <= 12 and one != two:\n", "        if False:\n", PP + "test_what_cannot_be_read_is_named_and_never_guessed"),
+    ("a large answer is zipped", S, "    if len(body) < 4096 or", "    if True or", PR + "test_an_answer_of_thousands_of_items_is_zipped"),
+    ("page: a cell is sent as it was shown", PJ, "does: b[1], seen: o.seen }", "does: b[1], seen: null }", J + "test_a_press_sends_what_the_page_showed"),
+    ("page: what waits for its approver cannot be changed", PJ, "free = S.plans && !w,", "free = S.plans,", J + "test_the_box_names_what_can_be_done_and_chooses_nothing"),
+    ("page: half the stores", PJ, "[SELLERS] * 2 >= c[1]", "[SELLERS] > 0", J + "test_the_first_plan_takes_what_half_the_stores_sold"),
+    ("page: many rows leave out what is so already", PJ, "if (sent(c) || add && !row[9]) return;", "if (false) return;", J + "test_many_rows_leave_out_what_is_so_already_or_waits"),
     # the manifest
     ("nobody but the app is offered its step", MF, '"condition": "by_the_app"', '"condition": "doc.change_title"', M + "test_the_approval_is_the_retailers_to_change_and_two_steps_are_kept"),
     ("a sent change's lines are locked", MF, '"value": "PP RNG Draft"', '"value": "PP RNG Approved"', M + "test_a_sent_changes_lines_are_locked_and_a_line_names_where"),
