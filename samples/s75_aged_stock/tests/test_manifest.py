@@ -117,7 +117,8 @@ class ManifestTest(unittest.TestCase):
         r = self.m["reports"][1]
         self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (ags.ACTION, [["since_then", "is", "set"]], "counted_from desc"))
         self.assertLessEqual({"store", "item_name", "treatment", "qty", "to_store", "company", *ags.SINCE}, set(r["columns"]))
-        self.assertLess(r["columns"].index("since_then"), r["columns"].index("sold_since"))        # a 0 stands beside *Too early to say*
+        self.assertEqual(r["columns"][:5], ["store", "item_name", "treatment", "since_then", "sold_since"])        # Desk puts three of its own first: the answer is in sight at 1440 wide; and a 0 stands beside *Too early to say*
+        self.assertLessEqual(len(self.m["translations"][0]["words"][r["name"]]), 24)                 # the left menu cuts a longer name
         self.assertTrue(all(self.f[ags.ACTION][k]["read_only"] and self.f[ags.ACTION][k]["no_copy"] and self.f[ags.ACTION][k]["depends_on"] for k in ags.SINCE))
 
     def ask(self, doctype, state, action, allowed, **doc):
