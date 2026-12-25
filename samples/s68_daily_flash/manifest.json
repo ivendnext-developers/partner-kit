@@ -31,7 +31,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "target",
@@ -40,7 +40,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "vs_target",
@@ -58,7 +58,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2,
+     "columns": 1,
      "description": "The same weekday 52 weeks back."
     },
     {
@@ -87,7 +87,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 2
+     "columns": 1
     },
     {
      "fieldname": "capture",
@@ -103,8 +103,7 @@
      "fieldtype": "Check",
      "label": "Like-for-like",
      "read_only": 1,
-     "in_list_view": 1,
-     "columns": 1,
+     "in_list_view": 0,
      "description": "The store sold on both days."
     },
     {
@@ -1113,7 +1112,7 @@
      "fieldtype": "Data",
      "label": "Of target",
      "in_list_view": 1,
-     "description": "The sales of the days that had a target, as a share of those targets. It is text: to rank the stores, sort Behind or ahead.",
+     "description": "The sales of the days that had a target, as a share of those targets. No target yet: its first is still to come. It is text: to rank the stores, sort Behind or ahead.",
      "read_only": 1,
      "columns": 2
     },
@@ -1308,7 +1307,7 @@
      "label": "Stores",
      "options": "PP FLS Period Store",
      "read_only": 1,
-     "description": "The store furthest behind its target is first; one with no target is last. Press a line for its target, last year and what is still to sell."
+     "description": "The store furthest behind its target is first; one with no target is last. Press a line for its target, last year and what is still to sell. Print adds up the areas."
     },
     {
      "fieldname": "sb_company",
@@ -1357,7 +1356,8 @@
      "fieldtype": "Currency",
      "label": "Whole target",
      "options": "currency",
-     "read_only": 1
+     "read_only": 1,
+     "description": "Every target loaded for the period: load them all before you read where it ends."
     },
     {
      "fieldname": "at_rate",
@@ -1366,7 +1366,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "description": "Where the period ends if the company keeps its share so far: the whole target times that share, to the nearest whole. It is not the stores' own added up. Once the period is over, what was sold."
+     "description": "Where the period ends if the company keeps its share so far: the whole target times that share, to the nearest whole. It is not the stores' own added up. Once the period is over, what it sold."
     },
     {
      "fieldname": "to_sell",
@@ -1673,7 +1673,7 @@
    "name": "PP FLS Sales against target",
    "doc_type": "PP FLS Period",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" class=\"fls\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set money = \"{:,.0f}\" %}{% set gap = \"{:+,.0f}\" %}\n<h2>{{ doc.period_name }}: {{ _(\"Sales against target\") }}</h2>\n<p>{{ doc.company }} &middot; {{ doc.get_formatted(\"from_date\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"to_date\") }}{% if doc.currency %} &middot; {{ _(\"Figures in\") }} {{ doc.currency }}{% endif %}</p>\n<p>{{ doc.summary or \"\" }}</p>\n<table class=\"all\">\n<tr><th>{{ _(\"Store\") }}</th><th>{{ _(\"Area\") }}</th><th class=\"n\">{{ _(\"Behind or ahead\") }}</th><th class=\"n\">{{ _(\"Of target\") }}</th><th class=\"n\">{{ _(\"Sales\") }}</th><th class=\"n\">{{ _(\"Target so far\") }}</th><th class=\"n\">{{ _(\"At this rate\") }}</th><th class=\"n\">{{ _(\"Whole target\") }}</th><th class=\"n\">{{ _(\"Last year\") }}</th><th class=\"n\">{{ _(\"On last year\") }}</th></tr>\n{% for r in doc.lines %}<tr><td class=\"s\">{{ r.store }}</td><td class=\"s\">{{ r.area or \"\" }}</td><td class=\"n\">{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\"n\">{{ r.vs_target or \"\" }}</td><td class=\"n\">{{ money.format(r.sales) }}</td><td class=\"n\">{% if r.target %}{{ money.format(r.target) }}{% endif %}</td><td class=\"n\">{% if r.target %}{{ money.format(r.at_rate) }}{% endif %}</td><td class=\"n\">{% if r.target_whole %}{{ money.format(r.target_whole) }}{% endif %}</td><td class=\"n\">{% if r.last_year %}{{ money.format(r.last_year) }}{% endif %}</td><td class=\"n\">{{ r.vs_last_year or \"\" }}</td></tr>\n{% endfor %}<tr class=\"t\"><td>{{ _(\"All stores\") }}</td><td></td><td class=\"n\">{% if doc.target %}{{ gap.format(doc.against) }}{% endif %}</td><td class=\"n\">{{ doc.vs_target or \"\" }}</td><td class=\"n\">{{ money.format(doc.sales) }}</td><td class=\"n\">{% if doc.target %}{{ money.format(doc.target) }}{% endif %}</td><td class=\"n\">{% if doc.target %}{{ money.format(doc.at_rate) }}{% endif %}</td><td class=\"n\">{% if doc.target_whole %}{{ money.format(doc.target_whole) }}{% endif %}</td><td class=\"n\">{% if doc.last_year %}{{ money.format(doc.last_year) }}{% endif %}</td><td class=\"n\">{{ doc.vs_last_year or \"\" }}</td></tr>\n</table>\n{% if doc.lines|map(attribute=\"area\")|select|list %}{% set ns = namespace(rows=[]) %}{% for a in doc.lines|map(attribute=\"area\")|unique %}{% set of = doc.lines|selectattr(\"area\", \"equalto\", a)|list %}{% set ns.rows = ns.rows + [{\"area\": a or _(\"No area\"), \"against\": of|sum(attribute=\"against\"), \"sales\": of|sum(attribute=\"sales\"), \"target\": of|sum(attribute=\"target\")}] %}{% endfor %}\n<h3>{{ _(\"By area\") }}</h3>\n<table>\n<tr><th>{{ _(\"Area\") }}</th><th class=\"n\">{{ _(\"Behind or ahead\") }}</th><th class=\"n\">{{ _(\"Of target\") }}</th><th class=\"n\">{{ _(\"Sales\") }}</th><th class=\"n\">{{ _(\"Target so far\") }}</th></tr>\n{% for r in ns.rows|sort(attribute=\"against\") %}<tr><td class=\"s\">{{ r.area }}</td><td class=\"n\">{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\"n\">{% if r.target %}{{ \"%.1f\"|format((r.against + r.target) / r.target * 100) }}%{% endif %}</td><td class=\"n\">{{ money.format(r.sales) }}</td><td class=\"n\">{% if r.target %}{{ money.format(r.target) }}{% endif %}</td></tr>\n{% endfor %}</table>{% endif %}\n<p>{{ _(\"Behind or ahead and Of target count the days that had a target. At this rate is the whole target times that share, not a forecast.\") }}{% if doc.vs_same %} {{ _(\"Same stores: a store counts on each day it sold both this year and last; a day it was shut counts on neither side.\") }}{% endif %}</p>\n</div>\n",
+   "html": "<div dir=\"auto\" class=\"fls\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% set money = \"{:,.0f}\" %}{% set gap = \"{:+,.0f}\" %}\n<h2>{{ doc.period_name }}: {{ _(\"Sales against target\") }}</h2>\n<p>{{ doc.company }} &middot; {{ doc.get_formatted(\"from_date\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"to_date\") }}{% if doc.currency %} &middot; {{ _(\"Figures in\") }} {{ doc.currency }}, {{ _(\"before tax\") }}{% endif %}</p>\n<p>{{ doc.summary or \"\" }}</p>\n<table class=\"all\">\n<thead><tr><th>{{ _(\"Store\") }}</th><th>{{ _(\"Area\") }}</th><th class=\"n\">{{ _(\"Behind or ahead\") }}</th><th class=\"n\">{{ _(\"Of target\") }}</th><th class=\"n\">{{ _(\"Sales\") }}</th><th class=\"n\">{{ _(\"Target so far\") }}</th><th class=\"n\">{{ _(\"At this rate\") }}</th><th class=\"n\">{{ _(\"Whole target\") }}</th><th class=\"n\">{{ _(\"Last year\") }}</th><th class=\"n\">{{ _(\"On last year\") }}</th></tr></thead>\n{% for r in doc.lines %}<tr><td class=\"s\">{{ r.store }}</td><td class=\"s\">{{ r.area or \"\" }}</td><td class=\"n\">{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\"n\">{{ r.vs_target or \"\" }}</td><td class=\"n\">{{ money.format(r.sales) }}</td><td class=\"n\">{% if r.target %}{{ money.format(r.target) }}{% endif %}</td><td class=\"n\">{% if r.target %}{{ money.format(r.at_rate) }}{% endif %}</td><td class=\"n\">{% if r.target_whole %}{{ money.format(r.target_whole) }}{% endif %}</td><td class=\"n\">{% if r.last_year %}{{ money.format(r.last_year) }}{% endif %}</td><td class=\"n\">{{ r.vs_last_year or \"\" }}</td></tr>\n{% endfor %}<tr class=\"t\"><td>{{ _(\"All stores\") }}</td><td></td><td class=\"n\">{% if doc.target %}{{ gap.format(doc.against) }}{% endif %}</td><td class=\"n\">{{ doc.vs_target or \"\" }}</td><td class=\"n\">{{ money.format(doc.sales) }}</td><td class=\"n\">{% if doc.target %}{{ money.format(doc.target) }}{% endif %}</td><td class=\"n\">{% if doc.target %}{{ money.format(doc.at_rate) }}{% endif %}</td><td class=\"n\">{% if doc.target_whole %}{{ money.format(doc.target_whole) }}{% endif %}</td><td class=\"n\">{% if doc.last_year %}{{ money.format(doc.last_year) }}{% endif %}</td><td class=\"n\">{{ doc.vs_last_year or \"\" }}</td></tr>\n</table>\n{% if doc.lines|map(attribute=\"area\")|select|list %}{% set ns = namespace(rows=[]) %}{% for a in doc.lines|map(attribute=\"area\")|unique %}{% set of = doc.lines|selectattr(\"area\", \"equalto\", a)|list %}{% set ns.rows = ns.rows + [{\"area\": a or _(\"No area\"), \"against\": of|sum(attribute=\"against\"), \"sales\": of|sum(attribute=\"sales\"), \"target\": of|sum(attribute=\"target\")}] %}{% endfor %}\n<h3>{{ _(\"By area\") }}</h3>\n<table>\n<tr><th>{{ _(\"Area\") }}</th><th class=\"n\">{{ _(\"Behind or ahead\") }}</th><th class=\"n\">{{ _(\"Of target\") }}</th><th class=\"n\">{{ _(\"Sales\") }}</th><th class=\"n\">{{ _(\"Target so far\") }}</th></tr>\n{% for r in ns.rows|sort(attribute=\"against\") %}<tr><td class=\"s\">{{ r.area }}</td><td class=\"n\">{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\"n\">{% if r.target %}{{ \"%.1f\"|format((r.against + r.target) / r.target * 100) }}%{% endif %}</td><td class=\"n\">{{ money.format(r.sales) }}</td><td class=\"n\">{% if r.target %}{{ money.format(r.target) }}{% endif %}</td></tr>\n{% endfor %}</table>{% endif %}\n<p>{{ _(\"Behind or ahead and Of target count the days that had a target. At this rate is the whole target times that share, not a forecast; for all stores it is their own share, not the lines above added up. On last year counts every store and day, a shut one too.\") }}{% if doc.vs_same %} {{ _(\"Same stores: a store counts on each day it sold both this year and last; a day it was shut counts on neither side.\") }}{% endif %}</p>\n</div>\n",
    "css": ".fls { font-family: Arial, sans-serif; font-size: 8pt; line-height: 1.3; }\n.fls h2 { font-size: 13pt; margin: 0 0 2px; }\n.fls h3 { font-size: 9.5pt; margin: 10px 0 3px; }\n.fls p { margin: 0 0 6px; }\n.fls table { border-collapse: collapse; margin: 0 0 8px; }\n.fls table.all { width: 100%; }\n.fls th, .fls td { border: 1px solid #000 !important; padding: 2px 4px !important; text-align: start; vertical-align: top; }\n.fls th { color: #000; font-weight: bold; }\n.fls .n { text-align: end; }\n.fls td.n, .fls td.s { white-space: nowrap; }\n.fls tr.t td { font-weight: bold; }\n"
   }
  ],

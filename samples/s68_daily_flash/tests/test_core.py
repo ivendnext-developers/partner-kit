@@ -291,6 +291,14 @@ class Changed(unittest.TestCase):
         doc["sales"] += 1
         self.assertTrue(fls.changed(doc, f))
 
+    def test_a_record_of_an_earlier_version_is_not_written_again_for_fields_it_lacks(self):
+        # a retailer still on 0.4: the flash's store lines have no place for what 0.5 says beside a share of 0%
+        f = flash()
+        self.assertTrue(any(r["compared"] for r in f["store_lines"]))
+        doc = {k: (0 if v is None else v) for k, v in f.items() if not isinstance(v, list)}
+        doc.update({k: [{c: (0 if v is None else v) for c, v in r.items() if c != "compared"} for r in f[k]] for k in fls.TABLES})
+        self.assertFalse(fls.changed(doc, f))
+
     def test_the_version_rises_once_after_a_reopen(self):
         self.assertEqual(fls.next_version({"workflow_state": fls.REOPENED, "reopened": "1", "flash_version": 2}),
                          {"flash_version": 3, "reopened": 0})

@@ -217,7 +217,7 @@ CANARIES = [
     ("a request line a site accepts", S, "CHUNK_BYTES = 2000", "CHUNK_BYTES = 200000", V + "test_v15_a_long_list_of_stores_is_read_in_lines_a_site_accepts"),
     ("the share of target reads the days with one", S, '("target", ">", 0))', '("store", "is", "set"))', PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
     ("one refused season stops no other", S, "                if not e.code or e.code == 401 or e.code >= 500:", "                if True:", PE + "test_p11_one_season_the_site_refuses_does_not_stop_the_others"),
-    ("no target, no month", S, "if self.targets_of(door, {w[\"name\"] for w in self.warehouses(door, company, t)}, first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
+    ("no target, no month", S, "if self.targets_of(door, self.warehouses(door, company, t), first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
     ("up to yesterday", S, '["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]', '["flash_date", "between", [first.isoformat(), last.isoformat()]]', PE + "test_p4_todays_flash_made_by_hand_is_not_in_it_yet"),
     ("an old period with a flash changed since is worked out again", S, " and not any(c == r", " and any(c != r", PE + "test_p5_a_flash_worked_out_again_moves_its_month_an_old_one_too"),
     ("a retailer's own month stands", S, "if e.code != 409:", "if True:", PE + "test_p6_a_retailers_own_december_stands"),
@@ -228,6 +228,12 @@ CANARIES = [
     ("a store with no target is last", PP_, '(not x[1]["target"], ', "(0, ", PE + "test_p12_one_store_ahead_and_one_behind_the_furthest_behind_first_and_where_each_ends"),
     ("behind is the days with a target", PP_, '"against": _r(v["on"] - v["target"])', '"against": _r(v["sales"] - v["target"])', PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
     ("at this rate is the whole target's share", PP_, 'round(v["whole"] * v["on"] / v["target"])', 'round(v["sales"])', PE + "test_p12_one_store_ahead_and_one_behind_the_furthest_behind_first_and_where_each_ends"),
+    ("a finished month ended at all its sales", PP_, 'rate = v["sales"] if over', 'rate = v["on"] if over', PE + "test_p18_a_finished_month_ended_at_what_it_sold_the_days_with_no_target_too"),
+    ("a late update fills the periods that are over", S, "if b < since and not before and", "if b < since and", PE + "test_p19_a_site_updated_weeks_later_gets_the_new_figures_on_the_periods_that_are_over"),
+    ("a target on a group is no store's", S, 'for w in places if not w.get("is_group")}', "for w in places}", PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
+    ("a target to come is said", PP_, 'NOT_YET if v["whole"] else NO_TARGET', "NO_TARGET", PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
+    ("a site not updated keeps its open flashes unwritten", D, '"hour_lines", "compared"}', '"hour_lines"}', C + "Changed.test_a_record_of_an_earlier_version_is_not_written_again_for_fields_it_lacks"),
+    ("the print leaves a store with no target blank", "manifest.json", "{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\\\"n\\\">{{ r.vs_target", "{{ gap.format(r.against) }}</td><td class=\\\"n\\\">{{ r.vs_target", PE + "test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank"),
     ("a finished month leaves nothing to sell", PP_, '0.0 if over or not v["whole"] else', '0.0 if not v["whole"] else', PE + "test_p10_a_finished_month_says_how_far_it_ended_and_leaves_nothing_to_sell"),
     ("the same stores are the like-for-like days", S, '("like_for_like", "=", 1)', '("store", "is", "set")', PE + "test_p13_last_year_and_the_same_stores_on_the_days_they_sold_in_both"),
     ("no last year is said, never 0%", PP_, 'f["vs_last_year"] or NO_LAST_YEAR', 'f["vs_last_year"] or "0.0%"', PE + "test_p13_last_year_and_the_same_stores_on_the_days_they_sold_in_both"),
@@ -268,6 +274,10 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 
 if __name__ == "__main__":
+    try:
+        import jinja2  # noqa: F401
+    except ImportError:
+        sys.exit("the canaries need jinja2 (the print's test skips without it): pip install jinja2")
     bad = 0
     for c in CANARIES:
         verdict, last = run(*c)

@@ -81,13 +81,13 @@ A manager reads the list with *PP FLS Visitor Reader*. A User Permission for the
 
 ## Sales against target
 
-*PP FLS Period* adds up the flashes for a month or a season. It is a planner's Monday page: which stores are behind, by how much in money, worst first, and where the period ends if nothing changes. For each store it has the area (the group it sits in, in the warehouse tree), **behind or ahead** (the sales of the days that had a target, less those targets), the share, **at this rate** (the whole target times that share), last year, and what is still to sell. For the company it adds the **same stores** on last year. **Print** gives it on one page, with the areas added up; the report *PP FLS Stores against target* lists every store of every period, to sort and export. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
+*PP FLS Period* adds up the flashes for a month or a season. It is a planner's Monday page: which stores are behind, by how much in money, worst first, and where the period ends if nothing changes. For each store it has the area (the group it sits in, in the warehouse tree), **behind or ahead** (the sales of the days that had a target, less those targets), the share, **at this rate** (the whole target times that share), last year, and what is still to sell. For the company it adds the **same stores** on last year. **Print** gives it on one page for a chain of about 30 stores, with the areas added up; the report *PP FLS Stores against target* lists every store of every period, to sort and export. The app makes each month's record once the month has a flash and a target. For a season, make a record with its name and two dates.
 
 The figures are the flashes' own as they stand, approved or not yet, up to yesterday. Load the targets before the month starts: a flash keeps the target it was worked out with. The share compares the sales of the days that had a target with those targets, and a store with no target shows none. Finance opens it (*Accounts User*, *Accounts Manager*), and so does whoever has *PP FLS Reader*, which also mails them the approved flash.
 
 **The same stores** are the flashes' like-for-like lines, so a store counts on each day it sold both this year and last. A day it was shut counts on neither side.
 
-**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales.
+**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts.
 
 ## Limits
 
@@ -97,7 +97,7 @@ The figures are the flashes' own as they stand, approved or not yet, up to yeste
 - **An opening invoice** is no sale, this year or last: it brings over what a customer owed in the old system.
 - **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
 - **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, sort *Behind or ahead*.
-- **At this rate is arithmetic, not a forecast:** it knows nothing of the days to come but their targets.
+- **At this rate is arithmetic, not a forecast:** it knows nothing of the days to come but their targets. Where only part of a season's targets are loaded, it ends that part.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 

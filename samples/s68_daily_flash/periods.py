@@ -17,7 +17,7 @@ HEADS = ("currency", "sales", "target", "vs_target", "target_whole", "to_sell", 
 COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell", "area", "against", "at_rate", "last_year", "vs_last_year")
 SINCE_0_5 = {"area", "against", "at_rate", "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same"}      # a site not yet
 #                                                                  updated has none of these fields, and drops them on a save
-NO_TARGET, NO_LAST_YEAR = "No target", "No last year"      # words, where a number would read 0
+NO_TARGET, NOT_YET, NO_LAST_YEAR = "No target", "No target yet", "No last year"      # words, where a number would read 0
 BACKWARDS = "The last day is before the first: correct the dates."
 EMPTY = "No daily flash is held for these days yet."
 
@@ -77,15 +77,15 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
                 by.setdefault(r["store"], dict(none))[key] += _num(r.get(field))
     over = last <= yesterday
 
-    def against(v):         # what the days with a target sold, less those targets; and where the period ends at that rate
-        rate = v["on"] if over else round(v["whole"] * v["on"] / v["target"]) if v["target"] else 0
+    def against(v):         # what the days with a target sold, less those targets; and where the period ends at that rate, or ended
+        rate = v["sales"] if over else round(v["whole"] * v["on"] / v["target"]) if v["target"] else 0
         return {"vs_target": pct(v["on"], v["target"]), "against": _r(v["on"] - v["target"]) if v["target"] else 0.0,
-                "at_rate": _r(rate) if v["target"] else 0.0, "vs_last_year": growth(v["sales"], v["last_year"])}
+                "at_rate": _r(rate), "vs_last_year": growth(v["sales"], v["last_year"])}
     lines = []
     for s, v in sorted(by.items(), key=lambda x: (not x[1]["target"], x[1]["on"] - x[1]["target"] if x[1]["target"] else 0, x[0])):
         if any(v.values()):
             f = against(v)
-            lines.append({"store": s, "sales": _r(v["sales"]), "target": _r(v["target"]), **f, "vs_target": f["vs_target"] or NO_TARGET,
+            lines.append({"store": s, "sales": _r(v["sales"]), "target": _r(v["target"]), **f, "vs_target": f["vs_target"] or (NOT_YET if v["whole"] else NO_TARGET),
                           "target_whole": _r(v["whole"]), "to_sell": 0.0 if over or not v["whole"] else _r(max(v["whole"] - v["sales"], 0)),
                           "area": (areas or {}).get(s, ""), "last_year": _r(v["last_year"]), "vs_last_year": f["vs_last_year"] or NO_LAST_YEAR})
     total = {k: sum(v[k] for v in by.values()) for k in none}

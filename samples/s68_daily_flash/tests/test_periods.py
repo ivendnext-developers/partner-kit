@@ -4,7 +4,15 @@
 """
 
 import datetime
+import json
+import os
+import re
 import unittest
+
+try:
+    import jinja2
+except ImportError:
+    jinja2 = None           # the kit's CI has it (samples/s29_print_pack): skipped without it, and said
 
 import test_service as T  # sets the paths
 import app
@@ -141,6 +149,44 @@ class Periods(unittest.TestCase):
         self.assertEqual(self.lines("against", "at_rate", "to_sell", name=n), [(B, -150.0, 850.0, 0), (A, 200.0, 2200.0, 0)])
         self.assertEqual(d["summary"], "November, finished: sales 3,050.00 KES, 101.7% of the target on the days that had one, 50.00 KES ahead. Stores behind: 1 of 2.")
 
+    def test_p18_a_finished_month_ended_at_what_it_sold_the_days_with_no_target_too(self):
+        self.flash(D(2026, 11, 29), (A, 700.0, 0), (B, 60.0, 0))
+        self.flash(D(2026, 11, 30), (A, 900.0, 1000.0), (B, 40.0, 0))
+        self.target(D(2026, 11, 30), A, 1000.0)
+        n = self.season("November", "2026-11-29", "2026-11-30")
+        self.work()
+        self.assertEqual((self.record(n)["sales"], self.record(n)["at_rate"], self.record(n)["against"]), (1700.0, 1700.0, -100.0))
+        self.assertEqual(self.lines("at_rate", "vs_target", name=n), [(A, 1600.0, "90.0%"), (B, 100.0, "No target")])
+
+    def test_p19_a_site_updated_weeks_later_gets_the_new_figures_on_the_periods_that_are_over(self):
+        self.flash(D(2026, 9, 1), (A, 10.0, 20.0))
+        self.target(D(2026, 9, 1), A, 20.0)
+        n = self.season("September", "2026-09-01", "2026-09-30")
+        self.s.unknown = set(periods.SINCE_0_5)
+        self.work()
+        for f in self.s.t[fls.REPORT].values():
+            f["modified"] = "2026-10-01 07:00:00"
+        self.assertEqual(self.work()["written"], 0)
+        self.s.unknown = set()
+        self.record(n).update({k: 0.0 for k in ("against", "at_rate", "last_year", "same_sales", "same_last_year")})
+        self.assertEqual((self.work()["written"], self.record(n)["against"], self.record(n)["at_rate"], self.work()["written"]), (1, -10.0, 10.0, 0))
+
+    def test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said(self):
+        self.s.t["Warehouse"]["Coast - CL"] = {"name": "Coast - CL", "warehouse_name": "Coast", "parent_warehouse": "All - CL", "company": CO, "is_group": 1}
+        self.flash(D(2026, 12, 9), (A, 500.0, 500.0), (B, 90.0, 0))
+        for store, day, amount in ((A, 9, 500.0), ("Coast - CL", 9, 9000.0), (B, 20, 700.0)):
+            self.target(D(2026, 12, day), store, amount)
+        self.work()
+        self.assertEqual((self.lines("vs_target", "target_whole"), self.record()["target_whole"]), ([(A, "100.0%", 500.0), (B, "No target yet", 700.0)], 1200.0))
+
+    def test_p21_a_shut_days_target_at_0_leaves_the_store_on_the_days_it_was_open(self):
+        self.flash(D(2026, 12, 8), (B, 380.0, 400.0, 350.0))
+        self.flash(D(2026, 12, 9), (B, 0, 0, 410.0))
+        self.target(D(2026, 12, 8), B, 400.0)
+        self.target(D(2026, 12, 9), B, 0)
+        self.work()
+        self.assertEqual(self.lines("against", "vs_target", "last_year"), [(B, -20.0, "95.0%", 760.0)])
+
     def half_gone(self):
         """December, nine days of 31 with a flash on two: A ahead, B behind and shut on the 9th (it sold then last year), C new this year."""
         self.flash(D(2026, 12, 8), (A, 1100.0, 1000.0, 950.0), (B, 380.0, 400.0, 350.0), (C, 200.0, 0, 0))
@@ -202,6 +248,26 @@ class Periods(unittest.TestCase):
         self.target(D(2026, 12, 9), A, 500.0)
         self.work()
         self.assertIn("100.0% of the target on the days that had one, just on it. Stores behind: 0 of 1.", self.record()["summary"])
+
+    @unittest.skipUnless(jinja2, "jinja2 is not installed: the print's test did not run")
+    def test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(self):
+        self.s.t["Warehouse"].update({n: {"name": n, "warehouse_name": n[:-5], "parent_warehouse": p, "company": CO, "is_group": 1} for n, p in (("All - CL", None), ("Coast - CL", "All - CL"))})
+        for store in (A, B):
+            self.s.t["Warehouse"][store]["parent_warehouse"] = "Coast - CL"
+        self.half_gone()
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")) as f:
+            (html,) = [p["html"] for p in json.load(f)["print_formats"] if p["doc_type"] == fls.PERIOD]
+
+        class Doc(dict):
+            __getattr__ = dict.get
+
+            def get_formatted(self, field):
+                return self[field]
+        out = jinja2.Environment().from_string(html).render(doc=Doc(self.record()), _=lambda s: s, letter_head="", no_letterhead=1)
+        rows = [[re.sub("<[^>]+>", "", c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r)] for r in re.findall(r"<tr[^>]*>(.*?)</tr>", out, re.S)]
+        self.assertEqual(rows[1:5], [[B, "Coast", "-420", "47.5%", "380", "800", "570", "1,200", "760", "-50.0%"], [A, "Coast", "+200", "111.1%", "2,000", "1,800", "3,111", "2,800", "1,800", "+11.1%"],
+                                     [C, "", "", "No target", "410", "", "", "", "", "No last year"], ["All stores", "", "-220", "91.5%", "2,790", "2,600", "3,662", "4,000", "2,560", "+9.0%"]])
+        self.assertEqual(rows[5:], [["Area", "Behind or ahead", "Of target", "Sales", "Target so far"], ["Coast", "-220", "91.5%", "2,380", "2,600"], ["No area", "", "", "410", ""]])
 
     def test_p9_the_month_a_pass_on_the_first_works_out_is_the_one_before(self):
         self.assertEqual(periods.month_of(D(2027, 1, 31))[1:], (D(2027, 1, 1), D(2027, 1, 31)))

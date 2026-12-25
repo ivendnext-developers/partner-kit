@@ -577,16 +577,17 @@ class Service:
 
     def pass_periods(self, door, site: str, today: datetime.date, t: Clock) -> dict:
         """The month of yesterday made for each company with a flash and a target in it, and every period worked out that ended
-        no more than ``PERIOD_DAYS`` days ago, that someone made or changed, or that holds a flash saved in the last two days."""
+        no more than ``PERIOD_DAYS`` days ago, that someone made or changed, that holds a flash saved in the last two days, or that was last
+        worked out before the site had the figures of 0.5."""
         yesterday, out = today - datetime.timedelta(days=1), {"made": 0, "written": 0}
         me = door.me(t.left())
-        have = door.rows(fls.PERIOD, ["name", "company", "from_date", "to_date", "modified_by"], [], timeout=t.left())
+        have = door.rows(fls.PERIOD, ["*"], [], timeout=t.left())       # every field: a site not updated lacks ``at_rate``, and refuses its name
         name, first, last = periods.month_of(yesterday)
         within = [first.isoformat(), last.isoformat()]
         sold = {r.get("company") for r in door.rows(fls.REPORT, ["company"], [["flash_date", "between", within]], timeout=t.left())}
         there = {r["company"] for r in have if (str(r["from_date"])[:10], str(r["to_date"])[:10]) == tuple(within)}
         for company in sorted(sold - there - {None}):
-            if self.targets_of(door, {w["name"] for w in self.warehouses(door, company, t)}, first, last, t):
+            if self.targets_of(door, self.warehouses(door, company, t), first, last, t):
                 try:
                     have.append(door.insert(fls.PERIOD, {"period_name": name, "company": company, "from_date": within[0], "to_date": within[1]},
                                             timeout=t.left()))
@@ -599,7 +600,8 @@ class Service:
             ["modified", ">=", yesterday.isoformat()]], timeout=t.left())}
         for r in have:
             a, b = str(r["from_date"])[:10], str(r["to_date"])[:10]
-            if b < since and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
+            before = r.get("at_rate") == 0 and fls._num(r.get("target"))      # worked out before the site had 0.5's figures
+            if b < since and not before and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
                 continue
             try:
                 out["written"] += self.add_up(door, r["name"], yesterday, me, t)
@@ -613,8 +615,9 @@ class Service:
         """The company's stores and the groups they sit in."""
         return door.rows("Warehouse", ["name", "warehouse_name", "parent_warehouse", "is_group"], [["company", "=", company]], timeout=t.left())
 
-    def targets_of(self, door, stores, first: datetime.date, last: datetime.date, t: Clock) -> list:
-        """Every target of these stores from ``first`` to ``last``, added up by store."""
+    def targets_of(self, door, places: list, first: datetime.date, last: datetime.date, t: Clock) -> list:
+        """Every target of the stores among ``places`` from ``first`` to ``last``, added up by store."""
+        stores = {w["name"] for w in places if not w.get("is_group")}
         return [r for r in door.rows(fls.TARGET, ["store", "sum(amount) as amount"], [
             ["target_date", "between", [first.isoformat(), last.isoformat()]]], timeout=t.left(), group_by="store") if r.get("store") in stores]
 
@@ -634,7 +637,7 @@ class Service:
             by_store(("sales", "target", "last_year"), ("store", "is", "set")), by_store(("sales",), ("target", ">", 0)),
             by_store(("sales", "last_year"), ("like_for_like", "=", 1))])
         places = self.warehouses(door, company, t)
-        whole = self.targets_of(door, {w["name"] for w in places}, first, last, t) if last >= first else []
+        whole = self.targets_of(door, places, first, last, t) if last >= first else []
         new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
                               (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
         if not periods.changed(doc, new) and doc.get("modified_by") == me:
