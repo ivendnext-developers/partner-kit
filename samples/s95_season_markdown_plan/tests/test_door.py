@@ -8,6 +8,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import test_sums
 from test_sums import app
 
+import retailer
+
 
 class DoorTest(unittest.TestCase):
     def setUp(self):
@@ -54,16 +56,46 @@ class DoorTest(unittest.TestCase):
         self.replies = [(200, {}, {"data": [{"item": "CAP", "units": 3, "plain": 1}]})]
         self.assertEqual(len(self.door.rows("POS Invoice", ["`tabPOS Invoice Item`.`item_code` as item", "sum(`tabPOS Invoice Item`.stock_qty) as units", "plain"], [])), 1)
 
+    def test_a_kept_connection_the_site_closed_is_opened_again(self):
+        """Reads share open connections; one the site has closed meanwhile is opened again, and a save has a new one each time."""
+        class Line:
+            made: list = []
+
+            def __init__(self, *a, **k):
+                self.asks = 0
+                Line.made.append(self)
+
+            def request(self, method, *a):
+                self.asks += 1
+                if self.asks > 2:
+                    raise ConnectionResetError
+                self.method = method
+
+            def getresponse(self):
+                return type("R", (), {"status": 200, "will_close": False, "read": lambda s: b'{"data": []}' if self.method == "GET" else b'{"data": {}}'})()
+
+            def close(self):
+                pass
+        real = retailer.http.client.HTTPConnection
+        retailer.http.client.HTTPConnection = Line
+        self.addCleanup(setattr, retailer.http.client, "HTTPConnection", real)
+        door = app.Tenant("http://127.0.0.1:1", "k", "s")
+        for _ in range(4):
+            door.rows("Item", ["name"], [])
+        self.assertEqual([x.asks for x in Line.made], [3, 2])
+        door.update("Plan", "N", {})
+        self.assertEqual([x.asks for x in Line.made], [3, 2, 1])
+
     def test_a_key_follows_no_redirect(self):
         self.replies = [(302, {"Location": f"http://127.0.0.1:{self.servers[1].server_port}/elsewhere"}, {})]
-        with self.assertRaises(app.TenantError):
+        with self.assertRaises(app.TenantError) as e:
             self.door.rows("Item", ["name"], [])
-        self.assertEqual(len(self.asked), 1)
+        self.assertEqual((e.exception.code, len(self.asked)), (302, 1))
 
 
 class AddressTest(test_sums.Case):
-    def test_every_read_of_a_large_plan_fits_the_address_a_site_takes(self):
-        """A site refuses a request line over 4,094 bytes; a letter of a name that is not Latin takes six."""
+    def large(self):
+        """300 lines with long names that are not Latin, at 40 stores; every address asked for is kept."""
         long = [f"معطف شتوي طويل {i:03} مقاس كبير" for i in range(300)]
         self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
         stores = [self.d.store(f"متجر المدينة {i:02}", tax="VAT") for i in range(40)]
@@ -71,16 +103,36 @@ class AddressTest(test_sums.Case):
             self.d.item(i, price=100.0, uoms=[])
         self.d.item("PACK", uoms=[{"uom": "Six", "conversion_factor": 6}])
         self.d.price("PACK", 60.0, uom="Six")
-        name = self.d.plan("P", stores, [("2027-01-04", 50)], [*long[:299], "PACK"], last="2027-01-31")
-        asked, door = [], self.d
+        name = self.d.plan("P", stores, [("2026-12-28", 50)], [*long[:299], "PACK"], last="2027-01-31")
+        self.asked, door = [], self.d
         real = app.Tenant("https://ace.example", "k", "s")
-        real._once = lambda method, url, what, body, timeout: asked.append(url) or {"data": []}
+        real._once = lambda method, url, what, body, timeout: self.asked.append(url) or {"data": []}
         rows = door.rows
         door.rows = lambda *a, **k: (real.rows(*a, **k), rows(*a, **k))[1]
+        return name, door
+
+    def fits(self, least):
+        self.assertGreater(len(self.asked), least)
+        self.assertLess(max(len(f"GET {u[19:]} HTTP/1.1") for u in self.asked), 4094)
+
+    def test_every_read_of_a_large_plan_fits_the_address_a_site_takes(self):
+        """A site refuses a request line over 4,094 bytes; a letter of a name that is not Latin takes six."""
+        name, door = self.large()
         self.svc.work(door, name, {})
         self.svc.add(door, name, {"item_group": "All Item Groups", "in_stock": 1})
-        self.assertGreater(len(asked), 60)
-        self.assertLess(max(len(f"GET {u[19:]} HTTP/1.1") for u in asked), 4094)
+        self.fits(60)
+
+    def test_the_end_of_a_large_plan_fits_the_address_a_site_takes(self):
+        """Set up, compared, stopped and counted, at a chain where 150 orders were changed meanwhile."""
+        name, door = self.large()
+        for i in range(150):
+            door.rung("PACK", "متجر المدينة 00", 1, mode="Order", older=door.rung("PACK", "متجر المدينة 00", 1, mode="Order"))
+        self.svc.send_for_approval(door, name, {})
+        door.step(name, "Approve")
+        self.assertEqual(self.svc.pass_site(door), {"approved": 1})
+        door.step(name, "Stop the plan")
+        self.assertEqual(self.svc.pass_site(door), {"stopped": 1})
+        self.fits(200)
 
 
 if __name__ == "__main__":
