@@ -26,7 +26,25 @@ Each store's review is worked out from its own stock, so suggesting the best sto
 4. **Share once** (`ags.py` `share`): the oldest stock first, each line to the store that sold the most of those with room left. A store that sells what it has itself sends none: otherwise two stores with a remainder each are told to swap them. Take off what is promised already: your own open transfers and the lines marked *Transfer*, since a draft stock entry is in none of the site's figures.
 5. Names go in short batches (100 at most, and under 2,400 bytes in the address): a site refuses a request line over 4,094 bytes.
 
-Leave *Quantity* at 0 on a new line (Desk shows an empty number as 0) and say in its help what 0 means. Had it come filled with all of the old stock, one tap on *Transfer* would send sixty to a store that could take twelve. Write the store and the figure in once the review is proposed, so whoever approves reads what will go, and take the figure out again when it is sent back, or a line changed to *Write off* would write off twelve of the sixty.
+Leave *Qty* at 0 on a new line (Desk shows an empty number as 0) and say in its help what 0 means. Had it come filled with all of the old stock, one tap on *Transfer* would send sixty to a store that could take twelve. Write the store and the figure in once the review is proposed, so whoever approves reads what will go, and take the figure out again when it is sent back, or a line changed to *Write off* would write off twelve of the sixty.
+
+## What it is worth
+
+A planner decides by money: one sprinkler is not worth its carton. Add the worth to each line, from the store's own shelf price.
+
+1. **Which list:** the warehouse's *Selling Price List* (`custom_selling_price_list`), which the site gives the store's POS Profiles; where every profile sells from another list, that one.
+2. **Which price:** read *Item Price* by item, in short batches, with `customer`, `supplier` and `batch_no` *not set*, so nobody's own price leaves the site. Ask for `packing_unit`, `valid_from` and `valid_upto`, and take the row the till would (`price_of`): in force today, in the item's stock unit, the newest *Valid From* first, passing over one whose *Packing Unit* the quantity does not fit.
+3. **No price is not a price of 0:** say why the value is 0 in a field of its own.
+4. **Value it again when it changes.** A person changes the quantity on the form, and no code of yours runs there: on each pass, find the lines whose value is no longer the price times the quantity, and write only those.
+5. **Add up by company and currency,** never over all of them. The site does it in one read: `` sum(`tabPP AGS Line`.value) as worth `` with `group_by` company, currency and treatment. A report's own total row adds two currencies together, and only the rows on screen.
+
+## One list of every store
+
+A report over the review's lines (`"columns": ["store", "lines.item_name", …]` in the manifest) is the list head office works from. Give each review a tick your service sets while it waits and for some days after, and filter on it: a filter on dates would lose a review that a store left waiting. Put the review's `currency` among the columns, or every amount shows in the site's own.
+
+## What a part move leaves
+
+A store approves 6 of 18. Leave out the 6 and list the 12 again, by quantity: while the move is open, take it off the report's figure (the oldest units leave first); once its draft is submitted the stock is gone and the report already counts what is left. A markdown is different: the stock stays on the shelf until it sells, so leave the item off for a while. Two drafts can now hold the same stock, so before you make the second, take off what the first still holds.
 
 ## The review
 
@@ -36,6 +54,7 @@ The store manager opens the review from their to-do, picks a treatment per line 
 
 - It suggests a store for old stock only, never for best sellers that run low.
 - The app never submits: a person submits each draft, and the site's own stock check applies then.
+- The value is at the shelf price, never at cost: a store manager reads it too.
 - A markdown is done the usual way; a supplier return needs its receipt and is not drafted.
 - *Stock Ageing* made a prepared report answers no rows: untick *Prepared Report* on it.
 

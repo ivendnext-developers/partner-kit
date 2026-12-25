@@ -25,16 +25,17 @@ NOW = 1765880000.0          # 2025-12-16, a fixed clock
 
 MANIFEST = json.load(open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8"))
 NEW = {ags.REVIEW: {"finished_as", "quantity_rule"}, ags.ACTION: {"finished_as", "checked_move"}, ags.LINE: set(ags.SUGGESTED)}
+NEWEST = {ags.REVIEW: {"company", "currency", "value", "in_all_stores"}, ags.LINE: set(ags.FIGURES)}      # 0.3.0's
 
 
 class Shop:
-    """A stand-in retailer. ``new``: the app is updated there (0.2.0's fields, rights and steps); without it a read that names
-    one of the new fields answers 417, a read of the sales, the stock or the tills 403, and a write's new fields are dropped, as
-    the site does. A record read alone leaves its empty fields out. A step is taken only as the workflow allows the app's user,
+    """A stand-in retailer. ``new``: the app's version there: 3 (True), 2 (0.2.0) or 0 (0.1.0). A read that names a field that
+    version does not have answers 417, a read it has no right to 403 (the sales, the stock and the tills before 0.2.0, the
+    prices before 0.3.0), and a write's new fields are dropped, as the site does. A record read alone leaves its empty fields out. A step is taken only as the workflow allows the app's user,
     its condition read on the record as it was last saved, as the site does."""
 
     def __init__(self, new=True):
-        self.new, self.lock = new, threading.RLock()
+        self.new, self.lock = 3 if new is True else int(new), threading.RLock()
         self.docs = {}                       # doctype -> {name: doc}
         self.n = 0
         self.stores = {"Store A": {"company": "Co", "pp_ags_reviewer": "mgr@a"}, "Store B": {"company": "Co", "pp_ags_reviewer": "mgr@b"}}
@@ -43,6 +44,7 @@ class Shop:
                        "Store B": []}
         self.tills = []                      # POS Profile rows
         self.ledger, self.bins, self.maxima = [], {}, {}
+        self.prices, self.money = [], {"Co": "USD"}      # Item Price rows; {company: its currency}
         self.reports, self.refuse, self.broken, self.reads, self.silent = [], set(), set(), [], set()
         self.zone = "America/Los_Angeles"                                   # 02:13 there at NOW: the review's hour
         self.steps, self.gone = {}, set()                                   # ``gone``: states the workflow lost, a save there is refused
@@ -70,7 +72,13 @@ class Shop:
         if doctype == "Bin":
             return [dict({"item_code": i, "warehouse": w}, **(b if isinstance(b, dict) else {"actual_qty": b})) for (i, w), b in self.bins.items()]
         if doctype == "Item":
-            return [{"name": i, "warehouse": w, "custom_mpos_max_stock_level": m} for (i, w), m in self.maxima.items()]
+            return ([{"name": i, "warehouse": w, "custom_mpos_max_stock_level": m} for (i, w), m in self.maxima.items()]
+                    + [{"name": i, "stock_uom": "Nos", "custom_mpos_max_stock_level": 0} for i in sorted(
+                        {a["item_code"] for rows in self.ageing.values() for a in rows})])
+        if doctype == "Item Price":
+            return self.prices
+        if doctype == "Company":
+            return [{"name": c, "default_currency": m} for c, m in self.money.items()]
         return list(self.all(doctype).values())
 
     CHILD = {ags.REVIEW: (ags.LINE, "lines"), "Stock Entry": ("Stock Entry Detail", "items"), "Item": ("Item Reorder", None)}
@@ -84,22 +92,24 @@ class Shop:
             if not self.new:
                 if doctype in ("Stock Ledger Entry", "Bin", "POS Profile"):
                     raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
-                if named & (NEW.get(doctype, set()) | (NEW[ags.LINE] if doctype == ags.REVIEW else set())):
+            for level, there in ((2, NEW), (3, NEWEST)):
+                if self.new < level and named & (there.get(doctype, set()) | (there[ags.LINE] if doctype == ags.REVIEW else set())):
                     raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
+            if self.new < 3 and doctype in ("Item Price", ags.VALUE):
+                raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
             child, table = self.CHILD.get(doctype, (None, None))
             joined = table and (any("`" in f for f in fields) or any(len(f) == 4 for f in filters))
             out = []
             for r in self._records(doctype):
                 for c in (r.get(table) or [] if joined else [r]):
                     if all(self._holds(c if len(f) == 4 or child is None or not joined else r, f[-3:]) for f in filters):
-                        out.append({f.split(" as ")[-1].split(".")[-1]: (c if "`" in f else r).get(f.split(" as ")[0].split(".")[-1]) for f in fields
-                                    if not f.startswith("sum(")} | ({"_qty": r.get("actual_qty")} if group_by else {}))
-            if group_by:
-                by = {}
+                        out.append({f.split(" as ")[-1].split(".")[-1]: (c if "`" in f else r).get(f.split(" as ")[0].split(".")[-1].rstrip(")").split("(")[-1])
+                                    for f in fields})
+            if group_by:                                            # the site's own sums: one row for each group
+                worked, by = {f.split(" as ")[-1]: sum if f.startswith("sum(") else max for f in fields if "(" in f}, {}
                 for r in out:
-                    k = (r["item_code"], r["warehouse"])
-                    by[k] = by.get(k, 0) + r["_qty"]
-                out = [{"item_code": i, "warehouse": w, "moved": q} for (i, w), q in by.items()]
+                    by.setdefault(tuple(r[k.split(".")[-1].strip()] or "" for k in group_by.split(",")), []).append(r)
+                out = [dict(rs[0], **{k: how(r[k] or (0 if how is sum else "") for r in rs) for k, how in worked.items()}) for rs in by.values()]
             if joined and not any("`" in f for f in fields):        # the site answers a parent once
                 out = [dict(t) for t in {tuple(sorted(r.items())) for r in out}]
             return out[:limit] if limit else out
@@ -112,7 +122,8 @@ class Shop:
             return (have or (0 if isinstance(v, (int, float)) else "")) == v
         if op == "is":
             return bool(have) == (v == "set")
-        return {"in": lambda: have in v, "not in": lambda: have not in v, ">=": lambda: (have or "") >= v, ">": lambda: (have or 0) > v}[op]()
+        return {"in": lambda: have in v, "not in": lambda: have not in v, "!=": lambda: have != v, ">=": lambda: (have or "") >= v, ">": lambda: (have or 0) > v,
+                "<": lambda: (have or (0 if isinstance(v, (int, float)) else "")) < v}[op]()
 
     def report(self, name, filters):
         with self.lock:
@@ -129,10 +140,11 @@ class Shop:
 
     def _kept(self, doctype, body):
         """What the site keeps of a write: a field it does not have is dropped without a word."""
-        drop = set() if self.new else NEW.get(doctype, set())
-        out = {k: v for k, v in body.items() if k not in drop}
+        def lacks(dt):
+            return (set() if self.new >= 2 else NEW.get(dt, set())) | (set() if self.new >= 3 else NEWEST.get(dt, set()))
+        out = {k: v for k, v in body.items() if k not in lacks(doctype)}
         if "lines" in out:
-            out["lines"] = [{k: v for k, v in ln.items() if self.new or k not in NEW[ags.LINE]} for ln in out["lines"]]
+            out["lines"] = [{k: v for k, v in ln.items() if k not in lacks(ags.LINE)} for ln in out["lines"]]
         return out
 
     def insert(self, doctype, body):

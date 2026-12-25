@@ -141,8 +141,9 @@ class ActionStepsTest(Chain):
         self.shop.stores["Store A"]["pp_ags_reviewer"] = "new@a"                         # open steps follow the store's reviewer
         self.assertEqual(self.svc.pass_site(self.shop)["moved"], 0)
         self.assertEqual((self.state(), self.actions()["Store A"]["action_owner"]), (FILED, "mgr@a"))
+        self.shop.ageing["Store A"] = []                                                 # the drills left with the draft
         self.reviewed()
-        self.assertEqual(len([r for r in self.shop.all(ags.REVIEW).values() if r["store"] == "Store A"]), 1)     # done lately: left off
+        self.assertEqual(len([r for r in self.shop.all(ags.REVIEW).values() if r["store"] == "Store A"]), 1)     # none left to decide
 
 
 if __name__ == "__main__":

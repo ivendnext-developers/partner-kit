@@ -35,7 +35,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_records_hold_what_the_service_writes(self):
         self.assertTrue(set(ags.LINE_FIELDS + ags.DECIDED) <= set(self.f[ags.LINE]))
-        self.assertTrue({"quantity_rule", "finished_as", "actions_made"} <= set(self.f[ags.REVIEW]))
+        self.assertTrue({"quantity_rule", "finished_as", "actions_made", "company", "currency", "value", "in_all_stores"} <= set(self.f[ags.REVIEW]))
+        self.assertTrue({"company", "currency", "total", *ags.WORTH.values()} <= set(self.f[ags.VALUE]))
         a = {"store", "review", "line", "item", "treatment", "qty", "to_store", "action_owner", "act_by", "draft", "note",
              "done_note", "finished_as", "checked_move"}
         self.assertTrue(a <= set(self.f[ags.ACTION]), a - set(self.f[ags.ACTION]))
@@ -67,16 +68,34 @@ class ManifestTest(unittest.TestCase):
         rights = {(r.get("doctype") or r.get("report"), r["role"]): r.get("rights") for r in self.m["role_rights"]}
         self.assertEqual(rights[("Stock Entry", ags.INTEGRATION)], ["read", "create", "write"])     # no submit
         self.assertIn(("Stock Ageing", ags.INTEGRATION), rights)
-        for dt in ("POS Profile", "Bin", "Stock Ledger Entry"):
+        for dt in ("POS Profile", "Bin", "Stock Ledger Entry", "Item Price"):
             self.assertEqual(rights[(dt, ags.INTEGRATION)], ["read"])
 
     def test_the_suggestion_stands_after_the_age_and_opens_for_a_store_fenced_user(self):
         got = [c for c in self.m["custom_fields"] if c["dt"] == ags.LINE]          # a field added to a listed table goes where it is told
         self.assertEqual([(c["fieldname"], c["insert_after"]) for c in got],
-                         [("suggested_store", "oldest_days"), ("sold_there", "suggested_store"), ("could_send", "sold_there")])
-        self.assertTrue(all(c["read_only"] and c["in_list_view"] for c in got))
-        self.assertEqual(got[0]["ignore_user_permissions"], 1)
+                         [("sold_here", "oldest_days"), ("weeks_left", "sold_here"), ("suggested_store", "weeks_left"), ("sold_there", "suggested_store"),
+                          ("last_sold_there", "sold_there"), ("could_send", "last_sold_there"), ("price", "to_store"), ("value", "price"), ("no_value", "value")])
+        self.assertTrue(all(c["read_only"] for c in got))
+        self.assertEqual({c["fieldname"] for c in got}, set(ags.SUGGESTED + ags.FIGURES))
+        self.assertEqual(next(c for c in got if c["fieldname"] == "suggested_store")["ignore_user_permissions"], 1)
         self.assertEqual([c["fieldname"] for c in self.m["custom_fields"] if c not in got], [ags.field("reviewer"), ags.field("days")])
+
+    def test_the_table_fits_a_normal_window_with_whole_heads(self):
+        """Pixels as the site gives them for one, two and three columns; about 720 are there at 1440 wide, and a head of six letters fits 60."""
+        px = {1: 60, 2: 100, 3: 140}
+        shown = [f for f in [*self.dt[ags.LINE]["fields"], *(c for c in self.m["custom_fields"] if c["dt"] == ags.LINE)] if f.get("in_list_view")]
+        self.assertLessEqual(sum(px[f["columns"]] for f in shown), 720)
+        self.assertEqual([f["label"] for f in shown if len(f["label"]) * 8 + 16 > px[f["columns"]]], [])
+
+    def test_the_report_lists_every_stores_lines_in_each_stores_money(self):
+        r = self.m["reports"][0]
+        self.assertEqual((r["ref_doctype"], r["filters"]), (ags.REVIEW, [["in_all_stores", "=", 1], ["lines.item", "is", "set"]]))
+        have = set(self.f[ags.LINE]) | {c["fieldname"] for c in self.m["custom_fields"] if c["dt"] == ags.LINE}
+        self.assertTrue({c.split(".")[1] for c in r["columns"] if "." in c} <= have)
+        self.assertIn("currency", r["columns"])                                         # the money of each line's own store
+        self.assertNotIn("add_total_row", r)                                            # two companies' money is never added up: ags.VALUE does it
+        self.assertFalse([p for p in self.dt[ags.VALUE]["permissions"] if p["role"] == ags.REVIEWER])
 
     def ask(self, doctype, state, action, allowed, **doc):
         t = next(t for t in self.wf[doctype]["transitions"] if (t["state"], t["action"], t["allowed"]) == (state, f"PP AGS {action}", allowed))
@@ -112,7 +131,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_no_person_reads_a_code_name(self):
         words = self.m["translations"][0]["words"]
-        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE} <= set(words))
+        self.assertTrue({ags.PREFIX, ags.REVIEWER, ags.APPROVER, ags.REVIEW, ags.ACTION, ags.LINE, ags.VALUE, "PP AGS All stores"} <= set(words))
         self.assertNotIn(ags.PREFIX, self.m["description"])
 
 
