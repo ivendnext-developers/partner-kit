@@ -14,6 +14,11 @@
   <h1 class="ivn-sr-only">Open to buy</h1>
   <p id="note" class="rng-info rng-note" role="status" dir="auto" hidden></p>
 
+  <div id="views" class="rng-seg" role="group" aria-label="View" hidden>
+    <button id="see-open" type="button" class="ivn-chip" aria-pressed="true">Open to buy</button>
+    <button id="see-make" type="button" class="ivn-chip" aria-pressed="false">Make the budget</button>
+  </div>
+
   <section id="pickers" class="ivn-card rng-pickers" hidden>
     <div id="company-f" class="rng-pick" hidden><label class="ivn-label" for="company">Company</label><select id="company" class="ivn-select"></select></div>
     <div class="rng-pick"><label class="ivn-label" for="from">From</label><select id="from" class="ivn-select"></select></div>
@@ -42,11 +47,48 @@
         <li>A month that is over cannot be spent: it shows what was left over.</li>
         <li>Only orders and receipts kept in iVendNext are counted. An order raised in another system counts once it is in iVendNext.</li>
         <li>This is not the budget in your accounts: whether an order has been invoiced changes nothing here, unless the invoice itself books the goods in.</li>
-        <li>It works from your budget and never changes it. It stops no order.</li>
+        <li>It never changes your budget by itself, and it stops no order.</li>
       </ul></details>
     <p class="rng-foot ivn-muted">Each budget is a record under Category budget, in the menu, with these figures as they were last read, each night at least. Export them there.</p>
   </section>
+
+  <section id="make-card" class="ivn-card rng-grid-card" hidden>
+    <p id="since" class="rng-foot" hidden></p>
+    <div id="make-bar" class="rng-pickers">
+      <div class="rng-pick"><label class="ivn-label" for="scope">For</label><select id="scope" class="ivn-select"></select></div>
+      <div class="rng-pick rng-otb-few"><label class="ivn-label" for="percent">Change from last year, %</label><input id="percent" class="ivn-input" type="text" inputmode="text" autocomplete="off" placeholder="as 5 or -3"></div>
+      <div class="rng-pick rng-otb-few"><label class="ivn-label" for="weeks">Weeks of stock to end with</label><input id="weeks" class="ivn-input" type="text" inputmode="decimal" autocomplete="off" placeholder="as 8"></div>
+      <button id="fill" type="button" class="ivn-btn">Fill</button>
+      <button id="take" type="button" class="ivn-btn ivn-btn-primary">Use the planned intake as the budget</button>
+    </div>
+    <p id="make-how" class="rng-foot ivn-muted"></p>
+    <p id="make-older" class="rng-foot" dir="auto" hidden></p>
+    <div class="rng-by-box rng-otb-box"><table class="rng-by rng-otb"><thead><tr id="make-heads"></tr></thead><tbody id="make"></tbody><tfoot><tr id="make-total"></tr></tfoot></table></div>
+  </section>
+
+  <section id="sheet-card" class="ivn-card rng-grid-card" hidden>
+    <div class="rng-bar"><h2 id="sheet-h" class="ivn-section-title rng-out-h" dir="auto"></h2><span class="ivn-muted">Press another category above to see its months.</span></div>
+    <div class="rng-by-box rng-otb-box"><table class="rng-by rng-otb rng-otb-sheet"><thead><tr id="sheet-heads"></tr></thead><tbody id="sheet"></tbody></table></div>
+    <details class="rng-foot"><summary>How this is worked out</summary>
+      <ul class="rng-otb-how">
+        <li><b>Planned intake</b> is planned sales, and the stock to end the month with, less the stock at its start. Everything is at cost, before tax, in the company's own money, and to the nearest whole amount. It is 0 where you have enough.</li>
+        <li><b>Last year</b> is what the sales of the same month a year ago took out of your stock, at cost, by the day the goods left, with returns taken off. Goods written off, counted or moved between stores are no sales. A category sold through a service or never kept in stock has none.</li>
+        <li>New stores and stores that closed are in last year as they were: put them into your percentage.</li>
+        <li><b>Stock to end with</b> is the planned sales of the weeks that follow the month. Four weeks after February are 28 of March's 31 days. A month that has no planned sales yet counts as last year's; with no last year either, at the rate of the month before it.</li>
+        <li><b>Stock at the start</b> of the running month is what your stock was worth on its first day, in every warehouse. A later month starts with what the month before it ends with: its start, and what comes in, less its planned sales.</li>
+        <li>What comes in is the planned intake, or what is on order for that month already where that is more. In the running month it is what has arrived and is on order, and what is still open of this month's budget: with no budget this month, only what is ordered counts. What is overdue is waited for: every order due since your first month with a budget, and those up to two months overdue without one.</li>
+        <li>A category counts everything under it. The total adds the highest category with planned sales in each branch, so nothing is counted twice. Where one category has too much and another too little, their planned intakes do not add up to their department's, where the one covers the other: the sheet of the department shows both.</li>
+        <li>Nothing here is your budget until you use it as one. The <b>first budget</b> is the one that stood when the day you first gave it was over: it stays beside the one you work with.</li>
+        <li>Sales and stock are read once a day; <b>Read again</b> reads them now. It is no forecast: it knows last year, your percentage and what you type.</li>
+      </ul></details>
+  </section>
 </main>
+
+<dialog class="ivn-dialog" id="d-take" aria-labelledby="t-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="t-title">Use the planned intake as the budget?</h2></div>
+  <div class="ivn-dialog-body"><p id="t-words" dir="auto"></p></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="no">Leave them</button><button id="take-yes" class="ivn-btn ivn-btn-primary" type="button" data-ivn-close="ok">Use it</button></div>
+</dialog>
 
 <dialog class="ivn-dialog rng-wide-dialog" id="d-lines" aria-labelledby="l-title">
   <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="l-title" dir="auto"></h2></div>

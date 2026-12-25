@@ -125,6 +125,11 @@
 .rng-in-2 { padding-inline-start: 44px !important; }
 .rng-in-3 { padding-inline-start: 64px !important; }
 .rng-in-4 { padding-inline-start: 84px !important; }
+.rng-otb-few { min-width: 0; width: 170px; }
+.rng-otb-sheet td { vertical-align: top; }
+.rng-otb-sheet tr.is-sum td { font-weight: 600; background: var(--ivn-surface-2); }
+.rng-otb-why { white-space: normal; font-weight: 400; min-width: 110px; max-width: 128px; margin-inline-start: auto; }
+.rng-otb-name .rng-link[aria-pressed="true"] { font-weight: 600; color: inherit; text-decoration: none; }
 .rng-otb-tick { width: 18px; text-decoration: none; font-weight: 600; }
 .rng-otb-over, .rng-sub.rng-otb-over { color: var(--ivn-pill-orange-ink); font-weight: 600; }
 .rng-otb-how { margin: var(--ivn-s2) 0 0; padding-inline-start: 1.2em; display: grid; gap: var(--ivn-s1); }

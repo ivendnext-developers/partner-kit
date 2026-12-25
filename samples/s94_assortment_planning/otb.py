@@ -57,6 +57,8 @@ def money(v) -> str:
 def figure(words) -> float | None:
     """An amount as a person writes it or a spreadsheet pastes it: 120,000 and 120000.00 and 120 000 are all 120,000; None where it is none. The last group
     of three figures is thousands whichever sign stands before it, since nobody budgets in thousandths."""
+    if isinstance(words, str) and re.search(r"[\t\n]", words.strip()):      # several cells of a spreadsheet are no one figure
+        return None
     t = re.sub(r"[\s\u00a0\u202f']", "", text(words) if isinstance(words, str) else str(words if words is not None else ""))
     t = re.sub(r"^(?:Rs?\.?|[A-Za-z]{2,3}|[^\w.,+()%=-])|(?:[A-Za-z]{2,3}|[^\w.,()%-])$", "", t)      # $, €, R or USD beside it; a k or an m after it is no figure of ours, nor is (500)
     if month_typed(words) or not re.fullmatch(r"\d+(?:[.,]\d+)*", t):      # Apr 2027 is a heading, not 2,027 in some money
