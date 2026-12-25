@@ -1,6 +1,6 @@
 {
  "app": "assortment-planning",
- "version": "0.4.0",
+ "version": "0.5.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -18,6 +18,7 @@
   "samples/s94_assortment_planning/rng.py",
   "samples/s94_assortment_planning/grid.py",
   "samples/s94_assortment_planning/buy.py",
+  "samples/s94_assortment_planning/share.py",
   "samples/s94_assortment_planning/service/app.py",
   "samples/s94_assortment_planning/service/retailer.py",
   "samples/s94_assortment_planning/service/page.py",

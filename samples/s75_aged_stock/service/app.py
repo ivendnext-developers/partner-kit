@@ -430,6 +430,8 @@ class Service:
 
     def keep(self, door, store: str, of: dict, doc: dict, lines: list, today: datetime.date, new: int, currency: str = "") -> str:
         """The store's draft review with today's lines, or a new one with its reviewer's to-do."""
+        for ln in lines:                       # what a 0 on a split item was valued at: no field of the site's
+            ln.pop("part", None)
         reviewer, rule = of["reviewer"], {"quantity_rule": 1} if new else {}
         if new >= 3:
             rule.update(self.head(of["company"], currency, lines))
@@ -651,9 +653,10 @@ class Service:
 
     @staticmethod
     def written_in(lines: list) -> bool:
-        """The store and the quantity a blank stands for, written on the lines, and a store taken off a line that is no transfer;
-        whether there was one."""
+        """The store and the quantity a blank stands for, written on the lines, a store taken off a line that is no transfer, and the
+        half of a split item that its other lines leave nothing taken out; whether there was one."""
         was = [(ln.get("to_store") or None, ln.get("qty")) for ln in lines]
+        lines[:] = ags.parts(lines)
         for ln in lines:
             if ln.get("treatment") in ags.ACTIONABLE:
                 to, ln["qty"] = ags.filled(ln)
@@ -702,7 +705,8 @@ class Service:
             if not a["gone"]:                  # the rest of a part move: another draft takes its share of the same stock
                 ags.add(going, a["item"], ags.num(a.get("qty")))
         company = s.get("company") or doc.get("company") or ""
-        wanted, gone = ags.actions_of(doc, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going, approver=approver,
+        whole = dict(doc, lines=ags.parts([dict(ln) for ln in doc.get("lines") or []])) if new else doc
+        wanted, gone = ags.actions_of(whole, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going, approver=approver,
                                       stock=self.on_hand(door, doc["store"], doc.get("lines") or []) if new else None)
         for a in wanted:                       # made on an earlier pass that did not finish: as it was made
             a["qty"] = ags.num((have.get(a["line"]) or a)["qty"])
@@ -745,10 +749,14 @@ class Service:
     def unfill(self, door, name: str) -> None:
         """A review sent back: the quantities the app wrote in are 0 again, so a line given another treatment is worked out anew."""
         doc = door.doc(ags.REVIEW, name)
-        for ln in doc.get("lines") or []:
-            if ln.get("treatment") in ags.ACTIONABLE and ags.num(ln.get("qty")) == ags.filled(dict(ln, qty=0))[1]:
-                ln["qty"] = 0
-        self.moved(door, ags.REVIEW, name, {"lines": doc.get("lines") or [], "modified": doc["modified"]})
+        lines = doc.get("lines") or []
+        for i, ln in enumerate(lines):
+            if ln.get("treatment") in ags.ACTIONABLE or [x["item"] for x in lines].count(ln["item"]) > 1:
+                was, ln["qty"] = ln.get("qty"), 0
+                now = [dict(x) for x in lines]
+                if not any(x is now[i] for x in ags.parts(now)) or ags.filled(now[i])[1] != ags.num(was):
+                    ln["qty"] = was                     # somebody typed it
+        self.moved(door, ags.REVIEW, name, {"lines": lines, "modified": doc["modified"]})
 
     def sent_back(self, door, new: bool) -> int:
         """A review head office sent back is the store's again: its reviewer gets a new to-do."""

@@ -189,14 +189,15 @@ class Site:
     def __init__(self, door, now: float):
         self.door = door
         clusters, stores, agents, stock, system = together([
-            lambda: door.rows(rng.CLUSTER, ["name", "item_group", "known_stores", f"{child(rng.CLUSTER_STORE, 'store')} as store"], []),
+            lambda: door.rows(rng.CLUSTER, ["name", "item_group", "known_stores", "most_options", f"{child(rng.CLUSTER_STORE, 'store')} as store"], []),
             lambda: door.rows("Warehouse", ["name", "company", "email_id", "custom_is_retail_store", "lft", "rgt"], [["is_group", "=", 0], ["disabled", "=", 0]]),
             lambda: door.doc(AGENTS, AGENTS), lambda: door.doc("Stock Settings", "Stock Settings"), lambda: door.doc("System Settings", "System Settings")])
         self.stores = {w["name"]: w for w in stores}
-        self.clusters, self.known, self.about = {}, {}, {}      # {cluster: its stores}, those its plan knows, the category it is for
+        self.clusters, self.known, self.about, self.most = {}, {}, {}, {}      # {cluster: its stores}, those its plan knows, the category it is for, the most options its planner wants
         for r in clusters:
             self.about[r["name"]] = r.get("item_group")
             self.known[r["name"]] = r.get("known_stores")
+            self.most[r["name"]] = int(rng.num(r.get("most_options")))
             self.clusters.setdefault(r["name"], set()).update({r["store"]} & set(self.stores) if r.get("store") else set())
         self.usual, self.lasts = int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME, int(rng.num(agents.get("days_each_order_lasts"))) or rng.ORDER_LASTS
         self.submits = bool(rng.num(stock.get("auto_indent")))
@@ -249,6 +250,46 @@ class Site:
     def book(self, items) -> rng.Book:
         fields = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "similar_color", "range_change"]
         return rng.Book(self.clusters, by_names(lambda b: self.door.rows(rng.RANGE, fields, [["item", "in", b]]), items))
+
+    def options(self, lines: list, clusters=None) -> dict:
+        """{cluster: (the options in its range once these lines of a change are in, the most its planner wants, the day they are counted on
+        where it is still to come)}, of the clusters that have such a number: those of the lines, or these. It counts the cluster's whole range,
+        whatever the item, on the day the last of the change's items has joined it; where the change adds none there, the last that is planned."""
+        mine: dict = {}
+        for x in lines:
+            if x.get("cluster") and not x.get("store"):
+                mine.setdefault(x["cluster"], []).append(rng.dated(x, self.today, self.usual, self.lasts))
+        most, by = {c: m for c in (mine if clusters is None else clusters) if (m := self.most.get(c))}, {}
+        for r in by_names(lambda b: self.door.rows(rng.RANGE, ["name", "item", "color", "cluster", "in_range", "from_date", "to_date", "stop_on"], [["cluster", "in", b], ["in_range", "=", 1]]), most):
+            by.setdefault(r["cluster"], []).append(r)
+        out = {}
+        for c, m in most.items():
+            book = rng.Book({}, by.get(c, ()))
+            joins = [x["from_date"] for x in mine.get(c, ()) if x["does"] == rng.ADD] or [d for r in by.get(c, ()) if (d := rng.day(r.get("from_date")))]
+            for x in mine.get(c, ()):
+                book.take(x)
+            on = max([self.today, *joins])
+            out[c] = (rng.options_on(book.lines.values(), on), m, on if on > self.today else None)
+        return out
+
+    def attributes(self, groups) -> tuple[list, dict]:
+        """([[an attribute of these item groups' styles, whether it is a color, its values in the retailer's own order]], {style: the places of its
+        values, counted through all of them}): what the page filters by. The site adds the sizes up: one row for each style and value."""
+        t = "Item Variant Attribute"
+        rows = [r for b in batches(groups) for r in self.door.rows("Item", ["variant_of as style", f"{child(t, 'attribute')} as attribute", f"{child(t, 'attribute_value')} as value"],
+                                                                  [["item_group", "in", b], ["variant_of", "is", "set"], ["disabled", "=", 0]], group_by="variant_of, attribute, value") if rng.text(r.get("attribute")) and rng.text(r.get("value"))]
+        items = rng.Items([], [{"name": (a, v), "attribute": a, "value": v} for a, v in {(rng.text(r["attribute"]), rng.text(r["value"])) for r in rows}])
+        self.ranks(items)
+        place = {k: (bool(not rng.COLOR.search(k[0])), k[0].casefold(), items.place(k), k[1].casefold()) for k in items.attr}
+        order, out, has = sorted(place, key=place.get), [], {}
+        for a, v in order:
+            if not out or out[-1][0] != a:
+                out.append([a, int(bool(rng.COLOR.search(a))), []])
+            out[-1][2].append(v)
+        at = {k: i for i, k in enumerate(order)}
+        for r in rows:
+            has.setdefault(r["style"], []).append(at[rng.text(r["attribute"]), rng.text(r["value"])])
+        return out, has
 
     def group_of(self, groups: set) -> str:
         """The smallest item group that holds all of these: the report takes one, and reads less with it."""

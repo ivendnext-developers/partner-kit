@@ -25,7 +25,7 @@ import re
 import time
 from collections import namedtuple
 
-PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = CURVE = CURVE_SIZE = FIELD = ""
+PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = CURVE = CURVE_SIZE = RULE = FIELD = ""
 DRAFT = WAITING = APPROVED = REJECTED = CANCELED = SEND = ""
 YES, NO = "Approved", "Canceled"                       # the mark the workflow writes in ``decided``
 ADD, OUT, FOLLOW, AS_THE_CHANGE = "Add", "Take out", "Follow its cluster", "As the change says"
@@ -50,7 +50,7 @@ COLOR = re.compile(r"colou?r|couleur|farbe|\bcor\b|colore|لون", re.I)
 
 def use_prefix(prefix: str) -> None:
     names = {"CLUSTER": "Store Cluster", "CLUSTER_STORE": "Cluster Store", "RANGE": "Range Line", "CHANGE": "Range Change", "LINE": "Range Change Line",
-             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "CURVE": "Size Curve", "CURVE_SIZE": "Curve Size", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
+             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "CURVE": "Size Curve", "CURVE_SIZE": "Curve Size", "RULE": "Share Rule", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
              "REJECTED": "Rejected", "CANCELED": "Canceled", "SEND": "Send for approval"}
     globals().update({k: f"{prefix} {v}" for k, v in names.items()}, PREFIX=prefix, FIELD=f"{prefix.lower().replace(' ', '_')}_change")      # FIELD: on the retailer's own request
 
@@ -736,6 +736,11 @@ def wants_level(line: dict) -> bool:
     return bool(num(line.get("start_levels", 1))) if says in ("", AS_THE_CHANGE) else says == "Yes"
 
 
+def week_at(item: str, store: str, items: Items, report: dict, first: datetime.date, last: datetime.date, color: str = "") -> float:
+    """A week of an item's sales at one store, its sizes together."""
+    return 7 * sum(a_day(r, first, last) for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get("sold")) > 0)
+
+
 def shown(item: str, stores, items: Items, report: dict, first: datetime.date, last: datetime.date, color: str = "") -> dict:
     """The figures beside an item in some stores: sold; the stores that sold it; a week in those stores; in stock; the
     stores that order it; the stores where it ran out. A style is its sizes together."""
@@ -745,7 +750,7 @@ def shown(item: str, stores, items: Items, report: dict, first: datetime.date, l
         got = [r for z in items.opened(item, color) if (r := report.get(s, {}).get(z))]
         units = sum(num(r.get("sold")) for r in got)
         sold, stock = sold + units, stock + sum(num(r.get("in_stock")) for r in got)
-        week += sum(a_day(r, first, last) for r in got if num(r.get("sold")) > 0) * 7
+        week += week_at(item, s, items, report, first, last, color)
         sellers += units > 0
         orders += any(ordered(r) for r in got)
         dry += any(r.get("ran_out") for r in got)
@@ -818,14 +823,32 @@ def first_of(sentences: list, most: int = 50) -> str:
     return "\n".join(lines[:most]) + (f"\nAnd {len(lines) - most:,} more: each line says its own, under What happens." if len(lines) > most else "")
 
 
-def totals(lines: list, clusters: dict) -> str:
-    """Main street (22 stores): 12 items join, 3 leave."""
-    by: dict = {}
+def options_on(lines, on: datetime.date) -> int:
+    """How many options a cluster's range lines hold on a day: a style planned whole is one; planned color by color, each color is one."""
+    return len({(x["item"], fold(x.get("color"))) for x in lines if num(x.get("in_range")) and not ended(x, on) and (day(x.get("from_date")) or on) <= on})
+
+
+def options_said(count: int, most: int, on: datetime.date | None) -> str:
+    """38 of the 40 options set for it; 42 options on 1 Mar 2027, 2 over the 40 set for it"""
+    when = f" on {said(on)}" if on else ""
+    return f"{many(count, 'option')}{when}, {count - most:,} over the {most:,} set for it" if count > most else f"{count:,} of the {many(most, 'option')} set for it{when}"
+
+
+def over(options: dict) -> list:
+    """It is said, never refused."""
+    return [f"{c}: {options_said(*got)}." for c, got in sorted(options.items()) if got[0] > got[1]]
+
+
+def totals(lines: list, clusters: dict, options: dict | None = None) -> str:
+    """Main street (22 stores): 12 items join, 3 leave. 38 of the 40 options set for it."""
+    by, most = {}, {}
     for x in lines:
         where = x.get("store") or f"{x['cluster']} ({many(len(clusters.get(x['cluster'], ())), 'store')})"
+        if not x.get("store") and (got := (options or {}).get(x["cluster"])):
+            most[where] = f" {options_said(*got)}."
         by.setdefault(where, [0, 0, 0])[(ADD, OUT, FOLLOW).index(x["does"])] += 1
     return "\n".join(f"{k}: " + ", ".join([f"{many(a, 'item')} {'joins' if a == 1 else 'join'}"] * bool(a) + [f"{many(b, 'item')} {'leaves' if b == 1 else 'leave'}"] * bool(b)
-                                       + [f"{many(c, 'item')} {'follows' if c == 1 else 'follow'} its cluster again"] * bool(c)) + "." for k, (a, b, c) in sorted(by.items()))
+                                       + [f"{many(c, 'item')} {'follows' if c == 1 else 'follow'} its cluster again"] * bool(c)) + "." + most.get(k, "") for k, (a, b, c) in sorted(by.items()))
 
 
 SUBMITS = "This site submits its own requests from reorder levels: what the new levels call for is submitted too."
