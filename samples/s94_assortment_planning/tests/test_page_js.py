@@ -254,7 +254,7 @@ class PageTest(unittest.TestCase):
            "image": "", "from_date": "2027-03-14", "first": 0, "in_packs": 0, "a_store_gets": 0, "pack_size": 0, "for_warehouse": 0, "style": 1}
     LINE = {"first_order": "The same for each store", "a_store_gets": 6, "in_packs": 0, "pack_size": 0, "by_size": "", "for_warehouse": 0, "filled_from": "", "level_too": "", "size_curve": "", "similar_color": "", "modified": "11", "first": 1}
     FIG = {"words": ["First order: 6 for each of 22 stores, 132 in all (9: 44, 10: 88).", "About 2 weeks of sales: Runner sells 2.9 a week in a store that has it."], "look": ["TR2, Slate: size 10 ran out."], "week": 2.9, "whose": "Runner", "colors": [], "likes": ["Black"], "sized": 1,
-           "bought": 0, "a_store": 6, "units": 132, "sent": 132, "made": 132, "value": 15840, "stores": 22, "sizes": [["9", 44, 33.3, 0], ["10", 88, 66.7, 1]], "line": LINE}
+           "bought": 0, "a_store": 6, "names": ["9", "10"], "units": 132, "sent": 132, "made": 132, "value": 15840, "stores": 22, "sizes": [["9", 44, 33.3, 0], ["10", 88, 66.7, 1]], "line": LINE}
     EMPTY = {**FIG, "words": [], "look": [], "a_store": 0, "units": 0, "sent": 0, "made": 0, "value": 0, "stores": 0, "sizes": [], "line": {**LINE, "first_order": "None", "a_store_gets": 0, "first": 0, "modified": "10"}}
 
     def buy(self, rows, figs, todo=(), **more):
@@ -314,10 +314,17 @@ class PageTest(unittest.TestCase):
         self.assertTrue(out["note"].startswith("This change was sent meanwhile. The page shows what is saved"), out["note"])
         self.assertEqual(sum(v == "buy" for v, _b in out["sent"]), 2)
 
-    def test_an_approver_reads_that_buy_is_for_a_change_not_sent(self):
-        out = self.run_("buy", grid=GRID, state={"plans": False, "all": [["Main street", 22, ""]]}, answers={"buy": {"state": "ok", "rows": [], "elsewhere": 0, "items": [], "cluster": "Main street", "clusters": ["Main street"], "of": 22, "start_levels": 1, "warehouses": [], "stores": 22, "from": "", "to": "", "read_at": "", "left": 0, "unread": 0,
-                        "days": 0, "change": "", "drafts": [], "lines": [], "moved": []}})
-        self.assertEqual(out["none"][1], "No change is being madeBuy shows a change that is not sent yet. Read one that was sent under Range change, in the menu.")
+    def test_send_waits_for_what_was_typed_just_now(self):
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["typesend", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": [], "wait": 40}, send={"state": "refused", "why": "x"})
+        self.assertEqual(([v for v, _b in out["sent"] if v in ("first", "send")], out["together"]), (["first", "send"], 1))
+
+    def test_an_item_added_for_one_store_only_gets_its_first_order_there(self):
+        r = ["TR2", "TR2", "", 1, 4, None, [], [], 0, 0, 1, 1, [], [], {}, 0]
+        mine = {**line("TR2", cluster="", store="Oak Street"), "color": "Slate", "first": 0}
+        none = {**self.EMPTY, "names": ["9", "10"], "full": None}
+        out = self.run_("own", one={"rows": [r], "member": ["Main street"]}, lines=[mine], type="5", answers={"split": {"state": "ok", "figs": {"L1": none}, "left": 0}, "own": {"state": "ok", "line": "L1"}, "store": {"state": "slow"}})
+        self.assertEqual((out["values"], sent(out, "own")["sizes"]), (["", "", ""], [["9", 5], ["10", 0]]))      # how many in all, and its two sizes
+        self.assertIn("This store gets no first order then. Where reorder levels start for this item, its level orders it, on its day.", out["body"])
 
     def test_a_reader_types_nothing(self):
         out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, plans=False)

@@ -83,8 +83,8 @@ window.rngBuy = function (P) {
     var none = !a.rows.length; P.show("buy-none", none); P.show("buy-wrap", !none); P.show("buy-bar", !none);
     if (none) {
       var box = put($("buy-none")); box.appendChild(make("div", "ivn-empty-title", S.change ? "No item of this change joins " + a.cluster : "No change is being made"));
-      box.appendChild(make("p", "", a.elsewhere ? many(a.elsewhere, "item") + " of it " + (a.elsewhere === 1 ? "is" : "are") + " in another item group: pick that group above." : S.plans ? "Add items under By cluster, then say here how many each store gets first." : "Buy shows a change that is not sent yet. Read one that was sent under Range change, in the menu."));
-      if (S.plans && !a.elsewhere) box.appendChild(button("By cluster", "ivn-btn-primary", function () { P.view("cluster"); }));
+      box.appendChild(make("p", "", a.elsewhere ? many(a.elsewhere, "item") + " of it " + (a.elsewhere === 1 ? "is" : "are") + " in another item group: pick that group above." : "Add items under By cluster, then say here how many each store gets first."));
+      if (!a.elsewhere) box.appendChild(button("By cluster", "ivn-btn-primary", function () { P.view("cluster"); }));
     }
     table.set(shown(), top); foot();
   }
@@ -102,7 +102,7 @@ window.rngBuy = function (P) {
   function first(r, td, f) {
     var box = td.firstChild && td.firstChild.rngQty, colors = f && f.colors.length > 1;
     if (starting()) { put(td, make("div", "rng-sub", "A starting range has no first orders")); return; }
-    if (colors) { put(td, make("div", "rng-sub", "Made in " + f.colors.length + " colors: a first order is given color by color."), S.plans ? button("Plan it by color", "ivn-btn-sm", function () { byColor(r); }) : null); return; }
+    if (colors) { put(td, make("div", "rng-sub", "Made in " + f.colors.length + " colors: a first order is given color by color."), S.plans ? button("Plan it by color", "ivn-btn-sm", function () { byColor(r, f.colors, r.item_name, S.buy.cluster); }) : null); return; }
     var typed = r.by_size && !r.in_packs, unit = typed ? "a store, sizes typed" : r.in_packs ? "packs a store" : "a store", value = r.first && r.a_store_gets ? String(r.a_store_gets) : "";
     if (!box) {
       put(td); var line = make("div", "ivn-row rng-qty"), i = make("input", "ivn-input"); line.rngQty = i; i.type = "number"; i.min = "0"; i.step = "1"; i.setAttribute("inputmode", "numeric"); i.setAttribute("aria-label", "First order of " + title(r) + ", for each store");
@@ -244,9 +244,9 @@ window.rngBuy = function (P) {
   }
 
   /* ── a style in several colors ── */
-  function byColor(r) {
-    var f = fig(r), box = put($("k-body")); $("k-title").textContent = "The colors of " + r.item_name; box.appendChild(make("p", "", "Each color you tick gets a line of its own in " + S.buy.cluster + ", in place of the line for the whole style. A color you leave out does not join."));
-    f.colors.forEach(function (c) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.value = c; i.checked = true; l.appendChild(i); l.appendChild(make("span", "", c)); box.appendChild(l); });
+  function byColor(r, colors, name, at) {
+    var box = put($("k-body")); $("k-title").textContent = "The colors of " + name; box.appendChild(make("p", "", "Each color you tick gets a line of its own in " + at + ", in place of the line for the whole style. A color you leave out does not join."));
+    colors.forEach(function (c) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.value = c; i.checked = true; l.appendChild(i); l.appendChild(make("span", "", c)); box.appendChild(l); });
     $("k-do").onclick = function () {
       var colors = Array.prototype.filter.call(box.querySelectorAll("input"), function (i) { return i.checked; }).map(function (i) { return i.value; }); if (!colors.length) { ivnKit.toast("Tick at least one color."); return; }
       ivnKit.closeDialog($("d-colors")); P.post("colors", ask({ line: r.name, colors: colors })).then(function (x) { if (x.state !== "ok") { note(x.why || "It was not saved.", null, true); return; } P.load(); });
@@ -255,10 +255,10 @@ window.rngBuy = function (P) {
   }
 
   /* ── one store's sizes ── */
-  function lines(item) {      /* this change's first orders that reach the store: its own line of a color wins over its cluster's */
+  function lines(item) {      /* this change's lines whose first order reaches the store: its own line of a color wins over its cluster's */
     var out = {}, store = S.one.store; Object.keys(S.mine).map(function (k) { return S.mine[k]; }).forEach(function (x) {
       if (x.item !== item || x.does !== "Add" || !(x.store === store || !x.store && S.one.member.indexOf(x.cluster) >= 0)) return; if (!out[x.color] || x.store) out[x.color] = x; });
-    return Object.keys(out).sort().map(function (k) { return out[k]; }).filter(function (x) { return x.first; });
+    return Object.keys(out).sort().map(function (k) { return out[k]; }).filter(function (x) { return x.first || x.store; });      /* a store's own line, with a first order or to give it one */
   }
   function one(rowName, item, at) {
     var job = B.oneJob = (B.oneJob || 0) + 1, ls = lines(item), x = ls[at || 0], store = S.one.store, body = put($("o-body")); if (!x) return; $("o-title").textContent = rowName + " at " + store; $("o-do").disabled = true;
@@ -268,16 +268,22 @@ window.rngBuy = function (P) {
     var show = function (a) {
       if (job !== B.oneJob) return;      /* another color, or another item, is on the screen by now */
       var f = a.figs && a.figs[x.name], got = f && f.full && f.full.by.filter(function (s) { return s[0] === store; })[0]; body.removeChild(body.lastChild);
-      if (a.state !== "ok" || !got) { body.appendChild(make("p", "rng-warn", a.why || (f && f.wrong) || (a.wider && "This change holds items of more than one item group. Pick " + a.wider + " under Item group first.") || "Its sizes could not be worked out.")); return; }
-      body.appendChild(make("p", "", x.store ? "This store's own first order. Change a size and save." : "What this store gets of " + x.cluster + "'s first order. Change a size and save: the store then has a line of its own, and later changes of its cluster do not reach this item here."));
-      var line = make("div", "rng-pack"), sum = make("p", "", ""), total_ = function () { var all = boxes.reduce(function (t, b) { return t + Math.max(0, Math.round(Number(b.value) || 0)); }, 0); sum.textContent = all ? "In all " + n(all) : "This store gets no first order then: its starting reorder level orders the item, on its day."; }, boxes = f.sizes.map(function (s, k) {
-        var c = make("label", ""), i = number(got[1][k], total_); c.appendChild(make("small", "", s[0] || "Units")); i.addEventListener("input", total_); i.setAttribute("aria-label", (s[0] ? "Size " + s[0] : "Units") + " at " + store); c.appendChild(i); line.appendChild(c); return i; });
+      if (a.state !== "ok" || !f || !got && !x.store) { body.appendChild(make("p", "rng-warn", a.why || (f && f.wrong) || (a.wider && "This change holds items of more than one item group. Pick " + a.wider + " under Item group first.") || "Its sizes could not be worked out.")); return; }
+      if (f.colors.length > 1) { body.appendChild(make("p", "", "It is made in " + f.colors.length + " colors, and a first order is given color by color.")); body.appendChild(button("Plan it by color", "ivn-btn-sm", function () { ivnKit.closeDialog($("d-own")); byColor(x, f.colors, rowName, store); })); return; }
+      body.appendChild(make("p", "", x.store ? "This store's own first order. Type how many it gets, or each size, and save." : "What this store gets of " + x.cluster + "'s first order. Change a size and save: the store then has a line of its own, and later changes of its cluster do not reach this item here."));
+      var line = make("div", "rng-pack"), sum = make("p", "", ""), names = f.sizes.length ? f.sizes.map(function (s) { return s[0]; }) : f.names.length ? f.names : [""];
+      var total_ = function () { var all = boxes.reduce(function (t, b) { return t + Math.max(0, Math.round(Number(b.value) || 0)); }, 0); sum.textContent = all ? "In all " + n(all) : "This store gets no first order then. Where reorder levels start for this item, its level orders it, on its day."; };
+      var boxes = names.map(function (s, k) {
+        var c = make("label", ""), i = number(got ? got[1][k] : 0, total_); c.appendChild(make("small", "", s || "Units")); i.addEventListener("input", total_); i.setAttribute("aria-label", (s ? "Size " + s : "Units") + " at " + store); c.appendChild(i); line.appendChild(c); return i; });
+      if (x.store && f.names.length) body.appendChild(field("How many in all, split by the sizes that sell", number(0, function (v) {      /* saved on the line, and its split comes back */
+        P.post("first", P.about({ put: [{ name: x.name, seen: f.line.modified, set: { first_order: SAME, a_store_gets: Math.round(v), by_size: "", in_packs: 0, pack_size: 0 } }], full: x.name })).then(function (b) { if (job !== B.oneJob) return; while (body.lastChild) body.removeChild(body.lastChild); body.appendChild(make("p")); if (b.figs && b.figs[x.name].wrong) { body.removeChild(body.lastChild); body.appendChild(make("p", "rng-warn", b.figs[x.name].wrong)); body.appendChild(make("p")); } show(b); });
+      })));
       body.appendChild(line); body.appendChild(sum); if (x.store && S.one.member.length) body.appendChild(button("Take this store's own line off", "rng-link", function () { ivnKit.closeDialog($("d-own")); P.save([], [x.name]); })); total_(); $("o-do").disabled = false;
       $("o-do").onclick = function () {
         $("o-do").disabled = true;
-        P.post("own", P.about({ line: x.name, store: store, sizes: f.sizes.map(function (s, k) { return [s[0], Math.max(0, Math.round(Number(boxes[k].value) || 0))]; }) })).then(function (b) {
+        P.post("own", P.about({ line: x.name, store: store, sizes: names.map(function (s, k) { return [s, Math.max(0, Math.round(Number(boxes[k].value) || 0))]; }) })).then(function (b) {
           if (b.state !== "ok") { $("o-do").disabled = false; ivnKit.toast(b.why || "It was not saved.", { kind: "error" }); return; }
-          ivnKit.closeDialog($("d-own")); ivnKit.toast(store + " has a line of its own in your change."); P.load();
+          ivnKit.closeDialog($("d-own")); ivnKit.toast(x.store ? "Saved for " + store + "." : store + " has a line of its own in your change."); P.load();
         });
       };
     };
@@ -296,5 +302,6 @@ window.rngBuy = function (P) {
     });
     $("d-buy").addEventListener("close", function () { B.open = null; });
   }
-  return { start: start, load: load, draw: draw, one: one, lines: lines, state: B, openLine: openLine, byColor: byColor };
+  function settled(go) { (B.saving || Promise.resolve()).then(go); }      /* once everything typed is saved */
+  return { settled: settled, start: start, load: load, draw: draw, one: one, lines: lines, state: B, openLine: openLine, byColor: byColor };
 };

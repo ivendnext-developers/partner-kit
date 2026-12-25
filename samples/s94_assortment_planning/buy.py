@@ -268,6 +268,7 @@ class First:
         order = sorted(by, key=lambda s: (-num(self.weeks.get(s)), s))
         codes, curve = sorted({p["item"] for p in joins}, key=items.place), self.curves.get(line["name"])
         words = [items.size_of(z) for z in codes]
+        line_packs = q                                       # packs a store, where the line is in packs
         if in_packs(line):                                   # every store the same pack, so many times
             pack = pack_of(line, words, curve)
             dealt = [[q * k for k in pack]] * len(order) + [[more * k for k in pack]]
@@ -311,6 +312,7 @@ class First:
                     buyers.add(store)
                     least = num((items.row.get(z) or {}).get("min_order_qty"))
                     short = max(short, least if least > units else 0.0)
+        broken = {s for s, ps in by.items() for z, k in self.packs.get(line["name"], {}).items() if k and s in buyers and num((ps.get(z) or {"first_qty": 0})["first_qty"]) != line_packs * k} if in_packs(line) else set()
         kept = homes | ({home} if home else set())
         if more:
             for z, units in zip(codes, dealt[-1]) if kept else ():
@@ -323,7 +325,7 @@ class First:
         self.stats["priced"] = self.stats["priced"] and bool(value or not made)
         free = curve if not sizes_ else None                 # the sizes are typed: what the curve says of them is not used
         return {"words": self._words(line, items, q, planned, sent, made, value, codes, sizes, already, waiting, len(order), movers, buyers, homes, short),
-                "look": self._look(plan, line, by, free, codes, more, kept, no_home, joins), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
+                "look": self._look(plan, line, by, free, codes, more, kept, no_home, joins) + [f"{items.named_as(line)}: what {many(len(broken), 'store')} {'buys' if len(broken) == 1 else 'buy'} is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells. Look at {'that request' if len(broken) == 1 else 'those requests'} before {'it is' if len(broken) == 1 else 'they are'} submitted."] * bool(broken), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
                 "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
                 "by": [[s, got] for s, got in zip(order, dealt)], "held": dealt[-1] if more else []}
 

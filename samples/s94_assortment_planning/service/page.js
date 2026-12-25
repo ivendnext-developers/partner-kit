@@ -382,6 +382,9 @@
   }
   function send() {
     if (S.sending) return; S.sending = true; ["send", "store-send"].forEach(function (b) { $(b).disabled = true; $(b).textContent = "Working it out from the sales…"; });
+    buyView.settled(sendNow);      /* a quantity typed just now is saved first */
+  }
+  function sendNow() {
     post("send", about({ title: S.view === "store" ? "" : $("title").value.trim() })).then(function (a) {
       S.sending = false; ["send", "store-send"].forEach(function (b) { $(b).disabled = false; $(b).textContent = "Send for approval"; });
       if (a.state !== "ok") { note(a.why || "It was not sent. Try again.", null, true); draw(); return; }

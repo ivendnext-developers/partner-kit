@@ -311,6 +311,17 @@ class PackTest(BuyCase):
         self.assertEqual(f["bought"], 35)
         self.assertIn("the 35 that Central buys are not whole packs of 12", " ".join(f["look"]))
 
+    def test_a_store_whose_pack_is_broken_is_said(self):
+        go = lambda: " ".join(self.type(self.c, self.x, a_store_gets=1, in_packs=1, pack_size=12, **SAME)["figs"][self.x]["look"])      # noqa: E731
+        self.assertNotIn("whole packs", go())
+        self.d.t["Item"][self.two["Slate", "7"]]["min_order_qty"] = 5      # one of size 7 becomes five
+        self.assertIn("what 3 stores buy is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells", go())
+        self.d.t["Item"][self.two["Slate", "7"]]["min_order_qty"] = 0
+        self.d.level(self.two["Slate", "9"], "Oak Street", 2, 4)      # ordered at one of them: no first order for it there
+        self.d.t[rng.READING].clear()
+        self.read()
+        self.assertIn("what 1 store buys is not whole packs", go())
+
     def test_a_pack_for_the_warehouse_is_a_pack_too(self):
         self.d.store("Central", custom_is_retail_store=0)
         f = self.type(self.c, self.x, self.x, a_store_gets=1, in_packs=1, pack_size=12, for_warehouse=3, filled_from="Central", **SAME)["figs"][self.x]

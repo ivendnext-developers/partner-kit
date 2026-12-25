@@ -113,7 +113,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - A pack is ordered size by size, each its own line on the request. It does not order an item that stands for the whole pack.
 - It buys for a warehouse only for the first orders of the stores it fills, and for what the planner adds. After that the change says if the warehouse has no reorder level of its own.
 - The grid plans a style whole, and shows which of its colors are in range by a line of their own. **Plan it by color**, in the view **Buy**, turns a line for the whole style into one for each color.
-- The view **Buy** shows the items of the item group and the clusters picked. Its figures come from the sales the page last read, and are worked out again from the sales of the day when the change is sent.
+- The view **Buy** shows the items of the item group and the cluster picked. An item added for one store only has its first order under **One store**. Its figures come from the sales the page last read, and are worked out again from the sales of the day when the change is sent.
 - It refuses nothing at the till. An item outside a store's range can still be sold there.
 - It hands no file to the browser: the plan is taken out as a spreadsheet from the list *Range line*.
 - A size or a color made after a change was approved gets no level by itself. *Range plan* names it under *A new size of a ranged style*; press the cell, then **Start its new sizes**. For a color that has a line of its own, the button names the color. A new color starts from the color of its own style that sold most; a new size that sold nowhere has no level.

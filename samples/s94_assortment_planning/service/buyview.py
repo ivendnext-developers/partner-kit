@@ -123,14 +123,14 @@ class BuyView:
         made = items.colors(x["item"])
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         out = {"words": f.get("words") or [], "look": y["look"], "week": week, "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
-               "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
+               "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
                **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "stores")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
             by, units, words = {rng.fold(w): i for i, (w, _q) in enumerate(f.get("sizes") or [])}, f.get("units") or 0, {rng.fold(items.size_of(z)) for z in sized}
             rows = curve.figures() if curve else []
             out["full"] = {"by": f.get("by") or [], "held": f.get("held") or [], "curve": {"name": x.get("curve") or "", "called": curve.called, "words": curve.words(), "sold": curve.sold} if curve else None,
                            "rows": [[r["size"], r["sold"], r["from_sales"], r["yours"], r["share"], r["note"], round(float(curve.of(r["size"])) * units / 100, 1), f["sizes"][by[k]][1] if (k := rng.fold(r["size"])) in by else 0, int(k in words)] for r in rows]
-                           + [[w, 0, 0, "", 0, "Not on this size curve. Type a share to plan it.", 0, f["sizes"][by[k]][1] if (k := rng.fold(w)) in by else 0, 1] for w in dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place)) if curve and rng.fold(w) not in curve.at],
+                           + [[w, 0, 0, "", 0, "Not on this size curve. Type a share to plan it.", 0, f["sizes"][by[k]][1] if (k := rng.fold(w)) in by else 0, 1] for w in out["names"] if curve and rng.fold(w) not in curve.at],
                            "pack": buy.pack_of(x, [w for w, _q in f["sizes"]], curve) if f and buy.in_packs(x) else []}
         return out
 
