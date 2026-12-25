@@ -10,8 +10,12 @@ takes *Propose* (a blank quantity or store is worked out: ``filled``); head offi
 needs doing becomes an *Action* with an owner, an act-by date and a to-do (S66's finding, made once); a transfer is
 drafted as a Stock Entry (Material Transfer) per destination store, a write-off as one Stock Entry (Material Issue) per
 review: both stay drafts for a person to submit, and submitting moves the stock. An action closes when its draft is
-submitted, or when its owner takes *Done*. An item with an open action, a step done in the last DONE_DAYS days (a
-markdown or a return takes time to clear the stock) or a *Keep* still in date is left off the review.
+submitted, or when its owner takes *Done*. What an open transfer or write-off takes is left off the review by quantity
+(GOES): the rest of the item is listed. An item with an open markdown or return, one done in the last DONE_DAYS days (it
+takes time to clear the stock) or a *Keep* still in date is left off whole.
+
+Each line also says what the store itself sold in those days and how long its stock lasts at that rate (``weeks_of``), the
+day the suggested store last sold the item, and what the line is worth at the store's own shelf price (``price_of``).
 
 The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP AGS``; the App library's app is
 ``IVENDNEXT AGS``, and its fields on the retailer's Warehouse and Item Group start with the app's id.
@@ -28,27 +32,32 @@ DONE_DAYS = 30                     # an item whose step was done is left off the
 MOST_DAYS = 90                     # sales are counted over the item group's days, at most this many
 REVIEW_HOUR = 2                    # the scheduled review runs once a day, at this hour on the site's own clock
 ROUND = 6
+MOST_WEEKS = 999                   # what *Weeks left* says when the store sold none, so those sort first
+QUIET = 10                         # minutes since the last save before a proposed review is valued again: its reader may be typing
 TRANSFER, WRITE_OFF, MARK_DOWN, RETURN, KEEP = "Transfer", "Write off", "Mark down", "Return to supplier", "Keep"
 TREATMENTS = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF, KEEP)
 ACTIONABLE = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF)
+GOES = (TRANSFER, WRITE_OFF)                                                        # its draft takes the stock out of the store
 LINE_FIELDS = ["item", "item_group", "stock", "aged_qty", "oldest_days"]          # what the service writes on a line
 DECIDED = ["treatment", "qty", "to_store", "act_by", "note"]                       # what the store writes
 SUGGESTED = ["suggested_store", "sold_there", "could_send"]                        # a store that sells the item (0.2.0)
+FIGURES = ["sold_here", "weeks_left", "last_sold_there", "price", "value", "no_value"]   # what the service works out (0.3.0)
+WORTH = {TRANSFER: "transfers", MARK_DOWN: "markdowns", RETURN: "returns", WRITE_OFF: "write_offs", KEEP: "kept", "": "not_decided"}
 SALES = ["Sales Invoice", "Delivery Note"]                                         # what a sale is in the stock ledger
 APPROVED, DONE, CANCELLED = "Approved", "Done", "Cancelled"                        # the finished marks, ``finished_as``
 
 PREFIX = "PP AGS"
-REVIEW = LINE = ACTION = REVIEWER = APPROVER = INTEGRATION = APP_ID = ""
+REVIEW = LINE = ACTION = VALUE = REVIEWER = APPROVER = INTEGRATION = APP_ID = ""
 R_DRAFT = R_PROPOSED = R_SENT_BACK = R_APPROVED = ""
 A_OPEN = A_DONE = A_CANCELLED = ""
 
 
 def use_prefix(prefix: str) -> None:
     """Every name from the app's prefix: PP AGS (the kit's sample) or IVENDNEXT AGS (the App library's app)."""
-    global PREFIX, REVIEW, LINE, ACTION, REVIEWER, APPROVER, INTEGRATION, APP_ID
+    global PREFIX, REVIEW, LINE, ACTION, VALUE, REVIEWER, APPROVER, INTEGRATION, APP_ID
     global R_DRAFT, R_PROPOSED, R_SENT_BACK, R_APPROVED, A_OPEN, A_DONE, A_CANCELLED
     PREFIX = prefix.strip().upper()
-    REVIEW, LINE, ACTION = f"{PREFIX} Review", f"{PREFIX} Line", f"{PREFIX} Action"
+    REVIEW, LINE, ACTION, VALUE = f"{PREFIX} Review", f"{PREFIX} Line", f"{PREFIX} Action", f"{PREFIX} Value"
     REVIEWER, APPROVER, INTEGRATION = f"{PREFIX} Reviewer", f"{PREFIX} Approver", f"{PREFIX} Integration"
     APP_ID = PREFIX.lower().replace(" ", "_")
     R_DRAFT, R_PROPOSED, R_SENT_BACK, R_APPROVED = (f"{PREFIX} {s}" for s in ("Draft", "Proposed", "Sent back", "Approved"))
@@ -82,14 +91,15 @@ def days_of(groups: list) -> dict:
     return out
 
 
-def candidates(by_days: dict, days: dict, skip: set) -> list:
+def candidates(by_days: dict, days: dict, skip: set, going: dict | None = None) -> list:
     """The store's aged items, oldest first, at most MAX_LINES: ``by_days`` {days: the report's rows run with that one
-    boundary}; an item counts in the run of its own group's days, with its quantity past them (``range2``)."""
+    boundary}; an item counts in the run of its own group's days, with its quantity past them (``range2``), less what an open
+    transfer or write-off takes (``going`` {item: units}: the oldest units leave first)."""
     out = {}
     for d, rows in by_days.items():
         for r in rows:
             item, group = r.get("item_code"), r.get("item_group")
-            aged = round(num(r.get("range2")), ROUND)
+            aged = round(num(r.get("range2")) - (going or {}).get(item, 0), ROUND)
             if not item or item in skip or days.get(group) != d or aged <= 0:
                 continue
             out[item] = {"item": item, "item_group": group, "stock": round(num(r.get("qty")), ROUND),
@@ -132,7 +142,7 @@ def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, fi
         old = was.get(c["item"])
         line = dict(c)
         if old:
-            line.update({k: old.get(k) for k in DECIDED}, name=old.get("name"))
+            line.update({k: old.get(k) for k in DECIDED}, name=old.get("name"), **{k: old[k] for k in FIGURES if k in old})
             by_app = num(line.get("qty")) == num(old.get("aged_qty")) and line.get("treatment") == TRANSFER
             if new and first and (by_app or not line.get("treatment")):
                 line["qty"] = 0
@@ -149,7 +159,7 @@ def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, fi
 
 
 def changed(kept: list, lines: list) -> bool:
-    keys = LINE_FIELDS + DECIDED + SUGGESTED
+    keys = LINE_FIELDS + DECIDED + SUGGESTED + FIGURES
     return [{k: ln.get(k) or "" for k in keys} for ln in kept] != [{k: ln.get(k) or "" for k in keys} for ln in lines]
 
 
@@ -161,8 +171,8 @@ def unplaced(line: dict, first: bool = False) -> bool:
     return not (line.get("suggested_store") or (line.get("to_store") and not (first and num(line.get("qty")) <= 0)))
 
 
-def add(taken: dict, item: str, store: str, qty: float) -> None:
-    taken[(item, store)] = taken.get((item, store), 0) + qty
+def add(to: dict, key, qty: float) -> None:
+    to[key] = to.get(key, 0) + qty
 
 
 def share(wants: list, days: dict, sold: dict, held: dict, most: dict, company_of: dict, taken: dict) -> None:
@@ -203,11 +213,51 @@ def counted(days: int) -> int:
     return min(days, MOST_DAYS)
 
 
-def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "") -> tuple:
+def weeks_of(stock: float, sold: float, days: int) -> float:
+    """The weeks the store's stock lasts at the rate it sold in those days; MOST_WEEKS at most, and where it sold none."""
+    return min(float(MOST_WEEKS), round(stock * days / 7 / sold, 1)) if sold > 0 else float(MOST_WEEKS)
+
+
+def list_of(own: str, tills: list) -> str:
+    """The price list of a store: the one named on its warehouse, which the site gives its POS Profiles; else, where every one
+    of them sells from another (a store that sells in another currency), the first by name. ``tills``: [(profile, its list)]."""
+    theirs = [plist for _name, plist in sorted(tills) if plist]
+    return own if own and (own in theirs or not theirs) else (theirs or [""])[0]
+
+
+def price_of(rows: list, qty: float, unit: str, today: str) -> float | None:
+    """The shelf price of one, for this many: of the item's rows in force on the store's list, in its stock unit (or with no
+    unit), the newest *Valid From* whose *Packing Unit* the quantity fits, as the till takes it. None: there is none."""
+    mine = [r for r in rows if r.get("uom") in (None, "", unit) and str(r.get("valid_from") or "")[:10] <= today
+            and today <= (str(r.get("valid_upto") or "")[:10] or today)]
+    for r in sorted(mine, key=lambda r: (str(r.get("valid_from") or ""), r.get("uom") or ""), reverse=True):
+        pack = num(r.get("packing_unit"))
+        if not pack or round(qty % pack, ROUND) in (0, round(pack, ROUND)):
+            return num(r.get("price_list_rate"))
+    return None
+
+
+def value_line(line: dict, plist: str, rows: list, unit: str, today: str) -> None:
+    """The line's worth at the shelf price: its quantity's (``filled``), or all of its old stock while it is not decided."""
+    qty = filled(line)[1]
+    price = price_of(rows, qty, unit, today)
+    why = "" if price is not None else "This store has no price list" if not plist else f"No price on {plist} for a quantity of {qty:g}"
+    line.update(price=price or 0, value=round((price or 0) * qty, ROUND), no_value=why[:140])
+
+
+def stale(line: dict) -> bool:
+    """The quantity was changed since the line was valued."""
+    qty, why = filled(line)[1], line.get("no_value") or ""
+    if why:                                 # it had no price for that many: another quantity may fit a pack
+        return " for a quantity of " in why and not why.endswith(f" {qty:g}")
+    return abs(num(line.get("price")) * qty - num(line.get("value"))) > 0.0001
+
+
+def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "", going: dict | None = None) -> tuple:
     """(the actions an approved review makes, {line: why it makes none}): one per line that needs doing, owned by the
     store's reviewer, with the line's act-by date. ``blanks``: a blank quantity or store is worked out (0.2.0's rule; on
     0.1.0 a line with no quantity made nothing). ``stock`` {item: on hand now}: a transfer or a write-off is for no more
-    than that, and for none left there is no action."""
+    than that, less what another open action already takes (``going`` {item: units}), and for none left there is no action."""
     out, gone = [], {}
     for ln in review.get("lines") or []:
         if ln.get("treatment") not in ACTIONABLE:
@@ -217,12 +267,13 @@ def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | Non
             continue
         note = ""
         if stock is not None and ln["treatment"] in (TRANSFER, WRITE_OFF):
-            now = max(0.0, num(stock.get(ln["item"])))
+            other = (going or {}).get(ln["item"], 0)
+            now = max(0.0, num(stock.get(ln["item"])) - other)
             if now <= 0:
-                gone[ln.get("name")] = f"None left on {day}."
+                gone[ln.get("name")] = f"None left on {day}." if not other else f"What is left on {day} is on another draft."
                 continue
             if now < qty:
-                note, qty = f"{qty:g} approved, {now:g} in stock on {day}.", now
+                note, qty = f"{qty:g} approved, {now:g} in stock on {day}{' besides what another draft takes' if other else ''}.", now
         out.append({"store": review["store"], "review": review["name"], "line": ln.get("name"), "item": ln["item"],
                     "treatment": ln["treatment"], "qty": qty, "to_store": to, "note": note,
                     "action_owner": owner, "act_by": ln.get("act_by") or "", "workflow_state": A_OPEN})

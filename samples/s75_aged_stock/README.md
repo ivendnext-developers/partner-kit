@@ -1,19 +1,19 @@
 # S75: Aged stock (`pp_ags`)
 
-This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain. The store manager picks a treatment for each line, head office approves, and each approved step gets an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit.
+This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved step gets an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit.
 
 The day's review comes from the site's own *Stock Ageing* report, run by the app's service as the app's user, once for each *Aged after (days)* set on the item groups, so each store sees only its own lines: a store manager never needs the report itself, which in its default layout shows every store.
 
 | Where | What happens |
 |---|---|
-| **Review** (*Draft*) | the store's aged items, oldest first, at most 200; the store manager picks *Mark down*, *Transfer*, *Return to supplier*, *Write off* or *Keep* per line, and takes **Propose**. A transfer goes to the *Suggested store* unless *To store* names another; *Quantity* left at 0 is what that store could take, or, for anything else, all of the old stock. A line with no treatment is not decided and comes back in the next review |
-| **Review** (*Proposed*) | within a quarter of an hour the service writes in the stores and quantities left as they came, so head office reads what will go (sent back, its own figures are 0 again); head office takes **Approve**, or **Send back** with a word in *Head office's note* (the store's reviewer gets a new to-do); give no one both roles, so the person who proposed it is never the one who approves it |
+| **Review** (*Draft*) | the store's aged items, oldest first, at most 200; the store manager picks *Mark down*, *Transfer*, *Return to supplier*, *Write off* or *Keep* per line, and takes **Propose**. A transfer goes to the *Suggested store* unless *To store* names another; *Qty* left at 0 is what that store could take, or, for anything else, all of the old stock. A line with no treatment is not decided and comes back in the next review |
+| **Review** (*Proposed*) | within a quarter of an hour the service writes in the stores and quantities left as they came, so head office reads what will go (sent back, its own figures are 0 again), with what each line is then worth; head office takes **Approve**, or **Send back** with a word in *Head office's note* (the store's reviewer gets a new to-do). Give no one both roles where a store's decision needs a second pair of eyes; where head office decides, one person may hold both, and then decides, proposes and approves a store's review |
 | **Action** (*Open*) | one per approved line that needs doing, owned by the store's reviewer, with an act-by date (a fortnight, unless the store changed it) and a to-do. A transfer is drafted as a Stock Entry (Material Transfer) per destination store, a write-off as one Stock Entry (Material Issue), for no more than the store still has that day (the action's note says when it is less; with none left there is no action, and the review's line says so): submitting the draft moves the stock and finishes the action |
 | **Action** (*Done*) | its draft was submitted, or, for a markdown or a return (no draft), its owner closed the to-do or took **Done** (a step with a draft is not offered it). An open action the day after its act-by date e-mails its owner. **Cancel** (the reviewer or head office) drops a step; the item comes back in the next review, and the action says what to do with its draft |
 
 A draft transfer moves stock into another store: it is submitted by someone with the Stock User role who may see both stores (a store manager fenced to their own store may not). An open action follows the store's reviewer: name someone new on the store and its open actions and their to-dos move to them.
 
-An item with an open action, a step done in the last 30 days (a markdown takes time to sell the stock) or a *Keep* still before its *Act by* date is left off the next review. A line not yet decided is always due a fortnight from the day's review.
+What an open transfer or write-off takes is left off the next review, and the rest of the item is listed: 6 of 18 approved, 12 still to decide. Once its draft is submitted the stock is gone, and the report counts what is left. An item with an open markdown or return, one done in the last 30 days (it takes time to sell the stock) or a *Keep* still before its *Act by* date is left off whole. A line not yet decided is always due a fortnight from the day's review.
 
 ## The suggested store
 
@@ -24,6 +24,14 @@ For the day's old items the service reads, once for the whole site, what every s
 - **A store that sells what it has itself is told to send none,** or two stores with a remainder each would be told to swap them.
 - **A decided line keeps the store and the figure it was decided on** on the nights that follow; the lines not decided are worked out again. Only a line marked *Transfer* holds that room.
 - Goods sold at the till count on the day the stock leaves: an order paid now counts when it is handed over.
+
+## Every store in one list, with its value
+
+- **The report *Aged stock in all stores*** lists every store's lines: status, treatment, quantity, value, where they go, their age, what this store and the suggested store sold. It holds every review whose actions are not made yet: approved, a review leaves the list within a quarter of an hour, and its own form keeps its value. A store manager with a user permission on one store sees that store.
+- It opens with the store that holds the most first; press the head of *Value* to sort the lines.
+- **Value** is the quantity at the store's own shelf price; all of the aged stock while nobody has decided. The price is the general one in force on the price list the store's tills sell from, in the item's stock unit, and one with a *Packing Unit* only where the quantity fits it (`price_of`). With none, **Why no value** says so.
+- ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. Both hold only what still waits, so no stock is counted twice. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
+- **Sold here** and **Weeks left**: what the store itself sold in the same days as *Sold there*, and how long its stock lasts at that rate (999: it sold none). **Last sold there** is a date to read, and hides nothing: a season's line sold until October still counts in December.
 
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones
 
@@ -39,7 +47,7 @@ ivn new acme_aged --from s75
 
 What a partner usually changes:
 
-- **The rules:** `ags.py`: which items are listed (`candidates`, `MAX_LINES`), the act-by date (`ACT_BY_DAYS`), how long a done step keeps an item off (`DONE_DAYS`), which store is suggested and for how many (`share`, `MOST_DAYS`), the drafts (`drafts_of`).
+- **The rules:** `ags.py`: which items are listed (`candidates`, `MAX_LINES`), the act-by date (`ACT_BY_DAYS`), how long a done step keeps an item off (`DONE_DAYS`), which store is suggested and for how many (`share`, `MOST_DAYS`), what a line is worth (`price_of`), the drafts (`drafts_of`).
 - **The steps:** the two workflows in `manifest.json` (a second approval above a value, a *Return to supplier* drafted against the receipt).
 - **Who is told:** the overdue notification in `manifest.json`.
 - **The names:** the record types in `manifest.json`; `AGS_PREFIX` names them for the service.
@@ -52,15 +60,15 @@ More: the [recipe](../../recipes/aged_stock.md).
 
 1. On the item groups to review, **Aged after (days)**: 180 on hardware, 90 on a fashion season. A group below takes the figure above it; a group with none is not reviewed (leave dated perishables blank).
 2. On each store's warehouse, **Aged stock reviewed by**: the store's manager, a Desk user. Blank: the store is not reviewed; it can still be suggested as a store that sells.
-3. The role *Aged stock reviewer* for store managers, each with a user permission on their own store, and *Aged stock approver* for the stock controllers who approve. Give no one both.
+3. The role *Aged stock reviewer* for store managers, each with a user permission on their own store, and *Aged stock approver* for the stock controllers who approve. Give no one both, unless head office decides for the stores. A person with a role profile loses a role ticked by hand at the next save: add it to the profile.
 4. The first review comes at the next 02:00 on the site's clock; the store manager finds it in their to-dos.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read, write and create the reviews and actions (`permissions` in `manifest.json`), and take an action's *Done*;
-- from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone), Item, POS Profile (which stores sell), Stock Ledger Entry (the units sold) and Bin (the stock by store), run the *Stock Ageing* report, and read, create and write Stock Entry (the to-dos it makes are its own, so it needs no right on them).
+- on the record types the app adds, read, write and create the reviews, the actions and the totals (`permissions` in `manifest.json`), and take an action's *Done*;
+- from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone), Item, POS Profile (which stores sell), Stock Ledger Entry (the units sold), Bin (the stock by store) and Item Price (the shelf prices), run the *Stock Ageing* report, and read, create and write Stock Entry (the to-dos it makes are its own, so it needs no right on them).
 
-It never submits a stock entry: a person does, under their own sign-in, and the site's own stock check applies then. With these rights the app's key could change any draft stock entry on the site, and submit none. It reads no customer; the report's rows and the ledger also carry stock values, which it keeps nowhere.
+It never submits a stock entry: a person does, under their own sign-in, and the site's own stock check applies then. With these rights the app's key could change any draft stock entry on the site, and submit none. It reads no customer, and of the prices only those made for everyone; the report's rows and the ledger also carry stock values, which it keeps nowhere.
 
 ## Run it
 
@@ -84,8 +92,9 @@ The tests: `python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'tes
 - It sets no price: a markdown is done the retailer's usual way (a price list, *Price approvals*), then the action is marked done.
 - It drafts no supplier return: that needs the receipt it returns against.
 - It suggests stores for old stock only. Best sellers that run low in a store are a replenishment's work.
-- A *Transfer* typed for more than *Could send* is not refused: head office reads both figures.
-- It shows no stock value: the report that has it shows every store to a store user.
+- A *Transfer* typed for more than *Room* is not refused: head office reads both figures.
+- It shows what stock is worth at the shelf price, never at cost: a store manager reads it too.
+- An item priced only by the box, or only by a pack the quantity does not fit, has no value.
 - A review lists at most 200 items, oldest first; the rest come as these are decided.
 - *Stock Ageing* moved to the background on a very large site answers the app nothing for that store that day: untick *Prepared Report* on it.
 
@@ -98,6 +107,20 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.3.1
+
+- An updated site shows the same form as a new one. Release 26.12.0 keeps a property that an update leaves out and puts new fields after the old ones, so the manifest writes `"in_list_view": 0` out, and *Value*, *Company* and *Currency* stand below the lines. The code did not change.
+
+### 0.3.0
+
+- *Aged stock in all stores*, a report of every store's lines, and *Aged stock value*, what they come to for each company, by treatment.
+- Each line says what it is worth at the store's shelf price, what the store itself sold, the weeks its stock lasts, and the day the suggested store last sold the item.
+- What is left of a part move or a part write-off is listed the next night, on a site not updated too, once the service is at this version. Until now the whole item was left off for as long as the step was open, and for 30 days after.
+- A second draft of the same stock takes only what the first leaves.
+- The store's page fits a normal window, with every column head whole. Three labels are shorter: *Aged* (was *Older than the group's days*), *Room* (*Could send*) and *Qty* (*Quantity*). *Stock here*, *Oldest unit (days)* and *Sold there* are in the row's own window and in the report.
+- The first night on a new site makes every store's review. Up to five of twelve were refused, and came a night later, because the site makes a record type's number series with its first record.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves a site on 0.2.0 or 0.1.0. The update asks for consent once: the app's role gains *Read* on Item Price. Neither workflow changes, so the retailer's own steps stay. The new figures come the first night after the update, within a quarter of an hour on a review that was proposed, and once it is proposed again on one that was sent back.
 
 ### 0.2.0
 

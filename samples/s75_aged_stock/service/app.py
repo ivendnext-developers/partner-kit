@@ -6,9 +6,11 @@ decision (standard library only).
                         user, once per distinct *Aged after (days)*, and keeps the store's draft review up to date (the
                         store's decisions kept); a store with no open review gets a new one and a to-do for its reviewer.
                         Before it writes them it reads what every store sold of those items and holds, and gives each
-                        store's room out once over the chain (``ags.share``).
+                        store's room out once over the chain (``ags.share``). It adds what the store itself sold, the weeks its
+                        stock lasts, the day the suggested store last sold the item, and what each line is worth at the
+                        store's own shelf price; and what all of it comes to for each company, by treatment.
     a schedule ``pass`` (every 15 minutes): a proposed review's blank stores and quantities are written in, so head
-                        office approves what will go; each newly approved review gets its actions (one to-do each) and its drafts
+                        office approves what will go, and a line whose quantity changed is valued again; each newly approved review gets its actions (one to-do each) and its drafts
                         (a stock transfer per destination store, a write-off), for no more than the store still has; an action whose draft was submitted, or
                         whose to-do its owner closed, is Done; a to-do whose action or review moved on is closed.
     GET  /health        200 {"ok": 1}
@@ -17,7 +19,8 @@ decision (standard library only).
 There is nothing to press: the store opens its review in iVendNext Desk. Every read and write is made with the app's own
 integration user's key (that user's rights): read on Warehouse, Item Group, Item and System Settings (the site's time
 zone), on POS Profile, the stock ledger and Bin (which stores sell, what they sold, what they hold), the *Stock Ageing*
-report (whose rows, like the ledger's, also carry stock values: none is kept or written), read and
+report (whose rows, like the ledger's, also carry stock values: none is kept or written), on Item Price (each store's shelf
+prices, never a customer's, a supplier's or a lot's), read and
 write on the app's own reviews and actions and on the to-dos it makes, and read, create and write (never submit) on
 Stock Entry. It reads no customer, and keeps nothing between passes.
 
@@ -68,6 +71,9 @@ READ_S = 30.0                        # one read in the pass, where nobody waits
 READERS = 8                          # stores reviewed at once
 BATCH, NAMES_BYTES = 100, 2400       # names in one read's filter, and their length in its address: a site refuses a
                                      # request line over 4,094 bytes, and one letter of a non-Latin name takes 6 or more
+# a shelf price is one made for everyone: a customer's, a supplier's or a lot's own price stays on the site
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
+PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "packing_unit", "valid_from", "valid_upto", "currency"]
 KEEP_S = 240                         # a review stops reading stores this long before its time runs out: for the sales,
                                      # the stock and the writes, so what was read is written
 REFUSED = (403, 417)                 # the site refused it (a right, a field or a step it does not have)
@@ -271,15 +277,16 @@ class Service:
 
     @staticmethod
     def reviews(door, filters: list) -> tuple:
-        """(the site has 0.2.0's fields, its reviews). A site not updated yet refuses a read that names them, whether or
-        not it has a review."""
+        """(the app's version there: 3 with 0.3.0's fields, 2 with 0.2.0's, 0 before; its reviews). A site not updated yet
+        refuses a read that names a field it does not have, whether or not it has a review."""
         fields = ["name", "store", "workflow_state", "modified", "actions_made"]
-        try:
-            return True, door.rows(ags.REVIEW, fields + ["finished_as", "quantity_rule"], filters)
-        except TenantError as e:
-            if e.code != 417:
-                raise
-        return False, door.rows(ags.REVIEW, fields, filters)
+        for new, more in ((3, ["finished_as", "quantity_rule", "currency"]), (2, ["finished_as", "quantity_rule"])):
+            try:
+                return new, door.rows(ags.REVIEW, fields + more, filters)
+            except TenantError as e:
+                if e.code != 417:
+                    raise
+        return 0, door.rows(ags.REVIEW, fields, filters)
 
     @staticmethod
     def unfinished(new: bool) -> list:
@@ -329,14 +336,25 @@ class Service:
                                + (["suggested_store", "could_send"] if new else [])],
                             [["actions_made", "=", 0], [ags.LINE, "item", "is", "set"]])
         lately = (today - datetime.timedelta(days=ags.DONE_DAYS)).isoformat()
-        acting = door.rows(ags.ACTION, ["store", "item", "treatment", "qty", "to_store"], self.unfinished(new))
-        skip = [(a["store"], a["item"]) for a in acting]
+        acting = self.acting(door, new)
+        skip = [(a["store"], a["item"]) for a in acting if a.get("treatment") not in ags.GOES]
         for done in [["workflow_state", "=", ags.A_DONE]] + ([["finished_as", "=", ags.DONE]] if new else []):
-            skip += [(a["store"], a["item"]) for a in door.rows(ags.ACTION, ["store", "item"], [done, ["act_by", ">=", lately]])]
+            skip += [(a["store"], a["item"]) for a in door.rows(ags.ACTION, ["store", "item"], [
+                done, ["act_by", ">=", lately], ["treatment", "not in", list(ags.GOES)]])]
         skip += [(k["store"], k["item"]) for k in door.rows(
             ags.REVIEW, ["store", f"{line}.item as item"],
             [["actions_made", "=", 1], [ags.LINE, "treatment", "=", ags.KEEP], [ags.LINE, "act_by", ">=", today.isoformat()]])]
-        skip += [(w["store"], w["item"]) for w in waiting if ags.approved(w) and w.get("treatment")]
+        # what an open transfer or write-off takes is left off by quantity: the rest of the item is still to be decided. Once
+        # its draft is submitted the stock is gone, and the report no longer counts it
+        going, counted = {}, {(a.get("review"), a["item"]) for a in acting}
+        for a in acting:
+            if a.get("treatment") in ags.GOES and not a.get("gone"):
+                ags.add(going.setdefault(a["store"], {}), a["item"], ags.num(a.get("qty")))
+        for w in waiting:
+            if ags.approved(w) and w.get("treatment") in ags.GOES and (w["name"], w["item"]) not in counted:
+                ags.add(going.setdefault(w["store"], {}), w["item"], ags.filled(w)[1])
+            elif ags.approved(w) and w.get("treatment") and w["treatment"] not in ags.GOES:
+                skip.append((w["store"], w["item"]))
         left_off = {}
         for st, item in skip:
             left_off.setdefault(st, set()).add(item)
@@ -353,7 +371,7 @@ class Service:
                     runs = {d: door.report("Stock Ageing", {"company": stores[store]["company"], "to_date": today.isoformat(),
                                                             "warehouse": store, "range": str(d)})
                             for d in sorted(set(days.values()))}
-                    fresh = ags.candidates(runs, days, left_off.get(store) or set())
+                    fresh = ags.candidates(runs, days, left_off.get(store) or set(), going.get(store))
                     doc = door.doc(ags.REVIEW, own[0]["name"]) if own else {}
                     first = new and bool(doc) and not doc.get("quantity_rule")
                     return doc, ags.refresh(doc.get("lines") or [], fresh, today, new, first), first
@@ -367,33 +385,50 @@ class Service:
         ready = {st: g for st, g in got.items() if not isinstance(g, str)}
         if new:
             try:
-                self.suggest(door, ready, stores, days, today, acting, waiting)
+                sold = self.sold(door, [ln for _doc, lines, first in ready.values() for ln in lines if new >= 3 or ags.unplaced(ln, first)], days, today)
+                self.suggest(door, ready, stores, days, sold, acting, waiting)
+                if new >= 3:
+                    self.figures(door, [(st, ln) for st, (_doc, lines, _first) in ready.items() for ln in lines], days, today, sold)
             except TenantError as e:                 # the review is worth having without the suggestions
                 print(json.dumps({"no_suggestions": str(e)}), flush=True)
                 out["no_suggestions"] = 1
+        money = self.money(door, {st: lines for st, (_doc, lines, _first) in ready.items()}, today) if new >= 3 else {}
 
         def write(store):
             doc, lines, _first = ready[store]
 
             def run():
                 try:
-                    return self.keep(door, store, stores[store]["reviewer"], doc, lines, today, new)
+                    return self.keep(door, store, stores[store], doc, lines, today, new, money.get(store) or "")
                 except TenantError as e:
                     print(json.dumps({"store_failed": store, "error": str(e)}), flush=True)
                     return "failed"
             return run
 
-        kinds = [g for g in got.values() if isinstance(g, str)]
-        for kind in kinds + (self.together([write(st) for st in order if st in ready]) if ready else []):
+        kinds, writes = [g for g in got.values() if isinstance(g, str)], [write(st) for st in order if st in ready]
+        while writes and not reviews and "made" not in kinds:        # the site's first review ever is made alone: it starts the
+            kinds.append(writes.pop(0)())                            # number series, and side by side only one of them could
+        for kind in kinds + (self.together(writes) if writes else []):
             if kind in out:
                 out[kind] += 1
+        if new >= 3:
+            self.totals(door)
         return out
 
-    def keep(self, door, store: str, reviewer: str, doc: dict, lines: list, today: datetime.date, new: bool) -> str:
+    def acting(self, door, new: int, more=()) -> list:
+        """The open actions. ``gone``: the draft was submitted, so the stock has left, and the action waits only for a step
+        of the retailer's own."""
+        rows = door.rows(ags.ACTION, ["store", "item", "treatment", "qty", "to_store", "review"] + (["checked_move"] if new else []),
+                         self.unfinished(new) + list(more))
+        return [dict(a, gone=a.get("checked_move") == ags.DONE) for a in rows]
+
+    def keep(self, door, store: str, of: dict, doc: dict, lines: list, today: datetime.date, new: int, currency: str = "") -> str:
         """The store's draft review with today's lines, or a new one with its reviewer's to-do."""
-        rule = {"quantity_rule": 1} if new else {}
+        reviewer, rule = of["reviewer"], {"quantity_rule": 1} if new else {}
+        if new >= 3:
+            rule.update(self.head(of["company"], currency, lines))
         if doc:
-            if not ags.changed(doc.get("lines") or [], lines) and (not new or doc.get("quantity_rule")):
+            if not ags.changed(doc.get("lines") or [], lines) and all(doc.get(k) == v for k, v in rule.items() if v):
                 return "same"
             door.update(ags.REVIEW, doc["name"], {"lines": lines, "modified": doc["modified"], **rule})   # not over a manager's save
             return "refreshed"
@@ -405,39 +440,65 @@ class Service:
                   f"Decide what to do with the aged stock at {store} ({many})")
         return "made"
 
-    def suggest(self, door, ready: dict, stores: dict, days: dict, today: datetime.date, acting: list, waiting: list) -> None:
-        """A store that sells the item written on each line that may have one: three reads for the day's items (what every
-        store sold of them, what it holds, its maximum), then ``ags.share``."""
+    @staticmethod
+    def head(company: str, currency: str, lines: list) -> dict:
+        """What the review itself says of its lines: the store's company, the money it counts in and what they are worth."""
+        return {"company": company, "value": round(sum(ags.num(ln.get("value")) for ln in lines), ags.ROUND),
+                **({"currency": currency} if currency else {})}
+
+    def sold(self, door, lines: list, days: dict, today: datetime.date) -> dict:
+        """{days counted: {(item, warehouse): units}} sold of these lines' items, less what came back."""
+        by_days: dict = {}
+        for ln in lines:
+            by_days.setdefault(ags.counted(days.get(ln.get("item_group")) or 0), set()).add(ln["item"])
+        out = {}
+        for d, items in by_days.items():
+            since = (today - datetime.timedelta(days=d)).isoformat()
+            out[d] = {(r["item_code"], r["warehouse"]): -ags.num(r.get("moved")) for r in self.batched(lambda b, since=since: door.rows(
+                "Stock Ledger Entry", ["item_code", "warehouse", "sum(actual_qty) as moved"],
+                [["item_code", "in", b], ["voucher_type", "in", ags.SALES], ["is_cancelled", "=", 0], ["posting_date", ">=", since]],
+                group_by="item_code, warehouse"), items)}
+        return out
+
+    def figures(self, door, lines: list, days: dict, today: datetime.date, sold: dict) -> None:
+        """On each (store, line): what the store itself sold in the days counted, the weeks its stock lasts at that rate, and
+        the day the suggested store last sold the item (a sale, never something brought back)."""
+        since = (today - datetime.timedelta(days=ags.MOST_DAYS)).isoformat()
+        last = {(r["item_code"], r["warehouse"]): str(r.get("last_on") or "")[:10] for r in self.batched(lambda b: door.rows(
+            "Stock Ledger Entry", ["item_code", "warehouse", "max(posting_date) as last_on"],
+            [["item_code", "in", b], ["voucher_type", "in", ags.SALES], ["is_cancelled", "=", 0], ["actual_qty", "<", 0], ["posting_date", ">=", since]],
+            group_by="item_code, warehouse"), {ln["item"] for _st, ln in lines if ln.get("suggested_store")})}
+        for store, ln in lines:
+            d = ags.counted(days.get(ln.get("item_group")) or 0)
+            here = max(0.0, round((sold.get(d) or {}).get((ln["item"], store), 0), ags.ROUND))
+            ln.update(sold_here=here, weeks_left=ags.weeks_of(ags.num(ln.get("stock")), here, d),
+                      last_sold_there=(last.get((ln["item"], ln["suggested_store"])) or ln.get("last_sold_there") or None) if ln.get("suggested_store") else None)
+
+    def suggest(self, door, ready: dict, stores: dict, days: dict, sold: dict, acting: list, waiting: list) -> None:
+        """A store that sells the item written on each line that may have one: what every store sold of the day's items
+        (``sold``), what it holds and its maximum, then ``ags.share``."""
         wants = [(st, stores[st]["company"], ln) for st, (_doc, lines, first) in ready.items() for ln in lines
                  if ags.unplaced(ln, first)]
         if not wants:
             return
         taken: dict = {}
         for a in acting:                             # a drafted transfer is in none of the engine's figures
-            if a.get("treatment") == ags.TRANSFER and a.get("to_store"):
-                ags.add(taken, a["item"], a["to_store"], ags.num(a.get("qty")))
+            if a.get("treatment") == ags.TRANSFER and a.get("to_store") and not a["gone"]:      # nor once it is submitted
+                ags.add(taken, (a["item"], a["to_store"]), ags.num(a.get("qty")))
         standing, today_s = {id(w[2]) for w in wants}, {doc.get("name") for doc, _lines, _first in ready.values()}
         for ln in ([ln for _doc, lines, _first in ready.values() for ln in lines if id(ln) not in standing]
                    + [w for w in waiting if w["name"] not in today_s]):
             to, qty = ags.filled(ln)
             if to:                                   # marked *Transfer*, whatever its review waits for
-                ags.add(taken, ln["item"], to, qty)
+                ags.add(taken, (ln["item"], to), qty)
             elif not ln.get("treatment") and ln.get("suggested_store") and ln.get("workflow_state") in (ags.R_DRAFT, ags.R_SENT_BACK):
-                ags.add(taken, ln["item"], ln["suggested_store"], ags.num(ln.get("could_send")))   # still shown to its manager
+                ags.add(taken, (ln["item"], ln["suggested_store"]), ags.num(ln.get("could_send")))   # still shown to its manager
         open_ = {w["name"]: w.get("company") or "" for w in door.rows(
             "Warehouse", ["name", "company"], [["is_group", "=", 0], ["disabled", "=", 0]])}
         sellers = {p["warehouse"]: open_[p["warehouse"]] for p in door.rows("POS Profile", ["warehouse"], [["disabled", "=", 0]])
                    if p.get("warehouse") in open_}
-        by_days: dict = {}
-        for _st, _co, ln in wants:
-            by_days.setdefault(ags.counted(days.get(ln.get("item_group")) or 0), set()).add(ln["item"])
-        sold = {}
-        for d, items in by_days.items():
-            since = (today - datetime.timedelta(days=d)).isoformat()
-            sold[d] = {(r["item_code"], r["warehouse"]): -ags.num(r.get("moved")) for r in self.batched(lambda b, since=since: door.rows(
-                "Stock Ledger Entry", ["item_code", "warehouse", "sum(actual_qty) as moved"],
-                [["item_code", "in", b], ["voucher_type", "in", ags.SALES], ["is_cancelled", "=", 0], ["posting_date", ">=", since]],
-                group_by="item_code, warehouse"), items) if r.get("warehouse") in sellers}
+        items = {ln["item"] for _st, _co, ln in wants}
+        sold = {d: {(item, st): units for (item, st), units in by.items() if st in sellers and item in items} for d, by in sold.items()}
         selling = {item for by in sold.values() for (item, _store), units in by.items() if units > 0}
         held = {(b["item_code"], b["warehouse"]): max(0.0, ags.num(b.get("actual_qty"))) + ags.num(b.get("indented_qty")) + ags.num(b.get("ordered_qty"))
                 for b in self.batched(lambda b: door.rows("Bin", ["item_code", "warehouse", "actual_qty", "indented_qty", "ordered_qty"],
@@ -447,6 +508,58 @@ class Service:
             "Item", ["name", f"{row}.warehouse as store", f"{row}.custom_mpos_max_stock_level as most"],
             [["name", "in", b], ["Item Reorder", "custom_mpos_max_stock_level", ">", 0]]), selling)}
         ags.share(wants, days, sold, held, most, sellers, taken)
+
+    def money(self, door, by_store: dict, today: datetime.date) -> dict:
+        """What each line is worth at its store's shelf price, written on the lines; {store: its currency}. A site that refuses
+        a read keeps the lines as they were."""
+        lines_of = {st: lines for st, lines in by_store.items() if lines}
+        if not lines_of:
+            return {}
+        try:
+            own = {w["name"]: w for w in self.batched(lambda b: door.rows(
+                "Warehouse", ["name", "company", "custom_selling_price_list"], [["name", "in", b]]), lines_of)}
+            tills: dict = {}
+            for p in self.batched(lambda b: door.rows("POS Profile", ["name", "warehouse", "selling_price_list"],
+                                                      [["disabled", "=", 0], ["warehouse", "in", b]]), lines_of):
+                tills.setdefault(p["warehouse"], []).append((p["name"], p.get("selling_price_list") or ""))
+            lists = {st: ags.list_of((own.get(st) or {}).get("custom_selling_price_list") or "", tills.get(st) or []) for st in lines_of}
+            wanted: dict = {}
+            for st, plist in lists.items():
+                if plist:
+                    wanted.setdefault(plist, set()).update(ln["item"] for ln in lines_of[st])
+            units = {i["name"]: i.get("stock_uom") or "" for i in self.batched(
+                lambda b: door.rows("Item", ["name", "stock_uom"], [["name", "in", b]]), set().union(*wanted.values()))}
+            rows, money_of = {}, {}
+            for plist, some in wanted.items():
+                for r in self.batched(lambda b, plist=plist: door.rows(
+                        "Item Price", PRICE_FIELDS, [["price_list", "=", plist], ["item_code", "in", b], *GENERAL]), some):
+                    rows.setdefault((plist, r["item_code"]), []).append(r)
+                    money_of[plist] = r.get("currency") or ""
+            homes = {c["name"]: c.get("default_currency") or "" for c in door.rows("Company", ["name", "default_currency"], [])}
+        except TenantError as e:
+            print(json.dumps({"no_values": str(e)}), flush=True)
+            return {}
+        for st, plist in lists.items():
+            for ln in lines_of[st]:
+                ags.value_line(ln, plist, rows.get((plist, ln["item"])) or [], units.get(ln["item"]) or "", today.isoformat())
+        return {st: money_of.get(plist) or homes.get((own.get(st) or {}).get("company")) or "" for st, plist in lists.items()}
+
+    def totals(self, door) -> None:
+        """What the lines of the list of all stores come to (the reviews whose actions are not made yet), by company and currency and by treatment: added up by the site."""
+        line, sums = f"`tab{ags.LINE}`", {}
+        for r in door.rows(ags.REVIEW, ["company", "currency", f"{line}.treatment as treatment", f"sum({line}.value) as worth"],
+                           [["actions_made", "=", 0], ["currency", "is", "set"]], group_by=f"company, currency, {line}.treatment"):
+            by = sums.setdefault((r.get("company") or "", r["currency"]), dict.fromkeys([*ags.WORTH.values(), "total"], 0))
+            for k in (ags.WORTH.get(r.get("treatment") or "", "not_decided"), "total"):
+                by[k] = round(by[k] + ags.num(r.get("worth")), ags.ROUND)
+        there = {(v.get("company") or "", v.get("currency")): v for v in door.rows(
+            ags.VALUE, ["name", "company", "currency", *ags.WORTH.values(), "total"], [])}
+        for key in sorted(set(sums) | set(there)):
+            now, was = sums.get(key) or dict.fromkeys([*ags.WORTH.values(), "total"], 0), there.get(key)
+            if not was:
+                door.insert(ags.VALUE, {"company": key[0], "currency": key[1], **now})
+            elif any(abs(ags.num(was.get(k)) - v) > 0.0001 for k, v in now.items()):
+                door.update(ags.VALUE, was["name"], now)
 
     def pass_site(self, door, seconds: float = 900) -> dict:
         """Every 15 minutes: a proposed review's blanks written in; approved reviews' actions and drafts; drafts submitted
@@ -461,9 +574,13 @@ class Service:
                 self.moved(door, ags.REVIEW, r["name"], {"actions_made": 0})
         proposed = {r["name"] for r in waiting if new and not ags.approved(r) and r["workflow_state"] not in (ags.R_DRAFT, ags.R_SENT_BACK)}
         blank = self.blanks(door, proposed) if proposed else set()
+        if new >= 3 and proposed:
+            still = (self.local(door) - datetime.timedelta(minutes=ags.QUIET)).strftime("%Y-%m-%d %H:%M:%S")
+            blank |= self.unvalued(door, {r["name"] for r in waiting if r["name"] in proposed and str(r["modified"]) < still})
         approved = [r for r in waiting if ags.approved(r)]
         stores = self.stores(door) if approved else {}
-        for r in waiting:
+        out["done"] += self.drafts_submitted(door, new)      # first: what a submitted draft took is not taken off a second time
+        for r in approved + [r for r in waiting if r not in approved]:      # what head office waits for comes first
             if r not in approved and r["name"] not in blank:
                 continue
             if time.monotonic() > stop:
@@ -473,16 +590,17 @@ class Service:
                 if r in approved:
                     self.act_on(door, r["name"], stores, today, out, new)
                 else:
-                    self.fill(door, r["name"])
-                    out["filled"] += 1
+                    out["filled"] += self.fill(door, r["name"], today, new)
             except TenantError as e:                     # one review the site refuses never stops the others
                 print(json.dumps({"review_failed": r["name"], "error": str(e)}), flush=True)
                 out["failed"] += 1
-        out["done"] += self.drafts_submitted(door, new) + self.closed_todos(door, new)
+        out["done"] += self.closed_todos(door, new)
         out["dropped"] = self.dropped(door)
         out["moved"] = self.new_owner(door, new)
         out["todos_closed"] = self.close_todos(door, new)
         out["sent_back"] = self.sent_back(door, new)
+        if new >= 3:
+            self.totals(door)
         return out
 
     def blanks(self, door, names: set) -> set:
@@ -494,14 +612,45 @@ class Service:
                 lambda b, left=left: door.rows(ags.REVIEW, ["name"], [["name", "in", b], *left]), names)}
         return found
 
-    def fill(self, door, name: str) -> None:
-        """The store and the quantity a blank stands for, written on the lines, so whoever approves reads what will go."""
-        doc = door.doc(ags.REVIEW, name)
-        for ln in doc.get("lines") or []:
+    def unvalued(self, door, names: set) -> set:
+        """Of these reviews, those with a line whose quantity changed since it was valued, or never valued: proposed before the update."""
+        line = f"`tab{ags.LINE}`"
+        return {r["name"] for r in self.batched(lambda b: door.rows(ags.REVIEW, ["name", "currency"] + [f"{line}.{f} as {f}" for f in [
+            "treatment", "qty", "aged_qty", "to_store", "suggested_store", "could_send", "price", "value", "no_value"]],
+            [["name", "in", b], [ags.LINE, "item", "is", "set"]]), names) if not r.get("currency") or ags.stale(r)}
+
+    def valued(self, door, doc: dict, today: datetime.date) -> dict:
+        """The review's lines valued again as they now stand; what the review says of them (``head``). One never valued gets its
+        other figures too."""
+        lines = doc.get("lines") or []
+        if not doc.get("currency"):
+            days = ags.days_of(door.rows("Item Group", ["name", "lft", "rgt", ags.field("days")], []))
+            self.figures(door, [(doc["store"], ln) for ln in lines], days, today, self.sold(door, lines, days, today))
+        currency = self.money(door, {doc["store"]: lines}, today).get(doc["store"]) or ""
+        company = doc.get("company") or (self.stores(door).get(doc["store"]) or {}).get("company") or ""
+        return self.head(company, currency, lines) if currency else {}
+
+    @staticmethod
+    def written_in(lines: list) -> bool:
+        """The store and the quantity a blank stands for, written on the lines; whether there was one."""
+        was = [(ln.get("to_store"), ln.get("qty")) for ln in lines]
+        for ln in lines:
             if ln.get("treatment") in ags.ACTIONABLE:
                 to, ln["qty"] = ags.filled(ln)
                 ln["to_store"] = to or ln.get("to_store")
-        door.update(ags.REVIEW, name, {"lines": doc["lines"], "modified": doc["modified"]})   # refused if someone just saved it
+        return was != [(ln.get("to_store"), ln.get("qty")) for ln in lines]
+
+    def fill(self, door, name: str, today: datetime.date, new: int) -> int:
+        """The store and the quantity a blank stands for, written on the lines, so whoever approves reads what will go, and what
+        each line is then worth. 1 when there was something to write."""
+        doc = door.doc(ags.REVIEW, name)
+        was = [dict(ln) for ln in doc.get("lines") or []]
+        self.written_in(doc.get("lines") or [])
+        head = self.valued(door, doc, today) if new >= 3 else {}
+        if not ags.changed(was, doc.get("lines") or []) and all(doc.get(k) == v for k, v in head.items() if v):
+            return 0
+        door.update(ags.REVIEW, name, {"lines": doc["lines"], "modified": doc["modified"], **head})   # refused if someone just saved it
+        return 1
 
     def on_hand(self, door, store: str, lines: list) -> dict | None:
         """{item: the store's stock now} for the lines a draft is made for; None where the site refuses the read."""
@@ -522,7 +671,11 @@ class Service:
         owner = s.get("reviewer") or ""
         have = {a.get("line"): a for a in door.rows(ags.ACTION, ["name", "line", "draft", "qty", "workflow_state"], [["review", "=", doc["name"]]])
                 if a.get("workflow_state") != ags.A_CANCELLED}      # a review brought back and approved again: a cancelled step is decided anew
-        wanted, gone = ags.actions_of(doc, owner, blanks=new, day=f"{today.day} {today:%b %Y}",
+        going: dict = {}
+        for a in self.acting(door, new, [["store", "=", doc["store"]], ["review", "!=", doc["name"]], ["treatment", "in", list(ags.GOES)]]) if new else []:
+            if not a["gone"]:                  # the rest of a part move: another draft takes its share of the same stock
+                ags.add(going, a["item"], ags.num(a.get("qty")))
+        wanted, gone = ags.actions_of(doc, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going,
                                       stock=self.on_hand(door, doc["store"], doc.get("lines") or []) if new else None)
         for a in wanted:                       # made on an earlier pass that did not finish: as it was made
             a["qty"] = ags.num((have.get(a["line"]) or a)["qty"])
@@ -554,7 +707,12 @@ class Service:
             self.todo(door, ags.ACTION, made[i]["name"], owner, a["act_by"], ags.subject(a, i not in none))
         lines = [dict(ln, note=f"{gone[ln['name']]} {ln.get('note') or ''}".strip()[:140]) if ln.get("name") in gone and ln["name"] not in have
                  else ln for ln in doc.get("lines") or []]
-        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **({"lines": lines, "modified": doc["modified"]} if gone else {})})
+        head, blank = {}, False
+        if new >= 3:                           # proposed or changed, and approved, within the quarter hour: written in and valued now
+            blank = self.written_in(lines)
+            if blank or not doc.get("currency") or any(ags.stale(ln) for ln in lines):
+                head = self.valued(door, dict(doc, lines=lines), today)
+        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
 
     def unfill(self, door, name: str) -> None:
         """A review sent back: the quantities the app wrote in are 0 again, so a line given another treatment is worked out anew."""
