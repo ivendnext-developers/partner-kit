@@ -81,9 +81,10 @@ def days_of(then: dict, recent: dict, items: list) -> tuple:
 def price_on(rows: list, unit: str, qty: float, stock_unit: str, factor: float, day: str) -> float | None:
     """The price of one ``unit`` when ``qty`` of them are on the line: of the item's rows in force on ``day``, in that unit (or
     with no unit), the newest *Valid From* whose *Packing Unit* the quantity fits; with no row in the unit, the stock unit's
-    price times ``factor``. None: there is none. As the till picks it (S43's ``picks``, without a customer's own price)."""
+    price times ``factor``. None: there is none. As the till picks it (S43's ``picks``, without a customer's own price); of two that
+    start on one day the price by the larger pack, where the till's own order says nothing."""
     mine = sorted((r for r in rows if _t(r.get("valid_from"))[:10] <= day and day <= (_t(r.get("valid_upto"))[:10] or day)),
-                  key=lambda r: (_t(r.get("valid_from")), _t(r.get("uom"))), reverse=True)
+                  key=lambda r: (_t(r.get("valid_from")), _t(r.get("uom")), _n(r.get("packing_unit"))), reverse=True)
     here = [r for r in mine if _t(r.get("uom")) in ("", unit)]
     if here:
         for r in here:

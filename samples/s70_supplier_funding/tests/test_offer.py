@@ -102,6 +102,8 @@ class Price(unittest.TestCase):
         pack = [row(100), row(90, packing_unit=6, valid_from="2026-01-01")]
         self.assertEqual([on(pack), on(pack, 6), on(pack, 7), on(pack, 12)], [100, 90, 100, 90])
         self.assertIsNone(on([row(90, packing_unit=6)]))
+        tie = [row(100), row(90, packing_unit=6)]                   # from the same day: the pack's, whichever is read first
+        self.assertEqual([on(tie, 6), on(tie[::-1], 6), on(tie[::-1], 1)], [90, 90, 100])
         dated = [row(100, valid_from="2026-01-01"), row(110, valid_from="2026-12-20"), row(120, valid_from="2026-12-21")]
         self.assertEqual([on(dated, day=d) for d in ("2026-12-19", "2026-12-20", "2026-12-21")], [100, 110, 120])       # the offer's first day
         self.assertIsNone(on([row(100, valid_upto="2026-12-19")]))

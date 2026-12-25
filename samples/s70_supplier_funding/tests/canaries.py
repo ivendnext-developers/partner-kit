@@ -306,6 +306,7 @@ CANARIES = [
     ("a deal with a group beside is not guessed", O, "                return MIX\n", "                continue\n", P + "test_a_price_that_cannot_be_told_says_why"),
     ("an item the offer leaves out", O, "return item in offer[\"out\"][\"Item\"] or group", "return group", P + "test_an_item_the_offer_leaves_out"),
     ("a price by the pack fits the quantity", O, "            if not pack or round(qty % pack, 3) in (0, round(pack, 3)):", "            if True:", P + "test_the_list_price_as_the_till_picks_it"),
+    ("of two prices from one day the pack's", O, ', _n(r.get("packing_unit"))), reverse=True)', "), reverse=True)", P + "test_the_list_price_as_the_till_picks_it"),
     ("the price of the first day", O, "if _t(r.get(\"valid_from\"))[:10] <= day and", "if", P + "test_the_list_price_as_the_till_picks_it"),
     ("a price that ended", O, "and day <= (_t(r.get(\"valid_upto\"))[:10] or day)", "", P + "test_the_list_price_as_the_till_picks_it"),
     ("the same weekday a year before", O, "YEAR = 364", "YEAR = 365", Q + "test_the_days"),
