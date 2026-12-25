@@ -23,6 +23,7 @@ WEEKS = 8                 # the week of yesterday and the seven before it: a sto
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 NO_TARGET, NOT_YET, NO_LAST_YEAR = "No target", "No target yet", "No last year"      # words, where a number would read 0
+NO_FIGURE = "No figure"   # a note on a store the period holds no line of
 BACKWARDS = "The last day is before the first: correct the dates."
 EMPTY = "No daily flash is held for these days yet."
 
@@ -57,10 +58,15 @@ def weeks_of(day: datetime.date, starts: str) -> list:
     return [(f"Week of {f.day} {MONTHS[f.month - 1][:3]} {f.year}", f, f + datetime.timedelta(days=6)) for f in firsts]
 
 
+def starts_on(first: datetime.date, starts: str) -> bool:
+    """Whether a week that begins on ``first`` begins on the site's own first day."""
+    return DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday")
+
+
 def kind_of(first: datetime.date, last: datetime.date, starts: str, ours: bool) -> str:
     """What a period is: seven days that the app made, or that start on the site's own first day; a whole calendar month; or any other
     dates. So a sale of seven days from a Friday that someone named stays a season."""
-    return WEEK if (last - first).days == 6 and (ours or DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday")) else MONTH if (first, last) == month_of(first)[1:] else SEASON
+    return WEEK if (last - first).days == 6 and (ours or starts_on(first, starts)) else MONTH if (first, last) == month_of(first)[1:] else SEASON
 
 
 def growth(now: float, before: float) -> str:
@@ -115,6 +121,21 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
            "stores_behind": sum(1 for x in lines if x["against"] <= -0.005)}
     out["summary"] = summary_of(name, out, (last - first).days + 1) if days else EMPTY
     return out
+
+
+def standing(lines: list, store: str) -> tuple:
+    """(behind or ahead, of target) of one store among a period's lines."""
+    x = next((x for x in lines or [] if x.get("store") == store), {})
+    return _num(x.get("against")), x.get("vs_target") or NO_FIGURE
+
+
+def then_of(period: dict, store: str) -> dict:
+    """What a note on ``store`` was written against: the figures of the period's record as it stood, which are *now*'s too until they move,
+    and the last day they count."""
+    against, share = standing(period.get("lines"), store)
+    first, days = str(period.get("from_date") or "")[:10], int(_num(period.get("days_over")))
+    upto = (datetime.date.fromisoformat(first) + datetime.timedelta(days=days - 1)).isoformat() if first and days and share != NO_FIGURE else None
+    return {"against": against, "vs_target": share, "counted_to": upto, "against_now": against, "vs_target_now": share, "filed": 1}
 
 
 def summary_of(name: str, f: dict, length: int) -> str:

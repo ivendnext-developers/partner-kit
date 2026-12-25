@@ -95,6 +95,21 @@ A week starts on the **First Day of the Week** in System Settings, which iVendNe
 
 **A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts.
 
+## Store notes
+
+*What are we doing about each store behind its target, and what did we say last Monday?* A planner opens the period, presses **+** beside *Store note*, chooses the store and writes the note: the period is filled in already. Within the hour the pass adds two figures:
+
+- **Then:** how far the store was behind or ahead of its target when the note was written, its share, and the last day those sales count. It never changes.
+- **Now:** the same figure as the period stands. It moves with the period, until 7 days after a week ends and 35 days after a month or a season does.
+
+So the Monday after, the list reads *Brattleboro, −24,535 then, −25,243 now* beside what was said. *Store and its notes* opens one store: its notes on every week, month and season in a row. The period's **Print** has each note under its store's line at once, without waiting for the pass: it is the page for the trade meeting.
+
+Anyone who reads the period may write a note, and only its writer changes or deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
+
+A note stays when its month ends. Desk refuses to delete a period that has notes, and names the note. To change the weeks' first day, change the setting, wait for the next pass, then delete the old weeks: their notes stay, with the week's name and figures.
+
+**If your app keeps what a person wrote beside a figure that moves,** do as `service/app.py` `file_notes` does: give the note a record of its own, never a field on a line your service writes again, and copy the figure before you work it out again.
+
 ## Limits
 
 - **Last year** is the same weekday 52 weeks back. A different retail calendar (weeks numbered from a trading year, months of four and five weeks) is a partner's version.
@@ -104,6 +119,7 @@ A week starts on the **First Day of the Week** in System Settings, which iVendNe
 - **The invoices' store** is their *Set Source Warehouse*, or that of the invoice a credit note names; an invoice with neither is under *No store*.
 - **A share is text**, so that an empty one is not 0%: a list sorts 9.5% above 41.2%. To rank stores, sort *Behind or ahead*.
 - **At this rate is arithmetic, not a forecast:** it knows nothing of the days to come but their targets. Where only part of a season's targets are loaded, it ends that part.
+- **A note is not a task:** it has no due date and reminds nobody. Desk's **Assign To** on the note does.
 - **One currency:** every figure is the company's; a flash is per company.
 - The approval is not refused while a till is not closed: finance decides; the summary says how many were not.
 

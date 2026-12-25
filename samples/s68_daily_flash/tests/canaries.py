@@ -24,6 +24,7 @@ C = "test_core."
 O, R = "test_orders.Orders.", "test_retailer_steps.RetailerSteps."
 MF = "test_manifest.ManifestTest."
 V, PE, VP, PP_, WK = "test_visitors.Visitors.", "test_periods.Periods.", "visits.py", "periods.py", "test_weeks.Weeks."
+NT = "test_notes.Notes."
 
 CANARIES = [
     ("the till days are read with their terminal", S, '"pos_closing_entry",\n                  "custom_shift_start_on_terminal"]', '"pos_closing_entry"]',
@@ -256,11 +257,22 @@ CANARIES = [
     ("the same seven days are there already", S, "(x, y) == (first, last) or ours", "ours", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
     ("no target, no week", S, '[r for r in flashes if fls._num(r.get("target"))]', "flashes", WK + "test_w9_each_company_its_own_week_in_its_own_currency_and_none_with_no_target"),
     ("a finished week is let go after seven days", S, "WEEK_KEPT = 7 ", "WEEK_KEPT = 35 ", WK + "test_w4_eight_weeks_the_first_time_and_an_old_one_is_left_alone_after"),
-    ("a sale of seven days stays a season", PP_, 'and (ours or DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday"))', "", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
-    ("the app's own week stays one", PP_, "and (ours or DAYS", "and (DAYS", WK + "test_w7_another_first_day_makes_no_week_over_the_ones_there_until_they_are_deleted"),
+    ("a sale of seven days stays a season", PP_, 'and (ours or starts_on(first, starts))', "", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
+    ("the app's own week stays one", PP_, "and (ours or starts_on", "and (starts_on", WK + "test_w7_another_first_day_makes_no_week_over_the_ones_there_until_they_are_deleted"),
     ("seven days are a week", PP_, "(last - first).days == 6", "(last - first).days == 7", WK + "test_w10_kinds"),
     ("the stores behind are counted", PP_, 'sum(1 for x in lines if x["against"] <= -0.005)', "len(lines)", WK + "test_w1_a_week_across_two_months_holds_both_and_the_month_its_own_days"),
     ("the weeks stay out of the months' report", "manifest.json", '     "!=",\n     "Week"', '     "=",\n     "Week"', MF + "test_0_6_the_weeks_have_a_report_of_their_own_and_leave_the_months_as_they_were"),
+    ("then is what the writer saw, whatever moves after", S, '{"against_now": against, "vs_target_now": share, "modified"', '{"against": against, "against_now": against, "vs_target_now": share, "modified"', NT + "test_n1_the_monday_after_a_note_has_the_figure_it_was_written_against_and_todays"),
+    ("then says the last day it counts", PP_, "timedelta(days=days - 1)).isoformat() if first", "timedelta(days=days)).isoformat() if first", NT + "test_n1_the_monday_after_a_note_has_the_figure_it_was_written_against_and_todays"),
+    ("a note on a period not worked out yet waits", S, 'for r in have if r.get("summary")}', "for r in have}", NT + "test_n13_on_a_season_made_within_the_hour_it_waits_for_the_seasons_first_figures"),
+    ("a note its writer is changing is not written over", S, '{**periods.then_of(doc, n["store"]), "modified": n["modified"]}', 'periods.then_of(doc, n["store"])', NT + "test_n11_changed_by_its_writer_meanwhile_it_is_left_for_the_next_pass"),
+    ("a week from another first day is let go of", S, 'name if name in held - old else ""', 'name if name in held else ""', NT + "test_n7_weeks_deleted_for_another_first_day_leave_their_notes_and_made_again_get_them_back"),
+    ("no store is no store to choose", S, ' & {w["name"] for w in places if not w.get("is_group")}', "", NT + "test_n9_the_stores_to_choose_from_are_those_with_a_line_each_once"),
+    ("a site with no notes goes on", S, "if e.code in (403, 404):\n                return None", "if e.code == 404:\n                return None", NT + "test_n10_a_site_not_updated_has_no_notes_and_its_periods_go_on"),
+    ("a note that has not moved is not written", S, ' and (abs(fls._num(n.get("against_now")) - against) >= 0.005 or n.get("vs_target_now") != share)', "", NT + "test_n4_the_hourly_pass_leaves_every_note_and_figure_and_writes_nothing_twice"),
+    ("only its writer changes a note", "manifest.json", '"role": "PP FLS Reader",\n     "if_owner": 1,', '"role": "PP FLS Reader",\n     "if_owner": 0,', MF + "test_0_7_a_reader_writes_a_note_and_only_its_writer_changes_it"),
+    ("a note prints under its own store", "manifest.json", " if n.store == r.store %}", " %}", NT + "test_n12_the_print_has_each_note_under_its_own_store"),
+    ("a note prints as it was typed, never as markup", "manifest.json", '(n.note or \\"\\")|e', '(n.note or \\"\\")', NT + "test_n12_the_print_has_each_note_under_its_own_store"),
 ]
 
 

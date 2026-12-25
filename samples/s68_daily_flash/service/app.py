@@ -9,7 +9,8 @@
     company that sold, and works out again every report of the last four days still in Draft, so a till closed late is in
     by the morning. An unchanged report is not written again. Then (0.4) *Store visitors*: who bought, beside each door
     count someone sent or changed, and the last four days' again (``visits.py``); and *Sales against target*: the weeks (0.6), the
-    month and each season someone made, added up from the flashes (``periods.py``). A site not yet updated has neither record type.
+    month and each season someone made, added up from the flashes (``periods.py``), with what each planner's note on a store was
+    written against (0.7). A site not yet updated has none of these record types.
 
 A work-out reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by
 side: the company's tills (POS Profile) and stores (Warehouse) and its currency; the record API's own sums of the day's
@@ -81,6 +82,7 @@ ME = "ivendnext_mpos.api.v1.get_logged_user"
 STALE = "TimestampMismatchError"     # the record was saved after the service read it: the next pass takes it
 BOUGHT_FIELDS = ["name", "pos_profile as till", "posting_date as day", "posting_time as time", "transaction_mode as mode",
                  "custom_pos_recall_reference as before"]       # what an order replaces, or the quotation it came from
+NOTE_FIELDS = ["name", "period", "store", "period_name", "company", "filed", "against_now", "vs_target_now", "modified"]
 VISIT_FIELDS = ["name", "store", "day", *visits.FILLED, "modified", "modified_by"]
 ZONE_KEEP_S = 3600
 NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
@@ -542,18 +544,18 @@ class Service:
             week = visits.week_of(at, days.get(r["store"], {}))
             if (r["store"], at) in moved and r.get("modified_by") == me and week != (r.get("week_share") or ""):
                 saves.append((r["name"], {"week_share": week, "modified": r["modified"]}))
-        return sum(self.together([lambda n=n, b=b: self.saved(door, n, b, t) for n, b in saves])) if saves else 0
+        return sum(self.together([lambda n=n, b=b: self.saved(door, fls.VISITORS, n, b, t) for n, b in saves])) if saves else 0
 
     @staticmethod
-    def saved(door, name: str, body: dict, t: Clock) -> int:
+    def saved(door, doctype: str, name: str, body: dict, t: Clock) -> int:
         try:
-            door.update(fls.VISITORS, name, body, timeout=t.left())
+            door.update(doctype, name, body, timeout=t.left())
             return 1
         except TenantError as e:
             if not e.code or e.code in (401, 403) or e.code >= 500:
                 raise
             if e.kind != STALE:         # saved meanwhile: the next pass looks again. Any other refusal is this record's alone
-                print(json.dumps({"visits_not_saved": name, "error": str(e), "kind": e.kind}), flush=True)
+                print(json.dumps({"not_saved": f"{doctype} {name}", "error": str(e), "kind": e.kind}), flush=True)
             return 0
 
     def named(self, door, doctype: str, fields: list, names, t: Clock, field: str = "name", more: list | None = None) -> list:
@@ -603,6 +605,8 @@ class Service:
                         raise
         if any("stores_behind" in r for r in have):         # a site not updated could not tell a week from a month: it gets none
             out["made"] += self.make_weeks(door, weeks, [r for r in flashes if fls._num(r.get("target"))], have, me, t)
+        noted = self.file_notes(door, have, self.settings(door, site, t)[1], me, t)         # before the figures move: as the writer saw them
+        seen = {"lines": {}, "stores": set()}
         moved = {(f.get("company"), str(f.get("flash_date"))[:10]) for f in door.rows(fls.REPORT, ["company", "flash_date"], [
             ["modified", ">=", yesterday.isoformat()]], timeout=t.left())}
         for r in have:
@@ -613,12 +617,61 @@ class Service:
             if b < since and not before and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
                 continue
             try:
-                out["written"] += self.add_up(door, site, r["name"], yesterday, me, t)
+                out["written"] += self.add_up(door, site, r["name"], yesterday, me, t, seen)
             except TenantError as e:
                 if not e.code or e.code == 401 or e.code >= 500:
                     raise
                 print(json.dumps({"period_not_saved": r["name"], "error": str(e), "kind": e.kind}), flush=True)     # this one alone
+        if noted is not None:
+            self.list_stores(door, seen["stores"], t)
+            if noted + self.notes_now(door, seen["lines"], t):
+                out["notes"] = 1
         return out
+
+    # ---- a planner's note against one store for one period (0.7) ---------------------------------------------------
+
+    def file_notes(self, door, have: list, starts: str, me: str, t: Clock) -> int | None:
+        """What each new note was written against, from its period's record before this pass works it out again. A week of the app's from
+        another first day is let go of, so finance may delete it, and the note keeps the week's name; made again, it has its notes back.
+        How many were written, or None on a site with no notes yet."""
+        try:
+            new = door.rows(fls.NOTE, NOTE_FIELDS, [["filed", "=", 0], ["period", "is", "set"]], timeout=t.left())
+        except TenantError as e:
+            if e.code in (403, 404):
+                return None
+            raise
+        out, held = 0, {r["name"] for r in have if r.get("summary")}         # one not worked out yet has no figure and no currency: the next pass
+        for period in sorted({n["period"] for n in new} & held):
+            doc = door.doc(fls.PERIOD, period, timeout=t.left())
+            out += sum(self.saved(door, fls.NOTE, n["name"], {**periods.then_of(doc, n["store"]), "modified": n["modified"]}, t) for n in new if n["period"] == period)
+        old = {r["name"] for r in have if r.get("kind") == periods.WEEK and r.get("owner") == me and not periods.starts_on(visits.day_of(r["from_date"]), starts)}
+        for n in [*self.named(door, fls.NOTE, NOTE_FIELDS, old, t, "period"),
+                  *door.rows(fls.NOTE, NOTE_FIELDS, [["filed", "=", 1], ["period", "is", "not set"]], timeout=t.left())]:
+            name = f"{n['period_name']}-{n['company']}"
+            want = name if name in held - old else ""
+            if want != (n.get("period") or "") and n.get("filed"):
+                out += self.saved(door, fls.NOTE, n["name"], {"period": want, "modified": n["modified"]}, t)
+        return out
+
+    def notes_now(self, door, lines: dict, t: Clock) -> int:
+        """Each note's *now*, on the periods this pass worked out: ``lines`` by period. How many moved."""
+        saves = []
+        for n in self.named(door, fls.NOTE, NOTE_FIELDS, lines, t, "period"):
+            against, share = periods.standing(lines[n["period"]], n["store"])
+            if n.get("filed") and (abs(fls._num(n.get("against_now")) - against) >= 0.005 or n.get("vs_target_now") != share):
+                saves.append((n["name"], {"against_now": against, "vs_target_now": share, "modified": n["modified"]}))
+        return sum(self.together([lambda n=n, b=b: self.saved(door, fls.NOTE, n, b, t) for n, b in saves])) if saves else 0
+
+    @staticmethod
+    def list_stores(door, stores: set, t: Clock):
+        """The stores a note may name: a planner may not read the retailer's warehouses, so the app lists those that have a line."""
+        for s in sorted(stores - {r["name"] for r in door.rows(fls.STORE, ["name"], [], timeout=t.left())}):
+            try:
+                door.insert(fls.STORE, {"warehouse": s}, timeout=t.left())
+            except TenantError as e:
+                if not e.code or e.code == 401 or e.code >= 500:
+                    raise
+                print(json.dumps({"not_saved": f"{fls.STORE} {s}", "error": str(e), "kind": e.kind}), flush=True)
 
     @staticmethod
     def make_weeks(door, weeks: list, on_target: list, have: list, me: str, t: Clock) -> int:
@@ -649,8 +702,9 @@ class Service:
         return [r for r in door.rows(fls.TARGET, ["store", "sum(amount) as amount"], [
             ["target_date", "between", [first.isoformat(), last.isoformat()]]], timeout=t.left(), group_by="store") if r.get("store") in stores]
 
-    def add_up(self, door, site: str, name: str, yesterday: datetime.date, me: str, t: Clock) -> int:
-        """One period's figures, from its flashes' store lines; written when they changed or someone else saved it last."""
+    def add_up(self, door, site: str, name: str, yesterday: datetime.date, me: str, t: Clock, seen: dict) -> int:
+        """One period's figures, from its flashes' store lines; written when they changed or someone else saved it last. ``seen`` gathers
+        its lines and their stores."""
         doc = door.doc(fls.PERIOD, name, timeout=t.left())
         first, last, company = visits.day_of(doc.get("from_date")), visits.day_of(doc.get("to_date")), doc.get("company")
         if not (first and last and company):
@@ -669,6 +723,8 @@ class Service:
         new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
                               (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
         new["kind"] = periods.kind_of(first, last, self.settings(door, site, t)[1], doc.get("owner") == me)
+        seen["lines"][name] = new["lines"]
+        seen["stores"] |= {x["store"] for x in new["lines"]} & {w["name"] for w in places if not w.get("is_group")}
         if not periods.changed(doc, new) and doc.get("modified_by") == me:
             return 0
         try:

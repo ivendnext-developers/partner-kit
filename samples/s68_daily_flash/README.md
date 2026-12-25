@@ -14,7 +14,7 @@ This app makes a daily flash report: yesterday's sales against target, approved 
 Beside the flash, two lists that nobody approves (0.4):
 
 - **Store visitors:** how many of a store's visitors bought, by day and hour and over the last seven days, when a door counter's system sends its counts or someone loads its file;
-- **Sales against target:** each store's week and month, and any season you name: how far behind or ahead of its targets in money, the furthest behind first, with its area, where it ends at this rate and last year; printed for the meeting, and as a list to export (0.5). *PP FLS Stores week by week* shows one store's weeks in a row (0.6).
+- **Sales against target:** each store's week and month, and any season you name: how far behind or ahead of its targets in money, the furthest behind first, with its area, where it ends at this rate and last year; printed for the meeting, and as a list to export (0.5). *PP FLS Stores week by week* shows one store's weeks in a row (0.6). A planner writes a **store note** against one store for one period (0.7): it keeps how far behind the store was when the note was written, shows beside it how far behind the store is now, and prints under the store's line.
 
 Finance reads the flash, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
@@ -40,6 +40,7 @@ What a partner usually changes:
 - **Who approves:** the workflow in `manifest.json` (Accounts Manager approves and reopens). The retailer can change its steps in Desk, and the app still works after: figures are worked out in *Draft* and *Reopened* alone, so a flash waiting at a step of their own stays as it was checked, and one moved on after *Approved* stays approved (`finished_as`, which the workflow writes). `tests/test_retailer_steps.py` holds it.
 - **Who receives it:** the notification's role, *PP FLS Reader*, and its words and print (`notifications`, `print_formats` in `manifest.json`).
 - **A door counter's own link:** `POST` and `PUT` on *PP FLS Store Visitors* with the key of a user that has *PP FLS Visitor Counter* alone (the [recipe](../../recipes/daily_flash.md#store-visitors) has the call). Who counts as having bought is `visits.py`.
+- **What a note holds:** *PP FLS Store Note* in `manifest.json` (an *Act by* date, a *Done* tick), and `periods.then_of` for the figures it keeps.
 - **What a period compares:** `periods.py`. A season is the retailer's own record: a name and two dates. A store's *Area* is the group it sits in, in the retailer's warehouse tree (`areas_of`).
 - **When it is made:** the pass every hour (`app.json` `schedule`); yesterday is the site's day, in its time zone.
 - **The names:** the record types in `manifest.json`; `FLS_PREFIX` names them for the service.
@@ -55,12 +56,12 @@ More: the [recipe](../../recipes/daily_flash.md).
 3. Each morning, yesterday's flash is ready in *PP FLS Report*: an Accounts Manager reads it and approves it. Give that person **Accounts User** as well: with Accounts Manager alone, Desk cannot show them the stores (warehouses) and answers *Insufficient Permission for Warehouse* on a target. Someone who only prepares the flash needs Accounts User: it gives them **Work out again**.
 4. For store visitors: a user for the counter's system with the role **PP FLS Visitor Counter** alone and its API key, or the counter's file, which someone who may use **Data Import** (as shipped, a System Manager) loads in *PP FLS Store Visitors*. Give **PP FLS Visitor Reader** to the managers who read them, each with a User Permission for their store that applies to *PP FLS Store Visitors*.
 5. **First Day of the Week** in System Settings: the day the app's weeks start on. iVendNext's own default is Sunday, so set it before the install, or before the update to 0.6, if your trading week starts on a Monday. To change it later, change it there, then have an Accounts Manager delete the weeks already made (*PP FLS Period*, *Kind* Week): within the hour the app makes the last eight again, and none older. Until they are deleted, up to six days are in no week.
-6. For a season: a *PP FLS Period* with its name, company, first and last day. The app makes each week's and each month's by itself. A planner reads, prints and exports both with **PP FLS Reader**.
+6. For a season: a *PP FLS Period* with its name, company, first and last day. The app makes each week's and each month's by itself. A planner reads, prints and exports both with **PP FLS Reader**, and writes store notes with it.
 7. For a store that was shut: the target of each shut day set to 0, and that day's flash worked out again (reopen it first if it is approved; it is mailed again when you approve it). The month then reads the store on the days it was open, and its whole target goes down by those days.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read the targets, read and write the store visitors, and read, write and create the flashes and the periods (`permissions` in `manifest.json`);
+- on the record types the app adds, read the targets, read and write the store visitors, read, write and create the flashes and the periods, add a store to the list a note chooses from, and fill in a note's figures (`permissions` in `manifest.json`);
 - from `role_rights`, for the app's own user: run the Tender Collection Report, and read the day's POS Invoices (and report on them), Sales Invoices, till days and closes, tills, stores, companies and System Settings (the site's time zone and its week's first day), with a look-up of payment methods and users (the report's filters).
 
 It reads the invoices as totals, with no lines, and each till sale's till, cashier, customer and time, which it only counts: no customer is written on the flash. For store visitors it reads each till sale's till, day, time and kind, and writes counts. It posts nothing.
@@ -106,6 +107,9 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - **Sales against target** (`periods.py`) adds up the flashes' own store lines, up to yesterday, as they stand, approved or not yet. The share compares the sales of the days that had a target with those targets; a store with none shows no share. *Behind or ahead* is those sales less those targets, in money: the stores are written furthest behind first, those with no target last, and a list sorts by it (the share is text). *At this rate* is the whole target times the share so far, to the nearest whole: arithmetic, not a forecast; the company's is worked out from its own share, not added up from the stores'. *Still to sell* is the target of the whole period less all its sales, and 0 once the period is over, when *At this rate* is what it sold. Days with no flash are counted and said. A period is worked out until 35 days after its end (a week, 7 days), and later when a flash of it changes. A flash keeps the target it was worked out with: load the targets before the month starts, or work the day out again.
 - **Last year for a period** adds up each flash's own last year (the same weekday 52 weeks back). *On last year* takes every store and day. **Same stores** adds up the like-for-like lines, so a store counts on each day it sold both this year and last, and a day it was shut counts on neither side: with a store shut for three days it reads +6.1% where the same stores over every day read +5.5%. The words stand under the figure and on the print.
 - **A week** is seven days from the day System Settings name (`periods.weeks_of`), so it may hold days of two months or two years; last year's is the same seven weekdays 52 weeks back. The app makes the week of yesterday, and the first time the seven before it, for each company with a flash that has a target. *Kind* comes from the two dates: seven days from that first day is a week, a whole calendar month a month, and any others a season, a sale of seven days from a Friday too. After a change of the first day, no new week is made over one that is there, so no day is in two of the app's weeks.
+- **A store note** (`service/app.py` `file_notes`, `notes_now`) is the planner's own record: the period, the store and the text. The pass fills in *Then* before it works the period out again, so it is the figure that was on the screen, and *Sales up to* says the last day it counts; *Now* moves with the period. *Then* is never written again. A note on a period not worked out yet waits for its first figures. Only its writer changes or deletes a note (`if_owner` in `permissions`); an administrator may delete one.
+- **The stores a note may name** (*PP FLS Store*) are a list the app keeps, from the stores that have a line. A planner's role reads none of the retailer's own records, and this way it need not. Each carries its warehouse, so a **User Permission** for a store keeps a person to that store's notes, on the print too: the print reads the notes with the rights of the person who prints.
+- **A period with notes cannot be deleted in Desk,** which names the note. Weeks made from another first day are the exception: the pass lets go of them, their notes keep the week's name and figures, and a week made again gets its notes back.
 - **Where there is nothing to compare,** a line says *No target*, *No target yet* or *No last year*, on the period and beside the 0% of the flash's own table.
 
 ## When something is down
@@ -121,6 +125,12 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.7.0
+
+- **A note against a store.** On *Sales against target*, press **+** beside *Store note*, choose the store and write what you will do. The app adds how far the store was behind or ahead then, and keeps beside it how far it is now, so the Monday after you see both. The notes are listed from the period and from the store, and the period's print has each one under its store's line.
+- *PP FLS Reader*, *Accounts User*, *Accounts Manager* and *System Manager* write notes; only a note's writer changes it. **Whoever receives the flash may read the notes:** to keep a person to one store's, give them a User Permission for its warehouse.
+- No new right on the retailer's own records. The flash, its approval, its service, its button and the three reports are as they were, and so is every figure. In a copy of S68, take `service/app.py`, `periods.py`, `fls.py`, `app.json` and `manifest.json`.
 
 ### 0.6.0
 
