@@ -41,7 +41,9 @@ For the day's old items the service reads, once for the whole site, what every s
 
 **The report *Aged stock, decided*** is the list for the trade meeting: every line that somebody decided on a review whose actions are made, with its quantity and worth, the newest review first. Its lines keep the worth they were approved at. A line nobody decided is not in it.
 
-- **Moves apart from markdowns:** **Add Group** on *Treatment*, *Sum* and *Value (Aged item)* gives each treatment's worth. Not the plain *Value* in that list: it is the whole review's, added once for every line.
+- **For one meeting,** filter it first: *Review date*, the day the reviews were made, and *Company* where you have more than one, or two currencies are added together.
+- **Moves apart from markdowns:** then **Add Group** on *Treatment*, *Sum* and *Value (Aged item)* gives each treatment's worth. Not the plain *Value* in that list: it is the whole review's, added once for every line.
+- **A *Keep* can show a *Qty* of 0:** its worth is then all of the item's old stock. A move drafted for fewer than were approved keeps the approved figure here; its action says how many went.
 - **A move cancelled later stays,** since it was decided; *Aged stock action* says what became of it. A line whose stock had gone when it was approved says so in its *Note*, and made no action.
 - It reads the reviews as they are: no field, no right and nothing in the service is new.
 
@@ -141,7 +143,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 - A new report, *Aged stock, decided*: what was decided over the reviews already made, with its worth.
 - A notice to the owner of a transfer whose draft still waits the day after it was made.
-- *To store* and *Sold there* stand beside *Qty* in *Aged stock in all stores*, before *Value*.
+- *To store* and *Sold there* stand beside *Qty* in *Aged stock in all stores*, before *Value*. *Sold there* is what the *Suggested store* sold, as before.
 - **To update a copy:** take `manifest.json`. The code is 0.5.1's. No new right and no new field, and neither workflow changes, so the retailer's own steps stay. A retailer who saved a copy of a report keeps it as saved.
 
 ### 0.5.1
