@@ -16,6 +16,7 @@ MANIFEST = os.path.join(SAMPLE, "manifest.json")
 sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), HERE]
 import coupons  # noqa: E402
 import offer  # noqa: E402
+import result  # noqa: E402
 import spf  # noqa: E402
 
 sys.path.insert(0, os.path.join(SAMPLE, "..", "..", "tools", "manifest"))
@@ -49,7 +50,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_team_fills_the_terms_and_every_figure_is_the_services(self):
         data = {k for k, f in self.funding.items() if f["fieldtype"] not in ("Section Break", "Column Break")}
         self.assertEqual({k for k in data if not self.funding[k].get("read_only")}, TERMS)
-        written = set(spf.RESULTS) | {"clashes", "worked_out_at"} | set(offer.FIELDS + offer.TABLES) | {"checked_at"}
+        written = set(spf.RESULTS) | {"clashes", "worked_out_at"} | set(offer.FIELDS + offer.TABLES) | {"checked_at"} | set(result.FIELDS + result.TABLES)
         self.assertEqual(data - TERMS, written)
         self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES) + [spf.OWN])
         self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED, spf.OWN_STATUS])
@@ -168,6 +169,24 @@ class ManifestTest(unittest.TestCase):
             self.assertTrue(all(f["options"] == "currency" for f in cols if f["fieldtype"] == "Currency"), table)     # the promotion's, not the site's
         report = next(x for x in self.m["reports"] if x["name"] == "PP SPF Offer checks")
         self.assertEqual((report["filters"], report["columns"][:4]), ([["checked_at", "is", "set"]], ["promotion", "start_date", "check_below", "check_short"]))
+
+    def test_after_the_offer(self):
+        # 0.9: the result by store, last year's days, the counts; no new right, and the service never keeps who
+        self.assertTrue(all(self.funding[k]["read_only"] and self.funding[k]["no_copy"] for k in result.FIELDS + result.TABLES))
+        made = result.result_of([], [], {}, (1, 1), [], [], {"stores": {}, "promo_sales": 0, "customers": 0, "nameless": 0}, {}, ["A"], "")
+        self.assertEqual(set(made), set(result.FIELDS + result.TABLES))
+        self.assertEqual(set(result.not_yet("")), set(made))
+        cols = self.types[self.funding["result_stores"]["options"]]["fields"]
+        self.assertEqual({f["fieldname"] for f in cols}, set(made["result_stores"][0]))
+        self.assertLessEqual(sum(f.get("columns", 0) for f in cols if f.get("in_list_view")), 10)
+        self.assertTrue(all(f["options"] == "currency" for f in cols if f["fieldtype"] == "Currency"))
+        self.assertFalse([f for t in self.types.values() for f in t["fields"] if f.get("options") == "Customer"])
+        self.assertNotIn("Customer", {r["doctype"] for r in self.m["role_rights"]})
+        money = {t["name"]: {f["fieldname"] for f in t["fields"] if f["fieldtype"] == "Currency" and f.get("options") == "currency"} for t in self.types.values()}
+        for r in self.m["reports"]:         # a list without the currency column shows the site's own sign on another currency's money
+            self.assertTrue("currency" in r["columns"] or not money[r["ref_doctype"]] & set(r["columns"]), r["name"])
+        results = next(r for r in self.m["reports"] if r["name"] == "PP SPF Promotion results")["columns"]
+        self.assertEqual(results[8:12], ["lift_words", "lift_year_words", "promo_sales", "customers"])
 
     def test_a_coupon_result_is_the_teams_to_ask_and_the_services_to_fill(self):
         fields = {f["fieldname"]: f for f in self.types[coupons.RESULT]["fields"] if f["fieldtype"] not in ("Section Break", "Column Break")}

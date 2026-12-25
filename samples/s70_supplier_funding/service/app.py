@@ -74,6 +74,7 @@ import coupons  # noqa: E402
 import function  # noqa: E402
 import offer  # noqa: E402
 import oneshop  # noqa: E402
+import result  # noqa: E402
 import shops  # noqa: E402
 import spf  # noqa: E402
 import testcall  # noqa: E402
@@ -84,6 +85,7 @@ BUDGET_S = 8.0                       # the whole press; the retailer waits 10 se
 READ_S = 6.0                         # one read, within the budget
 SAVE_S = 4.0                         # each save
 SAVE_FROM = 1.5                      # seconds the saves need left: less, and nothing is written
+KEEP_S = 3.0                         # 0.9: last year and who used it are given up this long before the press ends: the totals and the claim go first
 READERS = 8                          # reads at once
 CHUNK_BYTES = 2500                   # a long "in" list is cut by its bytes as the address carries them (a quote is three), so the
                                      # address stays under 4 KB (S62's); a list of stores beside it takes its share of them
@@ -109,6 +111,7 @@ USED, GIVEN, LEDGER = "Transaction Coupon", "Coupon Detail", "Coupon Ledger"
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
 PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "packing_unit", "valid_from", "valid_upto", "currency"]
 STORE_LIST = "custom_selling_price_list"
+WALK_IN = "custom_cash_customer"    # the account a store's sales with no customer are booked on
 WHOLE_PRICE = SOLD + [["is_return", "=", 0], ["discount_amount", "=", 0]]
 TAX_DAYS, TAX_FAR, TAX_SALES = 7, 90, 100   # the days whose share of tax is read; those for the goods that did not sell in them; and,
                                     # with none of the items sold, the last lines of whatever did
@@ -202,11 +205,14 @@ class Tenant:
     def doc(self, doctype: str, name: str, timeout: float | None = None) -> dict:
         return self._data("GET", f"{doctype}/{name}", timeout=timeout)
 
-    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "", most: int = 0) -> list:
+    def rows(self, doctype: str, fields: list, filters: list, timeout: float | None = None, group_by: str = "", most: int = 0, in_body: bool = False) -> list:
+        """``in_body``: the question goes in the request's body, so no list in it is too long, and none is in an address that a log keeps
+        (S79's). Each list in it is JSON text, as in an address: release 26.12.0 answers a bare one with HTTP 500."""
         query = {"fields": fields, "filters": filters, "limit_page_length": most}
         if group_by:
             query["group_by"] = group_by
-        return [r for r in self._data("GET", doctype, query=query, kind=list, timeout=timeout) if isinstance(r, dict)]
+        asked = {"body": {k: json.dumps(v) if isinstance(v, list) else v for k, v in query.items()}} if in_body else {"query": query}
+        return [r for r in self._data("GET", doctype, kind=list, timeout=timeout, **asked) if isinstance(r, dict)]
 
     def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
         return self._data("POST", doctype, body, timeout=timeout)
@@ -277,6 +283,12 @@ class Clock:
         if rest <= 0:
             raise TenantError("the press ran out of time")
         return min(most, rest)
+
+    def sooner(self, by: float) -> Clock:
+        """A clock for what the press can do without: it ends ``by`` seconds before this one."""
+        c = Clock(None, self.most, self.clock)
+        c.end = self.end - by if self.end is not None else None
+        return c
 
     def rest(self) -> float:
         return float("inf") if self.end is None else self.end - self.clock()
@@ -436,6 +448,7 @@ class Service:
         counted = [x for x in detail if x.get("parent") not in gone_or_replaced and (
             x.get("parent") in moved["during"] or during[0] <= (spf._date(x.get("day")) or datetime.date.min) <= during[1])]
         out["back"] = spf.returned(out["returns"], counted, rows, promo["name"])
+        out["not_counted"] = result.not_counted(rows, gone, set(moved["out"]), changes, {r.get("name"): r.get("day") for r in out["placed"]}, set(moved["during"]), during)
         return out
 
     @staticmethod
@@ -537,14 +550,14 @@ class Service:
 
     # ---- before an offer's first day (0.8, offer.py) ------------------------------------------------------------------
 
-    def units_in(self, door, items: list, stores: list, window: tuple, t: Clock) -> dict:
+    def units_in(self, door, items: list, stores: list, window: tuple, t: Clock, qty: str = STOCK) -> dict:
         """{(item, store): stock units} of the items sold in the days ``window`` at ``stores`` (none: every store), by the results' own
-        rule: each order once, as it was last changed, a canceled one not at all, returns taken off."""
+        rule: each order once, as it was last changed, a canceled one not at all, returns taken off. ``qty``: ``qty`` for the units as sold."""
         until, near, away = window[1] + datetime.timedelta(days=LATE_DAYS), self.near(stores), spf.window_before(*window)
         changes = self.changes(door, window[0], t, until)
-        calls = [("sums", self.lines(door, dt, line, base, chunk, window, near, stores, t, qty=STOCK)) for chunk in chunks(items, beside=near)
+        calls = [("sums", self.lines(door, dt, line, base, chunk, window, near, stores, t, qty=qty)) for chunk in chunks(items, beside=near)
                  for dt, line, base in ((TILL, TILL_LINE, SOLD), (ONLINE, ONLINE_LINE, INVOICED))]
-        calls += [("cancels", self.cancels(door, chunk, window[0], t, until, STOCK)) for chunk in chunks(items)]
+        calls += [("cancels", self.cancels(door, chunk, window[0], t, until, qty)) for chunk in chunks(items)]
         calls += [("placed", f) for f in self.placed(door, changes, window, t)]
         out: dict = {"sums": [], "cancels": [], "placed": []}
         for (kind, _f), answer in zip(calls, self.together([f for _kind, f in calls])):
@@ -552,7 +565,7 @@ class Service:
         moved = spf.order_changes(changes, {r.get("name"): r.get("day") for r in out["placed"]}, window, away)
         named = {*moved["out"], *moved["during"], *(r.get(k) for r in out["cancels"] for k in ("name", "sale"))} - {None, ""}
         orders = {r.get("sales_order") for r in out["sums"]} - {None, ""}
-        detail, _rows, tills = self.named_sales(door, "", sorted(named), sorted(orders), t, STOCK)
+        detail, _rows, tills = self.named_sales(door, "", sorted(named), sorted(orders), t, qty)
         gone = spf.cancelled_orders(out["cancels"], [{"name": x.get("parent"), "item": x.get("item"), "units": x.get("qty")}
                                                      for x in detail if not spf._num(x.get("is_return"))])
         right = spf.put_right(detail, [], gone | set(moved["out"]), {"during": set(moved["during"]) - gone, "before": set()},
@@ -562,6 +575,13 @@ class Service:
             if not stores or r.get("store") in stores:
                 units[r.get("item"), r.get("store")] = units.get((r.get("item"), r.get("store")), 0.0) + spf._num(r.get("units"))
         return units
+
+    def offers_then(self, door, promo: str, items: list, near: list, window: tuple, t: Clock) -> list:
+        """The other promotions that the items sold on in the days ``window``."""
+        got = self.together([lambda c=c: door.rows(
+            TILL, [f"{_c(ROW, 'promotion_name')} as promotion"], SOLD + [["is_return", "=", 0], [ROW, "item_code", "in", c]] + self.days(window)
+            + ([[ROW, "store", "in", near]] if near else []), timeout=t.left(), group_by=_c(ROW, "promotion_name")) for c in chunks(items, beside=near)])
+        return sorted({spf._text(r.get("promotion")) for rows in got for r in rows} - {"", promo})
 
     def like_units(self, door, name: str, today: datetime.date, t: Clock) -> dict | None:
         """The last like promotion's units by item and store: what its own *Units sold* adds up."""
@@ -616,9 +636,7 @@ class Service:
             lambda: [r for rows in self.together([lambda c=c: door.rows(
                 "Item", ["name", f"{size}.uom as uom", f"{size}.conversion_factor as size"], [["name", "in", c]], timeout=t.left())
                 for c in chunks(others) if c]) for r in rows],
-            lambda: [r for rows in self.together([lambda c=c: door.rows(
-                TILL, [f"{_c(ROW, 'promotion_name')} as promotion"], SOLD + [["is_return", "=", 0], [ROW, "item_code", "in", c]] + self.days(year)
-                + ([[ROW, "store", "in", near]] if near else []), timeout=t.left(), group_by=_c(ROW, "promotion_name")) for c in chunks(items, beside=near)]) for r in rows]])
+            lambda: self.offers_then(door, promo["name"], items, near, year, t)])
         fresh, opened = offer.new_of(sold_then, items, stores)          # goods and stores with no sales a year ago: the last days
         share = offer.shares_of(*taxes)
         far = [i for i in items if any(taxes) and not share(i, "")]     # goods that did not sell in those days, where rates differ
@@ -657,10 +675,43 @@ class Service:
                                offer.shares_of(*taxes, *answers[len(wanted):]), spf.costs_of(bins, [item_rows[i] for i in items if i in item_rows]),
                                {(b.get("item_code"), b.get("warehouse")): (spf._num(b.get("actual_qty")), spf._num(b.get("ordered_qty"))) for b in bins},
                                sold, (like or {}).get("units"), first, currency, items)
-        names = sorted({spf._text(r.get("promotion")) for r in on_offer} - {"", promo["name"]}) if a_year_ago else []
+        names = on_offer if a_year_ago else []
         return {**{k: v for k, v in check.items() if k != "_"}, "check_days": offer.days_words(year, now, a_year_ago, since),
                 "check_summary": offer.summary_of(check, a_year_ago, names, currency), "_says": offer.answer_of(check, currency),
                 "check_like": like["words"] if like else "None is named: choose the Last like promotion to see its units by store"}
+
+    # ---- after the offer (0.9, result.py) ------------------------------------------------------------------------------
+
+    @staticmethod
+    def tried(read):
+        """What ``read`` gives, or None where the site did not answer in time: the totals and the claim never wait on it."""
+        try:
+            return read()
+        except TenantError as e:
+            print(json.dumps({"left_out": str(e)[:200]}), flush=True)
+            return None
+
+    def a_year_ago(self, door, promo: dict, items: list, stores: list, upto: datetime.date, t: Clock) -> dict:
+        """The same weekdays last year: the units as sold, by item and store, and the other promotions they sold on."""
+        window = offer.last_year(promo["start"], min(promo["end"], upto))
+        units, others = self.together([lambda: self.units_in(door, items, stores, window, t, "qty"),
+                                       lambda: self.offers_then(door, promo["name"], items, self.near(stores), window, t)])
+        return {"window": window, "units": units, "others": others}
+
+    def used_by(self, door, promo: dict, items: list, stores: list, upto: datetime.date, not_counted: list, t: Clock) -> dict:
+        """The till's sales that the promotion gave something on, and their customers, both counted by the retailer's site: the answers are
+        numbers by store, never a name. ``items``: the funding's own, where it lists any. The stores' walk-in accounts (*Cash Customer* on
+        the Warehouse, a setting) are nobody."""
+        walk_ins = sorted({spf._text(w.get(WALK_IN)) for w in door.rows("Warehouse", [WALK_IN], [[WALK_IN, "is", "set"]], timeout=t.left(), group_by=WALK_IN)} - {""})
+        mine = SOLD + [["is_return", "=", 0], [ROW, "promotion_name", "=", promo["name"]]] + self.days((promo["start"], min(promo["end"], upto)))
+        mine += ([[ROW, "item_code", "in", items]] if items else []) + ([[ROW, "store", "in", stores]] if stores else [])
+        mine += [["name", "not in", not_counted]] if not_counted else []
+        named = mine + ([["customer", "not in", walk_ins]] if walk_ins else [])
+        store, sales, people = _c(ROW, "store"), f"count(distinct {_c(TILL, 'name')}) as sales", f"count(distinct {_c(TILL, 'customer')}) as customers"
+        return result.used(*self.together([
+            lambda: door.rows(TILL, [f"{store} as store", sales], mine, timeout=t.left(), group_by=store, in_body=True),
+            lambda: door.rows(TILL, [f"{store} as store", people], named, timeout=t.left(), group_by=store, in_body=True),
+            lambda: door.rows(TILL, [sales, people], named, timeout=t.left(), in_body=True)]))
 
     # ---- one work-out ----------------------------------------------------------------------------------------------
 
@@ -688,11 +739,14 @@ class Service:
                     "press again.", "warning")
         stores = spf.stores_of(got["stores"])
         early = promo["start"] > today          # its first day is still to come: nothing sold on it, and (0.8) the check instead
-        sold, others, like, companies = self.together([
+        more = "units_last_year" in doc         # 0.9: a site not yet updated has no place for the rest, so nothing of it is asked for
+        spare = t.sooner(KEEP_S)
+        sold, others, like, companies, year = self.together([
             lambda: dict(NONE_SOLD) if early else self.sold(door, promo, items, stores, t, today, changes),
             lambda: self.others(door, t),
             lambda: door.doc(spf.FUNDING, doc["like_funding"], timeout=t.left()) if doc.get("like_funding") else None,
             lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
+            lambda: self.tried(lambda: self.a_year_ago(door, promo, items, stores, today, spare)) if more and not early else None,
         ])
         claim = spf.claim_of(terms, sold["rows"], sold["back"], items)
         kept = set(self.currencies(door, companies, stores, t).values())
@@ -703,11 +757,17 @@ class Service:
         costs = spf.costs_of(sold["bins"], [item_rows[i] for i in items if i in item_rows])
         res = spf.results_of(sold["during"], sold["before"], sold["transactions"], costs, claim, like)
         clashes = spf.clashes_of(promo, items, group_items, stores, others)
+        after = result.not_yet(offer.NOT_STARTED) if more and early else {}
+        if more and not early:
+            uses = self.tried(lambda: self.used_by(door, promo, items if terms["items"] else [], stores, today, sold["not_counted"], spare))
+            then = year or {"units": None, "window": offer.last_year(promo["start"], min(promo["end"], today)), "others": []}
+            after = result.result_of(sold["during"], sold["before"], then["units"], then["window"], then["others"], claim["lines"], uses, costs, stores, currency, promo["start"], not promo["ended"])
         at = self.site_now(door, site, t).strftime("%Y-%m-%d %H:%M:%S")
         days_before = (min(promo["end"], today) - promo["start"]).days + 1
         new = {**res, "currency": currency, "start_date": promo["start"].isoformat(),
                "end_date": promo["end"].isoformat(), "promotion_title": promo["title"][:140],
-               "summary": spf.summary_of(promo, res, claim, clashes, currency, days_before), "clashes": clashes}
+               "summary": spf.summary_of(promo, res, claim, clashes, currency, days_before, result.words_of(after, year is None, uses is None) if more and not early else None),
+               "clashes": clashes, **after}
         check = None
         if early and "check_units" in doc and not send:      # a site not yet updated has no place for it, and no right on the prices
             check = self.before_start(door, doc, terms, promo, got, item_rows, items, stores, today, currency, t)
@@ -739,7 +799,8 @@ class Service:
         # the outcome first: the answer is cut at 280 characters, and the summary is on the funding anyway
         if terms["basis"] == spf.OWN and "promo_units" in doc:     # 0.4: a site on an earlier version has no such status
             status = spf.OWN_STATUS
-        fields, tables = spf.RESULTS + (offer.FIELDS if check else ()), ("clashes",) + (offer.TABLES if check else ())
+        fields = spf.RESULTS + result.FIELDS + (offer.FIELDS if check else ())          # those the press worked out (spf.changed)
+        tables = ("clashes",) + (result.TABLES if more else ()) + (offer.TABLES if check else ())
         if not spf.changed(doc, new, fields, tables) and status == doc.get("status"):
             return claim_word + "No change since it was last worked out. " + says, "success"
         if t.rest() < SAVE_FROM:
