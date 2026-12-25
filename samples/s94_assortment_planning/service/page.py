@@ -334,8 +334,8 @@ class RangePlan:
         store = rng.text(body.get("store"))
         stores = [store] if store in seen.selling else sorted({s for c in seen.named_clusters(body) for s in seen.site.clusters[c]})
         since = rng.text(body.get("since")) or (seen.clock() if body.get("again") else f"{seen.site.today.isoformat()} 00:00:00")
-        have, bare = {r["store"]: r for r in seen.reading_rows(group, period, stores, ["name", "store", "read_at"])}, seen.bare(group, period, stores)
-        todo, start, lock = [s for s in stores if s in bare or (have.get(s) or {}).get("read_at", "") < since], time.monotonic(), threading.Lock()
+        have = {r["store"]: r for r in seen.reading_rows(group, period, stores, ["name", "store", "read_at"])}
+        todo, start, lock = [s for s in stores if (have.get(s) or {}).get("read_at", "") < since], time.monotonic(), threading.Lock()
         if todo:
             seen.styles(group)
             items, done = rng.Items(seen.item_rows), []
@@ -649,20 +649,14 @@ class Seen:
     def reading_rows(self, group: str, period: tuple, stores, fields: list) -> list:
         return by_names(lambda b: self.door.rows(rng.READING, fields, [["item_group", "=", group], ["compared", "=", period[0]], ["store", "in", b]]), stores)
 
-    def bare(self, group: str, period: tuple, stores) -> set:
-        """The stores read before their figures were kept by size: they are read again."""
-        return {r["store"] for r in by_names(lambda b: self.door.rows(rng.READING, ["store"], [["item_group", "=", group], ["compared", "=", period[0]], ["size_figures", "is", "not set"], ["store", "in", b]]), stores)}
-
     @staticmethod
     def refuse(why: str):
         refuse(why)
 
-    def readings(self, group: str, period: tuple, stores, sizes: bool = False) -> dict:
+    def readings(self, group: str, period: tuple, stores, figures: bool = True) -> dict:
         """The stores' figures as they were last read, still packed; and for the page when the oldest of them was, how many were not read
-        today (``left``) and how many were never read for these days (``unread``). ``sizes``: only those read by size count, and the
-        figures stay where they are."""
-        bare = self.bare(group, period, stores) if sizes else set()
-        got = [r for r in self.reading_rows(group, period, stores, ["store", "read_at", *([] if sizes else ["figures"])]) if r["store"] not in bare]
+        today (``left``) and how many were never read for these days (``unread``). ``figures``: they are wanted too."""
+        got = self.reading_rows(group, period, stores, ["store", "read_at", *(["figures"] if figures else [])])
         return {"figs": {r["store"]: r.get("figures") for r in got}, "told": {"read_at": min((r["read_at"] for r in got), default=""), "left": len(stores) - sum(r["read_at"] >= self.site.today.isoformat() for r in got),
                                                                               "unread": len(stores) - len(got)}}
 

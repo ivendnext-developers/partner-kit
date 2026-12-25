@@ -260,7 +260,7 @@ class PageTest(unittest.TestCase):
     def buy(self, rows, figs, todo=(), **more):
         a = {"state": "ok", "rows": rows, "elsewhere": 0, "items": sorted({r["item"] for r in rows}), "cluster": "Main street", "clusters": ["Main street", "Small"], "of": 22, "start_levels": 1, "warehouses": ["Central"], "stores": 32, "from": "2026-08-03", "to": "2027-01-31",
              "read_at": "2027-02-12 08:10:00", "left": 0, "unread": 0, "days": 0, "change": "C1", "drafts": [["C1", "Spring", "dana@ace.example", 0, 0, ""]], "lines": [], "moved": [], **more.pop("buy", {})}
-        return self.run_("buy", grid=GRID, state={"change": "C1", "all": [["Main street", 22, ""]]}, do=list(todo), answers={"buy": a, "split": {"state": "ok", "figs": figs, "currency": "USD", "left": 0}, **more})
+        return self.run_("buy", grid=GRID, state={"change": "C1", "plans": more.pop("plans", True), "all": [["Main street", 22, ""]]}, do=list(todo), answers={"buy": a, "split": {"state": "ok", "figs": figs, "currency": "USD", "left": 0}, **more})
 
     def test_a_quantity_is_typed_saved_and_its_split_shown(self):
         out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": []})
@@ -287,15 +287,64 @@ class PageTest(unittest.TestCase):
         out = self.buy([{**self.ROW, "color": ""}], {"L1": {**self.EMPTY, "colors": ["Sand", "Slate"]}})
         self.assertEqual((out["rows"][0][0], out["boxes"]), ("Made in 2 colors: a first order is given color by color.Plan it by color", [None]))
 
+    def full(self, n, pack=(), **line):
+        rows = [["9", 100, 33.3, "", 33.3, "", 44, 44, 1], ["10", 200, 66.7, "", 66.7, "", 88, 88, 1]]
+        return {"state": "ok", "figs": {"L1": {**self.FIG, "full": {"by": [["Oak Street", [2, 4]]], "held": [], "curve": {"name": "S1", "called": "its size curve", "words": "", "sold": 300}, "rows": rows, "pack": list(pack)}, "line": {**self.LINE, "modified": n, **line}}}, "currency": "", "clash": [], "gone": [], "said": ""}
+
     def test_units_become_whole_packs_and_it_says_so(self):
-        full = {"by": [["Oak Street", [2, 4]]], "held": [], "curve": {"name": "S1", "called": "its size curve", "words": "", "sold": 300}, "rows": [["9", 100, 33.3, "", 33.3, "", 44, 44, 1], ["10", 200, 66.7, "", 66.7, "", 88, 88, 1]], "pack": []}
-        at = lambda n, **more: {"state": "ok", "figs": {"L1": {**self.FIG, "a_store": 30, "full": {**full, **more.pop("full", {})}, "line": {**self.LINE, "modified": n, "a_store_gets": 30, **more}}}, "currency": "", "clash": [], "gone": []}      # noqa: E731
-        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 30}], at("11")["figs"], [["open", 0], ["tick", "b-in-packs", True], ["box", "b-units-in-a-pack", "12"]],
-                       first=[at("12", in_packs=1), at("13", in_packs=1, pack_size=12, a_store_gets=3, full={"pack": [4, 8]})])
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 30}], self.full("11", a_store_gets=30)["figs"], [["open", 0], ["tick", "b-in-packs", True], ["box", "b-units-in-a-pack", "12"]],
+                       first=[self.full("12", (4, 8), in_packs=1, pack_size=12, a_store_gets=3)])
         put = [b["put"][0] for v, b in out["sent"] if v == "first"]
-        self.assertEqual([(x["seen"], x["set"]) for x in put], [("11", {"in_packs": 1}), ("12", {"pack_size": 12, "a_store_gets": 3})])
+        self.assertEqual([(x["seen"], x["set"]) for x in put], [("11", {"pack_size": 12, "a_store_gets": 3, "in_packs": 1, "first_order": "The same for each store"})])      # nothing before the pack's size is known: 30 would be 30 packs
         self.assertIn("30 a store is 2.5 packs: 3 packs, 36.", out["seen"][-1][1])
         self.assertEqual(out["boxes"], ["3"])
+
+    def test_a_pack_typed_box_by_box_is_counted_again_at_each(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 24}], self.full("11", a_store_gets=24)["figs"], [["open", 0], ["tick", "b-in-packs", True], ["box", "b-pack-9", "4"], ["box", "b-pack-10", "8"]],
+                       first=[self.full("13", (4, 0), in_packs=1, by_size="9: 4", a_store_gets=6), self.full("14", (4, 8), in_packs=1, by_size="9: 4, 10: 8", a_store_gets=2)])
+        self.assertEqual([(b["put"][0]["set"]["by_size"], b["put"][0]["set"]["a_store_gets"]) for v, b in out["sent"] if v == "first"], [("9: 4", 6), ("9: 4, 10: 8", 2)])      # 24 a store all the way
+        self.assertIn("24 a store is 2 packs: 2 packs, 24.", out["seen"][-1][1])
+
+    def test_packs_unticked_give_the_units_back(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 3, "in_packs": 1, "pack_size": 12}], {"L1": {**self.full("11", (4, 8), in_packs=1, pack_size=12, a_store_gets=3)["figs"]["L1"], "a_store": 36}}, [["open", 0], ["tick", "b-in-packs", False]], first=[self.full("12", a_store_gets=36)])
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"in_packs": 0, "by_size": "", "pack_size": 0, "a_store_gets": 36, "first_order": "The same for each store"})
+
+    def test_a_save_that_is_refused_says_why_and_it_stays(self):
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "refused", "why": "This change was sent meanwhile."})
+        self.assertTrue(out["note"].startswith("This change was sent meanwhile. The page shows what is saved"), out["note"])
+        self.assertEqual(sum(v == "buy" for v, _b in out["sent"]), 2)
+
+    def test_an_approver_reads_that_buy_is_for_a_change_not_sent(self):
+        out = self.run_("buy", grid=GRID, state={"plans": False, "all": [["Main street", 22, ""]]}, answers={"buy": {"state": "ok", "rows": [], "elsewhere": 0, "items": [], "cluster": "Main street", "clusters": ["Main street"], "of": 22, "start_levels": 1, "warehouses": [], "stores": 22, "from": "", "to": "", "read_at": "", "left": 0, "unread": 0,
+                        "days": 0, "change": "", "drafts": [], "lines": [], "moved": []}})
+        self.assertEqual(out["none"][1], "No change is being madeBuy shows a change that is not sent yet. Read one that was sent under Range change, in the menu.")
+
+    def test_a_reader_types_nothing(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, plans=False)
+        self.assertEqual(out["off"], [True])
+
+    def test_the_levels_tick_is_sent_as_it_stands(self):
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["levels", None, False]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual((sent(out, "first")["levels"], sent(out, "first")["put"]), (0, []))
+
+    def test_shares_typed_one_after_the_other_wait_for_each_other(self):
+        full = {"by": [["Oak Street", [2, 4]]], "held": [], "curve": {"name": "S1", "called": "its size curve", "words": "", "sold": 300}, "rows": [["9", 100, 33.3, "", 33.3, "", 44, 44, 1], ["10", 200, 66.7, "", 66.7, "", 88, 88, 1]], "pack": []}
+        fig = {"L1": {**self.FIG, "full": full}}
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], fig, [["open", 0], ["both", ["b-size-9", "b-size-10"], "30"]], share=[{"state": "ok", "figs": fig, "said": "", "wait": 40}, {"state": "ok", "figs": fig, "said": ""}])
+        self.assertEqual([(b["size"], b["value"]) for v, b in out["sent"] if v == "share"], [("9", "30"), ("10", "30")])
+        self.assertEqual(out["together"], 1)                 # the second was sent once the first had answered
+
+    def test_more_than_eight_clusters_are_read_eight_at_a_time(self):
+        names = [f"C{i}" for i in range(10)]
+        buy = {"state": "ok", "rows": [], "elsewhere": 0, "items": [], "cluster": "C0", "clusters": names, "of": 2, "start_levels": 1, "warehouses": [], "stores": 20, "from": "2026-08-03", "to": "2027-01-31", "read_at": "", "left": 20, "unread": 20, "days": 0, "change": "C1", "drafts": [], "lines": [], "moved": []}
+        out = self.run_("buy", grid=GRID, at="C0", state={"change": "C1", "all": [["C0", 2, ""]]}, answers={"buy": [buy, {**buy, "left": 0, "unread": 0}], "read": [{"state": "ok", "since": "s", "done": 16, "of": 16}, {"state": "ok", "since": "s", "done": 4, "of": 4}]})
+        self.assertEqual([b["clusters"] for v, b in out["sent"] if v == "read"], [names[:8], names[8:]])
+
+    def test_a_change_of_more_than_one_group_says_which_to_pick(self):
+        out = self.run_("buy", grid=GRID, state={"change": "C1", "all": [["Main street", 22, ""]]}, answers={"buy": {"state": "ok", "rows": [self.ROW], "elsewhere": 1, "items": ["TR2"], "cluster": "Main street", "clusters": ["Main street"], "of": 22, "start_levels": 1, "warehouses": [], "stores": 22, "from": "", "to": "", "read_at": "",
+                        "left": 0, "unread": 0, "days": 0, "change": "C1", "drafts": [], "lines": [], "moved": []}, "split": {"state": "ok", "figs": {}, "currency": "", "left": 0, "wider": "Footwear"}})
+        self.assertEqual(out["rows"][0][1], "Its sizes show under Footwear")
+        self.assertIn("Pick Footwear under Item group to see how they split", out["foot"])
 
     def test_no_item_of_the_change_joins_the_cluster(self):
         out = self.buy([], {})

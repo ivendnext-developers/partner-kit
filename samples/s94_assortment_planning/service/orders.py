@@ -49,7 +49,7 @@ class FirstOrders:
             return None
         site.ranks(items)
         curves = self.curves(door, site, asked, items, report, first, last, page)
-        wrong = buy.problems(lines, items, site.clusters, site.stores, curves, bool(rng.num(doc.get("starting_range"))))
+        wrong = buy.problems(lines, items, site.clusters, site.stores, curves, bool(rng.num(doc.get("starting_range"))), site.today)
         if page is not None:
             wrong_.update(w.split(": ", 1) for w in wrong)
             for x in asked:

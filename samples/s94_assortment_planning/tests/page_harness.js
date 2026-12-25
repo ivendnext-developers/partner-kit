@@ -16,8 +16,8 @@ const all = (e, test, out = []) => { (e.children || []).forEach((c) => { if (tes
 global.document = { getElementById: (id) => els[id] || (els[id] = El("div", id)), createElement: (t) => El(t), createTextNode: (s) => ({ textContent: s }), querySelectorAll: (q) => (q === "#m-clusters input" ? all(els["m-clusters"] || El("div"), (e) => e.tag === "input") : []) };
 global.window = { location: { hash: "", search: "", pathname: "/rng/plan/" }, history: {}, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
 global.ivnKit = { toast: (t) => toasts.push(t), openDialog: (d) => { d.open = true; }, closeDialog: (d) => { d.open = false; }, linkSearch() {}, applyTheme() {}, applyDir() {} };
-const answers = opts.answers || {};
-global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); };
+const answers = opts.answers || {}, at_once = { now: 0, most: 0 };
+global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); if (a && a.wait) { const w = a.wait; at_once.now += 1; return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a) }); }, w)); } at_once.most = Math.max(at_once.most, at_once.now + 1); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); };
 eval(fs.readFileSync(path.join(__dirname, "..", "service", "buy.js"), "utf8"));
 let src = fs.readFileSync(path.join(__dirname, "..", "service", "page.js"), "utf8"); const tail = "  start();\n})();";
 if (src.indexOf(tail) < 0) throw new Error("page.js's last lines moved: the harness cannot expose it");
@@ -53,14 +53,16 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
     for (const [what, i, v] of opts.do || []) {
       if (what === "type") fire(row(i).first.firstChild.rngQty, v);
       if (what === "open") P.buy.openLine(P.buy.state.rows[i]);
+      if (what === "levels") { $("buy-levels").checked = v; $("buy-levels").handlers.change[0].call($("buy-levels")); }
       if (what === "tick") { const t = all($("b-body"), (e) => e.id === i)[0]; t.checked = v; t.handlers.change[0](); }
       if (what === "box") fire(all($("b-body"), (e) => e.id === i)[0], v);
-      for (let k = 0; k < 4; k++) await tick();
+      if (what === "both") i.map((x) => all($("b-body"), (e) => e.id === x)[0]).forEach((e) => fire(e, v));
+      for (let k = 0; k < 8; k++) await tick();
       out.seen.push([P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)), $("b-body").textContent]);
     }
-    out.rows = P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)); out.foot = $("buy-foot").textContent; out.none = [$("buy-none").hidden, $("buy-none").textContent]; out.boxes = P.buy.state.rows.map((r) => { const q = P.buy.state.parts[r.name].first.firstChild.rngQty; return q ? q.value : null; });
+    out.rows = P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)); out.off = P.buy.state.rows.map((r) => (P.buy.state.parts[r.name].first.firstChild.rngQty || {}).disabled); out.foot = $("buy-foot").textContent; out.none = [$("buy-none").hidden, $("buy-none").textContent]; out.boxes = P.buy.state.rows.map((r) => { const q = P.buy.state.parts[r.name].first.firstChild.rngQty; return q ? q.value : null; });
   }
   if (c === "own") { P.drawStore(); out.know = P.know(S.one.rows[0]); P.buy.one("TR2", "TR2", 0); for (let i = 0; i < 4; i++) await tick(); const boxes = all($("o-body"), (e) => e.tag === "input"); out.values = boxes.map((i) => i.value); if (opts.type) { boxes[0].value = opts.type; $("o-do").onclick(); for (let i = 0; i < 4; i++) await tick(); } }
-  out.sent = sent; out.said = [$("s-title").textContent, $("s-body").textContent]; out.note = $("note").textContent; out.toasts = toasts; out.mine = Object.values(S.mine).map((x) => x.name); out.change = S.change; out.panel = $("lines").textContent + $("warns").textContent;
+  out.sent = sent; out.together = at_once.most; out.said = [$("s-title").textContent, $("s-body").textContent]; out.note = $("note").textContent; out.toasts = toasts; out.mine = Object.values(S.mine).map((x) => x.name); out.change = S.change; out.panel = $("lines").textContent + $("warns").textContent;
   process.stdout.write(JSON.stringify(out));
 })();

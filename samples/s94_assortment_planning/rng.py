@@ -554,8 +554,6 @@ class Plan:
         item, store, color, by = line["item"], line["store"], line.get("color") or "", {}
         out = {"joins": [], "leaves": [], "stands": 0, "stores": 1, "apart": set(), "first": None}
         what, clusters = self.items.named_as(line), named(self.now.member.get(store, ()))
-        if not self.was.own(line):
-            return {**self._words({**line, "stop_on": None}, out, None), "words": f"{store} has no line of its own for {what}: nothing changes."}
         for z in self.items.opened(item, color):
             by.setdefault(self.items.color_of(z), []).append(z)
         like, days, group = None, {}, self.group(line)
@@ -581,7 +579,8 @@ class Plan:
         elif not out["joins"] and self.items.is_style(item) and not color:
             self._pair(line, store, item, LEAVE, self.today, style=1, had_row=int(bool(row)), was_level=num(row.get("level")), was_qty=num(row.get("qty")))
         got = self._words({**line, "does": ADD if out["joins"] else OUT, "stop_on": None, **days, "similar_item": like.similar if like else ""}, out, like)
-        return {**got, "words": f"Its own line goes: {store} follows {clusters or 'no cluster'} for {what} again. {got['words']}"}
+        own = "Its own line goes: " if self.was.own(line) else ""
+        return {**got, "words": f"{own}{store} follows {clusters or 'no cluster'} for {what} again. {got['words']}"}
 
     @staticmethod
     def live(line: dict, on: datetime.date) -> bool:

@@ -310,7 +310,7 @@
   /* ── this change ── */
   function lineWords(x) {
     var at = x.store ? x.store + (x.moved ? "" : " only") : x.cluster, add = x.does === "Add", r = S.index && S.index[x.item], sub;
-    if (follows(x)) return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + " follows its cluster again at " + x.store, "This store's own line goes. What its cluster has, from the day it is approved."];
+    if (follows(x)) return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + " follows its cluster again at " + x.store, "Its cluster's plan counts here again from the day this is approved."];
     if (add) sub = "In its range from " + said(x.from_date || S.day) + "." + (x.similar_item ? " Starts like " + called(x.similar_item) + "." : "") + (x.stop_on ? " Ordering stops " + said(x.stop_on) + "." : "");
     else sub = "Ordering stops " + said(x.stop_on || S.day) + "." + (x.last_day ? " Last day in its range " + said(x.last_day) + "." : " It sells until it is gone.");
     return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + (add ? " joins " : " leaves ") + at, sub];
@@ -534,7 +534,7 @@
   function ownSizes(row) { return row[7].indexOf("") >= 0 || !S.all.length; }      /* its new sizes are started here: the store's own line brings it, or she plans no cluster */
   function know(row) {      /* [kind, words] */
     var s = full(row[5]), f = row[8] || [0, 0, 0, 0, 0, 0], m = storeMine(row), w = row[6], late = (row[9] || S.usual) + S.ahead, there = n(f[2]) + " in stock and " + n(f[3]) + " on order.";
-    if (m) return [m.does === "Add" || follows(m) ? "join" : "leave", pending(m) + (m.store ? "" : ", with " + m.cluster) + "."];
+    if (m) return [follows(m) ? "follow" : m.does === "Add" ? "join" : "leave", pending(m) + (m.store ? "" : ", with " + m.cluster) + "."];
     var mine = hues(row), names = mine.map(function (x) { return x.color; }).filter(function (c, k, all) { return all.indexOf(c) === k; }).sort(); if (mine.length) return [mine[0].does === "Take out" ? "leave" : "join", (mine[0].does === "Take out" ? "Taking out " : "Adding ") + some(names) + ", not sent yet" + (mine.some(function (x) { return x.store; }) ? ", with a line of this store's own" : "") + "."];
     if (w.length) return [w[0][1] ? "join" : "leave", others(w[0]) + " (" + w[0][6] + ")."];
     if (s[2]) return ["leave", stops(s[2], s[3]) + ". " + there];
@@ -551,14 +551,14 @@
   var STORE_FILTERS = [["all", "At this store"], ["every", "Every item"], ["coming", "Changes coming"], ["look", "Needs a look"]];
   function drawStore(top) {
     var g = S.one, rows = g.rows, sold = 0, week = 0, inside = 0, coming = 0; S.index = {}; rows.forEach(function (r) { S.index[r[0]] = r; });
-    rows.forEach(function (r) { var f = r[8]; if (f) { sold += f[0]; week += f[1] * 7; } inside += full(r[5])[0] ? 1 : 0; var k = know(r)[0]; coming += k === "join" || k === "leave" ? 1 : 0; });
+    rows.forEach(function (r) { var f = r[8]; if (f) { sold += f[0]; week += f[1] * 7; } inside += full(r[5])[0] ? 1 : 0; var k = know(r)[0]; coming += k === "join" || k === "leave" || k === "follow" ? 1 : 0; });
     $("member").textContent = g.member.length ? g.store + " is in " + g.member.join(", ") + ". A line for this store only wins over its cluster's." : g.store + " is in no cluster yet: it has only the lines you give it here.";
     var mine = Object.keys(S.mine).length, name = (g.drafts || []).filter(function (d) { return d[0] === S.change; })[0]; show("store-change", S.plans && mine > 0);
     $("store-lines").textContent = "Your change" + (name ? " " + name[1] : "") + " has " + many(mine, "line") + ", not sent yet.";
     var cards = put($("cards")); [["Items in its range", n(inside)], ["Sold in these days", n(sold)], ["A week", n(Math.round(week * 10) / 10)], ["Changes coming or waiting", n(coming)]].forEach(function (c) { var d = make("div", "ivn-card"); d.appendChild(make("b", "", c[1])); d.appendChild(make("span", "ivn-muted", c[0])); cards.appendChild(d); });
     put($("store-filters")); STORE_FILTERS.forEach(function (f) { $("store-filters").appendChild(chip(f[1], S.storeFilter === f[0], function () { S.storeFilter = f[0]; drawStore(true); })); });
     var tr = put($("store-heads")); [["Item"], ["In its range by"], ["Sold", 1], ["A week", 1], ["In stock", 1], ["On order", 1], ["Reorder levels"], ["What to know"], [""]].forEach(function (h) { var th = make("th", h[1] ? "is-num" : "", h[0]); th.scope = "col"; tr.appendChild(th); });
-    var q = $("store-q").value.trim().toLowerCase(), shown = rows.filter(function (r) { var k = know(r)[0]; return (!q || (r[1] + " " + r[0]).toLowerCase().indexOf(q) >= 0) && (S.storeFilter === "every" || S.storeFilter === "all" && (q || r[10]) || (S.storeFilter === "look" ? k === "look" : k === "join" || k === "leave")); });
+    var q = $("store-q").value.trim().toLowerCase(), shown = rows.filter(function (r) { var k = know(r)[0]; return (!q || (r[1] + " " + r[0]).toLowerCase().indexOf(q) >= 0) && (S.storeFilter === "every" || S.storeFilter === "all" && (q || r[10]) || (S.storeFilter === "look" ? k === "look" : k === "join" || k === "leave" || k === "follow")); });
     storeTable.set(shown, top); $("store-foot").textContent = n(shown.length) + " of " + many(rows.length, "item") + " shown. An item this store has none of is found by its name, or under Every item. Sold, a week and the reorder levels are the figures of the report Reorder Levels by Store, " + said(g.from) + " to " + said(g.to) + ".";
   }
   function storeRow(row) {
@@ -566,7 +566,7 @@
     tr.appendChild(itemCell(row[0], row[1], row[2], row[0] === row[1] ? "" : row[0]));
     td.appendChild(s[0] ? pill(by, "green") : (row[13] || []).length ? pill("In range by color", "green") : pill(row[7].length && row[7][0] === "" ? "Taken out here only" : "Not in its range", "")); tr.appendChild(td);
     [n(f[0]), n(Math.round(f[1] * 70) / 10), n(f[2]), n(f[3])].forEach(function (v) { tr.appendChild(make("td", "is-num", v)); });
-    tr.appendChild(make("td", "", levels(row))); td = make("td"); if (k[1]) { if (k[0]) td.appendChild(pill(k[0] === "join" ? "Joins" : k[0] === "leave" ? "Leaves" : "Look", k[0] === "join" ? "blue" : "orange")); var w = make("div", "rng-know", k[1]); w.dir = "auto"; w.title = k[1]; td.appendChild(w); } tr.appendChild(td);
+    tr.appendChild(make("td", "", levels(row))); td = make("td"); if (k[1]) { if (k[0] && k[0] !== "follow") td.appendChild(pill(k[0] === "join" ? "Joins" : k[0] === "leave" ? "Leaves" : "Look", k[0] === "join" ? "blue" : "orange")); var w = make("div", "rng-know", k[1]); w.dir = "auto"; w.title = k[1]; td.appendChild(w); } tr.appendChild(td);
     td = make("td");
     if (S.plans && buyView.lines(row[0]).length) td.appendChild(button("Its first order", "ivn-btn-sm", function () { buyView.one(row[1], row[0]); }));
     if (S.plans && m && m.store) td.appendChild(button("Undo", "ivn-btn-sm", function (e) { e.target.disabled = true; save([], [m.name]); }));
@@ -601,21 +601,22 @@
     });
   }
   function read(again) {      /* asks until every store is read; the page can be used meanwhile, or closed: what was read is kept */
-    var job = S.job, since = "", store = S.view === "store"; show("again", false);
+    var job = S.job, since = "", store = S.view === "store", left = S.view === "buy" ? S.buy.clusters.slice() : null; show("again", false);
     (function next() {
-      var which = store ? { store: $("store").value } : S.view === "buy" ? { clusters: S.buy.clusters } : {}; which.since = since; which.again = again;
+      var which = store ? { store: $("store").value } : left ? { clusters: left.slice(0, 8) } : {}; which.since = since; which.again = again;      /* the server takes eight clusters a call */
       post("read", about(which)).then(function (a) {
         if (job !== S.job) return;
         if (a.state !== "ok") { S.reading = false; show("again", true); note(a.why || "The sales could not be read.", function () { note(""); read(again); }); draw(); return; }
-        since = a.since; if (a.done >= a.of) { S.reading = false; load(); return; }
+        since = a.since; if (a.done >= a.of && left && left.length > 8) { left = left.slice(8); next(); return; }
+        if (a.done >= a.of) { S.reading = false; load(); return; }
         $("read-at").textContent = "Reading sales: " + n(a.done) + " of " + many(a.of, "store") + ". You can keep working."; next();
       });
     })();
     $("read-at").textContent = "Reading sales…";
   }
-  function readAll(clusters, done) {      /* the sales of these clusters' stores, for a view that shows one of them */
+  function readAll(clusters, done, failed) {      /* the sales of these clusters' stores, for a view that shows one of them */
     var since = "";
-    (function next() { post("read", about({ clusters: clusters, since: since })).then(function (a) { if (a.state !== "ok") { note(a.why || "The sales could not be read.", null, true); return; } since = a.since; if (a.done >= a.of) done(); else next(); }); })();
+    (function next() { post("read", about({ clusters: clusters, since: since })).then(function (a) { if (a.state !== "ok") { failed(a.why || "The sales could not be read. Try again."); return; } since = a.since; if (a.done >= a.of) done(); else next(); }); })();
   }
   function drawPickers() {
     var box = put($("clusters")), fit = S.all.filter(function (c) { return !c[2] || c[2] === S.group || within(c[2], S.group) || within(S.group, c[2]); });

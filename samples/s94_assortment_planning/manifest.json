@@ -1108,15 +1108,15 @@
      "description": "Shared among the sizes by the size curve, unless you type the pack below."
     },
     {
-     "fieldname": "col_first",
-     "fieldtype": "Column Break"
-    },
-    {
      "fieldname": "by_size",
      "fieldtype": "Small Text",
      "label": "Size by size",
      "description": "Only to type the sizes yourself, as 7: 1, 8: 2, 9: 3. What one pack holds, or, without packs, what each store gets.",
      "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "col_first",
+     "fieldtype": "Column Break"
     },
     {
      "fieldname": "filled_from",

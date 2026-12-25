@@ -97,6 +97,12 @@ class ShownTest(BuyCase):
         self.assertIn("A first order is given color by color", f[n["TR2", "", "Main street"]]["wrong"])
         self.assertEqual(f[n["TR2", "", "Main street"]]["colors"], ["Sand", "Slate"])
         self.assertEqual(f[n["TR2", "Slate", "Small"]]["units"], 6)
+        self.d.item("GONE", disabled=1)                      # nor does one that no send would take
+        c = self.launch(("GONE", "Main street", {}), ("TR2/Slate", "Small", {**SAME, "a_store_gets": 6}))
+        n = self.names(c)
+        f = self.call("split", c, items=["GONE", "TR2"])["figs"]
+        self.assertIn("so nothing can order it", f[n["GONE", "", "Main street"]]["wrong"])
+        self.assertEqual(f[n["TR2", "Slate", "Small"]]["units"], 6)
 
     def test_nothing_is_written_by_looking(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
@@ -106,6 +112,12 @@ class ShownTest(BuyCase):
         self.split(c, full=x)
         self.assertEqual([k for k in self.d.calls if k[0] in ("insert", "update", "delete", "insert_many")], [])
         self.assertEqual(self.d.all(rng.CURVE), [])
+        # nor on a curve of hers with a share typed in Desk since: the send puts it right, the view only shows it
+        mine = self.d.insert(rng.CURVE, {"curve_title": "Mine", "pair_key": "", "sizes": [{"size": z, "sold": 10, "yours": y, "share": 0, "note": ""} for z, y in (("9", "75"), ("10", ""))]})["name"]
+        self.d.t[rng.LINE][x]["size_curve"] = mine
+        self.d.calls.clear()
+        self.assertEqual([s[2] for s in self.split(c, full=x)[x]["sizes"]], [75, 25])
+        self.assertEqual([k for k in self.d.calls if k[0] in ("insert", "update")], [])
 
     def test_a_reader_may_look_and_not_write(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
@@ -164,6 +176,22 @@ class SharesTest(BuyCase):
         self.assertEqual(sum(q for (_s, z), q in self.first(self.c).items() if z == self.new["Sand", "9"]), 9)      # it stands at the send, and is not read over
         self.assertEqual([r["yours"] for r in self.d.t[rng.CURVE][picked]["sizes"]], ["100", "", ""])
 
+    def test_a_share_for_a_size_the_similar_item_never_had(self):
+        z = self.d.item("TR2-Slate-14", of="TR2", attrs={"Color": "Slate", "Size": "14"}, supplier="Shoes Co")
+        self.assertIn("none planned of size 14. To plan it, type a share beside it", " ".join(self.split(self.c)[self.x]["look"]))
+        a, r = self.share(self.x, size="14", value="20")
+        self.assertEqual(r["14"][3:5], ["20", 20.0])         # 18 pairs by 26.7, 53.3 and 20
+        self.assertEqual([s[1] for s in a["figs"][self.x]["sizes"]], [5, 10, 3])
+        self.ask("send", **self.about(change=self.c))
+        self.assertEqual(sum(q for (_s, i), q in self.first(self.c).items() if i == z), 3)
+
+    def test_a_copy_keeps_the_sales_of_the_curve_it_came_from(self):
+        other = self.d.insert(rng.CURVE, {"curve_title": "Walkers", "pair_key": "", "item": "WALKER", "cluster": "Main street", "sold": 80, "sizes": [{"size": z, "sold": q, "yours": "", "share": 0, "note": ""} for z, q in (("9", 30), ("10", 10), ("11", 40))]})["name"]
+        self.type(self.c, self.y, size_curve=other)
+        self.share(self.y, size="10", value="20")            # the other 80 by 30 and 40: 34.3 to size 9. Of 18, by 34.3 and 20: 11.4 and 6.6
+        self.ask("send", **self.about(change=self.c))
+        self.assertEqual([sum(q for (_s, z), q in self.first(self.c).items() if z == self.new["Sand", z_]) for z_ in SIZES], [11, 7])
+
     def test_back_to_its_own_sales(self):
         self.share(self.x, size="9", value="100")
         a, r = self.share(self.x, "own")
@@ -176,13 +204,45 @@ class SharesTest(BuyCase):
         self.read()
         a, r = self.share(self.x, "category")                # 39 + 117 of size 9, 78 of size 10: two thirds and a third
         self.assertEqual(([s[1] for s in a["figs"][self.x]["sizes"]], r["9"][1:3]), ([12, 6], [156, 66.7]))
-        self.assertTrue(a["said"].startswith("Read: 234 sold in 3 stores."), a["said"])
+        self.assertTrue(a["said"].startswith("From every style in Shoes: 234 sold in 3 stores."), a["said"])
         self.ask("send", **self.about(change=self.c))
         self.assertEqual(sum(q for (_s, z), q in self.first(self.c).items() if z == self.new["Slate", "9"]), 12)
 
     def test_a_share_that_is_no_share_is_refused_in_words(self):
         a = self.ask("share", **self.about(change=self.c, line=self.x, how="type", size="9", value="lots"))
         self.assertEqual((a["state"], a["why"]), ("refused", "Lots is no share: write a number from 0 to 100."))
+
+    def test_a_new_style_nothing_is_known_of_has_its_shares_typed(self):
+        z = self.d.style("FRESH", SIZES, ("Slate",))
+        c = self.launch(("FRESH", "Main street", {"similar_item": None, **SAME, "a_store_gets": 6}))
+        x = self.names(c)["FRESH", "", "Main street"]
+        f = self.split(c, "FRESH", full=x)[x]
+        self.assertIn("Type the shares", f["wrong"])
+        self.assertEqual([(r[0], r[8]) for r in f["full"]["rows"]], [("9", 1), ("10", 1)])
+        self.c = c
+        self.share(x, size="9", value="50")
+        a, _r = self.share(x, size="10", value="50")
+        self.assertEqual(([s[1] for s in a["figs"][x]["sizes"]], a["figs"][x].get("wrong")), ([9, 9], None))
+        self.assertEqual(self.ask("send", **self.about(change=c))["waits"], 1)
+        self.assertEqual({k[1] for k in self.first(c)}, set(z.values()))
+
+    def test_a_change_that_was_sent_takes_nothing_more(self):
+        self.ask("send", **self.about(change=self.c))
+        for verb, more in (("first", {"put": []}), ("share", {"line": self.x, "how": "own"}), ("colors", {"line": self.x}), ("own", {"line": self.x, "store": "Oak Street"})):
+            self.assertIn("This change was sent meanwhile", self.ask(verb, **self.about(change=self.c, **more)).get("why", ""), verb)
+
+    def test_the_levels_of_the_whole_change(self):
+        self.call("first", self.c, put=[], levels=0)
+        self.assertEqual(self.d.t[rng.CHANGE][self.c]["start_levels"], 0)
+        self.ask("send", **self.about(change=self.c))
+        self.assertEqual({p["waits"] for p in self.pairs(self.c)}, {0})
+
+    def test_the_curves_of_other_peoples_stores_are_not_offered(self):
+        self.share(self.x, size="9", value="50")
+        self.assertEqual(len(self.call("curves", self.c)["curves"]), 1)
+        self.d.put("User Permission", "UP1", user="kim@ace.example", allow="Warehouse", for_value="Kiosk 7", applicable_for="", hide_descendants=0)
+        self.open("kim@ace.example")
+        self.assertEqual(self.ask("curves", **self.about(clusters=["Small"]))["curves"], [])
 
     def test_what_is_known_of_each_size_is_beside_it(self):
         self.d.moved("Purchase Receipt", self.old["Black", "11"], "Oak Street", 5, on=ago(200))
@@ -223,10 +283,33 @@ class PackTest(BuyCase):
         self.assertEqual(self.sent(), {s: [2, 4, 6, 6, 4, 2, 0] for s in MAIN})
 
     def test_what_is_wrong_with_a_pack_is_said(self):
-        for new, words in (({"in_packs": 1, "a_store_gets": 2}, "say how many units are in a pack"), ({"in_packs": 1, "a_store_gets": 2, "by_size": "7: 1, 14: 2"}, "is not made in size 14: it is made in 7, 8, 9, 10, 11, 12, 13"),
+        for new, words in (({"in_packs": 1, "a_store_gets": 2}, "say how many units are in a pack"), ({"in_packs": 1, "a_store_gets": 2, "by_size": "7: 1, 14: 2"}, "is not made in size 14, or no longer: it is made in 7, 8, 9, 10, 11, 12, 13"),
                            ({"in_packs": 1, "a_store_gets": 1.5, "pack_size": 12, "by_size": ""}, "a store gets whole packs"), ({"in_packs": 1, "a_store_gets": 2, "by_size": "seven"}, "seven was not understood: write each size and its number"),
                            ({"in_packs": 1, "a_store_gets": 2, "by_size": "7: 1, 7: 2"}, "size 7 is there twice")):
             self.assertIn(words, self.type(self.c, self.x, **SAME, **new)["figs"][self.x]["wrong"])
+
+    def test_a_size_no_longer_sold_is_no_part_of_a_pack(self):
+        self.d.t["Item"][self.two["Slate", "13"]]["disabled"] = 1
+        self.assertIn("is not made in size 13, or no longer", self.type(self.c, self.x, a_store_gets=2, in_packs=1, by_size="12: 1, 13: 1", **SAME)["figs"][self.x]["wrong"])
+        cu = self.d.insert(rng.CURVE, {"curve_title": "Thirteens", "pair_key": "", "sizes": [{"size": "13", "sold": 10, "yours": "", "share": 100, "note": ""}]})["name"]
+        self.assertIn("none of its sizes has a share", self.type(self.c, self.x, a_store_gets=2, in_packs=0, by_size="", size_curve=cu, **SAME)["figs"][self.x]["wrong"])
+
+    def test_what_a_warehouse_has_can_break_its_packs_and_that_is_said(self):
+        self.d.store("Central", custom_is_retail_store=0)
+        for z, i in self.two.items():
+            self.d.t["Item"][i]["default_material_request_type"] = "Material Transfer"
+        old = [i for i in self.d.t["Item"] if i.startswith("TRAIL-")]
+        for s in MAIN:
+            for i in old:
+                self.d.level(i, s, 1, 4, kind="Transfer")
+        self.d.t[rng.READING].clear()
+        self.read()
+        go = lambda: self.type(self.c, self.x, a_store_gets=1, in_packs=1, pack_size=12, filled_from="Central", **SAME)["figs"][self.x]      # noqa: E731
+        self.assertNotIn("whole packs", " ".join(go()["look"]))
+        self.d.sold(self.two["Slate", "9"], "Central", 0, stock=1)
+        f = go()
+        self.assertEqual(f["bought"], 35)
+        self.assertIn("the 35 that Central buys are not whole packs of 12", " ".join(f["look"]))
 
     def test_a_pack_for_the_warehouse_is_a_pack_too(self):
         self.d.store("Central", custom_is_retail_store=0)
@@ -278,6 +361,10 @@ class OwnTest(BuyCase):
         self.open("kim@ace.example")
         a = self.ask("own", **self.about(change=self.c, line=self.x, store="Oak Street", sizes=[["9", 1]]))
         self.assertEqual(a["state"], "refused")
+        c = self.launch(("TR2/Slate", "Mill Road", {**SAME, "a_store_gets": 6}))      # a change that is hers, and a store that is not
+        x = self.names(c)["TR2", "Slate", "Mill Road"]
+        self.assertEqual(self.ask("own", **self.about(change=c, line=x, store="Mill Road", sizes=[["9", 1]]))["state"], "ok")
+        self.assertEqual(self.ask("own", **self.about(change=c, line=x, store="Oak Street", sizes=[["9", 1]]))["state"], "refused")
 
 
 class ColorsTest(BuyCase):
@@ -355,11 +442,41 @@ class FollowTest(BuyCase):
         self.send(c)
         self.assertEqual({(p["does"], p["day"]) for p in self.pairs(c) if p["item"] == self.old["Black", "9"]}, {("Join", ago(0)), ("Leave", ahead(20))})
 
-    def test_a_store_with_no_line_of_its_own_changes_nothing(self):
+    def test_a_store_with_no_line_of_its_own_is_brought_in_line(self):
         self.range("RUNNER")
         c = self.follow()
+        self.approve(c)
+        self.assertTrue(self.line(c)["what_happens"].startswith("Oak Street follows Main street for RUNNER again."), self.line(c)["what_happens"])
+        self.assertEqual(self.d.row(self.old["Black", "9"], "Oak Street")[:2], (1, 4))      # in range, and it had no level
+
+    def test_it_starts_like_the_item_its_cluster_starts_it_like(self):
+        self.range("TR2", similar_item="RUNNER")
+        self.range("TR2", store="Oak Street", in_range=0)
+        c = self.follow("TR2")
+        self.approve(c)
+        self.assertEqual(self.d.row(self.new["Slate", "9"], "Oak Street")[:2], (1, 4))      # as RUNNER's size 9 there
+        self.assertNotIn("no starting level", self.c(c)["needs_look"] or "")
+
+    def test_what_its_cluster_has_changed_while_it_waited(self):
+        self.range("RUNNER")
+        self.range("RUNNER", store="Oak Street", in_range=0)
+        c = self.follow()
         self.send(c)
-        self.assertEqual((self.pairs(c), self.line(c)["what_happens"]), ([], "Oak Street has no line of its own for RUNNER: nothing changes."))
+        out = self.d.change("Out", ("Take out", "RUNNER", "Main street"))
+        self.approve(out)
+        self.d.step(c, "Approve")
+        self.run_pass()
+        self.assertIn("Oak Street: what its cluster has for RUNNER changed after this was sent", self.c(c)["needs_look"])
+        (again,) = self.d.all(rng.CHANGE, change_title="Oak Street follows its cluster again, once more")
+        self.approve(again["name"])                          # sent, it stops what the first one could not know of
+        self.assertTrue(all(self.d.row(z, "Oak Street") in (None, (0, 0, 0, ago(0))) for z in self.old.values()), [self.d.row(z, "Oak Street") for z in self.old.values()])
+
+    def test_nothing_is_said_where_the_change_itself_changes_the_cluster(self):
+        self.range("RUNNER", store="Oak Street", in_range=0)
+        c = self.d.change("Both", ("Add", "RUNNER", "Main street"), (rng.FOLLOW, "RUNNER", "Oak Street"), **{"sales_from": DATES["from"], "sales_to": DATES["to"]})
+        self.approve(c)
+        self.assertEqual(self.d.all(rng.CHANGE, change_title="Oak Street follows its cluster again, once more"), [])
+        self.assertEqual(self.d.row(self.old["Black", "9"], "Oak Street")[:2], (1, 4))
 
     def test_from_the_page(self):
         self.range("RUNNER")
@@ -372,13 +489,42 @@ class FollowTest(BuyCase):
 
 
 class ReadingTest(BuyCase):
-    def test_a_store_read_before_its_figures_were_kept_by_size_is_read_again(self):
+    def test_a_store_not_read_by_size_yet_is_said(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
-        r = self.d.all(rng.READING, store="Oak Street")[0]
-        r["size_figures"] = ""
-        self.assertEqual((self.call("buy", c, cluster="Main street")["left"], self.call("split", c, items=["TR2"])["left"]), (1, 1))
-        self.assertEqual(self.read()["done"], 4)
-        self.assertEqual(self.call("buy", c, cluster="Main street")["left"], 0)
+        self.d.all(rng.READING, store="Oak Street")[0]["size_figures"] = ""
+        self.assertEqual(self.call("split", c, items=["TR2"])["left"], 1)
+
+    def test_a_change_of_more_than_the_group_on_the_screen_shows_no_split(self):
+        # the send splits by the sales of the smallest group that holds the whole change: All Item Groups for shoes and boots
+        self.d.item("BOOT", group="Boots")
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 7}), ("BOOT", "Main street", {"similar_item": None}))
+        a = self.call("split", c, items=["TR2"])
+        self.assertEqual((a["figs"], a["wider"]), ({}, "All Item Groups"))
+        self.assertIn("Pick All Item Groups under Item group first", self.ask("share", **self.about(change=c, line=self.names(c)["TR2", "Slate", "Main street"], how="category"))["why"])
+        self.read(group="All Item Groups")
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        f = self.call("split", c, items=["TR2"], full=x, group="All Item Groups")["figs"][x]
+        self.assertEqual(self.ask("send", **self.about(change=c, group="All Item Groups"))["waits"], 1)
+        self.assertEqual({(s, self.new["Slate", z]): q for s, got in f["full"]["by"] for (z, *_u), q in zip(f["sizes"], got) if q}, self.first(c))
+
+    def test_a_cluster_of_many_stores_and_its_whole_category(self):
+        more = [f"Street {i}" for i in range(8)]
+        for i, s in enumerate(more):
+            self.d.store(s)
+            self.d.sold(self.old["Black", "9"], s, 5 + i)
+            self.d.sold(self.old["Black", "10"], s, 9)
+        self.d.cluster("Wide", *more)
+        c = self.launch(("TR2/Slate", "Wide", {**SAME, "a_store_gets": 5}))
+        x = self.names(c)["TR2", "Slate", "Wide"]
+        self.read(clusters=["Wide"])
+        self.call("share", c, line=x, how="type", size="9", value="50")
+        a = self.call("share", c, line=x, how="category")
+        f = a["figs"][x]
+        # worked out at once, and her share stands: half of 40
+        self.assertEqual(([r[3] for r in f["full"]["rows"] if r[0] == "9"], [s[1] for s in f["sizes"]]), (["50"], [20, 20]))
+        self.ask("send", **self.about(change=c, clusters=["Wide"]))
+        self.run_pass()
+        self.assertEqual({(s, self.new["Slate", z]): q for s, got in f["full"]["by"] for (z, *_u), q in zip(f["sizes"], got) if q}, self.first(c))
 
     def test_the_figures_by_size_say_what_the_report_said(self):
         site = app.Site(self.d, self.svc.now())
@@ -388,7 +534,9 @@ class ReadingTest(BuyCase):
         got = grid.unpack(self.d.all(rng.READING, store="Oak Street")[0]["size_figures"])
         back = grid.sized(got, set(want), "Oak Street")
         self.assertIsNotNone(seen)
-        self.assertEqual({i: {k: v for k, v in r.items() if k in grid.KEPT and v not in (None, "")} for i, r in back.items()}, {i: {k: int(r[k]) if isinstance(r[k], bool) else r[k] for k in grid.KEPT if r.get(k) not in (None, "")} for i, r in want.items()})
+        # what the plan and the first orders read of a line (``rng.py``, ``buy.py``)
+        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here")
+        self.assertEqual({i: {k: r.get(k) for k in keys} for i, r in back.items()}, {i: {k: int(r[k]) if isinstance(r.get(k), bool) else r.get(k) for k in keys} for i, r in want.items()})
         week, mostly = grid.about_store(got, {"Shoes"})
         self.assertEqual((round(week, 6), mostly), (round(site.weeks["Oak Street"], 6), site.mostly["Oak Street"]))
 

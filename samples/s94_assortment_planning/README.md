@@ -109,7 +109,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - It works out no reorder quantity and submits no request.
 - It plans a style whole or one color of it, never one size.
 - It does not correct a size that ran out: its sales are too low, and so is its share. The size curve marks it, and the planner raises it.
-- A first order is the same for each store of a line. To give one store another quantity, type its sizes under **One store**: it then has a line of its own, and keeps it until you press **Follow its cluster again** there.
+- A first order is the same for each store of a line. To give one store another quantity, type its sizes under **One store**: it then has a line of its own. **Undo** takes that off while the change is not sent; once it is approved, **Follow its cluster again**, there, does.
 - A pack is ordered size by size, each its own line on the request. It does not order an item that stands for the whole pack.
 - It buys for a warehouse only for the first orders of the stores it fills, and for what the planner adds. After that the change says if the warehouse has no reorder level of its own.
 - The grid plans a style whole, and shows which of its colors are in range by a line of their own. **Plan it by color**, in the view **Buy**, turns a line for the whole style into one for each color.
