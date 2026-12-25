@@ -145,25 +145,27 @@ def filled(line: dict) -> tuple:
     return to, qty if qty > 0 else num(line.get("aged_qty"))
 
 
-def parts(lines: list, cut: bool = False) -> list:
+def parts(lines: list, fitted: set | None = None) -> list:
     """The lines, an item that was split over several seen as one: a quantity left at 0 is what the item's other lines leave of its
-    old stock (the typed ones first, then a transfer's room), and a line they leave nothing goes. ``cut``, on a draft's nightly
-    refresh: together they are for no more than the store has, so when some was sold the last give way."""
-    of, gone = {}, set()
+    old stock (the typed ones first, then a transfer's room), and a line they leave nothing goes. ``fitted``, on a draft's
+    nightly refresh: a 0 stays 0, or tomorrow it would count as typed, and ``part`` says what it is worth today
+    (``value_line``); no line goes but where some was sold: an item whose typed lines were for no more than the store had
+    yesterday (it is in ``fitted``) is for no more than it has today, the last lines giving way first."""
+    of, gone, night = {}, set(), fitted is not None
     for ln in lines:
         of.setdefault(ln.get("item"), []).append(ln)
-    for some in of.values():
+    for item, some in of.items():
         if len(some) < 2:
             continue
         old, left = num(some[0].get("aged_qty")), num(some[0].get("stock"))
-        for ln in sorted(some, key=lambda x: (num(x.get("qty")) <= 0, not x.get("treatment"), x.get("treatment") != TRANSFER)):
-            qty = filled(ln)[1]
-            most = min(old, left) if num(ln.get("qty")) <= 0 else left if cut else qty
-            if most <= 0:
+        for ln in sorted(some, key=lambda x: (0,) if num(x.get("qty")) > 0 else (1, not x.get("treatment"), x.get("treatment") != TRANSFER)):
+            qty, blank = filled(ln)[1], num(ln.get("qty")) <= 0
+            most = max(0.0, min(old, left)) if blank else max(0.0, left) if night and item in fitted else qty
+            if most <= 0 and not (night and blank):
                 gone.add(id(ln))
                 continue
             if qty > most:
-                ln["qty"] = qty = round(most, ROUND)
+                ln["part" if night and blank else "qty"] = qty = round(most, ROUND)
             old, left = old - qty, left - qty
     return [ln for ln in lines if id(ln) not in gone]
 
@@ -198,7 +200,9 @@ def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, fi
             if not line.get("treatment"):           # not decided yet: a fortnight from today, never already past
                 line["act_by"] = (today + datetime.timedelta(days=ACT_BY_DAYS)).isoformat()
             out.append(line)
-    return parts(out, cut=True) if new else out
+    if not new:
+        return out
+    return parts(out, {item for item, some in was.items() if sum(num(x.get("qty")) for x in some) <= num(some[0].get("stock"))})
 
 
 def changed(kept: list, lines: list) -> bool:
@@ -282,7 +286,7 @@ def price_of(rows: list, qty: float, unit: str, today: str) -> float | None:
 
 def value_line(line: dict, plist: str, rows: list, unit: str, today: str) -> None:
     """The line's worth at the shelf price: its quantity's (``filled``), or all of its old stock while it is not decided."""
-    qty = filled(line)[1]
+    qty = filled(line)[1] if line.get("part") is None else line["part"]
     price = price_of(rows, qty, unit, today)
     why = "" if price is not None else "This store has no price list" if not plist else f"No price on {plist} for a quantity of {qty:g}"
     line.update(price=price or 0, value=round((price or 0) * qty, ROUND), no_value=why[:140])

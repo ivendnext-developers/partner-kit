@@ -59,9 +59,41 @@ class NightTest(unittest.TestCase):
         self.assertEqual(said(night(kept, stock=6, aged_qty=6)), [("a", ags.TRANSFER, 4), ("b", ags.MARK_DOWN, 2)])
 
     def test_the_part_not_decided_yet_stays_and_is_for_what_the_others_leave(self):
-        self.assertEqual(said(night([line("a", "", 0), line("b", ags.MARK_DOWN, 6)])), [("a", "", 4), ("b", ags.MARK_DOWN, 6)])
-        self.assertEqual(said(night([line("a", ags.MARK_DOWN, 10), line("b", "", 0)])), [("a", ags.MARK_DOWN, 10)])      # a copy with nothing to do
-        self.assertEqual(said(night([line("a", "", 0), line("b", "", 0)])), [("a", "", 0)])
+        got = night([line("a", "", 0), line("b", ags.MARK_DOWN, 6)])
+        self.assertEqual((said(got), got[0]["part"]), ([("a", "", 0), ("b", ags.MARK_DOWN, 6)], 4))
+        got = night([line("a", "", 0), line("b", ags.MARK_DOWN, 0)])                                  # the decided one first, wherever it stands
+        self.assertEqual([(ln["name"], ln.get("part")) for ln in got], [("a", 0), ("b", None)])
+
+    def test_two_treatments_with_no_quantity_yet_both_stay_overnight(self):
+        got = night(night([line("a", ags.MARK_DOWN, 0), line("b", ags.KEEP, 0, note="for the window")]))
+        self.assertEqual([(ln["treatment"], ln["qty"], ln["note"], ln.get("part")) for ln in got], [(ags.MARK_DOWN, 0, "", None), (ags.KEEP, 0, "for the window", 0)])
+
+    def test_a_copy_whose_first_line_was_not_lowered_stays_as_it_was_typed(self):
+        self.assertEqual(said(night([line("a", ags.MARK_DOWN, 10), line("b", ags.KEEP, 4)])), [("a", ags.MARK_DOWN, 10), ("b", ags.KEEP, 4)])
+
+    def test_a_half_left_at_0_never_pushes_out_a_figure_somebody_typed(self):
+        lines = night([line("a", ags.KEEP, 0), line("b", ags.MARK_DOWN, 1)])
+        self.assertEqual(said(night(lines, stock=9, aged_qty=9)), [("a", ags.KEEP, 0), ("b", ags.MARK_DOWN, 1)])
+        lines = night([line("a", ags.KEEP, 0), line("b", ags.MARK_DOWN, 6)])
+        self.assertEqual([(ln["qty"], ln.get("part")) for ln in night(lines, stock=7, aged_qty=7)], [(0, 1), (6, None)])
+
+    def test_the_typed_lines_give_way_in_the_order_they_stand(self):
+        self.assertEqual(said(night([line("a", ags.MARK_DOWN, 6), line("b", ags.TRANSFER, 4, "Store B")], stock=8, aged_qty=8)), [("a", ags.MARK_DOWN, 6), ("b", ags.TRANSFER, 2)])
+
+    def test_a_half_left_at_0_is_worth_what_the_others_leave(self):
+        shop = Shop()
+        svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=shop, now=lambda: NOW)
+        shop.prices = [{"item_code": "SAW", "price_list": "Retail", "uom": "Nos", "price_list_rate": 5, "currency": "USD"}]
+        shop.tills = [{"name": "Till A", "warehouse": "Store A", "selling_price_list": "Retail"}]
+        shop.ageing["Store A"][0].update(qty=10, range2=10)
+        svc.review_site(shop)
+        r = next(iter(shop.all(ags.REVIEW).values()))
+        first = r["lines"][0]
+        r["lines"].append(dict(first, name="copy", treatment=ags.MARK_DOWN, qty=6))
+        for _night in range(2):
+            svc.review_site(shop)
+            self.assertEqual([(ln["qty"], ln["value"], "part" in ln) for ln in r["lines"]], [(0, 20, False), (6, 30, False)])
+            self.assertEqual(r["value"], 50)
 
     def test_a_site_on_the_first_version_keeps_every_line_too(self):
         self.assertEqual(said(night([line("a", ags.MARK_DOWN, 6), line("b", ags.KEEP, 4)], new=False)), [("a", ags.MARK_DOWN, 6), ("b", ags.KEEP, 4)])
@@ -90,6 +122,23 @@ class ApprovedTest(unittest.TestCase):
             lines, acts = self.review(state, line("b", ags.MARK_DOWN, 0), line("a", ags.TRANSFER, 0, **self.ROOM))
             self.assertEqual([(ln["treatment"], ln["qty"], ln["to_store"], ln["value"]) for ln in lines], [(ags.MARK_DOWN, 6, None, 30), (ags.TRANSFER, 4, "Store B", 20)])
             self.assertEqual(sorted(acts), [] if state == ags.R_PROPOSED else [(ags.MARK_DOWN, 6), (ags.TRANSFER, 4)])
+
+    def test_two_typed_lines_for_more_than_there_is_stay_for_head_office_to_read(self):
+        for state in (ags.R_PROPOSED, ags.R_APPROVED):
+            self.setUp()
+            lines, acts = self.review(state, line("a", ags.MARK_DOWN, 6), line("b", ags.RETURN, 6))
+            self.assertEqual([ln["qty"] for ln in lines], [6, 6])
+        self.assertEqual(acts, [(ags.MARK_DOWN, 6), (ags.RETURN, 6)])
+
+    def test_sent_back_what_the_app_wrote_on_a_split_item_is_0_again_and_what_was_typed_stays(self):
+        for typed, want in (((0, 0, 0), [0, 0]), ((0, 3, 0), [0, 3])):
+            self.setUp()
+            self.review(ags.R_PROPOSED, line("a", ags.TRANSFER, typed[0], **self.ROOM), line("b", ags.KEEP, typed[1]))
+            r = self.shop.all(ags.REVIEW)["AGS-1"]
+            self.assertEqual([ln["qty"] for ln in r["lines"]], [4, typed[1] or 6])
+            r.update(workflow_state=ags.R_SENT_BACK, head_office_note="Again")
+            self.svc.pass_site(self.shop)
+            self.assertEqual([ln["qty"] for ln in r["lines"]], want)
 
     def test_a_half_its_other_lines_leave_nothing_goes_and_no_action_is_made_for_it(self):
         for state in (ags.R_PROPOSED, ags.R_APPROVED):
