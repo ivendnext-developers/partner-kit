@@ -12,7 +12,8 @@ drafted as a Stock Entry (Material Transfer) per destination store, a write-off 
 review: both stay drafts for a person to submit, and submitting moves the stock. A transfer is owned by whoever approved it
 (head office submits it), every other action by the store's reviewer. An action closes when its draft is
 submitted, or when its owner takes *Done*; a cancelled one's item comes off its draft (``taken_off``). What an open transfer or write-off takes is left off the review by quantity
-(GOES): the rest of the item is listed. An item with an open markdown or return, one done in the last DONE_DAYS days (it
+(GOES): the rest of the item is listed. On a finished transfer the action says what the receiving store sold of the item since it
+arrived, on a finished markdown what the store sold since (``since_then``). An item with an open markdown or return, one done in the last DONE_DAYS days (it
 takes time to clear the stock) or a *Keep* still in date is left off whole.
 
 Each line also says what the store itself sold in those days and how long its stock lasts at that rate (``weeks_of``), the
@@ -35,6 +36,7 @@ MOST_DAYS = 90                     # sales are counted over the item group's day
 REVIEW_HOUR = 2                    # the scheduled review runs once a day, at this hour on the site's own clock
 ROUND = 6
 MOST_WEEKS = 999                   # what *Weeks left* says when the store sold none, so those sort first
+SPARE_DAYS = 7                     # nights in which a run that was missed can still write a count's last figure
 QUIET = 10                         # minutes since the last save before a proposed review is valued again: its reader may be typing
 TRANSFER, WRITE_OFF, MARK_DOWN, RETURN, KEEP = "Transfer", "Write off", "Mark down", "Return to supplier", "Keep"
 TREATMENTS = (MARK_DOWN, TRANSFER, RETURN, WRITE_OFF, KEEP)
@@ -47,6 +49,9 @@ FIGURES = ["sold_here", "weeks_left", "last_sold_there", "price", "value", "no_v
 WORTH = {TRANSFER: "transfers", MARK_DOWN: "markdowns", RETURN: "returns", WRITE_OFF: "write_offs", KEEP: "kept", "": "not_decided"}
 SALES = ["Sales Invoice", "Delivery Note"]                                         # what a sale is in the stock ledger
 APPROVED, DONE, CANCELLED = "Approved", "Done", "Cancelled"                        # the finished marks, ``finished_as``
+TOLD = (TRANSFER, MARK_DOWN)                                                       # finished, it says what sold since
+SINCE = ["counted_from", "sold_since", "since_then"]                               # what the service writes on it (0.5.0)
+NOT_ARRIVED = "Nothing has arrived there yet"
 DELETE_IT = "Cancelled: delete this draft"                                         # on a draft whose every item was cancelled
 NO_REASON = "Head office gave no reason."                                          # on a review sent back before a reason was asked
 
@@ -324,6 +329,27 @@ def taken_off(rows: list, gone: list) -> list:
     item over two (by batch, by carton)."""
     off = {(a.get("item"), a.get("store")) for a in gone}
     return [r for r in rows if (r.get("item_code"), r.get("s_warehouse")) not in off]
+
+
+def sold_after(rows: list, since: str) -> float:
+    """The units a store sold from ``since`` on, for MOST_DAYS days, less what came back: ``rows`` are the ledger's own
+    (``posting_datetime``, ``moved``), a sale a minus. Never under 0: something sold before can come back after."""
+    start = datetime.datetime.fromisoformat(since)
+    end = start + datetime.timedelta(days=MOST_DAYS)
+    return max(0.0, round(-sum(num(r.get("moved")) for r in rows if start <= datetime.datetime.fromisoformat(str(r["posting_datetime"])) < end), ROUND))
+
+
+def since_then(treatment: str, units: float, sold: float, since: str, today: datetime.date) -> str:
+    """A finished action's result in words, the figure first: a list cuts the end off. ``units``: how many arrived, or were
+    marked down. With no sale yet it is no verdict until a whole day has passed after the first one."""
+    if not since:
+        return NOT_ARRIVED
+    day = datetime.datetime.fromisoformat(since).date()
+    did, on = f"{units:g} {'arrived' if treatment == TRANSFER else 'marked down'}", f"{day.day} {day:%b %Y}"
+    if not sold and (today - day).days < 2:
+        return f"Too early to say; {did} on {on}"
+    much = f"{sold:g} sold" if sold else "None sold"
+    return f"{much} in {MOST_DAYS} days from {on}; {did}" if (today - day).days >= MOST_DAYS else f"{much} since {on}; {did}"
 
 
 def subject(action: dict, drafted: bool = True) -> str:

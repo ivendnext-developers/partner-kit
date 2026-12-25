@@ -1,6 +1,6 @@
 # S75: Aged stock (`pp_ags`)
 
-This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved line becomes an action with an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit, and an action that is cancelled comes off its draft.
+This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved line becomes an action with an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit, and an action that is cancelled comes off its draft. A finished transfer or markdown then says what sold since.
 
 The day's review comes from the site's own *Stock Ageing* report, run by the app's service as the app's user, once for each *Aged after (days)* set on the item groups, so each store sees only its own lines: a store manager never needs the report itself, which in its default layout shows every store.
 
@@ -10,7 +10,7 @@ The day's review comes from the site's own *Stock Ageing* report, run by the app
 | **Review** (*Proposed*) | within a quarter of an hour the service writes in the stores and quantities left as they came, so head office reads what will go (sent back, its own figures are 0 again), with what each line is then worth; head office takes **Approve**, or writes why in *Head office's note*, saves and takes **Send back** (refused with no reason; the store's reviewer gets a new to-do). A line that is no transfer any more loses its *To store*. A review still *Proposed* the day after it was last saved rings the approvers' bell. Give no one both roles where a store's decision needs a second pair of eyes; where head office decides, one person may hold both, and then decides, proposes and approves a store's review |
 | **Review** (*Approved*) | its lines are read only in Desk; it lists its actions at the top and counts those *still open* |
 | **Action** (*Open*) | one per approved line that needs doing, with the line's note, an act-by date (a fortnight, unless the store changed it) and a to-do. A transfer is owned by whoever approved it, any other by the store's reviewer. A transfer is drafted as a Stock Entry (Material Transfer) per destination store, with both stores in its heading, a write-off as one Stock Entry (Material Issue), for no more than the store still has that day (the action's note says when it is less; with none left there is no action, and the review's line says so): submitting the draft moves the stock and finishes the action |
-| **Action** (*Done*) | its draft was submitted, or, for a markdown or a return (no draft), its owner closed the to-do or took **Done** (a step with a draft is not offered it). An open action is ticked *Late* the day after its act-by date, and its owner gets an e-mail |
+| **Action** (*Done*) | its draft was submitted, or, for a markdown or a return (no draft), its owner closed the to-do or took **Done** (a step with a draft is not offered it). A transfer or a markdown then says what sold since: see [below](#what-sold-since). An open action is ticked *Late* the day after its act-by date, and its owner gets an e-mail |
 | **Action** (*Cancelled*) | **Cancel** (the reviewer or head office) drops an action, and the item comes back in the next review. Within a quarter of an hour the item is off its draft. When nothing else is on the draft, the draft says *Cancelled: delete this draft*: the app may not delete a stock entry, and an empty one cannot be saved. When the draft was submitted with the item on it, the action says that the stock has moved |
 
 A draft transfer moves stock into another store: it is submitted by someone with the Stock User role who may see both stores (a store manager fenced to their own store may not). An open action of the store's own follows its reviewer: name someone new on the store and those actions and their to-dos move to them. A transfer stays with whoever approved it; when that person has left, whoever follows them submits the draft or takes **Cancel**.
@@ -35,6 +35,17 @@ For the day's old items the service reads, once for the whole site, what every s
 - ***Aged stock value*** adds the list up for each company, in its own currency, by treatment. Both hold only what still waits, so no stock is counted twice. The report has no total row: it would add two companies' currencies together, and only the rows on screen.
 - **Sold here** and **Weeks left**: what the store itself sold in the same days as *Sold there*, and how long its stock lasts at that rate (999: it sold none). **Last sold there** is a date to read, and hides nothing: a season's line sold until October still counts in December.
 
+## What sold since
+
+A planner asks on Monday whether last week's decisions worked. **Since then**, on each finished transfer and markdown, answers in one line: *5 sold since 16 Dec 2026; 8 arrived*.
+
+- **A transfer** counts what the receiving store sold of the item, from the moment the first of it arrived there. How many arrived is what the stock ledger says: a clerk may send fewer than were approved, or through a transit warehouse in two parts. *Nothing has arrived there yet* until then.
+- **A markdown** counts what the store sold from the moment it was marked done.
+- **It is all the store sold of the item,** the units it had before included, less what came back. Two transfers of one item to one store show the same sales, so never add the lines up.
+- **The first day is no verdict:** with no sale yet it says *Too early to say* until a whole day has passed.
+- It is worked out within a quarter of an hour, then again each night for 90 days, and the figure stands. A till sale counts once its store's day is closed and posted; an order counts when it is handed over.
+- The report *Aged stock, what sold since* lists them all, the newest first; filter it on **Store** for one store's decisions. A planner with a user permission on one company sees that company's (an action now carries its company; one still open from before the update gets it when it is finished). *Aged stock in all stores* does not show it, because that list holds only what still waits.
+
 **Industries:** Grocery, Liquor and wine, Hardware and DIY, Fashion and footwear, Electronics and phones
 
 **When to use it:** a chain holds stock for months and wants each store's decision on old stock recorded, approved and followed to its end, with old stock sent where it sells, instead of a mailed list nobody follows up.
@@ -49,7 +60,7 @@ ivn new acme_aged --from s75
 
 What a partner usually changes:
 
-- **The rules:** `ags.py`: which items are listed (`candidates`, `MAX_LINES`), the act-by date (`ACT_BY_DAYS`), how long a done step keeps an item off (`DONE_DAYS`), which store is suggested and for how many (`share`, `MOST_DAYS`), what a line is worth (`price_of`), the drafts (`drafts_of`).
+- **The rules:** `ags.py`: which items are listed (`candidates`, `MAX_LINES`), the act-by date (`ACT_BY_DAYS`), how long a done step keeps an item off (`DONE_DAYS`), which store is suggested and for how many (`share`, `MOST_DAYS`), what a finished step says of its sales (`since_then`), what a line is worth (`price_of`), the drafts (`drafts_of`).
 - **The steps:** the two workflows in `manifest.json` (a second approval above a value, a *Return to supplier* drafted against the receipt).
 - **Who is told:** the two notifications in `manifest.json` (an action overdue, a review left proposed), and who owns an action (`actions_of`).
 - **The names:** the record types in `manifest.json`; `AGS_PREFIX` names them for the service.
@@ -68,7 +79,7 @@ More: the [recipe](../../recipes/aged_stock.md).
 What the app's role may do, and no more:
 
 - on the record types the app adds, read, write and create the reviews, the actions and the totals (`permissions` in `manifest.json`), and take an action's *Done*;
-- from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone), Item, POS Profile (which stores sell), Stock Ledger Entry (the units sold), Bin (the stock by store) and Item Price (the shelf prices), run the *Stock Ageing* report, and read, create and write Stock Entry (the to-dos it makes are its own, so it needs no right on them).
+- from `role_rights`, read Warehouse, Item Group, Company, System Settings (the site's time zone), Item, POS Profile (which stores sell), Stock Ledger Entry (the units sold, and when a transfer arrived), Bin (the stock by store) and Item Price (the shelf prices), run the *Stock Ageing* report, and read, create and write Stock Entry (the to-dos it makes are its own, so it needs no right on them).
 
 It never submits a stock entry: a person does, under their own sign-in, and the site's own stock check applies then. With these rights the app's key could change any draft stock entry on the site, and submit none. It reads no customer, and of the prices only those made for everyone; the report's rows and the ledger also carry stock values, which it keeps nowhere.
 
@@ -95,6 +106,7 @@ The tests: `python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'tes
 - It drafts no supplier return: that needs the receipt it returns against.
 - It does not stop a person from submitting a draft marked to be deleted: the mark is on the form, and Desk has no place for it in the list.
 - It does not stop a change to an approved line that comes over the API, or in a cell of a report: the lines are read only on the form. The product's *locked in state* rule lets nobody through, so it would also refuse the figures this service writes there.
+- **Since then** counts units, not money, and compares with nothing: whether 5 of 8 in a week is good is the planner's to say.
 - It suggests stores for old stock only. Best sellers that run low in a store are a replenishment's work.
 - A *Transfer* typed for more than *Room* is not refused: head office reads both figures.
 - It shows what stock is worth at the shelf price, never at cost: a store manager reads it too.
@@ -111,6 +123,12 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.5.0
+
+- A finished transfer says what the receiving store sold of the item since it arrived, a finished markdown what the store sold since it was done: **Since then**, **Sold since** and **Counted from** on the action.
+- A new report, *Aged stock, what sold since*, lists them.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.4.0 and before, which show nothing new. No new right is asked, and neither workflow changes, so the retailer's own steps stay. Steps finished in the last 90 days are counted within a quarter of an hour of the update; one finished before that says nothing. A markdown finished before the update counts from the last time its action was saved, which is when it was marked done.
 
 ### 0.4.0
 
