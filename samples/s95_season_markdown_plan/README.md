@@ -34,7 +34,8 @@ What a partner usually changes:
 
 - **What stands in the way of approval:** `put_right` in `mdp.py`. A retailer with a deepest markdown of its own adds a line there.
 - **What counts as sold:** `Site.sold` in `service/retailer.py` reads the stock ledger, so a sale counts once, however it was rung, ordered or delivered.
-- **How far back sales are counted when nobody says:** `SOLD_WEEKS` in `mdp.py`, 13 weeks before the first step.
+- **How far back sales are counted when nobody says:** `SOLD_WEEKS` in `mdp.py`, 13 weeks before the first step (before today until it starts).
+- **When a till counts as put away:** `GONE_DAYS` in `service/retailer.py`, 30 days without contact.
 - **Its place among the retailer's other promotions:** `FIRST` in `offers.py`. A step stands before a promotion that nobody ordered.
 - **What a store reads:** `TILL` on the notice, and the print format, in `manifest.json`; `notice` in `offers.py`.
 - **The hour of the night's work:** `NIGHT` in `service/app.py`, 02:00 on the site's clock. A plan begun today waits for its buyer's own press until then.
@@ -99,6 +100,14 @@ The app's prefix is a setting (`MDP_PREFIX`); `tools/manifest/rename.py` makes y
 The workflow is the retailer's to change. A check of their own goes before *Approved*: the app acts there. The service knows a plan by a hidden mark that the workflow writes, so a state added before or after changes nothing else. *Send back* and *Stop the plan* start from the app's own states: give a new state rows of its own for both, or an approver has no way to say no there. A plan at an added state that the app may not end from stays there, and is over all the same.
 
 ## Versions
+
+### 0.2.1
+
+- *Tills in touch since approval* leaves out a till that has not been in touch for 30 days, and says how many and where. Tills of one name are named once, with how many there are.
+- The help under *Sales counted from* says what a blank date does before the first step and after it.
+- *Send for approval* is no longer offered on a stopped plan, nor at a step of the retailer's own after the approval.
+- The steps' columns are as wide as their figures: a sum of seven figures shows whole in *Taken off* and in *Against cost*, which now reads *$1,397,400.00 under*.
+- Where one line's tax is not known, *What to know* no longer has a broken sentence about cost.
 
 ### 0.2.0
 

@@ -11,6 +11,7 @@ Partner Programme's board.
 
 from __future__ import annotations
 
+import collections
 import concurrent.futures
 import datetime
 import http.client
@@ -27,6 +28,7 @@ import offers
 READ_S, WRITE_S = 30.0, 110.0        # one read; one save
 BATCH, NAMES_BYTES = 100, 2000       # names in one read's filter, and their length in its address: a site refuses a line over 4,094 bytes
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (S71's)
+GONE_DAYS = 30                       # a till not in touch for so long was put away or replaced: no device is ever taken off the list by itself
 AT_ONCE = 8                          # calls to one site at a time, however many a piece of work asks for
 PLACES = {"#,###.##": 2, "#.###,##": 2, "# ###.##": 2, "# ###,##": 2, "#'###.##": 2, "#, ###.##": 2, "#,##,###.##": 2, "#,###.###": 3, "#.###": 0, "#,###": 0}      # a number format's money places
 TILL, TILL_LINE, LEDGER = "POS Invoice", "POS Invoice Item", "Stock Ledger Entry"
@@ -416,13 +418,26 @@ class Site:
                 if r["price_list"] in lists and (mdp.day(r.get("valid_upto")) or self.today) >= self.today}
 
     def in_touch(self, stores, since: str) -> str:
-        """How many of the stores' tills have been in touch since a moment, and which have not (S14's read, by store)."""
+        """How many of the stores' tills have been in touch since a moment, and which have not (S14's read, by store). A till that was replaced stays enrolled
+        for good, so one that has not been in touch since then nor for ``GONE_DAYS`` is left out, and said."""
         of = {p["name"]: p["warehouse"] for p in self.profiles if p["warehouse"] in stores}
         mine = [t for t in self.door.rows("Retail Device Trust", ["name", "device_label", "claimed_terminal", "outlet_profile", "last_contact"], [["status", "=", "Enrolled"]]) if t.get("outlet_profile") in of]
-        waits = sorted(f"{of[t['outlet_profile']]}: {t.get('device_label') or t.get('claimed_terminal') or t['name']}" for t in mine if str(t.get("last_contact") or "") < since)
         if not mine:
             return "No till is enrolled at these stores."
-        return f"{len(mine) - len(waits)} of {mdp.many(len(mine), 'till')} in touch since then." + (f" Not yet: {mdp.names(waits, 12)}. Until it is, a till charges what it had before." if waits else "")
+        long_ago = (self.now - datetime.timedelta(days=GONE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+        late = [t for t in mine if str(t.get("last_contact") or "") < since]
+        waits, gone = [t for t in late if str(t.get("last_contact") or "") >= long_ago], [t for t in late if str(t.get("last_contact") or "") < long_ago]
+        used = len(mine) - len(gone)
+        if not used:
+            return f"No till at these stores has been in touch for {GONE_DAYS} days."
+        words = f"{used - len(waits)} of {mdp.many(used, 'till')} in touch since then."
+        if waits:
+            called = sorted(collections.Counter(f"{of[t['outlet_profile']]}: {t.get('device_label') or t.get('claimed_terminal') or t['name']}" for t in waits).items())
+            named, rest = [k + (f" ({n})" if n > 1 else "") for k, n in called[:12]], sum(n for _k, n in called[12:])
+            words += f" Not yet: {', '.join(named) + f' and {rest} more' if rest else mdp.names(named, 12)}. Until it is, a till charges what it had before."
+        if gone:
+            words += f"\n{len(gone)} more at {mdp.names(sorted({of[t['outlet_profile']] for t in gone}), 5)} {'has' if len(gone) == 1 else 'have'} not been in touch for {GONE_DAYS} days and {'is' if len(gone) == 1 else 'are'} left out."
+        return words
 
     # ---- what each step sold ----
 

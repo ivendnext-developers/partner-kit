@@ -25,7 +25,7 @@ import math
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 STEPS, LINES_MAX = 4, 300
-SOLD_WEEKS, RATE_WEEKS = 13, 4                 # sold is counted from 13 weeks before the first step; a week's rate from the last 4
+SOLD_WEEKS, RATE_WEEKS = 13, 4                 # sold is counted from 13 weeks before the first step, or before today until it starts; a week's rate from the last 4
 SAID = 50                                      # lines of what stands in the way; the rest are counted
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = "January February March April May June July August September October November December".split()
@@ -555,7 +555,7 @@ class Work:
             below = [x["below"] for _l, x in its if x["below"]] if net is not None else []
             unsure = NO_TAX_KNOWN if net is None and self.same_money else ""
             out = {"to_date": s.last.isoformat() if s.last else None, "lines_on": len(on), "own_lines": sum(x["own"] for x in on), "stock_value": m(value), "taken_off": m(total["ticket_value"] - value),
-                   "against_cost": unsure if net is None else f"{say(abs(net))} {'over' if net >= 0 else 'under'} cost",
+                   "against_cost": unsure if net is None else f"{say(abs(net))} {'over' if net >= 0 else 'under'}",
                    "below_cost": f"{many(len(below), 'line')}, {units(sum(below))} units" if below else unsure, "below_lines": len(below), "below_units": sum(below),
                    "price_changes": first_of([f"{self.called(ln['item'])}: from {said(d)} its price on {plist} {'is ' + say(now) if now is not None else 'ends'}" + (f", and the till charges {say(till)}" if now is not None else "")
                                               for ln, x in its for d, plist, now, till in sorted(x["changes"], key=lambda c: (c[0], c[1]))], 20)}

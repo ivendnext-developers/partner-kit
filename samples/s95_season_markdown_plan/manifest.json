@@ -3,7 +3,7 @@
  "app": "pp_mdp",
  "prefix": "PP MDP",
  "title": "Season markdown plan",
- "version": "0.2.0",
+ "version": "0.2.1",
  "publisher": "Partner Programme sample",
  "description": "End a season in steps, and see what each step sold. A buyer names the stores, up to four steps (a first day and a percentage off the ticket price) and up to 300 lines. Beside each line the plan shows the units on hand at those stores, what they cost, what has sold, how many weeks of stock are left at the rate of the last four weeks, and what the stock on hand is worth at each step's prices. Nothing is forecast and nothing is suggested: every figure is a sum of the retailer's own stock, prices and sales. When the plan is approved, the app's service sets each step up as a promotion in iVendNext for those stores and dates, and each store gets a notice by e-mail with its own prices. A change reaches the tills when it is approved, and a plan can be stopped at any time. After the last day the plan shows what each step sold and what is left. The app's role can create and change any promotion on the site; its service writes only those whose name starts with MDP-. It reads no customer.",
  "allowed_urls": [
@@ -38,6 +38,7 @@
      "fieldtype": "Date",
      "label": "From",
      "columns": 2,
+     "width": "96",
      "description": "Its first day. It runs to the day before the next step.",
      "in_list_view": 1
     },
@@ -58,6 +59,7 @@
      "read_only": 1,
      "no_copy": 1,
      "columns": 3,
+     "width": "138",
      "description": "What the stock on hand today would bring if every unit sold at this step. It is not a forecast.",
      "in_list_view": 1
     },
@@ -69,6 +71,7 @@
      "read_only": 1,
      "no_copy": 1,
      "columns": 2,
+     "width": "114",
      "description": "Stock at ticket prices, less the stock at this step's prices.",
      "in_list_view": 1
     },
@@ -77,6 +80,7 @@
      "fieldtype": "Data",
      "label": "Against cost",
      "columns": 3,
+     "width": "147",
      "description": "The stock at this step's prices, without tax, against the stock at cost.",
      "in_list_view": 1,
      "read_only": 1,
@@ -87,6 +91,7 @@
      "fieldtype": "Data",
      "label": "Below cost",
      "columns": 3,
+     "width": "160",
      "description": "Lines whose price at this step, without tax, is under the store's cost or the last purchase price of a size it has in stock, and the units in them.",
      "in_list_view": 1,
      "read_only": 1,
@@ -641,7 +646,7 @@
      "fieldname": "sold_from",
      "fieldtype": "Date",
      "label": "Sales counted from",
-     "description": "The day these goods went on sale. Leave it blank to count the last 13 weeks before the first step."
+     "description": "The day these goods went on sale. Leave it blank to count from 13 weeks before the first step, or from 13 weeks before today while that step has not started."
     },
     {
      "fieldname": "last_day",
@@ -2436,19 +2441,13 @@
    "send_fields": "name",
    "conditions": [
     {
+     "field": "stage",
+     "operator": "is not set"
+    },
+    {
      "field": "workflow_state",
      "operator": "!=",
      "value": "PP MDP Waiting for approval"
-    },
-    {
-     "field": "workflow_state",
-     "operator": "!=",
-     "value": "PP MDP Approved"
-    },
-    {
-     "field": "workflow_state",
-     "operator": "!=",
-     "value": "PP MDP Ended"
     }
    ]
   }
