@@ -137,6 +137,18 @@ class TwoWeeks(unittest.TestCase):
         self.work()
         self.assertEqual(self.two()[A], "90.0%, then 70.0%")
 
+    def test_t11_a_day_corrected_weeks_later_moves_the_week_after_it_too(self):
+        self.falling_and_rising()
+        self.work()
+        for f in self.s.t[fls.REPORT].values():
+            f["modified"] = "2026-12-10 07:00:00"
+        later = D(2026, 12, 30)
+        self.work(later)
+        corrected = self.s.t[fls.REPORT][f"FLS-{W1}-{CO}"]                     # finance corrects Monday 23 November five weeks on
+        corrected["store_lines"][0]["sales"], corrected["modified"] = 400.0, "2026-12-30 09:00:00"
+        self.work(later)
+        self.assertEqual(self.two(f"Week of 30 Nov 2026-{CO}")[A], "40.0%, then 70.0%")
+
     def test_t10_last_two(self):
         name = lambda *a: [w[0] for w in periods.last_two(*a)]        # noqa: E731
         self.assertEqual(name(D(2026, 12, 20), "Monday"), ["Week of 7 Dec 2026", "Week of 14 Dec 2026"])       # a Sunday: its own week is over

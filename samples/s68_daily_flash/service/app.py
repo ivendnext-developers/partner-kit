@@ -82,7 +82,8 @@ ME = "ivendnext_mpos.api.v1.get_logged_user"
 STALE = "TimestampMismatchError"     # the record was saved after the service read it: the next pass takes it
 BOUGHT_FIELDS = ["name", "pos_profile as till", "posting_date as day", "posting_time as time", "transaction_mode as mode",
                  "custom_pos_recall_reference as before"]       # what an order replaces, or the quotation it came from
-NOTE_FIELDS = ["*"]                  # a site not updated lacks 0.8's words, and refuses a field it does not have by its name
+NOTE_FIELDS = ["name", "period", "store", "period_name", "company", "filed", "against", "vs_target", "against_now", "vs_target_now", "modified"]      # never
+# 0.8's own by name: a site not updated refuses a field it does not have
 VISIT_FIELDS = ["name", "store", "day", *visits.FILLED, "modified", "modified_by"]
 ZONE_KEEP_S = 3600
 NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
@@ -615,9 +616,10 @@ class Service:
         for r in sorted(have, key=lambda r: (not week(r), str(r["from_date"]))):
             a, b = str(r["from_date"])[:10], str(r["to_date"])[:10]
             since = (yesterday - datetime.timedelta(days=WEEK_KEPT if r.get("kind") == periods.WEEK else PERIOD_DAYS)).isoformat()
+            before_it = (visits.day_of(a) - datetime.timedelta(days=7)).isoformat()       # a week's line reads the week before it too
             before = (r.get("at_rate") == 0 and fls._num(r.get("target"))) or ("stores_behind" in r and not r.get("kind")) or (
                 "two_weeks" in r and not r["two_weeks"])      # worked out before the site had 0.5's figures, 0.6's or 0.8's
-            if b < since and not before and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
+            if b < since and not before and r.get("modified_by") == me and not any(c == r["company"] and before_it <= d <= b for c, d in moved):
                 continue
             try:
                 out["written"] += self.add_up(door, site, r["name"], yesterday, me, t, seen)

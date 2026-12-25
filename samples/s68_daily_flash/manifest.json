@@ -1123,7 +1123,7 @@
      "read_only": 1,
      "in_list_view": 1,
      "columns": 3,
-     "description": "Its share of target in the last two whole weeks up to yesterday, or to the period's last day, the older first. None: the store had no target in them.",
+     "description": "Its share of target in the last two whole weeks up to yesterday, or to the period's last day, the older first. None: no target in them, or the app holds no such weeks.",
      "width": "170"
     },
     {
