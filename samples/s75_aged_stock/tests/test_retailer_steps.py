@@ -135,6 +135,7 @@ class ActionStepsTest(Chain):
         self.assertEqual(todo["status"], "Open")
 
     def test_a_done_step_moved_on_stays_done(self):
+        self.actions()["Store A"].update(approved_by=None, action_owner="mgr@a")         # as a step of the store's own: it follows the reviewer
         self.submit()
         self.svc.pass_site(self.shop)
         self.shop.person(ags.ACTION, self.actions()["Store A"]["name"], FILED)

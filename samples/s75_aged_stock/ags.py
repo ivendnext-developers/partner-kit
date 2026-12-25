@@ -9,8 +9,9 @@ its room, and each store's room is given out once over the whole chain, the olde
 takes *Propose* (a blank quantity or store is worked out: ``filled``); head office takes *Approve* or *Send back* (the workflow, never the service). Each approved line that
 needs doing becomes an *Action* with an owner, an act-by date and a to-do (S66's finding, made once); a transfer is
 drafted as a Stock Entry (Material Transfer) per destination store, a write-off as one Stock Entry (Material Issue) per
-review: both stay drafts for a person to submit, and submitting moves the stock. An action closes when its draft is
-submitted, or when its owner takes *Done*. What an open transfer or write-off takes is left off the review by quantity
+review: both stay drafts for a person to submit, and submitting moves the stock. A transfer is owned by whoever approved it
+(head office submits it), every other action by the store's reviewer. An action closes when its draft is
+submitted, or when its owner takes *Done*; a cancelled one's item comes off its draft (``taken_off``). What an open transfer or write-off takes is left off the review by quantity
 (GOES): the rest of the item is listed. An item with an open markdown or return, one done in the last DONE_DAYS days (it
 takes time to clear the stock) or a *Keep* still in date is left off whole.
 
@@ -24,6 +25,7 @@ The names follow the app's prefix (``use_prefix``): the kit's sample is ``PP AGS
 from __future__ import annotations
 
 import datetime
+import html
 import math
 
 MAX_LINES = 200                    # a review lists at most this many items, oldest first; the rest come as these clear
@@ -45,6 +47,8 @@ FIGURES = ["sold_here", "weeks_left", "last_sold_there", "price", "value", "no_v
 WORTH = {TRANSFER: "transfers", MARK_DOWN: "markdowns", RETURN: "returns", WRITE_OFF: "write_offs", KEEP: "kept", "": "not_decided"}
 SALES = ["Sales Invoice", "Delivery Note"]                                         # what a sale is in the stock ledger
 APPROVED, DONE, CANCELLED = "Approved", "Done", "Cancelled"                        # the finished marks, ``finished_as``
+DELETE_IT = "Cancelled: delete this draft"                                         # on a draft whose every item was cancelled
+NO_REASON = "Head office gave no reason."                                          # on a review sent back before a reason was asked
 
 PREFIX = "PP AGS"
 REVIEW = LINE = ACTION = VALUE = REVIEWER = APPROVER = INTEGRATION = APP_ID = ""
@@ -107,6 +111,12 @@ def candidates(by_days: dict, days: dict, skip: set, going: dict | None = None) 
     return sorted(out.values(), key=lambda x: (-x["oldest_days"], x["item"]))[:MAX_LINES]
 
 
+def noted(*words) -> str:
+    """These notes as one, the blank ones left out, each a sentence of its own."""
+    said = [w for w in (str(x or "").strip() for x in words) if w]
+    return " ".join([w if w[-1] in ".!?" else f"{w}." for w in said[:-1]] + said[-1:])
+
+
 def deciding(r: dict) -> bool:
     """A review not approved yet, in one of the app's states or in one the retailer added to the workflow."""
     return r.get("workflow_state") in (R_DRAFT, R_PROPOSED, R_SENT_BACK) or not (approved(r) or num(r.get("actions_made")))
@@ -152,6 +162,8 @@ def refresh(kept: list, fresh: list, today: datetime.date, new: bool = False, fi
                 line.update({k: old.get(k) if line.get("treatment") else None for k in SUGGESTED})
         else:
             line.update(treatment="", qty=0 if new else c["aged_qty"], to_store="", note="")
+        if line.get("treatment") not in (None, "", TRANSFER):      # only a transfer goes to another store
+            line["to_store"] = ""
         if not line.get("treatment"):           # not decided yet: a fortnight from today, never already past
             line["act_by"] = (today + datetime.timedelta(days=ACT_BY_DAYS)).isoformat()
         out.append(line)
@@ -253,9 +265,11 @@ def stale(line: dict) -> bool:
     return abs(num(line.get("price")) * qty - num(line.get("value"))) > 0.0001
 
 
-def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "", going: dict | None = None) -> tuple:
+def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "", going: dict | None = None,
+               approver: str = "") -> tuple:
     """(the actions an approved review makes, {line: why it makes none}): one per line that needs doing, owned by the
-    store's reviewer, with the line's act-by date. ``blanks``: a blank quantity or store is worked out (0.2.0's rule; on
+    store's reviewer, a transfer by the ``approver`` (blank on a site that has no place to keep who approved), with the line's
+    note and act-by date. ``blanks``: a blank quantity or store is worked out (0.2.0's rule; on
     0.1.0 a line with no quantity made nothing). ``stock`` {item: on hand now}: a transfer or a write-off is for no more
     than that, less what another open action already takes (``going`` {item: units}), and for none left there is no action."""
     out, gone = [], {}
@@ -275,14 +289,15 @@ def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | Non
             if now < qty:
                 note, qty = f"{qty:g} approved, {now:g} in stock on {day}{' besides what another draft takes' if other else ''}.", now
         out.append({"store": review["store"], "review": review["name"], "line": ln.get("name"), "item": ln["item"],
-                    "treatment": ln["treatment"], "qty": qty, "to_store": to, "note": note,
-                    "action_owner": owner, "act_by": ln.get("act_by") or "", "workflow_state": A_OPEN})
+                    "treatment": ln["treatment"], "qty": qty, "to_store": to, "note": noted(ln.get("note"), note),
+                    "action_owner": approver if approver and ln["treatment"] == TRANSFER else owner, "act_by": ln.get("act_by") or "",
+                    "workflow_state": A_OPEN, **({"approved_by": approver} if approver else {})})
     return out, gone
 
 
 def drafts_of(store: str, company: str, review: str, actions: list, today: str) -> list:
     """The drafts for an approved review's actions: one Stock Entry (Material Transfer) per destination store, one
-    (Material Issue) for the write-offs. Each is (doctype, body, [action indexes])."""
+    (Material Issue) for the write-offs, its heading naming the stores. Each is (doctype, body, [action indexes])."""
     out = []
     transfers = {}
     for i, a in enumerate(actions):
@@ -291,28 +306,45 @@ def drafts_of(store: str, company: str, review: str, actions: list, today: str) 
     for to, idx in sorted(transfers.items()):
         out.append(("Stock Entry", {
             "stock_entry_type": "Material Transfer", "company": company, "posting_date": today, "docstatus": 0,
+            "from_warehouse": store, "to_warehouse": to,
             "remarks": f"Aged stock sent from {store} to {to} ({review})",
             "items": [{"item_code": actions[i]["item"], "qty": actions[i]["qty"], "s_warehouse": store, "t_warehouse": to}
                       for i in idx]}, idx))
     offs = [i for i, a in enumerate(actions) if a["treatment"] == WRITE_OFF]
     if offs:
         out.append(("Stock Entry", {
-            "stock_entry_type": "Material Issue", "company": company, "posting_date": today, "docstatus": 0,
+            "stock_entry_type": "Material Issue", "company": company, "posting_date": today, "docstatus": 0, "from_warehouse": store,
             "remarks": f"Aged stock written off at {store} ({review})",
             "items": [{"item_code": actions[i]["item"], "qty": actions[i]["qty"], "s_warehouse": store} for i in offs]}, offs))
     return out
 
 
+def taken_off(rows: list, gone: list) -> list:
+    """A draft's rows once these cancelled actions' items are off it: one row each, the one of the action's own quantity where
+    an item stands on two. A row somebody already took off is not looked for."""
+    left = list(rows)
+    for a in gone:
+        mine = [i for i, r in enumerate(left) if (r.get("item_code"), r.get("s_warehouse")) == (a.get("item"), a.get("store"))]
+        if mine:
+            del left[min(mine, key=lambda i: num(left[i].get("qty")) != num(a.get("qty")))]
+    return left
+
+
 def subject(action: dict, drafted: bool = True) -> str:
-    """The action's to-do. A draft can wait while the item goes on selling, so whoever submits it checks the shelf first;
+    """The action's to-do, with its note. A draft can wait while the item goes on selling, so whoever submits it checks the shelf first;
     a transfer moves stock into another store, which a stock user who may see both submits. ``drafted``: the site took it."""
+    said = html.escape(str(action.get("note") or "").strip())
+    return _what(action, drafted) + (f". Note: {said}" if said else "")
+
+
+def _what(action: dict, drafted: bool) -> str:
     what = f"{action['treatment']}: {action['qty']:g} of {action['item']} at {action['store']}"
     if action.get("to_store"):
         what = f"Transfer {action['qty']:g} of {action['item']} from {action['store']} to {action['to_store']}"
     if action["treatment"] not in (TRANSFER, WRITE_OFF):
         return what
     if not drafted:
-        return what + ": no draft could be made, so do it the usual way, then take Done on the step"
+        return what + ": no draft could be made, so do it the usual way, then close this to-do"
     if action.get("to_store"):
         return what + ": a stock user who may see both stores checks the quantity on the shelf, then submits the draft"
     return what + ": check the quantity on the shelf, then submit the draft"

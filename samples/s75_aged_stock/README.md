@@ -1,17 +1,19 @@
 # S75: Aged stock (`pp_ags`)
 
-This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved step gets an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit.
+This app lets each store decide what to do with its old stock, has head office approve it, and follows every step until it is done. Every day, at 02:00 on the site's own clock, each store's review lists the items that have sat longer than their item group allows, with the store's stock, the quantity past the age and the oldest unit's age. Each line also suggests a store that sells the item and how many it could take, with each store's room given out once over the whole chain, and says what it is worth at the store's shelf price. One report lists every store's lines. The store manager picks a treatment for each line, head office approves, and each approved line becomes an action with an owner, a date and a to-do. Transfers and write-offs arrive as drafts for a person to submit, and an action that is cancelled comes off its draft.
 
 The day's review comes from the site's own *Stock Ageing* report, run by the app's service as the app's user, once for each *Aged after (days)* set on the item groups, so each store sees only its own lines: a store manager never needs the report itself, which in its default layout shows every store.
 
 | Where | What happens |
 |---|---|
 | **Review** (*Draft*) | the store's aged items, oldest first, at most 200; the store manager picks *Mark down*, *Transfer*, *Return to supplier*, *Write off* or *Keep* per line, and takes **Propose**. A transfer goes to the *Suggested store* unless *To store* names another; *Qty* left at 0 is what that store could take, or, for anything else, all of the old stock. A line with no treatment is not decided and comes back in the next review |
-| **Review** (*Proposed*) | within a quarter of an hour the service writes in the stores and quantities left as they came, so head office reads what will go (sent back, its own figures are 0 again), with what each line is then worth; head office takes **Approve**, or **Send back** with a word in *Head office's note* (the store's reviewer gets a new to-do). Give no one both roles where a store's decision needs a second pair of eyes; where head office decides, one person may hold both, and then decides, proposes and approves a store's review |
-| **Action** (*Open*) | one per approved line that needs doing, owned by the store's reviewer, with an act-by date (a fortnight, unless the store changed it) and a to-do. A transfer is drafted as a Stock Entry (Material Transfer) per destination store, a write-off as one Stock Entry (Material Issue), for no more than the store still has that day (the action's note says when it is less; with none left there is no action, and the review's line says so): submitting the draft moves the stock and finishes the action |
-| **Action** (*Done*) | its draft was submitted, or, for a markdown or a return (no draft), its owner closed the to-do or took **Done** (a step with a draft is not offered it). An open action the day after its act-by date e-mails its owner. **Cancel** (the reviewer or head office) drops a step; the item comes back in the next review, and the action says what to do with its draft |
+| **Review** (*Proposed*) | within a quarter of an hour the service writes in the stores and quantities left as they came, so head office reads what will go (sent back, its own figures are 0 again), with what each line is then worth; head office takes **Approve**, or writes why in *Head office's note*, saves and takes **Send back** (refused with no reason; the store's reviewer gets a new to-do). A line that is no transfer any more loses its *To store*. A review still *Proposed* the day after it was last saved rings the approvers' bell. Give no one both roles where a store's decision needs a second pair of eyes; where head office decides, one person may hold both, and then decides, proposes and approves a store's review |
+| **Review** (*Approved*) | its lines are read only in Desk; it lists its actions at the top and counts those *still open* |
+| **Action** (*Open*) | one per approved line that needs doing, with the line's note, an act-by date (a fortnight, unless the store changed it) and a to-do. A transfer is owned by whoever approved it, any other by the store's reviewer. A transfer is drafted as a Stock Entry (Material Transfer) per destination store, with both stores in its heading, a write-off as one Stock Entry (Material Issue), for no more than the store still has that day (the action's note says when it is less; with none left there is no action, and the review's line says so): submitting the draft moves the stock and finishes the action |
+| **Action** (*Done*) | its draft was submitted, or, for a markdown or a return (no draft), its owner closed the to-do or took **Done** (a step with a draft is not offered it). An open action is ticked *Late* the day after its act-by date, and its owner gets an e-mail |
+| **Action** (*Cancelled*) | **Cancel** (the reviewer or head office) drops an action, and the item comes back in the next review. Within a quarter of an hour the item is off its draft. When nothing else is on the draft, the draft says *Cancelled: delete this draft*: the app may not delete a stock entry, and an empty one cannot be saved. When the draft was submitted before the *Cancel*, the action says that the stock has moved |
 
-A draft transfer moves stock into another store: it is submitted by someone with the Stock User role who may see both stores (a store manager fenced to their own store may not). An open action follows the store's reviewer: name someone new on the store and its open actions and their to-dos move to them.
+A draft transfer moves stock into another store: it is submitted by someone with the Stock User role who may see both stores (a store manager fenced to their own store may not). An open action of the store's own follows its reviewer: name someone new on the store and those actions and their to-dos move to them. A transfer stays with whoever approved it.
 
 What an open transfer or write-off takes is left off the next review, and the rest of the item is listed: 6 of 18 approved, 12 still to decide. Once its draft is submitted the stock is gone, and the report counts what is left. An item with an open markdown or return, one done in the last 30 days (it takes time to sell the stock) or a *Keep* still before its *Act by* date is left off whole. A line not yet decided is always due a fortnight from the day's review.
 
@@ -49,7 +51,7 @@ What a partner usually changes:
 
 - **The rules:** `ags.py`: which items are listed (`candidates`, `MAX_LINES`), the act-by date (`ACT_BY_DAYS`), how long a done step keeps an item off (`DONE_DAYS`), which store is suggested and for how many (`share`, `MOST_DAYS`), what a line is worth (`price_of`), the drafts (`drafts_of`).
 - **The steps:** the two workflows in `manifest.json` (a second approval above a value, a *Return to supplier* drafted against the receipt).
-- **Who is told:** the overdue notification in `manifest.json`.
+- **Who is told:** the two notifications in `manifest.json` (an action overdue, a review left proposed), and who owns an action (`actions_of`).
 - **The names:** the record types in `manifest.json`; `AGS_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/aged_stock.md).
@@ -91,6 +93,7 @@ The tests: `python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'tes
 
 - It sets no price: a markdown is done the retailer's usual way (a price list, *Price approvals*), then the action is marked done.
 - It drafts no supplier return: that needs the receipt it returns against.
+- It does not stop a change to an approved line that comes over the API, or in a cell of a report: the lines are read only on the form. The product's *locked in state* rule lets nobody through, so it would also refuse the figures this service writes there.
 - It suggests stores for old stock only. Best sellers that run low in a store are a replenishment's work.
 - A *Transfer* typed for more than *Room* is not refused: head office reads both figures.
 - It shows what stock is worth at the shelf price, never at cost: a store manager reads it too.
@@ -107,6 +110,19 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.4.0
+
+- **Cancel** stops the goods: the item comes off its draft within a quarter of an hour, and a draft with nothing else on it says that it is to be deleted. Until now the item stayed on the draft, and only the action said to take it off. A site not updated gets this too, once the service is at this version, with the words in the draft's *Remarks*.
+- A transfer is owned by whoever approved the review, so its to-do and the overdue e-mail reach head office, who submits it. The action says who approved it.
+- The list of actions shows *To store*, and a draft's heading names its stores.
+- An action is ticked *Late* the day after its act-by date: filter the list on it.
+- A review lists its actions at the top and counts those still open. An approved review's lines are read only.
+- A line's note reaches the action and its to-do.
+- A move changed to a markdown no longer names a store.
+- A review left proposed since yesterday rings the approvers' bell.
+- **Send back** asks for a reason.
+- **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves the sites on 0.3.2 and before. No new right is asked, and neither workflow changes, so the retailer's own steps stay. Transfers already open keep the owner they have, and follow the store's reviewer as before. A review that was sent back with no reason gets the words *Head office gave no reason.*, or the site would refuse the store's next save.
 
 ### 0.3.2
 

@@ -26,16 +26,19 @@ NOW = 1765880000.0          # 2025-12-16, a fixed clock
 MANIFEST = json.load(open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8"))
 NEW = {ags.REVIEW: {"finished_as", "quantity_rule"}, ags.ACTION: {"finished_as", "checked_move"}, ags.LINE: set(ags.SUGGESTED)}
 NEWEST = {ags.REVIEW: {"company", "currency", "value"}, ags.LINE: set(ags.FIGURES)}      # 0.3.0's
+FOLLOWED = {ags.REVIEW: {"open_actions"}, ags.ACTION: {"late", "approved_by"}, "Stock Entry": {"pp_ags_note"}, ags.LINE: set()}      # 0.4.0's
+FIELDS = ((2, NEW), (3, NEWEST), (4, FOLLOWED))
+SERVICE, BOSS = "app@integration", "boss@hq"                                             # the app's own user; who takes a person's step
 
 
 class Shop:
-    """A stand-in retailer. ``new``: the app's version there: 3 (True), 2 (0.2.0) or 0 (0.1.0). A read that names a field that
+    """A stand-in retailer. ``new``: the app's version there: 4 (True), 3 (0.3.0), 2 (0.2.0) or 0 (0.1.0). A read that names a field that
     version does not have answers 417, a read it has no right to 403 (the sales, the stock and the tills before 0.2.0, the
     prices before 0.3.0), and a write's new fields are dropped, as the site does. A record read alone leaves its empty fields out. A step is taken only as the workflow allows the app's user,
     its condition read on the record as it was last saved, as the site does."""
 
     def __init__(self, new=True):
-        self.new, self.lock = 3 if new is True else int(new), threading.RLock()
+        self.new, self.lock = 4 if new is True else int(new), threading.RLock()
         self.docs = {}                       # doctype -> {name: doc}
         self.n = 0
         self.stores = {"Store A": {"company": "Co", "pp_ags_reviewer": "mgr@a"}, "Store B": {"company": "Co", "pp_ags_reviewer": "mgr@b"}}
@@ -92,7 +95,7 @@ class Shop:
             if not self.new:
                 if doctype in ("Stock Ledger Entry", "Bin", "POS Profile"):
                     raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
-            for level, there in ((2, NEW), (3, NEWEST)):
+            for level, there in FIELDS:
                 if self.new < level and named & (there.get(doctype, set()) | (there[ags.LINE] if doctype == ags.REVIEW else set())):
                     raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
             if self.new < 3 and doctype in ("Item Price", ags.VALUE):
@@ -141,7 +144,7 @@ class Shop:
     def _kept(self, doctype, body):
         """What the site keeps of a write: a field it does not have is dropped without a word."""
         def lacks(dt):
-            return (set() if self.new >= 2 else NEW.get(dt, set())) | (set() if self.new >= 3 else NEWEST.get(dt, set()))
+            return set().union(*(there.get(dt, set()) for level, there in FIELDS if self.new < level))
         out = {k: v for k, v in body.items() if k not in lacks(doctype)}
         if "lines" in out:
             out["lines"] = [{k: v for k, v in ln.items() if k not in lacks(ags.LINE)} for ln in out["lines"]]
@@ -153,7 +156,7 @@ class Shop:
                 raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "ValidationError")
             self.n += 1
             name = f"{doctype[:3].upper()}-{self.n}"
-            rec = dict(self._kept(doctype, json.loads(json.dumps(body))), name=name, docstatus=body.get("docstatus", 0), modified=f"2025-12-01 09:00:00.{self.n:06d}")
+            rec = dict(self._kept(doctype, json.loads(json.dumps(body))), name=name, docstatus=body.get("docstatus", 0), owner=SERVICE, modified_by=SERVICE, modified=f"2025-12-01 09:00:00.{self.n:06d}")
             if doctype == ags.REVIEW:
                 rec.setdefault("workflow_state", ags.R_DRAFT)
                 rec["actions_made"] = 0
@@ -175,15 +178,18 @@ class Shop:
                 key = (doctype, rec.get("workflow_state"), new["workflow_state"])
                 if key not in self.steps or not (self.steps[key] is None or eval(self.steps[key], {}, {"doc": types.SimpleNamespace(**dict({"checked_move": "", "draft": ""}, **rec))})):
                     raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "WorkflowPermissionError")
+            if self.new >= 4 and doctype == ags.REVIEW and new.get("workflow_state") == ags.R_SENT_BACK and not (new.get("head_office_note") or "").strip():
+                raise app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "ValidationError")          # the package's own save rule
             self.n += 1
             for i, ln in enumerate(new.get("lines") or []):
                 ln.setdefault("name", f"r{self.n}-{i}")                                  # a new row gets its name from the site
-            rec.update(new, modified=f"2025-12-01 09:00:00.{self.n:06d}")
+            rec.update(new, modified_by=SERVICE, modified=f"2025-12-01 09:00:00.{self.n:06d}")
             return dict(rec)
 
-    def person(self, doctype, name, state):
+    def person(self, doctype, name, state, who=BOSS):
         """A person's step under Actions: the state's mark is written, as the workflow says."""
         rec = self.all(doctype)[name]
+        rec["modified_by"] = who
         states = {st["state"]: st for w in MANIFEST["workflows"] if w["document_type"] == doctype for st in w["states"]}
         rec["workflow_state"] = state
         if state in states and self.new:

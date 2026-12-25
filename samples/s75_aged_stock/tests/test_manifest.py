@@ -35,10 +35,10 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_records_hold_what_the_service_writes(self):
         self.assertTrue(set(ags.LINE_FIELDS + ags.DECIDED) <= set(self.f[ags.LINE]))
-        self.assertTrue({"quantity_rule", "finished_as", "actions_made", "company", "currency", "value"} <= set(self.f[ags.REVIEW]))
+        self.assertTrue({"quantity_rule", "finished_as", "actions_made", "company", "currency", "value", "open_actions"} <= set(self.f[ags.REVIEW]))
         self.assertTrue({"company", "currency", "total", *ags.WORTH.values()} <= set(self.f[ags.VALUE]))
         a = {"store", "review", "line", "item", "treatment", "qty", "to_store", "action_owner", "act_by", "draft", "note",
-             "done_note", "finished_as", "checked_move"}
+             "done_note", "finished_as", "checked_move", "late", "approved_by"}
         self.assertTrue(a <= set(self.f[ags.ACTION]), a - set(self.f[ags.ACTION]))
         self.assertEqual(self.f[ags.LINE]["treatment"]["options"].split("\n")[1:], list(ags.TREATMENTS))
 
@@ -79,13 +79,17 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(all(c["read_only"] for c in got))
         self.assertEqual({c["fieldname"] for c in got}, set(ags.SUGGESTED + ags.FIGURES))
         self.assertEqual(next(c for c in got if c["fieldname"] == "suggested_store")["ignore_user_permissions"], 1)
-        self.assertEqual([c["fieldname"] for c in self.m["custom_fields"] if c not in got], [ags.field("reviewer"), ags.field("days")])
+        self.assertEqual([c["fieldname"] for c in self.m["custom_fields"] if c not in got], [ags.field("reviewer"), ags.field("days"), ags.field("note")])
 
     def test_an_updated_site_shows_the_form_a_new_one_does(self):
         """Release 26.12.0 keeps a property an update leaves out, and puts an update's new fields after the old ones."""
         fields = self.dt[ags.LINE]["fields"] + [c for c in self.m["custom_fields"] if c["dt"] == ags.LINE]
         self.assertEqual({f["fieldname"]: f.get("in_list_view") for f in fields if f["fieldname"] in ("stock", "oldest_days", "sold_there")}, {"stock": 0, "oldest_days": 0, "sold_there": 0})
-        self.assertEqual([f["fieldname"] for f in self.dt[ags.REVIEW]["fields"]], ["store", "review_date", "actions_made", "finished_as", "quantity_rule", "head_office_note", "lines", "value", "company", "currency"])
+        self.assertEqual([f["fieldname"] for f in self.dt[ags.REVIEW]["fields"]], ["store", "review_date", "actions_made", "finished_as", "quantity_rule", "head_office_note", "lines", "value", "company", "currency", "open_actions"])
+        order = json.loads(next(p["value"] for p in self.m["property_setters"] if p["property"] == "field_order"))      # and the count stands by *Actions made* on both
+        self.assertEqual((set(order), order.index("open_actions") - order.index("actions_made")), (set(self.f[ags.REVIEW]), 1))
+        self.assertEqual([f["fieldname"] for f in self.dt[ags.ACTION]["fields"]][-2:], ["late", "approved_by"])
+        self.assertEqual(self.f[ags.ACTION]["item"]["in_list_view"], 0)
 
     def test_the_table_fits_a_normal_window_with_whole_heads(self):
         """Pixels as the site gives them for one, two and three columns; about 720 are there at 1440 wide, and a head of six letters fits 60."""
@@ -136,6 +140,31 @@ class ManifestTest(unittest.TestCase):
             return bool(eval(cond, {}, {"doc": types.SimpleNamespace(workflow_state=state, finished_as=mark)}))
         self.assertEqual([rings(ags.A_OPEN), rings("Area manager checked"), rings(ags.A_DONE), rings(ags.A_CANCELLED), rings("Filed", ags.DONE)],
                          [True, True, False, False, False])
+
+    def test_the_list_of_actions_names_where_a_transfer_goes(self):
+        self.assertEqual([k for k, f in self.f[ags.ACTION].items() if f.get("in_list_view")], ["store", "treatment", "qty", "to_store", "act_by"])           # one more squeezes the item's name
+        self.assertNotIn("in_standard_filter", self.f[ags.ACTION]["late"])                # Desk would turn a filter on a tick into *not ticked*
+
+    def test_a_review_shows_its_steps(self):
+        self.assertEqual([(x["doctype"], x["link_doctype"], x["link_fieldname"]) for x in self.m["links"]], [(ags.REVIEW, ags.ACTION, "review")])
+
+    def test_a_reason_is_asked_to_send_back_and_never_at_another_step(self):
+        r, = self.m["save_rules"]
+        self.assertEqual((r["record_type"], r["kind"], r["field"], r["conditions"]),
+                         (ags.REVIEW, "required_when", "head_office_note", [{"field": "workflow_state", "operator": "=", "value": ags.R_SENT_BACK}]))
+        self.assertLessEqual(len(r["message"]), 140)
+
+    def test_an_approved_reviews_lines_are_read_only_at_a_state_after_it_too(self):
+        cond = self.f[ags.REVIEW]["lines"]["read_only_depends_on"]
+        self.assertEqual(cond, "eval:doc.finished_as")                                   # the mark: no lock on the site, or the service could not write its figures there
+        self.assertFalse([r for r in self.m["save_rules"] if r["kind"] == "locked_in_state"])
+
+    def test_a_review_left_proposed_rings_the_approvers_bell_the_day_after(self):
+        n = self.m["notifications"][1]
+        self.assertEqual((n["document_type"], n["event"], n["date_changed"], n["days_in_advance"], n["channel"], n["recipients"]),
+                         (ags.REVIEW, "Days After", "modified", 1, "System Notification", [{"receiver_by_role": ags.APPROVER}]))
+        self.assertEqual([bool(eval(n["condition"], {}, {"doc": types.SimpleNamespace(workflow_state=s, finished_as=f)})) for s, f in (
+            (ags.R_DRAFT, ""), (ags.R_PROPOSED, ""), (ags.R_SENT_BACK, ""), (ags.R_APPROVED, ags.APPROVED), ("Area manager checked", ""))], [False, True, False, False, False])
 
     def test_no_person_reads_a_code_name(self):
         words = self.m["translations"][0]["words"]
