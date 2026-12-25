@@ -63,9 +63,9 @@ class SendToStores:
 
     @staticmethod
     def out_list(door) -> list:
-        """The allocations not sent yet and those not carried out, then the last few that are: [name, title, state, sent, how far]."""
-        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "workflow_state", "decided", "how_far", "carried_out"], [["canceled_on", "is", "not set"], ["decided", "!=", rng.NO]], order_by="modified desc", limit=60)
-        return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), r.get("how_far") or ""] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
+        """The allocations not sent yet and those not carried out, then the last few that are: [name, title, state, sent, how far, or that it needs a look]."""
+        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "workflow_state", "decided", "how_far", "carried_out", "needs_look"], [["canceled_on", "is", "not set"], ["decided", "!=", rng.NO]], order_by="modified desc", limit=60)
+        return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).rstrip(".")] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
 
     @staticmethod
     def may_send(seen) -> None:

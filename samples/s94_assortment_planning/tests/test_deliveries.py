@@ -450,6 +450,20 @@ class PromisedTest(Out):
         self.run_pass(1)
         self.assertEqual(self.units(), 42)
 
+    def test_a_first_order_does_not_count_goods_that_are_being_sent_out(self):
+        import retailer
+        self.out("send", name=self.example())
+        site = retailer.Site(self.d, self.svc.now())
+        self.assertEqual(site.requested({self.ten})[0], {(self.ten, "Depot"): 42})
+        first = self.drafts(self.d.all(rng.ALLOCATION)[0]["name"])["Pier Nine"]
+        self.d.move(first["name"])                           # submitted: it is off the shelf itself
+        self.assertEqual(site.requested({self.ten})[0], {(self.ten, "Depot"): 30})
+        for r in self.d.all(rng.ALLOCATION)[0]["transfers"]:
+            if r["store"] == "Riverside":                    # refused: given, and not drafted
+                self.d.delete(SE, r["transfer"])
+                r["transfer"] = ""
+        self.assertEqual(site.requested({self.ten})[0], {(self.ten, "Depot"): 30})
+
     def test_two_splits_of_one_receipt_send_it_once(self):
         self.d._shelf(self.ten, "Depot", 100)                # there is older stock: the shelf alone would let both go
         a, b = self.example(), self.example()
@@ -556,6 +570,7 @@ class FollowTest(Out):
         self.assertEqual((self.a(self.name)["how_far"], self.a(self.name)["carried_out"], self.a(self.name)["needs_look"]), ("7 transfers: 4 drafts, 1 on its way, 1 submitted or received, 1 deleted or canceled.", 0, ""))
         self.run_pass(3)
         self.assertIn("Still drafts, 3 days on: ", self.a(self.name)["needs_look"])
+        self.assertIn([self.name, "Receipt PR-1", "Sent to the warehouse", 1, "needs a look"], self.svc.out_list(self.d))
         for s in ("Harbour Mall", "Pier Nine", "Union Square", "Station Hall"):
             self.d.move(self.e[s])
         self.d.take_in(self.e["Old Town"])

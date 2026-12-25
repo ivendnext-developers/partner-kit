@@ -371,7 +371,7 @@ class Site:
         return {c for c, r in row.items() if c in own or r.get("item_group") in groups or r.get("brand") in brands}
 
     def requested(self, codes) -> tuple[dict, dict]:
-        """({(item, warehouse): what open transfer requests still take from it}, {(item, warehouse): what purchase requests nobody has
+        """({(item, warehouse): what open transfer requests still take from it, and the goods sent out on *Send to stores* that nobody has submitted}, {(item, warehouse): what purchase requests nobody has
         submitted yet would bring it}). The stock record counts neither."""
         t, taken, asked = "Material Request Item", {}, {}
         fields = ["name", "docstatus", "material_request_type as type", *(f"{child(t, f)} as {a}" for f, a in (("item_code", "item"), ("warehouse", "store"), ("from_warehouse", "source"), ("stock_qty", "qty"), ("ordered_qty", "sent")))]
@@ -383,6 +383,10 @@ class Site:
             elif r["type"] == "Purchase" and not rng.num(r["docstatus"]):
                 k = (r["item"], r["store"])
                 asked[k] = asked.get(k, 0.0) + rng.num(r["qty"])
+        sed = "Stock Entry Detail"
+        out = [(r["item"], r["source"], rng.num(r["qty"])) for r in by_names(lambda b: self.door.rows("Stock Entry", [f"{child(sed, f)} as {a}" for f, a in (("item_code", "item"), ("s_warehouse", "source"), ("transfer_qty", "qty"))], [["docstatus", "=", 0], [rng.SENT_FROM, "is", "set"], [sed, "item_code", "in", b]]), codes)]
+        for item, source, q in [*out, *((i, w, q) for i, _s, w, q in self.undrafted(codes, ""))]:
+            taken[item, source] = taken.get((item, source), 0.0) + q
         return taken, asked
 
     def goods(self, codes, warehouse: str, but: str = "") -> tuple[dict, dict]:
@@ -406,7 +410,7 @@ class Site:
         for b in bins:
             k = (b["item_code"], b["warehouse"])
             has[k] = rng.num(b.get("actual_qty"))
-            more(coming, k, rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty")))
+            more(coming, k, sum(rng.num(b.get(f)) for f in ("ordered_qty", "indented_qty")))
             if b["warehouse"] == warehouse:
                 here[b["item_code"]] = b
         for r in asks:

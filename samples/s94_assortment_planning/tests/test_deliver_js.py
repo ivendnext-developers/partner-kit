@@ -66,7 +66,9 @@ class DeliverTest(unittest.TestCase):
         self.assertEqual(out["heads"], ["Send", "Store", "Sells a week", "9", "10", "In all", "What to know"])
         self.assertEqual([r[:6] for r in out["stores"]], [[True, "Airport", "0.9", "4", "0", "4"], [True, "Pier 9", "3.7", "12", "42", "54"]])
         self.assertEqual(out["items"][0][1:6], ["58", "100", "", "", "58"])
-        self.assertEqual(out["which"][1:], [["Not sent yet", ["Spring"]], ["Sent to the warehouse", ["Winter"]]])
+        self.assertIn("Shared by what each store sells of Shoes,", out["foot"])
+        self.assertIn("take Cancel under Actions", out["told"])
+        self.assertEqual(out["which"][1:], [["Not sent yet", ["Spring"]], ["Sent to the warehouse", ["Winter (2 transfers)"]]])
 
     def test_what_a_style_holds_back_is_said_once_and_what_must_be_put_right_by_its_size(self):
         out = self.run_(OPENED, out_show={**SHOW, "items": [item("I9", "9", may=20, goes_out=12, stays="8 held back."), item("I10", "10", goes_out=30, stays="No store has sold any yet: shared evenly. 12 held back.")]})

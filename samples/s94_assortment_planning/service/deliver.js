@@ -114,7 +114,7 @@
   }
   function list() {
     var sel = put($("which")); sel.appendChild(option("", "New: pick the goods")); var drafts = make("optgroup"), out = make("optgroup"); drafts.label = "Not sent yet"; out.label = "Sent to the warehouse";
-    S.open.forEach(function (o) { (o[3] ? out : drafts).appendChild(option(o[0], o[1] + (o[3] ? "" : o[2] === "Draft" ? "" : " (" + o[2] + ")"))); }); [drafts, out].forEach(function (g) { if (g.children.length) sel.appendChild(g); });
+    S.open.forEach(function (o) { (o[3] ? out : drafts).appendChild(option(o[0], o[1] + (o[3] ? o[4] ? " (" + o[4] + ")" : "" : o[2] === "Draft" ? "" : " (" + o[2] + ")"))); }); [drafts, out].forEach(function (g) { if (g.children.length) sel.appendChild(g); });
     if (S.doc && !S.open.some(function (o) { return o[0] === S.doc.name; })) sel.appendChild(option(S.doc.name, S.doc.allocation_title)); sel.value = S.doc ? S.doc.name : "";
   }
 
@@ -189,7 +189,7 @@
     });
     foot(order.length, 1, true);
   }
-  function foot(stores, u, all) { $("stores-foot").textContent = !stores ? "No store has it in its range today. Add it under Range plan, then press Work it out again." : (all ? "Has counts what is coming too. " : "") + (u > 1 ? "Counted in cases of " + n(u) + ". " : "") + (can() ? "Type over what a store gets; empty the box to go back to the split." : ""); }
+  function foot(stores, u, all) { $("stores-foot").textContent = !stores ? "No store has it in its range today. Add it under Range plan, then press Work it out again." : (S.doc.share_by === "This category's weekly sales" ? "Shared by what each store sells of " + (S.doc.group || "the category") + ", the item group that holds all of this. " : "Shared by what each store sold of it in the last four weeks. ") + (all ? "Has counts what is coming too. " : "") + (u > 1 ? "Counted in cases of " + n(u) + ". " : "") + (can() ? "Type over what a store gets; empty the box to go back to the split." : ""); }
 
   /* ── what is typed ── */
   function set(names, put_, store) {
@@ -217,6 +217,7 @@
   function told() {
     var d = S.doc, box_ = put($("told")); box_.appendChild(make("p", "", "From " + d.warehouse + (d.receipt ? ", receipt " + d.receipt : "") + "." + (d.draft ? "" : d.drafted ? " " + d.how_far : d.sent ? " Its transfers are being drafted, usually within five minutes." : d.state === "Canceled" ? " It was canceled." : " It stands at " + d.state + ": the next step is under Actions, on the record, under Store allocation in the menu.")));
     (d.shared_again + "\n" + d.needs_look).split("\n").filter(Boolean).forEach(function (w) { var p = make("p", "rng-warn", w); p.dir = "auto"; box_.appendChild(p); });
+    if (d.draft) box_.appendChild(make("p", "ivn-help", "Not needed? Open it under Store allocation, in the menu, and take Cancel under Actions."));
     if (d.transfers.length) {
       var t = make("table", "rng-by"), h = make("tr"), b = make("div", "rng-by-box"); [["Store"], ["Transfer"], ["Drafted", 1], ["Moved", 1], ["What became of it"]].forEach(function (x) { h.appendChild(make("th", x[1] ? "is-num" : "", x[0])); }); t.appendChild(h);
       d.transfers.forEach(function (r) { var tr = make("tr"); tr.appendChild(storeCell(r[0])); tr.appendChild(make("td", "", r[1])); tr.appendChild(make("td", "is-num", n(r[2]))); tr.appendChild(make("td", "is-num", r[3] ? n(r[3]) : "")); tr.appendChild(make("td", "", r[4])); t.appendChild(tr); }); b.appendChild(t); box_.appendChild(b);
