@@ -125,7 +125,7 @@ class BudgetTest(unittest.TestCase):
 
     def test_older_orders_are_said_and_listed(self):
         out = self.run_(["press", "See them"], otb_read={**READ, "older": [14, 82300]}, otb_lines={"state": "ok", "all": 0, "more": 0, "lines": []})
-        self.assertIn("14 older orders, 82,300 still to come on them, are not counted, since they were due before your first budget. Close them, or they stay out.", out["older"])
+        self.assertIn("14 older orders, 82,300 still to come on them, are not counted, since they were due before your first budget. Close those whose goods will not come.", out["older"])
         self.assertEqual((self.sent(out, "otb_lines")[0]["what"], out["lines"][0]), ("older", "Older orders, not counted"))
 
     def test_a_reading_that_fails_leaves_the_last_good_figures_with_their_own_time(self):

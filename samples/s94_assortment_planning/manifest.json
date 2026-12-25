@@ -3472,18 +3472,6 @@
  ],
  "save_rules": [
   {
-   "rule_name": "PP RNG one budget a category and month",
-   "record_type": "PP RNG Category Budget",
-   "kind": "unique_across",
-   "mode": "refuse",
-   "field": "item_group",
-   "scope_fields": [
-    "month",
-    "company"
-   ],
-   "message": "This category has a budget for this month already. Open that one and change it."
-  },
-  {
    "rule_name": "PP RNG a line names where",
    "record_type": "PP RNG Range Change Line",
    "kind": "required_when",
@@ -4222,7 +4210,6 @@
     "PP RNG Range change canceled": "Range change canceled",
     "PP RNG Store range notice": "Store range notice",
     "PP RNG Store range notice canceled": "Store range notice canceled",
-    "PP RNG one budget a category and month": "One budget for a category and month",
     "PP RNG a line names where": "A line names a cluster or a store",
     "PP RNG lines change in Draft only": "Lines change in Draft only"
    }

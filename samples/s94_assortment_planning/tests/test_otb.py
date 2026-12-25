@@ -48,7 +48,6 @@ class OpenTest(unittest.TestCase):
         due, past = {(RUN, "2026-05"): 80000, ("Boots", "2026-06"): 2300, (RUN, FEB): 100}, {"2026-05": {"PO-1": 50000, "PO-2": 30000}, "2026-06": {"PO-2": 2300}, FEB: {"PO-3": 100}}
         o = opened({(RUN, FEB): 1000, (RUN, MAR): 1000}, None, due, past)
         self.assertEqual((o.at(RUN, MAR).late, o.older()), (100, (2, 82300)))      # an order due in two old months is one order
-        self.assertEqual(otb.older_said(2, 82300, "USD"), "2 older orders, 82,300 USD still to come on them, are not counted. Close them, or they stay out.")
         o = opened({}, None, due, past)                      # no budget at all: nothing is late yet
         self.assertEqual((o.at(RUN, MAR).late, o.older()[0]), (0, 3))
 

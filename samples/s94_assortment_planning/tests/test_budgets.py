@@ -194,15 +194,15 @@ class TypedTest(Money):
         self.assertEqual(self.has("Shoes")[4], 75)
 
     def test_a_file_imported_again_takes_the_place_of_the_first(self):
-        """The sheet names each month by its last day, and the pass moved the first import to the first of the month: the site's own rule sees two days."""
-        load = lambda v: self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": "2027-02-28", "company": "Ace", "budget": v})      # noqa: E731
+        """Exported, corrected and imported again, each month on its first day; or from a sheet that names it by its last."""
+        load = lambda v, d="2027-02-01": self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": d, "company": "Ace", "budget": v})      # noqa: E731
         load(100)
         self.run_pass()
         load(130)
         self.assertEqual(self.has("Shoes")[0], 130)
         self.run_pass()
         self.assertEqual([(b["month"], b["budget"], b["stands"]) for b in self.d.all(rng.BUDGET)], [("2027-02-01", 130, "130 open")])
-        load(140)
+        load(140, "2027-02-28")
         self.put(("Shoes", FEB, "150", 140))                 # typed over before the pass came by
         self.assertEqual([(b["month"], b["budget"]) for b in self.d.all(rng.BUDGET)], [("2027-02-01", 150)])
 
@@ -265,6 +265,31 @@ class ChangeTest(Money, Firsts):
         self.send(b)
         self.run_pass()
         self.assertEqual(self.said(a)[0], "Shoes, March 2027: this change buys 900 USD. 400 is open after what other changes plan. It passes the budget by 500.")
+
+    def test_a_change_that_goes_makes_room_for_the_one_that_waits(self):
+        self.put(("Shoes", MAR, "1000"))
+        for go in (lambda c: self.d.step(c, "Take back"), lambda c: self.d.step(c, "Reject"), lambda c: (self.d.step(c, "Approve"), self.run_pass(), self.d.step(c, "Cancel"))):
+            a, b = self.launch(title="First"), self.launch(4, "TR2/Sand", title="Second")
+            self.send(a)
+            self.send(b)
+            self.run_pass()
+            self.assertIn("400 is open after what other changes plan. It passes the budget by 500.", self.said(a)[0])
+            go(b)
+            self.run_pass()
+            self.assertEqual(self.said(a)[0], "Shoes, March 2027: this change buys 900 USD. 1,000 is open. It fits: 100 stays open.")
+            self.d.step(a, "Take back")
+            self.run_pass()
+
+    def test_a_budget_is_saved_though_what_waits_could_not_be_said(self):
+        self.put(("Shoes", MAR, "1000"))
+        c = self.launch()
+        self.send(c)
+        self.d.fail = lambda what, *about: TenantError("GET Purchase Receipt -> URLError") if about[0] == "Purchase Receipt" else None
+        a = self.put(("Shoes", MAR, "1500", 1000))
+        self.assertEqual((self.cell(a, "Shoes", MAR)[0], self.budget("Shoes", MAR)["budget"]), (1500, 1500))
+        self.d.fail = None
+        self.run_pass(1)
+        self.assertIn("1,500 is open", self.said(c)[0])
 
     def test_the_planner_reads_it_as_she_sends_the_change_from_the_page(self):
         self.put(("Shoes", MAR, "1000"))

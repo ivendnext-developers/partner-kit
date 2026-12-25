@@ -364,6 +364,8 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, FirstOrders):
         back = by_names(lambda b: door.rows(rng.CHANGE, ["name"], [["name", "in", b], ["workflow_state", "in", [rng.DRAFT, rng.REJECTED]], ["asked", "=", 0], ["progress", "is", "not set"]]), waiting)
         for x in [x for r in back for x in waiting[r["name"]]]:
             door.delete(rng.NOTICE, x)
+        if back:
+            self.others_again(door)
         return len(back)
 
     def approved(self, door, site: Site, end: float) -> int:
@@ -477,6 +479,8 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, FirstOrders):
                 self.drop_notices(door, r["name"])
             door.update_many(rng.NOTICE, [{"name": x["name"], "status": rng.NO} for x in door.rows(rng.NOTICE, ["name"], [["range_change", "=", r["name"]], ["status", "=", rng.ON]])])
             door.update(rng.CHANGE, r["name"], {"canceled_on": site.today.isoformat(), "how_far": "Canceled: no level was started and none was stopped.", "first_look": left, "to_draft": 0})
+        if todo:
+            self.others_again(door)
         return len(todo)
 
     # ---- the levels, each on its day -------------------------------------------------------------------------------------

@@ -233,10 +233,6 @@ def price(rows: list, last: float, factors: dict, unit: str, today: datetime.dat
     return best[1] if best else (num(last) or None)
 
 
-def older_said(count: int, amount: float, currency: str) -> str:
-    return f"{many(count, 'older order')}, {money(amount)} {currency} still to come on {'it' if count == 1 else 'them'}, {'is' if count == 1 else 'are'} not counted. Close {'it' if count == 1 else 'them'}, or {'it stays' if count == 1 else 'they stay'} out." if count else ""
-
-
 def pasted(rows: list, categories: list, months: list, every: list) -> tuple[list, list]:
     """A block of a spreadsheet, as cells [(category, month, words)] and what was left out. ``rows`` its cells as text; ``categories`` and ``months`` those on the
     screen from the cell it was pasted into; ``every`` all the categories. A first column of names is read by name, and a first row of months by month. **Where the

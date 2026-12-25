@@ -138,8 +138,6 @@ class Door:
             if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
                 to = n["recipients"][0]
                 self.mail.append(("readers" if "receiver_by_role" in to else doc[to["receiver_by_document_field"]], doc.get("status") or ("Canceled" if doc.get("canceled_on") else "Approved"), doc.get("store") or doc["name"]))
-        if doctype == self.rng.BUDGET and [d for d in self.all(doctype, item_group=doc["item_group"], company=doc["company"], month=doc["month"]) if d["name"] != doc["name"]]:
-            raise self.app.TenantError("a second budget", 417, "ValidationError", "This category has a budget for this month already.")
         if doctype in (self.rng.RANGE, self.rng.READING) and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:
             raise self.app.TenantError("a second line for one pair", 409, "UniqueValidationError")
 

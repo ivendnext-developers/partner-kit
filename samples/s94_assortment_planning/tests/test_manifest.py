@@ -130,8 +130,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(rules["only_in_draft"]["conditions"], [{"field": "change_state", "operator": "!=", "value": rng.DRAFT}])
         self.assertEqual(self.f[rng.LINE]["change_state"]["fetch_from"], "range_change.workflow_state")
         self.assertEqual(rules["cluster"]["conditions"], [{"field": "store", "operator": "is not set"}])
-        self.assertEqual({r["record_type"] for k, r in rules.items() if k != "item_group"}, {rng.LINE})
-        self.assertEqual((rules["item_group"]["record_type"], rules["item_group"]["kind"], rules["item_group"]["scope_fields"]), (rng.BUDGET, "unique_across", ["month", "company"]))
+        self.assertEqual({r["record_type"] for r in rules.values()}, {rng.LINE})      # none on a budget: a file imported again takes the place of the first
 
     def test_a_store_is_told_at_its_own_address_never_through_a_role(self):
         for x in self.m["notifications"]:

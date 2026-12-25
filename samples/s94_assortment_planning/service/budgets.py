@@ -16,6 +16,7 @@ figure is typed many times a minute, so what was read stays in this process for 
 from __future__ import annotations
 
 import datetime
+import json
 import time
 
 import otb
@@ -234,7 +235,10 @@ class OpenToBuy:
         basis = self.otb_kept(door, seen.site, company, min(months[0], now))
         self.save_budgets(door, company, new, have, otb.Open(otb.Tree(list(seen.groups.values())), basis, budgets, seen.site.today), basis)
         if new:
-            self.say_again(door, seen.site, company, budgets)
+            try:
+                self.say_again(door, seen.site, company, budgets)
+            except TenantError as e:                         # the budget is saved: what waits is said by the next pass, which finds it a day old at the latest
+                print(json.dumps({"budget_not_said": e.code or 0}), flush=True)
         said = [f"{w}." for w in wrong] + [otb.unread(bad)] * bool(bad)
         if clash:
             said.append(f"Somebody else changed {rng.many(len(clash), 'budget')} since this page was read: {rng.named(f'{g}, {otb.said(m)}' for g, m in clash)}. The page shows what is there now: look, and type yours again.")
@@ -320,12 +324,16 @@ class OpenToBuy:
             for c in companies:
                 rows, now = self.budget_rows(door, company=c), otb.month_of(site.today)
                 out += self.words_for(door, site, c, self.otb_basis(door, site, c, now), self.budgets_of(rows), {change}, len(companies) > 1)[change]
-            if out:                                          # and less is open now for the others that wait: the next pass says it on them
-                door.update_many(rng.CHANGE, [{"name": c["name"], "budget_on": ""} for c in self.otb_waiting(door) if c["name"] != change])
+            if out:
+                self.others_again(door, change)
             return {"against_budget": self.dated_words(out, site), "budget_on": self.otb_clock(site)}
         except TenantError as e:
-            print(f'{{"budget_not_read": "{type(e).__name__}", "code": {e.code or 0}}}', flush=True)
+            print(json.dumps({"budget_not_read": e.code or 0}), flush=True)
             return {"against_budget": "", "budget_on": ""}
+
+    def others_again(self, door, but: str = "") -> None:
+        """A change was sent, taken back, rejected or canceled: more is open now, or less, for the others that wait. The next pass says it on them."""
+        door.update_many(rng.CHANGE, [{"name": c["name"], "budget_on": ""} for c in self.otb_waiting(door) if c["name"] != but and c.get("budget_on")])
 
     def dated_words(self, words: list, site: Site) -> str:
         clock = self.otb_clock(site)
