@@ -2,7 +2,7 @@
 
 Start here when you want working code to begin from. A sample shows one way into iVendNext, once, with its tests. Pick the sample nearest to your project, run it against your sandbox, and change it. A reference app is a whole product built through those ways in. Each card's command makes an app: put your company's first word in place of `acme`.
 
-The samples are grouped by the job they do, under the same jobs as the [App library](https://library.ivendnext.app/apps): a sample that is also a listed app sits under that app's job. A sample with a planning tool is under *Planning* as well as under its own job. Narrow the list by words, job, industry and way in, together. The page's address keeps your choice, so you can send the list you see as a link.
+The samples are grouped by the job they do, under the same jobs as the [App library](https://library.ivendnext.app/apps). Where a sample is also an app in the library, it sits under that app's job. A sample with a planning tool (a screen where someone decides ahead, such as what to buy or prepare) is under *Planning* as well as under its own job. Narrow the list by words, job, industry and way in, together; the way in is how the app reaches iVendNext, such as a till key or a manifest. With an industry chosen, its own samples come first in each group. The page's address keeps your choice, so you can send the list you see as a link.
 
 {{samples: cards}}
 

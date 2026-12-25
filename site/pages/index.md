@@ -20,7 +20,7 @@ The guide on this site shows how to build the behavior a customer wants on iVend
 
 ## Samples for your customer's industry
 
-Working code to start from, already narrowed to one industry. Each list holds the samples made for that industry and the ones that fit every industry. On the page you can narrow it further by job, such as *Stock* or *Planning*.
+Working code to start from, already narrowed to one industry. Each list, and the number on its link, holds the samples made for that industry and the ones that fit every industry. On the page you can narrow it further by job, such as *Stock* or *Planning*.
 
 {{samples: industries}}
 

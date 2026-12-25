@@ -354,6 +354,7 @@ main.home .section-card a.site-btn-ghost { color: var(--site-ink); }
 .card p.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: var(--ivn-s2) 0 var(--ivn-s3); }
 .chip { font: 600 .76rem/1.5 var(--site-display); padding: .08rem .55rem; border-radius: var(--site-radius-pill); background: var(--ivn-surface-2); color: var(--ivn-text); }
 .chip.door { background: var(--site-tint); color: var(--site-accent-ink); }
+.cards.samples > .own { order: -1; }                    /* samples.js: the chosen industry's own samples first */
 .chip.job { background: var(--ivn-surface); border: 1px solid var(--ivn-border-strong); }
 .ind-links { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ind-links a.chip { text-decoration: none; padding: .3rem .8rem; font-size: .85rem; border: 1px solid var(--ivn-border-strong); background: var(--ivn-surface); }

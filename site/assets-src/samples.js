@@ -1,7 +1,8 @@
 /* site/assets-src/samples.js — the Samples page's filters: words, job, industry and way in.
  *
  * A card shows when it matches all four; a sample for every industry shows under each industry. A group with no card left
- * hides, with its line in On this page, and a group's count follows the filter. The choice is kept in the page's address
+ * hides, with its line in On this page, and a group's count follows the filter. With an industry chosen, the samples that
+ * name it come first in each group, before the ones for every industry. The choice is kept in the page's address
  * (?q=&job=&industry=&way=), so a link opens the same list, and the count beside each choice is what it would show with the
  * other choices as they are. A sample with a planning tool has a second card under Planning; it is counted once. The cards
  * carry what is matched in data- attributes (site/gallery.py). Nothing is sent or stored. Without script the form stays
@@ -69,7 +70,10 @@
     }
     function run(e) {
       var f = chosen(), n = count(cards, f);
-      nodes.forEach(function (c, i) { c.hidden = !matches(cards[i], f); });
+      nodes.forEach(function (c, i) {
+        c.hidden = !matches(cards[i], f);
+        if (c.classList) c.classList.toggle("own", !!f.industry && cards[i].industries.indexOf(f.industry) >= 0);   // site.css puts these first
+      });
       groups.forEach(function (x) {
         var shown = x.g.querySelectorAll(".card.sample:not([hidden])").length, c = x.g.querySelector(".gcount");
         x.g.hidden = !shown;
