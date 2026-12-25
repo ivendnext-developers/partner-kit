@@ -104,6 +104,8 @@ The sample's workflow has five states. The service never asks for a state by its
 <a id="what-a-step-sold"></a>
 ## What a step sold
 
+![A plan that was stopped on its first day, on a demo site: 11 units sold in step 1, 402.80 of sales and 218.70 of discount, and 255 units left, by store](../samples/s95_season_markdown_plan/screenshots/02_results.png)
+
 Each sale keeps a row in `custom_promotions` for each line a promotion priced. One list read of POS Invoice joins those rows with the sale's lines, added up by promotion, item and store (`Site.rung`):
 
 - Keep the pairs where `item_row_reference` is the line's `idx`: a row stands beside every line of its sale.
