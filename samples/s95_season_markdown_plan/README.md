@@ -2,20 +2,23 @@
 
 A chain ends a season in steps: 30% off, then 50%, then 70%, and whatever is left on the last day. Today that is often a spreadsheet, rebuilt each week from two reports. This app keeps the plan in iVendNext Desk. A buyer names the stores, up to four steps and up to 300 lines, and presses **Work out**. Beside each line she reads what is on hand at those stores, how fast it sells, and what the stock on hand is worth at each step's prices.
 
-**This version plans.** It changes no price, sets up no promotion and asks nobody's approval. The [recipe](../../recipes/season_markdown_plan.md#a-step-at-the-tills) says what your app must send to put a step on the tills.
+When somebody approves the plan, each step becomes a promotion in iVendNext for those stores and dates, and the tills charge it from its first day. Each store gets a notice with its own prices. After the last day the plan shows what each step sold and what is left.
 
 | Where | What happens |
 |---|---|
 | **Markdown plan**, its steps | a first day and a percentage off the ticket price, for each step. **Work out** adds what the stock on hand would bring at the step's prices, what the step takes off, how that stands against cost, and how many lines sell below cost |
 | its lines | a style, or an item with no sizes. A line can start at a later step, or take a percentage of its own at any step. It shows on hand, sold through, weeks of stock and, opened, every other figure |
 | **Add lines** | asks for an item group, and a brand if the buyer wants one, and adds a line for each style in stock at the plan's stores |
-| *What to put right* | each mistake that would put a wrong sum in the plan, or a wrong price on a till once somebody carries it out, said as what to do |
+| *What stands in the way of approval* | each mistake that would put a wrong price on a till or a wrong sum in front of the approver, said as what to do |
+| **Send for approval** | works the plan out once more and sends it, when nothing stands in the way. The approver takes **Approve** or **Send back** under **Actions** |
+| the tills | follow the plan as last approved. A change reaches them when it is approved. **Stop the plan** takes everything off |
+| **Markdown notice** | one for each store, by e-mail and in Desk: its prices from each date, when to change the signs, how to check a till |
 
 Nothing is a forecast and nothing is suggested. Every figure is a count, a price, or one multiplied by the other, and the screen says how each is made.
 
 **Industries:** Fashion and footwear, Hardware and DIY, Grocery
 
-**When to use it:** a retailer marks seasonal goods down in steps and wants to see what each step is worth before it starts.
+**When to use it:** a retailer marks seasonal goods down in steps, at some stores or all, and wants to see what each step is worth and what it sold.
 
 ## Start from it
 
@@ -27,31 +30,35 @@ ivn new acme_season --from s95
 
 What a partner usually changes:
 
-- **What must be put right:** `put_right` in `mdp.py`. A retailer with a deepest markdown of its own adds a line there.
+- **What stands in the way of approval:** `put_right` in `mdp.py`. A retailer with a deepest markdown of its own adds a line there.
 - **What counts as sold:** `Site.sold` in `service/retailer.py` reads the stock ledger, so a sale counts once, however it was rung, ordered or delivered.
 - **How far back sales are counted when nobody says:** `SOLD_WEEKS` in `mdp.py`, 13 weeks before the first step.
+- **Its place among the retailer's other promotions:** `FIRST` in `offers.py`. A step stands before a promotion that nobody ordered.
+- **What a store reads:** `TILL` on the notice, and the print format, in `manifest.json`; `notice` in `offers.py`.
 - **The hour of the night's work:** `NIGHT` in `service/app.py`, 02:00 on the site's clock. A plan begun today waits for its buyer's own press until then.
 - **The names:** the record types in `manifest.json`; `MDP_PREFIX` names them for the service.
 
 More: the [recipe](../../recipes/season_markdown_plan.md).
 
-**Who needs a licence:** a Desk user for each person who makes or reads a plan.
+**Who needs a licence:** a Desk user for each person who makes, approves or reads a plan. A store reads its notice by e-mail.
 
 **The customer sets, in this order:**
 
-1. Give the buyers *Markdown planner*, and anyone who should only read plans *Markdown reader*. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile.
+1. Give the buyers *Markdown planner*, whoever says yes *Markdown approver*, and anyone who should only read plans and notices *Markdown reader*. One person may hold the first two. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile.
 2. Check that each store's Warehouse record has *Is Retail Store* ticked and a selling price list. A plan that names no store is for every store with that tick.
+3. Fill in **Email Address** on each store's Warehouse record (iVendNext hides that field; the install shows it): its notice goes there. A store with none finds it in Desk.
 
 There is no settings record. On release 26.12.0 the administrator reads one line after the install, `'planning_screens' is not a kind this product installs`. Nothing is needed from them.
 
 What the app's role may do, and no more:
 
-- on the record type the app adds, read and write a plan (`permissions` in `manifest.json`);
-- from `role_rights`, read Item, Item Group, Warehouse, POS Profile, Bin, Stock Ledger Entry, POS Invoice, Item Price, Price List, Company, Currency, System Settings, Selling Settings, and the two kinds of tax template.
+- on the record types the app adds, read and write a plan, and make a notice (`permissions` in `manifest.json`);
+- read, create and write *Promotion Bonus Buys Master*. The role could change any promotion of the site; the service writes only those whose id is a plan's own (`MDP-00012-S1-1`);
+- from `role_rights`, read Item, Item Group, Warehouse, POS Profile, Bin, Stock Ledger Entry, POS Invoice, Item Price, Price List, Company, Currency, System Settings, Selling Settings, Retail Setting, Retail Device Trust, and the two kinds of tax template.
 
-It asks for named fields. Of the tills' sales it reads one sum, by item and store: the units sold and not posted yet. It reads no customer, no supplier and no cashier, and asks only for general prices, never one made for a customer. It keeps nothing between presses.
+It asks for named fields. Of the tills' sales it reads sums, by item, store and promotion. It reads no customer, no supplier and no cashier, and asks only for general prices, never one made for a customer. It keeps nothing between presses.
 
-A plan names many stores. A planner who is limited to one store still opens it, and reads the figures of all its stores.
+A plan names many stores. A planner who is limited to one store still opens it, and reads the figures of all its stores. A notice names one store: a store manager limited to that store reads that one and no other. *Markdown reader* opens the plans too, with their costs; a store that should not see those reads its notice by e-mail, with no role.
 
 ## Run it
 
@@ -66,12 +73,15 @@ The tests: `python3 -m unittest discover -s samples/s95_season_markdown_plan/tes
 
 - Make a *Markdown plan*: a title, a last day, two steps. Save, press **Add lines** and pick an item group. The lines come with their figures, the slowest sold through first.
 - Give one line *60* under *Step 1 %* while step 2 is 50. Save and press **Work out**: the plan says that its price would go back up, and what to change.
-- Open a line and read *Till price from each step's date*. Ring the item up with that percentage off: the till charges the same.
+- Open a line and read *Till price from each step's date*. Then press **Send for approval**, take **Approve** under **Actions** as the approver, and wait a minute: from the step's first day the till charges that price.
+- Change a percentage of the running plan and save: the till goes on charging what was approved, until the change is approved too.
+- Edit one of its promotions by hand. Within 15 minutes it is as approved again.
 - Paste a column of item codes into the table, or take the lines out with **Download**, change them and bring them back with **Upload**.
 
 ## What it does not do
 
-- It puts nothing on a till, tells no store, and has no approval.
+- It changes no ticket price: shelf labels and a price checker keep it.
+- An uninstall leaves the promotions of a running plan on the tills until their own last day. Stop every plan first, or untick its *MDP-* promotions by hand.
 - It takes percentages, never a new price such as $39.99.
 - It leaves out goods sold by weight or length, and gift cards: they are listed, and the line says why.
 - It shows a style whole. A line's worst sizes or stores are not named.
@@ -82,7 +92,15 @@ The tests: `python3 -m unittest discover -s samples/s95_season_markdown_plan/tes
 
 The app's prefix is a setting (`MDP_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plans from one app to another, use `tools/deploy/copy_records.py`.
 
+## When the retailer changes the steps
+
+The workflow is the retailer's to change. A check of their own goes before *Approved*: the app acts there. The service knows a plan by a hidden mark that the workflow writes, so a state added before or after changes nothing else. A plan at an added state that the app may not end from stays there, and is over all the same.
+
 ## Versions
+
+### 0.2.0
+
+- An approved plan goes to the tills, each store is told, and the plan shows what each step sold.
 
 ### 0.1.0
 

@@ -12,7 +12,7 @@ import app  # noqa: E402
 import mdp  # noqa: E402
 from standin import TODAY, Door, ago  # noqa: E402
 
-CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_WORK_SECRET": "w", "IVN_ADD_SECRET": "a"}
+CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_WORK_SECRET": "w", "IVN_ADD_SECRET": "a", "IVN_SEND_SECRET": "s"}
 
 
 class Case(unittest.TestCase):
@@ -39,29 +39,34 @@ COLD = [("PARKA", "Quilted parka", 412, 72.0, 189.0, 1236, 164), ("OVERCOAT", "W
         ("VEST", "Puffer vest", 265, 27.0, 79.0, 310, 40), ("KIDS", "Kids' snow jacket", 150, 36.0, 89.0, 450, 60)]
 
 
+def cold(self):
+    """Example A's stores, goods and plan."""
+    self.stores = [self.d.store(f"Cold {i:02}") for i in range(18)]
+    self.d.store("Warm")
+    for code, name, hand, cost, price, sold, four in COLD:
+        self.d.item(code, name, has_variants=1)
+        sizes = [self.d.item(f"{code}-{z}", f"{name} {z}", of=code, price=price, last_purchase_rate=cost) for z in "SL"]
+        spread = [(z, s) for z in sizes for s in self.stores]
+        for i, (z, s) in enumerate(spread):
+            def part(n):
+                return n // len(spread) + (i < n % len(spread))
+            self.d.stock(z, s, part(hand), cost)
+            self.d.moved(z, s, -part(four), ago(1 + 7))                 # in the last four whole weeks
+            self.d.moved(z, s, -part(sold - four), "2026-09-15")
+        self.d.moved(sizes[0], self.stores[0], -9, "2026-08-31")         # before the day sold is counted from
+        self.d.moved(sizes[0], self.stores[0], -5, "2026-12-28")         # today: not yet
+        self.d.stock(sizes[0], "Warm", 7, cost)
+        self.d.moved(sizes[0], "Warm", -50, "2026-12-01")
+    self.name = self.d.plan("Winter outerwear, cold-weather stores", self.stores, [("2027-01-04", 30), ("2027-01-18", 50), ("2027-02-01", 70)],
+                            [("PARKA", {"starts_at": "2"}), ("OVERCOAT", {"own_1": "40"}), "JACKET", "VEST", "KIDS"], last="2027-02-14", sold_from="2026-09-01")
+
+
 class FashionTest(Case):
     """Example A: winter outerwear at 18 cold-weather stores, each style in two sizes, read on Monday 28 December 2026."""
 
     def setUp(self):
         super().setUp()
-        self.stores = [self.d.store(f"Cold {i:02}") for i in range(18)]
-        self.d.store("Warm")
-        for code, name, hand, cost, price, sold, four in COLD:
-            self.d.item(code, name, has_variants=1)
-            sizes = [self.d.item(f"{code}-{z}", f"{name} {z}", of=code, price=price, last_purchase_rate=cost) for z in "SL"]
-            spread = [(z, s) for z in sizes for s in self.stores]
-            for i, (z, s) in enumerate(spread):
-                def part(n):
-                    return n // len(spread) + (i < n % len(spread))
-                self.d.stock(z, s, part(hand), cost)
-                self.d.moved(z, s, -part(four), ago(1 + 7))                 # in the last four whole weeks
-                self.d.moved(z, s, -part(sold - four), "2026-09-15")
-            self.d.moved(sizes[0], self.stores[0], -9, "2026-08-31")         # before the day sold is counted from
-            self.d.moved(sizes[0], self.stores[0], -5, "2026-12-28")         # today: not yet
-            self.d.stock(sizes[0], "Warm", 7, cost)
-            self.d.moved(sizes[0], "Warm", -50, "2026-12-01")
-        self.name = self.d.plan("Winter outerwear, cold-weather stores", self.stores, [("2027-01-04", 30), ("2027-01-18", 50), ("2027-02-01", 70)],
-                                [("PARKA", {"starts_at": "2"}), ("OVERCOAT", {"own_1": "40"}), "JACKET", "VEST", "KIDS"], last="2027-02-14", sold_from="2026-09-01")
+        cold(self)
 
     def test_every_figure_of_the_worked_example(self):
         p = self.work(self.name)
@@ -80,7 +85,7 @@ class FashionTest(Case):
         self.assertEqual(self.lines["OVERCOAT"]["to_be_gone"], 55.4)
         self.assertEqual([x["item"] for x in p["lines"]], ["OVERCOAT", "VEST", "JACKET", "PARKA", "KIDS"])        # slowest sold through first
         self.assertEqual(self.lines["PARKA"]["till_prices"], "From 4 January: no change yet, $189.00\nFrom 18 January: 50% off, $94.50\nFrom 1 February: 70% off, $56.70")
-        self.assertEqual(self.said, ("Worked out: 5 lines at 18 stores, 1,755 units on hand, $102,653.00 at cost, $273,025.00 at ticket prices. Nothing to put right.", "success"))
+        self.assertEqual(self.said, ("Worked out: 5 lines at 18 stores, 1,755 units on hand, $102,653.00 at cost, $273,025.00 at ticket prices. Nothing stands in the way of approval.", "success"))
 
     def test_the_same_figures_where_prices_hold_tax_but_for_what_stands_against_cost(self):
         self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
@@ -417,7 +422,7 @@ class CountTest(Case):
 
 
 class WayTest(Case):
-    """What to put right, each worded as what to do."""
+    """What stands in the way of approval, each worded as what to do."""
 
     def setUp(self):
         super().setUp()
@@ -493,7 +498,7 @@ class WayTest(Case):
     def test_an_empty_plan_says_what_it_needs(self):
         self.assertEqual(self.way([], [], None), ["The plan has no step. Add one: its first day and its percentage off the ticket price.", "The plan has no last day. Give it one: the last day of the last step.",
                                                   "The plan has no lines. Add them by hand, paste a column of item codes, or press Add lines."])
-        self.assertEqual(self.said, ("3 things to put right. The plan has no step. Add one: its first day and its percentage off the ticket price. The rest are on the plan.", "warning"))
+        self.assertEqual(self.said, ("3 things stand in the way of approval. The plan has no step. Add one: its first day and its percentage off the ticket price. The rest are on the plan.", "warning"))
 
     def test_a_store_that_sells_nothing(self):
         self.d.store("Depot", None, till=False)

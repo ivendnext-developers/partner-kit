@@ -542,5 +542,13 @@
    "title": "Returned goods check",
    "job": "Stock"
   }
+ ],
+ "s95_season_markdown_plan": [
+  {
+   "app": "ivendnext_mdp",
+   "title": "Season markdown plan",
+   "job": "Selling",
+   "planning": true
+  }
  ]
 }

@@ -1,10 +1,10 @@
 # Season markdown plan
 
-End a season in steps, and see what each step is worth before it starts. Sample: [S95](../samples/s95_season_markdown_plan/README.md).
+End a season in steps: see what each step is worth, put it on the tills when somebody approves it, and see what each step sold. Sample: [S95](../samples/s95_season_markdown_plan/README.md).
 
-A plan holds stores, up to four steps (a first day and a percentage) and up to 300 lines. This recipe says how each figure is made, how to work out the price a till will charge, and what a promotion needs when your app makes one.
+A plan holds stores, up to four steps (a first day and a percentage) and up to 300 lines. This recipe says how each figure is made, how to work out the price a till will charge, how an approved plan becomes promotions, and how to read back what each promotion sold.
 
-**Who needs a licence** for *Season markdown plan*: the app itself needs none. Its people: a Desk user for each person who makes or reads a plan. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Season markdown plan*: the app itself needs none. Its people: a Desk user for each person who makes, approves or reads a plan. A store reads its notice by e-mail. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -14,6 +14,8 @@ A plan holds stores, up to four steps (a first day and a percentage) and up to 3
 4. Take each store's own price list, and each step's own first day.
 5. Round the price as the site rounds, never the discount.
 6. Say what is wrong as what to do, at every press, while it can still be mended.
+7. At the yes, freeze the plan. Set up the tills, tell the stores and count the results from that copy, never from the tables a person edits.
+8. Set every step up at once, each with its own dates, so nothing has to happen on a step's day.
 
 <a id="the-figures"></a>
 ## The figures
@@ -62,7 +64,7 @@ Take it out before you set a price against a cost, or leave the figure empty. `t
 <a id="a-step-at-the-tills"></a>
 ## A step at the tills
 
-This sample sets up nothing at the tills. If your app does, use iVendNext's own promotion, *Promotion Bonus Buys Master*, through the record API. It names its stores and its dates, a till that is offline changes price by the dates it holds, and one save takes it back.
+A step is iVendNext's own promotion, *Promotion Bonus Buys Master*, saved through the record API. It names its stores and its dates, a till that is offline changes price by the dates it holds, and one save takes it back. The ticket price does not change, so tell each store what to sign.
 
 - **The right:** a `role_rights` entry with `read`, `create` and `write` on *Promotion Bonus Buys Master* for your app's own role. The retailer reads it at the install. Your app can then change any promotion of the site: give yours an id with a start of your own, and write no other.
 - **The record,** as our test bench took it. A `POST` to `/api/resource/Promotion Bonus Buys Master`:
@@ -83,13 +85,40 @@ This sample sets up nothing at the tills. If your app does, use iVendNext's own 
   - `table_applicability` takes **seven** rows, one for each day of the week, each with `enabled` 1. A day that is not enabled has no markdown.
   - `table_get_items` takes one row for each item **and each unit it is sold in**, each with its own percentage in `discount`. A till matches the unit by name: a row in the stock unit misses a six-pack. A style cannot be named; name its sizes.
   - `table_applicable_source` takes one row for each store.
+  - Keep a promotion to about 500 rows. It saves in half a second with 40 stores on it.
 - ⚠ **Send both dates with every save that touches one.** A save with `end_date` alone is refused with HTTP 500, because iVendNext compares the text you sent with the date it holds.
 - **Each step ends the day before the next one starts.** Both days are included.
-- **Change a running plan one save at a time, in an order that leaves no day without a step.** Make a step longer before you start the next one later, and untick last. If a save fails half way, every day must still charge a step that somebody approved.
-- **The till gives a unit one offer:** the one with the lowest `sequence_number` that the sale meets. An offer that nobody ordered has 9999.
+- **Change a running plan one save at a time, in an order that leaves no day without a step.** Make a step longer before you start the next one later, and untick last. If a save fails half way, every day must still charge a step that somebody approved. `in_order` in `offers.py` finds the order.
+- **The till gives a unit one offer:** the one with the lowest `sequence_number` that the sale meets. An offer that nobody ordered has 9999. The chain can order its offers in *Promotion Bonus Buys Hierarchy*, which writes those numbers: send the number the promotion has, never your first one again.
+- **An offer ordered before yours that uses a marked-down item as the item to buy** takes it: in that sale the till charges the ticket price for it.
+- **Compare what stands with what was approved.** Somebody may edit a promotion by hand. `stands` reads one back into the shape `wanted` makes, and `same` compares them. One cheap read of `name` and `modified` tells whether anything was saved since the last compare.
+
+<a id="the-yes"></a>
+## The yes, in a workflow the retailer can change
+
+The sample's workflow has five states. The service never asks for a state by its name: the workflow writes a hidden field, `stage`, at *Approved* and at *Stopped*, and clears it at *Draft* (`update_field`). A state the retailer adds before or after these changes nothing in what the service knows. `tests/test_retailer_steps.py` is the test.
+
+- ***Send for approval* is a button of the app,** not a step a person takes. It works the plan out, says at once what stands in the way, and only then takes the step to the approver. The step's condition lets the app's own user alone take it, on release 26.12.0 and later.
+- ***Approve* is offered only on a plan that was checked.** The service also keeps a mark of what a person typed when it checked. If the plan is another one at the yes, it is not set up, and its approver is told.
+
+<a id="what-a-step-sold"></a>
+## What a step sold
+
+Each sale keeps a row in `custom_promotions` for each line a promotion priced. One list read of POS Invoice joins those rows with the sale's lines, added up by promotion, item and store (`Site.rung`):
+
+- Keep the pairs where `item_row_reference` is the line's `idx`: a row stands beside every line of its sale.
+- Take the units and the sales from **the line**. A till that sells more than 30 units on one line prices them all and writes 30 on the row. The row's `discount_amount` is right.
+- Leave out returns, because a return copies its sale's rows; and *Delivery*, because the order was the sale.
+- An order that was changed or canceled is still there. Take out the ones that a later order names in `custom_pos_recall_reference`, and the ones with a return in mode *Order*.
 
 ## Limits to tell the customer
 
+- **Goods brought back without their sale are refunded at the full ticket price,** even while a step runs. Ask for the receipt.
+- **A sale rung on a till that has not been in touch since the yes** is charged the old price. When that till connects, the sale waits for a manager.
+- **Where the site refuses a sale below cost** (*Validate Selling Price*), a till refuses a step that goes under the last purchase price. A price between that and the stock's cost is refused too where sales are posted at once. Where they are posted when the day is closed, the sale goes through and the day does not close. The plan names the lines before anybody approves.
+- **A step changes at midnight on the site's clock.** A store in another time zone changes at another hour of its own evening or morning.
+- **A customer with a price list of their own** gets the step's percentage off their own price.
+- **A larger plan makes a till slower.** With four steps of 1,800 sizes each, pricing a basket of three lines took 0.4 to 0.5 seconds on our test bench in place of 0.05, and one of 21 lines 1.4 to 1.7 in place of 0.1.
 - A plan's figures are as fresh as its last **Work out**, or last night.
 - Goods sold by weight or length take no markdown: a till's offers count whole units.
 
@@ -101,9 +130,13 @@ This sample sets up nothing at the tills. If your app does, use iVendNext's own 
 - **A save refuses a newer one.** The service sends the plan's `modified`, so what a person saved meanwhile stands, and the press says to press again.
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
 - **A plan too large for a press** is marked, and the next pass works it out.
+- **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
+- **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.
 
 ### What was proven where
 
 Proven on our test bench on 2026-12-25, on the code of release 26.12.0: the two worked examples in `tests/test_sums.py` on real stores, stock and price lists, with tax in the prices and with tax added; a sale rung at a till, before and after its day was closed; a planner and a store manager limited to one store; 300 lines pasted, saved and worked out in the form.
 
-The till's price was compared with the plan's for 27 items under three rounding methods, with tax in the price and added to it, and again on a till cut off from the network. The section *A step at the tills* was run there too: the save, the two dates, a till online and offline, and four changes of a running plan stopped after each save.
+The till's price was compared with the plan's for 27 items under three rounding methods, with tax in the price and added to it, and again on a till cut off from the network.
+
+From the yes on, also on 2026-12-25: a plan of three steps set up, changed while it ran, edited by hand and put right, its promotions put in another order by the chain, stopped, and ended with its results, with sales rung online and offline, one line of 31 units, a return, a transfer and a write-off; 300 styles in six sizes at 40 stores set up in 17 seconds, 40 notices with it; a store manager limited to one store.

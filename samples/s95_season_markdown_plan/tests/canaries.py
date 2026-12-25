@@ -9,6 +9,7 @@ The runner is S84's: a defect here is a defect there.
 
 from __future__ import annotations
 
+import concurrent.futures
 import os
 import py_compile
 import shutil
@@ -17,11 +18,12 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-C, S, H, MF = "mdp.py", "service/app.py", "service/retailer.py", "manifest.json"
+C, S, H, MF, O, L = "mdp.py", "service/app.py", "service/retailer.py", "manifest.json", "offers.py", "service/tills.py"
 F, G, N, P, Q, W = (f"test_sums.{x}Test." for x in ("Fashion", "Garden", "Cent", "Prices", "Count", "Way"))
 B, A, T = (f"test_service.{x}Test." for x in ("Press", "Add", "Pass"))
 X = "test_sums.TaxTest.test_whose_tax_is_in_the_price"
 D, M = "test_door.", "test_manifest.ManifestTest."
+Y, Z, K, V, R = "test_tills.SeasonTest.", "test_tills.ChangeTest.", "test_tills.SendTest.", "test_tills.OrderTest.", "test_retailer_steps.RetailerStepsTest."
 
 CANARIES = [
     # the till's price
@@ -50,10 +52,10 @@ CANARIES = [
     ("an order takes nothing off the shelf", H, ', [TILL_LINE, "transaction_mode", "!=", "Order"]]', "]", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
     ("a store below nought holds none", C, "if (h := self.hand.get((c, s), 0.0)) > 0]", "if (h := self.hand.get((c, s), 0.0))]", Q + "test_a_store_below_nought_holds_none"),
     ("only sales count as sold", H, '["voucher_type", "in", SALES], ', "", Q + "test_only_sales_count_as_sold_and_what_came_back_is_taken_off"),
-    ("a canceled sale is no sale", H, '["is_cancelled", "=", 0], ', "", Q + "test_only_sales_count_as_sold_and_what_came_back_is_taken_off"),
+    ("a canceled sale is no sale", H, '["voucher_type", "in", SALES], ["is_cancelled", "=", 0], ', '["voucher_type", "in", SALES], ', Q + "test_only_sales_count_as_sold_and_what_came_back_is_taken_off"),
     ("sold runs to yesterday", S, "site.today - datetime.timedelta(days=1), next(", "site.today, next(", F + "test_every_figure_of_the_worked_example"),
     ("a week starts on the site's own first day", C, "(today.weekday() - start) % 7", "today.weekday()", Q + "test_the_last_four_whole_weeks_go_by_the_sites_first_day"),
-    ("a disabled size is not sold", H, '            if not mdp.num(r.get("disabled")):\n', "            if True:\n", Q + "test_a_disabled_size_is_left_out"),
+    ("a disabled size is not sold", H, '            if every or not mdp.num(r.get("disabled")):\n', "            if True:\n", Q + "test_a_disabled_size_is_left_out"),
     ("goods sold by length are not marked down", S, "if s in stores and abs(n - round(n)) > 0.0005:", "if False:", Q + "test_goods_sold_in_parts_of_a_unit_and_a_gift_card_are_listed_and_not_marked_down"),
     # against cost
     ("below cost is tested against both costs", C, "net < max(cost_, bought) - 1e-9", "net < cost_ - 1e-9", Q + "test_below_cost_is_tested_against_both_costs"),
@@ -61,7 +63,7 @@ CANARIES = [
     ("a tax nobody can be sure of is never guessed", C, 'raise Unread("a tax in the price is worked out on another tax")', "pass", F + "test_a_tax_nobody_can_be_sure_of_leaves_the_figure_out_and_says_why"),
     ("an item's own rate comes first", H, "ladder, g, group = [own.get(c, [])], ", "ladder, g, group = [[]], ", F + "test_an_items_own_rate_and_its_groups_are_taken_out"),
     ("a cost in another currency is never set against the price", C, 'all(x["cost_currency"] in ("", x["currency"]) for x in self.stores.values())', "True", Q + "test_the_cost_in_another_currency_is_never_set_against_the_price"),
-    # what to put right
+    # what stands in the way
     ("a later step is never less", C, "if was and p and p < was[1] and (mine or was[2]):", "if False:", W + "test_a_later_step_is_never_less"),
     ("said once, of the steps, not for every line", C, " and (mine or was[2]):", ":", W + "test_a_later_step_is_never_less"),
     ("steps in order", C, "elif a and a.first and b.first <= a.first:", "elif False:", W + "test_the_steps_dates"),
@@ -78,23 +80,75 @@ CANARIES = [
     ("stores in two currencies", C, "if len(work.currencies) > 1:", "if False:", W + "test_two_currencies"),
     # the presses and the pass
     ("a press is checked", S, "if not any(verify(ts, sig, raw, s.decode()) for s in secrets):", "if not secrets:", B + "test_a_press_that_is_not_the_retailers_reads_nothing"),
-    ("a save in between is never written over", S, '"to_know": mdp.first_of([*know, *work.know]), "modified": doc["modified"]})', '"to_know": mdp.first_of([*know, *work.know]), "modified": door.doc(mdp.PLAN, doc["name"])["modified"]})', B + "test_a_save_in_between_is_never_written_over"),
+    ("a save in between is never written over", S, '"to_know": mdp.first_of([*warn, *know, *work.know]), "modified": doc["modified"]})', '"to_know": mdp.first_of([*warn, *know, *work.know]), "modified": door.doc(mdp.PLAN, doc["name"])["modified"]})', B + "test_a_save_in_between_is_never_written_over"),
     ("the new order of the lines is said to the site", S, "ln.update(figures, idx=i)", "ln.update(figures)", F + "test_every_figure_of_the_worked_example"),
     ("a plan is full at 300", S, "lines += [{\"item\": i} for i in new[:room]]", "lines += [{\"item\": i} for i in new]", A + "test_a_plan_is_full_at_300_and_says_how_many_it_left_out"),
     ("what is on the plan is not added twice", S, "new = [i for i in found if i not in have]", "new = list(found)", A + "test_what_is_on_the_plan_already_is_not_added_twice"),
     ("only what is in stock at these stores", H, 'if r["warehouse"] in stores}', "}", A + "test_a_groups_styles_and_items_in_stock_at_the_plans_stores"),
-    ("a plan too large for a press is worked out by the pass", S, 'due = [("asked", r["name"]) for r in', 'due = [("asked", r["name"]) for r in () and', B + "test_a_plan_too_large_for_a_press_is_left_to_the_pass"),
-    ("once a night", S, 'if str(r.get("worked_out_at") or r.get("creation") or "") < tonight.strftime("%Y-%m-%d %H:%M:%S")]', "]", T + "test_once_a_night_from_two_oclock_every_plan_that_is_not_over"),
+    ("a plan too large for a press is worked out by the pass", S, "            elif asked:\n", "            elif False:\n", B + "test_a_plan_too_large_for_a_press_is_left_to_the_pass"),
+    ("once a night", S, 'and str(r.get("worked_out_at") or r.get("creation") or "") < tonight.strftime("%Y-%m-%d %H:%M:%S") ', "", T + "test_once_a_night_from_two_oclock_every_plan_that_is_not_over"),
     ("a plan begun today is left to her", S, 'or r.get("creation") or "") <', 'or "") <', T + "test_a_plan_begun_today_is_left_to_her_until_the_night"),
     ("a plan of too many lines is saved once", S, 'if over == doc.get("in_the_way") and', "if False and", T + "test_a_plan_of_too_many_lines_is_told_once_and_then_left_alone"),
     ("a percentage for a step the plan has not", C, 'if text(ln.get(f"own_{n}")):', "if False:", W + "test_a_percentage_for_a_step_the_plan_has_not"),
-    ("a plan that is over is left alone", S, '[["last_day", ">=", site.today.isoformat()], ', "[", T + "test_once_a_night_from_two_oclock_every_plan_that_is_not_over"),
+    ("a plan that is over is left alone", S, ' and (live or str(r.get("last_day") or "") >= now.date().isoformat())', "", T + "test_once_a_night_from_two_oclock_every_plan_that_is_not_over"),
     ("one plan that fails never stops the next", S, "            except (TenantError, Late) as e:\n                out[\"failed\"]", "            except Late as e:\n                out[\"failed\"]", T + "test_a_plan_that_fails_does_not_stop_the_next"),
     ("one odd plan never stops the next", S, "except Exception as e:      # noqa: BLE001 — one odd plan", "except KeyError as e:      # noqa: BLE001 — one odd plan", T + "test_one_odd_plan_does_not_stop_the_next"),
     ("a cost the app may not read is never nothing", H, "        if hidden: ", "        if False: ", D + "DoorTest.test_a_field_the_site_leaves_out_is_said_and_never_counted_as_nothing"),
     ("nothing is read for a plan that must be cut first", S, "if len(plan.lines) > mdp.LINES_MAX: ", "if False: ", W + "test_more_than_a_plan_holds"),
     ("an address a site takes", H, "NAMES_BYTES = 100, 2000", "NAMES_BYTES = 100, 9000", D + "AddressTest.test_every_read_of_a_large_plan_fits_the_address_a_site_takes"),
-    ("a key follows no redirect", H, "build_opener(_NoRedirect)", "build_opener()", D + "DoorTest.test_a_key_follows_no_redirect"),
+    ("a key follows no redirect", H, "if not 200 <= code < 300:", "if code >= 400:", D + "DoorTest.test_a_key_follows_no_redirect"),
+    # from the yes to the tills
+    ("what was checked is what is set up", L, 'if offers.typed(doc) != doc.get("checked_as"):', "if False:", Z + "test_what_was_changed_after_the_check_is_not_set_up"),
+    ("checked again at the yes", L, "way = self.way(door, site, doc, plan, work, bare, was)", "way = []", Z + "test_two_plans_sent_before_either_was_approved"),
+    ("each line's own percentage", O, "off = [0.0 if work.not_marked(ln[\"item\"]) else plan.off(ln, s) for s in plan.steps]", "off = [s.percent for s in plan.steps]", Y + "test_three_promotions_each_with_its_own_dates_and_each_lines_own_percentage"),
+    ("a step ends the day before the next", O, 'mdp.day(nxt["first"]) - ONE if nxt', 'mdp.day(nxt["first"]) if nxt', Y + "test_three_promotions_each_with_its_own_dates_and_each_lines_own_percentage"),
+    ("the tills read the copy, never the tables", L, "        copy = offers.read(doc)\n        work, facts, got = self.copied(site, copy, end)\n        codes = {c for its in facts[\"sizes\"].values() for c in its}\n        units", "        copy = {**offers.read(doc), \"steps\": [{**s, \"percent\": r[\"percent\"]} for s, r in zip(offers.read(doc)[\"steps\"], doc[\"steps\"])], \"lines\": {i: [r[\"percent\"] for r in doc[\"steps\"]] for i in offers.read(doc)[\"lines\"]}}\n        work, facts, got = self.copied(site, copy, end)\n        codes = {c for its in facts[\"sizes\"].values() for c in its}\n        units", Z + "test_a_running_plan_that_is_changed_leaves_the_tills_as_approved_until_the_yes"),
+    ("a started step keeps its start", O, "began.get(s.n) or max(", "max(", Z + "test_a_running_plan_that_is_changed_leaves_the_tills_as_approved_until_the_yes"),
+    ("a started step's day cannot change", O, 'elif mine.first and mine.first.isoformat() != s["date"]:', "elif False:", Z + "test_a_started_step_keeps_its_day"),
+    ("a started step cannot be taken out", O, "        if not mine:\n", "        if False:\n", Z + "test_a_started_step_keeps_its_day"),
+    ("of the steps missed the latest starts today", O, '        if a["first"] >= b["first"]:\n', "        if False:\n", Z + "test_a_plan_approved_after_its_steps_days"),
+    ("both dates in every save", O, 'return {"active": 0, "start_date": w["start_date"], "end_date": w["end_date"]}', 'return {"active": 0, "end_date": w["end_date"]}', Z + "test_a_stopped_plan_leaves_no_active_offer_and_tells_its_stores"),
+    ("one the copy does not name is unticked", O, 'else p in want or (had[p]["active"] and had[p]["end_date"] >= today.isoformat())', "else p in want", Z + "test_a_step_taken_out_before_its_day_is_unticked"),
+    ("one edited by hand is put right", O, 'for k in ("description", "start_date", "end_date", "active", "stores", "rows")', 'for k in ("description", "start_date", "end_date", "stores")', Z + "test_a_promotion_somebody_edited_is_put_right_and_one_the_copy_does_not_name_is_unticked"),
+    ("its days and hours too", O, 'return not had.get("odd") and all(', "return all(", Z + "test_the_hours_the_days_or_what_must_be_bought_changed_by_hand"),
+    ("the chain's own order stands", O, 'had[pid]["sequence_number"] if pid in had else ', "", Z + "test_the_chains_own_order_of_offers_is_left_alone"),
+    ("whichever save fails, a day has an approved step", O, "return walk(a, plain) or plain", "return sorted(change)", V + "test_every_change_of_a_small_plan"),
+    ("an item keeps its part", O, "of = {c: pid for pid, w in had.items() if pid.startswith(start) for c, _u in w[\"rows\"]}", "of = {}", V + "test_a_large_plan_is_cut_into_parts_and_an_item_keeps_its_own"),
+    ("a refused save stops the ones after it", L, "                break\n", "                continue\n", Z + "test_a_save_the_site_refuses_is_said_and_tried_again"),
+    ("every unit it is rung in", H, '                out[r["name"]].add(r["uom"])\n', "                pass\n", Z + "test_a_size_and_a_pack_made_after_the_yes_join_overnight"),
+    ("an item on one plan at a time", O, "if not its or its[0][1] > plan.last or", "if True or", Z + "test_an_item_is_on_one_approved_plan_at_a_store_at_a_time"),
+    ("which offer stands first", O, 'if o["place"] < places[s["n"]]]', "if False]", Z + "test_the_other_offers_on_these_goods_and_which_a_till_gives"),
+    ("off the tills before anything else", L, 'for pid in sorted(p for p, w in had.items() if w["active"]):', "for pid in ():", Z + "test_a_stopped_plan_leaves_no_active_offer_and_tells_its_stores"),
+    ("the last day has passed", S, 'if copy and mdp.day(copy["last"]) < site.today:', "if False:", Y + "test_the_seasons_end_as_recorded"),
+    ("a till that wrote fewer units than it sold", H, "{line('stock_qty')}) as units\", f\"sum({line('net_amount')})", "{by('quantity')}) as units\", f\"sum({line('net_amount')})", Z + "test_a_till_writes_down_thirty_of_a_larger_line"),
+    ("a return is no sale", H, 'base = [["docstatus", "=", 1], ["is_return", "=", 0], ', 'base = [["docstatus", "=", 1], ', Y + "test_the_seasons_end_as_recorded"),
+    ("a delivery is not sold twice", H, 'NOT_A_SALE = ["Delivery", "Quotation"]', 'NOT_A_SALE = ["Quotation"]', Y + "test_the_seasons_end_as_recorded"),
+    ("a changed order counts once", H, "for r in (*changed, *canceled)}, set(codes)", "for r in ()}, set(codes)", Z + "test_an_order_that_was_changed_or_canceled_counts_once"),
+    ("a promotion's row beside its own line alone", H, 'if r["ref"] == r["idx"] and ', "if ", Z + "test_a_sale_of_two_lines"),
+    ("the day's sales before the yes", L, "+ sold.get((c, s), 0.0) for c in facts", "for c in facts", Z + "test_a_plan_that_begins_in_the_middle_of_a_day_counts_that_days_earlier_sales"),
+    ("nothing new, no notice", L, "            if not had or what:\n", "            if True:\n", Z + "test_a_step_that_is_over_is_no_news_to_a_store"),
+    ("a step that is over is no news", O, "{n: a[\"steps\"].get(n) for n in live} != {n: b[\"steps\"][n] for n in live}", "{n for x in a[\"lines\"].values() for n in x[1]} != live", Z + "test_a_step_that_is_over_is_no_news_to_a_store"),
+    ("only a checked plan is approved", S, "int(not way and (send or", "int((send or", K + "test_a_price_gone_while_it_waits_takes_the_approve_away"),
+    ("a plan with something in the way is not sent", S, "        if way:\n            return f\"{said}{'Not sent. '", "        if False:\n            return f\"{said}{'Not sent. '", K + "test_a_plan_with_something_in_the_way_is_not_sent"),
+    ("known by its mark, not its state", S, 'elif r.get("stage") == mdp.ASKS:', 'elif r.get("stage") == mdp.ASKS and door.doc(mdp.PLAN, r["name"])["workflow_state"] == mdp.APPROVED:', R + "test_a_step_before_the_yes_holds_the_tills_and_one_after_it_loses_nothing"),
+    ("over all the same where their workflow does not let the app end it", L, "            if e.kind not in NO_STEP:\n                raise\n", "            raise\n", R + "test_a_step_before_the_yes_holds_the_tills_and_one_after_it_loses_nothing"),
+    ("a stop taken while the pass was busy stands", L, '        if doc.get("stage") != mdp.ASKS:\n', "        if False:\n", Z + "test_a_stop_taken_while_the_pass_was_busy_stands"),
+    ("a stop taken while the plan was being read stands", L, "approved it on {mdp.said(site.today, True)}.\"[:140], \"modified\": doc[\"modified\"]})", "approved it on {mdp.said(site.today, True)}.\"[:140]})", Z + "test_a_stop_taken_while_the_plan_was_being_read_stands"),
+    ("a size and its style are one item", O, "if of := work.style_of(ln.get(\"item\")):", "if of := None:", Z + "test_a_size_on_one_plan_and_its_style_on_another"),
+    ("a step that began on the yes keeps its planned day", O, 'mine.first.isoformat() != s["date"]:', 'mine.first.isoformat() != s["first"]:', Z + "test_taking_out_a_step_that_never_ran_names_the_step"),
+    ("a joining line's own percentage is said", O, 'if b != s["percent"]:', "if False:", Z + "test_a_line_or_a_step_that_joins_with_a_percentage_of_its_own_is_said"),
+    ("a line taken off is back at the ticket price, and its store is told", O, 'if gone := [x[0] for i, x in a["lines"].items() if i not in b["lines"]]:', "if gone := []:", Z + "test_a_line_taken_off_is_back_at_the_ticket_price"),
+    ("a last step taken out is told", O, ' or set(a["steps"]) != set(b["steps"])', "", Z + "test_a_step_taken_out_before_its_day_is_unticked"),
+    ("a stopped plan's stores are told before its results are read", L, "        first = offers.begun(copy, site.today)\n        if not ended:", "        first = offers.begun(copy, site.today)\n        self.copied(site, copy, end)\n        if not ended:", Z + "test_a_stop_that_was_cut_off_is_finished_by_the_next_pass"),
+    ("the results of a chain with many orders fit an address", H, '[SOLD_BY, "promotion_name", "like", f"{plan}-S%"]', '[SOLD_BY, "promotion_name", "in", [f"{plan}-S{n}-{k}" for n in range(1, 5) for k in range(1, 30)]]', D + "AddressTest.test_the_end_of_a_large_plan_fits_the_address_a_site_takes"),
+    ("one notice a store is current", L, 'door.update(mdp.NOTICE, r["name"], {"status": mdp.REPLACED})\n            what', "pass\n            what", Z + "test_a_notice_a_cut_off_pass_left_beside_its_follower"),
+    ("a store taken off is told once", L, ' and had[-1]["headline"] != away', "", Z + "test_what_a_change_says_to_its_approver"),
+    ("what a line sold before it was taken off", L, "self.copied(site, offers.whole(copy), end, every=True)", "self.copied(site, copy, end, every=True)", Z + "test_what_a_line_and_a_store_sold_before_they_were_taken_off_is_still_the_plans"),
+    ("what a size sold before it was switched off", L, "end, every=True)", "end)", Z + "test_a_size_switched_off_in_the_season_keeps_what_it_sold"),
+    ("a copy somebody made is theirs", H, ' if OURS.match(r["name"])]', "]", Z + "test_a_copy_somebody_made_of_a_promotion_is_theirs"),
+    ("a held plan keeps its reason", S, 'if doc.get("stage") == mdp.HELD else ""', 'if False else ""', Z + "test_a_held_plan_keeps_its_reason_overnight"),
+    ("a kept connection that was closed is opened again", H, "                        kept = None\n                        continue\n", "                        pass\n", D + "DoorTest.test_a_kept_connection_the_site_closed_is_opened_again"),
+    ("a save is never sent on a kept connection", H, 'if method == "GET" else None', "if True else None", D + "DoorTest.test_a_kept_connection_the_site_closed_is_opened_again"),
     ("Duplicate brings no figure", MF, '     "label": "On hand",\n     "read_only": 1,\n     "no_copy": 1', '     "label": "On hand",\n     "read_only": 1', M + "test_duplicate_brings_what_was_typed_and_no_figure"),
 ]
 
@@ -128,8 +182,9 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 if __name__ == "__main__":
     bad = 0
-    for c in CANARIES:
-        verdict, last = run(*c)
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:       # three at a time, printed in order
+        got = list(pool.map(lambda c: run(*c), CANARIES))
+    for c, (verdict, last) in zip(CANARIES, got):
         bad += verdict != "RED"
         print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
     print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
