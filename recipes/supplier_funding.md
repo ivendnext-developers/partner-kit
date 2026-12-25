@@ -1,4 +1,4 @@
-# Promotion funding: an offer checked before it starts, its results, and the supplier's claim
+# Promotion funding: check an offer, read its results, claim from the supplier
 
 Supplier funding is the share of a promotion's discount that a supplier pays back to the retailer. This recipe records it beside the promotion that the retailer already made. When someone presses a Desk button, a hosted service works out the promotion's results and clashes. Before the promotion's first day, the same button [checks the offer](#before-an-offers-first-day). Once the promotion has ended, the service makes the supplier's claim. The buyer checks and sends it with a second button, and settles it through an iVendNext workflow. A third button works out [what a coupon did](#a-coupons-results). **Reference implementation:** `samples/s70_supplier_funding/`.
 

@@ -352,7 +352,7 @@ def check_of(offer: dict, terms: dict, items: dict, stores: list, prices: dict, 
         words, why = [], sorted({c["why"] for c in cells} - {""})
         if under:
             covered = all(c["there"] + c["paid"] >= c["cost"] - 0.005 for c in under)
-            words.append("Below cost" + _of(len(under), len(cells)) + (", covered by the supplier" if covered else ""))
+            words.append("Below cost" + _of(len(under), len(cells)) + ((", covered by the supplier" + (" up to the cap" if terms["cap"] else "")) if covered else ""))
         if why:
             words.append(f"{why[0]}{_of(sum(1 for c in cells if c['why']), len(cells))}")
         if short:

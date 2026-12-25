@@ -195,7 +195,9 @@ class Check(unittest.TestCase):
         self.assertEqual([(x["item"], x["look"].split(".")[0]) for x in c["check_items"]], [("X", "Below cost"), ("Y", "Short")])     # Y: 60 x 0.8 x 0.8 = 38.40
         self.assertEqual((c["check_below"], c["_"]["under"]), (1, ["X name"]))
         c = check(terms={"basis": spf.PER_UNIT, "rate": 1.0, "cap": 0.0}, costs={("X", ""): 64.5})
-        self.assertTrue(c["check_items"][0]["look"].startswith("Below cost, covered by the supplier"))
+        self.assertTrue(c["check_items"][0]["look"].startswith("Below cost, covered by the supplier. "))
+        c = check(terms={"basis": spf.PER_UNIT, "rate": 1.0, "cap": 9.0}, costs={("X", ""): 64.5})
+        self.assertTrue(c["check_items"][0]["look"].startswith("Below cost, covered by the supplier up to the cap. "))
 
     def test_where_stores_differ_the_line_is_the_store_that_earns_the_least(self):
         c = check(costs={("X", A): 50, ("X", B): 70}, sold={("X", A): 1, ("X", B): 1})
