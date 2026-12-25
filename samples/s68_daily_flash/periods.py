@@ -57,9 +57,10 @@ def weeks_of(day: datetime.date, starts: str) -> list:
     return [(f"Week of {f.day} {MONTHS[f.month - 1][:3]} {f.year}", f, f + datetime.timedelta(days=6)) for f in firsts]
 
 
-def kind_of(first: datetime.date, last: datetime.date) -> str:
-    """What a period's dates make it: seven days, a whole calendar month, or any others."""
-    return WEEK if (last - first).days == 6 else MONTH if (first, last) == month_of(first)[1:] else SEASON
+def kind_of(first: datetime.date, last: datetime.date, starts: str, ours: bool) -> str:
+    """What a period is: seven days that the app made, or that start on the site's own first day; a whole calendar month; or any other
+    dates. So a sale of seven days from a Friday that someone named stays a season."""
+    return WEEK if (last - first).days == 6 and (ours or DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday")) else MONTH if (first, last) == month_of(first)[1:] else SEASON
 
 
 def growth(now: float, before: float) -> str:
@@ -80,12 +81,12 @@ def areas_of(warehouses: list) -> dict:
 
 def figures(name: str, first: datetime.date, last: datetime.date, yesterday: datetime.date, currency: str, sold: list,
             on_target: list, whole: list, days: int, same: list | None = None, areas: dict | None = None) -> dict:
-    """The record's fields and its lines. ``sold``: by store, the flashes' ``sales``, ``target`` and ``last_year`` added up over the
+    """The record's fields, but for its kind, and its lines. ``sold``: by store, the flashes' ``sales``, ``target`` and ``last_year`` added up over the
     period's days so far; ``on_target``: by store, the ``sales`` of the days that had a target; ``whole``: by store, the ``amount`` of
     every target of the period; ``days``: how many days so far have a flash; ``same``: by store, the ``sales`` and ``last_year`` of its
     like-for-like days; ``areas``: {store: its area}."""
     if last < first:
-        return {**{k: "" if k in ("currency", "vs_target", "vs_last_year", "vs_same") else 0 for k in HEADS}, "kind": SEASON, "summary": BACKWARDS, "lines": []}
+        return {**{k: "" if k in ("currency", "vs_target", "vs_last_year", "vs_same", "kind") else 0 for k in HEADS}, "summary": BACKWARDS, "lines": []}
     none = {"sales": 0.0, "target": 0.0, "last_year": 0.0, "on": 0.0, "whole": 0.0}
     by = {r["store"]: {**none, **{k: _num(r.get(k)) for k in ("sales", "target", "last_year")}} for r in sold if r.get("store")}
     for rows, key, field in ((on_target, "on", "sales"), (whole, "whole", "amount")):
@@ -111,7 +112,7 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
            "target_whole": _r(total["whole"]), "to_sell": _r(sum(x["to_sell"] for x in lines)),
            "days_held": days, "days_over": max((min(last, yesterday) - first).days + 1, 0), "last_year": _r(total["last_year"]),
            "same_sales": _r(alike["sales"]), "same_last_year": _r(alike["last_year"]), "vs_same": growth(alike["sales"], alike["last_year"]), "lines": lines,
-           "kind": kind_of(first, last), "stores_behind": sum(1 for x in lines if x["against"] <= -0.005)}
+           "stores_behind": sum(1 for x in lines if x["against"] <= -0.005)}
     out["summary"] = summary_of(name, out, (last - first).days + 1) if days else EMPTY
     return out
 

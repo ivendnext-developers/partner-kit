@@ -613,7 +613,7 @@ class Service:
             if b < since and not before and r.get("modified_by") == me and not any(c == r["company"] and a <= d <= b for c, d in moved):
                 continue
             try:
-                out["written"] += self.add_up(door, r["name"], yesterday, me, t)
+                out["written"] += self.add_up(door, site, r["name"], yesterday, me, t)
             except TenantError as e:
                 if not e.code or e.code == 401 or e.code >= 500:
                     raise
@@ -629,7 +629,7 @@ class Service:
             a, b = first.isoformat(), last.isoformat()
             for company in sorted({r["company"] for r in on_target if r.get("company") and a <= str(r["flash_date"])[:10] <= b}):
                 held = [(visits.day_of(r["from_date"]), visits.day_of(r["to_date"]), r.get("owner") == me) for r in have if r["company"] == company]
-                if any((x, y) == (first, last) or ours and periods.kind_of(x, y) == periods.WEEK and x <= last and y >= first for x, y, ours in held):
+                if any((x, y) == (first, last) or ours and (y - x).days == 6 and x <= last and y >= first for x, y, ours in held):
                     continue
                 try:
                     have.append(door.insert(fls.PERIOD, {"period_name": name, "company": company, "from_date": a, "to_date": b}, timeout=t.left()))
@@ -649,7 +649,7 @@ class Service:
         return [r for r in door.rows(fls.TARGET, ["store", "sum(amount) as amount"], [
             ["target_date", "between", [first.isoformat(), last.isoformat()]]], timeout=t.left(), group_by="store") if r.get("store") in stores]
 
-    def add_up(self, door, name: str, yesterday: datetime.date, me: str, t: Clock) -> int:
+    def add_up(self, door, site: str, name: str, yesterday: datetime.date, me: str, t: Clock) -> int:
         """One period's figures, from its flashes' store lines; written when they changed or someone else saved it last."""
         doc = door.doc(fls.PERIOD, name, timeout=t.left())
         first, last, company = visits.day_of(doc.get("from_date")), visits.day_of(doc.get("to_date")), doc.get("company")
@@ -668,6 +668,7 @@ class Service:
         whole = self.targets_of(door, places, first, last, t) if last >= first else []
         new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
                               (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
+        new["kind"] = periods.kind_of(first, last, self.settings(door, site, t)[1], doc.get("owner") == me)
         if not periods.changed(doc, new) and doc.get("modified_by") == me:
             return 0
         try:

@@ -1292,7 +1292,7 @@
      "options": "\nWeek\nMonth\nSeason",
      "in_standard_filter": 1,
      "read_only": 1,
-     "description": "From the two dates: seven days, a whole calendar month, or any others. The app's weeks start on the First Day of the Week in System Settings."
+     "description": "Week: seven days from the First Day of the Week in System Settings. Month: a whole calendar month. Season: any other dates."
     },
     {
      "fieldname": "sb_total",

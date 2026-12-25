@@ -88,6 +88,7 @@ class Weeks(unittest.TestCase):
             self.day(D(2026, 12, 7) - datetime.timedelta(days=7 * i), (A, 90.0, 100.0))
         self.assertEqual(self.work()["made"], 9)                    # eight weeks and the month
         self.assertEqual((self.weeks()[0][0], len(self.weeks())), ("2026-10-19", 8))
+        self.assertEqual({(r["sales"], r["against"], r["kind"]) for r in self.s.t[fls.PERIOD].values() if r["period_name"].startswith("Week")}, {(90.0, -10.0, "Week")})
         for f in self.s.t[fls.REPORT].values():
             f["modified"] = "2026-12-01 07:00:00"
         self.s.reads.clear()
@@ -129,9 +130,9 @@ class Weeks(unittest.TestCase):
         self.work()
         self.assertEqual((self.weeks(), self.record(own)["sales"], self.record(own)["kind"]), ([], 50.0, "Week"))
         self.s.t[fls.PERIOD].clear()
-        self.season("Sale", "2026-12-09", "2026-12-15")
+        sale = self.season("Sale", "2026-12-09", "2026-12-15")
         self.work()
-        self.assertEqual([w[0] for w in self.weeks()], ["2026-12-07"])
+        self.assertEqual(([w[0] for w in self.weeks()], self.record(sale)["kind"]), (["2026-12-07"], "Season"))
 
     def test_w9_each_company_its_own_week_in_its_own_currency_and_none_with_no_target(self):
         self.s.t["Company"]["Other"]["default_currency"] = "UGX"
@@ -144,8 +145,9 @@ class Weeks(unittest.TestCase):
         self.assertEqual((d["currency"], d["against"], self.record(WEEK)["currency"], self.record(WEEK)["against"]), ("UGX", -2000.0, "KES", 10.0))
 
     def test_w10_kinds(self):
-        for a, b, k in (((2026, 12, 1), (2026, 12, 31), "Month"), ((2027, 2, 1), (2027, 2, 28), "Month"), ((2026, 11, 29), (2027, 1, 2), "Season"), ((2026, 12, 1), (2027, 1, 31), "Season"), ((2026, 12, 2), (2026, 12, 8), "Week")):
-            self.assertEqual(periods.kind_of(D(*a), D(*b)), k)
+        for a, b, k in (((2026, 12, 1), (2026, 12, 31), "Month"), ((2027, 2, 1), (2027, 2, 28), "Month"), ((2026, 11, 29), (2027, 1, 2), "Season"), ((2026, 12, 1), (2027, 1, 31), "Season"), ((2026, 12, 7), (2026, 12, 13), "Week"), ((2026, 12, 2), (2026, 12, 8), "Season")):
+            self.assertEqual(periods.kind_of(D(*a), D(*b), "Monday", False), k)
+        self.assertEqual(periods.kind_of(D(2026, 12, 6), D(2026, 12, 12), "Monday", True), "Week")       # the app's own, from before the setting changed
 
     def test_w11_the_first_day_changed_within_the_hour_is_in_the_next_pass(self):
         self.svc.settings(self.s, T.SITE, app.Clock(None, 5.0, T.Clock()))
