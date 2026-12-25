@@ -43,7 +43,7 @@ More: the [recipe](../../recipes/assortment_planning.md).
 
 **The customer sets, in this order:**
 
-1. Give the merchandisers *Range planner*, the person who approves *Range approver*, and the buyers *Range reader*.
+1. Give the merchandisers *Range planner*, the person who approves *Range approver*, and the buyers *Range reader*. One person may hold the first two and approve a change of their own. To stop that, untick *Allow Self Approval* on the workflow's *Approve* and *Reject*.
 2. Put each store's e-mail address in **Email** on its Warehouse record. iVendNext hides that field; the app shows it. A store with none gets no e-mail; its notice still stands in Desk.
 3. Make the store clusters.
 4. Write down what the stores already sell: a range change with **Starting range** ticked. It starts no level, stops none and tells no store.
@@ -72,7 +72,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 
 - Make a cluster of two stores that sell an item, and press **Read sales**.
 - Make a range change. Press **+** beside *Range change line* and add a new item, the cluster, and the item it is like. Press **Send for approval**, and read *Line by line*.
-- As another person with *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
+- With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.
 
 ## What it does not do

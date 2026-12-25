@@ -39,6 +39,7 @@ class Door:
         with open(os.path.join(os.path.dirname(HERE), "manifest.json"), encoding="utf-8") as f:
             shipped = json.load(f)
         self.flow, self.notes = workflow or shipped["workflows"][0], shipped["notifications"]
+        self.short = {(d["name"], f["fieldname"]) for d in shipped["doctypes"] for f in d["fields"] if f["fieldtype"] in ("Data", "Link", "Select")}
         self.put("Retail AI Agents", "Retail AI Agents", usual_lead_time=7, days_each_order_lasts=28, agents=[{"agent": "Replenishment", "enabled": 1}])
         self.put("Stock Settings", "Stock Settings", auto_indent=0)
         self.put("System Settings", "System Settings", time_zone="UTC")
@@ -121,6 +122,9 @@ class Door:
         if doctype == self.rng.LINE:
             if self.t[self.rng.CHANGE][doc["range_change"]]["workflow_state"] != self.rng.DRAFT:
                 raise self.app.TenantError("a line of a sent change", 417, "ValidationError", "This change was sent.")
+        kinds = {doctype: [doc], self.rng.NOTICE_LINE: doc.get("lines") or [] if doctype == self.rng.NOTICE else []}
+        for long in [k for d, rows in kinds.items() for r in rows for k, v in r.items() if (d, k) in self.short and len(str(v or "")) > 140]:
+            raise self.app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "CharacterLengthExceededError", f"{long} takes 140 characters")
         for n in self.notes:                                 # the manifest's own mails, by its own conditions
             if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
                 to = n["recipients"][0]

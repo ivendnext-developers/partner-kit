@@ -74,7 +74,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(marks, {rng.DRAFT: ("decided", None), rng.WAITING: ("decided", None), rng.APPROVED: ("decided", rng.YES), rng.REJECTED: ("decided", None), rng.CANCELED: ("decided", rng.NO)})
         steps = {(t["state"], t["action"]): t for t in w["transitions"]}
         self.assertEqual((steps[rng.DRAFT, rng.SEND]["allowed"], steps[rng.DRAFT, rng.SEND]["condition"]), (APP, "by_the_app"))
-        self.assertEqual({(t["action"], t["allow_self_approval"]) for t in w["transitions"] if t["next_state"] in (rng.APPROVED, rng.REJECTED)}, {("PP RNG Approve", 0), ("PP RNG Reject", 0)})
+        self.assertEqual({(t["action"], t["allow_self_approval"]) for t in w["transitions"] if t["next_state"] in (rng.APPROVED, rng.REJECTED)}, {("PP RNG Approve", 1), ("PP RNG Reject", 1)})
         self.assertEqual(steps[rng.APPROVED, "PP RNG Cancel"]["condition"], "not doc.begun")
         self.assertEqual({t["allowed"] for t in w["transitions"] if t["next_state"] == rng.APPROVED}, {APPROVER})
         self.assertTrue(w["workflow_data"] and all(x.get("workflow_builder_id") for x in w["states"] + w["transitions"]))
@@ -94,7 +94,8 @@ class ManifestTest(unittest.TestCase):
                 self.assertEqual(x["recipients"], [{"receiver_by_document_field": "store_email"}])
                 self.assertIn("doc.part == 1", x["condition"])
         readers = [x for x in self.m["notifications"] if x["document_type"] == rng.CHANGE]
-        self.assertEqual([(x["recipients"], x["value_changed"]) for x in readers], [([{"receiver_by_role": READER}], "approved_on"), ([{"receiver_by_role": READER}], "canceled_on")])
+        told = [{"receiver_by_role": READER}, {"receiver_by_document_field": "asked_by"}]      # and the planner who sent it
+        self.assertEqual([(x["recipients"], x["value_changed"]) for x in readers], [(told, "approved_on"), (told, "canceled_on")])
 
     def test_the_stores_e_mail_shows_on_its_record(self):
         # iVendNext keeps the field and hides it: nobody could fill it in

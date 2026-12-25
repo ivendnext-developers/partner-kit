@@ -661,7 +661,7 @@ def carried(pending: list, trouble: int) -> str:
         words = [f"{what} on {said(first[k])}" for k, what in ((JOIN, "reorder levels start"), (LEAVE, "ordering stops")) if k in first] or [f"the stores that order it already are looked at again on {said(first[KEEP])}"]
         return f"Not yet: {' and '.join(words)}."
     if trouble:
-        return f"Not finished: {many(trouble, 'line')} could not be done. The store range notices say why. Each is tried again every day, for {RETRY_DAYS} days."
+        return f"Not finished: {many(trouble, 'line')} could not be done: the store notices say why. Tried daily for {RETRY_DAYS} days; after that, make a new change."
     return "Carried out."
 
 

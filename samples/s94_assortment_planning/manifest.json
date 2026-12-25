@@ -1394,7 +1394,7 @@
      "action": "PP RNG Approve",
      "next_state": "PP RNG Approved",
      "allowed": "PP RNG Range Approver",
-     "allow_self_approval": 0,
+     "allow_self_approval": 1,
      "workflow_builder_id": "action-3"
     },
     {
@@ -1402,7 +1402,7 @@
      "action": "PP RNG Reject",
      "next_state": "PP RNG Rejected",
      "allowed": "PP RNG Range Approver",
-     "allow_self_approval": 0,
+     "allow_self_approval": 1,
      "workflow_builder_id": "action-4"
     },
     {
@@ -1634,6 +1634,9 @@
    "recipients": [
     {
      "receiver_by_role": "PP RNG Range Reader"
+    },
+    {
+     "receiver_by_document_field": "asked_by"
     }
    ]
   },
@@ -1649,6 +1652,9 @@
    "recipients": [
     {
      "receiver_by_role": "PP RNG Range Reader"
+    },
+    {
+     "receiver_by_document_field": "asked_by"
     }
    ]
   }

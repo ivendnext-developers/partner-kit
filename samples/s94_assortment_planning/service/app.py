@@ -71,7 +71,7 @@ INSERTS, UPDATES = 200, 500          # records in one call: the site's own limit
 ITEMS = 200                          # items in one call to the report's writer: its own limit
 SPARE_S = 60                         # kept at the end of a pass, for what was read to be written
 CHANGE_S = 780                       # the longest one change may take to work out
-PAIRS_MAX = 150_000                  # pairs of store and size in one change: what the function's 512 MB hold
+PAIRS_MAX = 150_000                  # pairs of store and size in one change: 149,500 took 440 MB, the stand-in retailer in it, of the function's 512
 DUE = 20_000                         # pairs read at once on the day they are due
 KEEP_DAYS = 400                      # how long the notices of a finished change stay
 REPORT, WRITER, DRAFTER = "Reorder Levels by Store", "set_reorder_levels", "replenishment_draft"
@@ -85,6 +85,7 @@ ROUTES = {"/rng/send": "send", "/rng/sales": "sales", "/rng/order": "order"}
 NOT_SET_UP = "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."
 REFUSED = "iVendNext refused the app's user. In the App library open Assortment planning and press Connect again."
 SLOW = "iVendNext did not answer in time. Try again in a minute."
+NOT_SENT = "It is worked out, but this site's workflow no longer lets the app send it. Ask your administrator to look at the step Send for approval."
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
@@ -461,7 +462,7 @@ class Service:
         days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
         door.update(rng.CHANGE, name, {
             "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters),
-            "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}),
+            "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
             "needs_look": rng.first_of(look), "what_it_does": rng.change_words(plan, lines) if plan else "",
             "how_ordered": "The starting range: no level starts, none stops, and no store gets a notice." if start else rng.how_ordered(site.submits, site.drafts)})
         if {(x["name"], x["item"], x["does"]) for x in self.lines(door, name)} != {(x["name"], x["item"], x["does"]) for x in lines}:
@@ -473,9 +474,9 @@ class Service:
             if e.code is None:
                 raise
             sent = False
-        door.update(rng.CHANGE, name, {"asked": 0, "progress": ""})
+        door.update(rng.CHANGE, name, {"asked": 0, "progress": "", **({} if sent else {"needs_look": rng.first_of([NOT_SENT, *look])})})
         if not sent:
-            return "It is worked out, but this site's workflow no longer lets the app send it. Ask your administrator to look at the step Send for approval.", "warning"
+            return NOT_SENT, "warning"
         need = len(dict.fromkeys(look))
         return "Worked out and sent for approval." + (f" {rng.many(need, 'thing')} {'needs' if need == 1 else 'need'} a look: read {'it' if need == 1 else 'them'} on the change." if need else ""), "warning" if need else "success"
 
@@ -535,7 +536,7 @@ class Service:
             except Late:
                 if left < CHANGE_S:
                     break                                    # the next pass starts with it, with all the time one may take
-                door.update(rng.CHANGE, r["name"], {"asked": 0, "progress": "", "needs_look": "The sales of so many stores could not be read in one go. Send it for fewer clusters or fewer items at a time."})
+                door.update(rng.CHANGE, r["name"], {"asked": 0, "progress": "", "needs_look": "The sales of so many stores could not be read in one go. Send it for fewer clusters at a time."})
             except TenantError as e:
                 if e.code is None or e.code >= 500:
                     raise
@@ -555,9 +556,9 @@ class Service:
     def approved(self, door, site: Site, end: float) -> int:
         """Each approved change, whatever step of the retailer's own it stands at since: the range is written, then its
         notices go to the stores."""
-        todo = door.rows(rng.CHANGE, ["name", "starting_range", "clusters_then"], [["decided", "=", rng.YES], ["approved_on", "is", "not set"]], order_by="modified asc")
+        todo = door.rows(rng.CHANGE, ["name", "starting_range", "needs_look", "clusters_then"], [["decided", "=", rng.YES], ["approved_on", "is", "not set"]], order_by="modified asc")
         for r in todo:
-            lines, start = self.lines(door, r["name"]), bool(rng.num(r.get("starting_range")))
+            lines, start, then = self.lines(door, r["name"]), bool(rng.num(r.get("starting_range"))), json.loads(r.get("clusters_then") or "{}")
             self.write_range(door, site, r["name"], lines)
             # one at a time: a notice of 1,000 lines is saved whole, and one already told is not read again
             for x in door.rows(rng.NOTICE, ["name", "store", "joins", "leaves", "part"], [["range_change", "=", r["name"]], ["status", "=", rng.PROPOSED]]):
@@ -566,8 +567,10 @@ class Service:
                 told = rng.num(x.get("joins")) or rng.num(x.get("leaves"))      # nothing a store would see: no e-mail
                 door.update(rng.NOTICE, x["name"], {"status": rng.ON, "store_email": ((site.stores.get(x["store"]) or {}).get("email_id") or "") if told or x["part"] != 1 else ""})
             if not start:
-                self.joined_since(door, site, lines, json.loads(r.get("clusters_then") or "{}"))
+                self.joined_since(door, site, lines, then.get("stores") or {})
             words = {"carried_out": 1, "how_far": "Carried out: the starting range is written down."} if start else {}
+            if (gone := then.get("lines", 0) - len(lines)) > 0:       # Desk lets a planner delete a line of a change that was sent
+                words["needs_look"] = "\n".join(x for x in (f"{rng.many(gone, 'line')} deleted after it was sent: nothing happens for {'it' if gone == 1 else 'them'}, whatever a store's notice says.", r.get("needs_look")) if x)
             door.update(rng.CHANGE, r["name"], {"approved_on": site.today.isoformat(), **words})
         return len(todo)
 

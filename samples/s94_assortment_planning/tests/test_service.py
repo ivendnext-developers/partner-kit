@@ -773,7 +773,7 @@ class WritingTest(Case):
         self.approve(c)
         (p,) = self.pairs(c)
         self.assertEqual((p["result"], p["why"][:24], self.c(c)["carried_out"]), (rng.NOT_STOPPED, "Two levels at this store", 0))
-        self.assertIn("Not finished: 1 line could not be done.", self.c(c)["how_far"])
+        self.assertIn("Not finished: 1 line could not be done:", self.c(c)["how_far"])
         writes = len([x for x in self.d.calls if x[0] == app.WRITER])
         self.run_pass()                                      # tried once a day, not every five minutes
         self.assertEqual(len([x for x in self.d.calls if x[0] == app.WRITER]), writes)
@@ -943,6 +943,18 @@ class ClusterTest(Case):
         self.run_pass(90)
         self.assertEqual(self.d.row("NEW", "Quay"), self.d.row("NEW", "Oak Street"))
         self.assertEqual(self.d.row("NEW", "Quay"), (0, 0, 0, ahead(90)))
+
+    def test_a_line_deleted_after_the_change_was_sent_is_said_on_it(self):
+        for i in ("OLD", "NEW", "NEWER"):
+            self.d.item(i)
+        self.d.sold("OLD", "Oak Street", 90)
+        c = self.d.change("Season", *[("Add", i, "Main street", {"similar_item": "OLD"}) for i in ("NEW", "NEWER")])
+        self.send(c)
+        del self.d.t[rng.LINE][self.line(c, "NEWER")["name"]]
+        self.d.step(c, "Approve")
+        self.run_pass()
+        self.assertTrue(self.c(c)["needs_look"].startswith("1 line deleted after it was sent: nothing happens for it"), self.c(c)["needs_look"])
+        self.assertEqual((self.d.row("NEW", "Oak Street"), self.d.row("NEWER", "Oak Street")), ((7, 28, 0, None), None))
 
     def test_a_store_that_joins_while_a_change_waits_gets_one_of_its_own(self):
         self.d.item("OLD")

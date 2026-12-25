@@ -99,6 +99,8 @@ CANARIES = [
     ("a site that submits its own requests is told so", R, "{SUBMITS if submits else DRAFTS if drafts else BY_HAND}", "{DRAFTS if drafts else SUBMITS if submits else BY_HAND}", O + "test_the_change_says_how_each_kind_of_site_orders"),
     ("a notice nobody approved drafts nothing", S, '        if doc.get("status") != rng.ON:\n', "        if False:\n", O + "test_a_notice_nobody_approved_drafts_nothing"),
     # the retailer's own steps
+    ("a site that takes no send step is said on the change", S, '"needs_look": rng.first_of([NOT_SENT, *look])', '"progress": ""', T + "test_and_a_change_the_pass_works_out_says_it_too"),
+    ("a line deleted after the send is said", S, '(gone := then.get("lines", 0) - len(lines)) > 0:', "(gone := 0) > 0:", K + "test_a_line_deleted_after_the_change_was_sent_is_said_on_it"),
     ("an approved change is known by its mark, not its state", S, '"clusters_then"], [["decided", "=", rng.YES], ', '"clusters_then"], [["workflow_state", "=", rng.APPROVED], ', T + "test_a_step_before_approved_holds_everything_and_one_after_it_loses_nothing"),
     ("the button works in Draft alone", S, "        if state != rng.DRAFT:\n", "        if state == rng.REJECTED:\n", T + "test_a_step_before_approved_holds_everything_and_one_after_it_loses_nothing"),
     # the door

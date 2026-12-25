@@ -97,6 +97,16 @@ class RetailerStepsTest(Case):
         said, level = self.send(c)
         self.assertEqual((level, self.c(c)["workflow_state"]), ("warning", rng.DRAFT))
         self.assertIn("no longer lets the app send it", said)
+        self.assertIn("no longer lets the app send it", self.c(c)["needs_look"])
+
+    def test_and_a_change_the_pass_works_out_says_it_too(self):
+        self.d.flow = copy.deepcopy(self.shipped)
+        self.d.flow["transitions"] = [t for t in self.d.flow["transitions"] if t["action"] != rng.SEND]
+        c = self.ask()
+        self.d.t[rng.CHANGE][c]["asked"] = 1                 # a change for more stores than a press works out
+        self.run_pass()
+        self.assertEqual((self.c(c)["workflow_state"], self.c(c)["asked"]), (rng.DRAFT, 0))
+        self.assertIn("no longer lets the app send it", self.c(c)["needs_look"])
 
 
 if __name__ == "__main__":
