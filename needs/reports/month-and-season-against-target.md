@@ -13,7 +13,7 @@ request: -
 verified: 2026-12-24 · laptop (126 tests, 118 of 118 canaries RED) · our test bench (a month the app made and a season a person made, each store's figures by hand, a store with no target among them)
 ---
 ## What you build
-Your service adds up the store lines of the daily flashes against the day targets the retailer imported, and writes the store furthest behind first, with its area. It makes each month's record by itself. A season is a record a person makes, with a name and two dates. The record prints on one page, and a report lists every store to sort and export.
+Your service adds up the store lines of the daily flashes against the day targets the retailer imported, and writes the store furthest behind first, with its area. It makes each month's record by itself. A season is a record a person makes, with a name and two dates. The record prints, on one page for a chain of about 30 stores, and a report lists every store to sort and export.
 
 ## Limits
 - *At this rate* is the whole target times the share so far: arithmetic, not a forecast.

@@ -14,7 +14,7 @@ This app makes a daily flash report: yesterday's sales against target, approved 
 Beside the flash, two lists that nobody approves (0.4):
 
 - **Store visitors:** how many of a store's visitors bought, by day and hour and over the last seven days, when a door counter's system sends its counts or someone loads its file;
-- **Sales against target:** each store's month, and any season you name: how far behind or ahead of its targets in money, the furthest behind first, with its area, where it ends at this rate and last year; on one printed page, and as a list to export (0.5).
+- **Sales against target:** each store's month, and any season you name: how far behind or ahead of its targets in money, the furthest behind first, with its area, where it ends at this rate and last year; printed for the meeting, and as a list to export (0.5).
 
 Finance reads the flash, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
@@ -123,7 +123,7 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 ### 0.5.0
 
 - **A planner's Monday page.** *Sales against target* says how far each store is behind or ahead in money and writes the furthest behind first. Each store has its area and where it ends at this rate; the company has last year and the same stores on last year, with the words that say which days count. A finished month that beat its plan no longer says *Still to sell*.
-- **It leaves the screen.** The period has a print of its own, on one page for a chain of about 30 stores, with the areas added up. *PP FLS Reader* may now **export** the periods and the flashes. A new report, *PP FLS Stores against target*, lists every store of every period, and both reports say their currency.
+- **It leaves the screen.** The period has a print of its own, on one page for a chain of about 30 stores, with the areas added up. *PP FLS Reader* may now **export** the periods and the flashes. A new report, *PP FLS Stores against target*, lists every store of every period, and both reports say their currency. *PP FLS Daily flashes* also shows the target and last year beside their shares, so that a 0% with nothing to compare is seen for what it is.
 - **Finance imports the targets itself,** with a role of its own, *PP FLS Target Import*. The update asks the administrator for it: Read, Write and Create on Desk's *Data Import*.
 - The flash's table says *No target* or *No last year* where a share reads 0%.
 - **Before the update** the new order, the finished month's words and the one-line summary come with the service; the new columns come with the update. **On release 26.12.0 an update leaves the flash's own rights as they were:** to let a reader export the daily flashes there, tick *Export* for *PP FLS Reader* on *PP FLS Report* in Role Permissions Manager. In a copy of S68, take `service/app.py`, `periods.py`, `fls.py`, `app.json` and `manifest.json`.
