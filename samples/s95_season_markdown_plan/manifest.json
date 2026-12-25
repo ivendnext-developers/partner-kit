@@ -2006,7 +2006,6 @@
   },
   {
    "doc_type": "Warehouse",
-   "doctype_or_field": "DocField",
    "field_name": "email_id",
    "property": "hidden",
    "property_type": "Check",
