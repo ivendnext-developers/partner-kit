@@ -19,7 +19,7 @@ TODAY, D8, D9 = D(2026, 12, 10), D(2026, 12, 8), D(2026, 12, 9)
 
 
 def shop():
-    s = S.Site({fls.VISITORS: "{store}-{day}", fls.PERIOD: "{period_name}-{company}"})
+    s = S.Site({fls.VISITORS: "{store}-{day}", fls.PERIOD: "{period_name}-{company}", fls.STORE: "{warehouse}"})
     s.t = {POS: {}, fls.VISITORS: {}, fls.PERIOD: {}, fls.REPORT: {}, fls.TARGET: {}, "Sales Invoice": {},
            "System Settings": {"System Settings": {"time_zone": "Africa/Nairobi"}}, "Company": {c: {"name": c, "default_currency": "KES"} for c in (CO, "Other")}}
     for store, till in ((A, "A-1"), (A, "A-2"), (B, "B-1")):

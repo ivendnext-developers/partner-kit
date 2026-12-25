@@ -250,7 +250,7 @@ class Periods(unittest.TestCase):
         self.assertIn("100.0% of the target on the days that had one, just on it. Stores behind: 0 of 1.", self.record()["summary"])
 
     @unittest.skipUnless(jinja2, "jinja2 is not installed: the print's test did not run")
-    def test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(self):
+    def test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank(self, notes=()):
         self.s.t["Warehouse"].update({n: {"name": n, "warehouse_name": n[:-5], "parent_warehouse": p, "company": CO, "is_group": 1} for n, p in (("All - CL", None), ("Coast - CL", "All - CL"))})
         for store in (A, B):
             self.s.t["Warehouse"][store]["parent_warehouse"] = "Coast - CL"
@@ -263,8 +263,14 @@ class Periods(unittest.TestCase):
 
             def get_formatted(self, field):
                 return self[field]
-        out = jinja2.Environment().from_string(html).render(doc=Doc(self.record()), _=lambda s: s, letter_head="", no_letterhead=1)
+
+        def asked(record_type, *, fields, filters, order_by, limit=50, start=0):
+            self.assertEqual((record_type, filters, order_by), (fls.NOTE, [["period", "=", MONTH]], "creation desc"))
+            return [{k: n[k] for k in fields} for n in notes[start:start + min(limit, 200)]]
+        out = jinja2.Environment().from_string(html).render(doc=Doc(self.record()), _=lambda s: s, letter_head="", no_letterhead=1, ivn_rows=asked)
         rows = [[re.sub("<[^>]+>", "", c) for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r)] for r in re.findall(r"<tr[^>]*>(.*?)</tr>", out, re.S)]
+        if notes:                                       # S68 0.7, test_notes.py: each note stands under its own store's line
+            return rows, out
         self.assertEqual(rows[1:5], [[B, "Coast", "-420", "47.5%", "380", "800", "570", "1,200", "760", "-50.0%"], [A, "Coast", "+200", "111.1%", "2,000", "1,800", "3,111", "2,800", "1,800", "+11.1%"],
                                      [C, "", "", "No target", "410", "", "", "", "", "No last year"], ["All stores", "", "-220", "91.5%", "2,790", "2,600", "3,662", "4,000", "2,560", "+9.0%"]])
         self.assertEqual(rows[5:], [["Area", "Behind or ahead", "Of target", "Sales", "Target so far"], ["Coast", "-220", "91.5%", "2,380", "2,600"], ["No area", "", "", "410", ""]])

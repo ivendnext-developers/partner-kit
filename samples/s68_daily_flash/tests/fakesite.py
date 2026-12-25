@@ -19,6 +19,7 @@ class Site:
     def __init__(self, named_by):
         self.t, self.named_by, self.n, self.saves, self.reads = {}, named_by, 0, [], []
         self.numbers = {}                   # {record type: {number field: 0}}: a site holds a number as 0 from the first save, a text field it leaves out
+        self.absent = set()                 # record types a site on an earlier version does not have: it refuses them (403)
         self.unknown = set()                # fields a site on an earlier version of the app does not have: it drops them on a save
 
     def _stamp(self, d, who):
@@ -73,6 +74,8 @@ class Site:
 
     def rows(self, doctype, fields, filters, timeout=None, group_by="", order_by="", limit=0):
         self.reads.append((doctype, filters))
+        if doctype in self.absent:
+            raise app.TenantError(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
         if doctype not in self.t:
             return []
         table = next((f.split(".")[0] for f in fields if re.match(r"\w+\.\w+ as", f)), "")
