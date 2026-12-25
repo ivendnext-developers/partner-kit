@@ -48,7 +48,7 @@ class PressTest(Case):
                 self.d.t[mdp.PLAN][self.name].update(modified="999", plan_title="Hers")
         self.d.fail = meanwhile
         self.assertEqual(self.press()[1]["message"]["body"], "Someone saved the plan a moment ago. Press again.")
-        self.assertNotIn("on_hand", self.d.t[mdp.PLAN][self.name])
+        self.assertEqual(self.d.t[mdp.PLAN][self.name]["on_hand"], 0)
 
     def test_what_a_refusal_says(self):
         for e, says in ((app.TenantError("x", 403), app.REFUSED), (app.TenantError("x"), app.SLOW), (app.TenantError("x", 417, "ValidationError", "No such store"), "iVendNext refused it: No such store")):
@@ -61,7 +61,7 @@ class PressTest(Case):
         self.assertEqual(self.press()[1]["message"], {"title": "Markdown plan", "body": app.LATER, "level": "info"})
         p = self.d.t[mdp.PLAN][self.name]
         self.assertEqual((p["asked"], p["progress"]), (1, "Being worked out"))
-        self.assertEqual(self.svc.pass_all()["ace.example"], {"asked": 1, "night": 0})
+        self.assertEqual(self.svc.pass_all()["ace.example"], {"asked": 1})
         self.assertEqual((p["asked"], p["progress"], p["on_hand"]), (0, "", 10))
 
 
@@ -88,7 +88,7 @@ class AddTest(Case):
     def test_a_groups_styles_and_items_in_stock_at_the_plans_stores(self):
         name = self.plan()
         self.assertEqual(sorted(self.add(name)), ["CAP", "PARKA"])                 # the style once, a sub-group with it; no garden chair, nothing that cannot be sold from stock
-        self.assertEqual(self.said, ("2 lines added. Worked out: 2 lines at 1 store, 8 units on hand, $220.00 at cost, $617.00 at ticket prices. Nothing to put right.", "success"))
+        self.assertEqual(self.said, ("2 lines added. Worked out: 2 lines at 1 store, 8 units on hand, $220.00 at cost, $617.00 at ticket prices. Nothing stands in the way of approval.", "success"))
         self.assertEqual({x["item"]: x["on_hand"] for x in self.d.t[mdp.PLAN][name]["lines"]}, {"CAP": 5, "PARKA": 3})
 
     def test_everything_sold_from_stock_and_one_brand(self):
@@ -143,17 +143,17 @@ class PassTest(Case):
     def test_once_a_night_from_two_oclock_every_plan_that_is_not_over(self):
         live, over = (self.d.plan("P", ["Duluth"], [("2026-12-01", 50)], ["CAP"], last=last) for last in ("2027-01-31", "2026-12-27"))
         self.d.plan("Begun", [], [], [])
-        self.assertEqual(self.night(2026, 12, 28, 1, 59), {"asked": 0, "night": 0})
-        self.assertEqual(self.night(2026, 12, 28, 2, 3), {"asked": 0, "night": 1})
+        self.assertEqual(self.night(2026, 12, 28, 1, 59), {})
+        self.assertEqual(self.night(2026, 12, 28, 2, 3), {"night": 1})
         self.assertEqual((self.d.t[mdp.PLAN][live]["worked_out_at"], self.d.t[mdp.PLAN][over]["worked_out_at"]), ("2026-12-28 02:03:00", None))
-        self.assertEqual(self.night(2026, 12, 28, 2, 8), {"asked": 0, "night": 0})
-        self.assertEqual(self.night(2026, 12, 29, 2, 1), {"asked": 0, "night": 1})
+        self.assertEqual(self.night(2026, 12, 28, 2, 8), {})
+        self.assertEqual(self.night(2026, 12, 29, 2, 1), {"night": 1})
         self.assertEqual(self.night(2027, 1, 31, 9, 0)["night"], 1)                     # its last day still
-        self.assertEqual(self.night(2027, 2, 1, 2, 1)["night"], 0)
+        self.assertEqual(self.night(2027, 2, 1, 2, 1).get("night", 0), 0)
 
     def test_a_plan_begun_today_is_left_to_her_until_the_night(self):
         name = self.d.plan("P", ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31", creation="2026-12-28 10:02:11")
-        self.assertEqual(self.night(2026, 12, 28, 10, 5)["night"], 0)
+        self.assertEqual(self.night(2026, 12, 28, 10, 5).get("night", 0), 0)
         self.assertEqual(self.night(2026, 12, 29, 2, 5)["night"], 1)
         self.assertEqual(self.d.t[mdp.PLAN][name]["on_hand"], 10)
 
@@ -184,7 +184,7 @@ class PassTest(Case):
     def test_the_night_is_the_sites_own(self):
         self.d.t["System Settings"]["System Settings"]["time_zone"] = "America/Chicago"
         self.d.plan("P", ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31")
-        self.assertEqual(self.night(2026, 12, 28, 7, 30)["night"], 0)                   # half past one in Duluth
+        self.assertEqual(self.night(2026, 12, 28, 7, 30).get("night", 0), 0)                   # half past one in Duluth
         self.assertEqual(self.night(2026, 12, 28, 8, 5)["night"], 1)
 
     def test_one_retailers_trouble_never_stops_the_nexts_plans(self):
@@ -208,7 +208,7 @@ class PassTest(Case):
         doors = {"https://good.example": good, "https://odd.example": odd, "https://away.example": away}
         svc = app.Service({"IVN_LIBRARY_APP": "acme_mdp", "MDP_PREFIX": "PP MDP"}, store=Shops(), tenants=lambda url, key: doors[url], now=lambda: at(2026, 12, 28, 9))
         out = svc.pass_all(900)
-        self.assertEqual((out["new.example"], out["odd.example"], out["away.example"], out["good.example"]), ({"state": "not_set_up"}, {"error": "KeyError"}, {"error": "GET -> URLError"}, {"asked": 0, "night": 1}))
+        self.assertEqual((out["new.example"], out["odd.example"], out["away.example"], out["good.example"]), ({"state": "not_set_up"}, {"error": "KeyError"}, {"error": "GET -> URLError"}, {"night": 1}))
         self.assertEqual(good.t[mdp.PLAN][name]["on_hand"], 10)
 
     def test_the_librarys_copy_must_say_its_prefix(self):

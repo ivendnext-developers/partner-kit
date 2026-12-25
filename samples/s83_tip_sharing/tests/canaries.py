@@ -82,6 +82,7 @@ CANARIES = [
     ("a long list of names is cut", S, "CHUNK_BYTES = 2000 ", "CHUNK_BYTES = 20000 ", "test_service.Addresses.test_a_long_list_of_names_is_cut_so_the_address_stays_short"),
     ("a store's own currency", S, 'currency.get(company.get(store, ""), "")', '"USD"', A + "test_each_stores_company_has_its_own_currency"),
     ("approved is marked", J, '"update_value": "Approved",', '"update_value": "",', M + "test_the_workflow_offers_the_apps_step_to_nobody_and_marks_the_end"),
+    ("no report hides a line by a filter on it", J, '"shares.person",\n     "is",\n     "set"', '"shares.total",\n     "!=",\n     0', M + "test_the_button_shows_until_the_sheet_is_approved_and_the_report_goes_by_the_mark"),
 ]
 
 

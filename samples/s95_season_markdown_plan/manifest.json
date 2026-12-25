@@ -3,12 +3,13 @@
  "app": "pp_mdp",
  "prefix": "PP MDP",
  "title": "Season markdown plan",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "End a season in steps. A buyer names the stores, up to four steps (a first day and a percentage off the ticket price) and up to 300 lines. Beside each line the plan shows the units on hand at those stores, what they cost, what has sold, how many weeks of stock are left at the rate of the last four weeks, and what the stock on hand is worth at each step's prices. Lines that would sell below cost are marked, and each step shows how the stock stands against its cost. Nothing is forecast and nothing is suggested: every date and percentage is the buyer's, and every figure is a sum of the retailer's own stock, prices and sales, worked out by the app's service when the buyer presses Work out, and each night. This version plans; it changes no price and writes no promotion. It reads no customer.",
+ "description": "End a season in steps, and see what each step sold. A buyer names the stores, up to four steps (a first day and a percentage off the ticket price) and up to 300 lines. Beside each line the plan shows the units on hand at those stores, what they cost, what has sold, how many weeks of stock are left at the rate of the last four weeks, and what the stock on hand is worth at each step's prices. Nothing is forecast and nothing is suggested: every figure is a sum of the retailer's own stock, prices and sales. When the plan is approved, the app's service sets each step up as a promotion in iVendNext for those stores and dates, and each store gets a notice by e-mail with its own prices. A change reaches the tills when it is approved, and a plan can be stopped at any time. After the last day the plan shows what each step sold and what is left. The app's role can create and change any promotion on the site; its service writes only those whose name starts with MDP-. It reads no customer.",
  "allowed_urls": [
   "https://host.docker.internal:8125/mdp/work",
-  "https://host.docker.internal:8125/mdp/add"
+  "https://host.docker.internal:8125/mdp/add",
+  "https://host.docker.internal:8125/mdp/send"
  ],
  "doctypes": [
   {
@@ -141,6 +142,53 @@
      "label": "Ticket prices that change in this step",
      "read_only": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "sec_at_tills",
+     "fieldtype": "Section Break",
+     "label": "At the tills",
+     "depends_on": "at_tills"
+    },
+    {
+     "fieldname": "at_tills",
+     "fieldtype": "Data",
+     "label": "As approved",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_sold",
+     "fieldtype": "Section Break",
+     "label": "What it sold",
+     "depends_on": "units_sold"
+    },
+    {
+     "fieldname": "units_sold",
+     "fieldtype": "Float",
+     "label": "Units sold",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sales",
+     "fieldtype": "Currency",
+     "label": "Sales, without tax",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_sold",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "discount_given",
+     "fieldtype": "Currency",
+     "label": "Discount given",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "As the tills recorded it. Where your prices include tax, so does this."
     }
    ]
   },
@@ -237,7 +285,7 @@
     {
      "fieldname": "to_be_gone",
      "fieldtype": "Float",
-     "label": "To be gone by the last day, a week",
+     "label": "To sell each week, to be gone by the last day",
      "precision": "1",
      "description": "On hand ÷ weeks left.",
      "read_only": 1,
@@ -455,6 +503,58 @@
      "label": "Units below cost at step 4",
      "read_only": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "sec_since",
+     "fieldtype": "Section Break",
+     "label": "Since approval",
+     "depends_on": "since_approval"
+    },
+    {
+     "fieldname": "since_approval",
+     "fieldtype": "Small Text",
+     "label": "What changed",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_result",
+     "fieldtype": "Section Break",
+     "label": "After the season",
+     "depends_on": "result"
+    },
+    {
+     "fieldname": "result",
+     "fieldtype": "Small Text",
+     "label": "What it sold",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_result",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sold_on_steps",
+     "fieldtype": "Float",
+     "label": "Sold on the steps",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "left_units",
+     "fieldtype": "Float",
+     "label": "Left",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "left_cost",
+     "fieldtype": "Currency",
+     "label": "Left at cost",
+     "options": "currency",
+     "read_only": 1,
+     "no_copy": 1
     }
    ]
   },
@@ -484,6 +584,18 @@
      "write": 1,
      "create": 1,
      "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
      "report": 1,
      "export": 1,
      "share": 0,
@@ -529,13 +641,13 @@
      "fieldname": "sold_from",
      "fieldtype": "Date",
      "label": "Sales counted from",
-     "description": "The day these goods went on sale. Blank: 13 weeks before the first step, or before today where that is still to come."
+     "description": "The day these goods went on sale. Leave it blank to count the last 13 weeks before the first step."
     },
     {
      "fieldname": "last_day",
      "fieldtype": "Date",
      "label": "Last day",
-     "description": "The last day of the last step.",
+     "description": "The last day of the last step. Prices change at midnight on your site's clock, so a store in another time zone changes at another hour.",
      "in_list_view": 1
     },
     {
@@ -554,7 +666,7 @@
      "fieldname": "worked_out_at",
      "fieldtype": "Datetime",
      "label": "Figures worked out",
-     "description": "By Work out, and each night. After you change something, save and press Work out.",
+     "description": "When somebody last pressed Work out, or last night.",
      "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1
@@ -576,15 +688,77 @@
      "no_copy": 1
     },
     {
+     "fieldname": "tills_words",
+     "fieldtype": "Data",
+     "label": "At the tills",
+     "depends_on": "tills_words",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "in_touch",
+     "fieldtype": "Small Text",
+     "label": "Tills in touch since approval",
+     "depends_on": "in_touch",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "approved_on",
+     "fieldtype": "Datetime",
+     "label": "Approved on",
+     "depends_on": "approved_on",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "approved_by",
+     "fieldtype": "Data",
+     "label": "Approved by",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_stale",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.worked_out_at && doc.workflow_state == \"PP MDP Draft\" && doc.modified_by != \"pp_mdp@integration.example\" && doc.modified_by != \"pp_mdp@integration.invalid\""
+    },
+    {
+     "fieldname": "stale",
+     "fieldtype": "Small Text",
+     "label": "Saved since the figures were worked out",
+     "depends_on": "eval:doc.worked_out_at && doc.workflow_state == \"PP MDP Draft\" && doc.modified_by != \"pp_mdp@integration.example\" && doc.modified_by != \"pp_mdp@integration.invalid\"",
+     "default": "Press Work out. Until then the figures below, and what stands in the way, are from before you saved.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
      "fieldname": "sec_way",
      "fieldtype": "Section Break",
-     "depends_on": "eval:doc.in_the_way || doc.to_know"
+     "depends_on": "eval:doc.in_the_way || doc.to_know || doc.changes || doc.at_tills || doc.price_news"
+    },
+    {
+     "fieldname": "at_tills",
+     "fieldtype": "Small Text",
+     "label": "Not on the tills yet",
+     "depends_on": "at_tills",
+     "read_only": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "in_the_way",
      "fieldtype": "Small Text",
-     "label": "What to put right",
+     "label": "What stands in the way of approval",
      "depends_on": "in_the_way",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "changes",
+     "fieldtype": "Small Text",
+     "label": "What changes at the tills when this is approved",
+     "depends_on": "changes",
      "read_only": 1,
      "no_copy": 1
     },
@@ -593,6 +767,51 @@
      "fieldtype": "Small Text",
      "label": "What to know",
      "depends_on": "to_know",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "price_news",
+     "fieldtype": "Small Text",
+     "label": "Ticket prices changed since approval",
+     "depends_on": "price_news",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_results",
+     "fieldtype": "Section Break",
+     "label": "After the season",
+     "depends_on": "results"
+    },
+    {
+     "fieldname": "results",
+     "fieldtype": "Small Text",
+     "label": "What each step sold, and what is left",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_left",
+     "fieldtype": "Section Break",
+     "depends_on": "results"
+    },
+    {
+     "fieldname": "left_units",
+     "fieldtype": "Float",
+     "label": "Left",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_left",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "left_cost",
+     "fieldtype": "Currency",
+     "label": "Left at cost",
+     "options": "currency",
      "read_only": 1,
      "no_copy": 1
     },
@@ -619,7 +838,7 @@
      "fieldtype": "Table",
      "label": "Steps",
      "options": "PP MDP Plan Step",
-     "description": "Up to four. Each percentage is off the ticket price. This version plans: it changes no price at the tills."
+     "description": "Up to four. Each percentage is off the ticket price. From the morning after the last day the goods are back at the ticket price."
     },
     {
      "fieldname": "sec_totals",
@@ -687,17 +906,1106 @@
      "label": "Lines",
      "options": "PP MDP Plan Line",
      "allow_bulk_edit": 1,
-     "description": "Up to 300, in the order of the last Work out: slowest sold through first. Open a line for all its figures."
+     "description": "Save the plan, then press Add lines at the top to bring in an item group. Or type the items, or paste a column of item codes. Up to 300, the slowest sold through first. Open a line for all its figures."
+    },
+    {
+     "fieldname": "sec_beside",
+     "fieldtype": "Section Break",
+     "label": "Beside other promotions",
+     "depends_on": "other_offers"
+    },
+    {
+     "fieldname": "other_offers",
+     "fieldtype": "Small Text",
+     "label": "Other promotions on these goods",
+     "depends_on": "other_offers",
+     "description": "Which of two a till gives goes by their order in Promotion Bonus Buys Hierarchy.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "as_approved",
+     "fieldtype": "Long Text",
+     "label": "As approved",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "checked_as",
+     "fieldtype": "Data",
+     "label": "Checked as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "offers_seen",
+     "fieldtype": "Long Text",
+     "label": "Promotions as last seen",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "stage",
+     "fieldtype": "Data",
+     "label": "Stage",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "own_step",
+     "fieldtype": "Data",
+     "label": "The app's own step",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     },
     {
      "fieldname": "asked",
-     "fieldtype": "Check",
+     "fieldtype": "Int",
      "label": "Asked to be worked out",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "behind",
+     "fieldtype": "Int",
+     "label": "To be set up",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "checked",
+     "fieldtype": "Check",
+     "label": "Checked",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "on_tills",
+     "fieldtype": "Check",
+     "label": "On the tills",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "over",
+     "fieldtype": "Check",
+     "label": "Over",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
     }
    ]
+  },
+  {
+   "name": "PP MDP Notice Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "columns": 2,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "ticket_price",
+     "fieldtype": "Data",
+     "label": "Ticket",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_1",
+     "fieldtype": "Data",
+     "label": "Step 1",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_2",
+     "fieldtype": "Data",
+     "label": "Step 2",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_3",
+     "fieldtype": "Data",
+     "label": "Step 3",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "price_4",
+     "fieldtype": "Data",
+     "label": "Step 4",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "units",
+     "fieldtype": "Data",
+     "label": "Units here",
+     "columns": 1,
+     "read_only": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Notice",
+   "autoname": "MDP-N-.#####",
+   "title_field": "headline",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Planner",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Notice Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP MDP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "headline",
+     "fieldtype": "Data",
+     "label": "Notice",
+     "read_only": 1,
+     "width": "320",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "plan",
+     "fieldtype": "Link",
+     "label": "Markdown plan",
+     "options": "PP MDP Plan",
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "col_n",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Current\nReplaced",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "made_on",
+     "fieldtype": "Datetime",
+     "label": "Made on",
+     "read_only": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "made_day",
+     "fieldtype": "Data",
+     "label": "Units counted on",
+     "depends_on": "last_day",
+     "read_only": 1
+    },
+    {
+     "fieldname": "store_email",
+     "fieldtype": "Data",
+     "label": "Store's e-mail",
+     "options": "Email",
+     "read_only": 1,
+     "description": "The address on the store's Warehouse record, where this notice was sent. Blank: it has none."
+    },
+    {
+     "fieldname": "sec_news",
+     "fieldtype": "Section Break",
+     "depends_on": "whats_new"
+    },
+    {
+     "fieldname": "whats_new",
+     "fieldtype": "Small Text",
+     "label": "What is new",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_dates",
+     "fieldtype": "Section Break",
+     "label": "Put the new price signs up before the store opens on these days",
+     "depends_on": "last_day"
+    },
+    {
+     "fieldname": "date_1",
+     "fieldtype": "Data",
+     "label": "Step 1",
+     "depends_on": "date_1",
+     "read_only": 1
+    },
+    {
+     "fieldname": "date_2",
+     "fieldtype": "Data",
+     "label": "Step 2",
+     "depends_on": "date_2",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_d",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "date_3",
+     "fieldtype": "Data",
+     "label": "Step 3",
+     "depends_on": "date_3",
+     "read_only": 1
+    },
+    {
+     "fieldname": "date_4",
+     "fieldtype": "Data",
+     "label": "Step 4",
+     "depends_on": "date_4",
+     "read_only": 1
+    },
+    {
+     "fieldname": "last_day",
+     "fieldtype": "Data",
+     "label": "Take the signs down after closing on",
+     "description": "From the next morning the goods are back at the ticket price.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_goods",
+     "fieldtype": "Section Break",
+     "label": "Prices at this store",
+     "depends_on": "last_day"
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "Goods",
+     "options": "PP MDP Notice Line",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_more",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.other_offers || doc.not_marked"
+    },
+    {
+     "fieldname": "other_offers",
+     "fieldtype": "Small Text",
+     "label": "What else to know at the till",
+     "depends_on": "other_offers",
+     "read_only": 1
+    },
+    {
+     "fieldname": "not_marked",
+     "fieldtype": "Small Text",
+     "label": "Not marked down",
+     "depends_on": "not_marked",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_till",
+     "fieldtype": "Section Break",
+     "label": "At the till",
+     "depends_on": "last_day"
+    },
+    {
+     "fieldname": "till_help",
+     "fieldtype": "Small Text",
+     "label": "How it works",
+     "read_only": 1,
+     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nA sale of more than 30 marked-down units: look at every price before the customer pays. An item can show the ticket price. If one does, ring the goods as two sales.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it the till offers the full ticket price, even while the markdown runs: decide first whether to take the goods."
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "hidden": 1,
+     "read_only": 1,
+     "print_hide": 1
+    },
+    {
+     "fieldname": "marks",
+     "fieldtype": "Long Text",
+     "label": "Marks",
+     "print_hide": 1,
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP MDP Plan",
+   "document_type": "PP MDP Plan",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP MDP Draft",
+     "allow_edit": "PP MDP Planner",
+     "workflow_builder_id": "1",
+     "update_field": "stage"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "allow_edit": "PP MDP Integration",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP MDP Approved",
+     "allow_edit": "PP MDP Integration",
+     "workflow_builder_id": "3",
+     "update_field": "stage",
+     "update_value": "Approved"
+    },
+    {
+     "state": "PP MDP Stopped",
+     "allow_edit": "PP MDP Integration",
+     "workflow_builder_id": "4",
+     "update_field": "stage",
+     "update_value": "Stopped"
+    },
+    {
+     "state": "PP MDP Ended",
+     "allow_edit": "PP MDP Integration",
+     "workflow_builder_id": "5"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP MDP Draft",
+     "action": "PP MDP Send for approval",
+     "next_state": "PP MDP Waiting for approval",
+     "allowed": "PP MDP Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.own_step == \"Send\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "only the app's own service takes it, for the button Send for approval, once nothing stands in the way",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "action": "PP MDP Approve",
+     "next_state": "PP MDP Approved",
+     "allowed": "PP MDP Approver",
+     "allow_self_approval": 1,
+     "condition": "doc.checked",
+     "condition_words": "the app checked the plan, and nothing stands in the way",
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "action": "PP MDP Send back",
+     "next_state": "PP MDP Draft",
+     "allowed": "PP MDP Approver",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "action": "PP MDP Take it back",
+     "next_state": "PP MDP Draft",
+     "allowed": "PP MDP Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP MDP Approved",
+     "action": "PP MDP Change the plan",
+     "next_state": "PP MDP Draft",
+     "allowed": "PP MDP Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP MDP Approved",
+     "action": "PP MDP Stop the plan",
+     "next_state": "PP MDP Stopped",
+     "allowed": "PP MDP Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP MDP Approved",
+     "action": "PP MDP Stop the plan",
+     "next_state": "PP MDP Stopped",
+     "allowed": "PP MDP Approver",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7"
+    },
+    {
+     "state": "PP MDP Draft",
+     "action": "PP MDP Stop the plan",
+     "next_state": "PP MDP Stopped",
+     "allowed": "PP MDP Planner",
+     "allow_self_approval": 1,
+     "condition": "doc.approved_on",
+     "condition_words": "the plan was approved before",
+     "workflow_builder_id": "action-8"
+    },
+    {
+     "state": "PP MDP Draft",
+     "action": "PP MDP Stop the plan",
+     "next_state": "PP MDP Stopped",
+     "allowed": "PP MDP Approver",
+     "allow_self_approval": 1,
+     "condition": "doc.approved_on",
+     "condition_words": "the plan was approved before",
+     "workflow_builder_id": "action-9"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "action": "PP MDP Stop the plan",
+     "next_state": "PP MDP Stopped",
+     "allowed": "PP MDP Planner",
+     "allow_self_approval": 1,
+     "condition": "doc.approved_on",
+     "condition_words": "the plan was approved before",
+     "workflow_builder_id": "action-10"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "action": "PP MDP Stop the plan",
+     "next_state": "PP MDP Stopped",
+     "allowed": "PP MDP Approver",
+     "allow_self_approval": 1,
+     "condition": "doc.approved_on",
+     "condition_words": "the plan was approved before",
+     "workflow_builder_id": "action-11"
+    },
+    {
+     "state": "PP MDP Approved",
+     "action": "PP MDP End",
+     "next_state": "PP MDP Ended",
+     "allowed": "PP MDP Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.own_step == \"End\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "only the app's own service takes it, once the plan's last day has passed",
+     "workflow_builder_id": "action-12"
+    },
+    {
+     "state": "PP MDP Draft",
+     "action": "PP MDP End",
+     "next_state": "PP MDP Ended",
+     "allowed": "PP MDP Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.own_step == \"End\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "only the app's own service takes it, once the plan's last day has passed",
+     "workflow_builder_id": "action-13"
+    },
+    {
+     "state": "PP MDP Waiting for approval",
+     "action": "PP MDP End",
+     "next_state": "PP MDP Ended",
+     "allowed": "PP MDP Integration",
+     "allow_self_approval": 1,
+     "condition": "doc.own_step == \"End\" and (doc.modified_by or \"\").lower().endswith((\"@integration.example\", \"@integration.invalid\"))",
+     "condition_words": "only the app's own service takes it, once the plan's last day has passed",
+     "workflow_builder_id": "action-14"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 620
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 620
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 150
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 1000,
+      "y": 220
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 290
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-1",
+     "type": "transition",
+     "source": "action-3",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 360
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-4",
+     "type": "transition",
+     "source": "2",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-1",
+     "type": "transition",
+     "source": "action-4",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 720,
+      "y": 80
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-3-action-5",
+     "type": "transition",
+     "source": "3",
+     "target": "action-5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-1",
+     "type": "transition",
+     "source": "action-5",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 420
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-3-action-6",
+     "type": "transition",
+     "source": "3",
+     "target": "action-6",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-4",
+     "type": "transition",
+     "source": "action-6",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 960,
+      "y": 490
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-3-action-7",
+     "type": "transition",
+     "source": "3",
+     "target": "action-7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-4",
+     "type": "transition",
+     "source": "action-7",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 440,
+      "y": 560
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-8",
+     "type": "transition",
+     "source": "1",
+     "target": "action-8",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-8-4",
+     "type": "transition",
+     "source": "action-8",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 630
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-9",
+     "type": "transition",
+     "source": "1",
+     "target": "action-9",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-9-4",
+     "type": "transition",
+     "source": "action-9",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-10",
+     "type": "action",
+     "position": {
+      "x": 680,
+      "y": 350
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-10",
+     "type": "transition",
+     "source": "2",
+     "target": "action-10",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-10-4",
+     "type": "transition",
+     "source": "action-10",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-11",
+     "type": "action",
+     "position": {
+      "x": 720,
+      "y": 420
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-11",
+     "type": "transition",
+     "source": "2",
+     "target": "action-11",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-11-4",
+     "type": "transition",
+     "source": "action-11",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-12",
+     "type": "action",
+     "position": {
+      "x": 1200,
+      "y": 490
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-3-action-12",
+     "type": "transition",
+     "source": "3",
+     "target": "action-12",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-12-5",
+     "type": "transition",
+     "source": "action-12",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-13",
+     "type": "action",
+     "position": {
+      "x": 680,
+      "y": 560
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-1-action-13",
+     "type": "transition",
+     "source": "1",
+     "target": "action-13",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-13-5",
+     "type": "transition",
+     "source": "action-13",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-14",
+     "type": "action",
+     "position": {
+      "x": 1000,
+      "y": 630
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-2-action-14",
+     "type": "transition",
+     "source": "2",
+     "target": "action-14",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-14-5",
+     "type": "transition",
+     "source": "action-14",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP MDP Plan",
+   "link_doctype": "PP MDP Notice",
+   "link_fieldname": "plan",
+   "group": "What each store was told"
   }
  ],
  "property_setters": [
@@ -706,12 +2014,104 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/season_markdown_plan.html"
+  },
+  {
+   "doc_type": "PP MDP Notice",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/season_markdown_plan.html"
+  },
+  {
+   "doc_type": "PP MDP Notice",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP MDP Store notice"
+  },
+  {
+   "doc_type": "Warehouse",
+   "field_name": "email_id",
+   "property": "hidden",
+   "property_type": "Check",
+   "value": "0"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP MDP Plan to approve",
+   "document_type": "PP MDP Plan",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "send_system_notification": 1,
+   "condition": "doc.workflow_state == \"PP MDP Waiting for approval\"",
+   "subject": "To approve: {{ doc.plan_title }}",
+   "message": "<p>{{ doc.plan_title }}, {{ doc.stores_words }}, waits for your approval. Open it and take <b>Approve</b> or <b>Send back</b> under <b>Actions</b>. The tills change once you approve it.</p>{% if doc.changes %}<p><b>What changes at the tills</b></p><p style=\"white-space: pre-line\">{{ doc.changes }}</p>{% endif %}{% if doc.to_know %}<p><b>What to know</b></p><p style=\"white-space: pre-line\">{{ doc.to_know }}</p>{% endif %}{% if doc.other_offers %}<p><b>Other promotions on these goods</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}<p>After the last day the goods are back at the ticket price.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP MDP Approver"
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Plan not on the tills",
+   "document_type": "PP MDP Plan",
+   "event": "Value Change",
+   "value_changed": "stage",
+   "channel": "Email",
+   "send_system_notification": 1,
+   "condition": "doc.stage == \"Held\"",
+   "subject": "Not on the tills: {{ doc.plan_title }}",
+   "message": "<p>{{ doc.plan_title }} was approved, but it is not on the tills.</p><p style=\"white-space: pre-line\">{{ doc.in_the_way }}</p><p>Take <b>Change the plan</b> under <b>Actions</b>, put it right, and send it for approval again.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP MDP Approver"
+    },
+    {
+     "receiver_by_document_field": "owner"
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Store notice",
+   "document_type": "PP MDP Notice",
+   "event": "New",
+   "channel": "Email",
+   "condition": "doc.store_email",
+   "subject": "{{ doc.headline }}",
+   "message": "<p>For {{ doc.store }}.</p>{% if doc.whats_new %}<p><b>{{ doc.whats_new }}</b></p>{% endif %}{% if doc.last_day %}<p>The ticket prices do not change. Before the store opens on each date, put the new price signs up beside each item. After closing on {{ doc.last_day }}, take them down: from the next morning the goods are back at the ticket price.</p><table style=\"border-collapse: collapse;\" border=\"1\" cellpadding=\"4\"><tr><th style=\"text-align: start;\">Item</th><th style=\"text-align: start;\">Name</th><th style=\"text-align: end;\">Ticket price</th>{% for d in [doc.date_1, doc.date_2, doc.date_3, doc.date_4] %}{% if d %}<th style=\"text-align: end;\">From {{ d }}</th>{% endif %}{% endfor %}<th style=\"text-align: end;\">Units on {{ doc.made_day }}</th></tr>{% for r in doc.lines %}<tr><td>{{ r.item }}</td><td>{{ r.item_name }}</td><td style=\"text-align: end;\">{{ r.ticket_price }}</td>{% if doc.date_1 %}<td style=\"text-align: end;\">{{ r.price_1 }}</td>{% endif %}{% if doc.date_2 %}<td style=\"text-align: end;\">{{ r.price_2 }}</td>{% endif %}{% if doc.date_3 %}<td style=\"text-align: end;\">{{ r.price_3 }}</td>{% endif %}{% if doc.date_4 %}<td style=\"text-align: end;\">{{ r.price_4 }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.units }}</td></tr>{% endfor %}</table>{% if doc.other_offers %}<p><b>What else to know at the till</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}{% if doc.not_marked %}<p><b>Not marked down</b></p><p style=\"white-space: pre-line\">{{ doc.not_marked }}</p>{% endif %}<p><b>At the till</b></p><p style=\"white-space: pre-line\">{{ doc.till_help }}</p>{% endif %}",
+   "recipients": [
+    {
+     "receiver_by_document_field": "store_email"
+    }
+   ]
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP MDP Store notice",
+   "doc_type": "PP MDP Notice",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}<h2 style=\"margin: 0 0 4px;\">{{ doc.headline }}</h2><p>{{ doc.store }}{% if doc.status == \"Replaced\" %} &middot; <b>A later notice took the place of this one.</b>{% endif %}</p>{% if doc.whats_new %}<p><b>{{ doc.whats_new }}</b></p>{% endif %}{% if doc.last_day %}<p>The ticket prices do not change. Before the store opens on each date, put the new price signs up beside each item. After closing on {{ doc.last_day }}, take them down: from the next morning the goods are back at the ticket price.</p><table style=\"border-collapse: collapse;\" border=\"1\" cellpadding=\"4\"><tr><th style=\"text-align: start;\">Item</th><th style=\"text-align: start;\">Name</th><th style=\"text-align: end;\">Ticket price</th>{% for d in [doc.date_1, doc.date_2, doc.date_3, doc.date_4] %}{% if d %}<th style=\"text-align: end;\">From {{ d }}</th>{% endif %}{% endfor %}<th style=\"text-align: end;\">Units on {{ doc.made_day }}</th></tr>{% for r in doc.lines %}<tr><td>{{ r.item }}</td><td>{{ r.item_name }}</td><td style=\"text-align: end;\">{{ r.ticket_price }}</td>{% if doc.date_1 %}<td style=\"text-align: end;\">{{ r.price_1 }}</td>{% endif %}{% if doc.date_2 %}<td style=\"text-align: end;\">{{ r.price_2 }}</td>{% endif %}{% if doc.date_3 %}<td style=\"text-align: end;\">{{ r.price_3 }}</td>{% endif %}{% if doc.date_4 %}<td style=\"text-align: end;\">{{ r.price_4 }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.units }}</td></tr>{% endfor %}</table>{% if doc.other_offers %}<p><b>What else to know at the till</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}{% if doc.not_marked %}<p><b>Not marked down</b></p><p style=\"white-space: pre-line\">{{ doc.not_marked }}</p>{% endif %}<p><b>At the till</b></p><p style=\"white-space: pre-line\">{{ doc.till_help }}</p>{% endif %}</div>"
+  }
+ ],
+ "number_cards": [
+  {
+   "name": "PP MDP Plans to approve",
+   "document_type": "PP MDP Plan",
+   "function": "Count",
+   "filters": [
+    [
+     "workflow_state",
+     "=",
+     "PP MDP Waiting for approval"
+    ]
+   ]
   }
  ],
  "registered_applications": [
   {
    "name": "PP MDP Markdown plan feed",
-   "description": "the service works markdown plans out as this user",
+   "description": "the service works markdown plans out, and sets approved ones up as promotions, as this user",
    "events": [
     "PP MDP Plan"
    ],
@@ -825,6 +2225,29 @@
    ]
   },
   {
+   "doctype": "Retail Setting",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Retail Device Trust",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Promotion Bonus Buys Master",
+   "role": "PP MDP Integration",
+   "rights": [
+    "read",
+    "create",
+    "write"
+   ]
+  },
+  {
    "doctype": "Item",
    "role": "PP MDP Planner",
    "rights": [
@@ -861,6 +2284,27 @@
   },
   {
    "doctype": "Item",
+   "role": "PP MDP Approver",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP MDP Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Currency",
+   "role": "PP MDP Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
    "role": "PP MDP Reader",
    "rights": [
     "select"
@@ -876,6 +2320,20 @@
   {
    "doctype": "Currency",
    "role": "PP MDP Reader",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP MDP Notice Reader",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP MDP Notice Reader",
    "rights": [
     "select"
    ]
@@ -895,6 +2353,13 @@
    "label": "Add lines to a markdown plan",
    "endpoint_url": "https://host.docker.internal:8125/mdp/add",
    "timeout_seconds": 10
+  },
+  {
+   "key": "send",
+   "point": "desk_action",
+   "label": "Send a markdown plan for approval",
+   "endpoint_url": "https://host.docker.internal:8125/mdp/send",
+   "timeout_seconds": 10
   }
  ],
  "desk_actions": [
@@ -908,7 +2373,19 @@
    ],
    "on_draft": 1,
    "on_submitted": 0,
-   "send_fields": "name"
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP MDP Stopped"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP MDP Ended"
+    }
+   ]
   },
   {
    "record_type": "PP MDP Plan",
@@ -921,6 +2398,9 @@
    "on_draft": 1,
    "on_submitted": 0,
    "send_fields": "name",
+   "states": [
+    "PP MDP Draft"
+   ],
    "inputs": [
     {
      "fieldname": "item_group",
@@ -942,12 +2422,45 @@
      "default": "1"
     }
    ]
+  },
+  {
+   "record_type": "PP MDP Plan",
+   "label": "Send for approval",
+   "placement": "form",
+   "service": "send",
+   "roles": [
+    "PP MDP Planner"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP MDP Waiting for approval"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP MDP Approved"
+    },
+    {
+     "field": "workflow_state",
+     "operator": "!=",
+     "value": "PP MDP Ended"
+    }
+   ]
   }
  ],
  "planning_screens": [
   {
    "kind": "doctype",
-   "name": "PP MDP Plan"
+   "name": "PP MDP Plan",
+   "line": {
+    "number_card": "PP MDP Plans to approve",
+    "text": "{0} markdown plans to approve"
+   }
   }
  ],
  "translations": [
@@ -960,7 +2473,27 @@
     "PP MDP Plan Step": "Markdown plan step",
     "PP MDP Plan Line": "Markdown plan line",
     "PP MDP Planner": "Markdown planner",
+    "PP MDP Approver": "Markdown approver",
+    "PP MDP Notice": "Markdown notice",
+    "PP MDP Notice Line": "Markdown notice line",
+    "PP MDP Store notice": "Markdown notice",
+    "PP MDP Plans to approve": "Markdown plans to approve",
+    "PP MDP Plan to approve": "Markdown plan to approve",
+    "PP MDP Plan not on the tills": "Markdown plan not on the tills",
+    "PP MDP Draft": "Draft",
+    "PP MDP Waiting for approval": "Waiting for approval",
+    "PP MDP Approved": "Approved",
+    "PP MDP Stopped": "Stopped",
+    "PP MDP Ended": "Ended",
+    "PP MDP Send for approval": "Send for approval",
+    "PP MDP Approve": "Approve",
+    "PP MDP Send back": "Send back",
+    "PP MDP Take it back": "Take it back",
+    "PP MDP Change the plan": "Change the plan",
+    "PP MDP Stop the plan": "Stop the plan",
+    "PP MDP End": "End",
     "PP MDP Reader": "Markdown reader",
+    "PP MDP Notice Reader": "Markdown notice reader",
     "PP MDP Integration": "Season markdown plan service",
     "PP MDP Markdown plan feed": "Season markdown plan feed"
    }

@@ -6,7 +6,7 @@ item with no sizes). ``Work`` takes what was read of the retailer's site and giv
     on hand, at cost and at ticket prices · sold, sold through, a week, weeks of stock · the till price from each step's
     first day · what the stock on hand would bring at each step · what that takes off · how it stands against cost
 
-``put_right`` is what must be put right in a plan before anyone acts on it, each worded as what to do.
+``put_right`` is what stands in the way of a plan's approval, each worded as what to do. From an approved plan to the tills: ``offers.py``.
 
 THE TILL'S PRICE IS THE TILL'S ARITHMETIC. A till takes the percentage off the item's price in the unit it is sold in and rounds
 the PRICE, not the discount, to the site's money places by the site's rounding method (``rounded``: the three methods a site can
@@ -26,7 +26,7 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 STEPS, LINES_MAX = 4, 300
 SOLD_WEEKS, RATE_WEEKS = 13, 4                 # sold is counted from 13 weeks before the first step; a week's rate from the last 4
-SAID = 50                                      # lines of what to put right; the rest are counted
+SAID = 50                                      # lines of what stands in the way; the rest are counted
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = "January February March April May June July August September October November December".split()
 LEGACY, BANKERS, COMMERCIAL = "Banker's Rounding (legacy)", "Banker's Rounding", "Commercial Rounding"
@@ -38,13 +38,19 @@ NONE_SOLD = "none sold in 4 weeks"
 NO_TAX_KNOWN = "prices include tax: not worked out"
 
 PREFIX = "PP MDP"
-PLAN = STORE = STEP = LINE = ""
+PLAN = STORE = STEP = LINE = NOTICE = NOTICE_LINE = ""
+DRAFT = WAITING = APPROVED = STOPPED = ENDED = ""
+# the plan's hidden *stage*. The workflow writes ASKS and STOP on the state a person's step reaches, and nothing on the first one; the rest is the service's own. So a state
+# the retailer adds, before or after these, changes nothing in what the app knows
+ASKS, HELD, LIVE, STOP, STOPPED_AS, ENDED_AS = "Approved", "Held", "On the tills", "Stopped", "Stopped, off the tills", "Ended, off the tills"
+CURRENT, REPLACED = "Current", "Replaced"      # a store's notice
 
 
 def use_prefix(prefix: str) -> None:
-    global PREFIX, PLAN, STORE, STEP, LINE
+    global PREFIX, PLAN, STORE, STEP, LINE, NOTICE, NOTICE_LINE, DRAFT, WAITING, APPROVED, STOPPED, ENDED
     PREFIX = prefix.strip() or "PP MDP"
-    PLAN, STORE, STEP, LINE = (f"{PREFIX} {x}" for x in ("Plan", "Plan Store", "Plan Step", "Plan Line"))
+    PLAN, STORE, STEP, LINE, NOTICE, NOTICE_LINE = (f"{PREFIX} {x}" for x in ("Plan", "Plan Store", "Plan Step", "Plan Line", "Notice", "Notice Line"))
+    DRAFT, WAITING, APPROVED, STOPPED, ENDED = (f"{PREFIX} {x}" for x in ("Draft", "Waiting for approval", "Approved", "Stopped", "Ended"))
 
 
 use_prefix(PREFIX)
@@ -76,6 +82,11 @@ def day(value) -> datetime.date | None:
 
 def said(d: datetime.date, year: bool = False) -> str:
     return f"{d.day} {MONTHS[d.month - 1]}" + (f" {d.year}" if year else "")
+
+
+def dated(d: datetime.date) -> str:
+    """A day as a store reads it: *Monday 4 January 2027*."""
+    return f"{DAYS[d.weekday()]} {said(d, True)}"
 
 
 def many(n: int, what: str) -> str:
@@ -333,8 +344,8 @@ def too_many(plan: Plan) -> str:
 
 
 def put_right(plan: Plan, work: "Work") -> list:
-    """What must be put right in a plan: each would put a wrong price on a till once the plan is carried out, or a wrong sum in front of
-    whoever reads it. Read again at every *Work out*, so a planner meets it while she can still mend it."""
+    """What stands in the way of a plan's approval: each would put a wrong price on a till, or a wrong sum in front of
+    whoever approves it. Read again at every *Work out*, so a planner meets it while she can still mend it."""
     out, steps, called = [], plan.steps, work.called
     if not steps:
         out.append("The plan has no step. Add one: its first day and its percentage off the ticket price.")
@@ -544,7 +555,7 @@ class Work:
             below = [x["below"] for _l, x in its if x["below"]] if net is not None else []
             unsure = NO_TAX_KNOWN if net is None and self.same_money else ""
             out = {"to_date": s.last.isoformat() if s.last else None, "lines_on": len(on), "own_lines": sum(x["own"] for x in on), "stock_value": m(value), "taken_off": m(total["ticket_value"] - value),
-                   "against_cost": unsure if net is None else f"{say(abs(net))} {'over' if net >= 0 else 'under'}",
+                   "against_cost": unsure if net is None else f"{say(abs(net))} {'over' if net >= 0 else 'under'} cost",
                    "below_cost": f"{many(len(below), 'line')}, {units(sum(below))} units" if below else unsure, "below_lines": len(below), "below_units": sum(below),
                    "price_changes": first_of([f"{self.called(ln['item'])}: from {said(d)} its price on {plist} {'is ' + say(now) if now is not None else 'ends'}" + (f", and the till charges {say(till)}" if now is not None else "")
                                               for ln, x in its for d, plist, now, till in sorted(x["changes"], key=lambda c: (c[0], c[1]))], 20)}

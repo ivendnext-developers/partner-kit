@@ -6,7 +6,7 @@ Supplier funding is the share of a promotion's discount that a supplier pays bac
 - three Desk buttons (the Desk action extension point);
 - a hosted service that answers presses;
 - the record API's sums (with a child table's fields through its parent's list);
-- a manifest with three record types that the app adds and six tables, a workflow, a save rule, a print format and five reports.
+- a manifest with three record types that the app adds and seven tables, a workflow, a save rule, a print format and five reports.
 
 It adds nothing to the till.
 
@@ -38,6 +38,7 @@ Its *Status* is *Proposed* until the supplier accepts, then *Agreed*. The press 
 
 - the promotion's description and dates;
 - the **results** for the funded items at the promotion's stores in its dates: units, how many of them were on the promotion, sales before tax, sales, the discount the promotion gave, the funding, the net cost (discount less funding), and the cost and the margin with funding. They also include the units in the same number of days just before, the **lift** on them (*+12.5%*, or *No sales before* when nothing sold in those days, as on a new item: there is nothing to compare), and the last similar promotion's units and funding as the **forecast**;
+- **after the offer:** the change on [the same days last year](#after-the-offer), each store's figures, and how many sales and customers used it;
 - the **clashes:** every other active promotion on a funded item, at a shared store, on a shared day;
 - a **summary** in one paragraph.
 
@@ -46,6 +47,28 @@ An unchanged result is not written again.
 ![A promotion funding's results after Work out, on a demo site: units sold, units on the promotion, sales, discount, funding, net cost, margin, and Lift in units reading No sales before for a new item](../samples/s70_supplier_funding/screenshots/01_results.png)
 
 ![The other promotions on the same item and store in the same days](../samples/s70_supplier_funding/screenshots/02_clashes.png)
+
+## After the offer
+
+Was it worth it, and where? Press **Work out** on the Monday after. The results have the totals, and beside them:
+
+| It shows | What it is |
+|---|---|
+| **Against last year** | the units against the same weekdays 52 weeks before, at the same stores. *Lift in units* compares with the days just before, where a season sells more by itself |
+| **Last year's days** | which days they were, how many stores and items sold now and not then, and another promotion that some of last year's units sold on. A promotion that already ran on those days reads *On offer then too*, with no comparison |
+| **Sales that used it**, **Customers who used it** | the till's sales that carry the promotion, and the different customers on them. **Sales with no customer named** says how many of those sales had none |
+| **By store** | for each store, the lowest against last year first: units, the days before, last year, sales, discount, margin before the supplier's money, the sales that used it (*Used on*) and their customers (*People*) |
+
+![A birthday offer's result, on a demo site: used on 5 sales by 3 customers, 6 units in the same days last year, +33.3% against last year, and last year's days](../samples/s70_supplier_funding/screenshots/10_last_year_and_customers.png)
+
+![The same result by store: units, the days before, last year, sales, discount, margin, the sales that used it and the people on them, at two stores](../samples/s70_supplier_funding/screenshots/09_by_store.png)
+
+- **A customer group's offer or a birthday offer** is read the same way: make a *Promotion funding* on its promotion, with *Nothing (our own promotion)*.
+- **A customer who used it at two stores** is one in the total and one at each store.
+- **Customers are a number.** Your iVendNext counts them, and the service receives the count, never who they are.
+- **While it runs,** last year has as many days as the promotion has run. Today is one of them and is not over, so the change reads low until it is.
+
+To copy into your own app: `service/app.py` `used_by` (sales and customers counted by the site, orders once, the stores' walk-in accounts left out) and `result.py` `not_counted` (which orders the count leaves out).
 
 ## Before an offer's first day
 
@@ -59,6 +82,10 @@ Does the offer make money, and is there stock for it? Make a *Promotion funding*
 | **Days compared with** | the same weekdays a year before. For a new item, or a store opened since, as many days up to yesterday |
 | **By item** | the price now and in the offer, the cost, what a unit earns now and will earn, the units sold then, and what to look at. Where stores differ, the store that earns the least |
 | **By store** | the units sold then, on hand, on order, what the store sold on the *Last like promotion*, and what it is short of |
+
+![An offer checked before its first day, on a demo site: 1 of 3 items below cost, 56.02 of margin in the offer beside 214.12 now, 333 units needed from 87, one store short of stock, and the days compared](../samples/s70_supplier_funding/screenshots/07_offer_check.png)
+
+![The same check by item: the price now and offered, the cost, what a unit earns now and will earn, the units sold then, and what to look at](../samples/s70_supplier_funding/screenshots/08_offer_items.png)
 
 - **Change the promotion and press again,** as often as you like. From the first day on, the check stays as it was, beside the results.
 - **Next week's offers side by side:** the list *Offer checks*.
@@ -195,4 +222,4 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **The check before the first day** (`offer.py`): the item prices of each store's price list (*Selling Price List* on the store, else the one its till sold from), with `customer`, `supplier` and `batch_no` *not set*, `packing_unit` and the dates; the units of a year ago with the sums above, and the orders changed or cancelled up to 90 days later. The rate of tax is the roundest one that the lines' `base_net_amount` and `base_amount` allow, because each line is rounded to the cent: 173.91 before tax in 200.00 is 15%.
 - **A long list** of items or sales is cut by the bytes it takes in the address (2,500 to a read, less the list of stores beside it; a quote takes three), so each address stays under 4 KB.
 - **The sales of some days** are asked for with one `between` on `posting_date`. With `>=` and `<=` the site's database uses its index for the first alone, and a week of a year ago reads every sale since.
-- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user, as totals by store and item (for a coupon result, the sales that used the coupon one by one), with the item prices that are for everyone, and writes the app's funding, claim and coupon result records. It reads no customer.
+- **What it sends outside:** nothing to anyone else. The service reads the site as the app's user, as totals by store and item (for a coupon result, the sales that used the coupon one by one), with the item prices that are for everyone, and writes the app's funding, claim and coupon result records. It receives how many customers used a promotion, counted by the site, and never who they are; the one account it reads by name is a store's walk-in account (*Cash Customer* on the Warehouse), to leave it out.

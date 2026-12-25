@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""S95 — *Season markdown plan*: the service that works a markdown plan out (standard library only).
+"""S95 — *Season markdown plan*: the service that works a markdown plan out and puts it on the tills (standard library only).
 
     POST /mdp/work      *Work out* on a plan: stock, prices and sales are read afresh and every figure of the plan is written,
-                        with what must be put right. Nothing a person typed is changed; the lines are put in the
+                        with what stands in the way of its approval. Nothing a person typed is changed; the lines are put in the
                         order of the slowest sold through first.
     POST /mdp/add       *Add lines* on a plan: one line for each style or item of a group (and a brand), and the plan is worked out.
-    a schedule ``pass`` (every 5 minutes): a plan too large for a press is worked out; and each plan that is not over is worked
-                        out once a night, from 02:00 on the site's clock.
+    POST /mdp/send      *Send for approval* on a plan: worked out again, and sent to its approver when nothing stands in the way.
+    a schedule ``pass`` (every minute): an approved plan is set up at the tills, and a stopped one taken off them; a plan too large for a
+                        press is worked out. Every 15 minutes the plans' promotions are compared with what was approved. Once a night, from 02:00 on
+                        the site's clock, each plan that is not over is worked out, and one whose last day has passed is ended. (``tills.py``)
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
-Every read and write is made as the app's own integration user. It writes on its own plans alone: no price and no promotion. It
-keeps nothing between presses.
+Every read and write is made as the app's own integration user. It writes on the app's own records, and on promotions whose id starts with a
+plan's number; on no price. It keeps nothing between presses.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the two secrets handed back at install:
-    IVN_WORK_SECRET, IVN_ADD_SECRET
+    IVN_WORK_SECRET, IVN_ADD_SECRET, IVN_SEND_SECRET
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_mdp), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 MDP_PREFIX (default PP MDP; IVENDNEXT MDP for the library's app)
@@ -54,19 +56,24 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 import mdp  # noqa: E402
-from retailer import Late, Site, Tenant, TenantError, tenant_of, together  # noqa: E402, F401
+import offers  # noqa: E402
+from retailer import Late, Site, Tenant, TenantError, clock, tenant_of, together  # noqa: E402, F401
+from tills import NO_STEP, Tills  # noqa: E402
 
 PRESS_S = 6.0                        # reading, in a press: Desk waits 10 seconds, and the save comes after
 SPARE_S = 60                         # kept at the end of a pass
 SKEW_S = 300                         # how far a press's time may be from ours
 NIGHT = 2                            # the hour on the site's clock from which a night's figures are worked out
 TITLE = "Markdown plan"
-ROUTES = {"/mdp/work": "work", "/mdp/add": "add"}
+ROUTES = {"/mdp/work": "work", "/mdp/add": "add", "/mdp/send": "send"}
+QUARTER = 15                         # minutes between two compares of the promotions
+WORK, SEND = 1, 2                    # what a press left for the pass (``asked``): work it out; work it out and send it
 
 NOT_SET_UP = "The app has no key to this site yet. In the App library open Season markdown plan and press Connect again."
 REFUSED = "iVendNext refused the app's user. In the App library open Season markdown plan and press Connect again."
 SLOW = "iVendNext did not answer in time. Try again in a minute."
-LATER = "It is being worked out: a plan of this size takes longer than a press may. The figures come by themselves, usually within ten minutes. You can close this."
+LATER = "It is being worked out: a plan of this size takes longer than a press may. The figures come by themselves in a few minutes. Change nothing on the plan until then."
+STAGED = {mdp.HELD: "was approved, but is not on the tills", mdp.ASKS: "was approved", mdp.LIVE: "is approved", mdp.STOP: "was stopped", mdp.STOPPED_AS: "was stopped", mdp.ENDED_AS: "has ended"}
 
 
 # ---- a press -----------------------------------------------------------------------------------------------------------
@@ -95,7 +102,7 @@ def message(body: str, level: str = "success") -> dict:
     return {"message": {"title": TITLE, "body": body if len(body) <= 280 else body[:279] + "…", "level": level}, "refresh": True}
 
 
-class Service:
+class Service(Tills):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("MDP_PREFIX") or "").strip()
@@ -106,7 +113,7 @@ class Service:
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_WORK_SECRET", "IVN_ADD_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", *(f"IVN_{k.upper()}_SECRET" for k in ROUTES.values())])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
             self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in ROUTES.values()}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
@@ -123,14 +130,14 @@ class Service:
     # ---- a plan is worked out ----------------------------------------------------------------------------------------------
 
     @staticmethod
-    def facts(site: Site, plan: mdp.Plan, end: float) -> tuple[dict, mdp.Money, list, list]:
+    def facts(site: Site, plan: mdp.Plan, end: float, every: bool = False) -> tuple[dict, mdp.Money, list, list]:
         """(what ``mdp.Work`` takes, how money is written, the stores named that sell nothing, what to know)."""
         def in_time():
             if time.monotonic() > end:
                 raise Late
         in_time()                                            # *Add lines* has searched already
         stores, bare = site.stores_of(plan.doc)
-        (items, sizes), money = together([lambda: site.items({ln["item"] for ln in plan.lines if ln.get("item")}), lambda: site.money(stores)])
+        (items, sizes), money = together([lambda: site.items({ln["item"] for ln in plan.lines if ln.get("item")}, every), lambda: site.money(stores)])
         codes = {c for its in sizes.values() for c in its}
         in_time()
         yesterday, first = site.today - datetime.timedelta(days=1), next((s.first for s in plan.steps if s.first), None)
@@ -147,20 +154,62 @@ class Service:
         know += [f"{mdp.text(items[i].get('item_name')) or i} is disabled: no till sells it." for i in dict.fromkeys(ln.get("item") for ln in plan.lines) if i in items and mdp.num(items[i].get("disabled"))]
         return {"stores": stores, "items": items, "sizes": sizes, "hand": hand, "cost": cost, "sold": sold, "rate": rate, "ordered": ordered, "elsewhere": elsewhere, "prices": prices, "taxes": taxes}, money, bare, know
 
-    def work_out(self, door, site: Site, doc: dict, end: float, said: str = "") -> tuple[str, str]:
+    @staticmethod
+    def way(door, site: Site, doc: dict, plan: mdp.Plan, work: mdp.Work, bare: list, was: dict) -> list:
+        """What stands in the way of a plan's approval, as what to do."""
+        others = [(mdp.text(r.get("plan_title")) or r["name"], c) for r in door.rows(mdp.PLAN, ["name", "plan_title", "as_approved"], [["on_tills", "=", 1], ["name", "!=", doc["name"]]]) if (c := offers.read(r))]
+        out = mdp.put_right(plan, work) + [f"{s} has no selling price list, or is closed. Take it off this plan, or give it one." for s in bare] + offers.in_the_way(plan, work, was, others, site.today)
+        return list(dict.fromkeys(out))
+
+    @staticmethod
+    def warnings(site: Site, doc: dict, plan: mdp.Plan, work: mdp.Work, got: dict, facts: dict, was: dict) -> list:
+        """What the approver reads first: shown and left to the chain, never refused."""
+        out, low = [], next((s for s in plan.steps[:mdp.STEPS] if s.first and any(row[f"below_{s.n}"] for _ln, row in got["lines"])), None)
+        if low:
+            out.append(f"Below cost from step {low.n}: {got['steps'][low.n - 1]['below_cost']}. The stock on hand at that step's prices is {got['steps'][low.n - 1]['against_cost']}.")
+        if low and site.no_loss:
+            its = [work.called(ln["item"]) for ln, row in got["lines"] if row[f"below_{low.n}"]]
+            out.append(f"Your site refuses a sale below cost. From {mdp.said(max(low.first, site.today))} the tills will refuse {mdp.many(len(its), 'line')}, or a store will not be able to close its day: {mdp.names(its)}. In Selling Settings, switch off Validate selling price for Item against purchase or valuation rate, or keep the step above cost.")
+        if not site.refunds:
+            out.append("Your site does not refund promotional items (Retail Setting): nothing sold at a step's price can be returned.")
+        late = [s for s in plan.steps if s.first and s.first <= site.today and s.n not in {x["n"] for x in was.get("steps") or []}]
+        for s in late:
+            out.append(f"Step {s.n} {'was to start on ' + mdp.said(s.first) if s.first < site.today else 'starts today'}: " + ("it starts as soon as the plan is approved." if s is late[-1] else "it will not run."))
+        if none := [s for s in work.stores if not mdp.text(site.warehouses[s].get("email_id"))]:
+            out.append(f"{mdp.many(len(none), 'store')} {'has' if len(none) == 1 else 'have'} no e-mail address, so the notice will be in iVendNext Desk only: {mdp.names(none, 5)}.")
+        apart = []
+        for ln in plan.lines:
+            own = [f"{mdp.pct(p)} at step {s.n}" for s in plan.steps[:mdp.STEPS] if (p := mdp.own(ln, s.n)) and p != s.percent]
+            if mdp.Plan.starts(ln) > 1 or own:
+                apart.append(f"{work.called(ln.get('item'))} {', '.join([*([f'from step {mdp.Plan.starts(ln)}'] if mdp.Plan.starts(ln) > 1 else []), *own])}")
+        if apart:
+            out.append(f"Not as the steps say: {'; '.join(apart[:10])}{f'; and {len(apart) - 10} more' if len(apart) > 10 else ''}.")
+        if its := [work.called(i) for i, cs in facts["sizes"].items() if set(cs) & facts["lots"]]:
+            out.append(f"Some lots of {mdp.names(its, 5)} have a price of their own: the step's percentage comes off that price.")
+        return out
+
+    def work_out(self, door, site: Site, doc: dict, end: float, said: str = "", send: bool = False) -> tuple[str, str]:
         """Every figure of the plan ``doc`` (as it was read, with any line just added), written in one save that a person's own save in
-        between refuses. ``said``: what the press did before."""
+        between refuses. ``said``: what the press did before. ``send``: and then to its approver, when nothing stands in the way."""
+        doc["steps"] = [{**r, "idx": i} for i, r in enumerate((r for r in doc.get("steps") or [] if r.get("from_date") or mdp.num(r.get("percent"))), start=1)]       # a row left blank goes
         plan = mdp.Plan(doc)
         if len(plan.lines) > mdp.LINES_MAX:                  # said at once: nothing is read for a plan that must be cut first
             over = mdp.too_many(plan)
             if over == doc.get("in_the_way") and not mdp.num(doc.get("asked")):
                 return over, "warning"                       # said already: a save would only take the form from under her
-            door.update(mdp.PLAN, doc["name"], {"in_the_way": over, "asked": 0, "progress": "", "modified": doc["modified"]})
+            door.update(mdp.PLAN, doc["name"], {"in_the_way": over, "asked": 0, "progress": "", "checked": 0, "modified": doc["modified"]})
             return over, "warning"
         facts, money, bare, know = self.facts(site, plan, end)
-        work = mdp.Work(plan, facts, money, site.today)
+        codes = {c for its in facts["sizes"].values() for c in its}
+        facts["lots"] = site.lots(codes, {x["price_list"] for x in facts["stores"].values()})
+        work, was = mdp.Work(plan, facts, money, site.today), offers.read(doc) if mdp.num(doc.get("on_tills")) else {}
         got = work.run()
-        way = mdp.put_right(plan, work) + [f"{s} has no selling price list, or is closed. Take it off this plan, or give it one." for s in bare]
+        way = self.way(door, site, doc, plan, work, bare, was)
+        changes, beside = "", ""
+        if not way:                                          # as it would stand if somebody said yes now
+            copy = offers.freeze(plan, work, got, was, site.today, "")
+            changes = mdp.first_of(offers.changes(was, copy)) if doc.get("stage") != mdp.LIVE else ""
+            beside = mdp.first_of([f"{o['words']}, at {mdp.many(len(o['stores']), 'store')}: {o['does']}." for o in self.beside(site, doc["name"], copy, facts, codes, site.own(doc["name"]) if was else {})])
         for row, figures in zip(doc.get("steps") or [], got["steps"]):
             row.update(figures)
         lines = []
@@ -169,22 +218,44 @@ class Service:
             lines.append(ln)
         named = bool(doc.get("stores"))
         head, n = got["head"], len(facts["stores"])
-        door.update(mdp.PLAN, doc["name"], {
-            **head, "steps": doc.get("steps") or [], "lines": lines, "worked_out_at": site.now.strftime("%Y-%m-%d %H:%M:%S"), "asked": 0, "progress": "",
-            "stores_words": mdp.many(n, "store") if named else f"Every selling store: {n}", "in_the_way": mdp.first_of(way), "to_know": mdp.first_of([*know, *work.know]), "modified": doc["modified"]})
+        warn = self.warnings(site, doc, plan, work, got, facts, was)
+        saved = door.update(mdp.PLAN, doc["name"], {
+            **head, "steps": doc.get("steps") or [], "lines": lines, "worked_out_at": site.now.strftime("%Y-%m-%d %H:%M:%S"), "asked": 0, "progress": "", "changes": changes, "other_offers": beside,
+            "checked": int(not way and (send or bool(mdp.num(doc.get("checked"))))), **({"checked_as": offers.typed(doc), "own_step": "Send"} if send and not way else {}),
+            "stores_words": mdp.many(n, "store") if named else f"Every selling store: {n}", "in_the_way": mdp.first_of(way) or (doc.get("in_the_way") or "" if doc.get("stage") == mdp.HELD else ""), "to_know": mdp.first_of([*warn, *know, *work.know]), "modified": doc["modified"]})
         if way:
-            return f"{said}{mdp.many(len(dict.fromkeys(way)), 'thing')} to put right. {way[0]}" + (" The rest are on the plan." if len(way) > 1 else ""), "warning"
-        return (f"{said}Worked out: {mdp.many(len(lines), 'line')} at {mdp.many(n, 'store')}, {mdp.units(head['on_hand'])} units on hand, {money.say(head['cost_value'])} at cost, "
-                f"{money.say(head['ticket_value'])} at ticket prices. Nothing to put right."), "success"
+            return f"{said}{'Not sent. ' if send else ''}{mdp.many(len(way), 'thing')} {'stands' if len(way) == 1 else 'stand'} in the way of approval. {way[0]}" + (" The rest are on the plan." if len(way) > 1 else ""), "warning"
+        sums = f"{mdp.many(len(lines), 'line')} at {mdp.many(n, 'store')}, {mdp.units(head['on_hand'])} units on hand, {money.say(head['cost_value'])} at cost, {money.say(head['ticket_value'])} at ticket prices."
+        if not send:
+            low = next((i for i, s in enumerate(got["steps"], start=1) if s["below_lines"]), 0)
+            return f"{said}Worked out: {sums} Nothing stands in the way of approval." + (f" From step {low}, {mdp.many(got['steps'][low - 1]['below_lines'], 'line')} would sell below cost." if low else ""), "success"
+        if self.step(door, doc["name"], saved, mdp.WAITING, {}):
+            return f"Sent for approval: {sums} The tills change once it is approved.", "success"
+        return "Not sent yet. The plan is right, and your own workflow has a step before Waiting for approval. Have it taken under Actions, then press Send for approval again.", "warning"
 
     def work(self, door, name: str, inputs: dict) -> tuple[str, str]:
         """The press *Work out*: on the plan as it was saved."""
-        end, doc = time.monotonic() + PRESS_S, door.doc(mdp.PLAN, name)
+        doc = door.doc(mdp.PLAN, name)
+        if mdp.num(doc.get("over")):
+            return "This plan is over: its figures stay as they were. To run it again, use Duplicate.", "info"
+        return self.pressed_on(door, doc)
+
+    def pressed_on(self, door, doc: dict, send: bool = False) -> tuple[str, str]:
+        end = time.monotonic() + PRESS_S
         try:
-            return self.work_out(door, Site(door, self.now()), doc, end)
+            return self.work_out(door, Site(door, self.now()), doc, end, send=send)
         except Late:
-            door.update(mdp.PLAN, name, {"asked": 1, "progress": "Being worked out", "modified": doc["modified"]})
+            door.update(mdp.PLAN, doc["name"], {"asked": SEND if send else WORK, "progress": "Being worked out" + (", then sent for approval" if send else ""), "modified": doc["modified"]})
             return LATER, "info"
+
+    def send_for_approval(self, door, name: str, inputs: dict) -> tuple[str, str]:
+        """The press *Send for approval*: from the first state, or from a step the retailer added before the approver's."""
+        doc = door.doc(mdp.PLAN, name)
+        if doc.get("workflow_state") == mdp.WAITING:
+            return "This plan waits for its approver already.", "info"
+        if words := STAGED.get(doc.get("stage") or ""):
+            return f"This plan {words}. " + ("To change it, take Change the plan under Actions first." if doc["stage"] in (mdp.HELD, mdp.ASKS, mdp.LIVE) else "To run it again, use Duplicate."), "info"
+        return self.pressed_on(door, doc, send=True)
 
     def add(self, door, name: str, inputs: dict) -> tuple[str, str]:
         """The press *Add lines*: the styles and items of a group that are not on the plan yet, up to what a plan holds."""
@@ -192,6 +263,8 @@ class Service:
         group, brand, held = mdp.text(inputs.get("item_group")), mdp.text(inputs.get("brand")), bool(mdp.num(inputs.get("in_stock")))
         if not group:
             return "Pick an item group first.", "warning"
+        if doc.get("workflow_state") not in (None, "", mdp.DRAFT):
+            return "Lines are added while the plan is a Draft. Take it back, or take Change the plan, under Actions first.", "warning"
         site = Site(door, self.now())
         found = site.styles(group, brand, site.stores_of(doc)[0] if held else None)
         lines = doc.setdefault("lines", [])
@@ -209,33 +282,82 @@ class Service:
         try:
             return self.work_out(door, site, doc, end, said)
         except Late:
-            door.update(mdp.PLAN, name, {"lines": lines, "asked": 1, "progress": "Being worked out", "modified": doc["modified"]})
+            door.update(mdp.PLAN, name, {"lines": lines, "asked": WORK, "progress": "Being worked out", "modified": doc["modified"]})
             return said + LATER, "info"
 
     # ---- the pass ------------------------------------------------------------------------------------------------------------
 
     def pass_site(self, door, seconds: float = 900) -> dict:
-        """The plans a press left, then, once a night, every plan whose last day has not passed (one begun today waits for its buyer's own
-        press: nothing is written while she is still typing it). Each on its own: one that fails is
-        tried again by the next pass."""
-        end, site, out = time.monotonic() + seconds, Site(door, self.now()), {"asked": 0, "night": 0}
-        due = [("asked", r["name"]) for r in door.rows(mdp.PLAN, ["name"], [["asked", "=", 1]], order_by="modified asc")]
-        tonight = site.now.replace(hour=NIGHT, minute=0, second=0, microsecond=0)
-        if site.now >= tonight:
-            due += [("night", r["name"]) for r in door.rows(mdp.PLAN, ["name", "worked_out_at", "creation"], [["last_day", ">=", site.today.isoformat()], ["asked", "=", 0]], order_by="modified asc")
-                    if str(r.get("worked_out_at") or r.get("creation") or "") < tonight.strftime("%Y-%m-%d %H:%M:%S")]
-        for kind, name in due:
+        """What waits on this site, each plan on its own (one that fails is tried again by the next pass): a yes or a stop first; then what a press
+        left; then, once a night, every plan that is not over (one begun today waits for its buyer's own press: nothing is written while
+        she is still typing it); and every 15 minutes the promotions against what was approved."""
+        end, out = time.monotonic() + seconds, {}
+        plans = door.rows(mdp.PLAN, ["name", "stage", "asked", "behind", "on_tills", "last_day", "worked_out_at", "creation", "offers_seen", "in_touch", "approved_on"], [["over", "=", 0]], order_by="modified asc")
+        if not plans:
+            return out
+        now = clock(door.doc("System Settings", "System Settings"), self.now())
+        tonight = now.replace(hour=NIGHT, minute=0, second=0, microsecond=0)
+        quarter = now.minute % QUARTER < 2                   # a pass that took its minute misses none; looking twice changes nothing
+        look = self.seen(door) if quarter and any(mdp.num(r["on_tills"]) for r in plans) else {}
+        due = []
+        for r in plans:
+            live, asked, behind = mdp.num(r.get("on_tills")), int(mdp.num(r.get("asked"))), int(mdp.num(r.get("behind")))
+            if r.get("stage") == mdp.STOP:
+                due.append((0, "stopped", r))
+            elif r.get("stage") == mdp.ASKS:
+                due.append((1, "approved", r))
+            elif asked:
+                due.append((2, "asked", r))
+            elif behind == 1 or (behind and quarter):
+                due.append((3, "level", r))
+            elif now >= tonight and str(r.get("worked_out_at") or r.get("creation") or "") < tonight.strftime("%Y-%m-%d %H:%M:%S") and (live or str(r.get("last_day") or "") >= now.date().isoformat()):
+                due.append((4, "night", r))
+            elif live and quarter and json.dumps(look.get(r["name"]) or {}, sort_keys=True) != (r.get("offers_seen") or "{}"):
+                due.append((5, "level", r))
+            elif live and quarter and "Not yet" in (r.get("in_touch") or ""):
+                due.append((6, "touch", r))
+        site = Site(door, self.now()) if due else None
+        for _k, kind, r in sorted(due, key=lambda x: x[0]):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = out.get("later", 0) + 1
                 continue
             try:
-                self.work_out(door, site, door.doc(mdp.PLAN, name), end - SPARE_S / 2)
-                out[kind] += 1
+                getattr(self, f"_{kind}")(door, site, r["name"], end - SPARE_S / 2)
+                out[kind] = out.get(kind, 0) + 1
             except (TenantError, Late) as e:
                 out["failed"] = f"{type(e).__name__} {e}"[:200]
             except Exception as e:      # noqa: BLE001 — one odd plan never stops the next
                 out["failed"] = type(e).__name__
         return out
+
+    def _stopped(self, door, site, name, end):
+        self.over(door, site, name, end, ended=False)
+
+    def _approved(self, door, site, name, end):
+        self.approved(door, site, name, end)
+
+    def _asked(self, door, site, name, end):
+        doc = door.doc(mdp.PLAN, name)
+        self.work_out(door, site, doc, end, send=int(mdp.num(doc.get("asked"))) == SEND and not STAGED.get(doc.get("stage") or "") and doc.get("workflow_state") != mdp.WAITING)
+
+    def _level(self, door, site, name, end):
+        self.level(door, site, name, end)
+
+    def _night(self, door, site, name, end):
+        doc = door.doc(mdp.PLAN, name)
+        copy = offers.read(doc) if mdp.num(doc.get("on_tills")) else {}
+        if copy and mdp.day(copy["last"]) < site.today:
+            return self.over(door, site, name, end, ended=True)
+        if copy:                                             # the tills first: the plan's own figures come after
+            self.level(door, site, name, end)
+            doc = door.doc(mdp.PLAN, name)
+        self.work_out(door, site, doc, end)
+
+    def _touch(self, door, site, name, end):
+        doc = door.doc(mdp.PLAN, name)
+        words = site.in_touch(offers.read(doc).get("stores") or [], str(doc.get("approved_on") or ""))
+        if words != doc.get("in_touch") and doc.get("stage") == mdp.LIVE:       # never under somebody who is changing it
+            door.update(mdp.PLAN, name, {"in_touch": words, "modified": doc["modified"]})
 
     # ---- every call ------------------------------------------------------------------------------------------------------------
 
@@ -256,7 +378,7 @@ class Service:
         if door is None:
             return 200, message(NOT_SET_UP, "warning")
         try:
-            return 200, message(*getattr(self, key)(door, name, inputs))
+            return 200, message(*{"work": self.work, "add": self.add, "send": self.send_for_approval}[key](door, name, inputs))
         except TenantError as e:
             print(json.dumps({"press_failed": key, "error": str(e), "kind": e.kind}), flush=True)
             if e.kind == "TimestampMismatchError":

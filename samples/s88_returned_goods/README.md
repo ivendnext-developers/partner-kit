@@ -79,6 +79,7 @@ The tests: `python3 -m unittest discover -s samples/s88_returned_goods/tests -p 
 - A return to a supplier is still the buyer's: **Create › Purchase Return** on the receipt.
 - A return made in Desk is listed only if it is booked into the returns store, with no return named.
 - A recalled lot is listed and cannot be sent on from here.
+- On release 26.12.0, Desk's **Export** drops a filter on a piece: the file of *Returned goods findings* can have a piece nobody decided in place of one on the screen. Take *Outcome* and *Result* out under **Filters** first, then leave out the lines with no outcome and *Not moved* in the spreadsheet.
 - A deleted draft is not made again: its pieces come back to be decided again.
 
 ## Make it your own
