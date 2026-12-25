@@ -93,6 +93,9 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual((x[k]["depends_on"], x[k].get("reqd"), x[k].get("default"), x[k].get("fetch_from")), (f"eval:doc.first_order == '{buy.SHARED}'", None, None, None), k)
         self.assertEqual({k for k in buy.OF_A_RULE if k in r}, set(buy.OF_A_RULE))
         self.assertFalse(self.f[rng.CLUSTER]["most_options"].get("default"))
+        self.assertFalse(self.d[rng.RULE].get("allow_rename"))      # a renamed rule would read as another one
+        for k in ("in_packs", "by_size"):                    # what a total refuses can be cleared where it stands
+            self.assertIn(f"|| doc.{k}", x[k]["depends_on"])
 
     def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
         mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}

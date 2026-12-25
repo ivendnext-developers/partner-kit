@@ -200,7 +200,7 @@
      "fieldname": "most_options",
      "fieldtype": "Int",
      "label": "Most options",
-     "description": "How many options you want in its range at most: a style in one color is one, and so is an item with no colors. The page counts against it and never stops you. Blank: no count."
+     "description": "How many options you want in its range at most: a style planned whole is one; planned color by color, each color is one. The page counts against it and never stops you. Blank: no count."
     },
     {
      "fieldname": "sec_stores",
@@ -1152,7 +1152,7 @@
      "fieldtype": "Check",
      "label": "In packs",
      "description": "The supplier sells it in packs of several sizes. Every store then gets whole packs, each with the same sizes.",
-     "depends_on": "eval:doc.first_order == 'The same for each store'"
+     "depends_on": "eval:doc.first_order == 'The same for each store' || doc.in_packs"
     },
     {
      "fieldname": "pack_size",
@@ -1166,7 +1166,7 @@
      "fieldtype": "Small Text",
      "label": "Size by size",
      "description": "Only to type the sizes yourself, as 7: 1, 8: 2, 9: 3. What one pack holds, or, without packs, what each store gets.",
-     "depends_on": "eval:doc.first_order == 'The same for each store'"
+     "depends_on": "eval:doc.first_order == 'The same for each store' || doc.by_size"
     },
     {
      "fieldname": "col_first",
@@ -1354,7 +1354,6 @@
    "title_field": "rule_name",
    "sort_field": "rule_name",
    "sort_order": "ASC",
-   "allow_rename": 1,
    "permissions": [
     {
      "role": "System Manager",

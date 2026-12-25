@@ -124,9 +124,20 @@ class FlagshipTest(Firsts):
         # 90 by 48, 44, 36, 30, 26, 22 and 12 of 218: 19.8, 18.2, 14.9, 12.4, 10.7, 9.1, 5.0
         self.assertEqual({s: sum(got[s]) for s in EIGHT}, dict(zip(EIGHT, (10, 20, 18, 15, 12, 11, 9, 5))))
 
+    def test_what_is_held_back_is_bought_though_every_store_orders_the_item_already(self):
+        for z in self.two.values():
+            for s in EIGHT:
+                self.d.level(z, s, 1, 4, kind="Transfer")
+        c = self.plan()
+        self.send(c)
+        got = self.by_store(c)
+        self.assertEqual({s: sum(v) for s, v in got.items() if sum(v)}, {"Central": 192})
+        self.assertIn("8 stores order it already: 0 of the 288 are drafted.", self.line(c)["what_happens"])
+
     def test_all_held_back_leaves_nothing_to_send(self):
-        said, _ = self.send(self.plan(held_back=100))
-        self.assertIn("all of it is held back, so nothing is left to send. Hold back less than 100%, or set its first order to None", said)
+        for held in (100, 400):
+            said, _ = self.send(self.plan(held_back=held))
+            self.assertIn("all of it is held back, so nothing is left to send. Hold back less than 100%, or set its first order to None", said)
 
 
 class ShareTest(Firsts):
@@ -148,6 +159,14 @@ class ShareTest(Firsts):
         self.approve(c)
         self.assertEqual(self.got(c), {"Oak Street": 20, "Mill Road": 10, "Pier 9": 3})      # 30 by two and one
         self.assertIn("33 shared among 3 stores by their weekly sales of RUNNER, 3 to 20 a store", self.line(c)["what_happens"])
+
+    def test_by_the_similar_color_alone_where_one_is_named(self):
+        old = self.d.style("GLIDE", ("9", "10"), ("Red", "Blue"))
+        for c, s, q in (("Red", "Oak Street", 30), ("Red", "Mill Road", 10), ("Blue", "Mill Road", 200)):
+            self.d.sold(old[c, "9"], s, q)
+        c = self.share(40, similar_item="GLIDE", similar_color="Red", share_by=buy.BY_SIMILAR)
+        self.send(c)
+        self.assertEqual(self.got(c), {"Oak Street": 30, "Mill Road": 10, "Pier 9": 0})
 
     def test_with_no_warehouse_nothing_can_be_held(self):
         c = self.share(50, held_back=40, most_a_store=12)      # 30 to send, 20 held; by 2 to 1: 12 and 10... 12 and 12, and Pier 9 has no sales
@@ -180,6 +199,27 @@ class ShareTest(Firsts):
         self.assertEqual({x["qty"] for r in self.requests(c).values() for x in r["items"]}, {5, 2, 1})
         said, _ = self.send(self.share(30, "OAT", similar_item=None, least_a_store=6, title="Small"))
         self.assertIn("3 stores with a least of 12, in whole units of 12, need 36, more than the 30 being sent. Lower the least, or send more.", said)
+
+    def test_less_than_a_case_stays_at_the_warehouse_and_is_bought(self):
+        self.case()
+        self.d.store("Central", custom_is_retail_store=0)
+        # 1,000, a quarter held: 750 to send is 62 cases and 6 more; 250 and those 6 are kept: 256, so 22 cases
+        c = self.share(1000, "OAT", similar_item=None, held_back=25, filled_from="Central")
+        self.approve(c)
+        self.assertEqual((sum(v for s, v in self.got(c).items() if s != "Central"), self.got(c)["Central"]), (744, 264))
+        self.assertIn("OAT: 6 of the total are less than a whole unit of 12, so no store gets them: they stay at Central.", self.c(c)["needs_look"])
+        c = self.share(1000, "OAT", similar_item=None, held_back=25, filled_from="Central", most_a_store=240, title="Most")
+        self.send(c)
+        # Oak Street and Mill Road take 240 each, and Pier 9 has no sales: 264 of the 744 are left, with the 6
+        self.assertIn("OAT: 264 could not be placed: every store with sales is at its most of 240. They are bought and stay at Central. Make the total 639 to buy only what the stores get and what is held back.", self.c(c)["needs_look"])
+        self.assertIn("to keep 520", self.line(c)["what_happens"])
+
+    def test_a_most_smaller_than_a_case_says_to_raise_it(self):
+        self.case()
+        c = self.share(100, "OAT", similar_item=None, most_a_store=10)
+        self.send(c)
+        self.assertIn("OAT: its most a store, 10, is less than one whole unit of 12, so no store gets any. Raise it.", self.c(c)["needs_look"])
+        self.assertNotIn("Make the total", self.c(c)["needs_look"])
 
     def test_what_a_warehouse_sends_is_shared_in_single_units(self):
         self.case(warehouse="Central", default_material_request_type="Material Transfer")
@@ -220,6 +260,18 @@ class ViewTest(BuyCase):
         self.assertEqual(self.ask("send", **self.about(change=c))["waits"], 1)
         self.assertEqual(shown, {k: q for k, q in self.first(c).items() if "Slate" in k[1]})
 
+    def test_what_it_is_shared_by_is_typed_on_the_page(self):
+        self.d.item("BASIC")
+        self.d.sold("BASIC", "Pier 9", 2000)
+        self.d.t[rng.READING].clear()
+        self.read()
+        c = self.launch(("TR2/Slate", "Main street", {**SHARE, "share_total": 30}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        self.assertEqual(max(self.split(c, full=x)[x]["full"]["share"], key=lambda v: v[2])[0], "Pier 9")
+        f = self.type(c, x, full=x, share_by=buy.BY_SIMILAR)["figs"][x]
+        self.assertEqual({s: v for s, _w, v in f["full"]["share"]}, {"Oak Street": 20, "Mill Road": 10, "Pier 9": 0})
+        self.assertEqual(self.d.t[rng.LINE][x]["share_by"], buy.BY_SIMILAR)
+
     def test_a_least_too_high_is_said_on_the_line_and_the_others_stay(self):
         c = self.launch(("TR2/Slate", "Main street", {**SHARE, "share_total": 30, "least_a_store": 11}), ("TR2/Sand", "Main street", {"first_order": buy.SAME, "a_store_gets": 5}))
         x, y = (self.names(c)["TR2", k, "Main street"] for k in ("Slate", "Sand"))
@@ -242,6 +294,15 @@ class ViewTest(BuyCase):
         self.assertEqual([ln[k] for k in buy.OF_A_RULE], [buy.BY_SIMILAR, 0, 12, 0])
         self.type(c, x, share_rule="")
         self.assertEqual((ln["share_rule"], [ln[k] for k in buy.OF_A_RULE]), (None, [buy.BY_SIMILAR, 0, 12, 0]))
+
+    def test_a_rule_named_on_the_form_is_filled_in_with_what_is_typed_over_it(self):
+        rule(self.d)
+        c = self.launch(("TR2/Slate", "Main street", {**SHARE, "share_total": 90, "share_rule": "Launch"}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        f = self.split(c)[x]["line"]
+        self.assertEqual([f[k] for k in buy.OF_A_RULE], [buy.BY_CATEGORY, 18, 48, 40])      # shown, and not saved yet
+        self.assertEqual(self.type(c, x, held_back=0)["figs"][x]["line"]["held_back"], 0)
+        self.assertEqual([self.d.t[rng.LINE][x][k] for k in buy.OF_A_RULE], [buy.BY_CATEGORY, 18, 48, 0])
 
     def test_a_rule_deleted_meanwhile_is_said(self):
         c = self.launch(("TR2/Slate", "Main street", {**SHARE, "share_total": 90}))
@@ -270,21 +331,21 @@ class OptionsTest(PageCase):
         return self.grid(change=c, **more)["options"]
 
     def test_a_style_in_one_color_is_one_and_so_is_an_item_with_no_colors(self):
-        self.assertEqual(self.said(), {"Main street": "3 of the 4 options you set"})      # Small has no number
+        self.assertEqual(self.said(), {"Main street": "3 of the 4 options set for it"})      # Small has no number
         self.range("HAT", from_date=ahead(12))               # approved, and still to come
-        self.assertEqual(self.said(), {"Main street": f"4 of the 4 options you set on {rng.said(ahead(12))}"})
+        self.assertEqual(self.said(), {"Main street": f"4 of the 4 options set for it on {rng.said(ahead(12))}"})
 
     def test_what_the_change_adds_and_takes_out_is_counted_on_the_day_the_last_has_joined(self):
         day = rng.said(ahead(20))
-        self.assertEqual(self.said(("Add", "HAT", "Main street", {"from_date": ahead(5)}), ("Add", "MUG", "Main street", {"from_date": ahead(20)})), {"Main street": f"5 options on {day}, 1 over the 4 you set"})      # MUG is of another item group
+        self.assertEqual(self.said(("Add", "HAT", "Main street", {"from_date": ahead(5)}), ("Add", "MUG", "Main street", {"from_date": ahead(20)})), {"Main street": f"5 options on {day}, 1 over the 4 set for it"})      # MUG is of another item group
         # CAP's last day is before that day, and Slate's after it
-        self.assertEqual(self.said(("Add", "HAT", "Main street", {"from_date": ahead(20)}), ("Take out", "CAP", "Main street", {"last_day": ahead(10)}), ("Take out", "TR2/Slate", "Main street", {"last_day": ahead(25)})), {"Main street": f"3 of the 4 options you set on {day}"})
-        self.assertEqual(self.said(("Take out", "TR2", "Main street")), {"Main street": "1 of the 4 options you set"})      # the style goes in both its colors
+        self.assertEqual(self.said(("Add", "HAT", "Main street", {"from_date": ahead(20)}), ("Take out", "CAP", "Main street", {"last_day": ahead(10)}), ("Take out", "TR2/Slate", "Main street", {"last_day": ahead(25)})), {"Main street": f"3 of the 4 options set for it on {day}"})
+        self.assertEqual(self.said(("Take out", "TR2", "Main street")), {"Main street": "1 of the 4 options set for it"})      # the style goes in both its colors
 
     def test_the_heading_is_counted_again_after_a_press_and_the_approver_reads_it(self):
         a = self.grid()
         got = self.put({"item": "HAT", "cluster": "Main street", "does": "Add", "from_date": ahead(3), "seen": self.seen(a, "HAT")}, {"item": "BAG", "cluster": "Main street", "does": "Add", "from_date": ahead(3), "seen": self.seen(a, "BAG")})
-        words = f"5 options on {rng.said(ahead(3))}, 1 over the 4 you set"
+        words = f"5 options on {rng.said(ahead(3))}, 1 over the 4 set for it"
         self.assertEqual(self.ask("options", **self.about(change=got["change"]))["options"], {"Main street": words})
         self.send(got["change"])
         d = self.c(got["change"])

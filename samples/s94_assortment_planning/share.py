@@ -16,15 +16,13 @@ import math
 from collections import namedtuple
 from fractions import Fraction
 
-from rng import num
-
 # gets {store: how many}; left: what no store may take, each being at its most; short: how many more it would take to give every
 # store the least (then nobody gets any); even: no store has a weight, so all count the same
 Shared = namedtuple("Shared", "gets left short even")
 
 
 def exact(v) -> Fraction:
-    return Fraction(str(round(num(v), 6)))
+    return Fraction(str(round(float(v or 0), 6)))
 
 
 def out(send, weights: dict, least=0, most=0, has: dict | None = None, tops: dict | None = None, unit=1) -> Shared:
@@ -39,7 +37,7 @@ def out(send, weights: dict, least=0, most=0, has: dict | None = None, tops: dic
     there = {s: max(0, math.ceil(exact(has.get(s)) / unit)) for s in weight}
     low, high = {}, {}
     for s in weight:
-        caps = [math.floor(exact(v) / unit) for v in ([most] if num(most) > 0 else []) + ([tops[s]] if s in tops else [])]
+        caps = [math.floor(exact(v) / unit) for v in ([most] if exact(most) > 0 else []) + ([tops[s]] if s in tops else [])]
         top = min(caps, default=None)
         low[s] = max(there[s], math.ceil(exact(least) / unit) if top is None else min(math.ceil(exact(least) / unit), top))
         high[s] = None if top is None else max(there[s], top)

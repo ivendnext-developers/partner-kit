@@ -129,7 +129,7 @@ class BuyView:
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         out = {"words": f.get("words") or [], "look": y["look"], "week": week, "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
                "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
-               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "stores", "held_back", "left")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
+               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
             by, units, words = {rng.fold(w): i for i, (w, _q) in enumerate(f.get("sizes") or [])}, f.get("units") or 0, {rng.fold(items.size_of(z)) for z in sized}
             rows = curve.figures() if curve else []
@@ -175,6 +175,10 @@ class BuyView:
             out[k] = v
         return out
 
+    @staticmethod
+    def rule(door, name: str) -> dict | None:
+        return next(iter(door.rows(rng.RULE, ["name", *buy.OF_A_RULE], [["name", "=", name]])), None)
+
     def line_of(self, door, doc: dict, name: str) -> dict:
         return next((x for x in door.rows(rng.LINE, BUY, [["range_change", "=", doc["name"]], ["name", "=", name]])), None) or {}
 
@@ -184,10 +188,13 @@ class BuyView:
         have = {x["name"]: x for x in by_names(lambda b: door.rows(rng.LINE, BUY, [["name", "in", b]]), put) if x["name"] in {r["name"] for r in door.rows(rng.LINE, ["name"], [["range_change", "=", doc["name"]]])}}
         clash = sorted(k for k, x in have.items() if rng.text(put[k].get("seen")) != x["modified"])
         new = [{"name": k, "modified": x["modified"], **self.clean(seen.site, put[k].get("set") or {})} for k, x in have.items() if k not in clash]
-        for x in new:                                        # another rule: its four figures, in place of the last one's
-            if "share_rule" in x:
+        for x in new:
+            was, rule = have[x["name"]], x.get("share_rule") or ""
+            if "share_rule" in x:                            # another rule: its four figures, in place of the last one's
                 x["rule_filled"] = ""
-                x.update(buy.of_rule({}, next(iter(door.rows(rng.RULE, ["name", *buy.OF_A_RULE], [["name", "=", x["share_rule"]]])), None) or seen.refuse("This share rule was deleted meanwhile. Pick another.")) if x["share_rule"] else {})
+                x.update(buy.of_rule({}, self.rule(door, rule) or seen.refuse("This share rule was deleted meanwhile. Pick another.")) if rule else {})
+            elif was.get("share_rule") and not was.get("rule_filled") and set(x) & set(buy.OF_A_RULE):      # named on the form or in a sheet: filled in now, and what was typed over it
+                x.update({**buy.of_rule(was, self.rule(door, was["share_rule"]) or {"name": was["share_rule"]}), **x})
         if new:
             clash += door.update_many(rng.LINE, new)         # the site refuses one saved a moment ago
         if "levels" in body:

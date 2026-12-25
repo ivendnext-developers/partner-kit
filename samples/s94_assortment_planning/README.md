@@ -103,8 +103,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - Make a cluster of two stores that sell an item, and press **Open the range plan** on it.
 - Pick an item group, press **Start from what sold**, then **Make this the range**, and approve it with *Range approver*.
 - Press a new item's cell, give the day and the item it is like, and press **Add to**. Press **Send for approval**, open the change under *Range change* and read *Line by line*.
-- Press **Actions**, **Take back**. Open the line, name one color of the style, and save. On **Range plan**, press **Buy**, pick the cluster and type 6 in the line's box: the sizes come up beside it. Open **Sizes, packs and more** and type a share for one size. Then press **Send for approval**: the line says how many of each size the stores get in all, and the store's notice says its own.
-- Beside the other box choose **in all, shared** and type 60: the stores share it by what they sell. Under **Sizes, shares and more**, type a least, a most or a part held back.
+- Press **Actions**, **Take back**. Open the line, name one color of the style, and save. On **Range plan**, press **Buy**, pick the cluster and type 6 in the line's box: the sizes come up beside it. Open **Sizes, packs and more** and type a share for one size. In the list beside the box choose **in all, shared**: the 6 a store become 18 in all. Type 60 instead, and the stores share it by what they sell; under **Sizes, shares and more**, type a least, a most or a part held back. Then press **Send for approval**: the line says how many of each size the stores get in all, and the store's notice says its own.
 - Under **One store**, press **Its first order** on that item, change a size and press **Save for this store**.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.
@@ -115,7 +114,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - It plans a style whole or one color of it, never one size.
 - It does not correct a size that ran out: its sales are too low, and so is its share. The size curve marks it, and the planner raises it.
 - A total is shared by each store's sales, in the category or of the similar item. It takes no account of what a store has in stock, and a line in packs is not shared. What the least and the most do not allow is said, and never bought without a word.
-- It counts a cluster's options and stops nobody.
+- It counts a cluster's options and stops nobody. A style planned whole counts as one, however many colors it has.
 - A first order is the same for each store of a line, or shared by its rule. To give one store another quantity, type its sizes under **One store**: it then has a line of its own. **Undo** takes that off while the change is not sent; once it is approved, **Follow its cluster again**, there, does.
 - A pack is ordered size by size, each its own line on the request. It does not order an item that stands for the whole pack.
 - It buys for a warehouse only for the first orders of the stores it fills, and for what the planner adds. After that the change says if the warehouse has no reorder level of its own.

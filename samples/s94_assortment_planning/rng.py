@@ -824,14 +824,14 @@ def first_of(sentences: list, most: int = 50) -> str:
 
 
 def options_on(lines, on: datetime.date) -> int:
-    """How many options a cluster's range lines hold on a day: a style in one color is one, and what no line gives by color counts once."""
+    """How many options a cluster's range lines hold on a day: a style planned whole is one; planned color by color, each color is one."""
     return len({(x["item"], fold(x.get("color"))) for x in lines if num(x.get("in_range")) and not ended(x, on) and (day(x.get("from_date")) or on) <= on})
 
 
 def options_said(count: int, most: int, on: datetime.date | None) -> str:
-    """38 of the 40 options you set; 42 options on 1 Mar 2027, 2 over the 40 you set"""
+    """38 of the 40 options set for it; 42 options on 1 Mar 2027, 2 over the 40 set for it"""
     when = f" on {said(on)}" if on else ""
-    return f"{many(count, 'option')}{when}, {count - most:,} over the {most:,} you set" if count > most else f"{count:,} of the {many(most, 'option')} you set{when}"
+    return f"{many(count, 'option')}{when}, {count - most:,} over the {most:,} set for it" if count > most else f"{count:,} of the {many(most, 'option')} set for it{when}"
 
 
 def over(options: dict) -> list:
@@ -840,7 +840,7 @@ def over(options: dict) -> list:
 
 
 def totals(lines: list, clusters: dict, options: dict | None = None) -> str:
-    """Main street (22 stores): 12 items join, 3 leave. 38 of the 40 options you set."""
+    """Main street (22 stores): 12 items join, 3 leave. 38 of the 40 options set for it."""
     by, most = {}, {}
     for x in lines:
         where = x.get("store") or f"{x['cluster']} ({many(len(clusters.get(x['cluster'], ())), 'store')})"

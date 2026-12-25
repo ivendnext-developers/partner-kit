@@ -247,7 +247,7 @@ def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves
                  else f"{what} is shared, and {'a pack is' if packs else 'typed sizes are'} the same for each store: {'untick In packs' if packs else 'clear Size by size'}, or choose {SAME}" if shared and (packs or text(x.get("by_size")))
                  else f"say how many of {what} the cluster gets in all, under Total for the cluster, or set its first order to None" if shared and (q <= 0 or more < 0)
                  else f"{what}: a total is shared in whole units" if shared and q != int(q)
-                 else f"{what}: all of it is held back, so nothing is left to send. Hold back less than 100%, or set its first order to None" if shared and not held_of(x)[0]
+                 else f"{what}: all of it is held back, so nothing is left to send. Hold back less than 100%, or set its first order to None" if shared and held_of(x)[0] <= 0
                  else f"{what}: what is held back is a share of the total, from 0 to 100" if shared and num(x.get("held_back")) < 0
                  else f"{what}: its most a store, {n(num(x.get('most_a_store')))}, is under its least, {n(num(x.get('least_a_store')))}" if shared and 0 < num(x.get("most_a_store")) < num(x.get("least_a_store"))
                  else f"{what}, Size by size: {says}" if isinstance(says, str)
@@ -396,7 +396,7 @@ class First:
             self.wrong[line["name"]] = (f"{line['name']}: {what} cannot be shared out. {many(len(order), 'store')} with a least of {n(each)}{f', in whole units of {n(unit)},' if each != least else ''} "
                                         f"{'needs' if len(order) == 1 else 'need'} {n(each * len(order))}, more than the {n(send)} being sent. Lower the least, {'send more, or hold back less' if held else 'or send more'}.")
             return None
-        return {"gets": got.gets, "left": got.left, "held": held, "send": send, "weeks": [num(weeks.get(s)) for s in order], "even": got.even and len(order) > 1, "unit": unit, "odd": send % unit, "none": any(not num(weeks.get(s)) for s in order)}
+        return {"gets": got.gets, "left": got.left + send % unit, "held": held, "send": send, "weeks": [num(weeks.get(s)) for s in order], "even": got.even and len(order) > 1, "unit": unit, "odd": send % unit, "none": any(not num(weeks.get(s)) for s in order)}
 
     def _shared_look(self, plan: rng.Plan, line: dict, shared: dict, stores: int, kept: set, no_home: int) -> list:
         """What a rule leaves over is never bought, or left out, without a word."""
@@ -407,7 +407,9 @@ class First:
         if held and not kept and not no_home:
             out.append(f"{what}: the {n(held)} held back are not ordered. These stores buy direct, so there is no warehouse to hold them: name one under Filled from, or hold back nothing.")
         full = left - shared["odd"]
-        if full > 0:
+        if full > 0 and most and most < shared["unit"]:
+            out.append(f"{what}: its most a store, {n(most)}, is less than one whole unit of {n(shared['unit'])}, so no store gets any. Raise it.")
+        elif full > 0:
             placed = sum(shared["gets"].values())
             enough = math.floor((placed - 1) / (1 - share.exact(line.get("held_back")) / 100)) + 1      # the smallest total that sends just that
             out.append(f"{what}: {n(full)} could not be placed: every store{' that sells it' if shared['none'] and not shared['even'] and text(line.get('share_by')) == BY_SIMILAR else ' with sales' if shared['none'] and not shared['even'] else ''} is at its most of {n(most)}. "

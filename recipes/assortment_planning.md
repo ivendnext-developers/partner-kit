@@ -60,7 +60,7 @@ A *store cluster* is a name and a list of stores, made by hand. Chains use few, 
 
 When a store is added to a cluster or taken out, the service drafts a change for that store: what joins its range and what leaves, with the similar item and the days its cluster has. Nothing happens to its ordering until that change is approved.
 
-*Most options* on a cluster is how many options its planner wants in the range at most. A style in one color is one option, and so is an item with no colors. The page's heading and the approver read the count on the day the last item of the change has joined (*42 options on 1 Mar 2027, 2 over the 40 you set*). It is said, and nothing is refused.
+*Most options* on a cluster is how many options its planner wants in the range at most. A style planned whole is one option; planned color by color, each color is one. The page's heading and the approver read the count on the day the last item of the change has joined (*42 options on 1 Mar 2027, 2 over the 40 set for it*). It is said, and nothing is refused.
 
 <a id="a-change"></a>
 ## A change

@@ -276,7 +276,7 @@ class PageTest(unittest.TestCase):
 
     def test_emptied_it_has_no_first_order(self):
         out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["type", 0, ""]], first={"state": "ok", "figs": {"L1": {**self.EMPTY, "line": {**self.EMPTY["line"], "modified": "12"}}}, "currency": "", "clash": [], "gone": []})
-        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "a_store_gets": 0})
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "a_store_gets": 0, "share_total": 0})
         self.assertIn("Type a quantity to see its sizes.", out["rows"][0][1])
 
     def test_figures_asked_before_a_save_never_come_over_it(self):
@@ -308,7 +308,20 @@ class PageTest(unittest.TestCase):
         out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "a_store": 36, "line": {**self.LINE, **self.SHARED}}}, [["way", 0, "The same for each store"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "The same for each store", "a_store_gets": 36})
         out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}}, [["type", 0, ""]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
-        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "share_total": 0})
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "a_store_gets": 0, "share_total": 0})
+
+    def test_a_way_with_no_number_yet_is_saved_and_the_part_held_back_survives_the_round_trip(self):
+        ok = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}
+        out = self.buy([{**self.ROW, "first": 1}], {"L1": {**self.EMPTY, "line": {**self.EMPTY["line"], "first": 1}}}, [["way", 0, "By share"]], first=ok)      # imported: the same for each store, and no number
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "By share"})
+        line = {**self.LINE, **self.SHARED, "shared": 0, "share_total": 480, "a_store_gets": 36}      # 480 with 40% held gave 36 a store
+        out = self.buy([{**self.ROW, **line}], {"L1": {**self.FIG, "stores": 8, "line": line}}, [["way", 0, "By share"]], first=ok)
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "By share", "share_total": 480})
+
+    def test_the_rule_picked_last_never_replaces_what_a_line_has(self):
+        row, ok = {**self.ROW, "name": "L2", "color": "Sand", "least_a_store": 5}, {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}
+        out = self.buy([{**self.ROW, **self.SHARED}, row], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}, "L2": {**self.EMPTY, "line": {**self.EMPTY["line"], "least_a_store": 5}}}, [["open", 0], ["box", "b-share-rule", "Launch"], ["way", 1, "By share"], ["type", 1, "90"]], first=ok, buy={"rules": self.RULES})
+        self.assertEqual([b["put"][0]["set"] for v, b in out["sent"] if v == "first"][-1], {"first_order": "By share", "share_total": 90})
 
     def test_the_lines_own_figures_and_what_each_store_gets(self):
         full = {"by": [["Harbour Mall", [16, 32]]], "held": [64, 128], "share": [["Harbour Mall", 62, 48], ["Airport", 12, 18]], "curve": None, "rows": [], "pack": []}
@@ -333,12 +346,12 @@ class PageTest(unittest.TestCase):
         self.assertEqual((got("0"), got("2"), got("")), (["L2"], ["L1", "L2"], ["L1", "L2", "L3"]))
 
     def test_the_heading_counts_the_options_again_after_a_press(self):
-        grid = {**GRID, "options": {"Main street": "3 of the 4 options you set"}}
-        self.assertIn("1 leaving. 3 of the 4 options you set", self.run_("heads", grid=grid)["heads"][1])
-        out = self.run_("recount", grid=grid, answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [line("runner 2")], "dropped": [], "clash": []}, "options": {"state": "ok", "options": {"Main street": "5 options, 1 over the 4 you set"}}})
-        self.assertIn("5 options, 1 over the 4 you set", out["heads"][1])
+        grid = {**GRID, "options": {"Main street": "3 of the 4 options set for it"}}
+        self.assertIn("1 leaving. 3 of the 4 options set for it", self.run_("heads", grid=grid)["heads"][1])
+        out = self.run_("recount", grid=grid, answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [line("runner 2")], "dropped": [], "clash": []}, "options": {"state": "ok", "options": {"Main street": "5 options, 1 over the 4 set for it"}}})
+        self.assertIn("5 options, 1 over the 4 set for it", out["heads"][1])
         self.assertFalse([v for v, _b in self.run_("recount", grid=GRID, answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})["sent"] if v == "options"])
-        self.assertIn("Main street: 38 of the 40 options you set.", self.buy([self.ROW], {"L1": self.EMPTY}, buy={"options": {"Main street": "38 of the 40 options you set"}})["foot"])
+        self.assertIn("Main street: 38 of the 40 options set for it.", self.buy([self.ROW], {"L1": self.EMPTY}, buy={"options": {"Main street": "38 of the 40 options set for it"}})["foot"])
 
     def test_a_style_in_several_colors_is_planned_by_color(self):
         out = self.buy([{**self.ROW, "color": ""}], {"L1": {**self.EMPTY, "colors": ["Sand", "Slate"]}})
