@@ -120,6 +120,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.4.1
 
 - Loyalty records are read on release 26.12.0 too, which answered HTTP 500. In a copy of 0.4.0, take `service/app.py`.
+- An updated site shows *Loyalty* in its place on the form, not last (`field_order`).
 
 ### 0.4.0
 

@@ -1157,6 +1157,24 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/customer_segments.html#the-night"
+  },
+  {
+   "doc_type": "PP SEG Segment",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"segment_name\", \"description\", \"section_who\", \"by_last_visit\", \"last_visit_min_days\", \"last_visit_max_days\", \"by_visits\", \"visits_period\", \"visits_min\", \"visits_max\", \"column_spend\", \"by_spend\", \"spend_period\", \"spend_min\", \"spend_max\", \"consent_purpose\", \"consent_channel\", \"section_loyalty\", \"loyalty_member\", \"by_points_expiring\", \"points_expire_days\", \"column_levels\", \"loyalty_levels\", \"section_where\", \"home_stores\", \"column_groups\", \"customer_groups\", \"section_members\", \"size_now\", \"still_to_come\", \"column_note\", \"refreshed_at\", \"note\"]"
+  },
+  {
+   "doc_type": "PP SEG Activity",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"customer\", \"customer_name\", \"customer_group\", \"home_store\", \"loyalty_member\", \"loyalty_level\", \"points_expire_on\", \"column_counts\", \"last_visit\", \"visits_90\", \"visits_365\", \"spend_90\", \"spend_365\", \"worked_out_on\"]"
+  },
+  {
+   "doc_type": "PP SEG Member",
+   "property": "field_order",
+   "property_type": "Data",
+   "value": "[\"segment\", \"customer\", \"customer_name\", \"points_expire_on\", \"column_contact\", \"phone\", \"mobile\", \"email\", \"contact_email\"]"
   }
  ],
  "registered_applications": [
