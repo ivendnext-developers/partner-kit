@@ -147,8 +147,8 @@ class Plan:
         return f"Give {otb.said(m)} its planned sales first: each month starts with what the one before it ends with."
 
     def inside(self, category: str, month: str) -> tuple | None:
-        """What the planned sales and the planned intakes of the categories under this one add to; None where none has any. One of them with too much does not help another: the intakes can add to
-        more than the category's own."""
+        """What the planned sales and the planned intakes of the categories under this one add to; None where none has any. One of them with too much does not help another, as it does in the
+        category's own: the two can differ."""
         tree = self.open.tree
         mine = tree.tops(g for (g, m), t in self.typed.items() if m == month and t.sales is not None and g != category and category in tree.above.get(g, ()))
         return self._sums(mine, month) if mine else None

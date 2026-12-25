@@ -162,7 +162,8 @@
       rows.forEach(function (r) { S.plan.months.forEach(function (m, i) { var c = r[2][i]; if (!c || c[P.INTAKE] == null || months && months.indexOf(m[0]) < 0) return; any = true; if (c[P.INTAKE] !== c[P.BUDGET]) cells.push([r[0], m[0], String(c[P.INTAKE]), c[P.BUDGET] != null ? c[P.BUDGET] : ""]); }); });
       if (!cells.length) { note(any ? "Every planned intake here is the budget already." : "There is no planned intake here yet: give planned sales, and the weeks of stock to end with, from this month on."); return; }
       var over = cells.filter(function (c) { return c[3] !== ""; }).length; if (months || !over) { save({ budgets: cells }); return; }
-      S.taking = cells; $("t-words").textContent = (cells.length === 1 ? "1 budget is" : n(cells.length) + " budgets are") + " set, from " + S.plan.months[0][1] + " to " + S.plan.months[S.plan.months.length - 1][1] + ". " + (over === 1 ? "1 takes" : n(over) + " take") + " the place of a budget that is there."; ivnKit.openDialog($("d-take"));
+      var at = S.plan.months.filter(function (m) { return cells.some(function (c) { return c[1] === m[0]; }); });
+      S.taking = cells; $("t-words").textContent = "This sets " + (cells.length === 1 ? "1 budget" : n(cells.length) + " budgets") + (at.length > 1 ? ", from " + at[0][1] + " to " + at[at.length - 1][1] : ", for " + at[0][1]) + ". " + (over === 1 ? "1 takes" : n(over) + " take") + " the place of a budget that is there."; ivnKit.openDialog($("d-take"));
     });
   }
   function draw() { if (S.view === "make") { if (!S.plan) return; var some = listed(); show("make-card", true); told(); drawMake(some); drawSheet(some); return; } if (!S.data) return; var rows = listed(); show("season-card", true); show("month-card", true); told(); drawSeason(rows); drawMonth(rows); }

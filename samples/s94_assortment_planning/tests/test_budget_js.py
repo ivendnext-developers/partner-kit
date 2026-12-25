@@ -223,7 +223,7 @@ class MakeTest(Page):
         want = [{"company": "Ace", "from": "2027-02", "months": 6, "budgets": [["Shoes", "2027-03", "727", 700]]}]
         self.assertEqual([self.sent(self.make(*do), "otb_plan_set") for do in ([["click", "take"], ["click", "take-yes"]], [["press", "Use 727 as the budget of Shoes, March 2027"]])], [want, want])
         out = self.make(["click", "take"])
-        self.assertEqual((self.sent(out, "otb_plan_set"), out["asked"]), ([], "1 budget is set, from February 2027 to March 2027. 1 takes the place of a budget that is there."))
+        self.assertEqual((self.sent(out, "otb_plan_set"), out["asked"]), ([], "This sets 1 budget, for March 2027. 1 takes the place of a budget that is there."))
         out = self.make(["click", "take"], ["click", "take-yes"], otb_plan_set={**PUT, "set": 1})
         self.assertEqual(out["note"], "1 budget is set. 1 took the place of a budget that was there.")
         same = copy.deepcopy(PLAN)

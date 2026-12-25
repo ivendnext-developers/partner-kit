@@ -33,6 +33,8 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 
 ![Open to buy: a season of budgets by category and month with what is open under each, and one month figure by figure](screenshots/13_open_to_buy.png)
 
+![Make the budget: planned sales by category and month with last year and what is to come in under each, and one category's sum month by month](screenshots/14_make_the_budget.png)
+
 ![One size: what each store sells, has and gets, and what it ends with](screenshots/12_send_one_size.png)
 
 ![One store: its range beside its own sales, stock and reorder levels](screenshots/05_one_store.png)
