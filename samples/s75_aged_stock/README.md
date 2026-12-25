@@ -39,7 +39,7 @@ For the day's old items the service reads, once for the whole site, what every s
 
 ## What was decided
 
-**The report *Aged stock, decided*** is the list for the trade meeting: every line that somebody decided on a review whose actions are made, with its quantity and worth, the newest review first. Its lines keep the worth they were approved at. A line nobody decided is not in it.
+**The report *Aged stock, decided*** is the list for the trade meeting: every line of the reviews whose actions are made, with its treatment, quantity and worth, the newest review first. Its lines keep the worth they were approved at. A line nobody decided stands there without a treatment: a filter would hide it on the screen and still let it into the exported file, in place of a decided one.
 
 - **For one meeting,** filter it first: *Review date* (the day head office approved), and *Company* where you have more than one, or two currencies are added together.
 - **Moves apart from markdowns:** then **Add Group** on *Treatment*, *Sum* and *Value (Aged item)* gives each treatment's worth. Not the plain *Value* in that list: it is the whole review's, added once for every line.
@@ -139,6 +139,11 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.6.1
+
+- *Aged stock, decided* no longer filters on *Treatment*, so its exported file has the lines on the screen. With the filter, a review that held an undecided line put that line in the file and left a decided one out.
+- **To update a copy:** take `manifest.json`.
 
 ### 0.6.0
 

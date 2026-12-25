@@ -151,10 +151,14 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_third_report_lists_what_was_decided_with_its_worth(self):
         r = self.m["reports"][2]
-        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (ags.REVIEW, [["actions_made", "=", 1], ["lines.treatment", "is", "set"]], "review_date desc"))
+        self.assertEqual((r["ref_doctype"], r["filters"], r["order_by"]), (ags.REVIEW, [["actions_made", "=", 1], ["lines.item", "is", "set"]], "review_date desc"))
         self.assertEqual(r["columns"][:5], ["store", "lines.item_name", "lines.treatment", "lines.qty", "lines.value"])
         self.assertLessEqual({"lines.to_store", "lines.note", "review_date", "company", "currency"}, set(r["columns"]))
         self.assertLessEqual(len(self.m["translations"][0]["words"][r["name"]]), 24)
+
+    def test_no_report_hides_a_line_by_a_filter_on_it_or_the_exported_file_has_the_wrong_one(self):
+        for r in self.m["reports"]:
+            self.assertEqual([f for f in r["filters"] if "." in f[0] and f != ["lines.item", "is", "set"]], [], r["name"])      # every line has an item
 
     def test_a_transfers_draft_that_waits_rings_its_owners_bell_the_day_after_it_was_made(self):
         n = self.m["notifications"][2]
