@@ -1,0 +1,303 @@
+"""A stand-in retailer for S94's tests: the record types the service reads, the record API's list read with one child table
+joined, the wrapper names it calls, and the report *Reorder Levels by Store* and its writer as release 27.1.0 answers them
+(read in the POS app at ``24dc0eecd``, ``business_logic/reorder_levels.py``). It keeps the workflow and the save rule on a
+change's lines as ``manifest.json`` ships them, or as a retailer changed them."""
+
+import copy
+import datetime
+import json
+import math
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIELD = re.compile(r"^`tab(.+?)`\.(\w+)(?: as (\w+))?$")
+SUM = re.compile(r"^(min|count)\(`tab(.+?)`\.(\w+)\) as (\w+)$")
+TODAY = datetime.date(2027, 2, 12)
+NOW = [TODAY]                        # the day it is at the site: a test moves it
+
+
+def ago(days):
+    return (TODAY - datetime.timedelta(days=days)).isoformat()
+
+
+def ahead(days):
+    return (TODAY + datetime.timedelta(days=days)).isoformat()
+
+
+class Row(dict):
+    __getattr__ = dict.get
+
+
+class Door:
+    def __init__(self, rng, app, workflow=None):
+        self.rng, self.app = rng, app
+        self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items"}
+        self.t: dict = {}
+        self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
+        self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
+        with open(os.path.join(os.path.dirname(HERE), "manifest.json"), encoding="utf-8") as f:
+            shipped = json.load(f)
+        self.flow, self.notes = workflow or shipped["workflows"][0], shipped["notifications"]
+        self.short = {(d["name"], f["fieldname"]) for d in shipped["doctypes"] for f in d["fields"] if f["fieldtype"] in ("Data", "Link", "Select")}
+        self.put("Retail AI Agents", "Retail AI Agents", usual_lead_time=7, days_each_order_lasts=28, agents=[{"agent": "Replenishment", "enabled": 1}])
+        self.put("Stock Settings", "Stock Settings", auto_indent=0)
+        self.put("System Settings", "System Settings", time_zone="UTC")
+        self.put("Item Group", "All Item Groups", lft=1, rgt=10)
+        self.put("Item Group", "Shoes", lft=2, rgt=3)
+        self.put("Item Group", "Boots", lft=4, rgt=5)
+
+    # ---- what the retailer has ----
+    def put(self, doctype, name, **row):
+        self.count += 1
+        self.t.setdefault(doctype, {})[name] = {"name": name, "doctype": doctype, "creation": f"{self.count:06}", "modified": str(self.count), **row}
+        return name
+
+    def store(self, name, email="", **more):
+        return self.put("Warehouse", name, **{"company": "Ace", "is_group": 0, "disabled": 0, "email_id": email or f"{name.lower().replace(' ', '.')}@ace.example", **more})
+
+    def item(self, code, group="Shoes", of=None, warehouse=None, **more):
+        attrs = more.pop("attrs", {})
+        return self.put("Item", code, **{"item_name": code, "item_group": group, "variant_of": of, "has_variants": 0, "stock_uom": "Nos", "disabled": 0, "end_of_life": None, "is_stock_item": 1, "lead_time_days": 0,
+                                         "min_order_qty": 0, "reorder_levels": [], "attributes": [{"attribute": a, "attribute_value": v} for a, v in attrs.items()],
+                                         "item_defaults": [{"company": "Ace", "default_warehouse": warehouse}] if warehouse else [], **more})
+
+    def style(self, code, sizes, colors=("Black",), **more):
+        self.item(code, has_variants=1, **more)
+        return {(c, z): self.item(f"{code}-{c}-{z}", of=code, attrs={"Color": c, "Size": z}, **more) for c in colors for z in sizes}
+
+    def cluster(self, name, *stores, **more):
+        return self.put(self.rng.CLUSTER, name, stores=[{"name": f"{name}{i}", "store": s} for i, s in enumerate(stores)], known_stores=json.dumps(sorted(stores)), **more)
+
+    def level(self, item, store, level, qty, most=0, stop=None, kind="Purchase"):
+        self.t["Item"][item]["reorder_levels"].append({"warehouse": store, "warehouse_reorder_level": level, "warehouse_reorder_qty": qty, "custom_mpos_max_stock_level": most,
+                                                       "custom_mpos_not_ordered_from": stop, "material_request_type": kind})
+
+    def row(self, item, store):
+        got = [(r["warehouse_reorder_level"], r["warehouse_reorder_qty"], r["custom_mpos_max_stock_level"], r["custom_mpos_not_ordered_from"]) for r in self.t["Item"][item]["reorder_levels"] if r["warehouse"] == store]
+        return got[0] if len(got) == 1 else got or None
+
+    def sold(self, item, store, units, new=None, stock=10):
+        self.sales[(store, item)] = (units, new, stock)
+        self.put("Bin", f"{item}@{store}", item_code=item, warehouse=store, actual_qty=stock, ordered_qty=0, indented_qty=0)
+
+    def change(self, title, *lines, **more):
+        """``lines`` as (what, item, where, {more})."""
+        name = self.insert(self.rng.CHANGE, {"change_title": title, **more})["name"]
+        for does, item, where, *x in lines:
+            self.insert(self.rng.LINE, {"range_change": name, "does": does, "item": item, ("cluster" if where in self.t.get(self.rng.CLUSTER, {}) else "store"): where, **(x[0] if x else {})})
+        return name
+
+    def all(self, doctype, **where):
+        return [d for d in self.t.get(doctype, {}).values() if all(d.get(k) == v for k, v in where.items())]
+
+    def step(self, name, action, as_app=False):
+        """A person's step, under Actions; or the app's own."""
+        doc = self.t[self.rng.CHANGE][name]
+        for x in self.flow["transitions"]:
+            if x["state"] == doc["workflow_state"] and x["action"] in (action, f"{self.rng.PREFIX} {action}"):
+                cond = x.get("condition") or ""
+                if cond.startswith("by_the_app") and not as_app or "not doc.begun" in cond and doc.get("begun"):
+                    continue
+                state = next(s for s in self.flow["states"] if s["state"] == x["next_state"])
+                doc["workflow_state"] = state["state"]
+                if state.get("update_field"):
+                    doc[state["update_field"]] = state.get("update_value") or ""
+                self._stamp(doc)
+                return doc["workflow_state"]
+        raise self.app.TenantError("POST apply_workflow -> HTTP 417", 417, "WorkflowTransitionError", "Not a valid Workflow Action")
+
+    # ---- the record API ----
+    def _stamp(self, doc):
+        self.count += 1
+        doc["modified"] = str(self.count)
+
+    def _call(self, what, *about):
+        self.calls.append((what, *about))
+        if self.fail and (e := self.fail(what, *about)):
+            raise e
+
+    def _saved(self, doctype, doc, was):
+        """What the site does at a save: the change's own state fetched on its line, and the save rule that keeps a sent change's lines."""
+        if doctype == self.rng.LINE:
+            if self.t[self.rng.CHANGE][doc["range_change"]]["workflow_state"] != self.rng.DRAFT:
+                raise self.app.TenantError("a line of a sent change", 417, "ValidationError", "This change was sent.")
+        kinds = {doctype: [doc], self.rng.NOTICE_LINE: doc.get("lines") or [] if doctype == self.rng.NOTICE else []}
+        for long in [k for d, rows in kinds.items() for r in rows for k, v in r.items() if (d, k) in self.short and len(str(v or "")) > 140]:
+            raise self.app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "CharacterLengthExceededError", f"{long} takes 140 characters")
+        for n in self.notes:                                 # the manifest's own mails, by its own conditions
+            if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
+                to = n["recipients"][0]
+                self.mail.append(("readers" if "receiver_by_role" in to else doc[to["receiver_by_document_field"]], doc.get("status") or ("Canceled" if doc.get("canceled_on") else "Approved"), doc.get("store") or doc["name"]))
+        if doctype == self.rng.RANGE and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:
+            raise self.app.TenantError("a second line for one pair", 409, "UniqueValidationError")
+
+    def doc(self, doctype, name):
+        self._call("doc", doctype, name)
+        if name not in self.t.get(doctype, {}):
+            raise self.app.TenantError(f"GET {doctype} -> HTTP 404", 404)
+        return copy.deepcopy(self.t[doctype][name])
+
+    def insert(self, doctype, body):
+        self._call("insert", doctype, body)
+        name = f"{doctype.split()[-1][:3].upper()}-{self.count + 1:05}"
+        doc = {k: v for k, v in body.items() if k != "doctype"}
+        if doctype == self.rng.CHANGE:
+            doc = {"workflow_state": self.flow["states"][0]["state"], "asked": 0, "progress": "", "begun": 0, "carried_out": 0, "starting_range": 0, **doc}
+        for k, v in doc.items():
+            if isinstance(v, list):
+                doc[k] = [{"name": f"{name}/{i}", **x} for i, x in enumerate(v)]
+        self._saved(doctype, {**doc, "name": name}, {})
+        self.put(doctype, name, **doc)
+        return self.t[doctype][name]
+
+    def update(self, doctype, name, body):
+        self._call("update", doctype, name, body)
+        doc = self.t[doctype][name]
+        if body.get("modified", doc["modified"]) != doc["modified"]:
+            raise self.app.TenantError("PUT -> HTTP 409", 409, "TimestampMismatchError")
+        new = {**doc, **body}
+        self._saved(doctype, new, doc)
+        doc.update(copy.deepcopy(body))
+        self._stamp(doc)
+        return copy.deepcopy(doc)
+
+    def delete(self, doctype, name):
+        self._call("delete", doctype, name)
+        del self.t[doctype][name]
+
+    def insert_many(self, docs):
+        for i in range(0, len(docs), 200):
+            self._call("insert_many", docs[i:i + 200])
+        return [self.insert(d["doctype"], d)["name"] for d in docs]
+
+    def update_many(self, doctype, docs):
+        lost = []
+        for d in docs:
+            try:
+                self.update(doctype, d["name"], {k: v for k, v in d.items() if k != "name"})
+            except self.app.TenantError as e:
+                if e.code is None:
+                    raise
+                lost.append(d["name"])
+        return lost
+
+    @staticmethod
+    def _passes(value, op, want):
+        empty = value in (None, "")
+        if op == "is":
+            return bool(value) == (want == "set")
+        if op in ("in", "not in"):
+            return ((value or "") in want) == (op == "in")
+        if op in ("=", "!="):
+            return ((value or 0 if isinstance(want, int) else value or "") == want) == (op == "=")
+        return not empty and {"<=": value <= want, "<": value < want, ">=": value >= want, ">": value > want}[op] if value is not None else False
+
+    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
+        self._call("rows", doctype, filters)
+        if group_by:
+            sums = [m for f in fields if (m := SUM.match(f))]
+            plain = [f for f in fields if not SUM.match(f)]
+            found, groups = self.rows(doctype, plain + [f"`tab{m[2]}`.{m[3]} as _{m[4]}" for m in sums], filters), {}
+            for r in found:
+                groups.setdefault(tuple(r[f.split(" as ")[1]] or "" for f in plain), []).append(r)
+            return [{**dict(zip([f.split(" as ")[1] for f in plain], k)), **{m[4]: min(x[f"_{m[4]}"] for x in g) if m[1] == "min" else len(g) for m in sums}} for k, g in groups.items()]
+        joined = {m[1] for f in fields if (m := FIELD.match(f))} | {f[0] for f in filters if len(f) == 4}
+        out = []
+        for doc in self.t.get(doctype, {}).values():
+            if not all(self._passes(doc.get(f[0]), f[1], f[2]) for f in filters if len(f) == 3):
+                continue
+            for row in (doc.get(self.tables[next(iter(joined))]) or [None]) if joined else [None]:
+                if not all(self._passes((row or {}).get(f[1]), f[2], f[3]) for f in filters if len(f) == 4):
+                    continue
+                got = {}
+                for f in fields:
+                    m = FIELD.match(f)
+                    name, _, alias = f.partition(" as ")
+                    got[(m[3] or m[2]) if m else alias or name] = (row or {}).get(m[2]) if m else doc.get(name)
+                out.append(copy.deepcopy(got))
+        for key, way in reversed([k.strip().rsplit(" ", 1) for k in order_by.split(",") if k.strip()]):
+            name = m[2] if (m := FIELD.match(key)) else key
+            if all(name in r for r in out):
+                out.sort(key=lambda r, name=name: (r[name] is not None, r[name] or 0 if isinstance(r[name], (int, float)) else str(r[name] or "")), reverse=way == "desc")
+        return out[:limit] if limit else out
+
+    # ---- the wrapper names ----
+    def call(self, method, timeout=None, **args):
+        self._call(method, args)
+        return getattr(self, "_" + method)(**args)
+
+    def _apply_workflow(self, doc, action):
+        return self.step(json.loads(doc)["name"], action, as_app=True)
+
+    def report(self, name, filters, timeout=None):
+        self._call("report", filters["store"][0], filters)
+        (store,), first, last = filters["store"], *(datetime.date.fromisoformat(filters[k]) for k in ("from_date", "to_date"))
+        days, out = (last - first).days + 1, []
+        group = self.t["Item Group"].get(filters.get("item_group") or "All Item Groups")
+        for code, it in self.t["Item"].items():
+            g = self.t["Item Group"][it["item_group"]]
+            if not (group["lft"] <= g["lft"] and g["rgt"] <= group["rgt"]):
+                continue
+            own = [r for r in it["reorder_levels"] if r["warehouse"] == store]
+            live = own or ([r for r in self.t["Item"][it["variant_of"]]["reorder_levels"] if r["warehouse"] == store] if it["variant_of"] and not it["reorder_levels"] else [])
+            units, new, stock = self.sales.get((store, code), (0, None, 0))
+            if not live and units <= 0:
+                continue
+            style = it["has_variants"]
+            stop = next((r["custom_mpos_not_ordered_from"] for r in (own or live) if r["custom_mpos_not_ordered_from"]), None)
+            a_day, lead = units / (new or days), it["lead_time_days"] or 7
+            level, qty = float(math.ceil(round(a_day * lead, 6))), float(math.ceil(round(a_day * 28, 6)))
+            r = {"store": store, "item_code": code, "in_stock": stock, "sold": units, "request_type": live[0]["material_request_type"] if live else "Purchase", "level_now": live[0]["warehouse_reorder_level"] if live else None,
+                 "qty_now": live[0]["warehouse_reorder_qty"] if live else None, "max_now": own[0]["custom_mpos_max_stock_level"] if own else 0.0, "ran_out": (store, code) in self.ran_out,
+                 "first_here": (last - datetime.timedelta(days=new - 1)).isoformat() if new else None, "level_new": None, "qty_new": None, "max_new": None, "a_day": None}
+            if style:
+                r["why"] = "A style: its sizes carry the levels."
+            elif it["disabled"] or stop and stop <= NOW[0].isoformat():
+                r.update(why="Not ordered here.", level_from_sales=level, qty_from_sales=qty)
+            elif len(live) > 1:
+                r["why"] = "It has two levels at this store, so it is left to you."
+            elif live and new and new <= 28:
+                r["why"] = "Too soon to change its level."
+            else:
+                r.update(level_new=level, qty_new=qty, a_day=a_day, lead_time=lead, max_new=level + qty if r["max_now"] else None, why="")
+            out.append(r)
+        return out
+
+    def _set_reorder_levels(self, rows):
+        items = {r["item_code"] for r in rows}
+        assert len(items) <= 200, "the writer takes 200 items a call"
+        out = []
+        for r in rows:
+            it = self.t["Item"][r["item_code"]]
+            style = [] if it["reorder_levels"] or not it["variant_of"] else self.t["Item"][it["variant_of"]]["reorder_levels"]
+            here = [x for x in (style or it["reorder_levels"]) if x["warehouse"] == r["store"]]
+            now = (here[0]["warehouse_reorder_level"], here[0]["warehouse_reorder_qty"], here[0]["custom_mpos_max_stock_level"]) if here else (None, None, 0)
+            why = "It has two levels at this store, so it is left to you." if len(here) > 1 else "the level was changed after the report ran." if any(k in r and (r[k] if k != "max_now" else r[k] or 0) != v
+                                                                                                                                                  for k, v in zip(("level_now", "qty_now", "max_now"), now)) else ""
+            stop = r["not_ordered_from"] if "not_ordered_from" in r else here[0]["custom_mpos_not_ordered_from"] if here else None
+            new = (r["level_new"], r["qty_new"], now[2] if r.get("max_new") is None else r["max_new"], stop or None)
+            if not why and here and new == (*now, here[0]["custom_mpos_not_ordered_from"]):
+                why = "Nothing to change: it already has these figures."
+            if not why:
+                it["reorder_levels"] += copy.deepcopy(style)
+                row = next((x for x in it["reorder_levels"] if x["warehouse"] == r["store"]), None)
+                if not row:
+                    self.level(r["item_code"], r["store"], 0, 0, kind=r.get("request_type") or "Purchase")
+                    row = it["reorder_levels"][-1]
+                row.update(warehouse_reorder_level=new[0], warehouse_reorder_qty=new[1], custom_mpos_max_stock_level=new[2], custom_mpos_not_ordered_from=new[3])
+            out.append({"item_code": r["item_code"], "store": r["store"], "written": not why, "why": why or None})
+        return {"rows": out, "note": self.note}
+
+    def _replenishment_draft(self, store, request_type):
+        if self.t["Stock Settings"]["Stock Settings"]["auto_indent"]:
+            return {"skipped": True, "drafts": [], "note": "This site raises its own reorders."}
+        need = [{"item_code": i, "qty": r["warehouse_reorder_qty"]} for i, it in self.t["Item"].items() for r in it["reorder_levels"]
+                if r["warehouse"] == store and r["material_request_type"] == request_type and (r["warehouse_reorder_level"] or r["warehouse_reorder_qty"])]
+        if not need:
+            return {"skipped": False, "drafts": []}
+        was = next((d for d in self.drafts if d[0] == store and d[1] == request_type), None)
+        if was:
+            return {"skipped": False, "drafts": [{"store": store, "draft": was[2], "new": False, "not_drafted_today": [x for x in need]}]}
+        self.drafts.append((store, request_type, f"MAT-{len(self.drafts) + 1}", [x["item_code"] for x in need]))
+        return {"skipped": False, "drafts": [{"store": store, "draft": self.drafts[-1][2], "new": True, "lines": need}]}

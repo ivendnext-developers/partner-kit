@@ -300,6 +300,8 @@ SKIP = {
     "Error Log": "the site's own error log, which the sign-in tool reads for a failed sign-in",
     "Input Control": "the till's search and scan settings, whose one row for an app's own customer field S92 keeps in place; a "
                      "screen's configuration, not a business record",
+    "Data Import": "Desk's own page that loads a spreadsheet into a record type; S68 gives a role of its own the right to open it, so "
+                   "finance loads the day targets",
     "Coupon Ledger": "the engine's list of the coupons the tills gave out and what each was spent on; S70 reads it for a coupon's "
                      "result, and only a System Manager opens it",
     "Competitor": "the engine's list of competitors (CRM), which S80 reads for its page and the retailer keeps in Desk; a "
@@ -321,6 +323,8 @@ SKIP = {
                                "corrects in Desk; a payroll provider reads it, and S83 (its recipe names the fields)",
     "Deleted Document": "a housekeeping step for the retailer's administrator in a sample's walk; no app reads or writes it",
     "Data Export": "a Desk tool named as one more way a register's columns are read",
+    "Retail AI Agents": "the settings of the AI agents a retailer turns on, set up once in Desk (S94 reads whether *Replenishment* is on "
+                        "and its two figures); a setting, not a business record",
     "Retail Drawer Spot Count": "the till's own record of a manager's count of a drawer during its day (S65 reads it for a cash "
                                 "audit); it joins the list above at the kit's next catch-up fetch against the pinned release",
     "Store Expense": "the engine's record of a store expense a till paid out of its drawer, posted at once (S65 reads its "

@@ -44,7 +44,7 @@ NOT_CLOSED = {"Queued": WHY_WAITING, "Failed": WHY_FAILED}
 FIGURES = ("sales", "till_sales", "invoice_sales", "target", "vs_target", "last_year", "vs_last_year", "lfl_sales",
            "lfl_last_year", "vs_lfl", "takings", "tills_not_closed", "stores", "summary", "currency", "capture")
 TABLES = ("store_lines", "till_lines", "tender_lines", "open_tills", "cashier_lines", "hour_lines")
-SINCE_0_2 = {"capture", "cashier_lines", "hour_lines"}   # the fields 0.2 added: a record still on 0.1 has none of them
+LATER = {"capture", "cashier_lines", "hour_lines", "compared"}   # the fields 0.2 and 0.5 added: a record of an earlier version has none
 QUARTERS = ("q1", "q2", "q3", "q4")     # an hour's four quarters: :00 to :14, :15 to :29, :30 to :44, :45 to :59
 
 
@@ -359,12 +359,13 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
         s = by_store[name]
         sales = s["till_sales"] + s["invoice_sales"]
         lfl = 1 if sales and s["ly_sold"] and name != NO_STORE else 0      # invoices with no store are not a store
+        none = [w for w, there in (("no target", s["target"]), ("no last year", s["last_year"])) if not there]    # its share reads 0%
         store_lines.append({"store": name, "till_sales": _r(s["till_sales"]), "invoice_sales": _r(s["invoice_sales"]),
                             "sales": _r(sales), "target": _r(s["target"]) if s["target"] is not None else None,
                             "vs_target": _pct(sales, s["target"]) if s["target"] else None,
                             "last_year": _r(s["last_year"]), "vs_last_year": _growth(sales, s["last_year"]),
                             "like_for_like": lfl, "transactions": s["transactions"],
-                            "capture": ph["store_capture"].get(name)})
+                            "capture": ph["store_capture"].get(name), "compared": ", ".join(none).capitalize()})
         total["sales"] += sales
         total["till_sales"] += s["till_sales"]
         total["invoice_sales"] += s["invoice_sales"]
@@ -449,19 +450,19 @@ def _same(a, b) -> bool:
 
 def changed(doc: dict, new: dict) -> bool:
     """Whether the new figures differ from the record's (so an unchanged pass writes nothing, and the Version log keeps
-    only real changes). A field 0.2 added that the record does not have is left out: a retailer still on 0.1 has no place
+    only real changes). A field a later version added that the record does not have is left out: a retailer still on the earlier one has no place
     for it, and its flash would otherwise be written again every hour."""
     for k in FIGURES:
-        if (k in doc or k not in SINCE_0_2) and not _same(doc.get(k), new.get(k)):
+        if (k in doc or k not in LATER) and not _same(doc.get(k), new.get(k)):
             return True
     for k in TABLES:
-        if k not in doc and k in SINCE_0_2:
+        if k not in doc and k in LATER:
             continue
         old, now = doc.get(k) or [], new.get(k) or []
         if len(old) != len(now):
             return True
         for o, n in zip(old, now):
-            if any(not _same(o.get(c), v) for c, v in n.items() if c in o or c not in SINCE_0_2):
+            if any(not _same(o.get(c), v) for c, v in n.items() if c in o or c not in LATER):
                 return True
     return False
 

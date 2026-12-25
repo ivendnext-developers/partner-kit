@@ -2,7 +2,7 @@
 
 This app tells the retailer when a store's stock falls below its reorder level, or when a batch is close to its expiry date. It also makes a **draft** stock transfer request from those alerts, one for each store and day, for a person to check, change and submit. The app never submits anything. iVendNext's automatic reorder submits at once and has no expiry alert. This app is for a retailer who wants a person to check the request first.
 
-**Industries:** Grocery
+**Industries:** every industry
 
 ## Start from it
 

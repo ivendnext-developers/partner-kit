@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""S94's canaries: each rule that keeps a store's ordering right has a test that must go RED when the rule is taken out. For each mutation this copies the
+sample (and the kit folders it uses) to a temporary folder, runs the one test named on the unmutated copy (it must pass, else BROKEN), applies ONE change
+(the anchor must match exactly once, and a Python mutant must compile), runs the test again, and reports RED (the test caught it) or GREEN (a dead test).
+The runner is S84's: a defect here is a defect there.
+
+    python3 samples/s94_assortment_planning/tests/canaries.py      # exit 0 only when every canary is RED
+"""
+
+from __future__ import annotations
+
+import os
+import py_compile
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+S, R, MF = "service/app.py", "rng.py", "manifest.json"
+E, C, G = "test_service.ExamplesTest.", "test_service.ChangeTest.", "test_service.WarehouseTest."
+W, K, O, B = "test_service.WritingTest.", "test_service.ClusterTest.", "test_service.OrderTest.", "test_service.PressTest."
+M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.ManyTest.", "test_retailer_steps.RetailerStepsTest."
+
+CANARIES = [
+    # what a level starts from
+    ("the figure of an item nobody orders any more is read", R, 'level, qty, most = line.get("level_from_sales"), line.get("qty_from_sales"), None', "return None", C + "test_an_item_that_replaces_its_similar_item"),
+    ("nothing sold gives no figure", R, 'if not line or num(line.get("sold")) <= 0:', "if not line:", C + "test_a_similar_item_that_sold_nothing_gives_no_level_though_it_keeps_a_safety_stock"),
+    ("the lowest of the cluster, not the highest", R, "return min(others, key=", "return max(others, key=", C + "test_a_store_that_never_sold_the_similar_item_takes_the_lowest_of_its_cluster"),
+    ("a color with no match starts from the one that sold most", R, "        for a, v in self.best.items():\n", "        for a, v in ():\n", C + "test_a_new_color_starts_from_the_color_that_sold_most_and_the_change_says_so"),
+    ("the color that sold most, not least", R, "min(c, key=lambda v: (-c[v], v))", "min(c, key=lambda v: (c[v], v))", C + "test_a_new_color_starts_from_the_color_that_sold_most_and_the_change_says_so"),
+    ("a level is written in time for the goods to arrive", R, "days=lead + AHEAD)", "days=lead)", E + "test_a_supermarkets_new_line"),
+    ("an item the store orders already keeps its level", R, "if ordered(self.report.get(store, {}).get(item)) and not ends:", "if False:", C + "test_an_item_the_store_orders_already_keeps_its_level"),
+    ("an old maximum goes with a new level", R, 'num(pair["most"]) if num(pair["has_most"]) else 0', 'num(pair["most"]) if num(pair["has_most"]) else None', C + "test_an_item_that_left_and_returns_starts_from_its_own_sales_without_its_old_maximum"),
+    ("an item kept after all is looked at again on its day", R, "            return self._pair(line, store, item, JOIN, max(starts_on(start, self._lead(row, kind)), self.today), already=1,", "            return self._pair(line, store, item, JOIN, max(starts_on(start, self._lead(row, kind)), self.today), already=1, result=ALREADY,", C + "test_an_item_kept_after_all_and_approved_after_its_stop_is_ordered_again"),
+    ("of two that start one item the later stands", S, 'order_by="approved_on desc, name desc"', 'order_by="approved_on asc, name asc"', C + "test_of_two_changes_that_start_one_item_the_later_ones_figure_stands"),
+    ("a level with nothing to start from is said", R, "            look += self._none(line, none)\n", "", E + "test_a_new_item_starts_from_its_similar_items_sales"),
+    ("a warehouse nobody told to buy is said", R, "            look += self._from_warehouse(line, start)\n", "", G + "test_stores_filled_from_a_warehouse_nobody_told_to_buy"),
+    ("the last stores a warehouse fills", R, "            look += self._last_store(line, leaves)\n", "", G + "test_the_last_stores_a_warehouse_fills"),
+    ("a week counts each item from its first day", R, 'week += sum(a_day(r, first, last) for r in got if num(r.get("sold")) > 0) * 7', "week += units / 182 * 7", E + "test_a_week_in_the_stores_that_sold_it"),
+    # what leaves
+    ("a row at zero is stopped too", R, "here = r and (has_level(r) or not no_longer_ordered(r))", "here = r and has_level(r)", E + "test_d_a_pack_that_leaves"),
+    ("what the store still holds is stopped too", R, 'or not r and (num(h.get("in_stock")) or num(h.get("on_order")))', "", C + "test_what_a_store_still_holds_with_no_level_is_stopped_too"),
+    ("an end given before the launch has started", R, ' and not self.was.orders(store, line["item"], self.today):', ":", C + "test_an_end_given_after_the_launch_was_approved_and_before_it_started"),
+    ("a size made later is stopped with its style", R, "                if style:                                    # a size made later is stopped with its style", "                if False:", C + "test_a_dropped_style_stops_its_sizes_and_the_ones_made_later"),
+    ("a style that returns is stopped no more", R, 'if style and self._row(item, store).get("stop"):', "if False:", C + "test_a_dropped_style_stops_its_sizes_and_the_ones_made_later"),
+    ("a style's row is written after its sizes'", S, 'for f in ("style", "item", "day"))', 'for f in ("item", "day"))', W + "test_a_style_of_many_sizes_is_stopped_after_all_of_them"),
+    ("the open requests and orders are named", R, '(f" Open: {named(numbers)}." if numbers else "")', '""', E + "test_what_leaves_names_the_open_requests_and_orders_that_hold_it"),
+    # the range decides
+    ("a store's own line wins", R, "return [own] if own else [x for c in", "return [x for c in", C + "test_the_stores_own_line_wins"),
+    ("a pair is started only while the range has it in", S, """why = "A later change took it out of this store's range." if not first else""", 'why = "" if not first else', C + "test_a_later_change_is_never_undone_by_an_earlier_one"),
+    ("a launch that slips starts on its new day", S, 'late = first and first > (rng.day(p.get("range_from")) or first)', "late = False", C + "test_a_launch_that_slips_starts_on_its_new_day_alone"),
+    ("a return still to come does not keep it on order", S, "if first and rng.starts_on(first, lead.get(p[\"item\"], site.usual)) <= today else", "if first else", C + "test_a_return_planned_before_the_exit_does_not_keep_it_on_order_all_summer"),
+    ("an item an earlier change will stop is started again", R, "if ordered(self.report.get(store, {}).get(item)) and not ends:", "if ordered(self.report.get(store, {}).get(item)):", C + "test_a_return_planned_before_the_exit_does_not_keep_it_on_order_all_summer"),
+    ("it sells until its last day", R, "bool(last < today if last else stop and stop <= today)", "bool(stop and stop <= today)", C + "test_a_season_that_starts_and_ends"),
+    ("a canceled change gives the range back", S, 'put.append({"name": x["name"], **was,', 'gone.append(x["name"]) or put.append({"name": x["name"], **{},', C + "test_a_change_canceled_the_day_before_its_first_day"),
+    ("a starting range works out no pair", S, "        plan = None if start else rng.Plan(", "        plan = rng.Plan(", C + "test_the_starting_range_starts_nothing_stops_nothing_and_tells_no_store"),
+    ("one size cannot be ranged", R, 'if row.get("variant_of")\n', "if False\n", C + "test_what_is_wrong_is_said_before_anything_is_worked_out"),
+    # sent once, worked out once
+    ("a line changed meanwhile starts it again", S, "            raise Changed\n        self.drop_notices", "            pass\n        self.drop_notices", C + "test_a_line_changed_while_the_change_is_worked_out_starts_it_again"),
+    ("a line changed meanwhile is no timeout", S, "            except Changed:                                  # it is still asked for: the next pass reads the new line\n                continue\n", "", C + "test_a_line_changed_while_the_pass_works_it_out_is_no_timeout"),
+    ("a line added meanwhile is worked out too", S, "            raise Changed                                    # one was added", "            pass                                             # one was added", C + "test_a_line_added_while_the_notices_are_written_is_worked_out_too"),
+    ("a pass leaves a press's notices alone", S, ', ["progress", "is", "not set"]]), waiting)', "]), waiting)", C + "test_a_pass_that_meets_a_press_leaves_its_notices_alone"),
+    ("a day the app filled in is worked out anew", S, "                if str(x.get(k) or \"\") == v:\n", "                if False:\n", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
+    ("a day the planner gave stands", S, "                if str(x.get(k) or \"\") == v:\n", "                if True:\n", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
+    ("the suggested stop is the supplier's time before the last day", S, "rng.dated(x, today, lead(x[\"item\"]), site.lasts)", "rng.dated(x, today, site.usual, site.lasts)", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
+    ("the lead time is the item's own", R, '(kind != TRANSFER and int(num(row.get("lead_time_days")))) or self.usual', "self.usual", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
+    ("the site's usual lead time counts", S, 'int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME', "rng.LEAD_TIME", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
+    ("a line for one store is that store's own", S, '            if x.get("store") and not rng.num(x.get("moved")):\n', "            if False:\n", C + "test_a_line_with_a_cluster_and_a_store_is_the_stores_own"),
+    ("a store with nothing to read gets no e-mail", S, ' if told or x["part"] != 1 else ""})', "})", C + "test_a_store_that_never_had_a_dropped_style_gets_no_e_mail"),
+    ("the store reads what is on order", S, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
+    ("many sentences fit the field", R, "lines[:most]) + (f", "lines) + (f", C + "test_many_things_to_look_at_fit_the_field"),
+    ("an item in its first weeks counts in a week's sales", R, '    return num(line.get("sold")) / (', '    return 0 * num(line.get("sold")) / (', E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
+    ("a season's leftovers are warned of", R, "(left := {p[\"store\"] for p in start if p.get(\"returns\")", "(left := {p[\"store\"] for p in () if p.get(\"returns\")", C + "test_a_season_that_returns_with_some_left_is_warned_of_the_reports_offer"),
+    ("the notices of a change taken back go", S, "        for job in (self.taken_back, self.canceled,", "        for job in (self.canceled,", C + "test_a_change_taken_back_and_one_rejected_edited_and_sent_again"),
+    # only what is read back counts
+    ("the writer's word is not enough", S, "if k not in two and rng.done(p, rows.get(k), today):", "if k not in two and not said.get(k):", W + "test_the_writers_word_alone_is_not_believed"),
+    ("two levels at one store are never stopped", S, 'two |= {(item, r["store"])} if (item, r["store"]) in rows else set()', "two |= set()", W + "test_two_levels_at_one_store_are_never_said_to_be_stopped"),
+    ("what could not be done is tried once a day", S, '["tried_on", "<", today.isoformat()], ', "", W + "test_two_levels_at_one_store_are_never_said_to_be_stopped"),
+    ("a level set meanwhile is kept", S, 'and (rng.num(now.get("level")) or rng.num(now.get("qty"))):', "and False:", W + "test_a_level_somebody_set_meanwhile_is_kept"),
+    ("what was there last is written down", S, 'was_level=rng.num(now.get("level"))', "was_level=p['was_level']", W + "test_a_level_changed_before_the_stop_is_stopped_and_written_down"),
+    ("a late approval has its fourteen days", S, "[] if approved and approved >= floor else", "[] if False else", W + "test_a_change_approved_late_is_tried_again_from_its_approval"),
+    ("a size with no row is stopped with its style", S, "                rows.setdefault((p[\"item\"], p[\"store\"]), style)\n", "                pass\n", W + "test_a_size_that_failed_once_is_stopped_with_its_style"),
+    ("the writer's word to a person is kept", S, 'notes |= {answer["note"]} if rng.text(answer.get("note")) else set()', "pass", C + "test_what_the_writer_says_to_a_person_stands_on_the_change"),
+    ("a cancel gives back what stood before, one after the other", S, '"was": json.dumps(was["was"]) if was.get("was") else ""}', '"was": ""}', C + "test_two_changes_canceled_one_after_the_other"),
+    ("two hundred items a call", S, "ITEMS = 200 ", "ITEMS = 500 ", W + "test_a_season_of_many_items_goes_two_hundred_at_a_time"),
+    ("a thousand lines a notice", R, "PART = 1000 ", "PART = 5000 ", W + "test_a_store_with_more_than_a_thousand_lines_gets_two_notices_and_one_e_mail"),
+    ("from its first day a change cannot be canceled", S, '                door.update(rng.CHANGE, c["name"], {"begun": 1})\n', "", C + "test_it_cannot_be_canceled_once_a_level_has_started"),
+    # the clusters and the order
+    ("nothing is drafted twice for a moved store", S, '            door.update(rng.CLUSTER, c, {"known_stores": json.dumps(sorted(site.clusters[c]))})\n', "            pass\n", K + "test_a_new_cluster_drafts_nothing"),
+    ("a store that joins starts a new item like its cluster did", S, '"similar_item": x.get("similar_item") or None', '"similar_item": None', K + "test_a_store_that_joins_starts_a_new_item_like_the_cluster_did"),
+    ("a store that joins takes the days still to come", S, 'if (d := rng.day(x.get(f))) and d > site.today}', "if (d := None)}", K + "test_a_store_that_joins_takes_the_days_still_to_come"),
+    ("a store that joined while the change waited", S, "                self.joined_since(door, site, lines,", "                (lambda *a: 0)(door, site, lines,", K + "test_a_store_that_joins_while_a_change_waits_gets_one_of_its_own"),
+    ("a finished change's old notices go", S, "self.work_asked, self.old_notices):", "self.work_asked):", W + "test_the_notices_of_a_change_finished_over_a_year_ago_go"),
+    ("a line that cannot be done is given up", S, '[["day", ">=", floor.isoformat()]]', "[]", W + "test_what_cannot_be_done_is_given_up_after_fourteen_days"),
+    ("a store's transfers are drafted too", S, 'for kind in ("Purchase", rng.TRANSFER):', 'for kind in ("Purchase",):', O + "test_a_transfer_is_drafted_too_and_what_is_left_out_says_why"),
+    ("how the store is supplied with the similar item", R, "for i in (item, source) if (k :=", "for i in (item,) if (k :=", G + "test_a_store_filled_from_the_warehouse_stays_so_though_its_figure_comes_from_another"),
+    ("a store that joined writes no range line", S, '            if x.get("cluster") and x.get("store"):\n', "            if False:\n", K + "test_a_store_moved_to_another_cluster"),
+    ("a site that submits its own requests is told so", R, "{SUBMITS if submits else DRAFTS if drafts else BY_HAND}", "{DRAFTS if drafts else SUBMITS if submits else BY_HAND}", O + "test_the_change_says_how_each_kind_of_site_orders"),
+    ("a notice nobody approved drafts nothing", S, '        if doc.get("status") != rng.ON:\n', "        if False:\n", O + "test_a_notice_nobody_approved_drafts_nothing"),
+    # the retailer's own steps
+    ("a site that takes no send step is said on the change", S, '"needs_look": rng.first_of([NOT_SENT, *look])', '"progress": ""', T + "test_and_a_change_the_pass_works_out_says_it_too"),
+    ("a line deleted after the send is said", S, '(gone := then.get("lines", 0) - len(lines)) > 0:', "(gone := 0) > 0:", K + "test_a_line_deleted_after_the_change_was_sent_is_said_on_it"),
+    ("an approved change is known by its mark, not its state", S, '"clusters_then"], [["decided", "=", rng.YES], ', '"clusters_then"], [["workflow_state", "=", rng.APPROVED], ', T + "test_a_step_before_approved_holds_everything_and_one_after_it_loses_nothing"),
+    ("the button works in Draft alone", S, "        if state != rng.DRAFT:\n", "        if state == rng.REJECTED:\n", T + "test_a_step_before_approved_holds_everything_and_one_after_it_loses_nothing"),
+    # the door
+    ("a press has its own secret", S, "or all(rng.verify(ts, sig, raw, s.decode()) for s in secrets)", "", B + "test_a_press_is_checked_against_its_own_secret"),
+    ("two saves that met are sent again", S, 'if e.kind != "QueryDeadlockError" or not left:', "if True:", D + "test_two_saves_that_met_are_sent_again"),
+    ("only those are sent again", S, 'if e.kind != "QueryDeadlockError" or not left:', "if not left:", D + "test_any_other_refusal_is_sent_once_and_its_words_stay_out_of_the_log"),
+    ("a key follows no redirect", S, "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()", D + "test_a_key_follows_no_redirect"),
+    ("names are cut by the length of the address", S, "or len(out[-1]) == BATCH or size > room:", "or len(out[-1]) == BATCH:", D + "test_long_names_are_read_in_addresses_a_site_takes"),
+    ("one retailer's odd record stops no other", S, "            except Exception as e:      # noqa: BLE001 — one retailer's odd record never stops the next one's levels", "            except ZeroDivisionError as e:", N + "test_one_retailers_trouble_never_stops_the_next_ones_levels"),
+    # the manifest
+    ("nobody but the app is offered its step", MF, '"condition": "by_the_app"', '"condition": "doc.change_title"', M + "test_the_approval_is_the_retailers_to_change_and_two_steps_are_kept"),
+    ("a sent change's lines are locked", MF, '"value": "PP RNG Draft"', '"value": "PP RNG Approved"', M + "test_a_sent_changes_lines_are_locked_and_a_line_names_where"),
+    ("a notice goes to its store's address", MF, '"condition": "doc.status == \\"Approved\\" and doc.part == 1 and doc.store_email"', '"condition": "doc.status == \\"Approved\\" and doc.store_email"', M + "test_a_store_is_told_at_its_own_address_never_through_a_role"),
+    ("the menu's heading has the app's name", MF, '    "PP RNG": "Assortment planning",\n', "", M + "test_no_code_name_is_read_by_a_person"),
+]
+
+
+def run(name, path, anchor, mutant, test) -> tuple[str, str]:
+    tmp = tempfile.mkdtemp(prefix="s94-canary-")
+    try:
+        kit = os.path.dirname(os.path.dirname(ROOT))
+        dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
+        shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots"))
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
+            shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
+        base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                              capture_output=True, text=True, timeout=120)
+        if base.returncode:              # the test must pass on the unmutated copy, or a RED below proves nothing
+            return "BROKEN", "fails before the mutation: " + ((base.stderr.strip().splitlines() or [""])[-1])
+        f = os.path.join(dest, path)
+        src = open(f, encoding="utf-8").read()
+        if src.count(anchor) != 1:
+            return "BROKEN", f"anchor found {src.count(anchor)} times"
+        open(f, "w", encoding="utf-8").write(src.replace(anchor, mutant))
+        if f.endswith(".py"):
+            py_compile.compile(f, doraise=True)
+        p = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
+                           capture_output=True, text=True, timeout=120)
+        last = (p.stderr.strip().splitlines() or [""])[-1]
+        return ("RED" if p.returncode else "GREEN"), last
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    bad = 0
+    for c in CANARIES:
+        verdict, last = run(*c)
+        bad += verdict != "RED"
+        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
+    sys.exit(1 if bad else 0)

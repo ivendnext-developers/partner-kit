@@ -80,6 +80,14 @@ class Figures(unittest.TestCase):
         self.assertEqual([r["till"] for r in f["till_lines"]], ["A-1", "A-2", "B-1", "C-1"])     # another company's left out
         self.assertEqual(by[A]["transactions"], 15)
 
+    def test_0_5_a_store_line_says_what_it_has_nothing_to_compare_with(self):
+        new = "Store N"
+        f = flash(stores={*STORES, new}, invoice_rows=[*INVOICE_ROWS, {"store": new, "net": 10.0, "count": 1}],
+                  targets=[t for t in TARGETS if t["store"] != B])
+        by = {r["store"]: r for r in f["store_lines"]}
+        self.assertEqual((by[A]["compared"], by[B]["compared"], by[new]["compared"]), ("", "No target", "No target, no last year"))
+        self.assertEqual((by[new]["vs_target"], by[new]["vs_last_year"]), (None, None))
+
     def test_against_target_reads_only_the_stores_with_one(self):
         f = flash()
         by = {r["store"]: r for r in f["store_lines"]}
@@ -282,6 +290,14 @@ class Changed(unittest.TestCase):
         self.assertFalse(fls.changed(doc, f))
         doc["sales"] += 1
         self.assertTrue(fls.changed(doc, f))
+
+    def test_a_record_of_an_earlier_version_is_not_written_again_for_fields_it_lacks(self):
+        # a retailer still on 0.4: the flash's store lines have no place for what 0.5 says beside a share of 0%
+        f = flash()
+        self.assertTrue(any(r["compared"] for r in f["store_lines"]))
+        doc = {k: (0 if v is None else v) for k, v in f.items() if not isinstance(v, list)}
+        doc.update({k: [{c: (0 if v is None else v) for c, v in r.items() if c != "compared"} for r in f[k]] for k in fls.TABLES})
+        self.assertFalse(fls.changed(doc, f))
 
     def test_the_version_rises_once_after_a_reopen(self):
         self.assertEqual(fls.next_version({"workflow_state": fls.REOPENED, "reopened": "1", "flash_version": 2}),
