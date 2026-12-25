@@ -260,7 +260,7 @@ check("each group's count is its cards, and the groups hold every sample", group
   // on a phone: a link that carries a choice opens at the filter, a page come back to stays; a change brings the first result under the filter
   const phone = (type, search) => {
     const moved = [], at = (top, bottom) => () => ({ top, bottom });
-    const form = el({ getBoundingClientRect: at(1000, 1120) }), q = el(), on = {};
+    const form = el({ getBoundingClientRect: at(1000, 1120), offsetHeight: 120 }), q = el(), on = {};
     form.addEventListener = (k, f) => { on[k] = f; };
     const its = { ...ids, "sample-filters": form, "sf-q": q, "sf-none": el({ getBoundingClientRect: at(-400, -300) }) };
     const w = { ...win, document: { ...win.document, getElementById: (k) => its[k] }, location: { pathname: "/samples/", search, hash: "" },
@@ -268,7 +268,7 @@ check("each group's count is its cards, and the groups hold every sample", group
                 performance: { getEntriesByType: () => [{ type }] } };
     w.globalThis = w;
     vm.runInNewContext(readFileSync(path.join(out, "assets/samples.js"), "utf8"), w);
-    return { moved, type(v) { q.value = v; form.getBoundingClientRect = at(0, 120); on.input({ target: q }); }, leave() { on.change({ target: q }); } };
+    return { moved, type(v) { q.value = v; form.getBoundingClientRect = at(-500, -380); on.input({ target: q }); }, leave() { on.change({ target: q }); } };
   };
   const link = "?industry=Hardware%20and%20DIY";
   check("on a phone a link with a choice opens at the filter; one with none, or a page come back to, stays",

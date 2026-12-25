@@ -111,8 +111,8 @@
       keep(f, e.target === q);
       if (!root.scrollBy) return;             // a reader further down is brought to the first result, under the filter
       var first = groups.filter(function (x) { return !x.g.hidden; }).map(function (x) { return x.g; })[0] || none;
-      var above = first.getBoundingClientRect().top - form.getBoundingClientRect().bottom;
-      if (above < 0) root.scrollBy(0, above - 16);
+      var above = first.getBoundingClientRect().top - form.offsetHeight - 16;   // its height, not its place: a list grown shorter than the scroll drags the filter off
+      if (above < 0) root.scrollBy(0, above);
     }
     function back() { read(); run(); }
     form.addEventListener("input", run);
