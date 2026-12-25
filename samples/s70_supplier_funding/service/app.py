@@ -72,6 +72,7 @@ sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import coupons  # noqa: E402
 import function  # noqa: E402
+import offer  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import spf  # noqa: E402
@@ -91,7 +92,7 @@ ZONE_KEEP_S = 3600
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when its setup never set one (its own default)
 MASTER = "Promotion Bonus Buys Master"
 ROW = "Transaction Promotion Bonus Buys Detail"
-ITEM_FIELDS = ["name", "item_group", "valuation_rate"]
+ITEM_FIELDS = ["name", "item_group", "valuation_rate", "item_name", "stock_uom", "is_stock_item"]
 # the sales the results add up: the till's (an order when it is placed, never its delivery again), and the invoices the
 # till did not make (an online order's, say). The till makes two kinds: a day close's (is_consolidated), and one at each
 # delivery of an order, which names the order's Sales Order as the till's order does. Only the till's sales carry the
@@ -99,13 +100,22 @@ ITEM_FIELDS = ["name", "item_group", "valuation_rate"]
 TILL, TILL_LINE = "POS Invoice", "POS Invoice Item"
 ONLINE, ONLINE_LINE = "Sales Invoice", "Sales Invoice Item"
 SOLD = [["docstatus", "=", 1], ["transaction_mode", "not in", list(spf.NOT_A_SALE)]]
-INVOICED = [["docstatus", "=", 1], ["is_consolidated", "=", 0]]
+INVOICED = [["docstatus", "=", 1], ["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]]     # a balance brought from an old system is no sale
 # a coupon on a sale (Transaction Coupon), and one a sale gave out (Coupon Detail, the sale's custom_coupon_issue)
 USED, GIVEN, LEDGER = "Transaction Coupon", "Coupon Detail", "Coupon Ledger"
+# 0.8, before an offer's first day: the price for everyone (never one made for a customer, a supplier or a lot), and the
+# sales whose share of tax is read (no discount on the whole sale, which lowers the amount before tax alone)
+GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
+PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "packing_unit", "valid_from", "valid_upto", "currency"]
+STORE_LIST = "custom_selling_price_list"
+WHOLE_PRICE = SOLD + [["is_return", "=", 0], ["discount_amount", "=", 0]]
+TAX_DAYS, TAX_SALES = 28, 100       # the days, and with none of the items sold the lines, whose share of tax is read
+LATE_DAYS = 90                      # an order of a year ago changed or canceled later than this counts as it stood
 PREVIOUS, TILL_ORDER = "custom_pos_recall_reference", "custom_sale_order_reference_number"
 # a line's price as spf.priced_by_the_promotion reads it
 PRICES = {"qty": "qty", "rate": "rate", "list_rate": "price_list_rate", "typed_rate": "custom_mpos_typed_rate",
           "rules": "pricing_rules"}
+NONE_SOLD = {"rows": [], "back": {}, "during": [], "before": [], "transactions": 0, "bins": []}
 NOT_SET_UP = ("Promotion funding is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
 REFUSED = ("Promotion funding may not read the promotion or the sales, or write the funding. Ask whoever looks after "
@@ -329,11 +339,19 @@ class Service:
                   for c in chunks(sorted(items))] if items else []
         return {r["name"]: r for rows in self.together(calls) for r in rows if r.get("name")}
 
-    def changes(self, door, since: datetime.date, t: Clock) -> list:
+    def changes(self, door, since: datetime.date, t: Clock, until: datetime.date | None = None) -> list:
         """The till's orders that replace another (a change books a new order naming the old one), since ``since``."""
         return door.rows(TILL, ["name", f"{PREVIOUS} as previous", "posting_date as day"],
                          [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "=", "Order"],
-                          [PREVIOUS, "is", "set"], ["posting_date", ">=", since.isoformat()]], timeout=t.left())
+                          [PREVIOUS, "is", "set"], ["posting_date", ">=", since.isoformat()]] + self.to(until), timeout=t.left())
+
+    @staticmethod
+    def to(day: datetime.date | None) -> list:
+        return [["posting_date", "<=", day.isoformat()]] if day else []
+
+    @staticmethod
+    def days(window: tuple) -> list:
+        return [["posting_date", ">=", window[0].isoformat()], ["posting_date", "<=", window[1].isoformat()]]
 
     def sold(self, door, promo: dict, items: list, stores: list, t: Clock, upto: datetime.date, changes: list) -> dict:
         """Every answer the work-out needs about the sales: one round of reads side by side, each sale by its day, then
@@ -341,10 +359,7 @@ class Service:
         orders changed after the end, which are put in (``spf.put_right``), and the sales returned."""
         during = (promo["start"], min(promo["end"], upto))
         before = spf.window_before(*during)
-        near = stores if len(json.dumps(stores)) <= STORES_BYTES else []
-
-        def days(window):
-            return [["posting_date", ">=", window[0].isoformat()], ["posting_date", "<=", window[1].isoformat()]]
+        near, days = self.near(stores), self.days
 
         def shapes(chunk):                  # the promotion's rows, each beside the lines of its sale (spf.sums_of)
             f = [(_c(ROW, "store"), "store"), (_c(ROW, "item_code"), "item"), (_c(ROW, "item_row_reference"), "line"),
@@ -355,18 +370,8 @@ class Service:
                                              [TILL_LINE, "item_code", "in", chunk]] + days(during),
                                      timeout=t.left(), group_by=", ".join(x for x, _k in f))
 
-        def lines(doctype, line, base, chunk, window, count=False):   # the funded items' lines, returns taken off
-            f = base + [[line, "item_code", "in", chunk]] + days(window) + ([[line, "warehouse", "in", near]] if near else [])
-            by = {"sales_order": _c(line, "sales_order")} if doctype == ONLINE else {}
-            if count:                       # the sales with a funded item (not the returns): one count
-                by = {**by, **({"store": _c(line, "warehouse")} if stores and not near else {})}
-                return lambda: door.rows(doctype, [f"count(distinct {_c(doctype, 'name')}) as transactions"]
-                                         + [f"{x} as {k}" for k, x in by.items()], f + [["is_return", "=", 0]],
-                                         timeout=t.left(), group_by=", ".join(by.values()))
-            by = {"item": _c(line, "item_code"), "store": _c(line, "warehouse"), **by}
-            return lambda: door.rows(doctype, [f"{x} as {k}" for k, x in by.items()]
-                                     + [f"sum({_c(line, 'qty')}) as units", f"sum({_c(line, 'base_net_amount')}) as sales"],
-                                     f, timeout=t.left(), group_by=", ".join(by.values()))
+        def lines(doctype, line, base, chunk, window, count=False):
+            return self.lines(door, doctype, line, base, chunk, window, near, stores, t, count)
 
         calls = [("shapes", shapes(chunk)) for chunk in chunks(items, SHAPE_BYTES)]
         for chunk in chunks(items):
@@ -379,22 +384,11 @@ class Service:
                        f"{_c(TILL_LINE, 'qty')} as qty"],
                 [["docstatus", "=", 1], ["is_return", "=", 1], ["posting_date", ">=", promo["start"].isoformat()],
                  ["return_against", "is", "set"], [TILL_LINE, "item_code", "in", c]], timeout=t.left())))
-            calls.append(("cancels", lambda c=chunk: door.rows(
-                TILL, ["name", "return_against as sale", f"{_c(TILL_LINE, 'item_code')} as item",
-                       f"{_c(TILL_LINE, 'qty')} as units"],
-                [["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"],
-                 ["posting_date", ">=", before[0].isoformat()], ["return_against", "is", "set"],
-                 [TILL_LINE, "item_code", "in", c]], timeout=t.left())))
+            calls.append(("cancels", self.cancels(door, chunk, before[0], t)))
             f = [["item_code", "in", chunk]] + ([["warehouse", "in", near]] if near else [])
             calls.append(("bins", lambda f=f: door.rows(      # the cost of a unit: each store's own valuation rate
                 "Bin", ["item_code", "warehouse", "valuation_rate"], f, timeout=t.left())))
-        # the day an order was first placed, where its last change came after the promotion ended (an order made from a
-        # quotation names the quotation the same way: that is no order, and its day is not read)
-        late = sorted({c.get("previous") for c in changes if (spf._date(c.get("day")) or during[0]) > during[1]}
-                      - {c.get("name") for c in changes})
-        calls += [("placed", lambda c=c: door.rows(
-            TILL, ["name", "posting_date as day"], [["transaction_mode", "=", "Order"], ["name", "in", c]], timeout=t.left()))
-            for c in chunks(late) if c]
+        calls += [("placed", f) for f in self.placed(door, changes, during, t)]
         out: dict = {k: [] for k in ("shapes", "during", "before", "returns", "cancels", "bins", "placed", "transactions")}
         for (kind, _f), answer in zip(calls, self.together([f for _kind, f in calls])):
             out[kind] += answer
@@ -426,6 +420,42 @@ class Service:
         out["back"] = spf.returned(out["returns"], counted, rows, promo["name"])
         return out
 
+    @staticmethod
+    def near(stores: list) -> list:
+        """The stores to ask for by name, or none where their list is too long for an address: the answer is then cut here."""
+        return stores if len(json.dumps(stores)) <= STORES_BYTES else []
+
+    def lines(self, door, doctype, line, base, chunk, window, near, stores, t: Clock, count=False):
+        """The items' lines on the sales of some days, returns taken off, added up by item and store; or how many sales."""
+        f = base + [[line, "item_code", "in", chunk]] + self.days(window) + ([[line, "warehouse", "in", near]] if near else [])
+        by = {"sales_order": _c(line, "sales_order")} if doctype == ONLINE else {}
+        if count:                       # the sales with a funded item (not the returns): one count
+            by = {**by, **({"store": _c(line, "warehouse")} if stores and not near else {})}
+            return lambda: door.rows(doctype, [f"count(distinct {_c(doctype, 'name')}) as transactions"]
+                                     + [f"{x} as {k}" for k, x in by.items()], f + [["is_return", "=", 0]],
+                                     timeout=t.left(), group_by=", ".join(by.values()))
+        by = {"item": _c(line, "item_code"), "store": _c(line, "warehouse"), **by}
+        return lambda: door.rows(doctype, [f"{x} as {k}" for k, x in by.items()]
+                                 + [f"sum({_c(line, 'qty')}) as units", f"sum({_c(line, 'base_net_amount')}) as sales"],
+                                 f, timeout=t.left(), group_by=", ".join(by.values()))
+
+    def cancels(self, door, chunk, since: datetime.date, t: Clock, until: datetime.date | None = None):
+        """The till's canceled orders of the items: the returns that cancel them, line by line (a few)."""
+        return lambda: door.rows(
+            TILL, ["name", "return_against as sale", f"{_c(TILL_LINE, 'item_code')} as item", f"{_c(TILL_LINE, 'qty')} as units"],
+            [["docstatus", "=", 1], ["is_return", "=", 1], ["transaction_mode", "=", "Order"],
+             ["posting_date", ">=", since.isoformat()], ["return_against", "is", "set"],
+             [TILL_LINE, "item_code", "in", chunk]] + self.to(until), timeout=t.left())
+
+    @staticmethod
+    def placed(door, changes: list, during: tuple, t: Clock) -> list:
+        """The day an order was first placed, where its last change came after ``during`` ended (an order made from a quotation
+        names the quotation the same way: that is no order, and its day is not read)."""
+        late = sorted({c.get("previous") for c in changes if (spf._date(c.get("day")) or during[0]) > during[1]}
+                      - {c.get("name") for c in changes})
+        return [lambda c=c: door.rows(TILL, ["name", "posting_date as day"], [["transaction_mode", "=", "Order"], ["name", "in", c]],
+                                      timeout=t.left()) for c in chunks(late) if c]
+
     def named_sales(self, door, promo: str, names: list, orders: list, t: Clock) -> tuple[list, list, set]:
         """(the lines of the till's sales ``names``, the promotion's rows on them, which of the Sales Orders ``orders``
         are the till's own orders), read side by side."""
@@ -438,10 +468,10 @@ class Service:
         calls: list = []
         for chunk in chunks(names) if names else []:
             calls += [("lines", lambda c=chunk: door.rows(TILL, [f"{x} as {k}" for k, x in fields.items()],
-                                                          SOLD + [["name", "in", c]], timeout=t.left())),
-                      ("rows", lambda c=chunk: door.rows(TILL, [f"{_c(ROW, x)} as {k}" for k, x in row.items()],
+                                                          SOLD + [["name", "in", c]], timeout=t.left()))]
+            calls += [("rows", lambda c=chunk: door.rows(TILL, [f"{_c(ROW, x)} as {k}" for k, x in row.items()],
                                                          [["name", "in", c], [ROW, "promotion_name", "=", promo]],
-                                                         timeout=t.left()))]
+                                                         timeout=t.left()))] if promo else []
         calls += [("tills", lambda c=c: door.rows(TILL, [f"{TILL_ORDER} as sales_order"], [[TILL_ORDER, "in", c]],
                                                   timeout=t.left())) for c in chunks(orders) if c]
         out: dict = {"lines": [], "rows": [], "tills": []}
@@ -487,6 +517,129 @@ class Service:
         at = [w for c in chunks(stores) if c for w in door.rows("Warehouse", ["name", "company"], [["name", "in", c]], timeout=t.left())]
         return {w.get("name"): by_company[w.get("company")] for w in at if w.get("company") in by_company}
 
+    # ---- before an offer's first day (0.8, offer.py) ------------------------------------------------------------------
+
+    def units_in(self, door, items: list, stores: list, window: tuple, t: Clock) -> dict:
+        """{(item, store): units} of the items sold in the days ``window`` at ``stores`` (none: every store), by the results' own
+        rule: each order once, as it was last changed, a canceled one not at all, returns taken off."""
+        until, near, away = window[1] + datetime.timedelta(days=LATE_DAYS), self.near(stores), spf.window_before(*window)
+        changes = self.changes(door, window[0], t, until)
+        calls = [("sums", self.lines(door, dt, line, base, chunk, window, near, stores, t)) for chunk in chunks(items)
+                 for dt, line, base in ((TILL, TILL_LINE, SOLD), (ONLINE, ONLINE_LINE, INVOICED))]
+        calls += [("cancels", self.cancels(door, chunk, window[0], t, until)) for chunk in chunks(items)]
+        calls += [("placed", f) for f in self.placed(door, changes, window, t)]
+        out: dict = {"sums": [], "cancels": [], "placed": []}
+        for (kind, _f), answer in zip(calls, self.together([f for _kind, f in calls])):
+            out[kind] += answer
+        moved = spf.order_changes(changes, {r.get("name"): r.get("day") for r in out["placed"]}, window, away)
+        named = {*moved["out"], *moved["during"], *(r.get(k) for r in out["cancels"] for k in ("name", "sale"))} - {None, ""}
+        orders = {r.get("sales_order") for r in out["sums"]} - {None, ""}
+        detail, _rows, tills = self.named_sales(door, "", sorted(named), sorted(orders), t)
+        gone = spf.cancelled_orders(out["cancels"], [{"name": x.get("parent"), "item": x.get("item"), "units": x.get("qty")}
+                                                     for x in detail if not spf._num(x.get("is_return"))])
+        right = spf.put_right(detail, [], gone | set(moved["out"]), {"during": set(moved["during"]) - gone, "before": set()},
+                              window, away, items, stores)
+        units: dict = {}
+        for r in [r for r in out["sums"] if not r.get("sales_order") or r["sales_order"] not in tills] + right["during"]:
+            if not stores or r.get("store") in stores:
+                units[r.get("item"), r.get("store")] = units.get((r.get("item"), r.get("store")), 0.0) + spf._num(r.get("units"))
+        return units
+
+    def like_units(self, door, name: str, today: datetime.date, t: Clock) -> dict | None:
+        """The last like promotion's units by item and store: what its own *Units sold* adds up."""
+        if not name:
+            return None
+        doc = door.doc(spf.FUNDING, name, timeout=t.left())
+        got = self.promotion(door, doc.get("promotion") or "", t)
+        promo = spf.promotion_of(got["master"], today)
+        if isinstance(promo, str) or promo["start"] > today:
+            return {"units": {}, "words": f"{doc.get('promotion')}: it has not run"}
+        named, groups = spf.sides(got["rows"])
+        own = [r.get("item") for r in doc.get("items") or [] if isinstance(r, dict) and r.get("item")]
+        rows = self.groups(door, sorted(groups), sorted(named | set(own)), t)
+        items = spf.promoted_items(got["rows"], {k: r.get("item_group") or "" for k, r in rows.items()}, own)
+        window = (promo["start"], min(promo["end"], today))
+        days = (window[1] - window[0]).days + 1
+        return {"units": self.units_in(door, items, spf.stores_of(got["stores"]), window, t) if items else {},
+                "words": f"{promo['title']}: {window[0]} to {window[1]}, {days} day{'' if days == 1 else 's'}"[:140]}
+
+    def tax_reads(self, door, items: list, stores: list, windows: list, t: Clock) -> list:
+        """For each of ``windows`` what the items sold for, with and without tax, by item and store (``offer.shares_of``), and the price
+        list the till took."""
+        near = self.near(stores)
+        by = {"item": _c(TILL_LINE, "item_code"), "store": _c(TILL_LINE, "warehouse"), "plist": _c(TILL, "selling_price_list")}
+        pairs = [(w, c) for w in windows for c in chunks(items)]
+        got = self.together([lambda w=w, c=c: door.rows(
+            TILL, [f"{x} as {k}" for k, x in by.items()] + [f"sum({_c(TILL_LINE, 'base_net_amount')}) as net", f"sum({_c(TILL_LINE, 'base_amount')}) as gross",
+                                                                 f"count({_c(TILL_LINE, 'name')}) as lines"],
+            WHOLE_PRICE + [[TILL_LINE, "item_code", "in", c]] + self.days(w) + ([[TILL_LINE, "warehouse", "in", near]] if near else []),
+            timeout=t.left(), group_by=", ".join(by.values())) for w, c in pairs])
+        return [[r for (w, _c2), rows in zip(pairs, got) if w == window for r in rows if not stores or r.get("store") in stores] for window in windows]
+
+    def before_start(self, door, doc: dict, terms: dict, promo: dict, got: dict, item_rows: dict, items: list, stores: list,
+                     today: datetime.date, currency: str, t: Clock) -> dict:
+        """The check's fields for an offer whose first day is still to come."""
+        deal, first = offer.offer_of(got["master"]), promo["start"].isoformat()
+        year, now = offer.last_year(promo["start"], promo["end"]), offer.lately(promo["start"], promo["end"], today)
+        near = self.near(stores)
+        # a fixed price is shared over every item it buys, the ones this funding does not list too
+        beside = {spf._text(r.get("source_key")) for r in deal["get"] if spf._text(r.get("source_type")) == "Item"} if deal["fixed"] is not None else set()
+        priced = sorted(set(items) | beside)
+        units = {(spf._text(r.get("source_key")), spf._text(r.get("uom"))) for r in deal["buy"] + deal["get"] if spf._text(r.get("uom"))}
+        others = sorted({i for i, u in units if i in item_rows and u != item_rows[i].get("stock_uom")})
+        size = "`tabUOM Conversion Detail`"
+        sold_then, sold_now, like, taxes, bins, sizes, on_offer = self.together([
+            lambda: self.units_in(door, items, stores, year, t),
+            lambda: self.units_in(door, items, stores, now, t),
+            lambda: self.like_units(door, doc.get("like_funding") or "", today, t),
+            lambda: self.tax_reads(door, items, stores, [(today - datetime.timedelta(days=TAX_DAYS), today), year], t),
+            lambda: [r for rows in self.together([lambda c=c: door.rows(
+                "Bin", ["item_code", "warehouse", "valuation_rate", "actual_qty", "ordered_qty"],
+                [["item_code", "in", c]] + ([["warehouse", "in", near]] if near else []), timeout=t.left()) for c in chunks(items)]) for r in rows],
+            lambda: [r for rows in self.together([lambda c=c: door.rows(
+                "Item", ["name", f"{size}.uom as uom", f"{size}.conversion_factor as size"], [["name", "in", c]], timeout=t.left())
+                for c in chunks(others) if c]) for r in rows],
+            lambda: [r for rows in self.together([lambda c=c: door.rows(
+                TILL, [f"{_c(ROW, 'promotion_name')} as promotion"], SOLD + [["is_return", "=", 0], [ROW, "item_code", "in", c]] + self.days(year)
+                + ([[ROW, "store", "in", near]] if near else []), timeout=t.left(), group_by=_c(ROW, "promotion_name")) for c in chunks(items)]) for r in rows]])
+        a_year_ago = any(v > 0 for v in sold_then.values())
+        sold = sold_then if a_year_ago else sold_now
+        # no list of stores is every store: the ones that sold any of it, never a warehouse no till sells from
+        at = stores or sorted({s for by in (sold, sold_now, (like or {}).get("units") or {}) for _i, s in by if s}
+                              | {r.get("store") for rows in taxes for r in rows if r.get("store")})
+        homes = [w for rows in self.together([lambda c=c: door.rows("Warehouse", ["name", STORE_LIST], [["name", "in", c]], timeout=t.left())
+                                              for c in chunks(at) if c]) for w in rows]
+        lists = {w.get("name"): w.get(STORE_LIST) or "" for w in homes}
+        for rows in taxes:                  # a store that names no list: the one its till sold from most
+            most: dict = {}
+            for r in rows:
+                most.setdefault(r.get("store"), {}).setdefault(r.get("plist") or "", 0.0)
+                most[r.get("store")][r.get("plist") or ""] += spf._num(r.get("gross"))
+            for s, by in most.items():
+                lists[s] = lists.get(s) or max(sorted(by), key=lambda p: by[p])
+        wanted = [(p, c) for p in sorted(set(lists.values()) - {""}) for c in chunks(priced)]
+        calls = [lambda p=p, c=c: door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", p], ["item_code", "in", c], *GENERAL], timeout=t.left())
+                 for p, c in wanted]
+        if not any(taxes):                  # none of them ever sold: the share of tax of whatever these stores sold last
+            calls.append(lambda: door.rows(TILL, [f"{_c(TILL_LINE, 'item_code')} as item", f"{_c(TILL_LINE, 'base_net_amount')} as net",
+                                                  f"{_c(TILL_LINE, 'base_amount')} as gross"], WHOLE_PRICE + self.days((today - datetime.timedelta(days=TAX_DAYS), today))
+                                           + ([[TILL_LINE, "warehouse", "in", near]] if near else []), timeout=t.left(), most=TAX_SALES))
+        answers = self.together(calls)
+        prices: dict = {}
+        for (p, _c2), rows in zip(wanted, answers):
+            for r in rows:
+                prices.setdefault((p, r.get("item_code")), []).append(r)
+        check = offer.check_of(deal, terms, {i: item_rows[i] for i in priced if i in item_rows}, at, prices, lists,
+                               {(r.get("name"), r.get("uom")): spf._num(r.get("size")) for r in sizes if spf._num(r.get("size")) > 0},
+                               offer.shares_of(*taxes, *answers[len(wanted):]), spf.costs_of(bins, [item_rows[i] for i in items if i in item_rows]),
+                               {(b.get("item_code"), b.get("warehouse")): (spf._num(b.get("actual_qty")), spf._num(b.get("ordered_qty"))) for b in bins},
+                               sold, (like or {}).get("units"), first, currency, items)
+        names = sorted({spf._text(r.get("promotion")) for r in on_offer} - {"", promo["name"]}) if a_year_ago else []
+        window = year if a_year_ago else now
+        return {**{k: v for k, v in check.items() if k != "_"}, "check_days": offer.days_words(window, a_year_ago),
+                "check_summary": offer.summary_of(check, window, a_year_ago, names, currency),
+                "check_like": like["words"] if like else "None is named: choose the Last like promotion to see its units by store"}
+
     # ---- one work-out ----------------------------------------------------------------------------------------------
 
     def work_out(self, door, site: str, name: str, t: Clock, send: dict | None = None) -> tuple[str, str]:
@@ -512,8 +665,9 @@ class Service:
             return (f"{name}: none of the funding's items is on the promotion {promo['name']}. Check the items, then "
                     "press again.", "warning")
         stores = spf.stores_of(got["stores"])
+        early = promo["start"] > today          # its first day is still to come: nothing sold on it, and (0.8) the check instead
         sold, others, like, companies = self.together([
-            lambda: self.sold(door, promo, items, stores, t, today, changes),
+            lambda: dict(NONE_SOLD) if early else self.sold(door, promo, items, stores, t, today, changes),
             lambda: self.others(door, t),
             lambda: door.doc(spf.FUNDING, doc["like_funding"], timeout=t.left()) if doc.get("like_funding") else None,
             lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
@@ -532,6 +686,10 @@ class Service:
         new = {**res, "currency": currency, "start_date": promo["start"].isoformat(),
                "end_date": promo["end"].isoformat(), "promotion_title": promo["title"][:140],
                "summary": spf.summary_of(promo, res, claim, clashes, currency, days_before), "clashes": clashes}
+        check = None
+        if early and "check_units" in doc and not send:      # a site not yet updated has no place for it, and no right on the prices
+            check = self.before_start(door, doc, terms, promo, got, item_rows, items, stores, today, currency, t)
+            new.update(check, lift_words=offer.NOT_STARTED, summary=spf.not_started(promo, clashes))
         claim_doc, claim_word = None, ""
         ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
         end = promo["end"].isoformat()
@@ -553,18 +711,22 @@ class Service:
         else:
             claim_word = f"Set Status to Agreed once the supplier agrees, and press again after {end} to make the claim. "
         status = spf.ENDED if claim_doc and doc.get("status") == spf.AGREED_TERMS else doc.get("status")
+        if check:
+            claim_word = ""
+        says = check["check_summary"] if check else new["summary"]
         # the outcome first: the answer is cut at 280 characters, and the summary is on the funding anyway
         if terms["basis"] == spf.OWN and "promo_units" in doc:     # 0.4: a site on an earlier version has no such status
             status = spf.OWN_STATUS
-        if not spf.changed(doc, new, spf.RESULTS, ("clashes",)) and status == doc.get("status"):
-            return claim_word + "No change since it was last worked out. " + new["summary"], "success"
+        fields, tables = spf.RESULTS + (offer.FIELDS if check else ()), ("clashes",) + (offer.TABLES if check else ())
+        if not spf.changed(doc, new, fields, tables) and status == doc.get("status"):
+            return claim_word + "No change since it was last worked out. " + says, "success"
         if t.rest() < SAVE_FROM:
             if claim_doc:               # the claim is saved; the funding's figures wait for the next press
                 return claim_word + "Press again in a minute to finish the funding's figures.", "warning"
             return LATE, "warning"
-        body = {**new, "worked_out_at": at, "status": status}
+        body = {**new, "worked_out_at": at, "status": status, **({"checked_at": at} if check else {})}
         door.update(spf.FUNDING, name, body, timeout=t.left(SAVE_S if t.end is not None else None))
-        return claim_word + "Worked out. " + new["summary"], "success"
+        return claim_word + (f"Checked: it starts {promo['start']}. " if check else "Worked out. ") + says, "success"
 
     @staticmethod
     def claim_body(funding: dict, promo: dict, terms: dict, claim: dict, currency: str) -> dict:

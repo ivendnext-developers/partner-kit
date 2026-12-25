@@ -530,10 +530,19 @@ def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency:
         if claim["capped"]:
             s += f" (capped: {_money(claim['amount_before_cap'])} before the cap)"
         s += f", net cost {_money(res['net_cost'])}{cur}."
-    if clashes:
-        s += f" {len(clashes)} other promotion{' clashes' if len(clashes) == 1 else 's clash'}: " + \
-             ", ".join(c["promotion"] for c in clashes[:3]) + (f" and {len(clashes) - 3} more" if len(clashes) > 3 else "") + "."
-    return s
+    return s + clash_words(clashes)
+
+
+def clash_words(clashes: list) -> str:
+    if not clashes:
+        return ""
+    return f" {len(clashes)} other promotion{' clashes' if len(clashes) == 1 else 's clash'}: " + \
+        ", ".join(c["promotion"] for c in clashes[:3]) + (f" and {len(clashes) - 3} more" if len(clashes) > 3 else "") + "."
+
+
+def not_started(promotion: dict, clashes: list) -> str:
+    """The results' summary before the first day (0.8): the check has the figures."""
+    return f"It starts {promotion['start']}: nothing has sold on it yet. What it will do is under Before the first day." + clash_words(clashes)
 
 
 def claim_summary(promotion: dict, terms: dict, claim: dict, currency: str) -> str:

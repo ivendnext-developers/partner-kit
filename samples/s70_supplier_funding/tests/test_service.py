@@ -415,6 +415,7 @@ class ServiceTest(unittest.TestCase):
         self.assertTrue(all(json.dumps(["POS Invoice Item" if c[1] == "POS Invoice" else "Sales Invoice Item",
                                         "warehouse", "in", [A, B]]) in c[3] for c in lines))
         self.assertTrue(all(("is_consolidated" in c[3]) == (c[1] == "Sales Invoice") for c in lines))   # no till sale twice
+        self.assertTrue(all(('["is_opening", "!=", "Yes"]' in c[3]) == (c[1] == "Sales Invoice") for c in lines))   # nor an old balance
         self.assertTrue(all(("transaction_mode" in c[3]) == (c[1] == "POS Invoice") for c in lines))    # nor a delivery
         counts = [c for c in self.shop.calls if c[0] == "rows" and "count(distinct" in c[2]]
         self.assertTrue(counts and all(("transaction_mode" in c[3]) == (c[1] == "POS Invoice") for c in counts))
