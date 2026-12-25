@@ -108,6 +108,10 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 ## Versions
 
+### 0.3.1
+
+- An updated site shows the same form as a new one. Release 26.12.0 keeps a property that an update leaves out and puts new fields after the old ones, so the manifest writes `"in_list_view": 0` out, and *Value*, *Company* and *Currency* stand below the lines. The code did not change.
+
 ### 0.3.0
 
 - *Aged stock in all stores*, a report of every store's lines, and *Aged stock value*, what they come to for each company, by treatment.
@@ -115,7 +119,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 - What is left of a part move or a part write-off is listed the next night, on a site not updated too, once the service is at this version. Until now the whole item was left off for as long as the step was open, and for 30 days after.
 - A second draft of the same stock takes only what the first leaves.
 - The store's page fits a normal window, with every column head whole. Three labels are shorter: *Aged* (was *Older than the group's days*), *Room* (*Could send*) and *Qty* (*Quantity*). *Stock here*, *Oldest unit (days)* and *Sold there* are in the row's own window and in the report.
-- The first night on a new site makes every store's review. Up to three of twelve were refused, and came a night later, because the site makes a record type's number series with its first record.
+- The first night on a new site makes every store's review. Up to five of twelve were refused, and came a night later, because the site makes a record type's number series with its first record.
 - **To update a copy:** take `ags.py`, `service/app.py` and `manifest.json` together. The service still serves a site on 0.2.0 or 0.1.0. The update asks for consent once: the app's role gains *Read* on Item Price. Neither workflow changes, so the retailer's own steps stay. The new figures come the first night after the update, within a quarter of an hour on a review that was proposed, and once it is proposed again on one that was sent back.
 
 ### 0.2.0

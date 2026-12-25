@@ -81,6 +81,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(next(c for c in got if c["fieldname"] == "suggested_store")["ignore_user_permissions"], 1)
         self.assertEqual([c["fieldname"] for c in self.m["custom_fields"] if c not in got], [ags.field("reviewer"), ags.field("days")])
 
+    def test_an_updated_site_shows_the_form_a_new_one_does(self):
+        """Release 26.12.0 keeps a property an update leaves out, and puts an update's new fields after the old ones."""
+        fields = self.dt[ags.LINE]["fields"] + [c for c in self.m["custom_fields"] if c["dt"] == ags.LINE]
+        self.assertEqual({f["fieldname"]: f.get("in_list_view") for f in fields if f["fieldname"] in ("stock", "oldest_days", "sold_there")}, {"stock": 0, "oldest_days": 0, "sold_there": 0})
+        self.assertEqual([f["fieldname"] for f in self.dt[ags.REVIEW]["fields"]], ["store", "review_date", "actions_made", "finished_as", "quantity_rule", "head_office_note", "lines", "value", "company", "currency"])
+
     def test_the_table_fits_a_normal_window_with_whole_heads(self):
         """Pixels as the site gives them for one, two and three columns; about 720 are there at 1440 wide, and a head of six letters fits 60."""
         px = {1: 60, 2: 100, 3: 140}
