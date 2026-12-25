@@ -117,6 +117,10 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.4.1
+
+- Loyalty records are read on release 26.12.0 too, which answered HTTP 500. In a copy of 0.4.0, take `service/app.py`.
+
 ### 0.4.0
 
 - **Three loyalty conditions:** *Loyalty member*, *Level is one of* and *Points expire in the next (days)*. The night's work reads each member's level and points and writes them on *Customer activity*, with the last day the till takes the next points to expire, the program's days of grace included; the day is on each *Segment member* too, for the letter. A member who never bought at a till has an activity too, and fits only where a loyalty condition is ticked: no list made before changes.
@@ -126,7 +130,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.3.0
 
-- **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, everybody nobody knew was one customer with a great many visits, on every list of frequent visitors. The first night after the update takes that customer's activity and memberships away.
+- **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. The first night after the update takes that customer's activity and memberships away.
 - **An order cancelled whole at the till is no visit.** It counted as a visit of 0.00 and as the customer's last visit. The order and its cancel are now both left out, and the last visit is the one before; a customer with nothing else has no activity and leaves every list, a paused one too. A list by last visit can gain a customer that night: the cancelled order had made them look recent. This reaches a site not yet updated too, at the first night after the new service.
 - **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the tills' own customers alone are left out, as before.
 - The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py` and `service/app.py` again and add the right to your manifest.
