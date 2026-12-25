@@ -25,6 +25,7 @@ TO_BUY, TO_MOVE = "Purchase", "Material Transfer"            # the two kinds of 
 LINES = 500                                                  # lines on one request: a save of 500 takes 2.4 s, of 2,000 takes 7.3
 FEW_SOLD = 10                                                # fewer sold than this for each size it has: too few to trust
 DRAFTED, DELETED = "Drafted", "Deleted"
+NOT_DRAFTED = "Not drafted: "
 HERE = "another line of this change"
 
 
@@ -148,6 +149,12 @@ def bought(qty: float, least: float, factor: float) -> float:
     return round(math.ceil(round(qty / factor, 6)) * factor, 3) if factor and factor > 0 else qty
 
 
+def not_asked(lines: list, items: rng.Items) -> list:
+    """A quantity somebody typed, or imported, where no first order was asked for."""
+    return [f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}: {n(num(x['a_store_gets']))} a store stands on its line, and its First order is None, so nothing is drafted. Set it to {SAME}, or clear the quantity."
+            for x in lines if x["does"] == rng.ADD and num(x.get("a_store_gets")) > 0 and not asks(x)]
+
+
 def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves: dict, starting: bool) -> list:
     """What stops a first order from being worked out, each naming its line."""
     out = []
@@ -175,8 +182,8 @@ class First:
 
     ``weeks`` {store: a week's sales of the category}; ``curves`` {a line's name: its ``Curve``}; ``units`` {item: (its buying unit,
     how many are in one)}; ``supplied`` the items with a usual supplier; ``taken`` {(item, warehouse): what open transfers still take
-    from it}, ``asked`` {(item, warehouse): what is on purchase requests nobody submitted yet}; ``open`` {(item, store): the change whose
-    first order has not arrived there}; ``prices`` {item: its list price}; ``week_of`` {a line's name: a week's sales of its similar item
+    from it}, ``asked`` {(item, warehouse): what is on purchase requests nobody submitted yet}; ``open`` {(item, store): (the change whose
+    first order has not arrived there, whether that one starts the level)}; ``prices`` {item: its list price}; ``week_of`` {a line's name: a week's sales of its similar item
     in a store that sells it}."""
 
     def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict):
@@ -203,7 +210,7 @@ class First:
         dealt = deal([curve.of(items.size_of(z)) for z in codes], [q] * len(order) + [more]) if curve else [[q]] * len(order) + [[more]]
         home = line.get("filled_from") or ""
         planned = made = sent = 0.0
-        already, waiting, sizes, no_home, homes, buyers, movers = set(), {}, dict.fromkeys(codes, 0.0), 0, set(), set(), set()
+        already, waiting, sizes, no_home, homes, buyers, movers, short = set(), {}, dict.fromkeys(codes, 0.0), 0, set(), set(), set(), 0.0
         for store, got in zip(order, dealt):
             for z, units in zip(codes, got):
                 p = by[store].get(z)
@@ -215,11 +222,13 @@ class First:
                     already.add(store)
                     continue
                 if (z, store) in self.open:
-                    waiting.setdefault(self.open[(z, store)], set()).add(store)
-                    p.update(result=rng.NOT_NEEDED, why=f"It already has a first order here, in {self.open[(z, store)]}: that one starts its level."[:140])
+                    other, starts = self.open[(z, store)]
+                    waiting.setdefault(other, set()).add(store)
+                    if starts and not p["result"]:           # else that one brings the goods alone, and this line's level starts on its day
+                        p.update(result=rng.NOT_NEEDED, why=rng.WAITS_IN.format(other)[:140])
                     continue
                 self._pair(plan, line, p, units, home)
-                self.open[(z, store)] = HERE                 # a store of two clusters gets it once
+                self.open[(z, store)] = (HERE, bool(p["waits"]))      # a store of two clusters gets it once
                 sent += units
                 made += p["first_qty"]
                 if p["first_kind"] == TO_MOVE:
@@ -230,6 +239,8 @@ class First:
                         self._needs(p["first_from"], z, units, line)
                 else:
                     buyers.add(store)
+                    least = num((items.row.get(z) or {}).get("min_order_qty"))
+                    short = max(short, least if least > units else 0.0)
         kept = homes | ({home} if home else set())
         if more:
             for z, units in zip(codes, dealt[-1]) if kept else ():
@@ -240,7 +251,7 @@ class First:
         value = sum(p["first_qty"] * num(self.prices.get(p["item"])) for ps in by.values() for p in ps.values()) if all(price) else 0
         self.stats["value"] += value
         self.stats["priced"] = self.stats["priced"] and bool(value or not made)
-        return {"words": self._words(line, items, planned, sent, made, value, codes, sizes, curve, already, waiting, len(order), movers, buyers, homes),
+        return {"words": self._words(line, items, planned, sent, made, value, codes, sizes, curve, already, waiting, len(order), movers, buyers, homes, short),
                 "look": self._look(plan, line, by, curve, codes, more, kept, no_home, joins), "none": {z for z in codes if curve and not curve.of(items.size_of(z))}}
 
     def _pair(self, plan: rng.Plan, line: dict, p: dict, units: float, home: str) -> None:
@@ -254,7 +265,7 @@ class First:
         lead = plan._lead(row, TRANSFER if move else "Purchase")
         p.update(NO_FIRST, first_kind=TO_MOVE if move else TO_BUY, first_from=source if move else "", first_qty=units if move else bought(units, num(row.get("min_order_qty")), factor), first_unit="" if move else unit,
                  first_factor=1.0 if move or not factor else factor, first_by=max(need, plan.today).isoformat(), first_submit=max(need - datetime.timedelta(days=lead), plan.today).isoformat(), first_open=1,
-                 waits=int(not p["result"] and not p["already"]), request_type=p["request_type"] or kind)
+                 waits=int(rng.wants_level(line) and not p["result"] and not p["already"]), request_type=p["request_type"] or kind)
 
     def _needs(self, warehouse: str, item: str, units: float, line: dict) -> None:
         if units:
@@ -263,20 +274,22 @@ class First:
             if line["from_date"] < at[2]:
                 at[1:] = [line, line["from_date"]]
 
-    def _words(self, line, items, planned, sent, made, value, codes, sizes, curve, already, waiting, stores, movers, buyers, homes) -> list:
+    def _words(self, line, items, planned, sent, made, value, codes, sizes, curve, already, waiting, stores, movers, buyers, homes, short) -> list:
         q, out = num(line.get("a_store_gets")), []
         week = num(self.week_of.get(line["name"]))
-        worth = "a week's" if q < 1.5 * week else f"{n(round(q / week))} weeks'" if week else ""
-        out.append(f"First order: {n(q)} for each of {many(stores, 'store')}, {n(planned)} in all" + (f" ({', '.join(f'{items.size_of(z)}: {n(sizes[z])}' for z in codes)})" if curve else "") + "."
-                   + (f" About {worth} worth at {n(week)} a week." if week else ""))
+        out.append(f"First order: {n(q)} for " + ("1 store" if stores == 1 else f"each of {many(stores, 'store')}, {n(planned)} in all") + (f" ({', '.join(f'{items.size_of(z)}: {n(sizes[z])}' for z in codes)})" if curve else "") + ".")
+        if week:
+            like, color = (line["similar_item"], line.get("similar_color") or "") if line.get("similar_item") else (line["item"], line.get("color") or "")
+            whose = f"{items.called(like)}{', ' + color if color else ', all its colors together,' if len(items.colors(like)) > 1 else ''}"
+            out.append(f"{'Less than a week' if q < 0.95 * week else 'About a week' if q < 1.5 * week else f'About {n(round(q / week))} weeks'} of sales: {whose} sells {n(week)} a week in a store that has it.")
         if already or waiting:
             gone = len(already | set().union(*waiting.values()))
             why = [f"{many(len(already), 'store')} {'orders' if len(already) == 1 else 'order'} it already"] if already else []
             why += [f"{many(len(s), 'store')} {'has' if len(s) == 1 else 'have'} a first order in {t}" + (" that has not arrived" if t != HERE else "") for t, s in sorted(waiting.items())]
             out.append(f"{' and '.join(why)}: {n(sent)} of the {n(planned)} are drafted." if gone else "")
         if made > sent:
-            unit, least = max((self.units.get(z, ("", 0.0))[1] for z in codes), default=0.0), max((num((items.row.get(z) or {}).get("min_order_qty")) for z in codes), default=0.0)
-            why = [f"whole units of {n(unit)}"] * (unit > 1) + [f"the item's least order of {n(least)}"] * (least > q)
+            unit = max((self.units.get(z, ("", 0.0))[1] for z in codes), default=0.0)
+            why = [f"whole units of {n(unit)}"] * (unit > 1) + [f"the item's least order of {n(short)}"] * bool(short)
             out.append(f"{n(made)} for {n(sent)} planned: {n(made - sent)} added in the stores that buy, to reach {' and '.join(why) or 'what the supplier sells'}.")
         if value:
             out.append(f"{n(value)} {self.currency} at list price.")
@@ -297,17 +310,17 @@ class First:
             dry = [curve.rows[i]["size"] for i in range(len(curve.rows)) if rng.fold(curve.rows[i]["size"]) in here and i not in curve.typed and num(curve.rows[i].get("dry")) and num(curve.rows[i].get("sold"))]
             none = [items.size_of(z) for z in codes if not curve.of(items.size_of(z))]
             if dry:
-                out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} ran out in some of these stores, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. Raise {'it' if len(dry) == 1 else 'them'} on the size curve {curve.title}.")
+                out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} ran out in some of these stores, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. To raise {'it' if len(dry) == 1 else 'them'}, take the change back, type a share on the size curve {curve.title}, and send it again.")
             if none:
-                out.append(f"{what}: none planned of {'size' if len(none) == 1 else 'sizes'} {named(none)}. The size curve {curve.title} says why; type a share there to plan {'it' if len(none) == 1 else 'them'}.")
+                out.append(f"{what}: none planned of {'size' if len(none) == 1 else 'sizes'} {named(none)}. The size curve {curve.title} says why. To plan {'it' if len(none) == 1 else 'them'}, take the change back, type a share there, and send it again.")
         soon = [p for p in mine if p["waits"] and p["first_qty"] <= p["level"]] if rng.wants_level(line) else []
         if soon:
             p = min(soon, key=lambda p: (items.place(p["item"]), p["store"]))
             size = f"{items.size_of(p['item'])} at " if items.size_of(p["item"]) else ""
-            out.append(f"{what}: in {len(soon)} of {many(len(mine), 'size')} in stores the first quantity is not above the starting level, so the first reorder follows as soon as the goods arrive. {size}{p['store']}: first {n(p['first_qty'])}, level {n(p['level'])}, reorders {n(p['qty'])}.")
+            out.append(f"{what}: in {many(len({p['store'] for p in soon}), 'store')} the first quantity{' of some sizes' if curve and len(soon) < len(mine) else ''} is not above the starting level, so the first reorder follows as soon as the goods arrive. {size}{p['store']}: first {n(p['first_qty'])}, level {n(p['level'])}, reorders {n(p['qty'])}.")
         if no_home:
             out.append(f"{what} names no usual warehouse, and some of these stores are filled by transfer: name the warehouse under Filled from, or whoever sends it chooses one and nothing is bought for it.")
-        if more and not kept:
+        if more and not kept and not no_home:
             out.append(f"{what}: the {n(more)} for the warehouse are not ordered. These stores buy direct: name a warehouse under Filled from to buy them.")
         bare = sorted({p["item"] for p in mine if p["first_kind"] == TO_BUY} - self.supplied)
         return out + self._bare(items, what, bare, codes)
@@ -333,7 +346,7 @@ class First:
                 need = start - datetime.timedelta(days=plan.usual + rng.AHEAD)
                 if buy:
                     p = plan._pair(line, wh, z, rng.BUY, max(need, plan.today), result=rng.FIRST_ONLY)
-                    p.update(first_kind=TO_BUY, first_qty=buy, first_unit=unit, first_factor=factor or 1.0, first_by=max(need, plan.today).isoformat(), first_open=1, request_type="Purchase",
+                    p.update(first_kind=TO_BUY, first_qty=buy, first_need=units - free, first_unit=unit, first_factor=factor or 1.0, first_by=max(need, plan.today).isoformat(), first_open=1, request_type="Purchase",
                              first_submit=max(need - datetime.timedelta(days=plan._lead(row, "Purchase")), plan.today).isoformat())
                     self.stats["bought"] += buy
                 a = by.setdefault(line["name"], {"line": line, "units": 0.0, "free": 0.0, "there": 0.0, "coming": 0.0, "taken": 0.0, "buy": 0.0, "level": False, "bare": [], "late": need < plan.today, "all": []})
@@ -368,11 +381,12 @@ class First:
             return {"first_orders": "", "submit_by": None, "to_draft": 0}
         kinds = {TO_BUY: 0, TO_MOVE: 0}
         for s, ps in plan.pairs.items():
-            for (kind, _from), parts in requests(ps, plan.items).items():
-                kinds[kind] += len(parts)
+            for some in ([p for p in ps if p["does"] == rng.JOIN], [p for p in ps if p["does"] == rng.BUY]):      # a store that fills others: its own request, and one to send on
+                for (kind, _from), parts in requests(some, plan.items).items():
+                    kinds[kind] += len(parts)
         by = min(p["first_submit"] for _s, p in pairs)
         s = self.stats
-        said_ = [f"{n(s['units'])} units for {many(len(s['stores']), 'store')}" + (f", {n(s['value'])} {self.currency} at list price" if s["value"] and s["priced"] else "") + "."]
+        said_ = [f"{n(s['units'])} {'unit' if s['units'] == 1 else 'units'} for {many(len(s['stores']), 'store')}" + (f", {n(s['value'])} {self.currency} at list price" if s["value"] and s["priced"] else "") + "."]
         if s["bought"]:
             said_.append(f"{n(s['bought'])} bought for the warehouses that fill them.")
         said_.append(f"{many(sum(kinds.values()), 'draft request')}: " + " and ".join(f"{k} to {w}" for k, w in ((kinds[TO_BUY], "buy"), (kinds[TO_MOVE], "move")) if k) + ". Your buyer submits them: nothing is ordered before that.")
@@ -404,7 +418,7 @@ def body(kind: str, source: str, store: str, company: str, lines: list, title: s
         rows.append({"item_code": p["item"], "qty": round(num(p["first_qty"]) / factor, 3), "warehouse": store, "schedule_date": day(p["first_by"]).isoformat(),
                      **({"uom": p["first_unit"], "conversion_factor": factor} if p.get("first_unit") else {}), **({"from_warehouse": source} if source else {})})
     return {"material_request_type": kind, "company": company, "transaction_date": today.isoformat(), "schedule_date": min(r["schedule_date"] for r in rows), rng.FIELD: change,
-            "title": f"Submit by {said(by)}: {store}, {title}"[:140], "items": rows}
+            "title": f"Submit by {said(by)}: {store}, {'to send on, ' if lines[0].get('does') == rng.BUY else ''}{title}"[:140], "items": rows}
 
 
 # ---- what became of it -----------------------------------------------------------------------------------------------------
@@ -453,29 +467,41 @@ def may_start(p: dict, today: datetime.date) -> bool:
     return lost(p) or bool(num(p.get("waits")) and p.get("request") and p.get("first_state") != DRAFTED and not num(p.get("arrived")) and need and need <= today - datetime.timedelta(days=7))
 
 
-def to_look_at(rows: list, called, today: datetime.date) -> str:
+def to_look_at(rows: list, called, today: datetime.date, ranged=lambda p: True, late: int = 0) -> str:
     """What a buyer or a planner should do about the first orders today, a line for each kind. ``rows`` the notices' lines with their
-    store; ``called`` an item's name."""
-    soon, late, gone, short, bad = {}, {}, {}, {}, {}
+    store; ``called`` an item's name; ``ranged`` whether a line's item is still in its store's range; ``late`` how many days after the
+    first was to be submitted the change was approved."""
+    soon, silent, part, gone, short, bad, out_, skipped = {}, {}, {}, {}, {}, {}, {}, {}
     for p in rows:
-        by, need = rng.day(p.get("first_submit")), rng.day(p.get("first_by"))
-        if p.get("first_state") == DRAFTED and by and by <= today + datetime.timedelta(days=7):
-            soon.setdefault(p["request"], by)
-        elif num(p.get("first_open")) and p.get("first_state") != DRAFTED and p.get("request") and not num(p.get("arrived")) and need and need <= today - datetime.timedelta(days=7):
-            late.setdefault(p["request"], p["store"])
-        elif num(p.get("first_open")) and not p.get("request") and p.get("first_state"):
-            bad.setdefault(p["first_state"], set()).add(p["store"])
-        elif lost(p):
-            gone.setdefault((called(p["ranged_item"]), p["first_state"].split(" with ")[0].lower()), set()).add(p["store"])
-        elif "not delivered" in text(p.get("first_state")) and num(p.get("arrived")):
-            short.setdefault(called(p["ranged_item"]), set()).add(p["store"])
+        by, need, state, what = rng.day(p.get("first_submit")), rng.day(p.get("first_by")), text(p.get("first_state")), called(p["ranged_item"])
+        still, came, joins = bool(num(p.get("first_open"))), num(p.get("arrived")), p.get("does") != rng.BUY
+        if state.startswith(NOT_DRAFTED):
+            skipped.setdefault((what, state[len(NOT_DRAFTED):]), set()).add(p["store"])
+        elif still and not p.get("request"):
+            state and bad.setdefault(state, set()).add(p["store"])
+        elif still and joins and not came and not ranged(p):
+            out_.setdefault((what, state == DRAFTED), set()).add(p["request"])
+        elif state == DRAFTED:
+            by and by <= today + datetime.timedelta(days=7) and soon.setdefault(p["request"], by)
+        elif still and need and need <= today - datetime.timedelta(days=7):
+            (part if came else silent).setdefault(p["request"], p["store"])
+        elif not still and not came and state and (num(p.get("waits")) or p.get("result") in (rng.NEVER, rng.FIRST_ONLY, rng.NO_LEVEL)):      # not one a person has started since
+            gone.setdefault((what, state.split(" with ")[0].lower(), bool(num(p.get("waits"))), joins), set()).add(p["store"])
+        elif "not delivered" in state and came:
+            short.setdefault(what, set()).add(p["store"])
     out = []
     if soon:
-        out.append(f"Submit {many(len(soon), 'first order')} by {said(min(soon.values()))}: {named(sorted(soon))}.")
-    if late:
-        out.append(f"Submitted, and nothing arrived a week after its day: {named(f'{k} for {s}' for k, s in sorted(late.items()))}.")
-    for (what, how), stores in sorted(gone.items()):
-        out.append(f"{what} at {named(sorted(stores))}: its first order was {how}, and none arrived. Press Start the levels now, or leave it.")
+        out.append(f"Submit {many(len(soon), 'first order')} by {said(min(soon.values()))}: {named(sorted(soon))}." + (f" The change was approved {many(late, 'day')} after the first was to be submitted, so goods may come after their first day." if late > 0 else ""))
+    for (what, draft), names in sorted(out_.items()):
+        out.append(f"{what} is not in the range any more. {'Delete' if draft else 'Stop'} its first order if the goods are not wanted: {named(sorted(names))}.")
+    if silent:
+        out.append(f"Submitted, and nothing arrived a week after its day: {named(f'{k} for {s}' for k, s in sorted(silent.items()))}.")
+    if part:
+        out.append(f"Only some arrived, a week after its day: {named(f'{k} for {s}' for k, s in sorted(part.items()))}. Stop it if no more is coming.")
+    for (what, how, waits, joins), stores in sorted(gone.items()):
+        out.append(f"{what} at {named(sorted(stores))}: its first order was {how}, and none arrived." + (" Press Start the levels now, or leave it." if waits else "") if joins
+                   else f"{named(sorted(stores))}: its buy of {what} was {how}, and none arrived. The stores it fills still wait for it.")
     out += [f"{what} at {named(sorted(stores))}: closed with some not delivered." for what, stores in sorted(short.items())]
+    out += [f"{what} at {named(sorted(stores))}: not drafted. {why[:1].upper()}{why[1:]}." for (what, why), stores in sorted(skipped.items())]
     out += [f"Not drafted for {named(sorted(stores))}: {why}." for why, stores in sorted(bad.items())]
     return "\n".join(out[:50])

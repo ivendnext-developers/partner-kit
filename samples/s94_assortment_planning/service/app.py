@@ -76,7 +76,7 @@ CHANGE_S = 780                       # the longest one change may take to work o
 PAIRS_MAX = 150_000                  # pairs of store and size in one change: 149,500 took 440 MB, the stand-in retailer in it, of the function's 512
 DUE = 20_000                         # pairs read at once on the day they are due
 KEEP_DAYS = 400                      # how long the notices of a finished change stay
-PAIR = ["item", "ranged_item", "color", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already"]
+PAIR = ["item", "ranged_item", "color", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already", "request"]
 ROUTES = {"/rng/send": "send", "/rng/sales": "sales", "/rng/order": "order", "/rng/open": "open", "/rng/start": "start", "/rng/sizes": "sizes"}
 
 NOT_SET_UP = "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."
@@ -122,7 +122,7 @@ class Service(RangePlan, FirstOrders):
         put it there, for a store that joined the cluster or left it."""
         fields = ["name", "item", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "similar_color", "moved", "filled", "sizes", "modified",
                   "first_order", "a_store_gets", "for_warehouse", "filled_from", "size_curve", "level_too"]
-        rows = door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc")
+        rows = sorted(door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc"), key=lambda x: bool(x.get("color")))      # a style before its colors: *take it out, keep Slate* reads the same in either order
         for x in rows:
             if x.get("store") and not rng.num(x.get("moved")):
                 x["cluster"] = ""
@@ -184,11 +184,10 @@ class Service(RangePlan, FirstOrders):
         first = rng.day(doc.get("sales_from")) or last - datetime.timedelta(days=rng.DAYS - 1)
         last = max(first, min(last, today - datetime.timedelta(days=1)))
         read = {(x["name"], x["modified"]) for x in lines}
-        for x in lines:                                      # a day, or a size curve, this app filled in before, and nobody changed since
+        for x in lines:                                      # a day this app filled in before, and nobody changed since
             for k, v in json.loads(x.get("filled") or "{}").items():
                 if str(x.get(k) or "") == v:
                     x[k] = None
-                    x["had_curve"] = v if k == "size_curve" else x.get("had_curve")
             x["start_levels"] = doc.get("start_levels", 1)
             x["color"] = items.colors(x["item"]).get(rng.fold(x.get("color")), "")      # as the item spells it
         typed = {x["name"]: {k for k in ("from_date", "stop_on") if x.get(k)} for x in lines}
@@ -225,10 +224,10 @@ class Service(RangePlan, FirstOrders):
         if {(x["name"], x["modified"]) for x in self.lines(door, name)} != read:
             raise Changed
         self.drop_notices(door, name)
-        body, look = [], []
+        body, look = [], buy.not_asked(lines, items)
         for x in [] if noted else lines:
             figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last, x["color"]), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
-            auto = {**{k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}, **({"size_curve": x["made_curve"]} if x.get("made_curve") else {})}
+            auto = {k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}
             row = {"name": x["name"], "cluster": x.get("cluster") or None, "color": x["color"], **days, "filled": json.dumps(auto), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"], x["color"])), "size_curve": x.get("curve") or x.get("size_curve") or None, **figs}
             if plan:
                 y = plan.of_line[x["name"]]
@@ -469,12 +468,12 @@ class Service(RangePlan, FirstOrders):
         today, book = site.today, site.book({p["ranged_item"] for p in pairs})
         again = {p["item"] for p in pairs if p["does"] == rng.LEAVE and (d := book.first_day(p["store"], p["ranged_item"], today, p.get("color") or "")) and d > today}
         lead = {r["name"]: int(rng.num(r.get("lead_time_days"))) or site.usual for r in by_names(lambda b: door.rows("Item", ["name", "lead_time_days"], [["name", "in", b]]), again)}
-        send = []
+        send, coming = [], {k: other for k, (other, starts) in site.open_firsts({p["item"] for p in pairs if p["does"] == rng.JOIN and not p.get("request")}).items() if starts}
         for p in pairs:
             first = book.first_day(p["store"], p["ranged_item"], today, p.get("color") or "")      # None: no line of the range has it in
             if p["does"] == rng.JOIN:
-                late = first and first > (rng.day(p.get("range_from")) or first)
-                why = "A later change took it out of this store's range." if not first else f"A later change starts it on {rng.said(first)}." if late else ""
+                late = first and not p.get("request") and first > (rng.day(p.get("range_from")) or first)      # one whose first order is there starts now, whatever a later change says
+                why = "A later change took it out of this store's range." if not first else f"A later change starts it on {rng.said(first)}." if late else rng.WAITS_IN.format(coming[p["item"], p["store"]])[:140] if not p.get("request") and (p["item"], p["store"]) in coming else ""
             else:                                            # back in range, unless that is a season still to come
                 why = "It is in this store's range again." if first and rng.starts_on(first, lead.get(p["item"], site.usual)) <= today else ""
             if why:

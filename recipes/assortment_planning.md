@@ -103,7 +103,8 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 
 - **Split across the stores together, not store by store.** 24 pairs with 6% in size 7 is 1.44 pairs. Rounded in each of 22 stores alike, size 7 gets 22 pairs where the curve calls for 32. `deal` hands the units out one at a time, each to the size furthest behind its share of everything handed out so far. Every store gets exactly its quantity, and each size's total comes within one unit.
 - **Freeze the figures when the change is sent.** They stand on each store's notice, the approver reads them, and those very figures are drafted.
-- **Never let two things order the same goods.** An item with a first order gets its reorder level only once the goods have arrived. Stock left from last season does not start it, and nor does a draft that a buyer deleted. For a first order that will not come, a person presses **Start the levels now**.
+- **Never let two things order the same goods.** An item with a first order gets its reorder level only once the goods have arrived. Stock left from last season does not start it, and nor does a draft that a buyer deleted. For a first order that will not come, a person presses **Start the levels now**. The same holds between two changes: while one has a first order under way for a store and a size, another drafts none there and leaves the level to it.
+- **Look at the range again before you draft.** A line may have been deleted, or the item taken out, since the change was sent.
 - **Draft, and never submit.** The app's user has no right to submit a request.
 
 **What is drafted, once the change is approved:** for each store one request to buy, and one for each warehouse it is sent from, at most 500 lines each; for each warehouse one request to buy what it must send, less what it has and has coming, not counting what it has promised to other requests. A quantity to buy is raised to the item's least order and rounded up to whole buying units. [How to draft a request](stock_alerts.md#draft-a-purchase-request).
@@ -122,6 +123,8 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 A size's share is what it sold, over what all the sizes sold: the similar item, in the cluster's stores, over the dates on the change. Size means every attribute but the color, so a waist and a length together are one size. A share typed under *Yours* is kept, and the other sizes share what is left.
 
 A size that sold none has no share, and the curve says which of two facts is true: *Received in 18 stores, sold none*, or *Never received here, so nothing is known*. Read the first from the stock ledger: a stock record can stand though nothing ever arrived. A size that ran out is marked and not corrected.
+
+Each line has a curve of its own, made at the first send and read again at each send, so a share typed for one color moves no other. A share typed after the change was sent counts once the change is taken back and sent again.
 
 A planner may also make a curve by hand, for one style or for a whole category, and name it on any number of lines. **Read the sizes** reads it.
 

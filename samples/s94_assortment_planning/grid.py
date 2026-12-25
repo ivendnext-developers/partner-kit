@@ -135,7 +135,7 @@ class Cells:
     def colors(self, item: str, cluster: str = "", store: str = "") -> list:
         """The colors in range here by a line of their own."""
         places = [(c, "") for c in self.book.member.get(store, ())] if store else [(cluster, "")]
-        return sorted({x["color"] for x in self.apart.get(item, ()) if ((x.get("cluster") or "", x.get("store") or "") in places or store and x.get("store") == store) and self.book.live(x, self.today)})
+        return sorted({x["color"] for x in self.apart.get(item, ()) if ((x.get("cluster") or "", x.get("store") or "") in places or store and x.get("store") == store) and self.book.live(x, self.today) and (not store or self.book.orders(store, item, self.today, x["color"]))})
 
     def of(self, item: str, cluster: str, store: str) -> list:
         return self.store(item, store) if store else self.cluster(item, cluster)

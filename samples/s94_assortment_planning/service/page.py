@@ -472,7 +472,7 @@ class RangePlan:
             lost = door.rows(rng.CHANGE, ["name"], [["change_title", "=", title[:140]], ["asked_by", "=", seen.user], ["workflow_state", "=", rng.DRAFT], ["asked", "=", 0], ["starting_range", "=", 1]], order_by="modified desc", limit=1)
             body = {**body, "change": lost[0]["name"]} if lost else body
         doc = self.draft(door, seen, body, title, starting_range=1, reason=ALREADY_SELL)
-        have = {(x["item"], x.get("cluster")): x["name"] for x in door.rows(rng.LINE, ["name", "item", "cluster"], [["range_change", "=", doc["name"]]])}
+        have = {(x["item"], x.get("cluster")): x["name"] for x in door.rows(rng.LINE, ["name", "item", "color", "cluster"], [["range_change", "=", doc["name"]]]) if not x.get("color")}      # a color's line is hers
         if body.get("first"):                                # the suggestion was corrected since the answer that was lost
             self.drop_lines(door, doc["name"], [n for k, n in have.items() if k not in put][:DROP_MAX])
         more = self.figured(seen, body, doc, put)

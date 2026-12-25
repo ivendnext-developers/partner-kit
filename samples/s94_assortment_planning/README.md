@@ -10,7 +10,7 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 | **Store cluster** | a name and its stores (*Flagship*, *Main street*, *Small*). **Read sales** puts each store's sales of the category beside it, as a week's sales |
 | **Range change** | items to add or take out, for a cluster or one store, with their days. A new item names a similar one. **Send for approval** works the change out: how many stores get a level, on which day, and where nothing would be ordered. One person approves or rejects |
 | **First order**, on a line | how many of a new item each store of the cluster gets, one color at a time. The app splits it by size, rounds what is bought to the item's least order and buying unit, and says before the approval what will be drafted. Once approved, each store has a draft request to buy or to move, and a warehouse that fills stores has one for what it must buy. A buyer submits them. The item's reorder level starts once those goods have arrived |
-| **Size curve** | how the sizes of a style share a buy: what each size sold in the cluster, in how many stores it ran out, and the share it gets. The planner may type a share |
+| **Size curve** | how the sizes of a style share a buy: what each size sold in the cluster, in how many stores it ran out, and the share it gets. Each line has its own. The planner may type a share, and the line uses it when its change is next sent |
 | **Range line** | the plan itself: which item (or one color of it), which cluster or store, from when to when. Only an approved change writes it. It exports as any Desk list does |
 | **Store range notice** | one for each store and change: what joins, what leaves, and what became of each size. It goes to the store's own e-mail address once the change is approved. **Draft the order** drafts what the store's levels call for today |
 
@@ -90,7 +90,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - Make a cluster of two stores that sell an item, and press **Open the range plan** on it.
 - Pick an item group, press **Start from what sold**, then **Make this the range**, and approve it with *Range approver*.
 - Press a new item's cell, give the day and the item it is like, and press **Add to**. Press **Send for approval**, open the change under *Range change* and read *Line by line*.
-- Open a line of the change, name one color of the style, choose *The same for each store* under **First order**, type 6 under **A store gets** and save. Press **Send for approval**: the line says how many of each size every store gets.
+- Press **Actions**, **Take back**. Open the line, name one color of the style, choose *The same for each store* under **First order**, type 6 under **A store gets** and save. Press **Send for approval** on the change again: the line says how many of each size the stores get in all, and the store's notice says its own.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.
 
@@ -104,7 +104,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - One color and its first order are typed on the change's line in Desk, or imported. The page *Range plan* plans a style whole; it shows which of its colors are in range by a line of their own.
 - It refuses nothing at the till. An item outside a store's range can still be sold there.
 - It hands no file to the browser: the plan is taken out as a spreadsheet from the list *Range line*.
-- A size or a color made after a change was approved gets no level by itself. *Range plan* names it under *A new size of a ranged style*; press the cell, then **Start its new sizes**. A new color starts from the color of its own style that sold most; a new size that sold nowhere has no level.
+- A size or a color made after a change was approved gets no level by itself. *Range plan* names it under *A new size of a ranged style*; press the cell, then **Start its new sizes**. A new size of a color that has a line of its own is not named: send its line again. A new color starts from the color of its own style that sold most; a new size that sold nowhere has no level.
 - The page shows at most 6,000 items and eight clusters at once: pick a smaller item group.
 
 ## Make it your own

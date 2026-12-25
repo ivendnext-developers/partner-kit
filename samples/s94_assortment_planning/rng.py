@@ -444,7 +444,8 @@ def starts_on(start: datetime.date, lead: int) -> datetime.date:
 # ---- the plan ------------------------------------------------------------------------------------------------------------
 
 
-NO_FIRST = {"first_qty": 0.0, "first_kind": "", "first_from": "", "first_unit": "", "first_factor": 0.0, "first_by": "", "first_submit": "", "first_state": "", "first_open": 0, "waits": 0}
+NO_FIRST = {"first_qty": 0.0, "first_kind": "", "first_from": "", "first_unit": "", "first_factor": 0.0, "first_by": "", "first_submit": "", "first_state": "", "first_open": 0, "first_need": 0.0, "waits": 0}
+WAITS_IN = "Its first order here is in {}, which starts its level."
 
 
 class Pair(dict):
@@ -557,7 +558,7 @@ class Plan:
         if not f:
             return self._pair(line, store, item, JOIN, max(start, self.today), result=NO_LEVEL, why="No starting level: nothing will be ordered for it.", **ranged)
         # how this store is supplied with it, or with the item it is like
-        kind = next((k for i in (item, source) if (k := (self.report.get(store, {}).get(i) or {}).get("request_type"))), "") or self.mostly.get(store) or f.kind
+        kind = next((k for i in (item, source) if (k := (self.report.get(store, {}).get(i) or {}).get("request_type"))), "") or line.get("first_order") not in (None, "", "None") and self.mostly.get(store) or f.kind
         size = f" ({self.items.size_words(source)})" if self.items.attr.get(source) else ""
         why = f"As {self.items.called(source)}{size} sold " + ("here" if f.store == store else f"at {f.store}")
         return self._pair(line, store, item, JOIN, max(starts_on(start, self._lead(row, kind)), self.today), level=f.level, qty=f.qty, most=f.most or 0.0, has_most=int(f.most is not None),
@@ -623,6 +624,10 @@ class Plan:
                      else "No store has a reorder level for it or sold it, so no ordering stops.")
             w += [line["suggested"]] if line.get("suggested") else []
             look += self._last_store(line, leaves)
+        gone = sorted(c for c in out["apart"] if line["does"] == ADD and not Book.live(self.now.line(item, line.get("cluster") or "", "" if line.get("cluster") else line.get("store") or "", c), max(line["from_date"], self.today)))
+        if gone and whole_line(line):
+            look.append(f"{what}: {named(gone)} {'was' if len(gone) == 1 else 'were'} taken out here and {'stays' if len(gone) == 1 else 'stay'} out. To bring {'it' if len(gone) == 1 else 'one'} back, add a line that names the color.")
+        out["apart"] -= set(gone)
         if out["apart"] and whole_line(line):
             w.append(f"{named(sorted(out['apart']))} {'has a line' if len(out['apart']) == 1 else 'have lines'} of {'its' if len(out['apart']) == 1 else 'their'} own here, which {'stands' if len(out['apart']) == 1 else 'stand'}.")
         if out["stands"]:
@@ -735,7 +740,7 @@ def notice_words(pairs: list, items: Items, held: dict, store: str) -> dict:
         on = [p for p in ps if not p["result"] and not p["already"]]
         bare = sum(p["result"] == NO_LEVEL for p in ps)
         firsts = [n(sum(p["first_qty"] for p in ps)) if any(p["first_qty"] for p in ps) else ""] if sent else []
-        when = lambda on: "once the first order has arrived" if all(p["waits"] for p in on) else f"from {said(min(p['day'] for p in on if not p['waits']))}"      # noqa: E731
+        when = lambda on: "once the first order has arrived" if all(p["waits"] for p in on) else f"from {said(min(p['day'] for p in on if not p['waits']))}" + ("; the rest once the first order has arrived" if any(p["waits"] for p in on) else "")      # noqa: E731
         rows.append([what, said(start), *firsts, f"level {spread([p['level'] for p in on])} and order {spread([p['qty'] for p in on])}{' a size' if items.is_style(i) else ''}, {when(on)}" + (f"; {many(bare, 'size')} with no level" if bare else "") if on
                      else "ordered here already" if any(p["already"] for p in ps) else "none: a one-off buy" if any(p["result"] == NEVER for p in ps) else "no level: nothing is ordered by itself", *([said(ps[0]["last_day"])] if off else [])])
     if rows:
@@ -784,9 +789,9 @@ def how_ordered(submits: bool, drafts: bool) -> str:
 
 def carried(pending: list, trouble: int, waits: int = 0, coming: int = 0) -> str:
     """How far an approved change is, in words. ``pending`` the pairs not done yet, as (does, day); KEEP a store that orders the
-    item already, looked at again on the day. ``waits`` the levels that wait for their first order, ``coming`` the first orders
-    whose goods have not all arrived."""
-    orders = [x for x in (f"{many(coming, 'first order')} not all arrived" if coming else "", f"{many(waits, 'level')} {'waits' if waits == 1 else 'wait'} for {'its' if waits == 1 else 'their'} first order" if waits else "") if x]
+    item already, looked at again on the day. ``waits`` the levels that wait for their first order, ``coming`` the lines
+    of first orders whose goods have not all arrived."""
+    orders = [x for x in (f"{many(coming, 'line')} of first orders not all arrived" if coming else "", f"{many(waits, 'level')} {'waits' if waits == 1 else 'wait'} for {'its' if waits == 1 else 'their'} first order" if waits else "") if x]
     if orders and not pending:
         return f"Not yet: {', '.join(orders)}."
     if pending:

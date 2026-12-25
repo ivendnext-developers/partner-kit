@@ -1073,7 +1073,8 @@
      "fieldtype": "Link",
      "label": "Size curve",
      "options": "PP RNG Size Curve",
-     "description": "How the sizes share it. Blank: made from what the similar item sold in these stores.",
+     "no_copy": 1,
+     "description": "How the sizes share it. Blank: made for this line from what the similar item sold in these stores.",
      "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
     },
     {
@@ -1281,7 +1282,7 @@
      "fieldtype": "Data",
      "label": "Yours, %",
      "columns": 1,
-     "description": "Type a share to change it; 0 for none of this size. Blank: from sales.",
+     "description": "Type a share to change it; 0 for none of it in the first order; its reorder level starts all the same. Blank: from sales.",
      "in_list_view": 1
     },
     {
@@ -1456,7 +1457,7 @@
     {
      "fieldname": "sec_sizes",
      "fieldtype": "Section Break",
-     "description": "Every line of a range change that uses this curve follows it. Type a share under Yours, save, and press Read the sizes: the other sizes share what is left."
+     "description": "Type a share under Yours, save, and press Read the sizes: the other sizes share what is left. The change uses it when it is next sent for approval: take it back first if it was sent."
     },
     {
      "fieldname": "sold",
@@ -1625,6 +1626,12 @@
      "fieldname": "first_factor",
      "fieldtype": "Float",
      "label": "Units in one",
+     "read_only": 1
+    },
+    {
+     "fieldname": "first_need",
+     "fieldtype": "Float",
+     "label": "To send on to stores",
      "read_only": 1
     },
     {

@@ -354,9 +354,9 @@ class Site:
         return out, money
 
     def open_firsts(self, codes, but: str = "", drafted_for: str = "") -> dict:
-        """{(item, store): the change whose first order has not arrived there yet}. ``drafted_for``: at that store alone, and only those
+        """{(item, store): (the change whose first order has not arrived there yet, whether that one starts the level)}. ``drafted_for``: at that store alone, and only those
         that have a request."""
         t = rng.NOTICE_LINE
-        rows = by_names(lambda b: self.door.rows(rng.NOTICE, ["store", "range_change", "change_title", f"{child(t, 'item')} as item"],
+        rows = by_names(lambda b: self.door.rows(rng.NOTICE, ["store", "range_change", "change_title", f"{child(t, 'item')} as item", f"{child(t, 'waits')} as waits"],
                                                  [["status", "=", rng.ON], [t, "first_open", "=", 1], [t, "arrived", "=", 0], [t, "does", "=", rng.JOIN], *([["store", "=", drafted_for], [t, "request", "is", "set"]] if drafted_for else []), [t, "item", "in", b]]), codes)
-        return {(r["item"], r["store"]): r.get("change_title") or r["range_change"] for r in rows if r["range_change"] != but}
+        return {(r["item"], r["store"]): (r.get("change_title") or r["range_change"], bool(rng.num(r["waits"]))) for r in sorted(rows, key=lambda r: rng.num(r["waits"])) if r["range_change"] != but}

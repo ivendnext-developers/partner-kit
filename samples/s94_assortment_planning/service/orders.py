@@ -7,7 +7,7 @@
                      buys. **Drafts only: the app's user has no right to submit one**
     once a day       ``follow_first``: what became of each. The day its goods have arrived, the item's reorder level may start
     POST /rng/start  *Start the levels now*, on a change or a notice: for a level whose first order was deleted, closed with none
-                     delivered, or sent a week ago with nothing arrived. Nothing else starts it
+                     delivered, or submitted with nothing arrived a week after its day. Nothing else starts it
     POST /rng/sizes  *Read the sizes*, on a size curve
 """
 
@@ -23,6 +23,7 @@ from retailer import REQUESTS, Late, Site, TenantError, batches, by_names, child
 FIRST = ["item", "ranged_item", "color", "does", "result", "waits", *(k for k in rng.NO_FIRST if k != "waits"), "request", "arrived"]
 MR, MRI, PO, POI = "Material Request", "Material Request Item", "Purchase Order", "Purchase Order Item"
 NOTICES = 5                          # notices read at once: up to a thousand lines each
+KEEP_LOOK_DAYS = 14                  # what a person should look at stays this long on a change that is carried out
 FEW_STORES = 6                       # a size curve of this many stores is read while the planner waits
 
 
@@ -47,6 +48,7 @@ class FirstOrders:
         site.ranks(items)
         curves = self.curves(door, site, asked, items, report, first, last)
         if wrong := buy.problems(lines, items, site.clusters, site.stores, curves, bool(rng.num(doc.get("starting_range")))):
+            door.update_many(rng.LINE, [{"name": x["name"], "size_curve": x["curve"]} for x in asked if x.get("curve")])      # where she types the shares
             raise Wrong(wrong)
         codes = {z for x in asked for z in items.opened(x["item"], x.get("color") or "")}
         stores = {s for x in asked for s in rng.scope(x, site.clusters)}
@@ -65,48 +67,37 @@ class FirstOrders:
         return {"cluster": cluster, "store": "" if cluster else line["store"]}
 
     def curves(self, door, site: Site, lines: list, items: rng.Items, report: dict, first, last) -> dict:
-        """{a line's name: its size curve}, for the lines of a style. The one the planner picked; else the one made before for the same
-        item, stores and dates; else a new one, from the similar item's sales or, without one, the item's own."""
-        out, made = {}, {}
-        for x in lines:
-            if not items.is_style(x["item"]):
-                continue
-            if x.get("size_curve"):
+        """{a line's name: its size curve}, for the lines of a style. The one the planner picked; else the line's own: made here the
+        first time from the similar item's sales or, without one, the item's own, and read again at each send, where the shares a person
+        typed on it stand. **Each line has one of its own**, so a share typed for one color or one cluster moves no other."""
+        sized, out, came = [x for x in lines if items.is_style(x["item"])], {}, {}
+        mine = {r["pair_key"]: r["name"] for r in by_names(lambda b: door.rows(rng.CURVE, ["name", "pair_key"], [["pair_key", "in", b]]), {x["name"] for x in sized})}
+        for x in sized:
+            own = mine.get(x["name"])
+            if x.get("size_curve") and x["size_curve"] != own:
                 doc = door.doc(rng.CURVE, x["size_curve"])
+                c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], title=doc.get("curve_title") or doc["name"])
+                if not c.rows:
+                    c.wrong.append("it has no sizes yet: open it and press Read the sizes")
+                elif any(rng.num(r.get("share")) != f["share"] or rng.text(r.get("note")) != f["note"] for r, f in zip(doc["sizes"], c.figures())):
+                    door.update(rng.CURVE, doc["name"], {"modified": doc["modified"], **self.read_out(c)})      # a share typed since: it shows what is used
             else:
                 source, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
-                where = self.place(site, x)
-                key = rng.key_of(f"{source} {first} {last}", where["cluster"], where["store"], color)
-                before = self.kept_curve(door, x, source, color, where)
-                doc = before or made.get(key) or next((door.doc(rng.CURVE, r["name"]) for r in door.rows(rng.CURVE, ["name"], [["pair_key", "=", key]])), None)
-                if not doc:
-                    sizes, stores = items.opened(source, color), self.curve_stores(site, where)
-                    curve = buy.Curve(buy.curve_rows(items, sizes, report, site.came(sizes, last), stores), len(stores))
-                    title = f"{items.called(source)}{', ' + color if color else ''}: {where['cluster'] or where['store']}, {rng.said(first)} to {rng.said(last)}"
-                    doc = door.insert(rng.CURVE, {"curve_title": title[:140], "item": source, "color": color, "cluster": where["cluster"] or None, "store": where["store"] or None, "pair_key": key,
-                                                  "sales_from": first.isoformat(), "sales_to": last.isoformat(), "read_on": site.today.isoformat(), **self.read_out(curve)})
-                made[key] = doc
-                x["made_curve"] = doc["name"]
-            x["curve"] = doc["name"]
-            c = out[x["name"]] = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], title=doc.get("curve_title") or doc["name"])
-            if not c.rows:
-                c.wrong.append("it has no sizes yet: open it and press Read the sizes")
+                where, doc = self.place(site, x), door.doc(rng.CURVE, own) if own else {}
+                same = (doc.get("item"), rng.fold(doc.get("color")), doc.get("cluster") or "", doc.get("store") or "") == (source, rng.fold(color), where["cluster"], where["store"])
+                yours = {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []} if same else {}
+                sizes, stores = items.opened(source, color), self.curve_stores(site, where)
+                if (source, color) not in came:
+                    came[source, color] = site.came(sizes, last)
+                like = "it" if source == x["item"] else f"{items.called(source)}{', ' + color if color else ''}"
+                title = f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}, as {like} sold from {rng.said(first)} to {rng.said(last)}"[:140]
+                c = buy.Curve(buy.curve_rows(items, sizes, report, came[source, color], stores, yours), len(stores), title)
+                body = {"curve_title": title, "item": source, "color": color, "cluster": where["cluster"] or None, "store": where["store"] or None, "sales_from": first.isoformat(), "sales_to": last.isoformat(),
+                        "read_on": site.today.isoformat(), **self.read_out(c)}
+                doc = door.update(rng.CURVE, own, {"modified": doc["modified"], **body}) if own else door.insert(rng.CURVE, {"pair_key": x["name"], **body})
+                doc = {"name": own, **(doc or {})}
+            x["curve"], out[x["name"]] = doc["name"], c
         return out
-
-    @staticmethod
-    def kept_curve(door, line: dict, source: str, color: str, where: dict) -> dict | None:
-        """The curve the app gave this line at an earlier send, where a person has typed shares on it since: a day later its dates
-        would have moved, and the shares with them."""
-        if not line.get("had_curve"):
-            return None
-        try:
-            doc = door.doc(rng.CURVE, line["had_curve"])
-        except TenantError as e:
-            if e.code != 404:
-                raise
-            return None
-        same = (doc.get("item"), rng.fold(doc.get("color")), doc.get("cluster") or "", doc.get("store") or "") == (source, rng.fold(color), where["cluster"], where["store"])
-        return doc if same and any(rng.text(r.get("yours")) for r in doc.get("sizes") or []) else None
 
     @staticmethod
     def read_out(curve: buy.Curve) -> dict:
@@ -174,38 +165,57 @@ class FirstOrders:
             door.update(rng.NOTICE, notice, {"lines": doc["lines"], "modified": doc["modified"]})
 
     def draft_first(self, door, site: Site, end: float) -> int:
-        """The approved first orders as draft requests, a store at a time. One that a cut-off pass made already is found by the change it
-        names, and taken; one the site refused is tried again the next day."""
+        """The approved first orders as draft requests, a store at a time, and after them what the warehouses buy to fill the stores. One
+        that a cut-off pass made already is found by the change it names, and taken; one the site refused is tried again the next day."""
         count, t, groups = 0, rng.NOTICE_LINE, {}
         todo = [[t, "first_open", "=", 1], [t, "request", "is", "not set"]]
         for c in door.rows(rng.CHANGE, ["name", "change_title"], [["decided", "=", rng.YES], ["approved_on", "is", "set"], ["to_draft", "=", 1]], order_by="approved_on asc, name asc"):
             name = c["name"]
-            for store in sorted({r["store"] for r in door.rows(rng.NOTICE, ["store"], [["range_change", "=", name], ["status", "=", rng.ON], *todo])}):
-                if time.monotonic() > end:
-                    raise Late
-                count += self.draft_store(door, site, c, store, self.first_rows(door, ["range_change", "=", name], ["store", "=", store], *todo), groups)
+            book = site.book({r["item"] for r in door.rows(rng.LINE, ["item"], [["range_change", "=", name]])})
+            for does in (rng.JOIN, rng.BUY):
+                which = [*todo, [t, "does", "=", does]]
+                for store in sorted({r["store"] for r in door.rows(rng.NOTICE, ["store"], [["range_change", "=", name], ["status", "=", rng.ON], *which])}):
+                    if time.monotonic() > end:
+                        raise Late
+                    count += self.draft_store(door, site, c, store, self.first_rows(door, ["range_change", "=", name], ["store", "=", store], *which), groups, book)
             door.update(rng.CHANGE, name, {"to_draft": 0, "followed_on": site.today.isoformat()})
-            self.look_again(door, name, site.today)
+            self.look_again(door, site, name)
         return count
 
-    def draft_store(self, door, site: Site, change: dict, store: str, rows: list, groups: dict) -> int:
-        """One store's drafts. ``groups`` {item: its category}, kept from store to store."""
-        name, codes, new, todo, count = change["name"], {p["item"] for p in rows}, [], [], 0
-        groups.update({r["name"]: r for r in by_names(lambda b: door.rows("Item", ["name", "item_group"], [["name", "in", b]]), codes - set(groups))})
-        made = {(r["type"], r["item"]): r["name"] for r in door.rows(MR, ["name", "material_request_type as type", f"{child(MRI, 'item_code')} as item"], [[rng.FIELD, "=", name], ["docstatus", "<", 2], [MRI, "warehouse", "=", store]])}
-        taken = site.open_firsts(codes, name, store)
+    def draft_store(self, door, site: Site, change: dict, store: str, rows: list, groups: dict, book: rng.Book) -> int:
+        """One store's drafts, or one warehouse's. ``groups`` {item: its category and least order}, kept from store to store."""
+        name, codes, new, todo, count, today = change["name"], {p["item"] for p in rows}, [], [], 0, site.today
+        groups.update({r["name"]: r for r in by_names(lambda b: door.rows("Item", ["name", "item_group", "min_order_qty"], [["name", "in", b]]), codes - set(groups))})
+        joins = rows[0]["does"] == rng.JOIN
+        # a store that fills others has two requests, its own and what it sends on: each finds its own again
+        others = {r["request"] for r in self.first_rows(door, ["range_change", "=", name], ["store", "=", store], [rng.NOTICE_LINE, "request", "is", "set"]) if (r["does"] == rng.JOIN) != joins}
+        made = {(r["type"], r["item"]): r["name"] for r in door.rows(MR, ["name", "material_request_type as type", f"{child(MRI, 'item_code')} as item"], [[rng.FIELD, "=", name], ["docstatus", "<", 2], [MRI, "warehouse", "=", store]]) if r["name"] not in others}
+        taken, undrafted = site.open_firsts(codes, name, store) if joins else {}, {} if joins else self.undrafted(door, name, store)
         for p in rows:
-            if p["does"] == rng.JOIN and (other := taken.get((p["item"], store))):      # approved since this one was worked out
-                new.append((p["notice"], p["line"], {"first_state": f"Not drafted again: {other} has one"[:140], "first_open": 0, "waits": 0, "first_qty": 0,
-                                                     **({} if p["result"] else {"result": rng.NOT_NEEDED, "why": f"It already has a first order here, in {other}: that one starts its level."[:140]})}))
-            elif (was := made.get((p["first_kind"], p["item"]))):
-                new.append((p["notice"], p["line"], {"request": was, "first_state": buy.DRAFTED}))
+            days = {k: max(d, today).isoformat() for k in ("first_by", "first_submit") if (d := rng.day(p.get(k)))}      # approved after its day: from today
+            p.update(days)
+            if (was := made.get((p["first_kind"], p["item"]))):
+                new.append((p["notice"], p["line"], {"request": was, "first_state": buy.DRAFTED, **days}))
+                continue
+            why, more = "", {}
+            if joins and not book.first_day(store, p["ranged_item"], today, p.get("color") or ""):
+                why, more = "it is not in this store's range", {} if p["result"] else {"result": rng.NOT_NEEDED, "why": "It is not in this store's range any more."}
+            elif joins and (p["item"], store) in taken:      # approved since this one was worked out
+                other, starts = taken[p["item"], store]
+                why, more = f"{other} has its first order here", {"result": rng.NOT_NEEDED, "why": rng.WAITS_IN.format(other)[:140]} if starts and not p["result"] else {}
+            elif (less := undrafted.get(p["item"], 0.0)):    # stores it was to fill get none from this change
+                left = rng.num(p["first_need"]) - less
+                p["first_qty"] = buy.bought(left, rng.num(groups.get(p["item"], {}).get("min_order_qty")), rng.num(p["first_factor"]) if p.get("first_unit") else 0.0) if left > 1e-6 else 0.0
+                why, days = "" if p["first_qty"] else "the stores it was to fill get none from this change", {**days, **({"first_qty": p["first_qty"], "first_need": left} if p["first_qty"] else {})}
+            if why:
+                new.append((p["notice"], p["line"], {"first_state": f"{buy.NOT_DRAFTED}{why}"[:140], "first_open": 0, "waits": 0, **more}))
             else:
                 todo.append(p)
+                new.append((p["notice"], p["line"], days))
         for (kind, source), lots in buy.requests(todo, rng.Items(groups.values())).items():
             for lot in lots:
                 try:
-                    got = door.insert(MR, buy.body(kind, source, store, (site.stores.get(store) or {}).get("company"), lot, change.get("change_title") or name, name, site.today))["name"]
+                    got = door.insert(MR, buy.body(kind, source, store, (site.stores.get(store) or {}).get("company"), lot, change.get("change_title") or name, name, today))["name"]
                     told = {"request": got, "first_state": buy.DRAFTED}
                     count += 1
                 except TenantError as e:
@@ -216,11 +226,20 @@ class FirstOrders:
         self.put_lines(door, new)
         return count
 
+    def undrafted(self, door, change: str, warehouse: str) -> dict:
+        """{item: what this warehouse was to send to stores whose first order is not drafted after all}."""
+        t, out = rng.NOTICE_LINE, {}
+        for p in self.first_rows(door, ["range_change", "=", change], [t, "first_from", "=", warehouse], [t, "first_open", "=", 0], [t, "request", "is", "not set"]):
+            out[p["item"]] = out.get(p["item"], 0.0) + rng.num(p["first_qty"])
+        return out
+
     # ---- what became of them -----------------------------------------------------------------------------------------------------
 
     def follow_first(self, door, site: Site, end: float) -> int:
         """Once a day, for each approved change with first orders that is not carried out yet."""
         rows = door.rows(rng.CHANGE, ["name", "followed_on", "approved_on"], [["decided", "=", rng.YES], ["approved_on", "is", "set"], ["submit_by", "is", "set"], ["carried_out", "=", 0]])
+        for r in door.rows(rng.CHANGE, ["name"], [["carried_out", "=", 1], ["first_look", "is", "set"], ["followed_on", "<", (site.today - datetime.timedelta(days=KEEP_LOOK_DAYS)).isoformat()]]):
+            door.update(rng.CHANGE, r["name"], {"first_look": ""})      # what to do today, of a change long done
         todo = sorted((r["name"], rng.day(r["approved_on"])) for r in rows if str(r.get("followed_on") or "")[:10] != site.today.isoformat())
         for name, since in todo:
             if time.monotonic() > end:
@@ -254,7 +273,7 @@ class FirstOrders:
             self.put_lines(door, new)
             self.no_longer_ranged(door, site, names)
         door.update(rng.CHANGE, change, {"followed_on": today.isoformat(), **({"begun": 1} if arrived else {}), **({"to_draft": 1} if undrafted else {})})      # goods are in a store: it can be canceled no more
-        self.look_again(door, change, today)
+        self.look_again(door, site, change)
 
     @staticmethod
     def notices(door, change: str) -> list:
@@ -293,11 +312,13 @@ class FirstOrders:
             self.put_lines(door, [(p["notice"], p["line"], {"waits": 0, "result": rng.NOT_NEEDED, "why": "A later change took it out of this store's range."})
                                   for p in rows if not book.first_day(p["store"], p["ranged_item"], site.today, p.get("color") or "")])
 
-    def look_again(self, door, change: str, today: datetime.date) -> None:
+    def look_again(self, door, site: Site, change: str) -> None:
         """What a person should do about the first orders today, and how far the change is."""
         names = {r["item"]: r.get("item_name") or r["item"] for r in door.rows(rng.LINE, ["item", "item_name"], [["range_change", "=", change]])}
-        rows = (p for some in self.notices(door, change) for p in self.first_rows(door, ["name", "in", some]))
-        door.update(rng.CHANGE, change, {"first_look": buy.to_look_at(rows, lambda i: names.get(i, i), today)})
+        rows, book, today = (p for some in self.notices(door, change) for p in self.first_rows(door, ["name", "in", some])), site.book(set(names)), site.today
+        (c,) = door.rows(rng.CHANGE, ["approved_on", "submit_by"], [["name", "=", change]])
+        late = (rng.day(c["approved_on"]) - by).days if (by := rng.day(c.get("submit_by"))) and c.get("approved_on") else 0
+        door.update(rng.CHANGE, change, {"first_look": buy.to_look_at(rows, lambda i: names.get(i, i), today, lambda p: book.first_day(p["store"], p["ranged_item"], today, p.get("color") or ""), late)})
         self.how_far(door, change)
 
     # ---- a person's press ----------------------------------------------------------------------------------------------------------
@@ -309,11 +330,11 @@ class FirstOrders:
         mine = [p for p in waits if buy.may_start(p, site.today)]
         if not mine:
             return (f"{rng.many(len(waits), 'level')} here {'waits' if len(waits) == 1 else 'wait'} for {'its' if len(waits) == 1 else 'their'} first order to arrive, and start{'s' if len(waits) == 1 else ''} then. "
-                    "This press is for a first order that was deleted, closed with none delivered, or sent a week ago with nothing arrived." if waits else "No level here waits for a first order."), "info"
+                    "This press is for a first order that was deleted, closed with none delivered, or submitted with nothing arrived a week after the day it was needed." if waits else "No level here waits for a first order."), "info"
         self.put_lines(door, [(p["notice"], p["line"], {"waits": 0, "day": site.today.isoformat()}) for p in mine])
         for change in {p["range_change"] for p in mine}:
             door.update(rng.CHANGE, change, {"carried_out": 0})
-            self.look_again(door, change, site.today)
+            self.look_again(door, site, change)
         return f"{rng.many(len(mine), 'level')} {'starts' if len(mine) == 1 else 'start'} within five minutes, and {'orders its item' if len(mine) == 1 else 'order their items'} from then on.", "success"
 
     # ---- a change canceled ------------------------------------------------------------------------------------------------------------
@@ -327,8 +348,23 @@ class FirstOrders:
         gone = {k for k, (state, items) in now.items() if state == 0 and items <= ours}
         for k in sorted(gone):
             door.delete(MR, k)
-        self.put_lines(door, [(p["notice"], p["line"], {"first_open": 0, "waits": 0, "first_state": "Still open: the change was canceled" if p.get("request") in now and p["request"] not in gone else buy.DELETED}) for p in rows])
+        self.put_lines(door, [(p["notice"], p["line"], {"first_open": 0, "waits": 0, "first_state": "Still open: the change was canceled" if p.get("request") in now and p["request"] not in gone else buy.DELETED}) for p in rows if p.get("request") or rng.num(p.get("first_open"))])
+        self.start_without(door, change, {(p["item"], p["store"]) for p in rows})
         left = sorted(k for k, (state, _i) in now.items() if state == 1)
         kept = sorted(k for k, (state, _i) in now.items() if state == 0 and k not in gone)
         return "\n".join([f"{rng.many(len(left), 'request')} {'was' if len(left) == 1 else 'were'} submitted before this was canceled: {rng.named(left)}. Stop {'it' if len(left) == 1 else 'them'} if the goods are not wanted."] * bool(left)
                          + [f"{rng.named(kept)}: somebody added lines to {'this draft' if len(kept) == 1 else 'these drafts'}, so {'it was' if len(kept) == 1 else 'they were'} left. Delete {'it' if len(kept) == 1 else 'them'} if the goods are not wanted."] * bool(kept))
+
+    def start_without(self, door, change: str, gone: set) -> None:
+        """Levels of other changes that left the start to a first order of this one, which is canceled: they start on their own day."""
+        t, by = rng.NOTICE_LINE, {}
+        title = rng.text(door.doc(rng.CHANGE, change).get("change_title")) or change
+        for p in by_names(lambda b: door.rows(rng.NOTICE, ["name as notice", "store", "range_change", *(f"{child(t, f)} as {a}" for f, a in (("name", "line"), ("item", "item"), ("ranged_item", "ranged_item"), ("why", "why")))],
+                                              [["status", "=", rng.ON], ["range_change", "!=", change], [t, "result", "=", rng.NOT_NEEDED], [t, "item", "in", b]]), {i for i, _s in gone}):
+            if (p["item"], p["store"]) in gone and rng.text(p.get("why")) == rng.WAITS_IN.format(title)[:140]:
+                by.setdefault(p["range_change"], []).append(p)
+        for other, rows in by.items():
+            self.put_lines(door, [(p["notice"], p["line"], {"result": "", "why": ""}) for p in rows])
+            look = f"{title} was canceled, and its first orders with it: the levels of {rng.named(sorted({p['ranged_item'] for p in rows}))} at {rng.named(sorted({p['store'] for p in rows}))} start on their own day. For a first order, send a new change."
+            door.update(rng.CHANGE, other, {"carried_out": 0, "needs_look": "\n".join(x for x in (look, door.doc(rng.CHANGE, other).get("needs_look")) if x)})
+            self.how_far(door, other)
