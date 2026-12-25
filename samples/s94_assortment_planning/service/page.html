@@ -17,6 +17,7 @@
     <div class="rng-seg" role="group" aria-label="View">
       <button id="see-clusters" type="button" class="ivn-chip" aria-pressed="true">By cluster</button>
       <button id="see-store" type="button" class="ivn-chip" aria-pressed="false">One store</button>
+      <button id="see-buy" type="button" class="ivn-chip planner" aria-pressed="false">Buy</button>
     </div>
   </header>
   <p id="note" class="rng-info rng-note" role="status" dir="auto" hidden></p>
@@ -24,6 +25,7 @@
   <section id="pickers" class="ivn-card rng-pickers" hidden>
     <div class="rng-pick"><label class="ivn-label" for="group">Item group</label><select id="group" class="ivn-select"></select></div>
     <div id="store-pick" class="rng-pick" hidden><label class="ivn-label" for="store">Store</label><select id="store" class="ivn-select"></select></div>
+    <div id="buy-pick" class="rng-pick" hidden><label class="ivn-label" for="buy-cluster">Cluster</label><select id="buy-cluster" class="ivn-select"></select></div>
     <div class="rng-pick"><label class="ivn-label" for="compare">Sales compared with</label>
       <select id="compare" class="ivn-select"><option value="last">The last 90 days</option><option value="year">The same days a year earlier</option><option value="pick">Pick dates</option></select></div>
     <div id="dates" class="rng-pick rng-dates" hidden>
@@ -39,7 +41,17 @@
   <section id="strip" class="rng-strip" aria-label="What needs a look" hidden></section>
 
   <div id="plan" class="rng-plan" hidden>
-    <section class="ivn-card rng-grid-card">
+    <section id="buy" class="ivn-card rng-grid-card" hidden>
+      <div id="buy-bar" class="rng-bar">
+        <input id="buy-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item">
+        <span class="ivn-spacer"></span>
+        <label class="rng-tick"><input id="buy-levels" type="checkbox"><span>Start reorder levels for these items</span></label>
+      </div>
+      <div id="buy-none" class="ivn-empty rng-first" hidden></div>
+      <div id="buy-wrap" class="rng-wrap" tabindex="0" aria-label="First orders"><table class="rng-table rng-buy"><thead><tr id="buy-heads"></tr></thead><tbody id="buy-body"></tbody></table></div>
+      <p id="buy-foot" class="rng-foot ivn-muted" dir="auto"></p>
+    </section>
+    <section id="grid-card" class="ivn-card rng-grid-card">
       <div class="rng-bar">
         <input id="q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item">
         <span id="filters" class="rng-chips" role="group" aria-label="Show"></span>
@@ -116,6 +128,24 @@
   <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="p-do" disabled>Add the differences</button></div>
 </dialog>
 
+<dialog class="ivn-dialog rng-wide-dialog" id="d-buy" aria-labelledby="b-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="b-title" dir="auto"></h2></div>
+  <div class="ivn-dialog-body ivn-stack" id="b-body"></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn ivn-btn-primary" type="button" data-ivn-close="ok">Close</button></div>
+</dialog>
+
+<dialog class="ivn-dialog" id="d-colors" aria-labelledby="k-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="k-title" dir="auto"></h2></div>
+  <div class="ivn-dialog-body ivn-stack" id="k-body"></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="k-do">Plan these colors</button></div>
+</dialog>
+
+<dialog class="ivn-dialog" id="d-own" aria-labelledby="o-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="o-title" dir="auto"></h2></div>
+  <div class="ivn-dialog-body ivn-stack" id="o-body"></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="o-do">Save for this store</button></div>
+</dialog>
+
 <dialog class="ivn-dialog" id="d-said" aria-labelledby="s-title">
   <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="s-title"></h2></div>
   <div class="ivn-dialog-body ivn-stack" id="s-body"></div>
@@ -123,6 +153,7 @@
 </dialog>
 
 <script src="ivn-kit.js"></script>
+<script src="buy.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

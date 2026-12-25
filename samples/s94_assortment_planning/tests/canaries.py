@@ -24,6 +24,8 @@ M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.Ma
 PJ, J = "service/page.js", "test_page_js.PageTest."
 BY, OR = "buy.py", "service/orders.py"
 BC, BD, BB, BR = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Request"))
+BV, BU = "service/buyview.py", "service/buy.js"
+VS, VH, VP, VO, VC, VF, VR = (f"test_buyview.{x}Test." for x in ("Shown", "Shares", "Pack", "Own", "Colors", "Follow", "Reading"))
 OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "Move", "Cancel", "Curve", "Color"))
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
@@ -68,7 +70,7 @@ CANARIES = [
     ("a pass leaves a press's notices alone", S, ', ["progress", "is", "not set"]]), waiting)', "]), waiting)", C + "test_a_pass_that_meets_a_press_leaves_its_notices_alone"),
     ("a day the app filled in is worked out anew", S, "                if str(x.get(k) or \"\") == v:\n", "                if False:\n", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
     ("a day the planner gave stands", S, "                if str(x.get(k) or \"\") == v:\n", "                if True:\n", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
-    ("the suggested stop is the supplier's time before the last day", S, "rng.dated(x, today, lead(x[\"item\"]), site.lasts)", "rng.dated(x, today, site.usual, site.lasts)", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
+    ("the suggested stop is the supplier's time before the last day", S, "rng.dated(x, site.today, lead(x[\"item\"]), site.lasts)", "rng.dated(x, site.today, site.usual, site.lasts)", C + "test_a_suggested_stop_follows_the_suppliers_time_and_a_last_day_moved_later"),
     ("the lead time is the item's own", R, '(kind != TRANSFER and int(num(row.get("lead_time_days")))) or self.usual', "self.usual", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
     ("the site's usual lead time counts", H, 'int(rng.num(agents.get("usual_lead_time"))) or rng.LEAD_TIME', "rng.LEAD_TIME", C + "test_the_lead_time_is_the_items_own_or_the_sites_usual_one"),
     ("a line for one store is that store's own", S, '            if x.get("store") and not rng.num(x.get("moved")):\n', "            if False:\n", C + "test_a_line_with_a_cluster_and_a_store_is_the_stores_own"),
@@ -100,7 +102,7 @@ CANARIES = [
     ("a line that cannot be done is given up", S, '[["day", ">=", floor.isoformat()]]', "[]", W + "test_what_cannot_be_done_is_given_up_after_fourteen_days"),
     ("a store's transfers are drafted too", S, 'for kind in ("Purchase", rng.TRANSFER):', 'for kind in ("Purchase",):', O + "test_a_transfer_is_drafted_too_and_what_is_left_out_says_why"),
     ("how the store is supplied with the similar item", R, "for i in (item, source) if (k :=", "for i in (item,) if (k :=", G + "test_a_store_filled_from_the_warehouse_stays_so_though_its_figure_comes_from_another"),
-    ("a store that joined writes no range line", S, 'for x in [y for x in lines if not (x.get("cluster") and x.get("store")) for y', "for x in [y for x in lines for y", K + "test_a_store_moved_to_another_cluster"),
+    ("a store that joined writes no range line", S, 'for x in [y for x in lines if x["does"] != rng.FOLLOW and not (x.get("cluster") and x.get("store")) for y', 'for x in [y for x in lines if x["does"] != rng.FOLLOW for y', K + "test_a_store_moved_to_another_cluster"),
     ("a site that submits its own requests is told so", R, "{SUBMITS if submits else DRAFTS if drafts else BY_HAND}", "{DRAFTS if drafts else SUBMITS if submits else BY_HAND}", O + "test_the_change_says_how_each_kind_of_site_orders"),
     ("a notice nobody approved drafts nothing", S, '        if doc.get("status") != rng.ON:\n', "        if False:\n", O + "test_a_notice_nobody_approved_drafts_nothing"),
     # the retailer's own steps
@@ -170,7 +172,7 @@ CANARIES = [
     ("a curve read from another item starts anew", OR, "== (source, rng.fold(color), where[", "!= (0, rng.fold(color), where[", OC + "test_a_similar_item_changed_with_shares_typed_starts_anew"),
     ("a style in colors alone has no sizes to split", OR, 'if any(items.size_of(z) for z in items.opened(x["item"], x.get("color") or ""))]', 'if items.is_style(x["item"])]', OD + "test_a_style_made_in_colors_alone_takes_a_first_order"),
     ("a category typed on a curve wins", OR, "        whole = doc.get(\"item_group\")", "        whole = not doc.get(\"item\") and doc.get(\"item_group\")", OC + "test_a_lines_own_curve_read_from_the_whole_category_stands_at_the_next_send"),
-    ("and is not read over at the next send", OR, "or doc.get(\"item_group\"):      # picked", "or False:      # picked", OC + "test_a_lines_own_curve_read_from_the_whole_category_stands_at_the_next_send"),
+    ("and is not read over at the next send", OR, "stands = doc.get(\"item_group\") or", "stands =", OC + "test_a_lines_own_curve_read_from_the_whole_category_stands_at_the_next_send"),
     ("goods on the road hold the level back", OR, " and not buy.on_road(now):", ":", OM + "test_a_level_waits_while_some_of_its_goods_are_on_the_road"),
     ("a request part of which came is not silent", BY, "        some |= {p[\"request\"]} if num(p.get(\"arrived\")) else set()\n", "", OL + "test_a_request_of_which_one_size_came_is_not_called_silent"),
     ("the press looks at the requests as they are now", OR, "        if found and not any(buy.may_start(p, site.today) for p in found):", "        if False:", OL + "test_the_press_finds_a_draft_deleted_the_same_day"),
@@ -197,7 +199,7 @@ CANARIES = [
     ("a style is read before its colors", S, 'key=lambda x: bool(x.get("color")))', "key=lambda x: 0)", OK + "test_a_style_taken_out_with_one_color_kept_reads_the_same_in_either_order"),
     ("colors that stay out are named", R, "        if gone and whole_line(line):\n", "        if False:\n", OK + "test_colors_that_went_out_with_their_style_are_named_when_it_comes_back"),
     ("one store shows the colors it has", GR, 'and (not store or self.book.orders(store, item, self.today, x["color"]))', "", OK + "test_one_store_shows_a_color_only_where_that_store_has_it"),
-    ("the page writes over no color's line", PG, 'if not x.get("color")}      # a color\'s line is changed', "}      # a color's line is changed", "test_page.ColorTest.test_a_press_on_the_style_leaves_the_colors_line_in_the_change_as_it_is"),
+    ("the page writes over no color's line", PG, 'at = lambda x: (x["item"], rng.fold(x.get("color")),', 'at = lambda x: (x["item"], "",', "test_page.ColorTest.test_a_press_on_the_style_leaves_the_colors_line_in_the_change_as_it_is"),
     # the page: whose it is
     ("a context is the site's own", PG, "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n", "    if False:\n", PO + "test_the_sites_context_opens_it_and_a_forged_or_an_old_one_does_not"),
     ("a session is the service's own", PG, "if not any(hmac.compare_digest(_sign(s.decode(), token.split(\".\")[0]), token.split(\".\")[1]) for s in secrets)", "if not secrets", PO + "test_a_session_runs_out_and_cannot_be_made_up"),
@@ -222,10 +224,10 @@ CANARIES = [
     ("the days a change is compared with are its own", PG, "if not (first and last) and not body.get(\"picked\"):", "if False:", PC + "test_the_days_a_change_is_compared_with_stay_its_own"),
     ("a large change is left to the pass", S, " and size <= SMALL) and", ") and", PC + "test_a_large_change_is_worked_out_by_the_pass"),
     ("a corrected sheet corrects the change", GR, "                if line:\n                    drop.append(line)\n", "", PP + "test_a_corrected_sheet_corrects_the_change"),
-    ("one line for an item on two rows", PG, "put = list({(x[\"item\"], x[\"cluster\"], x[\"store\"]): x for x in put}.values())", "pass", PP + "test_an_item_on_two_rows_is_one_line_and_the_later_row_stands"),
+    ("one line for an item on two rows", PG, "put = list({at(x): x for x in put}.values())", "pass", PP + "test_an_item_on_two_rows_is_one_line_and_the_later_row_stands"),
     ("a lost answer makes no second draft", PG, "body = {**body, \"change\": lost[0][\"name\"]} if lost else body", "pass", PS + "test_an_answer_that_was_lost_makes_no_second_draft"),
     ("a line changed in Desk has its own sales read", S, '.get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)', '.get("noted") for x in lines)', PS + "test_a_line_changed_in_desk_has_its_own_sales_read"),
-    ("a size made after a store's own line is named there", PG, "fresh.get((i, store), []), cells", "[], cells", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
+    ("a size made after a store's own line is named there", PG, "(got := fresh.get((i, store), {})).get(\"fresh\", []), cells", "[(got := {})][:0], cells", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
     ("a new color starts like its own style's best", R, "if same and (same != item or any(figure(", "if same or (same != item or any(figure(", PR + "test_a_color_made_after_the_plan_starts_like_its_own_styles_best"),
     ("page: an item needs a similar one where it never sold", PJ, "&& quietAt(row, k) && !likeOf(row)) out.nolevel", "&& quiet(row) && !likeOf(row)) out.nolevel", J + "test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold"),
     ("page: nothing is said of sales not read", PJ, "if (S.grid.unread && !c[1]) return [", "if (false) return [", J + "test_nothing_is_said_of_sales_that_were_not_read"),
@@ -245,6 +247,69 @@ CANARIES = [
     ("a sent change's lines are locked", MF, '"value": "PP RNG Draft"', '"value": "PP RNG Approved"', M + "test_a_sent_changes_lines_are_locked_and_a_line_names_where"),
     ("a notice goes to its store's address", MF, '"condition": "doc.status == \\"Approved\\" and doc.part == 1 and doc.store_email"', '"condition": "doc.status == \\"Approved\\" and doc.store_email"', M + "test_a_store_is_told_at_its_own_address_never_through_a_role"),
     ("the menu's heading has the app's name", MF, '    "PP RNG": "Assortment planning",\n', "", M + "test_no_code_name_is_read_by_a_person"),
+    # the view Buy
+    ("the view asks for nothing to be written", OR, "elif page is None and any(", "elif any(", VS + "test_nothing_is_written_by_looking"),
+    ("the view makes no size curve", OR, "                if page is not None:\n                    x[\"curve\"]", "                if False:\n                    x[\"curve\"]", VS + "test_nothing_is_written_by_looking"),
+    ("a store's place in the dealing is its week of the category", BV, 'site.weeks[r["store"]], site.mostly[r["store"]] = grid.about_store(got, under)', 'site.weeks[r["store"]], site.mostly[r["store"]] = 0, grid.about_store(got, under)[1]', VS + "test_what_the_view_shows_is_what_the_send_writes"),
+    ("an item's lines are worked out together", BV, '[x for x in every if x["item"] in wanted], self.whole', '[x for x in every if x["item"] in wanted][:1], self.whole', VS + "test_two_lines_of_one_item_share_a_warehouses_stock"),
+    ("a line changed since is not written over", BV, 'clash = sorted(k for k, x in have.items() if rng.text(put[k].get("seen")) != x["modified"])', "clash = []", VS + "test_a_line_somebody_changed_meanwhile_is_given_back_and_not_written"),
+    ("a line no send would take says why", BV, 'wrong = dict(w.split(": ", 1) for w in rng.problems(lines, items, site.clusters, site.stores, site.today))', "wrong = {}", VS + "test_a_line_that_cannot_be_worked_out_says_why_and_the_others_stand"),
+    ("a reader's page writes nothing", PG, 'WRITES = ("lines", "paste", "start", "send", "first", "share", "colors", "own")', 'WRITES = ("lines", "paste", "start", "send")', VS + "test_a_reader_may_look_and_not_write"),
+    ("a store not read by size counts as not read", BV, "            if not got:                                      # read before its figures were kept by size\n                continue\n", "            got = got or {\"groups\": {}, \"sizes\": {}}\n", VR + "test_a_store_not_read_by_size_yet_is_said"),
+    ("the figures by size are the report's", GR, '"sold", "a_day", "in_stock", "ran_out"', '"sold", "in_stock", "a_day", "ran_out_"', VR + "test_the_figures_by_size_say_what_the_report_said"),
+    # a line's shares, typed on the page
+    ("a copy of a picked curve stands at the send", OR, 'stands = doc.get("item_group") or doc.get("copied_from")', 'stands = doc.get("item_group")', VH + "test_a_copy_keeps_the_sales_of_the_curve_it_came_from"),
+    ("a share typed on a picked curve leaves that one alone", BV, 'picked = x.get("size_curve") and x["size_curve"] != (own or {}).get("name")', "picked = False", VH + "test_another_curve_is_picked_and_a_share_changed_on_it_makes_a_copy"),
+    ("back to its own sales forgets what was typed", BV, '"item_group": None, "copied_from": "", "sizes": []})\n            door.update(rng.LINE', '"item_group": None, "copied_from": ""})\n            door.update(rng.LINE', VH + "test_back_to_its_own_sales"),
+    ("a size the item is not made in is told apart", BV, 'if (k := rng.fold(r["size"])) in by else 0, int(k in words)]', 'if (k := rng.fold(r["size"])) in by else 0, 1]', VH + "test_what_is_known_of_each_size_is_beside_it"),
+    ("a share for a size the curve lacks is kept", BV, 'rows.append(mine := {"size": size, "sold": 0})', 'mine = {"size": size, "sold": 0}', VH + "test_a_share_for_a_size_the_similar_item_never_had"),
+    ("a whole category keeps the shares typed", BV, 'stores, {rng.fold(r["size"]): r.get("yours") for r in (own or {}).get("sizes") or []}), len(stores))\n        where', "stores, {}), len(stores))\n        where", VR + "test_a_cluster_of_many_stores_and_its_whole_category"),
+    ("no split is shown that the send would not make", BV, "if not lines or top and top not in seen.under(seen.group(body)):", "if not lines:", VR + "test_a_change_of_more_than_the_group_on_the_screen_shows_no_split"),
+    # packs, and one store's sizes
+    ("every store gets the same pack", BY, "dealt = [[q * k for k in pack]] * len(order)", "dealt = deal([curve.of(w) for w in words], [q * sum(pack)] * len(order))", VP + "test_a_pack_from_the_shares"),
+    ("a pack is counted in units", BY, "            q, more = q * sum(pack), more * sum(pack)\n", "", VP + "test_a_pack_from_the_shares"),
+    ("the pack a person typed wins", BY, "    if sizes:\n        return [sizes.get", "    if False:\n        return [sizes.get", VP + "test_the_suppliers_own_pack"),
+    ("a pack for the warehouse is a pack", BY, "[[more * k for k in pack]]", "[[more] * len(pack)]", VP + "test_a_pack_for_the_warehouse_is_a_pack_too"),
+    ("a size the item is not made in is said", BY, "strange = [w for w in sizes if w not in made]", "strange = []", VP + "test_what_is_wrong_with_a_pack_is_said"),
+    ("a store gets whole packs", BY, "if packs and (q != int(q) or more != int(more))", "if False", VP + "test_what_is_wrong_with_a_pack_is_said"),
+    ("a size no longer sold is no part of a pack", BY, 'kept = [z for z in items.opened(item, x.get("color") or "") if items.kept(z, today)]', 'kept = items.opened(item, x.get("color") or "")', VP + "test_a_size_no_longer_sold_is_no_part_of_a_pack"),
+    ("a warehouse's buy that breaks a pack is said", BY, "        if pack and a[\"buy\"] and len(", "        if False and len(", VP + "test_what_a_warehouse_has_can_break_its_packs_and_that_is_said"),
+    ("a size written twice is said", BY, "        if rng.fold(m[1]) in out:", "        if False:", VP + "test_what_is_wrong_with_a_pack_is_said"),
+    ("sizes typed for a store are its quantity", BY, "dealt = [fixed] * len(order) + (", "dealt = deal([Fraction(k) for k in fixed[::-1]], [q] * len(order)) + (", VO + "test_a_stores_sizes_typed_become_its_own_line"),
+    ("one store's line is made once", BV, "        if mine:\n            door.update(rng.LINE, mine", "        if False:\n            door.update(rng.LINE, mine", VO + "test_typed_again_it_is_the_same_line_and_nothing_for_a_store_is_no_first_order"),
+    ("only a store of one's own", BV, "if not x or store not in seen.selling:", "if not x:", VO + "test_a_person_kept_to_other_stores_may_not"),
+    ("the line for the style goes when its colors have theirs", BV, '        door.delete(rng.LINE, x["name"])\n', "", VC + "test_a_style_becomes_a_line_for_each_color_ticked"),
+    ("a color's line is no line of the style", PG, 'at = lambda x: (x["item"], rng.fold(x.get("color")),', 'at = lambda x: (x["item"], "",', VC + "test_the_grid_does_not_make_a_color_of_it_a_line_of_the_style"),
+    ("a color's new sizes are not another color's", PG, "bare = [z for z in new if its(z) and", "bare = [z for z in new if", VC + "test_a_new_size_of_a_color_with_a_line_of_its_own_is_named_and_started"),
+    # a store follows its cluster again
+    ("the store's own line goes", S, "                door.delete(rng.RANGE, name)\n", "                pass\n", VF + "test_a_store_that_kept_an_item_out_takes_it_again"),
+    ("what its cluster has joins", R, "            if rule:\n                sub =", "            if False:\n                sub =", VF + "test_a_store_that_kept_an_item_out_takes_it_again"),
+    ("what its cluster does not have stops", R, '                sub = {**line, "does": OUT, "stop_on": self.today}', '                sub = {**line, "does": OUT, "stop_on": None}', VF + "test_a_store_that_alone_had_it_stops"),
+    ("its cluster's season ends for the store too", R, '"stop_on": day(rule.get("stop_on")), "last_day": day(rule.get("to_date"))}\n', '"stop_on": None, "last_day": None}\n', VF + "test_a_season_its_cluster_has_ends_for_the_store_too"),
+    ("it starts like the item its cluster starts it like", S, 'if x.get("similar_item") and not x.get("store")}', "if False}", VF + "test_it_starts_like_the_item_its_cluster_starts_it_like"),
+    ("what its cluster has changed meanwhile is drafted once more", S, "then[x[\"name\"]] != now[x[\"name\"]]", "False", VF + "test_what_its_cluster_has_changed_while_it_waited"),
+    ("its own change is no change meanwhile", S, """            once_more = self.followed_since(door, site, lines, then.get("follows") or {})      # before this change's own lines are in the range\n            self.write_range(door, site, r["name"], lines)\n""", """            self.write_range(door, site, r["name"], lines)\n            once_more = self.followed_since(door, site, lines, then.get("follows") or {})\n""", VF + "test_nothing_is_said_where_the_change_itself_changes_the_cluster"),
+    ("canceled, the store's own line comes back", S, "door.insert_many([{\"doctype\": rng.RANGE, **x} for k, x in own.items() if k not in there])", "None", VF + "test_canceled_before_it_began_the_line_comes_back"),
+    ("only a store follows", PG, 'x.get("does") == rng.FOLLOW and x.get("store") else', 'x.get("does") == rng.FOLLOW else', VF + "test_from_the_page"),
+    # the page
+    ("what she typed is not written over by an older answer", BU, "if (r && l.modified < r.modified) continue;", "", J + "test_figures_asked_before_a_save_never_come_over_it"),
+    ("units become whole packs", BU, "count = Math.ceil(units / size - 1e-9);", "count = Math.floor(units / size);", J + "test_units_become_whole_packs_and_it_says_so"),
+    ("a pack is counted again at each of its boxes", BU, "count = Math.ceil(units / size - 1e-9); set", "count = Math.ceil(units / size - 1e-9); B.packing = units ? 0 : 0; set", J + "test_a_pack_typed_box_by_box_is_counted_again_at_each"),
+    ("packs unticked are units again", BU, "Math.round(f.a_store || r.a_store_gets)", "Math.round(r.a_store_gets)", J + "test_packs_unticked_give_the_units_back"),
+    ("nothing is saved before the pack is known", BU, "if (i.checked) { B.packing = r.a_store_gets; dialog(); }", "if (i.checked) { B.packing = r.a_store_gets; save(r, { in_packs: 1 }); }", J + "test_units_become_whole_packs_and_it_says_so"),
+    ("why a save was refused stays on the screen", BU, "P.load(false, function () { note(words, null, true); });", "note(words, null, true); P.load();", J + "test_a_save_that_is_refused_says_why_and_it_stays"),
+    ("a new style with no sales has its sizes to type", BV, "if full and (f or curve):", "if full and f:", VH + "test_a_new_style_nothing_is_known_of_has_its_shares_typed"),
+    ("a sent change takes nothing more", BV, 'if doc.get("workflow_state") != rng.DRAFT or num(doc.get("asked")):', "if False:", VH + "test_a_change_that_was_sent_takes_nothing_more"),
+    ("curves of other people's stores are not offered", BV, '(r["cluster"] in seen.clusters if r.get("cluster") else', '(True if r.get("cluster") else', VH + "test_the_curves_of_other_peoples_stores_are_not_offered"),
+    ("what is ordered there already is not counted again", BU, "return [a[0] + f.sent,", "return [a[0] + f.units,", J + "test_what_is_ordered_there_already_is_not_counted_again"),
+    ("send waits for what was typed", PJ, "buyView.settled(sendNow);", "sendNow();", J + "test_send_waits_for_what_was_typed_just_now"),
+    ("a store's own line can be given a first order", BU, "return x.first || x.store;", "return x.first;", J + "test_an_item_added_for_one_store_only_gets_its_first_order_there"),
+    ("a store's broken pack is said", BY, "] * bool(broken), \"none\"", "] * 0, \"none\"", VP + "test_a_store_whose_pack_is_broken_is_said"),
+    ("one press after the other", BU, "B.saving = (B.saving || Promise.resolve()).then(press);", "press();", J + "test_shares_typed_one_after_the_other_wait_for_each_other"),
+    ("clusters are read eight at a time", PJ, "if (a.done >= a.of && left && left.length > 8)", "if (false)", J + "test_more_than_eight_clusters_are_read_eight_at_a_time"),
+    ("an emptied box is no first order", BU, 'first_order: q ? SAME : "None"', "first_order: SAME", J + "test_emptied_it_has_no_first_order"),
+    ("a style in several colors takes no quantity", BU, "if (colors) { put(td,", "if (false) { put(td,", J + "test_a_style_in_several_colors_is_planned_by_color"),
+    ("a store with no line of its own has nothing to give up", PJ, "if (row[15] && S.one.member.length) bs.push", "if (S.one.member.length) bs.push", J + "test_a_store_follows_its_cluster_again"),
 ]
 
 

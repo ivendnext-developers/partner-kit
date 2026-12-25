@@ -39,7 +39,7 @@ class ManifestTest(unittest.TestCase):
         pair = {"item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already", "color", "request", "arrived", *rng.NO_FIRST}
         self.assertEqual(set(self.f[rng.NOTICE_LINE]) - {"item_name"}, pair)
         self.assertTrue({"in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "pair_key", "was", "read_on", "sizes", "color", "similar_color"} <= set(self.f[rng.RANGE]))
-        self.assertEqual(set(self.f[rng.READING]), {"store", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "pair_key"})
+        self.assertEqual(set(self.f[rng.READING]), {"store", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "size_figures", "pair_key"})
         self.assertTrue({"asked", "clusters_then", "asked_by", "begun", "decided", "approved_on", "canceled_on", "carried_out", "how_far", "progress", "needs_look", "totals", "what_it_does", "how_ordered", "starts_on", "stops_on", "first_orders", "submit_by", "first_look", "to_draft", "followed_on"} <= set(self.f[rng.CHANGE]))
         figures = {"what_happens", "stores", "with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "sold", "stores_sold", "a_week", "in_stock", "on_order", "stores_ordering", "ran_out"}
         self.assertTrue({"moved", "filled", "sizes", "color", "similar_color", "first_order", "a_store_gets", "for_warehouse", "filled_from", "size_curve", "level_too"} <= set(self.f[rng.LINE]))

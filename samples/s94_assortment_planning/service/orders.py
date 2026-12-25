@@ -40,14 +40,22 @@ class FirstOrders:
 
     # ---- at the send -----------------------------------------------------------------------------------------------------
 
-    def first_basis(self, door, site: Site, doc: dict, lines: list, items: rng.Items, report: dict, first, last) -> buy.First | None:
-        """Everything a first order is worked out from; None where no line has one."""
+    def first_basis(self, door, site: Site, doc: dict, lines: list, items: rng.Items, report: dict, first, last, page: set | None = None, wrong_: dict | None = None) -> buy.First | None:
+        """Everything a first order is worked out from; None where no line has one. ``page``: for the page, which saves nothing here: the
+        lines whose sizes are shown in full, for which it is read where a size ever came. A line that cannot be worked out is then
+        left out, and ``wrong_`` {its name: why}."""
         asked = [x for x in lines if buy.asks(x)]
         if not asked:
             return None
         site.ranks(items)
-        curves = self.curves(door, site, asked, items, report, first, last)
-        if wrong := buy.problems(lines, items, site.clusters, site.stores, curves, bool(rng.num(doc.get("starting_range")))):
+        curves = self.curves(door, site, asked, items, report, first, last, page)
+        wrong = buy.problems(lines, items, site.clusters, site.stores, curves, bool(rng.num(doc.get("starting_range"))), site.today)
+        if page is not None:
+            wrong_.update(w.split(": ", 1) for w in wrong)
+            for x in asked:
+                x["first_order"] = "" if x["name"] in wrong_ else x["first_order"]
+            asked = [x for x in asked if x["name"] not in wrong_]
+        elif wrong:
             door.update_many(rng.LINE, [{"name": x["name"], "size_curve": x["curve"]} for x in asked if x.get("curve")])      # where she types the shares
             raise Wrong(wrong)
         codes = {z for x in asked for z in items.opened(x["item"], x.get("color") or "")}
@@ -58,7 +66,7 @@ class FirstOrders:
         for x in asked:
             like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
             week[x["name"]] = rng.shown(like, self.curve_stores(site, self.place(site, x)), items, report, first, last, color)["a_week"]
-        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week)
+        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None)
 
     @staticmethod
     def place(site: Site, line: dict) -> dict:
@@ -66,22 +74,24 @@ class FirstOrders:
         cluster = line.get("cluster") or next((c for c in sorted(site.clusters) if line["store"] in site.clusters[c]), "")
         return {"cluster": cluster, "store": "" if cluster else line["store"]}
 
-    def curves(self, door, site: Site, lines: list, items: rng.Items, report: dict, first, last) -> dict:
+    def curves(self, door, site: Site, lines: list, items: rng.Items, report: dict, first, last, page: set | None = None) -> dict:
         """{a line's name: its size curve}, for the lines of a style. The one the planner picked; else the line's own: made here the
         first time from the similar item's sales or, without one, the item's own, and read again at each send, where the shares a person
-        typed on it stand. **Each line has one of its own**, so a share typed for one color or one cluster moves no other."""
+        typed on it stand. **Each line has one of its own**, so a share typed for one color or one cluster moves no other. ``page``: nothing
+        is saved, and where a size ever came is read for these lines alone."""
         # a style made in colors alone has nothing to split: a bag, a scarf
         sized, out, came = [x for x in lines if any(items.size_of(z) for z in items.opened(x["item"], x.get("color") or ""))], {}, {}
         mine = {r["pair_key"]: r["name"] for r in by_names(lambda b: door.rows(rng.CURVE, ["name", "pair_key"], [["pair_key", "in", b]]), {x["name"] for x in sized})}
         for x in sized:
             own = mine.get(x["name"])
             doc = door.doc(rng.CURVE, own) if own else {}
-            if x.get("size_curve") and x["size_curve"] != own or doc.get("item_group"):      # picked, or its own that she reads from a whole category
-                doc = doc if doc.get("item_group") and x.get("size_curve") in (own, None, "") else door.doc(rng.CURVE, x["size_curve"])
+            stands = doc.get("item_group") or doc.get("copied_from")      # its own, read from a whole category or copied from another
+            if x.get("size_curve") and x["size_curve"] != own or stands:
+                doc = doc if stands and x.get("size_curve") in (own, None, "") else door.doc(rng.CURVE, x["size_curve"])
                 c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], called="its size curve" if doc["name"] == own else f"the size curve {doc.get('curve_title') or doc['name']}")
                 if not c.rows:
                     c.wrong.append("it has no sizes yet: open it and press Read the sizes")
-                elif any(rng.num(r.get("share")) != f["share"] or rng.text(r.get("note")) != f["note"] for r, f in zip(doc["sizes"], c.figures())):
+                elif page is None and any(rng.num(r.get("share")) != f["share"] or rng.text(r.get("note")) != f["note"] for r, f in zip(doc["sizes"], c.figures())):
                     door.update(rng.CURVE, doc["name"], {"modified": doc["modified"], **self.read_out(c)})      # a share typed since: it shows what is used
             else:
                 source, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
@@ -89,9 +99,12 @@ class FirstOrders:
                 same = (doc.get("item"), rng.fold(doc.get("color")), doc.get("cluster") or "", doc.get("store") or "") == (source, rng.fold(color), where["cluster"], where["store"])
                 yours = {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []} if same else {}
                 sizes, stores = items.opened(source, color), self.curve_stores(site, where)
-                if (source, color) not in came:
+                if (source, color) not in came and (page is None or x["name"] in page):
                     came[source, color] = site.came(sizes, last)
-                c = buy.Curve(buy.curve_rows(items, sizes, report, came[source, color], stores, yours), len(stores))
+                c = buy.Curve(buy.curve_rows(items, sizes, report, came.get((source, color), {}), stores, yours), len(stores))
+                if page is not None:
+                    x["curve"], out[x["name"]] = own or "", c
+                    continue
                 body = {"curve_title": f"{items.named_as(x)} at {x.get('store') or x.get('cluster')}"[:140], "item": source, "color": color, "cluster": where["cluster"] or None, "store": where["store"] or None, "sales_from": first.isoformat(), "sales_to": last.isoformat(),
                         "read_on": site.today.isoformat(), **self.read_out(c)}
                 doc = door.update(rng.CURVE, own, {"modified": doc["modified"], **body}) if own else door.insert(rng.CURVE, {"pair_key": x["name"], **body})

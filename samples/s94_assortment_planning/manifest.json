@@ -3,9 +3,9 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, and shows one store's range; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The app works out no reorder quantity and submits no request. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and draft requests, and it deletes a draft of its own when its change is canceled. It reads no customer, no supplier's name, no cost and no sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The app works out no reorder quantity and submits no request. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and draft requests, and it deletes a draft of its own when its change is canceled. It reads no customer, no supplier's name, no cost and no sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
@@ -541,6 +541,14 @@
      "no_copy": 1
     },
     {
+     "fieldname": "size_figures",
+     "fieldtype": "Long Text",
+     "label": "Figures by size",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
      "fieldname": "pair_key",
      "fieldtype": "Data",
      "label": "Key",
@@ -864,6 +872,14 @@
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "own_lines",
+     "fieldtype": "Long Text",
+     "label": "Stores' own lines it took away",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
     }
    ]
   },
@@ -976,7 +992,7 @@
      "fieldname": "does",
      "fieldtype": "Select",
      "label": "What",
-     "options": "Add\nTake out",
+     "options": "Add\nTake out\nFollow its cluster",
      "reqd": 1,
      "default": "Add",
      "in_list_view": 1,
@@ -1000,7 +1016,7 @@
      "fieldtype": "Link",
      "label": "Store",
      "options": "Warehouse",
-     "description": "For one store only: leave Cluster blank. Its own line wins over its cluster's.",
+     "description": "For one store only: leave Cluster blank. Its own line wins over its cluster's, until you choose Follow its cluster.",
      "in_list_view": 1,
      "in_standard_filter": 1
     },
@@ -1065,7 +1081,7 @@
      "fieldname": "a_store_gets",
      "fieldtype": "Float",
      "label": "A store gets",
-     "description": "In all sizes together: the size curve splits it.",
+     "description": "In all sizes together: the size curve splits it. In packs: how many packs.",
      "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
     },
     {
@@ -1075,6 +1091,27 @@
      "options": "PP RNG Size Curve",
      "no_copy": 1,
      "description": "How the sizes share it. Blank: made for this line from what the similar item sold in these stores.",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "in_packs",
+     "fieldtype": "Check",
+     "label": "In packs",
+     "description": "The supplier sells it in packs of several sizes. Every store then gets whole packs, each with the same sizes.",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
+    },
+    {
+     "fieldname": "pack_size",
+     "fieldtype": "Int",
+     "label": "Units in a pack",
+     "depends_on": "eval:doc.first_order && doc.first_order != 'None' && doc.in_packs",
+     "description": "Shared among the sizes by the size curve, unless you type the pack below."
+    },
+    {
+     "fieldname": "by_size",
+     "fieldtype": "Small Text",
+     "label": "Size by size",
+     "description": "Only to type the sizes yourself, as 7: 1, 8: 2, 9: 3. What one pack holds, or, without packs, what each store gets.",
      "depends_on": "eval:doc.first_order && doc.first_order != 'None'"
     },
     {
@@ -1455,6 +1492,15 @@
      "fieldtype": "Date",
      "label": "Read on",
      "no_copy": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "copied_from",
+     "fieldtype": "Data",
+     "label": "Copied from",
+     "no_copy": 1,
+     "depends_on": "copied_from",
+     "description": "Another size curve. It is used as it stands, until you press Read the sizes.",
      "read_only": 1
     },
     {

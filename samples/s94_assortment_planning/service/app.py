@@ -65,6 +65,7 @@ import testcall  # noqa: E402
 import buy  # noqa: E402
 import rng  # noqa: E402
 from orders import FirstOrders, Wrong  # noqa: E402
+from buyview import BuyView  # noqa: E402
 from page import API, PAGES, RangePlan  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
@@ -86,7 +87,7 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class Service(RangePlan, FirstOrders):
+class Service(RangePlan, BuyView, FirstOrders):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()
@@ -121,7 +122,7 @@ class Service(RangePlan, FirstOrders):
         """The change's lines. A line that names a store is about that store alone: a cluster beside it counts only where the app
         put it there, for a store that joined the cluster or left it."""
         fields = ["name", "item", "color", "cluster", "store", "does", "from_date", "stop_on", "last_day", "similar_item", "similar_color", "moved", "filled", "sizes", "modified",
-                  "first_order", "a_store_gets", "for_warehouse", "filled_from", "size_curve", "level_too"]
+                  "first_order", "a_store_gets", "in_packs", "pack_size", "by_size", "for_warehouse", "filled_from", "size_curve", "level_too"]
         rows = sorted(door.rows(rng.LINE, fields, [["range_change", "=", change]], order_by="creation asc, name asc"), key=lambda x: bool(x.get("color")))      # a style before its colors: *take it out, keep Slate* reads the same in either order
         for x in rows:
             if x.get("store") and not rng.num(x.get("moved")):
@@ -142,7 +143,7 @@ class Service(RangePlan, FirstOrders):
         site, lines = Site(door, self.now()), self.lines(door, name)
         if not lines:
             return "It has no lines yet. Press + beside Range change line: an item, a cluster or a store, and what to do.", "warning"
-        items = site.items({x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")})
+        items = site.items(self.named(site, lines))
         wrong = self.wrong(doc, lines, items, site)
         if wrong:
             return self.put_right(door, name, wrong)
@@ -164,7 +165,7 @@ class Service(RangePlan, FirstOrders):
     @staticmethod
     def wrong(doc: dict, lines: list, items: rng.Items, site: Site) -> list:
         """What must be put right before anything is read: the range's own lines, then the first orders on them."""
-        return rng.problems(lines, items, site.clusters, site.stores, site.today) or buy.problems(lines, items, site.clusters, site.stores, {}, bool(rng.num(doc.get("starting_range"))))
+        return rng.problems(lines, items, site.clusters, site.stores, site.today) or buy.problems(lines, items, site.clusters, site.stores, {}, bool(rng.num(doc.get("starting_range"))), site.today)
 
     @staticmethod
     def put_right(door, name: str, wrong: list) -> tuple[str, str]:
@@ -177,40 +178,58 @@ class Service(RangePlan, FirstOrders):
         that was changed in Desk since, to another item or cluster, has lost them."""
         return bool(rng.num(doc.get("starting_range"))) and all(json.loads(x.get("filled") or "{}").get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)
 
+    @staticmethod
+    def named(site: Site, lines: list) -> set:
+        """The items these lines are about, with those they start like: for a store that follows its cluster again, what the cluster's own
+        lines start like."""
+        back = {x["item"] for x in lines if x["does"] == rng.FOLLOW}
+        return {x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")} | {x["similar_item"] for x in (site.book(back).lines.values() if back else ()) if x.get("similar_item") and not x.get("store")}
+
+    @staticmethod
+    def follows(site: Site, lines: list) -> dict:
+        """{a line that has a store follow its cluster again: what those clusters have there now}: compared again at the approval."""
+        back = [x for x in lines if x["does"] == rng.FOLLOW]
+        book = site.book({x["item"] for x in back}) if back else None
+        return {x["name"]: sorted([c, rng.fold(y.get("color")), str(y.get("from_date") or "")[:10], str(y.get("stop_on") or "")[:10], str(y.get("to_date") or "")[:10], int(book.live(y, site.today))]
+                                  for y in book.lines.values() if y["item"] == x["item"] and (c := y.get("cluster")) in book.member.get(x["store"], ())) for x in back}
+
+    @staticmethod
+    def prepared(site: Site, doc: dict, lines: list, items: rng.Items) -> tuple[list, dict]:
+        """The lines ready to be worked out: their days filled in, their colors as the item spells them. And {a line's name: the days a
+        person gave}."""
+        for x in lines:                                      # a day this app filled in before, and nobody changed since
+            for k, v in json.loads(x.get("filled") or "{}").items():
+                if str(x.get(k) or "") == v:
+                    x[k] = None
+            x["start_levels"] = doc.get("start_levels", 1)
+            x["color"] = items.colors(x["item"]).get(rng.fold(x.get("color")), "")
+            if x.get("similar_color"):
+                x["similar_color"] = items.colors(x["similar_item"]).get(rng.fold(x["similar_color"]), x["similar_color"]) if x.get("similar_item") else ""
+        typed = {x["name"]: {k for k in ("from_date", "stop_on") if x.get(k)} for x in lines}
+
+        def lead(item):                                      # the longest its supplier takes for any of its sizes
+            return max((int(rng.num((items.row.get(z) or {}).get("lead_time_days"))) for z in items.opened(item)), default=0) or site.usual
+        return [rng.dated(x, site.today, lead(x["item"]), site.lasts) for x in lines], typed
+
     def work_out(self, door, site: Site, doc: dict, lines: list, items: rng.Items, end: float) -> tuple[str, str]:
         """The change opened into pairs, each store's notice written, and the change sent to its approver."""
         name, today = doc["name"], site.today
         last = rng.day(doc.get("sales_to")) or today - datetime.timedelta(days=1)
         first = rng.day(doc.get("sales_from")) or last - datetime.timedelta(days=rng.DAYS - 1)
         last = max(first, min(last, today - datetime.timedelta(days=1)))
-        read = {(x["name"], x["modified"]) for x in lines}
-        for x in lines:                                      # a day this app filled in before, and nobody changed since
-            for k, v in json.loads(x.get("filled") or "{}").items():
-                if str(x.get(k) or "") == v:
-                    x[k] = None
-            x["start_levels"] = doc.get("start_levels", 1)
-            x["color"] = items.colors(x["item"]).get(rng.fold(x.get("color")), "")      # as the item spells it
-        typed = {x["name"]: {k for k in ("from_date", "stop_on") if x.get(k)} for x in lines}
-
-        def lead(item):                                      # the longest its supplier takes for any of its sizes
-            return max((int(rng.num((items.row.get(z) or {}).get("lead_time_days"))) for z in items.opened(item)), default=0) or site.usual
-        lines = [rng.dated(x, today, lead(x["item"]), site.lasts) for x in lines]
-        named = {x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")}
+        read, (lines, typed) = {(x["name"], x["modified"]) for x in lines}, self.prepared(site, doc, lines, items)
+        named = self.named(site, lines)
         codes = {z for i in named for z in (i, *items.opened(i))}
         book, start = site.book({x["item"] for x in lines}), bool(rng.num(doc.get("starting_range")))
         stores = {s for x in lines for s in rng.scope(x, site.clusters)}
         for x in lines:                                      # a new item may start from the other stores of the group
-            if x["does"] == rng.ADD:
+            if x["does"] != rng.OUT:
                 stores |= site.clusters.get(x.get("cluster") or "", set()).union(*(site.clusters[c] for c in book.member.get(x.get("store") or "", ())))
         stores &= set(site.stores)
         told = (lambda k: door.update(rng.CHANGE, name, {"progress": f"Reading sales: {k} of {rng.many(len(stores), 'store')}"})) if len(stores) > FEW else None
         group = site.group_of({items.row[i].get("item_group") for i in codes if i in items.row})
-        leaving = {z for x in lines if x["does"] == rng.OUT for z in items.opened(x["item"])}
+        leaving = {z for x in lines if x["does"] != rng.ADD for z in items.opened(x["item"])}
         noted = self.noted(doc, lines)
-        colors = {x["item"]: x["similar_item"] for x in lines if x.get("similar_color")}
-        for x in lines:
-            if x.get("similar_color"):
-                x["similar_color"] = items.colors(colors[x["item"]]).get(rng.fold(x["similar_color"]), x["similar_color"]) if x.get("similar_item") else ""
         held, levels, orders = ({}, {}, {}) if start else together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
         report = {} if noted else site.sold(stores, group, first, last, codes, end, told)
         # a starting range writes down what the stores already sell: nothing starts, nothing stops, so it has no pairs
@@ -228,7 +247,8 @@ class Service(RangePlan, FirstOrders):
         for x in [] if noted else lines:
             figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last, x["color"]), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
             auto = {k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}
-            row = {"name": x["name"], "cluster": x.get("cluster") or None, "color": x["color"], **days, "filled": json.dumps(auto), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"], x["color"])), "size_curve": x.get("curve") or x.get("size_curve") or None, **figs}
+            row = {"name": x["name"], "cluster": x.get("cluster") or None, "color": x["color"], **days, "filled": json.dumps(auto), "stores": len(rng.scope(x, site.clusters)), "sizes": json.dumps(items.opened(x["item"], x["color"])), "size_curve": x.get("curve") or x.get("size_curve") or None, **figs,
+                   **({"a_store_gets": gets} if buy.asks(x) and (gets := buy.one_store(x)[0]) != rng.num(x.get("a_store_gets")) else {})}      # sizes typed for a store say its quantity
             if plan:
                 y = plan.of_line[x["name"]]
                 look += y["look"]
@@ -244,7 +264,7 @@ class Service(RangePlan, FirstOrders):
         days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
         door.update(rng.CHANGE, name, {
             "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters),
-            "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
+            "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "follows": self.follows(site, lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
             **(first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}), "first_look": "",
             "needs_look": rng.first_of(look), "what_it_does": rng.change_words(plan, lines) if plan else "",
             "how_ordered": "The starting range: no level starts, none stops, and no store gets a notice." if start else rng.how_ordered(site.submits, site.drafts)})
@@ -306,7 +326,7 @@ class Service(RangePlan, FirstOrders):
         for r in door.rows(rng.CHANGE, ["name"], [["asked", "=", 1], ["workflow_state", "=", rng.DRAFT]], order_by="modified asc"):
             left = end - time.monotonic()
             doc, lines = door.doc(rng.CHANGE, r["name"]), self.lines(door, r["name"])
-            items = site.items({x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")})
+            items = site.items(self.named(site, lines))
             wrong = self.wrong(doc, lines, items, site) if lines else ["It has no lines."]
             try:
                 if wrong:
@@ -342,6 +362,7 @@ class Service(RangePlan, FirstOrders):
         todo = door.rows(rng.CHANGE, ["name", "starting_range", "needs_look", "clusters_then"], [["decided", "=", rng.YES], ["approved_on", "is", "not set"]], order_by="modified asc")
         for r in todo:
             lines, start, then = self.lines(door, r["name"]), bool(rng.num(r.get("starting_range"))), json.loads(r.get("clusters_then") or "{}")
+            once_more = self.followed_since(door, site, lines, then.get("follows") or {})      # before this change's own lines are in the range
             self.write_range(door, site, r["name"], lines)
             # one at a time: a notice of 1,000 lines is saved whole, and one already told is not read again
             for x in door.rows(rng.NOTICE, ["name", "store", "joins", "leaves", "part"], [["range_change", "=", r["name"]], ["status", "=", rng.PROPOSED]]):
@@ -352,10 +373,28 @@ class Service(RangePlan, FirstOrders):
             if not start:
                 self.joined_since(door, site, lines, then.get("stores") or {})
             words = {"carried_out": 1, "how_far": "Carried out: the starting range is written down."} if start else {}
+            if once_more:
+                words["needs_look"] = "\n".join(x for x in (once_more, r.get("needs_look")) if x)
             if (gone := then.get("lines", 0) - len(lines)) > 0:       # Desk lets a planner delete a line of a change that was sent
-                words["needs_look"] = "\n".join(x for x in (f"{rng.many(gone, 'line')} deleted after it was sent: nothing happens for {'it' if gone == 1 else 'them'}, whatever a store's notice says.", r.get("needs_look")) if x)
+                words["needs_look"] = "\n".join(x for x in (f"{rng.many(gone, 'line')} deleted after it was sent: nothing happens for {'it' if gone == 1 else 'them'}, whatever a store's notice says.", words.get("needs_look") or r.get("needs_look")) if x)
             door.update(rng.CHANGE, r["name"], {"approved_on": site.today.isoformat(), **words})
         return len(todo)
+
+    def followed_since(self, door, site: Site, lines: list, then: dict) -> str:
+        """A store was to follow its cluster again, and what the cluster has changed while that waited for its approver: this change's
+        levels and stops are of before. The same is drafted once more, on the range as it stands now."""
+        now, late = self.follows(site, lines), {}
+        for x in lines:
+            if x["does"] == rng.FOLLOW and x["name"] in then and then[x["name"]] != now[x["name"]]:
+                late.setdefault(x["store"], []).append(x)
+        out = []
+        for store, xs in sorted(late.items()):
+            title = f"{store} follows its cluster again, once more"[:140]
+            if not door.rows(rng.CHANGE, ["name"], [["change_title", "=", title], ["workflow_state", "=", rng.DRAFT], ["asked", "=", 0]], limit=1):      # one that a cut-off pass made is there
+                name = door.insert(rng.CHANGE, {"change_title": title, "reason": "Drafted because what its cluster has changed while the first change waited for its approver. Press Send for approval."})["name"]
+                door.insert_many([{"doctype": rng.LINE, "range_change": name, "does": rng.FOLLOW, "item": x["item"], "color": x.get("color") or "", "store": store} for x in xs])
+            out.append(f"{store}: what its cluster has for {rng.named(sorted({x['item'] for x in xs}))} changed after this was sent, so its reorder levels may be of before. A change is drafted that puts them right: {title}. Send it.")
+        return "\n".join(out)
 
     def joined_since(self, door, site: Site, lines: list, then: dict) -> None:
         """A store that joined a cluster while the change waited for its approver has no notice in it: it gets a change of its
@@ -389,7 +428,13 @@ class Service(RangePlan, FirstOrders):
                                                                         [["item", "in", b]]), {x["item"] for x in lines})}
         figs = {r["name"]: r for r in door.rows(rng.LINE, ["name", "sold", "stores_sold", "a_week", "in_stock", "stores_ordering", "sizes"], [["range_change", "=", change]])}
         new, old, book = [], [], rng.Book(site.clusters, have.values())
-        for x in [y for x in lines if not (x.get("cluster") and x.get("store")) for y in book.covered(x)]:      # a style taken out whole takes its colors' lines with it
+        if gone := [y for x in lines if x["does"] == rng.FOLLOW for y in book.own(x)]:      # noted before they go, for a cancel to give them back
+            (c,) = door.rows(rng.CHANGE, ["name", "own_lines"], [["name", "=", change]])
+            kept = json.loads(c.get("own_lines") or "[]")
+            door.update(rng.CHANGE, change, {"own_lines": json.dumps(kept + [{**{k: v for k, v in y.items() if k != "name"}, "pair_key": rng.key_of(y["item"], "", y["store"], y.get("color"))} for y in gone])})
+            for name in sorted({y["name"] for y in gone}):
+                door.delete(rng.RANGE, name)
+        for x in [y for x in lines if x["does"] != rng.FOLLOW and not (x.get("cluster") and x.get("store")) for y in book.covered(x)]:      # a style taken out whole takes its colors' lines with it
             where = rng.Book.key(x)                          # by name, not by key: an item may be renamed
             was = have.get(where)
             if was and was.get("range_change") == change:
@@ -404,7 +449,7 @@ class Service(RangePlan, FirstOrders):
 
     def canceled(self, door, site: Site, end: float) -> int:
         """A change canceled before its first day: the range is as it was, and its stores are told."""
-        todo = door.rows(rng.CHANGE, ["name", "approved_on"], [["decided", "=", rng.NO], ["canceled_on", "is", "not set"]])
+        todo = door.rows(rng.CHANGE, ["name", "approved_on", "own_lines"], [["decided", "=", rng.NO], ["canceled_on", "is", "not set"]])
         for r in todo:
             put, gone = [], []
             for x in door.rows(rng.RANGE, ["name", "was"], [["range_change", "=", r["name"]]]):
@@ -414,6 +459,9 @@ class Service(RangePlan, FirstOrders):
                 raise TenantError(f"{len(lost)} range lines could not be put back", 417)
             for x in gone:
                 door.delete(rng.RANGE, x)
+            own = {x["pair_key"]: x for x in json.loads(r.get("own_lines") or "[]")}      # the stores' own lines it took away: each back, unless a later change gave the store another
+            there = {x["pair_key"] for x in by_names(lambda b: door.rows(rng.RANGE, ["pair_key"], [["pair_key", "in", b]]), own)}
+            door.insert_many([{"doctype": rng.RANGE, **x} for k, x in own.items() if k not in there])
             left = self.cancel_first(door, r["name"])
             if not r.get("approved_on"):                     # canceled before any store was told
                 self.drop_notices(door, r["name"])

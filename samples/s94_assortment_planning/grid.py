@@ -53,6 +53,42 @@ def reading(items: rng.Items, report: dict, held: dict, first: datetime.date, la
     return {k: [_short(f[SOLD]), _short(f[DAY], 4), _short(f[STOCK]), _short(f[COMING]), f[ORDERED], f[DRY], *(_short(v or 0) for v in f[LOW:])] for k, f in out.items() if any(f)}
 
 
+# what a report's line keeps of itself for the view *Buy*, which works the sizes out as the send does (``buy.First``, ``rng.Plan``)
+KEPT = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here")
+
+
+def by_size(items: rng.Items, report: dict, first: datetime.date, last: datetime.date) -> dict:
+    """One store's report as the view *Buy* needs it: each size's line, its empty ends left off; and for each item group a week's
+    sales and how its levels order, from which a store's place in the dealing and its usual way of ordering are told."""
+    groups, sizes = {}, {}
+    for code, r in report.items():
+        got = [int(v) if isinstance(v, bool) else v for v in map(r.get, KEPT)]
+        while got and got[-1] in (None, ""):
+            got.pop()
+        sizes[code] = got
+        g = groups.setdefault((items.row.get(code) or {}).get("item_group") or "", [0.0, {}])
+        g[0] += rng.a_day(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
+        if r.get("level_now") is not None and r.get("request_type"):
+            g[1][r["request_type"]] = g[1].get(r["request_type"], 0) + 1
+    return {"groups": groups, "sizes": sizes}
+
+
+def sized(got: dict, wanted: set, store: str) -> dict:
+    """{item: the report's line} again, of the items wanted."""
+    return {i: {**dict(zip(KEPT, got["sizes"][i])), "item_code": i, "store": store} for i in wanted if i in got["sizes"]}
+
+
+def about_store(got: dict, groups: set) -> tuple[float, str]:
+    """(a week's sales of these item groups, how most of the store's levels in them order), as ``Site.sold`` tells them."""
+    week, kinds = 0.0, {}
+    for g, (w, ks) in got["groups"].items():
+        if g in groups:
+            week += w
+            for k, c in ks.items():
+                kinds[k] = kinds.get(k, 0) + c
+    return week, min(kinds, key=lambda k: (-kinds[k], k), default="")
+
+
 def pack(figs: dict) -> str:
     return base64.b64encode(zlib.compress(json.dumps(figs, separators=(",", ":")).encode(), 6)).decode()
 
@@ -122,7 +158,7 @@ class Cells:
             c = changes.get(x.get("range_change"))
             if c and x["range_change"] != mine and not x.get("color"):      # a color's line says nothing of the style whole: ``colors``
                 where = ("", x["store"]) if x.get("store") else (x.get("cluster") or "", "")
-                self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), 2 if c.get("decided") == rng.YES else int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])
+                self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), 2 if x["does"] == rng.FOLLOW else int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), 2 if c.get("decided") == rng.YES else int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])
 
     def cluster(self, item: str, cluster: str) -> list:
         return [stands(self.book.line(item, cluster), self.today), self.open.get((item, cluster, "")) or []]

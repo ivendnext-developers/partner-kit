@@ -24,7 +24,7 @@ A chain's range is one list: which store may order which item, and from when to 
 
 ![Range plan: a category, three clusters, and a change being made](../samples/s94_assortment_planning/screenshots/03_range_plan.png)
 
-The code is `service/page.py`, `service/page.js` and `grid.py`. An entry of point `page` in `extension_subscriptions` places it, and `planning_screens` names it on *Planning* ([Build a planning tool](planning_tool.md)).
+The code is `service/page.py`, `service/page.js` and `grid.py`; for the view *Buy*, `service/buyview.py` and `service/buy.js`. An entry of point `page` in `extension_subscriptions` places it, and `planning_screens` names it on *Planning* ([Build a planning tool](planning_tool.md)).
 
 **What to copy for a grid of your own:**
 
@@ -39,6 +39,14 @@ The code is `service/page.py`, `service/page.js` and `grid.py`. An entry of poin
 - **Draw only the rows in sight.** 2,000 items by five clusters scroll smoothly (17 ms a frame on our laptop) when some 20 rows are in the page and the rest is empty height.
 - **Zip a large answer.** A function behind the load balancer may answer with 1 MB at most.
 - **Never guess a date in a paste.** *03/04/2027* is two dates. Name the row and leave it out.
+
+**The view *Buy*** is where a planner types the first orders of a change: a row for each item that joins the cluster, a box for the quantity, and beside it what each size gets, the weeks of sales it comes to and what to look at. **What to copy for a page that shows a sum before it is sent:**
+
+- **Call the code that sends it.** The view opens the lines into the same plan, with the same first orders (`rng.Plan`, `buy.First`), and saves nothing. So what a planner reads on the line is what the approver reads.
+- **Work out together only what meets.** Two lines of a change touch each other where they are about one item: a store in two clusters, or a warehouse's stock. So one press works out one item's lines, in a quarter of a second, and never the whole change.
+- **Show the rows first and their figures after,** some forty items a call. 600 lines open in 0.2 seconds, and the last figures stand 9 seconds later. The planner types meanwhile.
+- **Leave out an answer that is older than what was saved.** Figures asked for before a press may come back after it. Each carries the line's `modified`.
+- **Keep the report's lines by size** beside the figures by style (`grid.by_size`), so nothing is read again from the report when a quantity is typed.
 
 **What needs a look** counts, for the category on the screen: items new to a cluster with no sales there and no similar item; items ordered in stores whose range does not have them; items in range that sold nothing; items that ran out; what leaves this month, with what is in stock and on order; a size or a color made since its style was planned; and stores that changed cluster.
 
@@ -55,6 +63,8 @@ When a store is added to a cluster or taken out, the service drafts a change for
 ## A change
 
 A line says *Add* or *Take out*, an item, and a cluster or one store. A style stands for all its sizes, or for those of one color where the line names one. In one place, a color's own line wins over its style's; a style taken out whole takes its colors' lines with it.
+
+A third choice, *Follow its cluster*, is for one store. It takes the store's own line away, and what its cluster has for the item counts there again: it joins, or it stops. **Follow its cluster again**, on the page under *One store*, writes that line. A canceled change gives the store's line back.
 
 | The day | What it means | Left blank |
 |---|---|---|
@@ -91,7 +101,9 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 |---|---|
 | *Color* | one color of the style. A style made in several colors takes a first order color by color |
 | *First order* | *The same for each store*, or *None*: then the starting level orders it, as before |
-| *A store gets* | the quantity for each store, in all sizes together |
+| *A store gets* | the quantity for each store, in all sizes together; or how many packs |
+| *In packs* | every store gets whole packs, each with the same sizes. *Units in a pack* is shared by the size curve |
+| *Size by size* | the sizes typed by hand, as *7: 1, 8: 2, 9: 3*: what the supplier's pack holds or, without packs, what each store gets |
 | *Filled from* | the warehouse that sends it. Left blank: the item's default warehouse. A store that buys direct needs none |
 | *And for the warehouse* | bought beyond what the stores are sent, so that their first reorders find stock |
 | *Size curve* | how the sizes share it. Left blank: made from what the similar item sold in these stores, or the item itself where none is named. A style with no sizes needs none |
@@ -102,6 +114,7 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 **What to copy:**
 
 - **Split across the stores together, not store by store.** 24 pairs with 6% in size 7 is 1.44 pairs. Rounded in each of 22 stores alike, size 7 gets 22 pairs where the curve calls for 32. `deal` hands the units out one at a time, each to the size furthest behind its share of everything handed out so far. Every store gets exactly its quantity, and each size's total comes within about one unit.
+- **Say what a pack costs in fit.** A pack is the same for every store, so its rounding is repeated in each: two packs of 12 give 22 stores 44 pairs of size 7 where the curve calls for 32. The view shows both numbers.
 - **Freeze the figures when the change is sent.** They stand on each store's notice, the approver reads them, and those very figures are drafted.
 - **Never let two things order the same goods.** An item with a first order gets its reorder level only once the goods have arrived. Stock left from last season does not start it, and nor does a draft that a buyer deleted. For a first order that will not come, a person presses **Start the levels now**. The same holds between two changes: while one has a first order under way for a store and a size, another drafts none there and leaves the level to it.
 - **Look at the range again before you draft.** A line may have been deleted, or the item taken out, since the change was sent.
@@ -128,7 +141,7 @@ Each line has a curve of its own, made at the first send and read again at each 
 
 Where the similar item sold too few to trust, the planner fills *Or from a whole category* on the line's curve and presses **Read the sizes**: the category's sales then give the shares.
 
-A planner may also make a curve by hand, for one style or for a whole category, and name it on any number of lines. **Read the sizes** reads it.
+A planner may also make a curve by hand, for one style or for a whole category, and name it on any number of lines. **Read the sizes** reads it. A share typed on the page beside a line that uses such a curve makes a copy for that line (*Copied from*): the curve it came from, and its other lines, stay as they were.
 
 <a id="the-range"></a>
 ## The range
@@ -187,7 +200,7 @@ What to know about the call:
 ## Limits
 
 - A change is worked out in one go: some 13 minutes, and at most 150,000 pairs of a store and a size. Send a larger one for fewer clusters at a time.
-- A size or a color made after a change was approved gets no level by itself. The page names it; add its style again, and only the new ones start.
+- A size or a color made after a change was approved gets no level by itself. The page names it; add its style again (or its color, where the color has a line of its own), and only the new ones start.
 - A site refuses to make two records of one type at the same moment now and then (`QueryDeadlockError`, HTTP 500). It has undone the whole call, so send it again.
 - A store that is renamed reads as one that joined: a change is drafted for it. Delete the draft's lines, then the draft.
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import math
+import re
 from fractions import Fraction
 
 import rng
@@ -31,6 +32,47 @@ HERE = "another line of this change"
 
 def asks(line: dict) -> bool:
     return line["does"] == rng.ADD and text(line.get("first_order")) == SAME
+
+
+def typed(words) -> dict | str:
+    """{a size: how many} as a person writes it (7: 1, 8: 2, 9: 3); a sentence where it cannot be read."""
+    left, out = text(words), {}
+    while left:
+        m = re.match(r"([^:;\n]+?)\s*:\s*(\d+)\s*(?:[,;\n]\s*|$)", left)
+        if not m:
+            return f"{left[:30]} was not understood: write each size and its number, as 7: 1, 8: 2"
+        if rng.fold(m[1]) in out:
+            return f"size {m[1]} is there twice"
+        out[rng.fold(m[1])] = int(m[2])
+        left = left[m.end():].strip()
+    return out
+
+
+def sizes_said(sizes) -> str:
+    """The same, as the app writes it. ``sizes`` [(a size, how many)]."""
+    return ", ".join(f"{word}: {n(q)}" for word, q in sizes)
+
+
+def in_packs(line: dict) -> bool:
+    return bool(num(line.get("in_packs")))
+
+
+def one_store(line: dict) -> tuple[float, dict]:
+    """(what one store gets, in packs where the line is in packs, else in units; the sizes a person typed, for one pack or for one
+    store). Sizes typed for a store are its quantity: a number beside them that says otherwise is not read."""
+    sizes = typed(line.get("by_size"))
+    sizes = sizes if isinstance(sizes, dict) else {}
+    return (num(line.get("a_store_gets")) if in_packs(line) or not sizes else float(sum(sizes.values()))), sizes
+
+
+def pack_of(line: dict, words: list, curve: Curve | None) -> list:
+    """What one pack holds of each of these sizes: what the planner typed, else its units shared by the size curve as one store's
+    are. ``words`` the sizes, in their order; one blank word for an item with none."""
+    _q, sizes = one_store(line)
+    if sizes:
+        return [sizes.get(rng.fold(w), 0) for w in words]
+    units = int(num(line.get("pack_size")))
+    return deal([curve.of(w) for w in words], [units])[0] if curve else [units]
 
 
 # ---- the size curve ------------------------------------------------------------------------------------------------------
@@ -74,6 +116,11 @@ class Curve:
     def of(self, size: str) -> Fraction:
         i = self.at.get(rng.fold(size))
         return self.share[i] if i is not None else Fraction(0)
+
+    def dry(self, size: str) -> bool:
+        """It ran out in some of these stores, and nobody has typed a share for it."""
+        i = self.at.get(rng.fold(size))
+        return i is not None and i not in self.typed and num(self.rows[i].get("dry")) > 0 and num(self.rows[i].get("sold")) > 0
 
     def few(self) -> bool:
         return 0 < self.sold < FEW_SOLD * len(self.rows) and not self.typed
@@ -155,23 +202,34 @@ def not_asked(lines: list, items: rng.Items) -> list:
             for x in lines if x["does"] == rng.ADD and num(x.get("a_store_gets")) > 0 and not asks(x)]
 
 
-def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves: dict, starting: bool) -> list:
+def problems(lines: list, items: rng.Items, clusters: dict, stores: dict, curves: dict, starting: bool, today: datetime.date) -> list:
     """What stops a first order from being worked out, each naming its line."""
     out = []
     for x in lines:
         if not asks(x):
             continue
-        what, item, q, more, home = items.named_as(x), x["item"], num(x.get("a_store_gets")), num(x.get("for_warehouse")), x.get("filled_from") or ""
-        c, sized = curves.get(x["name"]), items.is_style(item)
+        (q, sizes), packs = one_store(x), in_packs(x)
+        what, item, more, home = items.named_as(x), x["item"], num(x.get("for_warehouse")), x.get("filled_from") or ""
+        c, sized, says = curves.get(x["name"]), items.is_style(item), typed(x.get("by_size"))
+        kept = [z for z in items.opened(item, x.get("color") or "") if items.kept(z, today)]
+        made = {rng.fold(w): w for z in kept if (w := items.size_of(z))}
+        strange = [w for w in sizes if w not in made]
         company = {(stores.get(s) or {}).get("company") for s in rng.scope(x, clusters)}
         wrong = ("a starting range writes down what the stores sell already, so it carries no first order" if starting
                  else f"{items.called(item)} is made in {many(len(items.colors(item)), 'color')}: {named(sorted(items.colors(item).values()))}. A first order is given color by color: name one" if sized and not x.get("color") and len(items.colors(item)) > 1
+                 else f"{what}, Size by size: {says}" if isinstance(says, str)
+                 else f"{what} is not made in size {named(strange)}, or no longer: it is made in {named(made[w] for w in sorted(made, key=lambda w: w.zfill(9)))}" if strange and made
+                 else f"{what} has no sizes: leave Size by size blank" if strange
+                 else f"say how many packs of {what} a store gets, or set its first order to None" if packs and q <= 0
                  else f"say how many of {what} a store gets, or set its first order to None" if q <= 0 or more < 0
+                 else f"{what}: say how many units are in a pack, or type what one pack holds, size by size" if packs and not sum(sizes.values()) and num(x.get("pack_size")) <= 0
+                 else f"{what}: a store gets whole packs" if packs and (q != int(q) or more != int(more))
                  else f"{what}: a first order is in whole units" if sized and (q != int(q) or more != int(more))
                  else f"{home} is a group of warehouses or is switched off" if home and home not in stores
                  else f"{home} is another company's warehouse, so it cannot fill these stores" if home and company != {stores[home].get("company")}
+                 else "" if sizes                               # the sizes are typed: no curve is needed
                  else f"{what}, {c.called}: {c.words()}" if c and (c.wrong or not sum(c.share))
-                 else f"{what}: none of its sizes has a share on {c.called}. Type a share, or pick another curve" if c and not any(c.of(items.size_of(z)) for z in items.opened(item, x.get("color") or "")) else "")
+                 else f"{what}: none of its sizes has a share on {c.called}. Type a share, or pick another curve" if c and not any(c.of(items.size_of(z)) for z in kept) else "")
         if wrong:
             out.append(f"{x['name']}: {wrong}".rstrip(".") + ".")
     return out
@@ -184,11 +242,13 @@ class First:
     how many are in one)}; ``supplied`` the items with a usual supplier; ``taken`` {(item, warehouse): what open transfers still take
     from it}, ``asked`` {(item, warehouse): what is on purchase requests nobody submitted yet}; ``open`` {(item, store): (the change whose
     first order has not arrived there, whether that one starts the level)}; ``prices`` {item: its list price}; ``week_of`` {a line's name: a week's sales of its similar item
-    in a store that sells it}."""
+    in a store that sells it}; ``draft`` it is worked out for the page, where a share is typed beside the figures."""
 
-    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict):
+    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False):
+        self.draft = draft
         self.weeks, self.curves, self.units, self.supplied, self.taken, self.asked, self.open = weeks, curves, units, supplied, taken, asked, open_
         self.prices, self.currency, self.week_of = prices, currency, week_of
+        self.packs: dict = {}                                # {a line in packs: {item: how many one pack holds}}
         self.need: dict = {}                                 # {warehouse: {item: [units to send, the line, the day it is needed, units to keep there]}}
         self.stats = {"units": 0.0, "stores": set(), "value": 0.0, "priced": True, "bought": 0.0}
 
@@ -197,7 +257,7 @@ class First:
     def line(self, plan: rng.Plan, line: dict, joins: list) -> dict | None:
         if not asks(line):
             return None
-        items, item, q, more = plan.items, line["item"], num(line.get("a_store_gets")), num(line.get("for_warehouse"))
+        items, item, more, (q, sizes_) = plan.items, line["item"], num(line.get("for_warehouse")), one_store(line)
         by: dict = {}
         for p in joins:
             if plan.now.decides(line, p["store"], p["color"]):      # a store with a line of its own takes its own quantity
@@ -207,7 +267,18 @@ class First:
             return None
         order = sorted(by, key=lambda s: (-num(self.weeks.get(s)), s))
         codes, curve = sorted({p["item"] for p in joins}, key=items.place), self.curves.get(line["name"])
-        dealt = deal([curve.of(items.size_of(z)) for z in codes], [q] * len(order) + [more]) if curve else [[q]] * len(order) + [[more]]
+        words = [items.size_of(z) for z in codes]
+        line_packs = q                                       # packs a store, where the line is in packs
+        if in_packs(line):                                   # every store the same pack, so many times
+            pack = pack_of(line, words, curve)
+            dealt = [[q * k for k in pack]] * len(order) + [[more * k for k in pack]]
+            q, more = q * sum(pack), more * sum(pack)
+            self.packs[line["name"]] = dict(zip(codes, pack))
+        elif sizes_:                                         # typed for one store: what is bought beyond that follows the same sizes
+            fixed = pack_of(line, words, None)
+            dealt = [fixed] * len(order) + (deal([Fraction(k) for k in fixed], [more]) if any(fixed) else [[0.0] * len(fixed)])
+        else:
+            dealt = deal([curve.of(w) for w in words], [q] * len(order) + [more]) if curve else [[q]] * len(order) + [[more]]
         home = line.get("filled_from") or ""
         planned = made = sent = 0.0
         already, waiting, sizes, no_home, homes, buyers, movers, short = set(), {}, dict.fromkeys(codes, 0.0), 0, set(), set(), set(), 0.0
@@ -241,6 +312,7 @@ class First:
                     buyers.add(store)
                     least = num((items.row.get(z) or {}).get("min_order_qty"))
                     short = max(short, least if least > units else 0.0)
+        broken = {s for s, ps in by.items() for z, k in self.packs.get(line["name"], {}).items() if k and s in buyers and num((ps.get(z) or {"first_qty": 0})["first_qty"]) != line_packs * k} if in_packs(line) else set()
         kept = homes | ({home} if home else set())
         if more:
             for z, units in zip(codes, dealt[-1]) if kept else ():
@@ -251,8 +323,11 @@ class First:
         value = sum(p["first_qty"] * num(self.prices.get(p["item"])) for ps in by.values() for p in ps.values()) if all(price) else 0
         self.stats["value"] += value
         self.stats["priced"] = self.stats["priced"] and bool(value or not made)
-        return {"words": self._words(line, items, planned, sent, made, value, codes, sizes, curve, already, waiting, len(order), movers, buyers, homes, short),
-                "look": self._look(plan, line, by, curve, codes, more, kept, no_home, joins), "none": {z for z in codes if curve and not curve.of(items.size_of(z))}}
+        free = curve if not sizes_ else None                 # the sizes are typed: what the curve says of them is not used
+        return {"words": self._words(line, items, q, planned, sent, made, value, codes, sizes, already, waiting, len(order), movers, buyers, homes, short),
+                "look": self._look(plan, line, by, free, codes, more, kept, no_home, joins) + [f"{items.named_as(line)}: what {many(len(broken), 'store')} {'buys' if len(broken) == 1 else 'buy'} is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells. Look at {'that request' if len(broken) == 1 else 'those requests'} before {'it is' if len(broken) == 1 else 'they are'} submitted."] * bool(broken), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
+                "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
+                "by": [[s, got] for s, got in zip(order, dealt)], "held": dealt[-1] if more else []}
 
     def _pair(self, plan: rng.Plan, line: dict, p: dict, units: float, home: str) -> None:
         """One size at one store: bought or moved, how many, and by when."""
@@ -275,10 +350,11 @@ class First:
             if line["from_date"] < at[2]:
                 at[1:3] = [line, line["from_date"]]
 
-    def _words(self, line, items, planned, sent, made, value, codes, sizes, curve, already, waiting, stores, movers, buyers, homes, short) -> list:
-        q, out = num(line.get("a_store_gets")), []
-        week = num(self.week_of.get(line["name"]))
-        out.append(f"First order: {n(q)} for " + ("1 store" if stores == 1 else f"each of {many(stores, 'store')}, {n(planned)} in all") + (f" ({', '.join(f'{items.size_of(z)}: {n(sizes[z])}' for z in codes)})" if curve else "") + ".")
+    def _words(self, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short) -> list:
+        out, week, packs = [], num(self.week_of.get(line["name"])), num(line.get("a_store_gets")) if in_packs(line) else 0
+        gets = f"{many(int(packs), 'pack')} of {n(q / packs)}, {n(q)}" if packs else n(q)
+        out.append(f"First order: {gets} for " + ("1 store" if stores == 1 else f"each of {many(stores, 'store')}, {n(planned)} in all")
+                   + (f" ({sizes_said((items.size_of(z), sizes[z]) for z in codes)})" if any(items.size_of(z) for z in codes) else "") + ".")
         if week:
             like, color = (line["similar_item"], line.get("similar_color") or "") if line.get("similar_item") else (line["item"], line.get("color") or "")
             whose = f"{items.called(like)}{', ' + color if color else ', all its colors together,' if len(items.colors(like)) > 1 else ''}"
@@ -301,6 +377,7 @@ class First:
     def _look(self, plan, line, by, curve, codes, more, kept, no_home, joins) -> list:
         items, what, today = plan.items, plan.items.named_as(line), plan.today
         mine, out = [p for p in joins if p["first_qty"]], []
+        back = lambda them: f"type a share beside {them}" if self.draft else f"take the change back, type a share on {curve.called}, and send it again"      # noqa: E731
         late = sorted({p["store"] for p in mine if rng.day(p["first_submit"]) == today and line["from_date"] < today + datetime.timedelta(days=plan._lead(items.row.get(p["item"]) or {}, TRANSFER if p["first_kind"] == TO_MOVE else "Purchase"))})
         if late:
             out.append(f"{what}: in range from {said(line['from_date'])}, which is too soon for its first order to arrive in time in {many(len(late), 'store')}: submit it today.")
@@ -308,12 +385,12 @@ class First:
             if curve.few():
                 out.append(f"{what}: its sizes are split by only {n(curve.sold)} sold: too few to trust. See {curve.called}.")
             here = {rng.fold(items.size_of(z)) for z in codes}
-            dry = [curve.rows[i]["size"] for i in range(len(curve.rows)) if rng.fold(curve.rows[i]["size"]) in here and i not in curve.typed and num(curve.rows[i].get("dry")) and num(curve.rows[i].get("sold"))]
+            dry = [r["size"] for r in curve.rows if rng.fold(r["size"]) in here and curve.dry(r["size"])]
             none = [items.size_of(z) for z in codes if not curve.of(items.size_of(z))]
             if dry:
-                out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} ran out in some of these stores, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. To raise {'it' if len(dry) == 1 else 'them'}, take the change back, type a share on {curve.called}, and send it again.")
+                out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} ran out in some of these stores, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. To raise {'it' if len(dry) == 1 else 'them'}, {back('it' if len(dry) == 1 else 'them')}.")
             if none:
-                out.append(f"{what}: none planned of {'size' if len(none) == 1 else 'sizes'} {named(none)}. {curve.called[:1].upper()}{curve.called[1:]} says why. To plan {'it' if len(none) == 1 else 'them'}, take the change back, type a share there, and send it again.")
+                out.append(f"{what}: none planned of {'size' if len(none) == 1 else 'sizes'} {named(none)}. " + ("" if self.draft else f"{curve.called[:1].upper()}{curve.called[1:]} says why. ") + f"To plan {'it' if len(none) == 1 else 'them'}, {back('it' if len(none) == 1 else 'them')}.")
         soon = [p for p in mine if p["waits"] and p["first_qty"] <= p["level"]] if rng.wants_level(line) else []
         if soon:
             p = min(soon, key=lambda p: (items.place(p["item"]), p["store"]))
@@ -353,13 +430,15 @@ class First:
                     p.update(first_kind=TO_BUY, first_qty=buy, first_need=units - free, first_unit=unit, first_factor=factor or 1.0, first_by=max(need, plan.today).isoformat(), first_open=1, request_type="Purchase",
                              first_submit=max(need - datetime.timedelta(days=plan._lead(row, "Purchase")), plan.today).isoformat())
                     self.stats["bought"] += buy
-                a = by.setdefault(line["name"], {"line": line, "units": 0.0, "send": 0.0, "free": 0.0, "there": 0.0, "coming": 0.0, "taken": 0.0, "buy": 0.0, "level": False, "bare": [], "late": need < plan.today, "all": []})
+                a = by.setdefault(line["name"], {"line": line, "units": 0.0, "send": 0.0, "free": 0.0, "there": 0.0, "coming": 0.0, "taken": 0.0, "buy": 0.0, "level": False, "bare": [], "late": need < plan.today, "all": [], "by": {}})
                 for k, v in (("units", units), ("send", send), ("free", free), ("there", there), ("coming", coming), ("taken", taken), ("buy", buy)):
                     a[k] += v
                 a["all"].append(z)
+                a["by"][z] = buy
                 a["level"] |= any(r["store"] == wh and (num(r.get("level")) or num(r.get("qty"))) for r in plan.levels.get(z, ()))
                 a["bare"] += [z] if buy and z not in self.supplied else []
             for a in by.values():
+                plan.of_line[a["line"]["name"]]["bought"] = plan.of_line[a["line"]["name"]].get("bought", 0.0) + a["buy"]
                 self._warehouse_words(plan, wh, a)
 
     def _warehouse_words(self, plan, wh: str, a: dict) -> None:
@@ -372,6 +451,9 @@ class First:
             x["look"].append(f"{wh} has {n(a['there'])} of {what}" + (f" and {n(a['coming'])} on the way" if a["coming"] else "") + (f", of which {n(a['taken'])} are promised to stores" if a["taken"] else "") + f": {n(a['free'])} {'is' if a['free'] == 1 else 'are'} taken off its buy.")
         if a["buy"] > a["units"] - a["free"] + 1e-6:
             x["words"] += f" {n(a['buy'] - a['units'] + a['free'])} more, to reach what the supplier sells."
+        pack = self.packs.get(line["name"])
+        if pack and a["buy"] and len({a["by"].get(z, 0) / k for z, k in pack.items() if k} | {0 for z, q in a["by"].items() if q and not pack.get(z)}) > 1:
+            x["look"].append(f"{what}: the {n(a['buy'])} that {wh} buys are not whole packs of {n(sum(pack.values()))}, because of what it has already or what the supplier sells. Look at its request before it is submitted.")
         if a["late"] and a["buy"]:
             x["look"].append(f"{what}: {wh} needed it before today to fill these stores in time. Submit its buy today.")
         if not a["level"] and rng.wants_level(line):
