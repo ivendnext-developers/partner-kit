@@ -63,7 +63,8 @@ LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store"
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes", "read_on"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
-LATE = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
+LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept."}
+LATE_PLAN = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
 YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
 ALREADY_SELL = "What the stores already sell. No level starts, none stops, and no store gets a notice."
 NO_STORE = "Your login is kept to places that are not selling stores here. Ask your administrator to look at your user permissions."
@@ -196,19 +197,19 @@ class RangePlan:
         claims = session_claims(token)
         secrets, door = self.retailer(claims["s"], claims["p"]) if claims else ([], None)
         if not any(hmac.compare_digest(_sign(s.decode(), token.split(".")[0]), token.split(".")[1]) for s in secrets) or self.now() > claims["x"]:
-            raise Answer(state="late", why=LATE)
+            raise Answer(state="late", why=LATE.get((claims or {}).get("p"), LATE_PLAN))
         if door is None:
             raise Answer(state="not_set_up", why="The app has no key to this site yet. In the App library open Assortment planning and press Connect again.")
         return claims["u"], claims["p"], door
 
     def page_open(self, body: dict) -> dict:
-        late = False
+        late = ""
         for page in PAGES.values():
             for site in self.page_sites():
                 secrets, door = self.retailer(site, page)
                 for secret in secrets:
                     payload, why = read_context(body.get("ctx"), secret.decode(), self.now())
-                    late = late or why == "late"
+                    late = late or (page if why == "late" else "")
                     if not payload:
                         continue
                     user = rng.text(payload.get("user"))
@@ -218,7 +219,7 @@ class RangePlan:
                         return {"state": "not_set_up", "why": "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."}
                     return {"state": "ok", "t": make_session(secret.decode(), site, user, page, self.now()), "plans": page == "plan", "user": user, "lang": payload.get("lang") or "en",
                             "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **(self.out_facts(door, Seen(door, self.now(), user)) if page == "deliver" else self.first_facts(door, Seen(door, self.now(), user), body))}
-        return {"state": "late" if late else "unknown", "why": LATE if late else ""}
+        return {"state": "late" if late else "unknown", "why": LATE.get(late, LATE_PLAN) if late else ""}
 
     @staticmethod
     def first_facts(door, seen: Seen, body: dict) -> dict:

@@ -33,6 +33,7 @@
 
   /* ── cases: an item sent in whole cases is shown and typed in cases ── */
   function unit(x) { return x.in_cases && x.case_size > 1 ? x.case_size : 1; }
+  function cases(k, v, u) { return k === "least" ? Math.ceil(v / u) : Math.floor(v / u); }      /* as the split counts them: a least up to whole cases, a most down */
   function unitOf(list) { var u = unit(list[0]); return list.every(function (x) { return unit(x) === u; }) ? u : 1; }
 
   /* ── a new one: what to send ── */
@@ -92,11 +93,11 @@
 
   /* ── worked out: the page asks until it is done ── */
   function work(name, by) {
-    var since = "", job = ++S.job; S.busy = true; show("new", false); ["again", "send"].forEach(function (b) { $(b).disabled = true; });
+    var since = "", job = ++S.job; S.busy = true; show("new", false); if (S.doc) draw(); ["again", "send"].forEach(function (b) { $(b).disabled = true; });      /* nothing is typed while it is split again */
     (function next() {
       post("out_work", { name: name, since: since, share_by: by || "" }).then(function (a) {
         if (job !== S.job) return;
-        if (a.state !== "ok") { S.busy = false; load(name, function () { note((a.why || "It could not be worked out.") + " Press Work it out again.", true); }); return; }
+        if (a.state !== "ok") { S.busy = false; load(name, function () { note((a.why || "It could not be worked out.") + " Press Work it out.", true); }); return; }
         since = a.since; if (a.done) { S.busy = false; load(name); return; }
         note(a.stores[0] < a.stores[1] ? "Reading what the stores sell: " + n(a.stores[0]) + " of " + many(a.stores[1], "store") + "." : "Splitting the goods: " + n(a.items[0]) + " of " + many(a.items[1], "item") + "."); next();
       });
@@ -106,7 +107,7 @@
   function load(name, then) {
     var job = ++S.job;
     post("out_show", { name: name }).then(function (a) {
-      if (job !== S.job) return; if (a.state !== "ok") { note(a.why || "It could not be opened. Try again.", true); return; }
+      if (job !== S.job) return; if (a.state !== "ok") { if (S.doc) draw(); note(a.why || "It could not be opened. Try again.", true); return; }
       note(""); S.doc = a.doc; S.items = a.items; S.open = a.open; S.stores = {}; list(); var gs = groups(); if (!gs.some(function (g) { return g.key === S.at; })) { S.at = gs.length ? gs[0].key : ""; S.size = ""; }
       draw(); if (then) then();
     });
@@ -137,17 +138,17 @@
     heads("item-heads", [["Item"], ["Can be sent", 1, "What is there, less what customers' orders and other stores have asked for"], ["Send now, %", 1], ["Least a store", 1, "Of each size"], ["Most a store", 1, "Of each size. Empty: no most"], ["Goes to stores", 1], ["What stays, and why"]]);
     gs.forEach(function (g) {
       var tr = make("tr", g.key === S.at ? "is-on" : ""), td = make("td"), b = make("button", "ivn-btn rng-link", named(g)), u = unitOf(g.items), names = g.items.map(function (x) { return x.name; }), show_ = function (f) { return n(sum(g.items, f) / u); }, cell = function (x) { var d = make("td", "is-num"); d.appendChild(x); tr.appendChild(d); };
-      b.type = "button"; b.dir = "auto"; b.setAttribute("aria-pressed", g.key === S.at ? "true" : "false"); b.addEventListener("click", function () { S.at = g.key; S.size = ""; draw(); }); td.appendChild(b); td.appendChild(make("div", "rng-sub", [g.items.length > 1 ? many(g.items.length, "size") : "", u > 1 ? "in cases of " + n(u) : ""].filter(Boolean).join(", "))); tr.appendChild(td);
+      b.type = "button"; b.dir = "auto"; b.setAttribute("aria-pressed", g.key === S.at ? "true" : "false"); b.addEventListener("click", function () { S.at = g.key; S.size = ""; draw(); var on = $("items").children[gs.indexOf(g)]; if (on) on.firstChild.firstChild.focus(); }); td.appendChild(b); td.appendChild(make("div", "rng-sub", [g.items.length > 1 ? many(g.items.length, "size") : "", u > 1 ? "in cases of " + n(u) : ""].filter(Boolean).join(", "))); tr.appendChild(td);
       tr.appendChild(make("td", "is-num", show_(function (x) { return x.may; }))); 
       cell(box(same(g, "send_typed") === 0 ? same(g, "send_percent") : null, "Send now of " + named(g) + ", percent", function (v) { set(names, { send_percent: v == null ? 100 : Math.min(100, v) }); }, off, g.items.some(function (x) { return x.send_typed; }) ? "typed" : "varies"));
-      ["least", "most"].forEach(function (k) { var v = same(g, k); cell(box(v == null ? null : v ? v / u : null, (k === "least" ? "Least a store of " : "Most a store of ") + named(g), function (q) { var s = {}; s[k] = (q || 0) * u; set(names, s); }, off, v == null ? "varies" : "")); });
+      ["least", "most"].forEach(function (k) { var v = same(g, k); cell(box(v == null ? null : v ? cases(k, v, u) : null, (k === "least" ? "Least a store of " : "Most a store of ") + named(g), function (q) { var s = {}; s[k] = (q || 0) * u; set(names, s); }, off, v == null ? "varies" : "")); });
       tr.appendChild(make("td", "is-num", show_(function (x) { return x.goes_out; })));
       var why = make("td", "rng-out-why"), wrong = g.items.filter(function (x) { return x.wrong; }), words = {}, stay = sum(g.items, function (x) { return Math.max(0, x.may - x.goes_out); });
       if (g.items.length > 1 && stay > 0 && !wrong.length) why.appendChild(make("div", "rng-sub rng-out-sub", n(stay) + " of " + n(sum(g.items, function (x) { return x.may; })) + " stay at the warehouse."));
       g.items.forEach(function (x) { var w = x.wrong || (g.items.length > 1 ? (x.stays || "").replace(/ ?[^.]* held back\.$/, "") : x.stays); if (w) (words[w] = words[w] || []).push(x.size); });      /* a style's sizes: what is held back is said once */
       Object.keys(words).slice(0, 3).forEach(function (w) { var p = make("div", wrong.length ? "rng-warn rng-why" : "rng-sub rng-out-sub", (g.items.length > 1 && words[w].length < g.items.length ? words[w].join(", ") + ": " : "") + w); p.dir = "auto"; why.appendChild(p); }); if (Object.keys(words).length > 3) why.appendChild(make("div", "rng-sub", "More under its sizes.")); tr.appendChild(why); body.appendChild(tr);
     });
-    $("items-foot").textContent = many(gs.length, "item") + ". " + many(sum(S.items, function (x) { return x.goes_out; }), "unit") + " to stores, of " + n(sum(S.items, function (x) { return x.may; })) + " that can be sent." + (S.doc.read_on ? " Sales and stock read on " + said(S.doc.read_on) + "." + (S.doc.draft ? " The stock is read again when you send it." : "") : "");
+    $("items-foot").textContent = many(gs.length, "item") + ". " + many(sum(S.items, function (x) { return x.goes_out; }), "unit") + " to stores, of " + n(sum(S.items, function (x) { return x.may; })) + " that can be sent." + (S.doc.read_on ? " Sales and stock read on " + said(S.doc.read_on) + "." + (S.doc.draft ? S.doc.read_on < S.today ? " Press Work it out again to count what the stores sold and asked for since: what you typed stands." : " The warehouse's stock is read again when you send it." : "") : "");
   }
 
   /* ── the stores of the item picked ── */
@@ -161,14 +162,14 @@
     var x = S.size ? g.items.filter(function (i) { return i.name === S.size; })[0] : g.items.length === 1 ? g.items[0] : null; $("stays").textContent = x ? x.wrong || x.stays || "" : ""; $("stays").className = "rng-foot" + (x && x.wrong ? " rng-warn" : "");
     if (x) oneSize(g, x); else allSizes(g);
   }
-  function tickBox(store, on, names) { var i = make("input"); i.type = "checkbox"; i.checked = on; i.disabled = !can(); i.setAttribute("aria-label", "Send to " + store); i.addEventListener("change", function () { set(names, null, { store: store, ticked: i.checked ? 1 : 0 }); }); return i; }
+  function tickBox(store, on, names, some) { var i = make("input"); i.type = "checkbox"; i.checked = on; i.indeterminate = !!some; i.disabled = !can(); i.setAttribute("aria-label", "Send to " + store); i.addEventListener("change", function () { set(names, null, { store: store, ticked: i.checked ? 1 : 0 }); }); return i; }
   function gets(x, line) {      /* what a store gets, typed over where a person wants; emptied, it is the split's again */
     var u = unit(x), i = box(line[TICKED] ? line[GETS] / u : null, line[STORE] + " gets" + (x.size ? ", size " + x.size : ""), function (v) { set([x.name], null, { store: line[STORE], gets: v == null ? null : v * u }); }, !can()); if (line[TYPED]) { i.className += " is-typed"; i.title = "Typed. Empty it to go back to the split."; } return i;
   }
   function storeCell(name) { var td = make("td", "", name); td.dir = "auto"; return td; }
   function oneSize(g, x) {
     var u = unit(x), box_ = put($("one")), off = !can(), body = put($("stores")), field = function (label, control) { var d = make("div", "ivn-field"), l = make("label", "ivn-label", label); control.id = "o-" + label.toLowerCase().replace(/[^a-z]+/g, "-"); l.htmlFor = control.id; d.appendChild(l); d.appendChild(control); box_.appendChild(d); }, turn = function (k, times) { return function (v) { var s = {}; s[k] = (v || 0) * times; set([x.name], s); }; };
-    show("one", true); field("Send now", box(x.send_now / u, "Send now", turn("send_now", u), off)); if (g.items.length > 1) { field("Least a store", box(x.least ? x.least / u : null, "Least a store", turn("least", u), off)); field("Most a store", box(x.most ? x.most / u : null, "Most a store", turn("most", u), off)); }
+    show("one", true); field("Send now", box(Math.floor(x.send_now / u), "Send now", turn("send_now", u), off)); if (g.items.length > 1) { field("Least a store", box(x.least ? cases("least", x.least, u) : null, "Least a store", turn("least", u), off)); field("Most a store", box(x.most ? cases("most", x.most, u) : null, "Most a store", turn("most", u), off)); }
     if (x.case_size > 1) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.checked = !!x.in_cases; i.disabled = off; i.addEventListener("change", function () { set([x.name], { in_cases: i.checked ? 1 : 0 }); }); l.appendChild(i); l.appendChild(make("span", "", "In whole cases of " + n(x.case_size))); box_.appendChild(l); }
     heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, S.doc.share_by === "This category's weekly sales" ? "Of " + (S.doc.group || "the category") : "Of this item, its sizes together"], ["Has", 1], ["Coming", 1, "On order, asked for or on its way"], ["Gets", 1], ["Ends with", 1], ["What to know"]]);
     S.stores[x.name].forEach(function (s) {
@@ -182,7 +183,7 @@
     g.items.forEach(function (x) { S.stores[x.name].forEach(function (s) { if (!by[s[STORE]]) { by[s[STORE]] = {}; order.push(s[STORE]); } by[s[STORE]][x.name] = s; }); }); order.sort();
     heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, week]].concat(g.items.map(function (x) { return [x.size || x.item, 1]; }), [["In all", 1], ["What to know"]]));
     order.forEach(function (name) {
-      var mine = by[name], list = names.map(function (k) { return mine[k]; }).filter(Boolean), tr = make("tr"), td = make("td"), notes = {}; td.appendChild(tickBox(name, list.some(function (s) { return s[TICKED]; }), names)); tr.appendChild(td); tr.appendChild(storeCell(name)); tr.appendChild(make("td", "is-num", n(list[0][WEEK])));
+      var mine = by[name], list = names.map(function (k) { return mine[k]; }).filter(Boolean), tr = make("tr"), td = make("td"), notes = {}; var on = list.filter(function (s) { return s[TICKED]; }).length; td.appendChild(tickBox(name, on === list.length, names, on > 0 && on < list.length)); tr.appendChild(td); tr.appendChild(storeCell(name)); tr.appendChild(make("td", "is-num", n(list[0][WEEK])));
       g.items.forEach(function (x) { var c = make("td", "is-num"), s = mine[x.name]; if (s) { c.appendChild(gets(x, s)); c.appendChild(make("div", "rng-sub", "has " + n((s[HAS] + s[COMING]) / unit(x)))); if (s[NOTE]) notes[s[NOTE]] = 1; } else c.textContent = "–"; tr.appendChild(c); });
       tr.appendChild(make("td", "is-num", n(sum(list, function (s) { return s[GETS]; })))); tr.appendChild(make("td", "ivn-muted", Object.keys(notes).join(". "))); body.appendChild(tr);
     });
@@ -196,8 +197,8 @@
     inTurn(function () {
       if (!S.doc || S.doc.name !== name) return; var b = { name: name, items: names, set: put_ || {} }; for (var k in store || {}) b[k] = store[k];
       return post("out_set", b).then(function (a) {
-        if (!S.doc || S.doc.name !== name) return; if (a.state !== "ok") { load(name, function () { note((a.why || "It was not saved.") + " The page shows what is saved: look, and type it again.", true); }); return; }
-        var by = {}; a.items.forEach(function (x) { by[x.name] = x; }); S.items = S.items.map(function (x) { return by[x.name] || x; }); for (var i in a.stores) S.stores[i] = a.stores[i]; if (a.said) note(a.said);
+        if (!S.doc || S.doc.name !== name) return; if (a.state !== "ok") { S.held = (a.why || "It was not saved.") + " The page shows what is saved: look, and type it again."; note(S.held, true); load(name, function () { note(S.held || a.why, true); }); return; }
+        var by = {}; a.items.forEach(function (x) { by[x.name] = x; }); S.items = S.items.map(function (x) { return by[x.name] || x; }); for (var i in a.stores) S.stores[i] = a.stores[i]; if (a.said) { note(a.said); S.held = a.said; }
         if (S.waits <= 1) redraw();      /* more was typed meanwhile: drawn once, after the last */
       });
     });
@@ -214,7 +215,7 @@
     show("again", !!d.draft); $("again").disabled = !can(); $("again").textContent = d.worked ? "Work it out again" : "Work it out"; show("send", !!d.draft); $("send").disabled = !can() || !d.worked; show("items-card", S.items.length > 0); told(); drawItems(); drawStores();
   }
   function told() {
-    var d = S.doc, box_ = put($("told")); box_.appendChild(make("p", "", "From " + d.warehouse + (d.receipt ? ", receipt " + d.receipt : "") + "." + (d.draft ? "" : d.drafted ? " " + d.how_far : d.sent ? " Its transfers are being drafted, usually within five minutes." : " It stands at " + d.state + ": the next step is under Actions, on the record, under Store allocation in the menu.")));
+    var d = S.doc, box_ = put($("told")); box_.appendChild(make("p", "", "From " + d.warehouse + (d.receipt ? ", receipt " + d.receipt : "") + "." + (d.draft ? "" : d.drafted ? " " + d.how_far : d.sent ? " Its transfers are being drafted, usually within five minutes." : d.state === "Canceled" ? " It was canceled." : " It stands at " + d.state + ": the next step is under Actions, on the record, under Store allocation in the menu.")));
     (d.shared_again + "\n" + d.needs_look).split("\n").filter(Boolean).forEach(function (w) { var p = make("p", "rng-warn", w); p.dir = "auto"; box_.appendChild(p); });
     if (d.transfers.length) {
       var t = make("table", "rng-by"), h = make("tr"), b = make("div", "rng-by-box"); [["Store"], ["Transfer"], ["Drafted", 1], ["Moved", 1], ["What became of it"]].forEach(function (x) { h.appendChild(make("th", x[1] ? "is-num" : "", x[0])); }); t.appendChild(h);
@@ -224,17 +225,19 @@
     show("told", true);
   }
   function send() {
-    var name = S.doc.name; $("send").disabled = $("again").disabled = true; $("send").textContent = "Reading the stock again…";
-    S.saving.then(function () { return post("out_send", { name: name, title: $("title").value.trim() }); }).then(function (a) {
-      $("send").textContent = "Send to the warehouse"; load(name, a.state === "ok" ? null : function () { note(a.why || "It was not sent. Try again.", true); });
-      if (a.state === "ok") tell(a.sent ? "Sent to the warehouse" : "Not sent yet", [a.said, a.look.length ? a.look : null, a.sent ? "Nothing leaves the warehouse until somebody there submits its transfers." : ""]);
+    var name = S.doc.name; $("send").disabled = $("again").disabled = true; $("send").textContent = "Reading the stock again…"; S.held = "";
+    S.saving.then(function () {
+      if (S.held) { $("send").textContent = "Send to the warehouse"; draw(); note(S.held + " Nothing was sent: look, then press again.", true); return null; }      /* a figure typed just now was not saved, or not as typed */
+      return post("out_send", { name: name, title: $("title").value.trim() }); }).then(function (a) {
+      if (!a) return; $("send").textContent = "Send to the warehouse"; load(name, a.state === "ok" ? null : function () { note(a.why || "It was not sent. Try again.", true); });
+      if (a.state === "ok") tell(a.sent ? "Sent to the warehouse" : a.waits ? "It waits for the next step" : "Not sent yet", [a.said, a.look.length ? a.look : null, a.sent ? "Nothing leaves the warehouse until somebody there submits its transfers." : ""]);
     });
   }
 
   function opened(a) {
     if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open Send to stores again." : "Open Send to stores from the menu in iVendNext Desk."), a.state !== "late"); return; }
     if (a.theme) ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); if (a.elsewhere) { note(a.elsewhere); return; }
-    S.t = a.t; S.open = a.open; a.warehouses.forEach(function (w) { $("place").appendChild(option(w[0], w[0] + (w[1] ? " (a store)" : ""))); });
+    S.t = a.t; S.today = a.today; S.open = a.open; a.warehouses.forEach(function (w) { $("place").appendChild(option(w[0], w[0] + (w[1] ? " (a store)" : ""))); });
     var kept = ""; try { kept = window.localStorage.getItem("rng:place") || ""; } catch (e) { kept = ""; } if (a.warehouses.some(function (w) { return w[0] === kept; })) $("place").value = kept;
     $("group").appendChild(option("", "Pick an item group")); a.groups.forEach(function (g) { $("group").appendChild(option(g[0], new Array(g[1] + 1).join("\u00a0\u00a0") + g[0])); });
     show("pickers", true); list(); start();
@@ -245,6 +248,7 @@
     $("place").addEventListener("change", function () { try { window.localStorage.setItem("rng:place", this.value); } catch (e) { /* a private window keeps nothing */ } pickFrom(S.from); });
     $("from-receipt").addEventListener("click", function () { pickFrom("receipt"); }); $("from-here").addEventListener("click", function () { pickFrom("here"); });
     $("receipt").addEventListener("change", goods); $("group").addEventListener("change", goods); $("goods-q").addEventListener("input", drawGoods); $("make").addEventListener("click", begin);
+    $("title").addEventListener("change", function () { var name = S.doc.name, t = this.value.trim(); if (t) inTurn(function () { return post("out_set", { name: name, items: [], title: t }).then(function (a) { if (a.state !== "ok") note(a.why || "The name was not saved. Type it again.", true); else if (S.doc && S.doc.name === name) { S.doc.allocation_title = t; S.open.forEach(function (o) { if (o[0] === name) o[1] = t; }); list(); } }); }); });
     $("by").addEventListener("change", function () { if (S.doc) again(); }); $("again").addEventListener("click", again); $("send").addEventListener("click", send); $("size").addEventListener("change", function () { S.size = this.value; drawStores(); });
     if (!ctx) { note("Open Send to stores from the menu in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });

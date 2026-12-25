@@ -69,7 +69,7 @@ def split(x: dict) -> dict:
     for s in on:
         if not num(s["typed"]):
             s["gets"] = float(got.gets.get(s["store"], 0))
-    x["short"], x["placed_all"], x["even"] = got.short, float(got.left) if rest and not sold_none else 0.0, int(got.even and len(rest) > 1 and x["send_now"] > 0)
+    x["short"], x["placed_all"], x["even"] = got.short + (max(0.0, sum(num(s["gets"]) for s in typed) - num(x["send_now"])) if got.short else 0), float(got.left) if rest and not sold_none else 0.0, int(got.even and len(rest) > 1 and x["send_now"] > 0)
     return finish(x)
 
 
@@ -125,23 +125,28 @@ def words(x: dict) -> list:
 
 
 def again(x: dict, there: float, has: dict) -> str:
-    """The second look, as the transfers are drafted: fewer are there than the stores were to get, so the item is shared again on what is
-    there. A typed figure stays while they all fit. The words say who gets fewer; blank where nothing changed. ``has`` {store: (has, coming)}."""
-    need = x["goes_out"]
+    """The second look, as the transfers are drafted. A store that would pass its own maximum by now gets what it has room for; where fewer are
+    there than the stores were to get, the item is shared again on what is there. A typed figure stays while they all fit, a nought always.
+    The words say who gets fewer or more; blank where nothing changed. ``has`` {store: (has, coming)}."""
     if num(x.get("short")):                                  # sent under Actions though its least could not be met: none of it goes
         for s in x["stores"]:
             s["gets"] = 0.0
         finish(x)
         return f"{called(x)}: none sent. {x['wrong']}"
-    if need <= there + 1e-6:
-        return ""
-    was = {s["store"]: num(s["gets"]) for s in x["stores"]}
-    if sum(num(s["gets"]) for s in x["stores"] if num(s["typed"])) > there:
-        for s in x["stores"]:
-            s["typed"] = 0
+    full, u = [], unit_of(x)
     for s in x["stores"]:
-        if s["store"] in has:
-            s["has"], s["coming"] = has[s["store"]]
+        s["has"], s["coming"] = has.get(s["store"], (0.0, 0.0))
+        if (most := room(s)) is not None and num(s["gets"]) > most:
+            s["gets"] = math.floor(most / u) * u
+            full.append(f"{called(x)}: {s['store']} keeps a maximum of {n(s['most'])} and has {n(num(s['has']) + num(s['coming']))} by now, so it gets {amount(x, s['gets'])}.")
+    need = finish(x)["goes_out"]
+    if need <= there + 1e-6:
+        return " ".join(full)
+    was, dropped = {s["store"]: num(s["gets"]) for s in x["stores"]}, False
+    if sum(num(s["gets"]) for s in x["stores"] if num(s["typed"])) > there:
+        dropped = True
+        for s in x["stores"]:
+            s["typed"] = int(bool(num(s["typed"])) and not num(s["gets"]))
     x["available"] = x["send_now"] = there
     x["send_typed"] = 1
     least = num(x["least"])
@@ -149,12 +154,12 @@ def again(x: dict, there: float, has: dict) -> str:
     if num(x["short"]):                                      # so few are left that the least cannot be met: nothing is held up, they are shared without it
         x["least"] = 0
         split(x)
-    fewer: dict = {}
+    moved: dict = {}
     for s in x["stores"]:
-        if (d := was[s["store"]] - num(s["gets"])) > 0:
-            fewer.setdefault(d, []).append(s["store"])
-    who = "; ".join(f"{named(sorted(ss))} {'gets' if len(ss) == 1 else 'get'} {amount(x, d)} fewer{'' if len(ss) == 1 else ' each'}" for d, ss in sorted(fewer.items()))
-    return f"{called(x)}: {amount(x, there)} here now, not {amount(x, need)}. Shared again" + (f", with no least of {amount(x, least)}" if least and not x["least"] else "") + f": {who}."
+        if d := round(was[s["store"]] - num(s["gets"]), 3):
+            moved.setdefault((d < 0, abs(d)), []).append(s["store"])
+    who = "; ".join(f"{named(sorted(ss))} {'gets' if len(ss) == 1 else 'get'} {amount(x, d)} {'more' if up else 'fewer'}{'' if len(ss) == 1 else ' each'}" for (up, d), ss in sorted(moved.items()))
+    return " ".join([*full, f"{called(x)}: {amount(x, there)} can be sent now, not {amount(x, need)}. Shared again" + (f", with no least of {amount(x, least)}" if least and not x["least"] else "") + (", the figures typed by hand too, since they no longer fit" if dropped else "") + f": {who}."])
 
 
 def called(x: dict) -> str:

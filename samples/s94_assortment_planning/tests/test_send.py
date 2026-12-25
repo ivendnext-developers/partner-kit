@@ -130,7 +130,7 @@ class SendTest(unittest.TestCase):
     def test_fewer_are_there_when_it_is_sent(self):
         x = item(SIZE10, least=1, most=12)
         said = send.again(x, 38, {s: (v[1], 0) for s, v in SIZE10.items()})
-        self.assertEqual(said, "Trail Runner 2 10: 38 here now, not 42. Shared again: Northgate, Old Town, Station Hall, Union Square get 1 fewer each.")
+        self.assertEqual(said, "Trail Runner 2 10: 38 can be sent now, not 42. Shared again: Northgate, Old Town, Station Hall, Union Square get 1 fewer each.")
         self.assertEqual(list(gets(x).values()), [10, 12, 6, 5, 1, 3, 1, 0])
         self.assertEqual(send.again(item(SIZE10), 42, {}), "")
 
@@ -144,10 +144,42 @@ class SendTest(unittest.TestCase):
         self.assertEqual(x["goes_out"], 12)
         self.assertLess(gets(x)["Harbour Mall"], 12)
 
+    def test_a_nought_typed_stays_when_the_other_typed_figures_do_not_fit(self):
+        x = item({"A": (5, 0), "B": (5, 0), "C": (5, 0)}, available=30)
+        send.typed(x, "A", 0)
+        send.typed(x, "B", 20)
+        said = send.again(x, 12, {})
+        self.assertEqual(gets(x), {"A": 0, "B": 6, "C": 6})
+        self.assertIn("the figures typed by hand too, since they no longer fit", said)
+
+    def test_who_gets_more_is_said_too(self):
+        # B sold its 6 since: 8 by two stores that sell alike, 4 at A: A has 4 of a pool of 12, so 2 and 6
+        x = item({"A": (1, 4), "B": (1, 6)}, available=12)      # a pool of 22: 7 and 5
+        self.assertEqual(gets(x), {"A": 7, "B": 5})
+        said = send.again(x, 8, {"A": (4, 0), "B": (0, 0)})
+        self.assertEqual((gets(x), said), ({"A": 2, "B": 6}, "Trail Runner 2 10: 8 can be sent now, not 12. Shared again: A gets 5 fewer; B gets 1 more."))
+
+    def test_a_store_that_asked_for_some_since_gets_what_it_has_room_for(self):
+        x = item({"A": (1, 0), "B": (1, 0)}, available=16)
+        one(x, "A")["most"] = 8
+        send.split(x)
+        self.assertEqual(gets(x), {"A": 8, "B": 8})
+        said = send.again(x, 16, {"A": (0, 6), "B": (0, 0)})
+        self.assertEqual((gets(x), said), ({"A": 2, "B": 8}, "Trail Runner 2 10: A keeps a maximum of 8 and has 6 by now, so it gets 2."))
+
+    def test_the_least_says_what_to_add_when_more_is_typed_than_is_set(self):
+        x = item({"A": (1, 0), "B": (1, 0)}, available=42, least=1)
+        send.typed(x, "A", 30)
+        x["send_percent"] = 50                               # 21: 9 fewer than typed, and 1 for B
+        send.set_send(x)
+        self.assertIn("needs 10 more than the 21 being sent", send.split(x)["wrong"])
+        x.update(send_now=31, send_typed=1)
+        self.assertEqual(send.split(x)["wrong"], "")
+
     def test_so_few_are_left_that_the_least_cannot_be_met(self):
         x = item({s: (1, 0) for s in "ABC"}, available=30, least=4)
         said = send.again(x, 6, {})
-        self.assertEqual((list(gets(x).values()), said), ([2, 2, 2], "Trail Runner 2 10: 6 here now, not 30. Shared again, with no least of 4: A, B, C get 8 fewer each."))
+        self.assertEqual((list(gets(x).values()), said), ([2, 2, 2], "Trail Runner 2 10: 6 can be sent now, not 30. Shared again, with no least of 4: A, B, C get 8 fewer each."))
 
     def test_sent_under_actions_with_a_least_that_could_not_be_met_none_goes(self):
         x = item(SIZE10, least=12)

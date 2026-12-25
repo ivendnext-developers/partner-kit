@@ -32,6 +32,7 @@ STORE_ROWS = 1500                    # stores' lines in one save
 AT_ONCE = 60                         # items worked out together: their stock is read in one go
 WORK_S, REPORT_MOST_S, SEND_S = 18.0, 40.0, 25.0      # one call of the page starts new work for this long; the load balancer waits 60 seconds
 CLAIM_S = 900                        # the longest a pass lives: a claim older than this was left by one that died
+SAID = 100                           # items said by name on the allocation
 KEEP_DAYS = 400                      # how long the items of a finished allocation stay
 HEAD = ["name", "allocation_title", "warehouse", "receipt", "share_by", "workflow_state", "asked_by", "worked", "read_on", "decided", "drafting", "checked", "drafted_on", "canceled_on", "carried_out", "how_far", "needs_look", "shared_again", "weights", "creation", "modified"]
 ITEM = ["name", "allocation", "item", "item_name", "style", "style_name", "color", "size", "place", "item_group", "from_receipt", "received", "available", "send_percent", "send_now", "send_typed", "least", "most", "in_cases", "case_size", "case_unit", "goes_out", "stays", "wrong", "short", "placed_all", "even", "worked_at"]
@@ -77,13 +78,16 @@ class SendToStores:
         return {"receipts": [[*r, int(r[0] in before)] for r in rows]}
 
     @staticmethod
-    def brought(door, site: Site, receipt: str, warehouse: str) -> dict:
-        """What a receipt brought and no allocation of it has sent out yet: the part held back, the second time."""
-        out = site.received(receipt, warehouse)
-        for r in by_names(lambda b: door.rows(rng.ALLOCATION_ITEM, ["item", "goes_out"], [["allocation", "in", b]]), [r["name"] for r in door.rows(rng.ALLOCATION, ["name"], [["receipt", "=", receipt], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"]])]):
+    def brought(door, site: Site, receipt: str, warehouse: str, but: str = "") -> dict:
+        """What a receipt brought and no allocation of it has sent out: the part held back, the second time. What was drafted counts while its transfer
+        stands: one the warehouse deleted is to be sent again. ``but``: the allocation that asks."""
+        out, gone = site.received(receipt, warehouse), {r["name"]: bool(r.get("drafted_on")) for r in door.rows(rng.ALLOCATION, ["name", "drafted_on"], [["receipt", "=", receipt], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"], ["name", "!=", but]])}
+        sent = by_names(lambda b: door.rows(rng.ALLOCATION_ITEM, ["item", "goes_out as units"], [["allocation", "in", b]]), [a for a, drafted in gone.items() if not drafted])
+        sent += by_names(lambda b: door.rows(SE, [f"{child(SED, 'item_code')} as item", f"{child(SED, 'transfer_qty')} as units"], [[rng.SENT_FROM, "in", b], ["docstatus", "<", 2]]), [a for a, drafted in gone.items() if drafted])
+        for r in sent:
             if r["item"] in out:
-                out[r["item"]] = max(0.0, out[r["item"]] - rng.num(r["goes_out"]))
-        return out
+                out[r["item"]] = max(0.0, out[r["item"]] - rng.num(r["units"]))
+        return {i: q for i, q in out.items() if q > 0}
 
     @staticmethod
     def place_of(seen, body: dict) -> str:
@@ -304,6 +308,8 @@ class SendToStores:
         doc = self.head(door, rng.text(body.get("name")))
         if not self.is_draft(doc):
             refuse(self.stands(doc))
+        if title := rng.text(body.get("title")):
+            door.update(rng.ALLOCATION, doc["name"], {"allocation_title": title[:140]})
         items, told = self.stores(door, self.load(door, doc["name"], self.names_of(body))), []
         put, store = {k: max(0.0, rng.num(v)) for k, v in (body.get("set") or {}).items() if k in TYPED}, rng.text(body.get("store"))
         for x in items:
@@ -314,9 +320,14 @@ class SendToStores:
             elif "send_percent" in put:
                 x["send_typed"] = 0
             x.update(put)
+            if put.get("in_cases"):                          # what was typed one by one is whole cases from now on
+                u = send.unit_of(x)
+                for s in x["stores"]:
+                    s["gets"] = round(rng.num(s["gets"]) / u) * u
             if store and (one := next((s for s in x["stores"] if s["store"] == store), None)):
                 if "ticked" in body:
-                    one.update(ticked=int(bool(body["ticked"])), typed=0)
+                    if bool(rng.num(one["ticked"])) != bool(body["ticked"]):      # a size that stands so already keeps what was typed
+                        one.update(ticked=int(bool(body["ticked"])), typed=0)
                 else:
                     told.append(send.typed(x, store, body.get("gets")))
                     continue
@@ -353,7 +364,7 @@ class SendToStores:
             return {"sent": 0, "said": "This site's workflow no longer lets the app take the step Send to the warehouse. Open it under Store allocation, in the menu, and take the next step under Actions.", "look": []}
         doc = self.head(door, doc["name"])
         if doc.get("decided") != send.SENT:                  # a step the retailer put in between
-            return {"sent": 1, "said": f"It stands at {rng.text(doc['workflow_state']).replace(rng.PREFIX + ' ', '')}. The transfers are drafted once it is sent to the warehouse: the next step is under Actions, on the record.", "look": []}
+            return {"sent": 0, "waits": 1, "said": f"It stands at {rng.text(doc['workflow_state']).replace(rng.PREFIX + ' ', '')}. The transfers are drafted once it is sent to the warehouse: the next step is under Actions, on the record.", "look": []}
         try:
             self.draft_out(door, seen.site, doc, end)
         except (Late, TenantError) as e:
@@ -390,7 +401,8 @@ class SendToStores:
         try:
             items = self.load(door, name)
             if not rng.num(doc.get("checked")):
-                put(checked=1, shared_again=rng.first_of(self.read_again(door, site, doc, items)))
+                self.read_again(door, site, doc, items)
+                put(checked=1)
             self.stores(door, items, ("store", "gets"), [rng.ALLOCATION_STORE, "gets", ">", 0])
             made = {}
             for r in door.rows(SE, ["name", f"{rng.FOR_STORE} as store", f"{child(SED, 'item_code')} as item"], [[rng.SENT_FROM, "=", name], ["docstatus", "<", 2]]):
@@ -420,19 +432,25 @@ class SendToStores:
             raise
         return count
 
-    def read_again(self, door, site: Site, doc: dict, items: list) -> list:
-        """The warehouse's stock as it is now: an item with less than its stores were to get is shared again on what is there."""
-        out, todo = [], [x for x in items if rng.num(x["goes_out"]) or rng.num(x["short"])]
+    def read_again(self, door, site: Site, doc: dict, items: list) -> None:
+        """The stock as it is now, the warehouse's and the stores', and what the receipt has left (``send.again``). What changed is said on the allocation
+        as each part is saved, so that a call cut off between two parts loses no word."""
+        out, todo = [w for w in rng.text(doc.get("shared_again")).split("\n") if w], [x for x in items if rng.num(x["goes_out"]) or rng.num(x["short"])]
+        left = self.brought(door, site, doc["receipt"], doc["warehouse"], doc["name"]) if doc.get("receipt") else {}
         while todo:
             some, todo = todo[:AT_ONCE], todo[AT_ONCE:]
-            can, has = site.goods({x["item"] for x in some}, doc["warehouse"])
-            less = self.stores(door, [x for x in some if rng.num(x["short"]) or rng.num(x["goes_out"]) > can.get(x["item"], 0.0) + 1e-6])
-            for x in less:
-                out.append(send.again(x, can.get(x["item"], 0.0), {s: v for (i, s), v in has.items() if i == x["item"]}))
-            self.keep(door, less)
-            for x in less:
+            can, has = site.goods({x["item"] for x in some}, doc["warehouse"], doc["name"])
+            changed = {}
+            for x in self.stores(door, some):
+                there = can.get(x["item"], 0.0) if rng.num(x["send_typed"]) or not rng.num(x["from_receipt"]) else min(can.get(x["item"], 0.0), left.get(x["item"], 0.0))
+                if said := send.again(x, there, {s: v for (i, s), v in has.items() if i == x["item"]}):
+                    changed[x["name"]] = said
+            if changed:
+                self.keep(door, [x for x in some if x["name"] in changed])
+                out += changed.values()
+                door.update(rng.ALLOCATION, doc["name"], {"shared_again": "\n".join(out[:SAID]) + (f"\nAnd {len(out) - SAID:,} more items. Each says what it sends, under Store allocation item." if len(out) > SAID else "")})
+            for x in some:
                 x["stores"] = []
-        return [w for w in out if w]
 
     # ---- what became of them -----------------------------------------------------------------------------------------------------
 
@@ -471,7 +489,7 @@ class SendToStores:
 
     def canceled_out(self, door, site: Site, end: float) -> int:
         """The drafts of a canceled allocation go; one already submitted, or one the warehouse added an item to, is named."""
-        todo = door.rows(rng.ALLOCATION, HEAD, [["decided", "=", rng.NO], ["canceled_on", "is", "not set"]])
+        todo = [d for d in door.rows(rng.ALLOCATION, HEAD, [["decided", "=", rng.NO], ["canceled_on", "is", "not set"]]) if int(self.now()) - rng.num(d.get("drafting")) >= CLAIM_S]      # one still being drafted waits for the next pass
         for doc in todo:
             entries, ours = self.entries(door, doc["name"]), {r["item"] for r in self.load(door, doc["name"])}
             drafts = {n for n, e in entries.items() if rng.num(e["docstatus"]) == 0}

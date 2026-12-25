@@ -31,13 +31,14 @@ const byLabel = (label) => every((e) => e.tag === "input" && e.attrs["aria-label
     if (what === "type") { const i = byLabel(a); i.focus(); fire(i, "change", b); }
     if (what === "quick") { for (const [l, v] of a) { const i = byLabel(l); i.focus(); fire(i, "change", v); } }      // typed one after the other, faster than an answer
     if (what === "half") { const i = byLabel(a[0]); i.focus(); fire(i, "change", a[1]); const j = byLabel(b[0]); j.focus(); j.value = b[1]; }      // one saved, the next half typed
+    if (what === "typesend") { const i = byLabel(a); i.focus(); fire(i, "change", b); fire($("send"), "click"); }
     if (what === "tick") { const i = byLabel(a); i.checked = b; fire(i, "change"); }
     if (what === "enter") { const i = byLabel(a); i.focus(); fire(i, "keydown"); }
     await rest();
   }
   const rows = (id) => $(id).children.map((r) => r.children.map((c) => { const i = all(c, (e) => e.tag === "input")[0]; return i ? (i.type === "checkbox" ? i.checked : i.value) : c.textContent; }));
   const at = document.activeElement;
-  Object.assign(page, { sent, together: at_once.most, note: $("note").hidden ? "" : $("note").textContent, goods: rows("goods"), count: $("goods-count").textContent, make: !$("make").disabled, items: rows("items"), heads: $("store-heads").children.map((c) => c.textContent), stores: rows("stores"), foot: $("stores-foot").textContent, stays: $("stays").textContent, title: $("stores-h").textContent,
+  Object.assign(page, { one: all($("one"), (e) => e.tag === "input").map((i) => (i.type === "checkbox" ? i.checked : i.value)), half: all($("stores"), (e) => e.type === "checkbox").map((i) => !!i.indeterminate), items_foot: $("items-foot").textContent, sent, together: at_once.most, note: $("note").hidden ? "" : $("note").textContent, goods: rows("goods"), count: $("goods-count").textContent, make: !$("make").disabled, items: rows("items"), heads: $("store-heads").children.map((c) => c.textContent), stores: rows("stores"), foot: $("stores-foot").textContent, stays: $("stays").textContent, title: $("stores-h").textContent,
     told: $("told").textContent, said: [$("s-title").textContent, $("s-body").textContent], send: !$("send").hidden && !$("send").disabled, off: all($("stores"), (e) => e.tag === "input").every((e) => e.disabled), at: at && at.attrs ? [at.attrs["aria-label"], at.value] : null, which: $("which").children.map((g) => (g.children.length ? [g.label, g.children.map((o) => o.textContent)] : g.textContent)), fresh: !$("new").hidden });
   process.stdout.write(JSON.stringify(page));
 })();

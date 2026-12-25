@@ -120,6 +120,52 @@ class DeliverTest(unittest.TestCase):
         out = self.run_(OPENED, ["click", "send"], out_send={"state": "ok", "sent": 0, "said": "Put 1 item right first.", "look": ["Size 10: lower the least"]})
         self.assertEqual(out["said"], ["Not sent yet", "Put 1 item right first.Size 10: lower the least"])
 
+    def test_a_figure_that_was_not_saved_is_never_sent(self):
+        out = self.run_(OPENED, ["choose", "size", "I10"], ["typesend", "Airport gets, size 10", "3"], out_set={"state": "slow", "why": "It did not answer."}, rest=80)
+        self.assertEqual(self.sent(out, "out_send"), [])
+        self.assertIn("It did not answer.", out["note"])
+        self.assertEqual(([r[5] for r in out["stores"]], out["send"]), (["0", "42"], True))      # what is saved, and the button
+
+    def test_nor_one_that_was_held_to_a_stores_maximum_before_she_has_seen_it(self):
+        out = self.run_(OPENED, ["typesend", "Pier 9 gets, size 10", "60"], out_set={**SET, "said": "Pier 9 keeps a maximum of 50, so it gets 48."}, rest=80)
+        self.assertEqual(self.sent(out, "out_send"), [])
+        self.assertIn("it gets 48. Nothing was sent: look, then press again.", out["note"])
+        out = self.run_(OPENED, ["typesend", "Pier 9 gets, size 10", "60"], ["click", "send"], out_set={**SET, "said": "x."}, out_send={"state": "ok", "sent": 1, "said": "ok", "look": []}, rest=80)
+        self.assertEqual(len(self.sent(out, "out_send")), 1)
+
+    def test_a_save_and_the_reload_after_it_that_fail_leave_no_figure_that_is_not_saved(self):
+        out = self.run_(OPENED, ["type", "Airport gets, size 10", "3"], out_set={"state": "slow", "why": "x"}, out_show=[SHOW, {"state": "slow", "why": "y"}])
+        self.assertEqual((out["stores"][0][4], out["send"]), ("0", True))
+
+    def test_a_press_that_is_not_answered_can_be_made_again(self):
+        out = self.run_(OPENED, ["click", "send"], out_send={"state": "slow", "why": "It did not answer."}, out_show=[SHOW, {"state": "slow", "why": "It did not answer."}])
+        self.assertTrue(out["send"])
+
+    def test_a_step_of_the_retailers_own_is_not_called_sent(self):
+        out = self.run_(OPENED, ["click", "send"], out_send={"state": "ok", "sent": 0, "waits": 1, "said": "It stands at Head office checked.", "look": []})
+        self.assertEqual(out["said"], ["It waits for the next step", "It stands at Head office checked."])
+
+    def test_whole_cases_when_the_goods_are_not(self):
+        corn = item("C", size="", item="CORN", style="CORN", style_name="", color="", item_name="Corn flakes", in_cases=1, case_size=12, may=100, available=100, send_now=100, goes_out=96, least=5)
+        out = self.run_(OPENED, out_show={**SHOW, "items": [corn]}, out_stores={"state": "ok", "stores": {"C": [store("Quay Road", 380, 62, 0, 96)]}})
+        self.assertEqual((out["one"], out["items"][0][3]), (["8", True], "1"))
+
+    def test_a_store_ticked_for_some_sizes_reads_so(self):
+        some = {**STORES, "stores": {**STORES["stores"], "I9": [store("Airport", 0.9, 1, 0, 0, ticked=0), store("Pier 9", 3.7, 0, 0, 12)]}}
+        self.assertEqual(self.run_(OPENED, out_stores=some)["half"], [True, False])
+
+    def test_nothing_is_typed_while_it_is_split_again(self):
+        out = self.run_(OPENED, ["click", "again"], out_work=[{"state": "ok", "since": "S", "stores": [2, 2], "items": [2, 2], "done": 1, "wait": 250}])
+        self.assertTrue(out["off"])
+
+    def test_an_old_split_says_so(self):
+        out = self.run_(OPENED, out_show={**SHOW, "doc": {**DOC, "read_on": "2027-02-10"}})
+        self.assertIn("Sales and stock read on 10 Feb 2027. Press Work it out again to count what the stores sold and asked for since", out["items_foot"])
+
+    def test_its_name_is_saved_when_the_box_is_left(self):
+        out = self.run_(OPENED, ["choose", "title", "Spring drop"], out_set={"state": "ok", "items": [], "stores": {}, "said": ""})
+        self.assertEqual((self.sent(out, "out_set"), out["which"][1]), ([{"name": "A1", "items": [], "title": "Spring drop"}], ["Not sent yet", ["Spring drop"]]))
+
     def test_a_store_limited_person_sees_why_and_nothing_else(self):
         out = self.run_(open={**OPEN, "elsewhere": "Goods are sent out for the whole chain."})
         self.assertEqual((out["note"], [v for v, _b in out["sent"]]), ("Goods are sent out for the whole chain.", ["open"]))

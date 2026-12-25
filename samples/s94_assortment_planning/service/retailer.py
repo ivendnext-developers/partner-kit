@@ -385,18 +385,20 @@ class Site:
                 asked[k] = asked.get(k, 0.0) + rng.num(r["qty"])
         return taken, asked
 
-    def goods(self, codes, warehouse: str) -> tuple[dict, dict]:
+    def goods(self, codes, warehouse: str, but: str = "") -> tuple[dict, dict]:
         """({item: what this warehouse can send of it}, {(item, store): (what it has, what is coming)}), read together. Coming is what is on order and
-        asked for, the drafts of both, the app's transfers nobody has submitted, and every transfer that is still on its way through another warehouse."""
+        asked for, the drafts of both, the app's transfers nobody has submitted, and every transfer that is still on its way through another warehouse. What an
+        allocation has given its stores and not drafted yet, cut off or refused, is promised too; ``but``: the allocation that asks."""
         mri, sed = "Material Request Item", "Stock Entry Detail"
         still, detail = [["docstatus", "<", 2], ["status", "not in", ["Stopped", "Cancelled", "Transferred"]], ["material_request_type", "in", ["Purchase", "Material Transfer"]]], (("item_code", "item"), ("s_warehouse", "source"), ("t_warehouse", "store"), ("transfer_qty", "qty"), ("transferred_qty", "came"), ("material_request_item", "asked"))
         entry = ["name", f"{rng.FOR_STORE} as goes_to", *(f"{child(sed, f)} as {a}" for f, a in detail)]
         door = self.door
-        bins, asks, drafts, road = together([
+        bins, asks, drafts, road, owed = together([
             lambda: by_names(lambda b: door.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty", "reserved_stock", "ordered_qty", "indented_qty"], [["item_code", "in", b]]), codes),
             lambda: by_names(lambda b: door.rows("Material Request", ["docstatus", *(f"{child(mri, f)} as {a}" for f, a in (("item_code", "item"), ("warehouse", "store"), ("from_warehouse", "source"), ("stock_qty", "qty"), ("ordered_qty", "sent")))], [*still, [mri, "item_code", "in", b]]), codes),
             lambda: by_names(lambda b: door.rows("Stock Entry", entry, [["docstatus", "=", 0], [rng.SENT_FROM, "is", "set"], [sed, "item_code", "in", b]]), codes),
-            lambda: by_names(lambda b: door.rows("Stock Entry", entry, [["docstatus", "=", 1], ["add_to_transit", "=", 1], ["per_transferred", "<", 100], [sed, "item_code", "in", b]]), codes)])
+            lambda: by_names(lambda b: door.rows("Stock Entry", entry, [["docstatus", "=", 1], ["add_to_transit", "=", 1], ["per_transferred", "<", 100], [sed, "item_code", "in", b]]), codes),
+            lambda: self.undrafted(codes, but)])
         # one that a request asked for says its store on the request's line
         asked_by = {r["line"]: r["store"] for r in by_names(lambda b: door.rows("Material Request", [f"{child(mri, 'name')} as line", f"{child(mri, 'warehouse')} as store"], [[mri, "name", "in", b]]), {r["asked"] for r in road if r.get("asked") and not r.get("goes_to")})}
         here, coming, taken, drafted, has = {}, {}, {}, {}, {}
@@ -418,7 +420,25 @@ class Site:
             more(coming, (r["item"], r.get("goes_to") or r["store"]), rng.num(r["qty"]))
         for r in road:
             more(coming, (r["item"], r.get("goes_to") or asked_by.get(r.get("asked")) or ""), rng.num(r["qty"]) - rng.num(r["came"]))
+        for item, store, source, q in owed:
+            more(drafted, item, q if source == warehouse else 0.0)
+            more(coming, (item, store), q)
         return {i: send.available(here.get(i) or {}, taken.get(i, 0.0), drafted.get(i, 0.0)) for i in codes}, {k: (has.get(k, 0.0), coming.get(k, 0.0)) for k in {*has, *coming}}
+
+    def undrafted(self, codes, but: str) -> list:
+        """[(item, store, the warehouse, units)] that allocations sent to the warehouse have given stores with no transfer yet."""
+        t, s, left = rng.ALLOCATION_TRANSFER, rng.ALLOCATION_STORE, {}
+        for r in self.door.rows(rng.ALLOCATION, ["name", "warehouse", "drafted_on", f"{child(t, 'store')} as store", f"{child(t, 'transfer')} as transfer"], [["decided", "=", send.SENT], ["checked", "=", 1], ["carried_out", "=", 0], ["canceled_on", "is", "not set"], ["name", "!=", but]]):
+            a = left.setdefault(r["name"], [r["warehouse"], set(), not r.get("drafted_on")])
+            if r.get("transfer"):
+                a[1].add(r["store"])
+            elif r.get("store"):
+                a[2] = True
+        open_ = {n: a for n, a in left.items() if a[2]}
+        if not open_:
+            return []
+        rows = by_names(lambda b: self.door.rows(rng.ALLOCATION_ITEM, ["item", "allocation", f"{child(s, 'store')} as store", f"{child(s, 'gets')} as gets"], [["item", "in", b], [s, "gets", ">", 0]]), codes)
+        return [(r["item"], r["store"], open_[r["allocation"]][0], rng.num(r["gets"])) for r in rows if r["allocation"] in open_ and r["store"] not in open_[r["allocation"]][1]]
 
     def receipts(self, warehouse: str) -> list:
         """The receipts at a warehouse in the last days, the newest first: [number, day, how many items, how many units were accepted]."""

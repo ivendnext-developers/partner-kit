@@ -264,6 +264,41 @@ class WorkTest(Out):
         self.set(name, "CORN", set={"in_cases": 0})
         self.assertEqual(self.item_of(name, "CORN")["goes_out"], 100)
 
+    def test_switched_to_cases_what_was_typed_is_whole_cases(self):
+        self.d.item("CORN", purchase_uom="Case", uoms=[{"uom": "Case", "conversion_factor": 12}], warehouse="Depot")
+        self.range("CORN", "Flagship")
+        self.d.brought("PR-C", "Depot", ("CORN", 100))
+        name = self.begin(items=["CORN"], receipt="PR-C")
+        self.work(name)
+        self.set(name, "CORN", set={"in_cases": 0})
+        self.set(name, "CORN", store="Airport", gets=20)
+        self.set(name, "CORN", set={"in_cases": 1})
+        self.assertEqual((self.gets(name, "CORN")["Airport"], {q % 12 for q in self.gets(name, "CORN").values()}), (24, {0}))
+
+    def test_a_tick_on_all_sizes_keeps_what_was_typed_on_those_ticked_already(self):
+        name = self.begin(items=[self.ten, self.nine])
+        self.work(name)
+        both = [self.item_of(name, i)["name"] for i in (self.ten, self.nine)]
+        self.set(name, store="Airport", gets=2)
+        self.set(name, self.nine, store="Airport", ticked=0)
+        self.out("set", name=name, items=both, set={}, store="Airport", ticked=1)
+        s = {i: next(s for s in self.item_of(name, i)["stores"] if s["store"] == "Airport") for i in (self.ten, self.nine)}
+        self.assertEqual((s[self.ten]["gets"], s[self.ten]["typed"], s[self.nine]["ticked"]), (2, 1, 1))
+
+    def test_its_name_is_kept_as_it_is_typed(self):
+        name = self.begin()
+        self.out("set", name=name, items=[], title="Spring drop")
+        self.assertEqual(self.out("show", name=name)["doc"]["allocation_title"], "Spring drop")
+
+    def test_a_page_left_open_over_night_says_its_own_name(self):
+        name = self.begin()
+        self.day = 1
+        self.assertIn("Open Send to stores again", self.ask("out_show", "deliver", name=name)["why"])
+        self.day = 0
+        self.open()
+        self.day = 1
+        self.assertIn("Open Range plan again", self.ask("grid", "plan", **self.about())["why"])
+
     def test_a_figure_past_what_is_there_or_a_stores_maximum_is_said(self):
         self.d.level("TR2", "Union Square", 1, 4, most=9)
         name = self.begin()
@@ -288,7 +323,7 @@ class SentTest(Out):
         name = self.example()
         self.d._shelf(self.ten, "Depot", -4)
         a = self.out("send", name=name)
-        self.assertEqual(a["look"], [f"{self.ten}: 38 here now, not 42. Shared again: Northgate, Old Town, Station Hall, Union Square get 1 fewer each."])
+        self.assertEqual(a["look"], [f"{self.ten}: 38 can be sent now, not 42. Shared again: Northgate, Old Town, Station Hall, Union Square get 1 fewer each."])
         self.assertEqual({s: sum(x["qty"] for x in e["items"]) for s, e in self.drafts(name).items()}, {"Harbour Mall": 10, "Pier Nine": 12, "Union Square": 6, "Riverside": 5, "Northgate": 1, "Old Town": 3, "Station Hall": 1})
 
     def test_what_cannot_be_sent_is_said_before_anything_moves(self):
@@ -387,6 +422,120 @@ class SentTest(Out):
         self.assertEqual(sorted(len(e["items"]) for e in self.d.all(SE)), [1, 500])
 
 
+class PromisedTest(Out):
+    """Nothing is promised twice, whatever stands between a split and its transfers."""
+
+    def units(self):
+        return sum(x["qty"] for e in self.d.all(SE) if e["docstatus"] < 2 for x in e["items"] if x["item_code"] == self.ten)
+
+    def test_what_a_cut_off_press_has_not_drafted_is_promised_all_the_same(self):
+        a, b = self.example(), self.begin(receipt="", items=[self.ten])
+        self.d.fail = lambda what, *x: app.TenantError("POST Stock Entry -> timeout") if what == "insert" and x[0] == SE and len(self.d.all(SE)) == 3 else None
+        self.out("send", name=a)
+        self.d.fail = None
+        self.work(b)
+        x = self.item_of(b, self.ten)
+        self.assertEqual((x["available"], {s["store"]: s["coming"] for s in x["stores"]}), (0, {s: v[2] for s, v in FLAGSHIP.items()}))
+        self.run_pass()
+        self.assertEqual(self.units(), 42)
+
+    def test_a_refused_transfers_goods_are_not_given_away(self):
+        a = self.example()
+        self.d.t["Item"][self.ten]["refused"] = 1
+        self.out("send", name=a)
+        self.d.t["Item"][self.ten]["refused"] = 0
+        b = self.begin(receipt="", items=[self.ten])
+        self.work(b)
+        self.assertEqual(self.item_of(b, self.ten)["available"], 0)
+        self.run_pass(1)
+        self.assertEqual(self.units(), 42)
+
+    def test_two_splits_of_one_receipt_send_it_once(self):
+        self.d._shelf(self.ten, "Depot", 100)                # there is older stock: the shelf alone would let both go
+        a, b = self.example(), self.example()
+        self.out("send", name=a)
+        r = self.ask("out_send", "deliver", name=b)
+        self.assertEqual(self.units(), 42)
+        self.assertIn("0 can be sent now, not 42", r["look"][0])
+
+    def test_a_receipt_whose_drafts_were_deleted_can_be_sent_again(self):
+        a = self.example()
+        self.out("send", name=a)
+        self.assertEqual(self.out("goods", warehouse="Depot", receipt="PR-1")["goods"][0][4], 16)
+        for e in list(self.drafts(a).values()):
+            self.d.delete(SE, e["name"])
+        self.run_pass(1)
+        self.day = 0                                         # the page is opened anew
+        self.assertEqual((self.a(a)["carried_out"], self.out("goods", warehouse="Depot", receipt="PR-1")["goods"][0][4]), (1, 58))
+
+    def test_a_canceled_one_gives_its_receipt_back(self):
+        a = self.example()
+        self.out("send", name=a)
+        self.d.step(a, "Cancel")
+        self.run_pass()
+        self.assertEqual(self.out("goods", warehouse="Depot", receipt="PR-1")["goods"][0][4], 58)
+
+    def test_a_receipt_sent_out_whole_has_nothing_to_offer(self):
+        self.d.brought("PR-T", "Depot", (self.ten, 5))
+        a = self.begin(receipt="PR-T")
+        self.work(a)
+        self.out("send", name=a)
+        self.assertEqual(self.out("goods", warehouse="Depot", receipt="PR-T")["goods"], [])
+
+    def test_only_what_came_to_this_warehouse(self):
+        self.d.put("Purchase Receipt", "PR-2W", docstatus=1, is_return=0, posting_date=TODAY.isoformat(), items=[{"name": "a", "item_code": self.ten, "warehouse": "Depot", "stock_qty": 5}, {"name": "b", "item_code": self.ten, "warehouse": "North", "stock_qty": 7}])
+        self.assertEqual(self.out("goods", warehouse="Depot", receipt="PR-2W")["goods"][0][4], 5)
+
+    def test_a_store_that_has_asked_for_its_own_since_is_not_sent_past_its_maximum(self):
+        self.d.level("TR2", "Pier Nine", 1, 4, most=12)
+        name = self.example()
+        self.assertEqual(self.gets(name)["Pier Nine"], 12)
+        self.d.t["Bin"][f"{self.ten}@Pier Nine"]["indented_qty"] = 9      # bought from its supplier, meanwhile
+        a = self.out("send", name=name)
+        self.assertIn("Pier Nine keeps a maximum of 12 and has 9 by now, so it gets 3.", a["look"][0])
+        self.assertEqual(self.drafts(name)["Pier Nine"]["items"][0]["qty"], 3)
+
+    def test_what_was_shared_again_is_said_though_the_call_was_cut_off_between_two_parts(self):
+        import deliveries
+        was, deliveries.AT_ONCE = deliveries.AT_ONCE, 1
+        self.addCleanup(setattr, deliveries, "AT_ONCE", was)
+        name = self.begin(items=[self.ten, self.nine])
+        self.work(name)
+        self.d._shelf(self.ten, "Depot", -4)
+        self.d._shelf(self.nine, "Depot", -4)
+        reads = []
+        self.d.fail = lambda what, *x: (reads.append(1), app.TenantError("GET Bin -> timeout") if len(reads) == 2 else None)[1] if what == "rows" and x[0] == "Bin" else None
+        self.out("send", name=name)
+        self.d.fail = None
+        self.run_pass()
+        said = self.a(name)["shared_again"]
+        self.assertEqual((said.count("can be sent now, not"), sum(x["qty"] for e in self.d.all(SE) for x in e["items"])), (2, 38 + 12), said)
+
+    def test_two_that_read_the_same_record_do_not_both_draft(self):
+        name = self.example()
+        self.d.step(name, "Send to the warehouse")
+        doc = self.svc.head(self.d, name)
+        self.assertTrue(self.svc.claimed(self.d, doc))
+        self.assertFalse(self.svc.claimed(self.d, doc))
+
+    def test_a_canceled_entry_is_not_taken_for_a_draft(self):
+        name = self.example()
+        self.d.put(SE, "SE-X", docstatus=2, **{rng.SENT_FROM: name, rng.FOR_STORE: "Pier Nine"}, items=[{"item_code": self.ten, "transfer_qty": 12}])
+        self.out("send", name=name)
+        self.assertNotIn("SE-X", [r["transfer"] for r in self.a(name)["transfers"]])
+
+    def test_canceled_while_it_is_drafted_it_waits_for_the_drafting_to_end(self):
+        name = self.example()
+        self.out("send", name=name)
+        self.d.step(name, "Cancel")
+        self.a(name)["drafting"] = str(int(self.svc.now()) - 10)
+        self.run_pass()
+        self.assertEqual((len(self.d.all(SE)), self.a(name).get("canceled_on")), (7, None))
+        self.a(name)["drafting"] = ""
+        self.run_pass()
+        self.assertEqual(self.d.all(SE), [])
+
+
 class FollowTest(Out):
     def setUp(self):
         super().setUp()
@@ -474,6 +623,7 @@ class StepsTest(Out):
         self.d.out_flow = self.changed()
         name = self.example(receipt="")
         a = self.out("send", name=name)
+        self.assertEqual((a["sent"], a["waits"]), (0, 1))
         self.assertIn("It stands at Head office checked.", a["said"])
         self.run_pass(1)                                     # the first one's transfers are gone: it is carried out
         before = json.dumps(self.d.t, sort_keys=True, default=str)
