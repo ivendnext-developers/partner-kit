@@ -15,7 +15,7 @@ import mdp  # noqa: E402
 from site_rules import refusals  # noqa: E402
 from validate import validate  # noqa: E402
 
-APP, PLANNER, APPROVER, READER, ADMIN = "PP MDP Integration", "PP MDP Planner", "PP MDP Approver", "PP MDP Reader", "System Manager"
+APP, PLANNER, APPROVER, READER, STORE, ADMIN = "PP MDP Integration", "PP MDP Planner", "PP MDP Approver", "PP MDP Reader", "PP MDP Notice Reader", "System Manager"
 
 
 class ManifestTest(unittest.TestCase):
@@ -50,10 +50,13 @@ class ManifestTest(unittest.TestCase):
         """iVendNext hides *Email Address* on a warehouse, and each store's notice goes there."""
         self.assertIn(("Warehouse", "email_id", "hidden", "0"), [(p["doc_type"], p.get("field_name"), p["property"], p["value"]) for p in self.m["property_setters"]])
 
+    def test_a_notice_prints_as_the_list_a_store_walks_the_floor_with(self):
+        self.assertIn((mdp.NOTICE, "default_print_format", "PP MDP Store notice"), [(p["doc_type"], p["property"], p["value"]) for p in self.m["property_setters"]])
+
     def test_who_may_do_what(self):
         look = {"read", "report", "export", "print"}
         self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[mdp.PLAN]["permissions"]}, {ADMIN: look | {"write", "create", "delete"}, PLANNER: look | {"write", "create", "delete"}, APPROVER: look | {"write"}, READER: look, APP: {"read", "write"}})
-        self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[mdp.NOTICE]["permissions"]}, {ADMIN: look | {"delete"}, PLANNER: look, APPROVER: look, READER: look, APP: {"read", "write", "create"}})
+        self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[mdp.NOTICE]["permissions"]}, {ADMIN: look | {"delete"}, PLANNER: look, APPROVER: look, READER: look, STORE: look, APP: {"read", "write", "create"}})          # a store reads its notice, and no plan with its costs
         rights = {}
         for r in self.m["role_rights"]:
             rights.setdefault(r["role"], {})[r["doctype"]] = r["rights"]
@@ -69,7 +72,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]
-        self.assertEqual({n for n in [*self.d, self.m["prefix"], APP, PLANNER, APPROVER, READER, *(x["name"] for k in ("notifications", "number_cards", "print_formats") for x in self.m[k]), *(x[k] for k in ("state",) for x in self.m["workflows"][0]["states"]), *(t["action"] for t in self.m["workflows"][0]["transitions"]), *(r["name"] for r in self.m["registered_applications"])]} - set(words), set())
+        self.assertEqual({n for n in [*self.d, self.m["prefix"], APP, PLANNER, APPROVER, READER, STORE, *(x["name"] for k in ("notifications", "number_cards", "print_formats") for x in self.m[k]), *(x[k] for k in ("state",) for x in self.m["workflows"][0]["states"]), *(t["action"] for t in self.m["workflows"][0]["transitions"]), *(r["name"] for r in self.m["registered_applications"])]} - set(words), set())
         self.assertFalse([v for v in words.values() if "PP " in v])
         self.assertNotIn("PP MDP", self.m["description"])
         self.assertEqual(words[mdp.PLAN], "Markdown plan")

@@ -164,8 +164,10 @@ class Service(Tills):
     @staticmethod
     def warnings(site: Site, doc: dict, plan: mdp.Plan, work: mdp.Work, got: dict, facts: dict, was: dict) -> list:
         """What the approver reads first: shown and left to the chain, never refused."""
-        out = []
-        if site.no_loss and (low := next((s for s in plan.steps if s.first and any(row[f"below_{s.n}"] for _ln, row in got["lines"])), None)):
+        out, low = [], next((s for s in plan.steps[:mdp.STEPS] if s.first and any(row[f"below_{s.n}"] for _ln, row in got["lines"])), None)
+        if low:
+            out.append(f"Below cost from step {low.n}: {got['steps'][low.n - 1]['below_cost']}. The stock on hand at that step's prices is {got['steps'][low.n - 1]['against_cost']}.")
+        if low and site.no_loss:
             its = [work.called(ln["item"]) for ln, row in got["lines"] if row[f"below_{low.n}"]]
             out.append(f"Your site refuses a sale below cost. From {mdp.said(max(low.first, site.today))} the tills will refuse {mdp.many(len(its), 'line')}, or a store will not be able to close its day: {mdp.names(its)}. Switch off Validate Selling Price in Selling Settings, or keep the step above cost.")
         if not site.refunds:
@@ -175,6 +177,13 @@ class Service(Tills):
             out.append(f"Step {s.n} {'was to start on ' + mdp.said(s.first) if s.first < site.today else 'starts today'}: " + ("it starts as soon as the plan is approved." if s is late[-1] else "it will not run."))
         if none := [s for s in work.stores if not mdp.text(site.warehouses[s].get("email_id"))]:
             out.append(f"{mdp.many(len(none), 'store')} {'has' if len(none) == 1 else 'have'} no e-mail address, so the notice will be in iVendNext Desk only: {mdp.names(none, 5)}.")
+        apart = []
+        for ln in plan.lines:
+            own = [f"{mdp.pct(p)} at step {s.n}" for s in plan.steps[:mdp.STEPS] if (p := mdp.own(ln, s.n)) and p != s.percent]
+            if mdp.Plan.starts(ln) > 1 or own:
+                apart.append(f"{work.called(ln.get('item'))} {', '.join([*([f'from step {mdp.Plan.starts(ln)}'] if mdp.Plan.starts(ln) > 1 else []), *own])}")
+        if apart:
+            out.append(f"Not as the steps say: {'; '.join(apart[:10])}{f'; and {len(apart) - 10} more' if len(apart) > 10 else ''}.")
         if its := [work.called(i) for i, cs in facts["sizes"].items() if set(cs) & facts["lots"]]:
             out.append(f"Some lots of {mdp.names(its, 5)} have a price of their own: the step's percentage comes off that price.")
         return out
@@ -182,6 +191,7 @@ class Service(Tills):
     def work_out(self, door, site: Site, doc: dict, end: float, said: str = "", send: bool = False) -> tuple[str, str]:
         """Every figure of the plan ``doc`` (as it was read, with any line just added), written in one save that a person's own save in
         between refuses. ``said``: what the press did before. ``send``: and then to its approver, when nothing stands in the way."""
+        doc["steps"] = [{**r, "idx": i} for i, r in enumerate((r for r in doc.get("steps") or [] if r.get("from_date") or mdp.num(r.get("percent"))), start=1)]       # a row left blank goes
         plan = mdp.Plan(doc)
         if len(plan.lines) > mdp.LINES_MAX:                  # said at once: nothing is read for a plan that must be cut first
             over = mdp.too_many(plan)
@@ -217,7 +227,8 @@ class Service(Tills):
             return f"{said}{'Not sent. ' if send else ''}{mdp.many(len(way), 'thing')} {'stands' if len(way) == 1 else 'stand'} in the way of approval. {way[0]}" + (" The rest are on the plan." if len(way) > 1 else ""), "warning"
         sums = f"{mdp.many(len(lines), 'line')} at {mdp.many(n, 'store')}, {mdp.units(head['on_hand'])} units on hand, {money.say(head['cost_value'])} at cost, {money.say(head['ticket_value'])} at ticket prices."
         if not send:
-            return f"{said}Worked out: {sums} Nothing stands in the way of approval.", "success"
+            low = next((i for i, s in enumerate(got["steps"], start=1) if s["below_lines"]), 0)
+            return f"{said}Worked out: {sums} Nothing stands in the way of approval." + (f" From step {low}, {mdp.many(got['steps'][low - 1]['below_lines'], 'line')} would sell below cost." if low else ""), "success"
         if self.step(door, doc["name"], saved, mdp.WAITING, {}):
             return f"Sent for approval: {sums} The tills change once it is approved.", "success"
         return "Not sent yet. The plan is right, and your own workflow has a step before Waiting for approval. Have it taken under Actions, then press Send for approval again.", "warning"

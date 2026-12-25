@@ -142,6 +142,8 @@ CANARIES = [
     ("a stopped plan's stores are told before its results are read", L, "        first = offers.begun(copy, site.today)\n        if not ended:", "        first = offers.begun(copy, site.today)\n        self.copied(site, copy, end)\n        if not ended:", Z + "test_a_stop_that_was_cut_off_is_finished_by_the_next_pass"),
     ("the results of a chain with many orders fit an address", H, '[SOLD_BY, "promotion_name", "like", f"{plan}-S%"]', '[SOLD_BY, "promotion_name", "in", [f"{plan}-S{n}-{k}" for n in range(1, 5) for k in range(1, 30)]]', D + "AddressTest.test_the_end_of_a_large_plan_fits_the_address_a_site_takes"),
     ("one notice a store is current", L, 'door.update(mdp.NOTICE, r["name"], {"status": mdp.REPLACED})\n            what', "pass\n            what", Z + "test_a_notice_a_cut_off_pass_left_beside_its_follower"),
+    ("a step left blank goes", S, ' if r.get("from_date") or mdp.num(r.get("percent"))), start=1)', "), start=1)", K + "test_a_step_left_blank_goes"),
+    ("below cost is said, not only shown", S, "        if low:\n            out.append(f\"Below cost", "        if False:\n            out.append(f\"Below cost", F + "test_every_figure_of_the_worked_example"),
     ("a store taken off is told once", L, ' and had[-1]["headline"] != away', "", Z + "test_what_a_change_says_to_its_approver"),
     ("what a line sold before it was taken off", L, "self.copied(site, offers.whole(copy), end, every=True)", "self.copied(site, copy, end, every=True)", Z + "test_what_a_line_and_a_store_sold_before_they_were_taken_off_is_still_the_plans"),
     ("what a size sold before it was switched off", L, "end, every=True)", "end)", Z + "test_a_size_switched_off_in_the_season_keeps_what_it_sold"),

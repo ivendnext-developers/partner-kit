@@ -71,7 +71,8 @@ class FashionTest(Case):
     def test_every_figure_of_the_worked_example(self):
         p = self.work(self.name)
         self.assertEqual({k: p[k] for k in ("on_hand", "sold", "sold_through", "cost_value", "ticket_value", "weeks_left", "currency", "stores_words", "in_the_way", "to_know")},
-                         {"on_hand": 1755, "sold": 3372, "sold_through": "65.8%", "cost_value": 102653.0, "ticket_value": 273025.0, "weeks_left": 7.0, "currency": "USD", "stores_words": "18 stores", "in_the_way": "", "to_know": ""})
+                         {"on_hand": 1755, "sold": 3372, "sold_through": "65.8%", "cost_value": 102653.0, "ticket_value": 273025.0, "weeks_left": 7.0, "currency": "USD", "stores_words": "18 stores", "in_the_way": "",
+                          "to_know": "Below cost from step 3: 5 lines, 1,755 units. The stock on hand at that step's prices is $20,745.50 under cost.\nNot as the steps say: Quilted parka from step 2; Wool-blend overcoat 40% at step 1."})
         self.assertEqual({i: (x["on_hand"], x["sold"], x["sold_through"], x["a_week"], x["weeks_of_stock"], x["cost_value"], x["ticket_value"], x["ticket_price"], x["elsewhere"]) for i, x in self.lines.items()}, {
             "PARKA": (412, 1236, "75.0%", 41, "10.0", 29664.0, 77868.0, "$189.00", 7), "OVERCOAT": (388, 356, "47.8%", 13, "29.8", 38024.0, 96612.0, "$249.00", 7), "JACKET": (540, 1020, "65.4%", 30, "18.0", 22410.0, 64260.0, "$119.00", 7),
             "VEST": (265, 310, "53.9%", 10, "26.5", 7155.0, 20935.0, "$79.00", 7), "KIDS": (150, 450, "75.0%", 15, "10.0", 5400.0, 13350.0, "$89.00", 7)})
@@ -80,12 +81,12 @@ class FashionTest(Case):
             "JACKET": [("$83.30", 44982.0, 0), ("$59.50", 32130.0, 0), ("$35.70", 19278.0, 540)], "VEST": [("$55.30", 14654.5, 0), ("$39.50", 10467.5, 0), ("$23.70", 6280.5, 265)],
             "KIDS": [("$62.30", 9345.0, 0), ("$44.50", 6675.0, 0), ("$26.70", 4005.0, 150)]})
         self.assertEqual(self.steps(p, "to_date", "lines_on", "own_lines", "stock_value", "taken_off", "against_cost", "below_cost"), [
-            ("2027-01-17", 4, 1, 204816.7, 68208.3, "$102,163.70 over", ""), ("2027-01-31", 5, 0, 136512.5, 136512.5, "$33,859.50 over", ""),
-            ("2027-02-14", 5, 0, 81907.5, 191117.5, "$20,745.50 under", "5 lines, 1,755 units")])
+            ("2027-01-17", 4, 1, 204816.7, 68208.3, "$102,163.70 over cost", ""), ("2027-01-31", 5, 0, 136512.5, 136512.5, "$33,859.50 over cost", ""),
+            ("2027-02-14", 5, 0, 81907.5, 191117.5, "$20,745.50 under cost", "5 lines, 1,755 units")])
         self.assertEqual(self.lines["OVERCOAT"]["to_be_gone"], 55.4)
         self.assertEqual([x["item"] for x in p["lines"]], ["OVERCOAT", "VEST", "JACKET", "PARKA", "KIDS"])        # slowest sold through first
         self.assertEqual(self.lines["PARKA"]["till_prices"], "From 4 January: no change yet, $189.00\nFrom 18 January: 50% off, $94.50\nFrom 1 February: 70% off, $56.70")
-        self.assertEqual(self.said, ("Worked out: 5 lines at 18 stores, 1,755 units on hand, $102,653.00 at cost, $273,025.00 at ticket prices. Nothing stands in the way of approval.", "success"))
+        self.assertEqual(self.said, ("Worked out: 5 lines at 18 stores, 1,755 units on hand, $102,653.00 at cost, $273,025.00 at ticket prices. Nothing stands in the way of approval. From step 3, 5 lines would sell below cost.", "success"))
 
     def test_the_same_figures_where_prices_hold_tax_but_for_what_stands_against_cost(self):
         self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
@@ -93,14 +94,14 @@ class FashionTest(Case):
             t["taxes_and_charges"] = "VAT"
         p = self.work(self.name)
         # step 2 before tax: 38,934.00 + 48,306.00 + 32,130.00 + 10,467.50 + 6,675.00 = 136,512.50 ÷ 1.2 = 113,760.42; less 102,653.00
-        self.assertEqual(self.steps(p, "stock_value", "against_cost", "below_lines"), [(204816.7, "$68,027.58 over", 0), (136512.5, "$11,107.42 over", 0), (81907.5, "$34,396.75 under", 5)])
+        self.assertEqual(self.steps(p, "stock_value", "against_cost", "below_lines"), [(204816.7, "$68,027.58 over cost", 0), (136512.5, "$11,107.42 over cost", 0), (81907.5, "$34,396.75 under cost", 5)])
         self.assertEqual(p["cost_value"], 102653.0)
 
     def test_tax_added_to_the_price_changes_nothing(self):
         self.d.put("Sales Taxes and Charges Template", "Sales tax", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "Tax - A", "rate": 8, "included_in_print_rate": 0}])
         for t in self.d.t["POS Profile"].values():
             t["taxes_and_charges"] = "Sales tax"
-        self.assertEqual(self.steps(self.work(self.name), "against_cost")[1], ("$33,859.50 over",))
+        self.assertEqual(self.steps(self.work(self.name), "against_cost")[1], ("$33,859.50 over cost",))
         self.assertFalse([c for c in self.d.calls if c[1] == "Item Tax Template"])          # and nobody's tax is read for it
 
     def test_a_tax_nobody_can_be_sure_of_leaves_the_figure_out_and_says_why(self):
@@ -109,7 +110,7 @@ class FashionTest(Case):
             t["taxes_and_charges"] = "VAT"
         p = self.work(self.name)
         self.assertEqual(self.steps(p, "against_cost", "below_cost", "stock_value"), [("prices include tax: not worked out", "prices include tax: not worked out", v) for v in (204816.7, 136512.5, 81907.5)])
-        self.assertEqual(p["to_know"], "Prices include tax, and a tax in the price is worked out on another tax: no step is set against cost, and what sells below cost is not counted.")
+        self.assertEqual(p["to_know"], "Not as the steps say: Quilted parka from step 2; Wool-blend overcoat 40% at step 1.\nPrices include tax, and a tax in the price is worked out on another tax: no step is set against cost, and what sells below cost is not counted.")
 
     def test_an_items_own_rate_and_its_groups_are_taken_out(self):
         self.d.put("Sales Taxes and Charges Template", "VAT", company="Ace", disabled=0, taxes=[{"charge_type": "On Net Total", "account_head": "VAT - A", "rate": 20, "included_in_print_rate": 1}])
@@ -123,7 +124,7 @@ class FashionTest(Case):
             self.d.t["Item"][f"KIDS-{z}"]["taxes"] = [{"item_tax_template": "Free", **own}]     # children's clothes at no tax
         p = self.work(self.name)
         # step 3 before tax: (81,907.50 - 4,005.00) ÷ 1.05 + 4,005.00 = 78,197.86; less 102,653.00
-        self.assertEqual(p["steps"][2]["against_cost"], "$24,455.14 under")
+        self.assertEqual(p["steps"][2]["against_cost"], "$24,455.14 under cost")
 
 
 class GardenTest(Case):
@@ -153,7 +154,7 @@ class GardenTest(Case):
         self.assertEqual({i: [(x[f"price_{n}"], x[f"value_{n}"]) for n in (1, 2, 3)] for i, x in self.lines.items()}, {
             "DINING": [("$674.25", 57985.5), ("$629.30", 54119.8), ("$539.40", 46388.4)], "CHAIR": [("$119.20", 40528.0), ("$104.30", 35462.0), ("$89.40", 30396.0)],
             "UMBRELLA": [("$183.20", 22350.4), ("$160.30", 19556.6), ("$137.40", 16762.8)], "BOX": [("$143.20", 13604.0), ("$125.30", 11903.5), ("$107.40", 10203.0)]})
-        self.assertEqual(self.steps(p, "stock_value", "taken_off", "against_cost", "below_cost"), [(134467.9, 38449.1, "$38,125.90 over", ""), (121041.9, 51875.1, "$24,699.90 over", ""), (103750.2, 69166.8, "$7,408.20 over", "")])
+        self.assertEqual(self.steps(p, "stock_value", "taken_off", "against_cost", "below_cost"), [(134467.9, 38449.1, "$38,125.90 over cost", ""), (121041.9, 51875.1, "$24,699.90 over cost", ""), (103750.2, 69166.8, "$7,408.20 over cost", "")])
 
     def test_one_store_is_an_outlet(self):
         p = self.work(self.name)
@@ -405,7 +406,7 @@ class CountTest(Case):
         self.d.t["Item"]["CAP"]["last_purchase_rate"] = 6.0
         self.d.stock("CAP", "Duluth", 10, 4.0)
         p = self.go()
-        self.assertEqual((p["steps"][0]["below_cost"], p["steps"][0]["against_cost"]), ("1 line, 10 units", "$10.00 over"))      # 5.00: over the stock's cost, under the last purchase
+        self.assertEqual((p["steps"][0]["below_cost"], p["steps"][0]["against_cost"]), ("1 line, 10 units", "$10.00 over cost"))      # 5.00: over the stock's cost, under the last purchase
 
     def test_with_no_store_typed_every_selling_store(self):
         self.d.store("Depot", custom_is_retail_store=0, till=False, plist=None)

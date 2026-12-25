@@ -199,7 +199,7 @@ class Door:
                     typed = f not in ("name", "idx") and not self.shape[x["options"]][f].get("read_only")
                     assert not (typed and r.get("name") and (new or "") != (was[r["name"]].get(f) or "")), f"{f} is a person's"
                     assert not (f not in ("name", "idx") and self.shape[x["options"]][f]["fieldtype"] == "Data" and len(str(new or "")) > 140), f"{f} takes 140 characters"
-            assert {r["name"] for r in v if r.get("name")} == set(was), "a row a person typed was lost"
+            assert {r["name"] for r in v if r.get("name")} == {n for n, r in was.items() if k != "steps" or r.get("from_date") or r.get("percent")}, "a row a person typed was lost"
         to = body.get("workflow_state")
         if to and to != doc["workflow_state"] and not any(t["state"] == doc["workflow_state"] and t["next_state"] == to and t["allowed"].endswith("Integration") and self._holds(t, doc) for t in self.flow["transitions"]):
             self._refuse(f"Not a valid Workflow Action: {to}", "WorkflowPermissionError")          # judged on the record as it was before the save

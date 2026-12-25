@@ -285,7 +285,7 @@
     {
      "fieldname": "to_be_gone",
      "fieldtype": "Float",
-     "label": "To be gone by the last day, a week",
+     "label": "To sell each week, to be gone by the last day",
      "precision": "1",
      "description": "On hand ÷ weeks left.",
      "read_only": 1,
@@ -641,7 +641,7 @@
      "fieldname": "sold_from",
      "fieldtype": "Date",
      "label": "Sales counted from",
-     "description": "The day these goods went on sale. Blank: 13 weeks before the first step, or before today where that is still to come."
+     "description": "The day these goods went on sale. Leave it blank to count the last 13 weeks before the first step."
     },
     {
      "fieldname": "last_day",
@@ -666,7 +666,7 @@
      "fieldname": "worked_out_at",
      "fieldtype": "Datetime",
      "label": "Figures worked out",
-     "description": "By Work out, and each night. After you change something, save and press Work out.",
+     "description": "When somebody last pressed Work out, or last night.",
      "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1
@@ -692,6 +692,44 @@
      "fieldtype": "Data",
      "label": "At the tills",
      "depends_on": "tills_words",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "in_touch",
+     "fieldtype": "Small Text",
+     "label": "Tills in touch since approval",
+     "depends_on": "in_touch",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "approved_on",
+     "fieldtype": "Datetime",
+     "label": "Approved on",
+     "depends_on": "approved_on",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "approved_by",
+     "fieldtype": "Data",
+     "label": "Approved by",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_stale",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.worked_out_at && doc.workflow_state == \"PP MDP Draft\" && doc.modified_by != \"pp_mdp@integration.example\" && doc.modified_by != \"pp_mdp@integration.invalid\""
+    },
+    {
+     "fieldname": "stale",
+     "fieldtype": "Small Text",
+     "label": "Saved since the figures were worked out",
+     "depends_on": "eval:doc.worked_out_at && doc.workflow_state == \"PP MDP Draft\" && doc.modified_by != \"pp_mdp@integration.example\" && doc.modified_by != \"pp_mdp@integration.invalid\"",
+     "default": "Press Work out. Until then the figures below, and what stands in the way, are from before you saved.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -868,13 +906,13 @@
      "label": "Lines",
      "options": "PP MDP Plan Line",
      "allow_bulk_edit": 1,
-     "description": "Up to 300, in the order of the last Work out: slowest sold through first. Open a line for all its figures."
+     "description": "Save the plan, then press Add lines at the top to bring in an item group. Or type the items, or paste a column of item codes. Up to 300, the slowest sold through first. Open a line for all its figures."
     },
     {
      "fieldname": "sec_beside",
      "fieldtype": "Section Break",
      "label": "Beside other promotions",
-     "depends_on": "eval:doc.other_offers || doc.in_touch"
+     "depends_on": "other_offers"
     },
     {
      "fieldname": "other_offers",
@@ -882,34 +920,6 @@
      "label": "Other promotions on these goods",
      "depends_on": "other_offers",
      "description": "Which of two a till gives goes by their order in Promotion Bonus Buys Hierarchy.",
-     "read_only": 1,
-     "no_copy": 1
-    },
-    {
-     "fieldname": "in_touch",
-     "fieldtype": "Small Text",
-     "label": "Tills in touch since approval",
-     "depends_on": "in_touch",
-     "read_only": 1,
-     "no_copy": 1
-    },
-    {
-     "fieldname": "col_beside",
-     "fieldtype": "Column Break"
-    },
-    {
-     "fieldname": "approved_by",
-     "fieldtype": "Data",
-     "label": "Approved by",
-     "depends_on": "approved_by",
-     "read_only": 1,
-     "no_copy": 1
-    },
-    {
-     "fieldname": "approved_on",
-     "fieldtype": "Datetime",
-     "label": "Approved on",
-     "depends_on": "approved_on",
      "read_only": 1,
      "no_copy": 1
     },
@@ -1122,6 +1132,18 @@
      "email": 0
     },
     {
+     "role": "PP MDP Notice Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
      "role": "PP MDP Integration",
      "read": 1,
      "write": 1,
@@ -1161,12 +1183,6 @@
      "in_standard_filter": 1
     },
     {
-     "fieldname": "plan_title",
-     "fieldtype": "Data",
-     "label": "Plan",
-     "read_only": 1
-    },
-    {
      "fieldname": "col_n",
      "fieldtype": "Column Break"
     },
@@ -1176,7 +1192,6 @@
      "label": "Status",
      "options": "Current\nReplaced",
      "read_only": 1,
-     "description": "Replaced: a later notice took its place.",
      "in_list_view": 1,
      "in_standard_filter": 1
     },
@@ -1301,7 +1316,7 @@
      "fieldtype": "Small Text",
      "label": "How it works",
      "read_only": 1,
-     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it the till offers the full ticket price, even while the markdown runs."
+     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it the till offers the full ticket price, even while the markdown runs: decide first whether to take the goods."
     },
     {
      "fieldname": "currency",
@@ -1309,12 +1324,14 @@
      "label": "Currency",
      "options": "Currency",
      "hidden": 1,
-     "read_only": 1
+     "read_only": 1,
+     "print_hide": 1
     },
     {
      "fieldname": "marks",
      "fieldtype": "Long Text",
      "label": "Marks",
+     "print_hide": 1,
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -1988,7 +2005,7 @@
    "doctype": "PP MDP Plan",
    "link_doctype": "PP MDP Notice",
    "link_fieldname": "plan",
-   "group": "Stores"
+   "group": "What each store was told"
   }
  ],
  "property_setters": [
@@ -2005,6 +2022,12 @@
    "value": "https://developer.ivendnext.com/recipes/season_markdown_plan.html"
   },
   {
+   "doc_type": "PP MDP Notice",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP MDP Store notice"
+  },
+  {
    "doc_type": "Warehouse",
    "field_name": "email_id",
    "property": "hidden",
@@ -2019,6 +2042,7 @@
    "event": "Value Change",
    "value_changed": "workflow_state",
    "channel": "Email",
+   "send_system_notification": 1,
    "condition": "doc.workflow_state == \"PP MDP Waiting for approval\"",
    "subject": "To approve: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }}, {{ doc.stores_words }}, waits for your approval. Open it and take <b>Approve</b> or <b>Send back</b> under <b>Actions</b>. The tills change once you approve it.</p>{% if doc.changes %}<p><b>What changes at the tills</b></p><p style=\"white-space: pre-line\">{{ doc.changes }}</p>{% endif %}{% if doc.to_know %}<p><b>What to know</b></p><p style=\"white-space: pre-line\">{{ doc.to_know }}</p>{% endif %}{% if doc.other_offers %}<p><b>Other promotions on these goods</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}<p>After the last day the goods are back at the ticket price.</p>",
@@ -2034,6 +2058,7 @@
    "event": "Value Change",
    "value_changed": "stage",
    "channel": "Email",
+   "send_system_notification": 1,
    "condition": "doc.stage == \"Held\"",
    "subject": "Not on the tills: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }} was approved, but it is not on the tills.</p><p style=\"white-space: pre-line\">{{ doc.in_the_way }}</p><p>Take <b>Change the plan</b> under <b>Actions</b>, put it right, and send it for approval again.</p>",
@@ -2053,7 +2078,7 @@
    "channel": "Email",
    "condition": "doc.store_email",
    "subject": "{{ doc.headline }}",
-   "message": "<p>For {{ doc.store }}.</p>{% if doc.whats_new %}<p><b>{{ doc.whats_new }}</b></p>{% endif %}{% if doc.last_day %}<p>The ticket prices do not change. Before the store opens on each date, put the new price signs on the rack. After closing on {{ doc.last_day }}, take them down: from the next morning the goods are back at the ticket price.</p><table style=\"border-collapse: collapse;\" border=\"1\" cellpadding=\"4\"><tr><th style=\"text-align: start;\">Item</th><th style=\"text-align: start;\">Name</th><th style=\"text-align: end;\">Ticket price</th>{% for d in [doc.date_1, doc.date_2, doc.date_3, doc.date_4] %}{% if d %}<th style=\"text-align: end;\">From {{ d }}</th>{% endif %}{% endfor %}<th style=\"text-align: end;\">Units on {{ doc.made_day }}</th></tr>{% for r in doc.lines %}<tr><td>{{ r.item }}</td><td>{{ r.item_name }}</td><td style=\"text-align: end;\">{{ r.ticket_price }}</td>{% if doc.date_1 %}<td style=\"text-align: end;\">{{ r.price_1 }}</td>{% endif %}{% if doc.date_2 %}<td style=\"text-align: end;\">{{ r.price_2 }}</td>{% endif %}{% if doc.date_3 %}<td style=\"text-align: end;\">{{ r.price_3 }}</td>{% endif %}{% if doc.date_4 %}<td style=\"text-align: end;\">{{ r.price_4 }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.units }}</td></tr>{% endfor %}</table>{% if doc.other_offers %}<p><b>What else to know at the till</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}{% if doc.not_marked %}<p><b>Not marked down</b></p><p style=\"white-space: pre-line\">{{ doc.not_marked }}</p>{% endif %}<p><b>At the till</b></p><p style=\"white-space: pre-line\">{{ doc.till_help }}</p>{% endif %}",
+   "message": "<p>For {{ doc.store }}.</p>{% if doc.whats_new %}<p><b>{{ doc.whats_new }}</b></p>{% endif %}{% if doc.last_day %}<p>The ticket prices do not change. Before the store opens on each date, put the new price signs up beside each item. After closing on {{ doc.last_day }}, take them down: from the next morning the goods are back at the ticket price.</p><table style=\"border-collapse: collapse;\" border=\"1\" cellpadding=\"4\"><tr><th style=\"text-align: start;\">Item</th><th style=\"text-align: start;\">Name</th><th style=\"text-align: end;\">Ticket price</th>{% for d in [doc.date_1, doc.date_2, doc.date_3, doc.date_4] %}{% if d %}<th style=\"text-align: end;\">From {{ d }}</th>{% endif %}{% endfor %}<th style=\"text-align: end;\">Units on {{ doc.made_day }}</th></tr>{% for r in doc.lines %}<tr><td>{{ r.item }}</td><td>{{ r.item_name }}</td><td style=\"text-align: end;\">{{ r.ticket_price }}</td>{% if doc.date_1 %}<td style=\"text-align: end;\">{{ r.price_1 }}</td>{% endif %}{% if doc.date_2 %}<td style=\"text-align: end;\">{{ r.price_2 }}</td>{% endif %}{% if doc.date_3 %}<td style=\"text-align: end;\">{{ r.price_3 }}</td>{% endif %}{% if doc.date_4 %}<td style=\"text-align: end;\">{{ r.price_4 }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.units }}</td></tr>{% endfor %}</table>{% if doc.other_offers %}<p><b>What else to know at the till</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}{% if doc.not_marked %}<p><b>Not marked down</b></p><p style=\"white-space: pre-line\">{{ doc.not_marked }}</p>{% endif %}<p><b>At the till</b></p><p style=\"white-space: pre-line\">{{ doc.till_help }}</p>{% endif %}",
    "recipients": [
     {
      "receiver_by_document_field": "store_email"
@@ -2066,7 +2091,7 @@
    "name": "PP MDP Store notice",
    "doc_type": "PP MDP Notice",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}<h2 style=\"margin: 0 0 4px;\">{{ doc.headline }}</h2><p>{{ doc.store }}{% if doc.status == \"Replaced\" %} &middot; <b>A later notice took the place of this one.</b>{% endif %}</p>{% if doc.whats_new %}<p><b>{{ doc.whats_new }}</b></p>{% endif %}{% if doc.last_day %}<p>The ticket prices do not change. Before the store opens on each date, put the new price signs on the rack. After closing on {{ doc.last_day }}, take them down: from the next morning the goods are back at the ticket price.</p><table style=\"border-collapse: collapse;\" border=\"1\" cellpadding=\"4\"><tr><th style=\"text-align: start;\">Item</th><th style=\"text-align: start;\">Name</th><th style=\"text-align: end;\">Ticket price</th>{% for d in [doc.date_1, doc.date_2, doc.date_3, doc.date_4] %}{% if d %}<th style=\"text-align: end;\">From {{ d }}</th>{% endif %}{% endfor %}<th style=\"text-align: end;\">Units on {{ doc.made_day }}</th></tr>{% for r in doc.lines %}<tr><td>{{ r.item }}</td><td>{{ r.item_name }}</td><td style=\"text-align: end;\">{{ r.ticket_price }}</td>{% if doc.date_1 %}<td style=\"text-align: end;\">{{ r.price_1 }}</td>{% endif %}{% if doc.date_2 %}<td style=\"text-align: end;\">{{ r.price_2 }}</td>{% endif %}{% if doc.date_3 %}<td style=\"text-align: end;\">{{ r.price_3 }}</td>{% endif %}{% if doc.date_4 %}<td style=\"text-align: end;\">{{ r.price_4 }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.units }}</td></tr>{% endfor %}</table>{% if doc.other_offers %}<p><b>What else to know at the till</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}{% if doc.not_marked %}<p><b>Not marked down</b></p><p style=\"white-space: pre-line\">{{ doc.not_marked }}</p>{% endif %}<p><b>At the till</b></p><p style=\"white-space: pre-line\">{{ doc.till_help }}</p>{% endif %}</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 10pt;\">{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}<h2 style=\"margin: 0 0 4px;\">{{ doc.headline }}</h2><p>{{ doc.store }}{% if doc.status == \"Replaced\" %} &middot; <b>A later notice took the place of this one.</b>{% endif %}</p>{% if doc.whats_new %}<p><b>{{ doc.whats_new }}</b></p>{% endif %}{% if doc.last_day %}<p>The ticket prices do not change. Before the store opens on each date, put the new price signs up beside each item. After closing on {{ doc.last_day }}, take them down: from the next morning the goods are back at the ticket price.</p><table style=\"border-collapse: collapse;\" border=\"1\" cellpadding=\"4\"><tr><th style=\"text-align: start;\">Item</th><th style=\"text-align: start;\">Name</th><th style=\"text-align: end;\">Ticket price</th>{% for d in [doc.date_1, doc.date_2, doc.date_3, doc.date_4] %}{% if d %}<th style=\"text-align: end;\">From {{ d }}</th>{% endif %}{% endfor %}<th style=\"text-align: end;\">Units on {{ doc.made_day }}</th></tr>{% for r in doc.lines %}<tr><td>{{ r.item }}</td><td>{{ r.item_name }}</td><td style=\"text-align: end;\">{{ r.ticket_price }}</td>{% if doc.date_1 %}<td style=\"text-align: end;\">{{ r.price_1 }}</td>{% endif %}{% if doc.date_2 %}<td style=\"text-align: end;\">{{ r.price_2 }}</td>{% endif %}{% if doc.date_3 %}<td style=\"text-align: end;\">{{ r.price_3 }}</td>{% endif %}{% if doc.date_4 %}<td style=\"text-align: end;\">{{ r.price_4 }}</td>{% endif %}<td style=\"text-align: end;\">{{ r.units }}</td></tr>{% endfor %}</table>{% if doc.other_offers %}<p><b>What else to know at the till</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}{% if doc.not_marked %}<p><b>Not marked down</b></p><p style=\"white-space: pre-line\">{{ doc.not_marked }}</p>{% endif %}<p><b>At the till</b></p><p style=\"white-space: pre-line\">{{ doc.till_help }}</p>{% endif %}</div>"
   }
  ],
  "number_cards": [
@@ -2298,6 +2323,20 @@
    "rights": [
     "select"
    ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP MDP Notice Reader",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP MDP Notice Reader",
+   "rights": [
+    "select"
+   ]
   }
  ],
  "extension_subscriptions": [
@@ -2454,6 +2493,7 @@
     "PP MDP Stop the plan": "Stop the plan",
     "PP MDP End": "End",
     "PP MDP Reader": "Markdown reader",
+    "PP MDP Notice Reader": "Markdown notice reader",
     "PP MDP Integration": "Season markdown plan service",
     "PP MDP Markdown plan feed": "Season markdown plan feed"
    }

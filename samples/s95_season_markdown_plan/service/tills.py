@@ -34,7 +34,7 @@ class Tills:
         """The copy as a plan again, for the sums: each line at the percentages it was approved with."""
         def line(item, off):
             return {"item": item, "starts_at": next((str(n) for n, p in enumerate(off, 1) if p), "1"), **{f"own_{n}": f"{p:g}" for n, p in enumerate(off, 1) if p}}
-        return mdp.Plan({"plan_title": copy["title"], "last_day": copy["last"], "stores": [{"store": s} for s in copy["stores"]], "steps": [{"from_date": s["first"] or s["date"], "percent": s["percent"]} for s in copy["steps"]],
+        return mdp.Plan({"last_day": copy["last"], "stores": [{"store": s} for s in copy["stores"]], "steps": [{"from_date": s["first"] or s["date"], "percent": s["percent"]} for s in copy["steps"]],
                          "lines": [line(i, off) for i, off in copy["lines"].items()], "sold_from": copy["on"]})
 
     def copied(self, site: Site, copy: dict, end: float, every: bool = False) -> tuple[mdp.Work, dict, dict]:
@@ -170,7 +170,7 @@ class Tills:
                 door.update(mdp.NOTICE, r["name"], {"status": mdp.REPLACED})
             what = offers.news(had[-1]["marks"], body["marks"], site.today) if had else ""
             if not had or what:
-                made.append((had, {**body, "plan": name, "plan_title": copy["title"], "store": store, "store_email": mail.get(store) or "", "status": mdp.CURRENT, "made_on": site.now.strftime("%Y-%m-%d %H:%M:%S"),
+                made.append((had, {**body, "plan": name, "store": store, "store_email": mail.get(store) or "", "status": mdp.CURRENT, "made_on": site.now.strftime("%Y-%m-%d %H:%M:%S"),
                                    "headline": f"{'Changed' if what else 'Markdowns'}: {copy['title']}"[:140], "whats_new": f"{what} This notice takes the place of the one before." if what else begun, "currency": work.money.currency or None}))
         off = f"This store was taken off the plan on {mdp.said(site.today, True)}. Everything on it is back at the ticket price as soon as each till is in touch: take the price signs down today."
         away = f"Off the plan: {copy['title']}"[:140]
@@ -183,7 +183,7 @@ class Tills:
 
     @staticmethod
     def ending(site: Site, doc: dict, copy: dict, store: str, mail: str, headline: str, words: str) -> dict:
-        return {"plan": doc["name"], "plan_title": copy["title"], "store": store, "store_email": mail, "status": mdp.CURRENT, "made_on": site.now.strftime("%Y-%m-%d %H:%M:%S"), "headline": headline[:140], "whats_new": words, "marks": "{}", "lines": []}
+        return {"plan": doc["name"], "store": store, "store_email": mail, "status": mdp.CURRENT, "made_on": site.now.strftime("%Y-%m-%d %H:%M:%S"), "headline": headline[:140], "whats_new": words, "marks": "{}", "lines": []}
 
     @staticmethod
     def send(door, made: list) -> None:

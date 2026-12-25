@@ -44,7 +44,7 @@ More: the [recipe](../../recipes/season_markdown_plan.md).
 
 **The customer sets, in this order:**
 
-1. Give the buyers *Markdown planner*, whoever says yes *Markdown approver*, and anyone who should only read plans and notices *Markdown reader*. One person may hold the first two. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile.
+1. Give the buyers *Markdown planner*, whoever says yes *Markdown approver*, and anyone who should only read *Markdown reader*. One person may hold the first two. A store manager who reads the store's notice in Desk needs *Markdown notice reader*, with a user permission on the store. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile.
 2. Check that each store's Warehouse record has *Is Retail Store* ticked and a selling price list. A plan that names no store is for every store with that tick.
 3. Fill in **Email Address** on each store's Warehouse record (iVendNext hides that field; the install shows it): its notice goes there. A store with none finds it in Desk.
 
@@ -58,7 +58,7 @@ What the app's role may do, and no more:
 
 It asks for named fields. Of the tills' sales it reads sums, by item, store and promotion. It reads no customer, no supplier and no cashier, and asks only for general prices, never one made for a customer. It keeps nothing between presses.
 
-A plan names many stores. A planner who is limited to one store still opens it, and reads the figures of all its stores. A notice names one store: a store manager limited to that store reads that one and no other. *Markdown reader* opens the plans too, with their costs; a store that should not see those reads its notice by e-mail, with no role.
+A plan names many stores. A planner who is limited to one store still opens it, and reads the figures of all its stores. A notice names one store: a store manager limited to that store reads that one and no other. *Markdown notice reader* opens notices alone; *Markdown reader* opens the plans too, with their costs.
 
 ## Run it
 

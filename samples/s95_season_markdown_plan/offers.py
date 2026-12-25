@@ -340,7 +340,7 @@ def notice(copy: dict, store: str, work: mdp.Work, hand: dict, offers: list, ref
             out_.append(f"{work.called(item)}: {why[0].lower()}{why[1:]}")
             continue
         lines.append({"item": item, "item_name": work.called(item)[:140], "ticket_price": at(codes, today, 0), "units": mdp.units(sum(max(0.0, hand.get((c, store), 0.0)) for c in codes)),
-                      **{f"price_{s['n']}": at(codes, a, off[s["n"] - 1]) if off[s["n"] - 1] else "no change" for s, a, _b in its}})
+                      **{f"price_{s['n']}": at(codes, a, off[s["n"] - 1]) if off[s["n"] - 1] else "same" for s, a, _b in its}})
     more = [f"{o['words']}: {o['does']}." for o in offers if store in o["stores"]]
     more += [f"From {mdp.said(a)} a till may refuse {mdp.names([work.called(i) for i in refused[s['n']]], 10)}, or the day may not close, because your site refuses a sale below cost. Ask your head office before that day." for s, a, _b in its if refused.get(s["n"])]
     body_ = {"lines": sorted(lines, key=lambda x: x["item_name"]), "last_day": mdp.dated(mdp.day(copy["last"])), "made_day": mdp.said(today, True), "not_marked": "\n".join(out_), "other_offers": "\n".join(more), **{f"date_{s['n']}": mdp.dated(a) for s, a, _b in its}}

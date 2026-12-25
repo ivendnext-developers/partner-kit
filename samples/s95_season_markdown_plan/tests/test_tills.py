@@ -87,7 +87,7 @@ class SeasonTest(TillsCase):
         self.assertEqual((n["date_1"], n["date_2"], n["date_3"], n["date_4"], n["last_day"]), ("Monday 4 January 2027", "Monday 18 January 2027", "Monday 1 February 2027", None, "Sunday 14 February 2027"))
         row = {x["item"]: x for x in n["lines"]}
         self.assertEqual([row["OVERCOAT"][k] for k in ("ticket_price", "price_1", "price_2", "price_3")], ["$249.00", "$149.40", "$124.50", "$74.70"])
-        self.assertEqual([row["PARKA"][k] for k in ("ticket_price", "price_1", "price_2", "price_3")], ["$189.00", "no change", "$94.50", "$56.70"])
+        self.assertEqual([row["PARKA"][k] for k in ("ticket_price", "price_1", "price_2", "price_3")], ["$189.00", "same", "$94.50", "$56.70"])
         self.assertEqual([m for m in self.d.mail if m[0] == "Store notice"][0][2], "cold.00@ace.example")
         self.assertEqual(sum(float(r["units"]) for x in self.notices() for r in x["lines"]), 1755)
 
@@ -544,8 +544,8 @@ class ChangeTest(TillsCase):
         self.d.price("GLOVE", 5.0, batch_no="LOT")
         name = self.d.plan("Known", ["Bangor"], [("2027-03-04", 50), ("2027-03-18", 60)], ["CAP", "GLOVE"], last="2027-04-14")
         self.approve(name)
-        self.assertEqual(self.p(name)["to_know"].split("\n")[:4], [
-            "Your site refuses a sale below cost. From 18 March the tills will refuse 1 line, or a store will not be able to close its day: Knit cap. Switch off Validate Selling Price in Selling Settings, or keep the step above cost.",
+        self.assertEqual(self.p(name)["to_know"].split("\n")[:5], [
+            "Below cost from step 2: 1 line, 10 units. The stock on hand at that step's prices is $100.00 over cost.", "Your site refuses a sale below cost. From 18 March the tills will refuse 1 line, or a store will not be able to close its day: Knit cap. Switch off Validate Selling Price in Selling Settings, or keep the step above cost.",
             "Your site does not refund promotional items (Retail Setting): nothing sold at a step's price can be returned.", "1 store has no e-mail address, so the notice will be in iVendNext Desk only: Bangor.",
             "Some lots of New glove have a price of their own: the step's percentage comes off that price."])
         self.assertIn("From 18 March a till may refuse Knit cap, or the day may not close, because your site refuses a sale below cost.", self.notices("Bangor")[0]["other_offers"])
@@ -574,6 +574,11 @@ class SendTest(TillsCase):
         self.d.person(self.name, steps=[{"name": "t0", "idx": 1, "from_date": "2027-01-04", "percent": 0}])
         self.assertEqual(self.send(), "Not sent. 1 thing stands in the way of approval. Step 1 has no percentage. Type one between 1 and 99.")
         self.assertEqual((self.p()["workflow_state"], self.d.mail), (mdp.DRAFT, []))
+
+    def test_a_step_left_blank_goes(self):
+        self.d.person(self.name, steps=[*self.p()["steps"], {"name": "t1", "idx": 2, "from_date": None, "percent": 0}, {"name": "t2", "idx": 3, "from_date": "2027-01-18", "percent": 60}])
+        self.assertIn("Sent for approval", self.send())
+        self.assertEqual([(s["idx"], s["percent"]) for s in self.p()["steps"]], [(1, 50), (2, 60)])
 
     def test_only_the_button_sends_and_only_a_checked_plan_is_approved(self):
         self.assertEqual(set(self.d.actions(self.name)), set())                       # nothing is offered to a person on a draft
