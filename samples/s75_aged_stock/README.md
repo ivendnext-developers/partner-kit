@@ -108,6 +108,10 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 ## Versions
 
+### 0.3.2
+
+- An app that was removed and installed again: the to-dos of the records that went no longer stop the pass. The site refuses a change to them.
+
 ### 0.3.1
 
 - An updated site shows the same form as a new one. Release 26.12.0 keeps a property that an update leaves out and puts new fields after the old ones, so the manifest writes `"in_list_view": 0` out, and *Value*, *Company* and *Currency* stand below the lines. The code did not change.
