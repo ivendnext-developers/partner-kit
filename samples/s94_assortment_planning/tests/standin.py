@@ -210,16 +210,21 @@ class Door:
             return (fold(value or "") in [fold(w) for w in want]) == (op == "in")
         if op in ("=", "!="):
             return ((value or 0 if isinstance(want, int) else value or "") == want) == (op == "=")
+        if op == "between":
+            return not empty and want[0] <= value <= want[1]
         return not empty and {"<=": value <= want, "<": value < want, ">=": value >= want, ">": value > want}[op] if value is not None else False
 
     def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
         self._call("rows", doctype, filters)
         if group_by and (sums := [m for f in fields if (m := PLAIN.match(f))]):      # one record type's own rows added up
             keys, groups = [k.strip() for k in group_by.split(",")], {}
+            link = {"item_code": "Item", "warehouse": "Warehouse"}      # item_code.item_group: a field of the record a link names
+            named = {f.partition(" as ")[2]: f.partition(" as ")[0] for f in fields if " as " in f and not PLAIN.match(f)}
+            of = lambda d, k: self.t[link[k.split(".")[0]]].get(d.get(k.split(".")[0]), {}).get(k.split(".")[1]) if "." in k else d.get(k)      # noqa: E731
             for d in self.t.get(doctype, {}).values():
-                if all(self._passes(d.get(f[0]), f[1], f[2]) for f in filters):
-                    groups.setdefault(tuple(d.get(k) for k in keys), []).append(d)
-            return [{**dict(zip(keys, k)), **{m[3]: sum(d[m[2]] for d in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
+                if all(self._passes(of(d, f[0]), f[1], f[2]) for f in filters):
+                    groups.setdefault(tuple(of(d, named.get(k, k)) for k in keys), []).append(d)
+            return [{**dict(zip(keys, k)), **{m[3]: sum(d.get(m[2]) or 0 for d in g) if m[1] == "sum" else len(g) for m in sums}} for k, g in groups.items()]
         if group_by:
             sums = [m for f in fields if (m := SUM.match(f))]
             plain = [f if " as " in f else f"{f} as {f}" for f in fields if not SUM.match(f)]
@@ -343,6 +348,14 @@ class Door:
 
     def moved(self, kind, item, store, qty, on=None):
         self.put("Stock Ledger Entry", f"SLE-{self.count + 1}", item_code=item, warehouse=store, actual_qty=qty, is_cancelled=0, voucher_type=kind, posting_date=on or NOW[0].isoformat())
+
+    def left(self, item, cost, on, kind="Sales Invoice", store="Oak Street", company="Ace"):
+        """Goods that a sale took out of stock at a cost, on a day; below nought, what a customer brought back."""
+        self.put("Stock Ledger Entry", f"SLE-{self.count + 1}", item_code=item, warehouse=store, actual_qty=-1, is_cancelled=0, voucher_type=kind, posting_date=on, stock_value_difference=-cost, company=company)
+
+    def worth(self, item, value, store="Oak Street"):
+        """What a store's stock of an item is worth now."""
+        self.put("Bin", f"{item}@{store}", item_code=item, warehouse=store, actual_qty=1, ordered_qty=0, indented_qty=0, stock_value=value)
 
     # ---- the wrapper names ----
     def call(self, method, timeout=None, **args):

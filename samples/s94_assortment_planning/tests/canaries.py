@@ -36,6 +36,9 @@ OT, BG, BJ = "otb.py", "service/budgets.py", "service/budget.js"
 YO, YP, YC, YT = (f"test_otb.{x}Test." for x in ("Open", "Planned", "Price", "Typed"))
 ZR, ZT, ZC, ZP = (f"test_budgets.{x}Test." for x in ("Read", "Typed", "Change", "Pass"))
 YJ = "test_budget_js.BudgetTest."
+IN, MK, KJ = "intake.py", "service/making.py", "test_budget_js.MakeTest."
+IS, IF, IT = (f"test_intake.{x}Test." for x in ("Sheet", "FirstYear", "Typed"))
+MR, MF_, MT, MK_, MP = (f"test_making.{x}Test." for x in ("Read", "Fill", "Typed", "Taken", "Pass"))
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
 CANARIES = [
@@ -477,13 +480,13 @@ CANARIES = [
     ("three figures after a sign are thousands", OT, "cents = parts.pop() if len(parts[-1]) != 3 else \"\"", 'cents = parts.pop() if signs[-1] == "." else ""', YT + "test_a_figure_as_people_and_spreadsheets_write_it"),
     ("what is less than nothing is no budget", OT, "[^\\w.,+()%=-])|", "[^\\w.,])|", YT + "test_what_is_no_figure_is_left"),
     ("a figure that cannot be read leaves the budget as it was", BG, "            if words and v is None:", "            if False:", ZT + "test_what_cannot_be_read_is_left_as_it_was_and_named"),
-    ("two people never write over each other", BG, "            elif was is not None and (budgets.get((g, m)) is None) != (was == \"\") or was not in (None, \"\") and round(rng.num(was), 2) != round(budgets.get((g, m), 0.0), 2):", "            elif False:", ZT + "test_two_people_never_write_over_each_other"),
+    ("two people never write over each other", BG, "            elif was is not None and (now is None) != (was == \"\") or was not in (None, \"\") and round(rng.num(was), 2) != round(now or 0.0, 2):", "            elif False:", ZT + "test_two_people_never_write_over_each_other"),
     ("an emptied cell takes the budget away", BG, "                gone += rows\n                continue", "                continue", ZT + "test_typed_pasted_and_imported_give_the_same_rows"),
-    ("two rows of a month become one", BG, "            gone += rows[:-1]                                # of two rows of one month the later stood\n", "", ZT + "test_a_file_imported_again_takes_the_place_of_the_first"),
+    ("two rows of a month become one", BG, "            gone += rows[:-1]                                # of two rows of one month the later stands, with what the earlier held of the plan\n", "", ZT + "test_a_file_imported_again_takes_the_place_of_the_first"),
     ("a file imported again is one budget at the next pass", BG, "        rows = self.one_a_month(door, rows)\n", "", ZT + "test_a_file_imported_again_takes_the_place_of_the_first"),
-    ("the later of two rows stands", BG, 'last = {(r["item_group"], otb.month_of(r.get("month")), r["company"]): r["name"] for r in rows}', 'last = {(r["item_group"], otb.month_of(r.get("month")), r["company"]): r["name"] for r in reversed(rows)}', ZT + "test_a_file_imported_again_takes_the_place_of_the_first"),
+    ("the later of two rows stands", "intake.py", "    for r in rows:\n        plan = Typed(", "    for r in reversed(rows):\n        plan = Typed(", ZT + "test_a_file_imported_again_takes_the_place_of_the_first"),
     ("a typed budget reads no order again", BG, "if fresh or not got or", "if True or not got or", ZT + "test_a_typed_budget_reads_no_order_again"),
-    ("an opened page reads everything again", BG, "min(months[0], now), fresh=True), self.budgets_of(rows))", "min(months[0], now)), self.budgets_of(rows))", ZT + "test_a_typed_budget_reads_no_order_again"),
+    ("an opened page reads everything again", BG, "min(months[0], now), fresh=True), self.budgets_of(rows)", "min(months[0], now)), self.budgets_of(rows)", ZT + "test_a_typed_budget_reads_no_order_again"),
     ("a pasted block's own names win", OT, "named_ = bool(first) and all(figure(c) is None for c in first)", "named_ = False", YT + "test_a_block_goes_down_from_the_cell_or_by_its_own_names_and_months"),
     ("headings that cannot be read are not guessed", OT, "        if not any(at):\n", "        if False:\n", YT + "test_a_block_whose_names_or_months_cannot_be_read_is_never_placed_by_guess"),
     ("a month's name is no money", OT, "    if month_typed(words) or not re", "    if not re", YT + "test_what_is_no_figure_is_left"),
@@ -521,19 +524,56 @@ CANARIES = [
     ("a month long over is left as it was read", BG, 'daily = [r for r in mine if otb.month_of(r["month"]) >= old and ', "daily = [r for r in mine if ", ZP + "test_a_month_long_over_is_left_as_it_was_read"),
     ("no two parts of the service share a name", BG, "    def otb_told(seen", "    def told(seen", "test_door.PartsTest.test_no_two_parts_of_the_service_have_a_name_in_common"),
     # the page
-    ("a budget goes with what the page showed", BJ, 'c[3] = k && k[BUDGET] != null ? k[BUDGET] : "";', "", YJ + "test_the_second_of_two_figures_in_one_cell_is_set_against_the_first"),
-    ("typed fast, one goes after the other", BJ, "    S.saving = S.saving.then(function () {\n      if (what.cells &&", "    S.saving = Promise.resolve().then(function () {\n      if (what.cells &&", YJ + "test_budgets_typed_fast_go_one_after_the_other_and_what_is_half_typed_stays"),
+    ("a budget goes with what the page showed", BJ, 'c[c.length - 1] = k && k[at] != null ? k[at] : "";', "", YJ + "test_the_second_of_two_figures_in_one_cell_is_set_against_the_first"),
+    ("typed fast, one goes after the other", BJ, "    S.saving = S.saving.then(function () {\n      var now =", "    S.saving = Promise.resolve().then(function () {\n      var now =", YJ + "test_budgets_typed_fast_go_one_after_the_other_and_what_is_half_typed_stays"),
     ("what is half typed stays", BJ, "if (half != null) to.value = half; else to.select();", "to.select();", YJ + "test_budgets_typed_fast_go_one_after_the_other_and_what_is_half_typed_stays"),
     ("a failed reading leaves the last good figures", BJ, 'told(); return; }      /* the last', 'S.data = null; told(); return; }      /* the last', YJ + "test_a_reading_that_fails_leaves_the_last_good_figures_with_their_own_time"),
     ("a reading that ends saves nothing half typed", BJ, "S.drawing = true; draw();", "draw();", YJ + "test_a_reading_that_ends_while_a_budget_is_half_typed_saves_nothing_and_leaves_it"),
     ("and leaves the cursor where it was", BJ, "redraw();      /* what is being typed meanwhile stays */", "draw();", YJ + "test_a_reading_that_ends_while_a_budget_is_half_typed_saves_nothing_and_leaves_it"),
-    ("a budget is saved for the company it was typed for", BJ, 'return post("otb_set", sent);', 'return post("otb_set", about(what));', YJ + "test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked"),
-    ("one company's answer is not drawn over another's", BJ, 'if (whose !== $("company").value) {', "if (false) {", YJ + "test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked"),
-    ("a paste says what was set beside what was not", BJ, '" set." : "", S.wrong].filter(Boolean)', '" set." : "", S.wrong].slice(S.wrong ? 1 : 0)', YJ + "test_a_pasted_block_says_what_was_set_and_what_was_not"),
+    ("a budget is saved for the company it was typed for", BJ, '"otb_set", sent);', '"otb_set", about(what));', YJ + "test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked"),
+    ("one company's answer is not drawn over another's", BJ, 'if (whose !== $("company").value || make', "if (make", YJ + "test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked"),
+    ("a paste says what was set beside what was not", BJ, 'the place of a budget that was there." : "", S.wrong].filter(Boolean)', 'the place of a budget that was there." : "", S.wrong].slice(S.wrong ? 2 : 0)', YJ + "test_a_pasted_block_says_what_was_set_and_what_was_not"),
     ("the send dialog says it", PJ, 'a.sent && a.budget && a.budget.length ? a.budget : null, ', "", J + "test_send_says_what_became_of_it"),
     ("a reader has no box", BJ, "if (S.plans) td.appendChild(box(", "if (true) td.appendChild(box(", YJ + "test_a_reader_reads_and_has_no_box"),
     ("one pasted figure goes into its box", BJ, '!/[\\t\\n]/.test(words.replace(/\\r?\\n$/, ""))', "false", YJ + "test_a_pasted_block_goes_down_the_categories_on_the_screen"),
     ("a month that is over shows nothing to come", BJ, 'if (!over) cols.push(["Still to come"', 'if (true) cols.push(["Still to come"', YJ + "test_one_month_figure_by_figure"),
+    # the budget made: the sums
+    ("the intake is sales and the stock to end with, less the start", IN, "whole(t.sales + ends - start))", "whole(t.sales + ends))", IS + "test_a_season_as_a_planners_spreadsheet_works_it"),
+    ("a month with too much buys nothing, not less than nothing", IN, "got = max(0.0, whole(t.sales + ends - start))", "got = whole(t.sales + ends - start)", IS + "test_a_season_as_a_planners_spreadsheet_works_it"),
+    ("the weeks to end with are counted day by day", IN, "out += rate * min(left, days)", "out += rate * days", IS + "test_a_season_as_a_planners_spreadsheet_works_it"),
+    ("and reach into the second month", IN, "        while left > 1e-9:", "        if left > 1e-9:", IS + "test_six_weeks_reach_into_the_second_month_after"),
+    ("a month not planned yet counts as last year's", IN, "v = self.last_year(category, month) if v is None else v", "pass", IS + "test_a_month_after_the_plan_counts_as_last_years_and_else_at_the_plans_own_rate"),
+    ("what is on order counts where it is more than the plan", IN, "comes = max(x.bought, x.intake) if", "comes = x.intake if", IS + "test_what_is_ordered_already_counts_where_it_is_more_than_the_plan"),
+    ("the running month brings in what is open of its budget", IN, "else x.bought + self.still_open(g, m)", "else x.bought", IS + "test_the_running_month_hands_on_what_it_really_ends_with"),
+    ("a department counts what is open under it", IN, "tree.tops(x for x, y in o.budgets if y == m and g in tree.above.get(x, ()))", "[]", IS + "test_a_department_with_no_budget_of_its_own_counts_what_is_open_in_those_under_it"),
+    ("more sold than planned counts as sold", IN, "- max(x.sales, x.sold))", "- x.sales)", IS + "test_the_running_month_hands_on_what_it_really_ends_with"),
+    ("half a month is no last year", IN, "began == was and otb.day(self.first).day <= FIRST_WEEK)", "began == was)", IF + "test_last_year_answers_from_the_first_whole_month"),
+    ("a month that is not over is no last year", IN, "<= was < self.now and", "<= was and", IF + "test_a_month_whose_last_year_is_not_over_has_none"),
+    ("a nought that was typed is a plan", IN, "if num(row.get(f)) or k in given else None", "if num(row.get(f)) else None", IT + "test_a_nought_a_person_typed_is_not_an_empty_box"),
+    ("a slip put right the same day is not the first budget", IN, 'on in ("", today)', 'on == ""', IT + "test_the_first_budget_is_the_one_that_stood_when_its_day_ended"),
+    ("nor does a later one take its place", IN, 'if v is not None and on in ("", today) else {}', "if v is not None else {}", IT + "test_the_first_budget_is_the_one_that_stood_when_its_day_ended"),
+    # what it reads and keeps
+    ("only sales are sales", MK, '[*mine, ["voucher_type", "in", SOLD], ', "[*mine, ", MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
+    ("goods sent on a note are sold", MK, '["Sales Invoice", "Delivery Note"]', '["Sales Invoice"]', MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
+    ("the stock is what it was on the first", MK, 'start[r["category"]] = start.get(r["category"], 0.0) - rng.num(r["amount"])', "pass", MR + "test_last_year_at_cost_is_what_sales_took_out_of_stock"),
+    ("the day's reading is read once", MK, "if kept and not fresh and", "if False and", MR + "test_the_days_first_reading_answers_the_rest_of_the_day"),
+    ("and the next day's anew", MK, 'str(kept.get("read_at") or "")[:10] == today and', "", MR + "test_the_days_first_reading_answers_the_rest_of_the_day"),
+    ("one company's sales alone", MK, '["is_cancelled", "=", 0], ["company", "=", company]]', '["is_cancelled", "=", 0]]', MR + "test_two_companies_are_never_added"),
+    ("a reader sets no plan", PG, '("otb_set", "otb_plan_set"), ("otb"', '("otb_set",), ("otb"', MR + "test_a_reader_reads_it_and_types_nothing"),
+    ("a plan is no budget", BG, "if not intake.unset(r := intake.joined(got))}", "if (r := intake.joined(got))}", MF_ + "test_a_plan_is_no_budget"),
+    ("a category that sold nothing is left", MK, "if by is not None and m not in none and g not in bare:", "if by is not None and m not in none:", MF_ + "test_a_category_that_sold_nothing_and_a_month_with_no_last_year_are_said_and_left"),
+    ("what was written over is said", MK, "        if over:\n", "        if False:\n", MF_ + "test_filling_again_says_what_it_wrote_over"),
+    ("the months after one that was typed move on their records too", BG, "        if plan:                                             # what", "        if False:                                             # what", MT + "test_a_month_typed_again_moves_the_months_after_it_on_their_records_too"),
+    ("a budget taken away leaves the plan", BG, "if v is None and typed == intake.Typed(None, None):", "if v is None:", MK_ + "test_a_budget_typed_on_open_to_buy_stands_on_the_plans_row_and_one_taken_away_leaves_the_plan"),
+    ("a file imported again loses no plan", BG, 'if one.get(k) is not None})', "if False})", MP + "test_a_file_imported_again_loses_neither_the_plan_nor_the_first_budget"),
+    ("the pass works each plan out once a day", BG, "plan, body = self.plan_in_pass(door, site, company, o, mine, end) if", "plan, body = None if", MP + "test_once_a_day_the_plans_figures_are_worked_out_again"),
+    ("sales that cannot be read hold no budget up", MK, "        except TenantError as e:\n", "        except KeyError as e:\n", MP + "test_sales_that_cannot_be_read_hold_no_budget_up"),
+    # its view
+    ("what she read is what is set", BJ, "cells.push([r[0], m[0], String(c[P.INTAKE]),", "cells.push([r[0], m[0], String(c[P.SALES]),", KJ + "test_the_planned_intake_is_used_as_it_stands_on_the_screen"),
+    ("the one category picked is filled alone", BJ, "return S.scope ? rows.filter(", "return false ? rows.filter(", KJ + "test_filling_sends_the_percentage_and_the_weeks_for_what_is_on_the_screen_or_the_one_picked"),
+    ("a reader has no box in the plan either", BJ, "        if (S.plans) td.appendChild(typed(label(r)", "        if (true) td.appendChild(typed(label(r)", KJ + "test_a_reader_sees_the_plan_and_has_no_box_and_no_button"),
+    ("Read again reads the sales too", BJ, "make && fresh === true ? { fresh: 1 } : {}", "{}", KJ + "test_read_again_reads_the_sales_too_and_going_back_reads_open_to_buy"),
+    ("a month that is over is not planned", BJ, 'if (view === "make" && $("from").value < S.month) ', "if (false) ", KJ + "test_the_view_opens_on_the_running_month_with_last_year_and_what_is_to_come_in_under_each_cell"),
 ]
 
 

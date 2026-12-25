@@ -1,6 +1,6 @@
 {
  "app": "assortment-planning",
- "version": "0.7.0",
+ "version": "0.8.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -21,6 +21,7 @@
   "samples/s94_assortment_planning/share.py",
   "samples/s94_assortment_planning/send.py",
   "samples/s94_assortment_planning/otb.py",
+  "samples/s94_assortment_planning/intake.py",
   "samples/s94_assortment_planning/service/app.py",
   "samples/s94_assortment_planning/service/retailer.py",
   "samples/s94_assortment_planning/service/page.py",
@@ -28,6 +29,7 @@
   "samples/s94_assortment_planning/service/buyview.py",
   "samples/s94_assortment_planning/service/deliveries.py",
   "samples/s94_assortment_planning/service/budgets.py",
+  "samples/s94_assortment_planning/service/making.py",
   "samples/s94_assortment_planning/service/page.html",
   "samples/s94_assortment_planning/service/page.js",
   "samples/s94_assortment_planning/service/buy.js",

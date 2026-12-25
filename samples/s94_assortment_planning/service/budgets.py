@@ -5,6 +5,7 @@
     POST /rng/api/otb_read            one company's categories by month: budget, arrived, still to come, late, open, planned
     POST /rng/api/otb_set             budgets typed or pasted: saved at once; the figures come back
     POST /rng/api/otb_lines           the orders, receipts or buys behind one figure, read then and there
+    the view *Make the budget*, on the same page, is in ``making.py``
     at the send   ``against_budget``  what a change buys against the budgets it touches, before its approver sees it
     in the pass   ``keep_budgets``    once a day, and within five minutes of a budget somebody typed or imported in Desk: each budget's figures, and that line on the
                                       changes that wait for approval
@@ -19,6 +20,7 @@ import datetime
 import json
 import time
 
+import intake
 import otb
 import rng
 from page import refuse
@@ -32,7 +34,7 @@ MONTHS_MOST, SET_MOST, LINES_MOST = 12, 1000, 200
 BACK = 2                             # months before the running one that a late receipt or a return may still change
 TIME_TO_READ = 2.5                   # with less than this left of a press, the line on the change is the next pass's
 CHAIN = "Open to buy is for the whole chain, and your login is kept to some of its stores. Ask a planner who sees them all."
-ROW = ["name", "item_group", "month", "company", "budget", "budget_read", "read_at", "modified"]
+ROW = ["name", "item_group", "month", "company", "budget", "budget_read", "read_at", "modified", "no_budget", "planned_sales", "weeks_to_end", "plan_typed", "first_budget", "first_on"]
 FROM = {"arrived", "to_come", "late", "planned", "older"}
 
 
@@ -148,9 +150,23 @@ class OpenToBuy:
         return door.rows(rng.BUDGET, ROW, [[k, "=", v] for k, v in where.items()], order_by="creation asc")
 
     @staticmethod
+    def by_month(rows: list) -> dict:
+        """{(category, month): its rows}, the earlier first."""
+        out: dict = {}
+        for r in rows:
+            if m := otb.month_of(r.get("month")):
+                out.setdefault((r["item_group"], m), []).append(r)
+        return out
+
+    @staticmethod
     def budgets_of(rows: list) -> dict:
-        """{(category, month): its budget}. Of two rows for one month, the later one stands: a revised file imported again, each month by its last day."""
-        return {(r["item_group"], m): rng.num(r["budget"]) for r in rows if (m := otb.month_of(r.get("month")))}
+        """{(category, month): its budget}, a row that holds a plan alone left out. Of two rows for one month, the later one stands: a revised file imported again, each month by its last day."""
+        return {k: rng.num(r["budget"]) for k, got in OpenToBuy.by_month(rows).items() if not intake.unset(r := intake.joined(got))}
+
+    @staticmethod
+    def firsts_of(rows: list) -> dict:
+        """{(category, month): the first budget it had}, of those that have one."""
+        return {k: rng.num(r["first_budget"]) for k, got in OpenToBuy.by_month(rows).items() if (r := intake.joined(got)).get("first_on")}
 
     # ---- the page's calls --------------------------------------------------------------------------------------------------
 
@@ -185,22 +201,24 @@ class OpenToBuy:
     def page_otb_read(self, door, seen, body: dict) -> dict:
         company, now = self.otb_firm(door, seen, body), otb.month_of(seen.site.today)
         months, rows = self.otb_span(body, now), self.budget_rows(door, company=company)
-        return self.otb_told(seen, months, self.otb_kept(door, seen.site, company, min(months[0], now), fresh=True), self.budgets_of(rows))
+        return self.otb_told(seen, months, self.otb_kept(door, seen.site, company, min(months[0], now), fresh=True), self.budgets_of(rows), self.firsts_of(rows))
 
     @staticmethod
-    def otb_told(seen, months: list, basis: otb.Basis, budgets: dict) -> dict:
-        """The figures as the page draws them: a cell is [budget, arrived, still to come, late, open, planned, open after what is planned, what the budgets under it add to, how it stands]; none where there is nothing to say."""
+    def otb_told(seen, months: list, basis: otb.Basis, budgets: dict, firsts: dict) -> dict:
+        """The figures as the page draws them: a cell is [budget, arrived, still to come, late, open, planned, open after what is planned, what the budgets under it add to, how it stands, the first budget where it was another]; none where there is nothing to say."""
         tree = otb.Tree(list(seen.groups.values()))
         o = otb.Open(tree, basis, budgets, seen.site.today)
         cents = lambda c: [None if v is None else round(v, 2) for v in c]      # noqa: E731
+        first = lambda g, m: firsts.get((g, m), budgets[g, m])      # noqa: E731
+        moved = lambda gs, m: round(sum(first(g, m) for g in gs), 2) if any(round(first(g, m) - budgets[g, m], 2) for g in gs) else None      # noqa: E731
         out = []
         for g in tree.order:
             cells = []
             for m in months:
                 c, inner = o.at(g, m), o.inside(g, m)
-                cells.append([*cents(c), inner, o.stands(g, m) if c.budget is not None else ""] if c.budget is not None or inner is not None or any(round(v, 2) for v in (c.arrived, c.to_come, c.late, c.planned)) else 0)
+                cells.append([*cents(c), inner, o.stands(g, m) if c.budget is not None else "", moved([g], m) if c.budget is not None else None] if c.budget is not None or inner is not None or any(round(v, 2) for v in (c.arrived, c.to_come, c.late, c.planned)) else 0)
             out.append([g, tree.depth(g), cells])
-        totals = [[*cents(c), None, ""] if (c := o.total(m)) else 0 for m in months]
+        totals = [[*cents(c), None, "", moved(tree.tops(g for g, x in budgets if x == m), m)] if (c := o.total(m)) else 0 for m in months]
         count, amount = o.older()
         return {"months": [[m, otb.said(m), (m > o.now) - (m < o.now)] for m in months], "rows": out, "totals": totals, "first": o.first, "older": [count, round(amount, 2)] if count else None, "read_at": basis.read_at}
 
@@ -210,62 +228,82 @@ class OpenToBuy:
         company, now = self.otb_firm(door, seen, body), otb.month_of(seen.site.today)
         months, rows, wrong, cells = self.otb_span(body, now), self.budget_rows(door, company=company), [], []
         if isinstance(p := body.get("paste"), dict):
-            block = [[c if isinstance(c, str) else "" for c in r] for r in p.get("rows") or [] if isinstance(r, list)][:SET_MOST]
-            put, wrong = otb.pasted(block, [g for g in p.get("categories") or [] if g in seen.groups], [m for m in map(otb.month_typed, p.get("months") or []) if m], list(seen.groups))
-            cells = [[g, m, w, None] for g, m, w in put]
+            cells, wrong = self.pasted_cells(seen, p)
         else:
             cells = [[x[0], otb.month_typed(x[1]), rng.text(x[2]), x[3]] for x in body.get("cells") or [] if isinstance(x, list) and len(x) == 4 and x[0] in seen.groups and otb.month_typed(x[1])]
+        new, said = self.typed_over(cells, budgets := self.budgets_of(rows), otb.figure, "budget", otb.unread)
+        budgets = {k: v for k, v in {**budgets, **new}.items() if v is not None}
+        basis = self.otb_kept(door, seen.site, company, min(months[0], now))
+        self.save_budgets(door, seen.site, company, new, {}, self.by_month(rows), otb.Open(otb.Tree(list(seen.groups.values())), basis, budgets, seen.site.today), basis)
+        self.say_what_waits(door, seen.site, company, new, budgets)
+        return {"set": len(new), "said": [f"{w}." for w in wrong] + said, **self.otb_told(seen, months, basis, budgets, self.firsts_of(self.budget_rows(door, company=company)))}
+
+    @staticmethod
+    def pasted_cells(seen, p: dict) -> tuple[list, list]:
+        """([[category, month, words, None]] of a block pasted from a spreadsheet, what was left out)."""
+        block = [[c if isinstance(c, str) else "" for c in r] for r in p.get("rows") or [] if isinstance(r, list)][:SET_MOST]
+        put, wrong = otb.pasted(block, [g for g in p.get("categories") or [] if g in seen.groups], [m for m in map(otb.month_typed, p.get("months") or []) if m], list(seen.groups))
+        return [[g, m, w, None] for g, m, w in put], wrong
+
+    @staticmethod
+    def typed_over(cells: list, have: dict, read, one: str, unread) -> tuple[dict, list]:
+        """({(category, month): the figure a person gave, None where the cell was emptied}, what is said of the others). ``cells`` [category, month, words, what the page showed]; ``have`` what stands."""
         if len(cells) > SET_MOST:
-            refuse(f"That is {len(cells):,} budgets. Paste at most {SET_MOST:,} at a time.")
-        have, budgets, bad, clash, new = {}, self.budgets_of(rows), [], [], {}
-        for r in rows:
-            have.setdefault((r["item_group"], otb.month_of(r["month"])), []).append(r)
+            refuse(f"That is {len(cells):,} {one}s. Paste at most {SET_MOST:,} at a time.")
+        new, bad, clash = {}, [], []
         for g, m, words, was in cells:
-            v = otb.figure(words)
+            v, now = read(words), have.get((g, m))
             if words and v is None:
                 bad.append((g, m, words))
-            elif was is not None and (budgets.get((g, m)) is None) != (was == "") or was not in (None, "") and round(rng.num(was), 2) != round(budgets.get((g, m), 0.0), 2):
+            elif was is not None and (now is None) != (was == "") or was not in (None, "") and round(rng.num(was), 2) != round(now or 0.0, 2):
                 clash.append((g, m))
             else:
                 new[g, m] = v if words else None
-        for k, v in new.items():
-            budgets.pop(k, None)
-            if v is not None:
-                budgets[k] = v
-        basis = self.otb_kept(door, seen.site, company, min(months[0], now))
-        self.save_budgets(door, company, new, have, otb.Open(otb.Tree(list(seen.groups.values())), basis, budgets, seen.site.today), basis)
+        said = [unread(bad)] * bool(bad)
+        if clash:
+            said.append(f"Somebody else changed {rng.many(len(clash), one)} since this page was read: {rng.named(f'{g}, {otb.said(m)}' for g, m in clash)}. The page shows what is there now: look, and type yours again.")
+        return new, said
+
+    def say_what_waits(self, door, site: Site, company: str, new: dict, budgets: dict) -> None:
+        """Budgets were typed: the changes that wait for approval say what they buy against them."""
         if new:
             try:
-                self.say_again(door, seen.site, company, budgets)
+                self.say_again(door, site, company, budgets)
             except TenantError as e:                         # the budget is saved: what waits is said by the next pass, which finds it a day old at the latest
                 print(json.dumps({"budget_not_said": e.code or 0}), flush=True)
-        said = [f"{w}." for w in wrong] + [otb.unread(bad)] * bool(bad)
-        if clash:
-            said.append(f"Somebody else changed {rng.many(len(clash), 'budget')} since this page was read: {rng.named(f'{g}, {otb.said(m)}' for g, m in clash)}. The page shows what is there now: look, and type yours again.")
-        return {"set": len(new), "said": said, **self.otb_told(seen, months, basis, budgets)}
 
-    def save_budgets(self, door, company: str, new: dict, have: dict, o: otb.Open, basis: otb.Basis) -> None:
-        fresh, old, gone = [], [], []
-        for k, v in new.items():
+    def save_budgets(self, door, site: Site, company: str, new: dict, plans: dict, have: dict, o: otb.Open, basis: otb.Basis, plan: intake.Plan | None = None) -> None:
+        """``new`` {(category, month): a budget, None where it was taken away} and ``plans`` {the same: what is typed of its plan}, on the one row of each. A row that is left with neither goes."""
+        fresh, old, gone, today = [], [], [], site.today.isoformat()
+        for k in {**new, **plans}:
             rows = have.get(k, [])
-            if v is None:
+            was = intake.joined(rows)
+            v = new[k] if k in new else rng.num(was["budget"]) if rows and not intake.unset(was) else None
+            typed = plans.get(k) or intake.typed(was)
+            if v is None and typed == intake.Typed(None, None):
                 gone += rows
                 continue
-            gone += rows[:-1]                                # of two rows of one month the later stood
-            figs = self.otb_beside(o, k, basis) if k[1] >= basis.since else {"read_at": ""}
-            body = {"month": otb.first_day(k[1]).isoformat(), "budget": v, **figs}
+            gone += rows[:-1]                                # of two rows of one month the later stands, with what the earlier held of the plan
+            first = {f: was[f] for f in ("first_budget", "first_on") if len(rows) > 1 and was.get("first_on")}
+            body = {"month": otb.first_day(k[1]).isoformat(), "budget": v or 0, "no_budget": int(v is None), **intake.plan_body(typed), **first, **intake.first_budget(was, v, today),
+                    **(self.otb_beside(o, k, basis) if k[1] >= basis.since else {"read_at": ""}), **self.plan_beside(plan, k, v is None)}
             old.append({"name": rows[-1]["name"], **body}) if rows else fresh.append({"doctype": rng.BUDGET, "item_group": k[0], "company": company, **body})
-        for r in gone:
-            door.delete(rng.BUDGET, r["name"])
+        if plan:                                             # what a month ends with is what the next one starts with
+            for k, rows in have.items():
+                if k not in new and k not in plans and k[0] in {g for g, _m in (*new, *plans)} and k[1] >= plan.now and intake.typed(was := intake.joined(rows)) != intake.Typed(None, None):
+                    old.append({"name": rows[-1]["name"], **self.plan_beside(plan, k, intake.unset(was))})
         if old and (lost := door.update_many(rng.BUDGET, old)):
             raise TenantError(f"{len(lost)} budgets could not be saved", 417)
         door.insert_many(fresh)
+        for r in gone:
+            door.delete(rng.BUDGET, r["name"])
 
     @staticmethod
     def otb_beside(o: otb.Open, k: tuple, basis: otb.Basis) -> dict:
         """What a budget's record keeps beside it."""
         c = o.at(*k)
-        return {"arrived": round(c.arrived, 2), "still_to_come": round(c.to_come, 2), "late": round(c.late, 2), "open_to_buy": round(c.open, 2), "planned": round(c.planned, 2), "open_after": round(c.after, 2), "stands": o.stands(*k), "budget_read": c.budget, "read_at": basis.read_at}
+        return {"arrived": round(c.arrived, 2), "still_to_come": round(c.to_come, 2), "late": round(c.late, 2), "open_to_buy": round(c.open or 0, 2), "planned": round(c.planned, 2), "open_after": round(c.after or 0, 2),
+                "stands": "No budget yet" if c.budget is None else o.stands(*k), "budget_read": c.budget or 0, "read_at": basis.read_at}
 
     def page_otb_lines(self, door, seen, body: dict) -> dict:
         """What stands behind one figure: orders as [number, supplier, due, on hold, late, still to come], papers as [number, day, amount], buys as [request or change, day, items, units, value, how it stands]."""
@@ -401,10 +439,12 @@ class OpenToBuy:
             todo = {r["name"]: r for r in (*daily, *(x for x in mine if changed and otb.month_of(x["month"]) >= old), *changed)}      # a first budget for an earlier month changes what is late
             basis, budgets = self.otb_kept(door, site, company, min([now, *(otb.month_of(r["month"]) for r in todo.values())]), fresh=True), self.budgets_of(mine)
             o = otb.Open(tree, basis, budgets, site.today)
-            body = []
+            plan, body = self.plan_in_pass(door, site, company, o, mine, end) if any(otb.month_of(r["month"]) >= now for r in daily) else None, []
             for r in todo.values():
                 m = otb.month_of(r["month"])
-                body.append({"name": r["name"], "month": otb.first_day(m).isoformat(), **self.otb_beside(o, (r["item_group"], m), basis)})
+                body.append({"name": r["name"], "month": otb.first_day(m).isoformat(), "no_budget": int(intake.unset(r)), **intake.first_budget(r, None if intake.unset(r) else rng.num(r["budget"]), clock[:10]), **self.otb_beside(o, (r["item_group"], m), basis), **self.plan_beside(plan, (r["item_group"], m), intake.unset(r))})
+                if not plan and intake.unset(r) and r.get("read_at"):      # what the day's first pass said of its plan stays
+                    body[-1].pop("stands")
             if lost := door.update_many(rng.BUDGET, body):
                 raise TenantError(f"{len(lost)} budgets could not be saved", 417)
             done += len(body)
@@ -415,9 +455,16 @@ class OpenToBuy:
 
     @staticmethod
     def one_a_month(door, rows: list) -> list:
-        """One row for each category, month and company: the later one, and the one it takes the place of goes."""
-        last = {(r["item_group"], otb.month_of(r.get("month")), r["company"]): r["name"] for r in rows}
+        """One row for each category, month and company: the later one, with what the one it takes the place of held of the plan; and that one goes."""
+        by: dict = {}
         for r in rows:
-            if r["name"] not in last.values():
-                door.delete(rng.BUDGET, r["name"])
-        return [r for r in rows if r["name"] in last.values()]
+            by.setdefault((r["item_group"], otb.month_of(r.get("month")), r["company"]), []).append(r)
+        out = []
+        for got in by.values():
+            one = intake.joined(got)
+            if len(got) > 1:
+                door.update(rng.BUDGET, one["name"], {k: one[k] for k in ("budget", "no_budget", "planned_sales", "weeks_to_end", "plan_typed", "first_budget", "first_on") if one.get(k) is not None})
+                for r in got[:-1]:
+                    door.delete(rng.BUDGET, r["name"])
+            out.append(one)
+        return out

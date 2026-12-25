@@ -52,9 +52,9 @@ STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", 
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
 API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options")
 OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
-OTB = ("otb_read", "otb_set", "otb_lines")                 # the page *Open to buy* (budgets.py)
+OTB = ("otb_read", "otb_set", "otb_lines", "otb_plan", "otb_plan_set")      # the page *Open to buy* (budgets.py) and its view *Make the budget* (making.py)
 VERBS = {**dict.fromkeys(API, ("plan", "look")), **dict.fromkeys(OUT, ("deliver",)), **dict.fromkeys(OTB, ("otb", "otb_look"))}      # which pages may make a call
-WRITES = {**dict.fromkeys(("lines", "paste", "start", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), "otb_set": ("otb", "Budgets are typed by a range planner or an approver. You can read them.")}      # and the one that may write
+WRITES = {**dict.fromkeys(("lines", "paste", "start", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), **dict.fromkeys(("otb_set", "otb_plan_set"), ("otb", "Budgets are typed by a range planner or an approver. You can read them."))}      # and the one that may write
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
 SEND_S = 25.0                                              # a change is worked out while the planner waits this long, then by the pass

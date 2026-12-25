@@ -72,6 +72,7 @@ from buyview import BuyView  # noqa: E402
 from page import PAGES, VERBS, RangePlan  # noqa: E402
 from deliveries import SendToStores  # noqa: E402
 from budgets import OpenToBuy  # noqa: E402
+from making import MakeBudget  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
 PRESS_S = 7.5                        # a press: Desk waits 10 seconds
@@ -92,7 +93,7 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class Service(RangePlan, BuyView, SendToStores, OpenToBuy, FirstOrders):
+class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, FirstOrders):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()

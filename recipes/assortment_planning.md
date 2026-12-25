@@ -249,6 +249,34 @@ The figures on *Category budget* are written once a day, and within five minutes
 
 To have an order or a request *stopped* when it passes a figure, iVendNext's own **Budget** can be kept by item group, once an *Accounting Dimension* is made for it. It counts as accounts do: an order until it is billed, never a receipt.
 
+<a id="make-the-budget"></a>
+### Make the budget
+
+Before a season a planner works the budget out in a spreadsheet: **planned intake is planned sales, and the stock to end the month with, less the stock at its start.** The view *Make the budget* does it on the page, for each category and month, at cost. The code is `intake.py` (the sums and the words) and `service/making.py` (the reads and the page's calls).
+
+By hand, for bags with 2,000 in stock on 1 January, ten per cent more than last year, and four weeks of stock to end each month with:
+
+| | January | February | March |
+|---|---|---|---|
+| Last year | 1,000 | 800 | 1,200 |
+| Planned sales | 1,100 | 880 | 1,320 |
+| Stock to end with | the 28 days of February: 880 | 28 of March's 31 days: 1,192 | April sold none: 0 |
+| Less the stock at the start | 2,000 | 900 | 1,192 |
+| **Planned intake** | below nothing, so **0**; 900 is left | **1,172** | **128** |
+
+**What to copy:**
+
+- **What sales cost, from the site's own stock ledger.** `sum(stock_value_difference)` on *Stock Ledger Entry*, for the vouchers *Sales Invoice* and *Delivery Note*, with `is_cancelled` 0: what left the stock, on the day it left, with returns taken off. A till's day becomes such an invoice when it is closed. It needs no right on a sale, and no customer or selling price is read. *Gross Profit* gives the same figures, but dates goods sent on a delivery note by their invoice.
+- **A field of the record a link names, in one read:** `item_code.item_group as category`, with `category` in `group_by`; and `warehouse.company` as a filter on *Bin*.
+- **The stock on the first of the month** is what the shelves are worth now (`sum(stock_value)` on *Bin*) less what the ledger says moved since. *Stock Balance* gives the same.
+- **Keep the day's reading.** The ledger has no index by day, so each read passes over all of it: thirteen months of 3 million lines take 9 seconds in one read, 6 in three side by side. The app keeps the answer for the day in a small record of its own, and a typed figure then answers in 0.1.
+- **The month a chain began in is no last year,** unless it sold from the first week: half a month would plan half a month. The page says from which month last year answers. Read one month more than a year to know.
+- **A site keeps an empty number as 0.** *Nothing is planned to sell* and *nobody has planned it* look the same there: say which 0 a person typed in a field of its own (`plan_typed`), and mark a row that has no budget yet, or a plan reads as a budget of nothing.
+- **An offer must not move as it is taken.** A month starts with what the plan of the month before ends with, not with what its budget would bring: else using January's figure changes February's under the planner's hand. An order that is already larger than the plan does count.
+- **The running month is no plan.** It starts with what the shelves held, and what comes in is what arrived and is ordered, with what is still open of its budget. For a department with no budget of its own, add what is open in the budgets under it, or it ends its month with less than its categories do.
+- **Set what the person read.** The button sends the figures on the screen, not *work it out and save it*.
+- **Keep the first budget** as it stood at the end of the day it was given: a slip put right the same day is not what anybody promised.
+
 <a id="a-size-curve"></a>
 ### A size curve
 

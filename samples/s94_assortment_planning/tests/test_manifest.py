@@ -187,12 +187,17 @@ class ManifestTest(unittest.TestCase):
         every = look | {"write", "create", "delete", "import"}
         self.assertEqual(self.may(rng.BUDGET), {ADMIN: every, PLANNER: every, APPROVER: every, READER: look, APP: {"read", "write", "create", "delete"}})
         f = self.f[rng.BUDGET]
-        self.assertEqual((self.d[rng.BUDGET]["allow_import"], {k for k, x in f.items() if "Break" not in x["fieldtype"] and not x.get("read_only")}, {k for k, x in f.items() if x.get("reqd")}), (1, *[{"item_group", "month", "budget", "company"}] * 2))
+        self.assertEqual((self.d[rng.BUDGET]["allow_import"], {k for k, x in f.items() if "Break" not in x["fieldtype"] and not x.get("read_only")}, {k for k, x in f.items() if x.get("reqd")}), (1, {"item_group", "month", "budget", "company", "planned_sales", "weeks_to_end"}, {"item_group", "month", "budget", "company"}))
         import budgets
         import otb
         self.assertEqual(set(budgets.ROW) - set(f), {"name", "modified"})
         o = otb.Open(otb.Tree([{"name": "A", "lft": 1, "rgt": 2}]), otb.Basis("2027-01", {}, {}, {}, [], ""), {("A", "2027-03"): 1.0}, rng.day("2027-03-03"))
         self.assertEqual(set(budgets.OpenToBuy.otb_beside(o, ("A", "2027-03"), o.basis)) - {k for k, x in f.items() if x.get("read_only")}, set())
+        import intake
+        import making
+        p = intake.Plan(o, intake.Sales({}, {}, {}, "", ""), {("A", "2027-03"): intake.Typed(1, 1)})
+        kept = {*making.MakeBudget.plan_beside(p, ("A", "2027-03"), True), *intake.first_budget({}, 1, "2027-03-03"), "no_budget", "plan_typed"}
+        self.assertEqual((kept - {k for k, x in f.items() if x.get("read_only")}, set(intake.plan_body(intake.Typed(1, 1))) - set(f)), (set(), set()))
         self.assertEqual({x["options"] for x in f.values() if x["fieldtype"] == "Currency"}, {"Company:company:default_currency"})
         self.assertEqual([k for k in ("against_budget", "budget_on") if k not in self.f[rng.CHANGE]], [])
         self.assertNotIn(rng.BUDGET, {w["document_type"] for w in self.m["workflows"]})      # nobody says yes before something happens: the retailer may add a workflow of its own
