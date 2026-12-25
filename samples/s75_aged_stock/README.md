@@ -140,14 +140,9 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 ## Versions
 
-### 0.6.1
-
-- *Aged stock, decided* no longer filters on *Treatment*, so its exported file has the lines on the screen. With the filter, a review that held an undecided line put that line in the file and left a decided one out.
-- **To update a copy:** take `manifest.json`.
-
 ### 0.6.0
 
-- A new report, *Aged stock, decided*: what was decided over the reviews already made, with its worth.
+- A new report, *Aged stock, decided*: what was decided over the reviews already made, with its worth. (For some hours on December 25 it was filtered on *Treatment*, and its exported file could have an undecided line in place of a decided one: take `manifest.json` again if you copied it then.)
 - A notice to the owner of a transfer whose draft still waits the day after it was made.
 - *To store* and *Sold there* stand beside *Qty* in *Aged stock in all stores*, before *Value*. *Sold there* is what the *Suggested store* sold, as before.
 - **Review date** becomes the day of the approval once a review is approved. Until now it stayed at the day the review was made. Every site you serve gets this from the service, updated or not.
