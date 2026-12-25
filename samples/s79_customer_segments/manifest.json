@@ -3,11 +3,12 @@
  "app": "pp_seg",
  "prefix": "PP SEG",
  "title": "Customer segments",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "Lists of your customers by when they last came in, how often they come and what they spend, sized before you use them and kept up to date by themselves. Each night the service works out, from the till's sales of the last 90 and 365 days (never a store's walk-in customer), one customer activity per named customer who bought at a till: visits, net spend, last visit, home store and customer group. An order changed at the till counts once, at its last value; one cancelled whole counts as no visit. A customer segment is a rule from a short list of conditions (last visit, visits, net spend, home store, customer group, consent given in the Consent app); Count shows how many customers fit. The segment moves by a workflow you can change: Draft, Active, Paused. Every hour the service keeps an Active segment's members, one per customer who fits; a Paused segment keeps its list, but for a customer who withdraws the consent it asks for, is erased or turns out to be no customer (a store's walk-in, an order cancelled whole), who leaves it that night; Back to draft empties it. The members' names, phones and e-mails are fetched by this site. The service reads sales totals by customer id, the orders that were changed or cancelled, each store's walk-in customer (the Cash Customer on its Warehouse, and the till's own), the customers' group, disabled tick and change time, and their consents where a segment names a purpose, with the app's own user, and writes only its own records.",
+ "description": "Lists of your customers by when they last came in, how often they come, what they spend, their loyalty level and the points they are about to lose, sized before you use them and kept up to date by themselves. Each night the service works out, from the till's sales of the last 90 and 365 days (never a store's walk-in customer), one customer activity per named customer who bought at a till: visits, net spend, last visit, home store and customer group; and, for loyalty members, their level and the day their next points expire. An order changed at the till counts once, at its last value; one cancelled whole counts as no visit. A customer segment is a rule from a short list of conditions (last visit, visits, net spend, home store, customer group, loyalty member, loyalty level, points about to expire, consent given in the Consent app); Count shows how many customers fit, and What they buy adds up their till sales by item group at the stores you pick, for the last 365 days and one month of last year. The segment moves by a workflow you can change: Draft, Active, Paused. Every hour the service keeps an Active segment's members, one per customer who fits; a Paused segment keeps its list, but for a customer who withdraws the consent it asks for, is erased or turns out to be no customer (a store's walk-in, an order cancelled whole), who leaves it that night; Back to draft empties it. The members' names, phones and e-mails are fetched by this site. The service reads sales totals by customer id, the orders that were changed or cancelled, each store's walk-in customer (the Cash Customer on its Warehouse, and the till's own), the customers' group, disabled tick and change time, their loyalty program, level and points by expiry day, their sales added up by item group when What they buy is pressed, and their consents where a segment names a purpose, with the app's own user, and writes only its own records.",
  "allowed_urls": [
-  "https://host.docker.internal:8125/seg/count"
+  "https://host.docker.internal:8125/seg/count",
+  "https://host.docker.internal:8125/seg/buys"
  ],
  "doctypes": [
   {
@@ -45,6 +46,13 @@
      "fetch_from": "customer.customer_name",
      "in_list_view": 1,
      "columns": 2
+    },
+    {
+     "fieldname": "points_expire_on",
+     "fieldtype": "Date",
+     "label": "Next points expire on",
+     "read_only": 1,
+     "description": "For a loyalty member: the last day the till takes the next points they lose. Put right each night."
     },
     {
      "fieldname": "column_contact",
@@ -163,6 +171,212 @@
    ]
   },
   {
+   "name": "PP SEG Level",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "loyalty_level",
+     "fieldtype": "Link",
+     "label": "Loyalty level",
+     "options": "Loyalty Level",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Bought Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Data",
+     "label": "Item group",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 4
+    },
+    {
+     "fieldname": "spent_year",
+     "fieldtype": "Currency",
+     "label": "Last 365 days",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "share_pct",
+     "fieldtype": "Percent",
+     "label": "Share of the year",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "spent_month",
+     "fieldtype": "Currency",
+     "label": "Same month last year",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP SEG Bought",
+   "autoname": "SEG-B-.#####",
+   "title_field": "segment",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "search_fields": "store",
+   "fields": [
+    {
+     "fieldname": "segment",
+     "fieldtype": "Data",
+     "label": "Segment",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store, or group of stores",
+     "options": "Warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "fetch_from": "store.company",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "customers",
+     "fieldtype": "Int",
+     "label": "Customers on the list",
+     "read_only": 1
+    },
+    {
+     "fieldname": "column_when",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Working\nDone",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Datetime",
+     "label": "Worked out at",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "month_first",
+     "fieldtype": "Date",
+     "label": "First day of the month",
+     "read_only": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "section_bought",
+     "fieldtype": "Section Break",
+     "label": "What they bought"
+    },
+    {
+     "fieldname": "spent_year",
+     "fieldtype": "Currency",
+     "label": "Last 365 days",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "column_month",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "month_shown",
+     "fieldtype": "Data",
+     "label": "Same month last year",
+     "read_only": 1
+    },
+    {
+     "fieldname": "spent_month",
+     "fieldtype": "Currency",
+     "label": "In that month",
+     "read_only": 1
+    },
+    {
+     "fieldname": "section_lines",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "lines",
+     "fieldtype": "Table",
+     "label": "By item group",
+     "options": "PP SEG Bought Line",
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "What is counted",
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SEG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
    "name": "PP SEG Activity",
    "autoname": "SEG-A-.#######",
    "title_field": "customer_name",
@@ -204,6 +418,27 @@
      "in_standard_filter": 1,
      "columns": 2,
      "description": "The store whose tills the customer visited most in the last 365 days."
+    },
+    {
+     "fieldname": "loyalty_member",
+     "fieldtype": "Check",
+     "label": "Loyalty member",
+     "read_only": 1
+    },
+    {
+     "fieldname": "loyalty_level",
+     "fieldtype": "Link",
+     "label": "Loyalty level",
+     "options": "Loyalty Level",
+     "read_only": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "points_expire_on",
+     "fieldtype": "Date",
+     "label": "Next points expire on",
+     "read_only": 1,
+     "description": "The last day the till takes them, the program's days of grace included. Blank: no points that expire."
     },
     {
      "fieldname": "column_counts",
@@ -319,7 +554,7 @@
      "fieldname": "section_who",
      "fieldtype": "Section Break",
      "label": "Who fits",
-     "description": "Tick each condition to use; a customer fits when every ticked condition holds. Save, then press Count to see how many fit now. Only customers who bought at a till have activity."
+     "description": "Tick each condition to use; a customer fits when every ticked condition holds. Save, then press Count to see how many fit now. Only customers who bought at a till fit. With a condition under Loyalty, a loyalty member who never bought at one can fit too."
     },
     {
      "fieldname": "by_last_visit",
@@ -415,6 +650,41 @@
      "options": "\nEmail\nSMS\nWhatsApp\nPhone call\nPost\nApp notification\nData sharing",
      "description": "The channel the list will be sent on: a customer is a member only if they gave consent on it. A customer without it leaves the list, a paused list too (that night).",
      "depends_on": "eval:doc.consent_purpose"
+    },
+    {
+     "fieldname": "section_loyalty",
+     "fieldtype": "Section Break",
+     "label": "Loyalty"
+    },
+    {
+     "fieldname": "loyalty_member",
+     "fieldtype": "Check",
+     "label": "Loyalty member"
+    },
+    {
+     "fieldname": "by_points_expiring",
+     "fieldtype": "Check",
+     "label": "By points about to expire"
+    },
+    {
+     "fieldname": "points_expire_days",
+     "fieldtype": "Int",
+     "label": "Points expire in the next (days)",
+     "non_negative": 1,
+     "default": "30",
+     "depends_on": "eval:doc.by_points_expiring",
+     "description": "Members who lose points from today to that many days from now."
+    },
+    {
+     "fieldname": "column_levels",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "loyalty_levels",
+     "fieldtype": "Table",
+     "label": "Level is one of",
+     "options": "PP SEG Level",
+     "description": "Blank: any level."
     },
     {
      "fieldname": "section_where",
@@ -538,6 +808,20 @@
      "label": "Still to write",
      "read_only": 1,
      "description": "Rows the night's work had no time for: the next pass writes them."
+    },
+    {
+     "fieldname": "loyalty_read",
+     "fieldtype": "Check",
+     "label": "Loyalty records read",
+     "read_only": 1,
+     "description": "Ticked once the night's work has read the members' levels and points."
+    },
+    {
+     "fieldname": "loyalty_note",
+     "fieldtype": "Small Text",
+     "label": "Why the loyalty records were not read",
+     "read_only": 1,
+     "depends_on": "eval:doc.loyalty_note"
     }
    ],
    "permissions": [
@@ -794,6 +1078,27 @@
    ]
   },
   {
+   "doctype": "Loyalty Journal",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Loyalty Level",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Loyalty Setup",
+   "role": "PP SEG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "doctype": "Warehouse",
    "role": "PP SEG Manager",
    "rights": [
@@ -809,6 +1114,13 @@
   },
   {
    "doctype": "Customer",
+   "role": "PP SEG Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Loyalty Level",
    "role": "PP SEG Manager",
    "rights": [
     "select"
@@ -835,6 +1147,12 @@
    "value": "https://developer.ivendnext.com/recipes/customer_segments.html#customer-activity"
   },
   {
+   "doc_type": "PP SEG Bought",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/customer_segments.html#what-they-buy"
+  },
+  {
    "doc_type": "PP SEG Settings",
    "property": "documentation",
    "property_type": "Data",
@@ -858,6 +1176,13 @@
    "label": "Customer segments",
    "endpoint_url": "https://host.docker.internal:8125/seg/count",
    "timeout_seconds": 10
+  },
+  {
+   "key": "buys",
+   "point": "desk_action",
+   "label": "Customer segments: what they buy",
+   "endpoint_url": "https://host.docker.internal:8125/seg/buys",
+   "timeout_seconds": 10
   }
  ],
  "desk_actions": [
@@ -873,6 +1198,35 @@
    "on_draft": 1,
    "on_submitted": 0,
    "send_fields": "name"
+  },
+  {
+   "record_type": "PP SEG Segment",
+   "label": "What they buy",
+   "placement": "form",
+   "service": "buys",
+   "roles": [
+    "PP SEG Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "inputs": [
+    {
+     "fieldname": "store",
+     "label": "Store, or a group of stores",
+     "fieldtype": "Link",
+     "options": "Warehouse",
+     "reqd": 1
+    },
+    {
+     "fieldname": "month",
+     "label": "Month you are planning",
+     "fieldtype": "Select",
+     "options": "This month\nNext month",
+     "default": "This month"
+    }
+   ]
   }
  ],
  "translations": [
@@ -895,7 +1249,10 @@
     "PP SEG Resume": "Resume",
     "PP SEG Back to draft": "Back to draft",
     "PP SEG Manager": "Segments manager",
-    "PP SEG Integration": "Customer segments service"
+    "PP SEG Integration": "Customer segments service",
+    "PP SEG Level": "Segment loyalty level",
+    "PP SEG Bought": "What they buy",
+    "PP SEG Bought Line": "What they buy line"
    }
   }
  ]

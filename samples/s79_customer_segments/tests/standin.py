@@ -15,11 +15,15 @@ sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service")]
 import app  # noqa: E402
 import seg  # noqa: E402
 
-SUM = re.compile(r"(count|sum|max)\((\w+)\) as (\w+)")
+SUM = re.compile(r"(count|sum|max|min)\((\w+)\) as (\w+)")
 # the fields each retailer record type the service reads has here: any other answers 417, as the site does
 THEIRS = {"POS Invoice": {"name", "customer", "pos_profile", "posting_date", "docstatus", "is_return", "transaction_mode",
                           "base_net_total", "custom_pos_recall_reference", "return_against"},
-          "Warehouse": {"name", "custom_cash_customer"}, "POS Profile": {"name", "customer", "warehouse"}, "Customer": {"name", "customer_group", "disabled", "modified"},
+          "Warehouse": {"name", "custom_cash_customer", "lft", "rgt"}, "POS Profile": {"name", "customer", "warehouse"},
+          "Customer": {"name", "customer_group", "disabled", "modified", "custom_loyalty_member", "custom_loyaltyprogram", "custom_current_level"},
+          "Loyalty Level": {"name", "loyalty_program", "minimum_value_to_attain_this_level"},
+          "Loyalty Setup": {"name", "points_expiry_override_allowed", "grace_period_allowed_for_points_expiry_date_override"},
+          "Loyalty Journal": {"customer", "loyalty_program", "loyalty_points", "expiry_date"},
           "Purpose": {"name", "purpose_name", "needs_no_consent"},
           "Consent": {"name", "customer", "purpose", "channel", "status", "modified"}}
 
@@ -57,8 +61,16 @@ class Shop:
                          {"name": "Till B", "customer": "Walk-in B", "warehouse": "Store B"}]
         # the till puts a sale nobody is named on, on its store's Cash Customer: Store A's is the till's own too, Store D's
         # is on no till, Store E has none
-        self.warehouses = [{"name": "Store A", "custom_cash_customer": "Walk-in"}, {"name": "Store D", "custom_cash_customer": "Cash D"},
-                           {"name": "Store E", "custom_cash_customer": None}]
+        # the store tree: every store under All stores, Store B alone in the group North
+        self.warehouses = [{"name": "Store A", "custom_cash_customer": "Walk-in", "lft": 2, "rgt": 3},
+                           {"name": "Store D", "custom_cash_customer": "Cash D", "lft": 4, "rgt": 5},
+                           {"name": "Store E", "custom_cash_customer": None, "lft": 6, "rgt": 7},
+                           {"name": "North", "custom_cash_customer": None, "lft": 8, "rgt": 11},
+                           {"name": "Store B", "custom_cash_customer": None, "lft": 9, "rgt": 10},
+                           {"name": "All stores", "custom_cash_customer": None, "lft": 1, "rgt": 12}]
+        self.programs, self.levels, self.journal = [], [], []
+        self.loyalty_error = None                    # what a read of the loyalty records raises
+        self.late = None                             # called before each read of a sale's lines: a slow site
         self.no_warehouse_right = False              # a site not updated: the app's role has no Read on Warehouse
         self.invoices, self.customers, self.records = [], {}, {}
         self.purposes = {"Offers and news": {"name": "Offers and news", "needs_no_consent": 0},
@@ -68,16 +80,34 @@ class Shop:
         self.calls, self.writes, self.refuse, self.n, self.consent_missing = [], [], set(), 0, False
         self.consent_slow = False
 
+    def update_site(self):
+        """The site takes 0.4.0: its settings answer the new tick box at 0."""
+        self.settings.update(loyalty_read=0, loyalty_note="")
+
     # --- the retailer's own records, as a test sets them up
+    def program(self, name, levels=(), grace=None):
+        self.programs.append({"name": name, "points_expiry_override_allowed": 0 if grace is None else 1,
+                              "grace_period_allowed_for_points_expiry_date_override": 30 if grace is None else grace})
+        self.levels += [{"name": n, "loyalty_program": name, "minimum_value_to_attain_this_level": at} for n, at in levels]
+
+    def member(self, name, program, level, *lots, **kw):
+        """A loyalty member with (expiry day, points) rows in the journal."""
+        if name not in self.customers:
+            self.customer(name, **kw)
+        self.customers[name].update(custom_loyalty_member=1, custom_loyaltyprogram=program, custom_current_level=level)
+        self.journal += [{"customer": name, "loyalty_program": program, "loyalty_points": p, "expiry_date": d} for d, p in lots]
+
     def customer(self, name, group="Individual", disabled=0, modified="2026-01-01 00:00:00"):
         self.customers[name] = {"name": name, "customer_group": group, "disabled": disabled, "modified": modified}
 
-    def sale(self, name, customer, day, net, till="Till A", mode="Sale", ret=False, docstatus=1, changes=None):
-        """``changes``: the order (or quotation) this one was made from; a changed order stays submitted beside it."""
+    def sale(self, name, customer, day, net, till="Till A", mode="Sale", ret=False, docstatus=1, changes=None, lines=None):
+        """``changes``: the order (or quotation) this one was made from; a changed order stays submitted beside it.
+        ``lines``: {item group: its net}, else all of it is Soap."""
         self.invoices.append({"name": name, "customer": customer, "posting_date": day, "pos_profile": till,
                               "base_net_total": -abs(net) if ret else net, "docstatus": docstatus,
                               "is_return": 1 if ret else 0, "transaction_mode": "Return" if ret else mode, "custom_pos_recall_reference": changes,
-                              "return_against": None})
+                              "return_against": None,
+                              "lines": {g: -abs(v) if ret else v for g, v in (lines or {"Soap": net}).items()}})
 
     def cancel(self, name, order, day, net):
         """An order's cancel, whole or in part (``net``), as the till books it: a return in the mode *Order* that names it."""
@@ -115,7 +145,11 @@ class Shop:
             return [dict(w) for w in self.warehouses]
         if doctype == "Customer":
             return [dict(c) for c in self.customers.values()]
-        if doctype in (seg.ACTIVITY, seg.MEMBER, seg.SEGMENT):
+        if doctype.startswith("Loyalty "):
+            if self.loyalty_error:
+                raise self.loyalty_error
+            return [dict(r) for r in {"Loyalty Setup": self.programs, "Loyalty Level": self.levels, "Loyalty Journal": self.journal}[doctype]]
+        if doctype in (seg.ACTIVITY, seg.MEMBER, seg.SEGMENT, seg.BOUGHT):
             return [dict(r) for r in self.records.values() if r["_dt"] == doctype]
         if doctype.endswith(" Purpose") or doctype.endswith(" Consent"):
             if self.consent_missing:
@@ -128,15 +162,24 @@ class Shop:
             return [dict(i) for i in self.invoices]
         raise app.TenantError(f"GET {doctype} -> HTTP 403", 403)
 
-    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by="", start=0):
-        self.calls.append(("rows", doctype, [list(f) for f in filters], group_by, start))
+    def rows(self, doctype, fields, filters, order_by="", limit=0, group_by="", start=0, named=False):
+        self.calls.append(("rows", doctype, [list(f) for f in filters], group_by, start, named))
+        of_lines = any(seg.LINE in f for f in fields)
+        if of_lines:                                  # a read of the sales' lines, each with its sale's own fields
+            if self.late:
+                self.late()
+            fields = [f.replace(f"{seg.LINE}.", "").replace("items.item_group as item_group", "item_group") for f in fields]
+            group_by = group_by.replace(f"{seg.LINE}.", "")
         cols = [f[0] for f in filters] + [g.strip() for g in group_by.split(",") if g.strip()] + \
             [(SUM.fullmatch(f).group(2) if SUM.fullmatch(f) else f) for f in fields] + \
             [p.strip().split(" ")[0] for p in order_by.split(",") if p.strip()]
-        bad = [c for c in cols if c not in known(doctype)]
+        bad = [c for c in cols if c not in known(doctype) | ({"item_group", "base_net_amount"} if of_lines else set())]
         if bad and doctype in THEIRS or bad and known(doctype):
             raise app.TenantError(f"GET {doctype} -> HTTP 417 ({bad})", 417, "DataError")
-        src = [r for r in self._source(doctype) if all(_ok(r.get(f[0]), f[1], f[2]) for f in filters)]
+        src = self._source(doctype)
+        if of_lines:
+            src = [dict(r, item_group=g, base_net_amount=v) for r in src for g, v in r["lines"].items()]
+        src = [r for r in src if all(_ok(r.get(f[0]), f[1], f[2]) for f in filters)]
         sums = {m.group(3): (m.group(1), m.group(2)) for m in (SUM.fullmatch(f) for f in fields) if m}
         plain = [f for f in fields if not SUM.fullmatch(f)]
         if sums:
@@ -151,7 +194,7 @@ class Shop:
                 for alias, (fn, col) in sums.items():
                     vals = [r.get(col) for r in rs]
                     row[alias] = len(vals) if fn == "count" else sum(float(v or 0) for v in vals) if fn == "sum" \
-                        else max(str(v) for v in vals)
+                        else min(vals) if fn == "min" else max(str(v) for v in vals)
                 out.append(row)
             if not keys and not out:
                 out = [{a: 0 for a in sums}]
@@ -171,7 +214,10 @@ class Shop:
             raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "ValidationError")
         if doctype == seg.MEMBER and body.get("segment") not in self.records:
             raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "LinkValidationError")
-        name = f"{'SEG-M' if doctype == seg.MEMBER else 'SEG-A'}-{self.n:07d}"
+        level = body.get("loyalty_level")
+        if level and level not in {x["name"] for x in self.levels}:
+            raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "LinkValidationError")
+        name = f"{ {seg.MEMBER: 'SEG-M', seg.BOUGHT: 'SEG-B'}.get(doctype, 'SEG-A')}-{self.n:07d}"
         rec = dict(body, name=name, _dt=doctype, modified=f"2026-12-16 00:00:{self.n % 60:02d}")
         self.records[name] = rec
         self.writes.append(("insert", doctype, name, dict(body)))
@@ -201,12 +247,16 @@ class Shop:
         return sorted(r["customer"] for r in self.records.values() if r["_dt"] == seg.MEMBER and r["segment"] == segment)
 
 
-SECRET = "count-secret"
+    def bought(self):
+        return {(r["segment"], r["store"]): r for r in self.records.values() if r["_dt"] == seg.BOUGHT}
+
+
+SECRET, BUYS_SECRET = "count-secret", "buys-secret"
 
 
 def service(shop, now, clock=None):
     """S79's service for one retailer, the stand-in as its door and ``now`` its clock (seconds since 1970)."""
-    return app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s", "IVN_COUNT_SECRET": SECRET,
+    return app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s", "IVN_COUNT_SECRET": SECRET, "IVN_BUYS_SECRET": BUYS_SECRET,
                         "SEG_PREFIX": "PP SEG", "SEG_CONSENT_PREFIX": "PP CNS"}, tenant=shop, now=lambda: now,
                        **({"clock": clock} if clock else {}))
 

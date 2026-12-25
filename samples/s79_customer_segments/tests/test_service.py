@@ -470,7 +470,7 @@ class ServiceTest(unittest.TestCase):
                    changes=f"ACC-PSINV-2026-{i:05}")
         door, read = app.Tenant("https://shop.example", "k", "s"), s.rows
 
-        def rows(doctype, fields, filters, order_by="", limit=0, group_by="", start=0):
+        def rows(doctype, fields, filters, order_by="", limit=0, group_by="", start=0, named=False):
             real, got = door._data, []
             door._data = lambda m, path, body=None, query=None, kind=dict: got.append(door._url(path, query)) or []
             door.rows(doctype, fields, filters, order_by, limit, group_by, start)
