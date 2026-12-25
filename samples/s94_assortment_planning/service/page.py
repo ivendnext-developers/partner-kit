@@ -1,6 +1,7 @@
 """S94 — the page *Range plan*: what it is served and every call it makes (``page.html``, ``page.js``). A part of the service
 (``app.Service``), in a file of its own.
 
+    GET  /rng/deliver/               the page *Send to stores*, whose calls are in ``deliveries.py``
     GET  /rng/plan/ · /rng/look/     the page. Desk opens it with #ctx=<payload>.<signature>: *plan* for a planner, *look* for the
                                      people who read. Which of the two a person may open is the site's own rule (page_roles).
     POST /rng/api/open   {ctx}       a session of the page's own, and the item groups, clusters and stores this person may see
@@ -44,10 +45,11 @@ import rng
 from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGES = {"/rng/plan": "plan", "/rng/look": "look"}         # extension_subscriptions[].key, by route
-STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
+PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver"}         # extension_subscriptions[].key, by route
+STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
 API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options")
+OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
 WRITES = ("lines", "paste", "start", "send", "first", "share", "colors", "own")               # a planner's calls: the page *look* may not make them
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
@@ -61,7 +63,8 @@ LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store"
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes", "read_on"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
-LATE = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
+LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept."}
+LATE_PLAN = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
 YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
 ALREADY_SELL = "What the stores already sell. No level starts, none stops, and no store gets a notice."
 NO_STORE = "Your login is kept to places that are not selling stores here. Ask your administrator to look at your user permissions."
@@ -144,6 +147,7 @@ class RangePlan:
         for route in PAGES:
             if path == route or path.startswith(route + "/"):
                 name, kind = STATIC.get(path[len(route):].lstrip("/"), ("", ""))
+                name = "deliver.html" if (name, route) == ("page.html", "/rng/deliver") else name
                 if name:
                     with open(os.path.join(HERE, name), "rb") as f:
                         return f.read(), {"Content-Type": kind, "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache",
@@ -171,6 +175,8 @@ class RangePlan:
             if verb == "open":
                 return self.page_open(body)
             user, page, door = self.page_session(body)
+            if (verb in OUT) != (page == "deliver"):
+                return {"state": "unknown"}
             if verb in WRITES and page != "plan":
                 refuse("Changes are made by a range planner. You can read the plan.")
             return {"state": "ok", **getattr(self, f"page_{verb}")(door, Seen(door, self.now(), user), body)}
@@ -191,19 +197,19 @@ class RangePlan:
         claims = session_claims(token)
         secrets, door = self.retailer(claims["s"], claims["p"]) if claims else ([], None)
         if not any(hmac.compare_digest(_sign(s.decode(), token.split(".")[0]), token.split(".")[1]) for s in secrets) or self.now() > claims["x"]:
-            raise Answer(state="late", why=LATE)
+            raise Answer(state="late", why=LATE.get((claims or {}).get("p"), LATE_PLAN))
         if door is None:
             raise Answer(state="not_set_up", why="The app has no key to this site yet. In the App library open Assortment planning and press Connect again.")
         return claims["u"], claims["p"], door
 
     def page_open(self, body: dict) -> dict:
-        late = False
+        late = ""
         for page in PAGES.values():
             for site in self.page_sites():
                 secrets, door = self.retailer(site, page)
                 for secret in secrets:
                     payload, why = read_context(body.get("ctx"), secret.decode(), self.now())
-                    late = late or why == "late"
+                    late = late or (page if why == "late" else "")
                     if not payload:
                         continue
                     user = rng.text(payload.get("user"))
@@ -212,8 +218,8 @@ class RangePlan:
                     if door is None:
                         return {"state": "not_set_up", "why": "The app has no key to this site yet. In the App library open Assortment planning and press Connect again."}
                     return {"state": "ok", "t": make_session(secret.decode(), site, user, page, self.now()), "plans": page == "plan", "user": user, "lang": payload.get("lang") or "en",
-                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **self.first_facts(door, Seen(door, self.now(), user), body)}
-        return {"state": "late" if late else "unknown", "why": LATE if late else ""}
+                            "theme": payload.get("theme"), "home": door.base if hasattr(door, "base") else "", **(self.out_facts(door, Seen(door, self.now(), user)) if page == "deliver" else self.first_facts(door, Seen(door, self.now(), user), body))}
+        return {"state": "late" if late else "unknown", "why": LATE.get(late, LATE_PLAN) if late else ""}
 
     @staticmethod
     def first_facts(door, seen: Seen, body: dict) -> dict:

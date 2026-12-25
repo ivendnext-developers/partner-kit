@@ -175,6 +175,42 @@ An item that is bought in cases, with no sizes, is shared in whole cases where a
 
 A name and the four figures: *Launch*: this category's weekly sales, 18 to 48 a store, 40% held back. Planners make as many as they use, under *Share rule*. None is needed: a line can carry its own figures, and a total with no figures at all is shared by sales alone.
 
+<a id="send-to-stores"></a>
+## Send goods out to stores
+
+Goods arrive at the warehouse, or sit there held back from a first buy, and somebody decides how many each store gets. The page *Send to stores* does it in four steps: pick the receipt, look at the split, correct it, send it. The code is `send.py` (the sums and the words) and `service/deliveries.py` (the page's calls and the pass). The split is `share.out`, the same sum as [a total shared](#a-total-shared), with what each store has.
+
+**The pool is what is sent and what the stores have, together.** Each store should end with its weight's part of it, never with less than it has, never under the least or over the most. By hand, for 42 pairs of size 10, 1 to 12 a store:
+
+| Store | A week's sales | Has or has coming | Ends with | Gets |
+|---|---|---|---|---|
+| Harbour Mall | 62 | 2 | 12 | **10** |
+| Pier 9 | 48 | 0 | 12 | **12** |
+| Union Square | 44 | 5 | 11.70 | **7** |
+| Riverside | 36 | 4 | 9.57 | **5** |
+| Northgate | 30 | 6 | 7.97 | **2** |
+| Old Town | 26 | 3 | 6.91 | **4** |
+| Station Hall | 22 | 4 | 5.85 | **2** |
+| Airport | 12 | 4 | 4 | **0** |
+
+The pool is 42 + 28 = 70, and the multiple of the weights is 0.2658. A plain share of the 42 would send *Airport* 1.8 more pairs of a size it has not sold down.
+
+**What to copy:**
+
+- **Take off what is promised.** What a warehouse can send is what it holds, less what it keeps for customers' orders, less what open transfer requests still ask it for, less your own drafts that nobody has submitted. A draft transfer holds no stock, and a request holds none at the warehouse it asks.
+- **Count the same goods at the store.** On order, asked for, in a draft, and **on their way through another warehouse**. For those last, no stock record of the store says anything: read the submitted entries with `add_to_transit` 1 and `per_transferred` below 100, and count `transfer_qty` less `transferred_qty`.
+- **Let the transfer say its store twice.** When a clerk ticks **Add to Transit** on a draft, Desk empties the store on every line and puts the warehouse on the way there; the entry that receives the goods comes up with no store. A read-only field of your own, *For store*, stays on the draft and is copied to that entry. Leave `no_copy` off it. Put `no_copy` on the field that names your record, or the receiving entry counts as a second transfer.
+- **Read the stock again when you draft,** the warehouse's, the stores' and what the receipt has left: somebody may have made the split two days ago. Where fewer are there than the stores were to get, share what is there again and say who gets fewer. Hold nothing up.
+- **Count what you have given and not drafted yet.** A press cut off after three of eight transfers, or one transfer the site refused, leaves goods promised that no draft shows (`undrafted` in `service/retailer.py`).
+- **Draft one store at a time, and look for a draft before you make it.** The press and a pass can both be at it: a time written on the record with its `modified` lets one of the two in, and the site refuses the other.
+- **A person's figure stands.** Typed over, it stays when the item is shared again, and the others share what it leaves. A store's own maximum (`custom_mpos_max_stock_level` on its reorder row) is checked by iVendNext on a transfer request, never on a transfer made directly: check it yourself.
+
+A receipt's lines are read through the receipt; `stock_qty` is what was accepted, `received_qty` counts the rejects too. A store is listed for an item when the item is in its range and its ordering has not stopped. It is ticked when this warehouse is the item's usual one (its default warehouse), or the item has none, and the item joins the store's range within the usual delivery time.
+
+200 items for 22 stores were split in 2 seconds and drafted in 10, 22 transfers of 200 lines. A draft of 500 lines takes about 2 seconds.
+
+**The workflow** is *Draft*, *Sent to the warehouse*, *Canceled*. The page takes the first step as the app's user, and a planner can take the same one under **Actions**, so the manifest has it twice, once for each role. A retailer who wants a second person to look first puts a state in between: change the *Next State* of **both** rows to it, and add its own rows on to *Sent to the warehouse* and back to *Draft*. Nothing is drafted while an allocation waits there. A **Cancel** deletes the drafts and names the transfers already submitted.
+
 <a id="a-size-curve"></a>
 ### A size curve
 

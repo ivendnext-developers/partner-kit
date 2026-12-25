@@ -1,10 +1,10 @@
 """S95 — the retailer as the service sees it: the only door into iVendNext (``Tenant``), and what a plan's sums read of one
 retailer (``Site``). ``app.py`` holds the work, ``mdp.py`` the sums.
 
-Named fields, and general prices alone. No customer and no supplier is read; of the tills' sales, sums by item and store. What left a store by a sale comes from the
+Named fields, and general prices alone. No customer and no supplier is read; of the tills' sales, sums by item, store and promotion. What left a store by a sale comes from the
 stock ledger, added up by item and store, so a sale counts once however it was rung, ordered or delivered.
 
-The door and the names read in batches are S94's (``samples/s94_assortment_planning/service/retailer.py``), the tax reads S80's
+The names read in batches and the door's words are S94's (``samples/s94_assortment_planning/service/retailer.py``), the tax reads S80's
 (``samples/s80_competitor_prices/service/app.py``), kit ``main`` ``7e8a9dd2``: a defect here is a defect there. Report it on the
 Partner Programme's board.
 """
@@ -15,14 +15,14 @@ import concurrent.futures
 import datetime
 import http.client
 import json
+import re
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import zoneinfo
 
 import mdp
+import offers
 
 READ_S, WRITE_S = 30.0, 110.0        # one read; one save
 BATCH, NAMES_BYTES = 100, 2000       # names in one read's filter, and their length in its address: a site refuses a line over 4,094 bytes
@@ -36,6 +36,11 @@ ITEM_FIELDS = ["name", "item_name", "item_group", "variant_of", "has_variants", 
 PRICE_FIELDS = ["item_code", "price_list", "uom", "packing_unit", "price_list_rate", "valid_from", "valid_upto"]
 OWN_TAX = ["item_tax_template", "tax_category", "valid_from", "minimum_net_rate", "maximum_net_rate", "custom_warehouse"]
 MODES = "Retail Service Mode"        # a till profile's service modes: eat in, take away
+OFFER, SOLD_BY = "Promotion Bonus Buys Master", "Transaction Promotion Bonus Buys Detail"      # iVendNext's promotion, and its row on a sale
+SIDES, OFFER_AT = ("Promotion Buy Side", "Promotion Get Side"), "Promotion Applicability Detail"
+OURS = re.compile(r"^MDP-\d+-S\d+-\d+$")       # a plan's number, the step and its part: the app writes no other promotion
+NOT_A_SALE = ["Delivery", "Quotation"]         # a delivery hands over an order's goods: the order is the sale (S70's)
+OLDER = "custom_pos_recall_reference"          # on a changed order: the order it took the place of
 
 
 class TenantError(Exception):
@@ -50,18 +55,13 @@ class Late(Exception):
     """The time this piece of work had is used up."""
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):        # a key never travels to another host
-        return None
-
-
-def _refusal(e: urllib.error.HTTPError) -> tuple[str, str]:
+def _refusal(raw: bytes) -> tuple[str, str]:
     """(the error's type, the site's own sentence) of a refusal."""
     try:
-        body = json.loads(e.read(256 * 1024) or b"{}")
+        body = json.loads(raw or b"{}")
         kind, said = body.get("exc_type"), json.loads(body.get("_server_messages") or "[]")
         words = json.loads(said[-1]).get("message") if said else ""
-    except (OSError, ValueError, http.client.HTTPException, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError):
         return "", ""
     return (kind if isinstance(kind, str) and kind.isidentifier() else ""), (words[:200] if isinstance(words, str) else "")
 
@@ -71,7 +71,7 @@ class Tenant:
 
     def __init__(self, base: str, key: str, secret: str, timeout: float = READ_S):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
-        self._gate = threading.BoundedSemaphore(AT_ONCE)
+        self._gate, self._idle = threading.BoundedSemaphore(AT_ONCE), []      # as many kept connections as calls at once
 
     def _open(self, method: str, url: str, what: str, body: bytes | None, timeout: float | None = None) -> dict:
         """One call. Two saves that met at the site's database: the site undid this one whole, so it is sent again."""
@@ -85,16 +85,39 @@ class Tenant:
         return {}
 
     def _once(self, method: str, url: str, what: str, body: bytes | None, timeout: float | None) -> dict:
-        req = urllib.request.Request(url, data=body, method=method,
-                                     headers={"Authorization": self._auth, "Accept": "application/json", "Content-Type": "application/json"})
+        """The call itself. Connections are kept open between calls: a press makes over a hundred, and a site may be an ocean away. A
+        read whose kept connection had been closed meanwhile is made again on a new one; a save always has a new one, so it is never
+        sent twice. No redirect is followed: a key never travels to another host."""
+        parts = urllib.parse.urlsplit(url)
+        path = parts.path + (f"?{parts.query}" if parts.query else "")
+        kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+        with self._gate:
+            try:
+                kept = self._idle.pop() if method == "GET" else None
+            except IndexError:
+                kept = None
+            while True:
+                line = kept or kind(parts.netloc, timeout=timeout or self.timeout)
+                try:
+                    line.request(method, path, body, {"Authorization": self._auth, "Accept": "application/json", "Content-Type": "application/json"})
+                    answer = line.getresponse()
+                    raw, code = answer.read(), answer.status
+                    break
+                except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds timeouts and TLS
+                    line.close()
+                    if kept and not isinstance(e, TimeoutError):
+                        kept = None
+                        continue
+                    raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
+            if answer.will_close or method != "GET":
+                line.close()
+            else:
+                self._idle.append(line)
+        if not 200 <= code < 300:
+            raise TenantError(f"{method} {what} -> HTTP {code}", code, *_refusal(raw))
         try:
-            with self._gate, urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout or self.timeout) as r:
-                return json.loads(r.read() or b"{}")
-        except urllib.error.HTTPError as e:
-            kind, words = _refusal(e)
-            e.close()
-            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind, words) from None
-        except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
+            return json.loads(raw or b"{}")
+        except ValueError as e:
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
 
     def _data(self, method: str, path: str, body: dict | None = None, query: dict | None = None, kind=dict, timeout: float | None = None):
@@ -120,6 +143,9 @@ class Tenant:
 
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body, timeout=WRITE_S)
+
+    def insert(self, doctype: str, body: dict) -> dict:
+        return self._data("POST", doctype, body, timeout=WRITE_S)
 
 
 def tenant_of(url: str, key: str) -> Tenant:
@@ -158,14 +184,23 @@ def child(doctype: str, field: str) -> str:
     return f"`tab{doctype}`.{field}"
 
 
+def clock(system: dict, now: float) -> datetime.datetime:
+    """The time on the site's clock."""
+    try:
+        zone = zoneinfo.ZoneInfo(system.get("time_zone") or SITE_DEFAULT_ZONE)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        zone = datetime.timezone.utc
+    return datetime.datetime.fromtimestamp(now, zone).replace(tzinfo=None)
+
+
 class Site:
     """One retailer's facts, read once in a piece of work."""
 
     def __init__(self, door, now: float):
         self.door = door
-        system, selling, stores, self.profiles, lists, companies, modes = together([
-            lambda: door.doc("System Settings", "System Settings"), lambda: door.doc("Selling Settings", "Selling Settings"),
-            lambda: door.rows("Warehouse", ["name", "company", "custom_is_retail_store", "custom_selling_price_list", "custom_item_tax_template"], [["is_group", "=", 0], ["disabled", "=", 0]]),
+        system, selling, retail, stores, self.profiles, lists, companies, modes = together([
+            lambda: door.doc("System Settings", "System Settings"), lambda: door.doc("Selling Settings", "Selling Settings"), lambda: door.doc("Retail Setting", "Retail Setting"),
+            lambda: door.rows("Warehouse", ["name", "company", "email_id", "custom_is_retail_store", "custom_selling_price_list", "custom_item_tax_template"], [["is_group", "=", 0], ["disabled", "=", 0]]),
             lambda: door.rows("POS Profile", ["name", "warehouse", "company", "selling_price_list", "taxes_and_charges", "tax_category"], [["disabled", "=", 0]], order_by="name asc"),
             lambda: door.rows("Price List", ["name", "currency"], [["selling", "=", 1]]), lambda: door.rows("Company", ["name", "default_currency"], []), self._modes])
         self.warehouses, self.modes = {w["name"]: w for w in stores}, modes
@@ -173,11 +208,8 @@ class Site:
         self.fallback = str(selling.get("selling_price_list") or "") if mdp.num(selling.get("fallback_to_default_price_list")) else ""
         self.first_day, self.method = system.get("first_day_of_the_week") or "Sunday", system.get("rounding_method") or mdp.LEGACY
         self.places, self.format, self.by_currency = system.get("currency_precision"), system.get("number_format") or "#,###.##", bool(mdp.num(system.get("use_number_format_from_currency")))
-        try:
-            zone = zoneinfo.ZoneInfo(system.get("time_zone") or SITE_DEFAULT_ZONE)
-        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
-            zone = datetime.timezone.utc
-        self.now = datetime.datetime.fromtimestamp(now, zone).replace(tzinfo=None)
+        self.no_loss, self.refunds = bool(mdp.num(selling.get("validate_selling_price"))), bool(mdp.num(retail.get("refund_for_promotional_items")))
+        self.now = clock(system, now)
         self.today = self.now.date()
 
     def _modes(self) -> dict:
@@ -221,9 +253,9 @@ class Site:
 
     # ---- the items and what is counted of them ----
 
-    def items(self, names) -> tuple[dict, dict]:
+    def items(self, names, every: bool = False) -> tuple[dict, dict]:
         """({item: its row}, {a line's item: the items it is counted in}): each item named, with the sizes of the styles among them. A
-        disabled size is left out: no till sells it."""
+        disabled size is left out, because no till sells it; ``every`` keeps it, for what it sold before."""
         names = set(names)
         rows = by_names(lambda b: self.door.rows("Item", ITEM_FIELDS, [["name", "in", b]]), names)
         styles = [r["name"] for r in rows if mdp.num(r.get("has_variants"))]
@@ -232,7 +264,7 @@ class Site:
         of = {n: [n] for n in out if n in names and n not in styles}
         of.update({n: [] for n in styles})
         for r in sizes:
-            if not mdp.num(r.get("disabled")):
+            if every or not mdp.num(r.get("disabled")):
                 of[r["variant_of"]].append(r["name"])
         return out, of
 
@@ -342,3 +374,97 @@ class Site:
             held = {r["item_code"] for r in by_names(lambda b: self.door.rows("Bin", ["item_code", "warehouse"], [["item_code", "in", b], ["actual_qty", ">", 0]]), got) if r["warehouse"] in stores}
             got = {c: s for c, s in got.items() if c in held}
         return sorted(set(got.values()))
+
+    # ---- the promotions ----
+
+    def units(self, codes, items: dict) -> dict:
+        """{size: every unit a till may ring it in}: its stock unit, its sales unit, and each unit on its record."""
+        t = "UOM Conversion Detail"
+        out = {c: {items[c]["stock_uom"], items[c].get("sales_uom") or items[c]["stock_uom"]} for c in codes}
+        for r in by_names(lambda b: self.door.rows("Item", ["name", f"{child(t, 'uom')} as uom"], [["name", "in", b]]), codes):
+            if r.get("uom"):
+                out[r["name"]].add(r["uom"])
+        return {c: sorted(us) for c, us in out.items()}
+
+    def own(self, plan: str) -> dict:
+        """{id: the promotion as it stands} of one plan, over or not."""
+        ids = [r["name"] for r in self.door.rows(OFFER, ["name"], [["name", "like", f"{plan}-S%"]]) if OURS.match(r["name"])]      # never a copy somebody made under a name like it
+        return {d["name"]: offers.stands(d) for d in together([lambda n=n: self.door.doc(OFFER, n) for n in ids])}
+
+    def others(self, plan: str, codes, stores) -> list:
+        """The chain's other active promotions on these goods, on their groups, or on the whole bill, at these stores."""
+        live = [["active", "=", 1], ["name", "not like", f"{plan}-S%"]]
+        heads = self.door.rows(OFFER, ["name", "description", "has_valid_date", "start_date", "end_date", "sequence_number", "discount_percent", "exclude_discounted_items"], live)
+        if not heads:
+            return []
+        key = lambda t: ["name", f"{child(t, 'source_key')} as item"]      # noqa: E731
+        its, groups, at = together([
+            lambda: [r for t in SIDES for r in by_names(lambda b: self.door.rows(OFFER, key(t), [*live, [t, "source_type", "=", "Item"], [t, "source_key", "in", b]]), codes)],
+            lambda: [r for t in SIDES for r in self.door.rows(OFFER, key(t), [*live, [t, "source_type", "=", "Item Group"]])],
+            lambda: by_names(lambda b: self.door.rows(OFFER, ["name", f"{child(OFFER_AT, 'source')} as store"], [*live, [OFFER_AT, "source_type", "=", "Warehouse"], [OFFER_AT, "source", "in", b]]), stores)])
+        out = []
+        for h in heads:
+            dated = mdp.num(h.get("has_valid_date"))
+            out.append({"name": h["name"], "title": mdp.text(h.get("description")) or h["name"], "start": mdp.day(h.get("start_date")) if dated else None, "end": mdp.day(h.get("end_date")) if dated else None,
+                        "place": int(mdp.num(h.get("sequence_number"))), "bill": mdp.num(h.get("discount_percent")) > 0, "spares": bool(mdp.num(h.get("exclude_discounted_items"))),
+                        "items": {r["item"] for r in its if r["name"] == h["name"]}, "groups": {r["item"] for r in groups if r["name"] == h["name"]}, "stores": {r["store"] for r in at if r["name"] == h["name"]}})
+        return [o for o in out if o["stores"] and (not o["end"] or o["end"] >= self.today)]
+
+    def lots(self, codes, lists: set) -> set:
+        """The sizes some lot of which has a price of its own."""
+        return {r["item_code"] for r in by_names(lambda b: self.door.rows("Item Price", ["item_code", "price_list", "valid_upto"], [["item_code", "in", b], ["selling", "=", 1], ["batch_no", "is", "set"]]), codes)
+                if r["price_list"] in lists and (mdp.day(r.get("valid_upto")) or self.today) >= self.today}
+
+    def in_touch(self, stores, since: str) -> str:
+        """How many of the stores' tills have been in touch since a moment, and which have not (S14's read, by store)."""
+        of = {p["name"]: p["warehouse"] for p in self.profiles if p["warehouse"] in stores}
+        mine = [t for t in self.door.rows("Retail Device Trust", ["name", "device_label", "claimed_terminal", "outlet_profile", "last_contact"], [["status", "=", "Enrolled"]]) if t.get("outlet_profile") in of]
+        waits = sorted(f"{of[t['outlet_profile']]}: {t.get('device_label') or t.get('claimed_terminal') or t['name']}" for t in mine if str(t.get("last_contact") or "") < since)
+        if not mine:
+            return "No till is enrolled at these stores."
+        return f"{len(mine) - len(waits)} of {mdp.many(len(mine), 'till')} in touch since then." + (f" Not yet: {mdp.names(waits, 12)}. Until it is, a till charges what it had before." if waits else "")
+
+    # ---- what each step sold ----
+
+    def came(self, codes, stores, since: str) -> dict:
+        """{size: (units that came in other than by a return of a sale, at how many of the stores)} since a moment."""
+        out: dict = {}
+        for r in by_names(lambda b: self.door.rows(LEDGER, ["item_code", "warehouse", "sum(actual_qty) as moved"],
+                                                   [["item_code", "in", b], ["actual_qty", ">", 0], ["voucher_type", "not in", SALES], ["is_cancelled", "=", 0], ["creation", ">", since]], group_by="item_code, warehouse"), codes):
+            if r["warehouse"] in stores:
+                out.setdefault(r["item_code"], {})[r["warehouse"]] = mdp.num(r["moved"])
+        return out
+
+    def rung(self, plan: str, codes, first: datetime.date, last: datetime.date) -> tuple[list, dict]:
+        """(the tills' lines that a promotion of ``plan`` priced, added up by promotion, size and store; {(size, store): every unit the tills sold}), from
+        ``first`` to ``last``. An order counts on the day it was rung, once: one that was changed or canceled is taken out again, read by its own name."""
+        base = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "not in", NOT_A_SALE], ["posting_date", "between", [first.isoformat(), last.isoformat()]]]
+        order = [["docstatus", "=", 1], ["transaction_mode", "=", "Order"], ["posting_date", ">=", first.isoformat()]]
+        line, by = lambda f: child(TILL_LINE, f), lambda f: child(SOLD_BY, f)      # noqa: E731
+        keys = [f"{by('promotion_name')} as offer", f"{by('item_row_reference')} as ref", f"{line('idx')} as idx", f"{line('item_code')} as item", f"{line('warehouse')} as store"]
+        group = lambda ks: ", ".join(k.split(" as ")[0] for k in ks)      # noqa: E731
+
+        def priced(some):
+            return self.door.rows(TILL, [*keys, f"sum({line('stock_qty')}) as units", f"sum({line('net_amount')}) as sales", f"sum({by('discount_amount')}) as discount"],
+                                  [*base, some, [SOLD_BY, "promotion_name", "like", f"{plan}-S%"], [SOLD_BY, "discount_amount", "not in", ["", "0", "0.0"]]], group_by=group(keys)) if plan else []
+
+        def every(some):
+            return self.door.rows(TILL, [*keys[3:], f"sum({line('stock_qty')}) as units"], [*base, some, [TILL_LINE, "stock_qty", ">", 0]], group_by=group(keys[3:]))
+        changed, canceled, sold, rung = together([
+            lambda: self.door.rows(TILL, [f"{OLDER} as was"], [*order, [OLDER, "is", "set"]]), lambda: self.door.rows(TILL, ["return_against as was"], [*order, ["is_return", "=", 1], ["return_against", "is", "set"]]),
+            lambda: by_names(lambda b: priced([TILL_LINE, "item_code", "in", b]), codes), lambda: by_names(lambda b: every([TILL_LINE, "item_code", "in", b]), codes)])
+        gone, codes = {r["was"] for r in (*changed, *canceled)}, set(codes)
+        less_sold, less = together([lambda: by_names(lambda g: priced(["name", "in", g]), gone), lambda: by_names(lambda g: every(["name", "in", g]), gone)])
+        lines: dict = {}
+        for sign, rows in ((1, sold), (-1, less_sold)):
+            for r in rows:
+                if r["ref"] == r["idx"] and r["item"] in codes and OURS.match(r["offer"]):          # a row stands beside every line of its sale: this is its own
+                    x = lines.setdefault((r["offer"], r["item"], r["store"]), {"offer": r["offer"], "item": r["item"], "store": r["store"], "units": 0.0, "sales": 0.0, "discount": 0.0})
+                    for k in ("units", "sales", "discount"):
+                        x[k] += sign * mdp.num(r[k])
+        total: dict = {}
+        for sign, rows in ((1, rung), (-1, less)):
+            for r in rows:
+                if r["item"] in codes:
+                    total[(r["item"], r["store"])] = total.get((r["item"], r["store"]), 0.0) + sign * mdp.num(r["units"])
+        return list(lines.values()), total

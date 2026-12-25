@@ -376,7 +376,8 @@
   {
    "app": "ivendnext_spf",
    "title": "Promotion funding",
-   "job": "Selling"
+   "job": "Selling",
+   "planning": true
   }
  ],
  "s71_till_monitor": [
@@ -541,6 +542,14 @@
    "app": "ivendnext_rgc",
    "title": "Returned goods check",
    "job": "Stock"
+  }
+ ],
+ "s95_season_markdown_plan": [
+  {
+   "app": "ivendnext_mdp",
+   "title": "Season markdown plan",
+   "job": "Selling",
+   "planning": true
   }
  ]
 }

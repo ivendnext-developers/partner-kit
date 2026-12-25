@@ -1,5 +1,6 @@
 """S95's manifest: the kit's copy of the site's checker takes it whole; what the app fills nobody types, and Duplicate never brings it; who may do what;
-the app's user reads what the page says and writes its own plans alone; no code name is read by a person; its planning screen is marked."""
+the app's user reads what the page says and writes on its own records and on promotions alone; no code name is read by a person; its planning screen is
+marked; no step of the workflow goes round a check."""
 
 import json
 import os
@@ -14,7 +15,7 @@ import mdp  # noqa: E402
 from site_rules import refusals  # noqa: E402
 from validate import validate  # noqa: E402
 
-APP, PLANNER, READER, ADMIN = "PP MDP Integration", "PP MDP Planner", "PP MDP Reader", "System Manager"
+APP, PLANNER, APPROVER, READER, STORE, ADMIN = "PP MDP Integration", "PP MDP Planner", "PP MDP Approver", "PP MDP Reader", "PP MDP Notice Reader", "System Manager"
 
 
 class ManifestTest(unittest.TestCase):
@@ -30,26 +31,39 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((self.m["app"], self.m["prefix"], self.m["title"]), ("pp_mdp", mdp.PREFIX, "Season markdown plan"))
 
     def test_what_a_person_types_and_nothing_else(self):
-        typed = {n: {k for k, x in f.items() if not x.get("read_only")} for n, f in self.f.items()}
+        typed = {n: t for n, f in self.f.items() if (t := {k for k, x in f.items() if not x.get("read_only")})}          # a notice is the service's alone
         self.assertEqual(typed, {mdp.PLAN: {"plan_title", "sold_from", "last_day", "stores", "steps", "lines"}, mdp.STORE: {"store"}, mdp.STEP: {"from_date", "percent"},
                                  mdp.LINE: {"item", "starts_at", "own_1", "own_2", "own_3", "own_4"}})
 
     def test_duplicate_brings_what_was_typed_and_no_figure(self):
+        self.assertEqual({p["role"] for p in self.d[mdp.NOTICE]["permissions"] if p.get("create")}, {APP})            # nobody can duplicate a notice
         for n, f in self.f.items():
+            if n in (mdp.NOTICE, mdp.NOTICE_LINE):
+                continue
             self.assertEqual([k for k, x in f.items() if x.get("read_only") and not x.get("no_copy") and not x.get("fetch_from")], [], n)
 
     def test_a_person_kept_to_some_stores_may_open_a_plan_that_names_others(self):
         self.assertEqual(self.f[mdp.STORE]["store"]["ignore_user_permissions"], 1)
+        self.assertNotIn("ignore_user_permissions", self.f[mdp.NOTICE]["store"])              # and no notice of another store
+
+    def test_the_stores_e_mail_address_can_be_typed(self):
+        """iVendNext hides *Email Address* on a warehouse, and each store's notice goes there."""
+        self.assertIn(("Warehouse", "email_id", "hidden", "0"), [(p["doc_type"], p.get("field_name"), p["property"], p["value"]) for p in self.m["property_setters"]])
+
+    def test_a_notice_prints_as_the_list_a_store_walks_the_floor_with(self):
+        self.assertIn((mdp.NOTICE, "default_print_format", "PP MDP Store notice"), [(p["doc_type"], p["property"], p["value"]) for p in self.m["property_setters"]])
 
     def test_who_may_do_what(self):
         look = {"read", "report", "export", "print"}
-        self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[mdp.PLAN]["permissions"]}, {ADMIN: look | {"write", "create", "delete"}, PLANNER: look | {"write", "create", "delete"}, READER: look, APP: {"read", "write"}})
+        self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[mdp.PLAN]["permissions"]}, {ADMIN: look | {"write", "create", "delete"}, PLANNER: look | {"write", "create", "delete"}, APPROVER: look | {"write"}, READER: look, APP: {"read", "write"}})
+        self.assertEqual({p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[mdp.NOTICE]["permissions"]}, {ADMIN: look | {"delete"}, PLANNER: look, APPROVER: look, READER: look, STORE: look, APP: {"read", "write", "create"}})          # a store reads its notice, and no plan with its costs
         rights = {}
         for r in self.m["role_rights"]:
             rights.setdefault(r["role"], {})[r["doctype"]] = r["rights"]
-        self.assertEqual({k for r in rights[APP].values() for k in r}, {"read"})                       # it writes on nothing of the retailer's
+        self.assertEqual(rights[APP].pop("Promotion Bonus Buys Master"), ["read", "create", "write"])      # the one record of the retailer's it writes on
+        self.assertEqual({k for r in rights[APP].values() for k in r}, {"read"})
         self.assertFalse({"Customer", "Supplier", "Employee", "User"} & set(rights[APP]))
-        self.assertEqual({a["label"]: a["roles"] for a in self.m["desk_actions"]}, {"Work out": [PLANNER], "Add lines": [PLANNER]})
+        self.assertEqual({a["label"]: a["roles"] for a in self.m["desk_actions"]}, {"Work out": [PLANNER], "Add lines": [PLANNER], "Send for approval": [PLANNER]})
         self.assertEqual({a["send_fields"] for a in self.m["desk_actions"]}, {"name"})
 
     def test_the_services_and_the_buttons_meet(self):
@@ -58,13 +72,25 @@ class ManifestTest(unittest.TestCase):
 
     def test_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]
-        self.assertEqual({n for n in [*self.d, self.m["prefix"], APP, PLANNER, READER, *(r["name"] for r in self.m["registered_applications"])]} - set(words), set())
+        self.assertEqual({n for n in [*self.d, self.m["prefix"], APP, PLANNER, APPROVER, READER, STORE, *(x["name"] for k in ("notifications", "number_cards", "print_formats") for x in self.m[k]), *(x[k] for k in ("state",) for x in self.m["workflows"][0]["states"]), *(t["action"] for t in self.m["workflows"][0]["transitions"]), *(r["name"] for r in self.m["registered_applications"])]} - set(words), set())
         self.assertFalse([v for v in words.values() if "PP " in v])
         self.assertNotIn("PP MDP", self.m["description"])
         self.assertEqual(words[mdp.PLAN], "Markdown plan")
 
     def test_its_planning_screen_is_marked(self):
-        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": mdp.PLAN}])
+        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": mdp.PLAN, "line": {"number_card": "PP MDP Plans to approve", "text": "{0} markdown plans to approve"}}])
+        self.assertEqual([(c["name"], c["filters"]) for c in self.m["number_cards"]], [("PP MDP Plans to approve", [["workflow_state", "=", mdp.WAITING]])])
+
+    def test_no_step_goes_round_a_check(self):
+        steps = self.m["workflows"][0]["transitions"]
+        to = lambda s: {(t["allowed"], t.get("condition", "")) for t in steps if t["next_state"] == s}      # noqa: E731
+        self.assertEqual(to(mdp.APPROVED), {(APPROVER, "doc.checked")})
+        ours = {t["next_state"]: t["condition"] for t in steps if t["allowed"] == APP}
+        self.assertEqual(set(ours), {mdp.WAITING, mdp.ENDED})
+        for state, word in ((mdp.WAITING, "Send"), (mdp.ENDED, "End")):                          # the Administrator holds every role, the app's too
+            self.assertTrue(ours[state].startswith(f'doc.own_step == "{word}" and (doc.modified_by or "").lower().endswith(("@integration.example"'))
+        self.assertEqual({s["state"]: s.get("update_value") for s in self.m["workflows"][0]["states"] if "update_field" in s}, {mdp.DRAFT: None, mdp.APPROVED: mdp.ASKS, mdp.STOPPED: mdp.STOP})
+        self.assertEqual({s["allow_edit"] for s in self.m["workflows"][0]["states"] if s["state"] != mdp.DRAFT}, {APP})      # past the draft the form is read-only
 
 
 if __name__ == "__main__":
