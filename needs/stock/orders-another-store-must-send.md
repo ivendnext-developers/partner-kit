@@ -14,7 +14,7 @@ related: sell-from-another-stores-stock, collection-queue-at-the-till
 verified: run on our test bench 2026-12-16 · POS 2.1.0.0 on v16 · a sale at one store of an item from another store's stock: the order was filed with the sending store, listed under Picking on that store's board and not on the selling store's
 ---
 ## What you build
-Nothing to build: when a cashier sells from another store's stock (the card *sell-from-another-stores-stock*), the order is filed with the store that has the item, and it appears on that store's *Pickup & curbside* board on the till under **Picking** (the card *collection-queue-at-the-till*). The tills signed in to that store are told at once when one comes in (read in the till's code; the bench measured the board). Set up:
+Nothing to build: when a cashier sells from another store's stock (the card *sell-from-another-stores-stock*), the order is filed with the store that has the item, and it appears on that store's *Pickup & delivery* board (*Pickup & curbside* on release 26.12.0) on the till under **Picking** (the card *collection-queue-at-the-till*). The tills signed in to that store are told at once when one comes in (read in the till's code; the bench measured the board). Set up:
 - Retail Settings: *Use Inter Store transactions* ticked.
 - Each store: *Is Retail Store* ticked on its warehouse, and a till (POS Profile) of its own, which its staff use for the board.
 - Each selling store's warehouse: a *Fulfillment Plan for Order* (how its orders are delivered). Without it the till refuses: *No delivery plan is set up for orders here.*

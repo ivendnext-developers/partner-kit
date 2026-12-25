@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 00be10e1e4af, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 290d06ee4064, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -69,7 +69,8 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    too, a list this version changes marked so. A service reads by what it answers (*It answers the app's Desk button on Sales
    Order*), its extension point's name under *Show details*. Lists that say the same thing share one sentence (*Location, Aisle, Bin: new lists*); each heading's ids,
    fields and rights as written fold under *Show details*. Every fact a line pins (each role and right, each outside
-   address, *switched off*, *every Desk user*, *never added to the menu*, when it starts) is in its plain sentence, never only in the
+   address, *switched off*, *every Desk user*, *opened from the App library, the search bar or the app's group in the
+   Retail menu*, when it starts) is in its plain sentence, never only in the
    details; a user the install makes is the one exception: its address (`…@integration.example`) is no one's mailbox, so the sentence says
    it is its own user, not a person, and keeps its role, and the address folds under *Show details*. What a check does when it cannot
    answer is said for the store, from its down answer: `allow_and_flag` reads *the sale goes on and shows in Sales to review*,
@@ -341,22 +342,27 @@ window.open(url, "_blank", "noopener")`.
 
 ### Desk pages (workspaces)
 
-A workspace is your app's page, opened from the App library. It is never added to the menu. The install writes it out
-of the Desk's menu (`custom_hide_from_menu`), limited to the roles your manifest names plus System Manager, and after
-every page the site has. The shop's administrator opens it with the App library's **Open**; a user holding one of your
-roles, or the site's Workspace Manager, finds it with the search bar or its route, `/app/<page name>` (`/desk/<page name>`
-on a release that serves Desk at `/desk`); nobody else sees
-it. Showing it in the menu is the shop's own choice: a Workspace Manager clears *Hide from Menu* on the page's Workspace
-record (on version 15 the theme's menu editor does not list a page that belongs to no module; on version 16 a page's
-*Module* is required, so the install files the page under your app's own module, the one named by your prefix; and a
-Workspace Manager does not see it in their own menu: the app's role holders do). An update keeps that choice and the
-page's place: it rewrites the page's content, shortcuts and icon, moves its roles to the ones your new version names
-(also when only a record type's permissions changed), keeps a role the shop added and leaves out one the shop took off,
-and skips a page the shop deleted (the update's list of changes still names it). A page the shop opened to everyone
-(no roles) stays open, though an update's consent still names your roles. The consent says so: *Workspace ⟨name⟩, for ⟨roles⟩: opened from the App library or
-the search bar, never added to the menu*. A manifest has no way to add a page to the menu. Pages an earlier version of
-the installer put in the menu are taken out by a patch at the update (a page the shop made, roles the shop set on a page,
-and a page the shop hid, stay); a page of an app with no installed package record keeps no roles, so the shop limits it.
+A workspace is your app's page. The install limits it to the roles your manifest names plus System Manager. The
+shop's administrator opens it with the App library's **Open**; a user holding one of your roles, or the site's
+Workspace Manager, finds it with the search bar or its route, `/app/<page name>` (`/desk/<page name>` on a release
+that serves Desk at `/desk`); nobody else sees it. From 27.1.0, on version 16, it is also a row, for whoever may open
+it, in your app's group in the *Retail* menu (a closed group under your app's title) and in your app's box on
+*Installed Apps*. You add nothing to your manifest for that row, and it goes when the app is removed.
+
+The install gives the page no place of its own in the shop's menu: it writes it with *Hide from Menu* ticked
+(`custom_hide_from_menu`), after every page the site has, and a manifest has no key that changes that. On version 15,
+giving it a place there is the shop's own choice: a Workspace Manager clears *Hide from Menu* on the page's Workspace
+record (the theme's menu editor does not list a page that belongs to no module, and a Workspace Manager does not see
+it in their own menu: the app's role holders do). On version 16 that tick changes nothing: the page is reached as
+above. A page's *Module* is required there, so the install files the page under your app's own module, the one named
+by your prefix. An update keeps that choice and the page's place: it rewrites the page's content, shortcuts and icon,
+moves its roles to the ones your new version names (also when only a record type's permissions changed), keeps a role
+the shop added and leaves out one the shop took off, and skips a page the shop deleted (the update's list of changes
+still names it). A page the shop opened to everyone (no roles) stays open, though an update's consent still names your
+roles. The consent says where the page opens: *Workspace ⟨name⟩, for ⟨roles⟩: opened from the App library, the search
+bar or the app's group in the Retail menu*. Pages an earlier version of the installer put in the menu are taken out by
+a patch at the update (a page the shop made, roles the shop set on a page, and a page the shop hid, stay); a page of
+an app with no installed package record keeps no roles, so the shop limits it.
 A page may carry `number_cards`, rows of `number_card_name` (a `label` is not needed: Desk finds a card by its name) for the cards its blocks show, so the cards are on the page when it opens; an update writes the rows of the new version, one that names none leaves the page's rows as they are, and the uninstall removes them with the page.
 A shortcut may open a report the same manifest adds: the install writes your pages after your reports, and an
 update adding a page with its report does the same.
@@ -416,8 +422,10 @@ print attached*. The consent names each recipient. Two limits:
   `datetime_changed` names the Datetime field and `minutes_offset` is 10 or more). Any other event runs inside the
   till's save, and an error in it would stop the sale. iVendFramework sends these four events from its scheduler,
   the *Days* pair once a day and the *Minutes* pair through the day, never in a save.
-- E-mail or the in-app bell, to the shop's own people (by role, or by a field of the record): never to an address
-  the manifest names, which the consent could not show.
+- E-mail or the in-app bell, to the holders of a role or to a field of the record. **By e-mail a field reaches
+  whatever address it holds**, a customer's or a supplier's as well as a colleague's; the bell reaches only the
+  site's own users. The consent names the field, not the addresses in it. An address written into the manifest (as a
+  recipient, a copy or a blind copy) is refused: the consent could not show it.
 - A `condition` compares the record's own fields with plain values (`doc.grand_total > 50000 and doc.status ==
   "Open"`), and the subject and message call nothing: all three are evaluated with a Server Script's globals,
   database writes included, inside the save that sends it. Use `{{ doc.⟨field⟩ }}`.
@@ -536,11 +544,12 @@ default print, or a print format named in `print_format`:
  "attach_print": 1, "print_format": "PP HKD Complaint Slip"}
 ```
 
-- **The attached print is rendered with no rights applied** and mailed to the shop's own people: show the record's own
-  fields. `ivn_rows` and `ivn_value` return nothing in a mail (no viewer to read as), so do not rely on them here.
-- **What the shop accepts:** every holder of the role receives it, in every store; the PDF shows everything the
-  format shows; no size cap beyond one rendered print. On the bell the print is a link that opens with the viewer's
-  own rights.
+- **The attached print is rendered with no rights applied** and mailed to every recipient, a customer or supplier
+  whose address a named field holds included: show the record's own fields. `ivn_rows` and `ivn_value` return
+  nothing in a mail (no viewer to read as), so do not rely on them here.
+- **What the shop accepts:** every holder of the role receives it, in every store, and so does the address in a
+  named field; the PDF shows everything the format shows; no size cap beyond one rendered print. On the bell the
+  print is a link that opens with the viewer's own rights.
 - **Keep Print Settings > Allow Print for Draft on** (it is on by default). The app's own record types are never
   submittable, so every record is a draft; with the setting off, iVendFramework drops the message and logs it
   (*Failed to send Notification*), and the record still saves, though every save shows an *Error in Notification*
@@ -659,12 +668,15 @@ elements, and every new outside address), consent, update. An update:
   the manifest adds to the shop's record types; display changes; print formats; reports; workflows; notifications;
   workspaces; webhooks; and services. Each element's current form is saved on the package first; a change writes what
   the new version states, and a property of a record type or a field that the installed version gave and the new one
-  leaves out goes back to its default, as on a fresh install, unless the site changed it since (before 27.1.0 it kept
-  the old value: where such an update already dropped one, write its default out once, `"in_list_view": 0`). A field keeps its
-  `permlevel`, `length` and place (`insert_after`) when the new version leaves them out; so does a Desk button its
-  `confirm_text` and `group`. A service is written
-  whole: a property it leaves out (its settings) is cleared, and *may approve* is cleared (the shop grants it again
-  with the consent). *When the service is down*, *Who may open the page*, its order (`sequence`) and its time to
+  leaves out goes back to its default, as on a fresh install, unless the site changed it since; so does what a Desk
+  button asks and where it sits (`confirm_text`, `group`, `conditions`, `inputs`) and a page's settings (`page_send_user`,
+  `page_route`). Before 27.1.0 each kept the old value: where such an update already dropped one, write its default out
+  once (`"in_list_view": 0`, `"confirm_text": ""`; a page's address the administrator clears on its record). A field keeps its `permlevel`, `length` and place (`insert_after`)
+  when the new version leaves them out. A service is written
+  whole: a property it leaves out (its settings) is cleared. *May ask for a manager's approval* is the shop's own tick
+  and stays as the shop left it (before 27.1.0 an update that changed the check cleared it: tick it again once).
+  The roles on a Desk button and a notification's recipients stay the shop's once it changed them (added its own role or
+  its own people); then the new version's do not land. *When the service is down*, *Who may open the page*, its order (`sequence`) and its time to
   answer stay the shop's when they differ from what the old version said; if the shop never changed them, the new
   version's apply, or the product's default where it names none, and a new version that moves a down answer still
   asks. On a payer service the
@@ -710,6 +722,12 @@ elements, and every new outside address), consent, update. An update:
   registration showed **Last Read**); rewrites a role's rights row with the new version's rights unless the shop changed the row since, and
   switches every right off on a row the new version drops; rewrites a default record's plain values unless the shop
   changed them since, and leaves a default record the new version drops as it is;
+- writes your own record type's new rights into the site's own copy of its permissions too, where it has one (a change in
+  *Role Permissions Manager*, an event feed, a flow or a `role_rights` row makes it); a row the shop changed stays the shop's.
+  Before 27.1.0 a right that a later version added or took away did not reach such a copy, and nothing tells an old copy
+  from the shop's own choice, so it is not mended by itself: in *Role Permissions Manager* the administrator chooses the
+  record type and presses *Restore Original Permissions*, then ticks again what the shop had changed there, and any right
+  your app's role has on it from `role_rights`, an event feed or a flow and not from the type's own `permissions`;
 - replaces a language's words (a changed word reads new, a word left out is gone) and removes a dropped language's
   words at once ([Words in a language](#words-in-a-language));
 - from 27.1.0, gives the app's own user, and the heading of the menu beside the app's lists, the new title, unless the administrator

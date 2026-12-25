@@ -40,6 +40,10 @@ ivn try
 
 ## Versions
 
+### 0.3.6
+
+- Opened in Desk with no customer, as from its row in the *Retail* menu (release 27.1.0), the history page says to press **Customer history** on the till. Before, it said to open the page from a customer, where nothing opens it. The manifest is unchanged: in a copy, take `service/history.html` again.
+
 ### 0.3.5
 
 - **An opening invoice is no visit on the history page.** A customer's balance brought from the retailer's old system is a Sales Invoice with *Is Opening Entry* Yes, and the page showed it as a sale of its day. The manifest is unchanged: in a copy, take `history.py` and `service/app.py` again.

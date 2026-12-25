@@ -1,6 +1,6 @@
 # S17: A partner page with an order board (`pp_pge`)
 
-A partner page is your screen, shown inside iVendNext. On the till, it opens as a sheet over the sale. In Desk, it opens as a page for a record. In this sample, a cashier presses the **Deliveries** key on a sale, and the partner's order board opens in the till's look. After the cashier presses *Attach to sale*, the delivery number is on the sale. iVendNext opens the page with a signed context: details of the sale and the user, signed by iVendNext so that the board can trust them. The board checks the context on its server.
+A partner page is your screen, shown inside iVendNext. On the till, it opens as a sheet over the sale. In Desk, it opens as a page for a record; from release 27.1.0 it is also a row in the *Retail* menu, which opens it with no record. In this sample, a cashier presses the **Deliveries** key on a sale, and the partner's order board opens in the till's look. After the cashier presses *Attach to sale*, the delivery number is on the sale. iVendNext opens the page with a signed context: details of the sale and the user, signed by iVendNext so that the board can trust them. The board checks the context on its server.
 
 ![A sale with one item; the Deliveries key sits with the till's other keys](screenshots/01_till_deliveries_key.png)
 
@@ -42,6 +42,10 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.2.2
+
+- Opened with no record, as from its row in the *Retail* menu (release 27.1.0), the board says how to book a delivery on the till. Before, it offered *Attach to sale* with no sale to attach to. The manifest is unchanged: in a copy, take `page.py` and `service/board.html` again.
 
 ### 0.2.1
 
