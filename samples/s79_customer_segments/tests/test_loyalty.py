@@ -59,14 +59,10 @@ class RulesTest(unittest.TestCase):
         self.assertEqual([seg.month_asked(c, day(2026, 1, 31)) for c in seg.MONTHS], [day(2025, 1, 1), day(2025, 2, 1)])
         self.assertEqual([seg.month_end(day(2025, m, 1)) for m in (12, 2, 4)], [day(2025, 12, 31), day(2025, 2, 28), day(2025, 4, 30)])
 
-    def test_the_lines_add_up_to_the_totals_the_largest_first_and_past_99_the_others_are_one(self):
+    def test_the_lines_add_up_to_the_totals_the_largest_first(self):
         lines, year, month = seg.spent({"Soap": [30.0, 0.0], "Tea": [70.0, 5.0], "Back": [0.004, 0.0]})
         self.assertEqual((lines, year, month), ([{"item_group": "Tea", "spent_year": 70.0, "share_pct": 70.0, "spent_month": 5.0},
                                                  {"item_group": "Soap", "spent_year": 30.0, "share_pct": 30.0, "spent_month": 0.0}], 100.0, 5.0))
-        lines, year, _ = seg.spent({f"G{i:03}": [float(i), 0.0] for i in range(1, 151)})
-        self.assertEqual((len(lines), lines[0]["item_group"], lines[-1]["item_group"]), (100, "G150", "51 more item groups"))
-        self.assertAlmostEqual(sum(r["spent_year"] for r in lines), year)
-        self.assertEqual(len(seg.spent({f"G{i}": [1.0, 0.0] for i in range(100)})[0]), 100)
 
 
 class Base(unittest.TestCase):
@@ -136,6 +132,18 @@ class LoyaltyTest(Base):
         n = len(s.writes)
         self.next_night()
         self.assertEqual([w for w in s.writes[n:] if w[1] != seg.SETTINGS], [])
+
+    def test_each_member_carries_the_day_for_the_letter_and_the_night_puts_it_right_on_a_paused_list_too(self):
+        s = self.shop
+        a, k = s.segment("Members", loyalty_member=1), s.segment("Kept", loyalty_member=1)
+        self.run_pass()
+        day = lambda n: {r["customer"]: r["points_expire_on"] for r in s.records.values() if r["_dt"] == seg.MEMBER and r["segment"] == n}  # noqa: E731
+        hand = {"IN": "2027-01-15", "AFTER": "2027-01-16", "NONE": None, "SPENT": "2027-06-01", "QUIET": "2026-12-31"}
+        self.assertEqual((day(a), day(k)), (hand, hand))
+        s.records[k]["workflow_state"] = seg.PAUSED
+        s.journal.append({"customer": "QUIET", "loyalty_program": "CLUB", "loyalty_points": -50, "expiry_date": "2026-12-31"})     # she spends them
+        self.next_night()
+        self.assertEqual((day(a)["QUIET"], day(k)["QUIET"], day(k)["IN"]), (None, None, "2027-01-15"))
 
     def test_days_of_grace_move_the_last_day(self):
         s = self.shop
@@ -212,6 +220,7 @@ class LoyaltyTest(Base):
         self.assertEqual(s.members(every), ["AFTER", "IN", "NONE", "NOT", "SPENT"])
         self.assertFalse([c for c in s.calls if c[1].startswith("Loyalty") or c[1] == seg.BOUGHT])
         self.assertFalse(set(seg.LOYALTY_FIELDS) & set(s.activity()["IN"]))
+        self.assertFalse([w for w in s.writes if w[1] == seg.MEMBER and "points_expire_on" in w[3]])
         self.assertNotIn("loyalty_read", s.settings)
 
     def test_a_site_just_updated_is_worked_out_again_the_same_day_and_a_list_waits_until_then(self):
@@ -379,6 +388,12 @@ class BoughtTest(Base):
         r = s.bought()[("Try", "All stores")]
         self.assertEqual((r["customers"], r["spent_year"]), (1, 999.0))
         self.assertIn("who fit it now, before consent", r["note"])
+        w = s.segment("Waiting", state="Marketing manager checked", by_spend=1, spend_period="365 days", spend_min=900)     # the retailer's own step before Active
+        self.press(w, store="All stores")
+        self.assertEqual((s.bought()[("Waiting", "All stores")]["spent_year"], "before consent" in s.bought()[("Waiting", "All stores")]["note"]), (999.0, True))
+        s.records[self.list]["workflow_state"] = "Sent to the agency"                    # and one after it: the list as it is
+        self.press(self.list, store="All stores")
+        self.assertEqual((self.lines()[1]["spent_year"], "its members" in self.lines()[1]["note"]), (294.0, True))
         s.records[self.list].update(workflow_state=seg.PAUSED, spend_max=1)      # the rule moved on; the list did not
         self.press(self.list, store="All stores")
         self.assertEqual(self.lines()[1]["customers"], 2)

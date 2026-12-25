@@ -419,7 +419,7 @@ class Service:
         reads = together([sales(d, False) for d in seg.WINDOWS] + [sales(d, True) for d in seg.WINDOWS] + [
             every("Customer", seg.CUSTOMER_FIELDS + (seg.MEMBER_OF if ours else [])),
             every(seg.ACTIVITY, seg.ACTIVITY_FIELDS + (seg.LOYALTY_FIELDS if ours else [])),
-            every(seg.MEMBER, seg.MEMBER_FIELDS), changes, cancels])
+            every(seg.MEMBER, seg.MEMBER_FIELDS + (["points_expire_on"] if ours else [])), changes, cancels])
         n = len(seg.WINDOWS)
         members = reads[2 * n + 2]
         changed, back = {r.get(seg.PREVIOUS) for r in reads[2 * n + 3]}, reads[2 * n + 4]
@@ -452,7 +452,7 @@ class Service:
         left = self.writes(door, seg.ACTIVITY, deletes, [], [], until, out, "activity")
         left += out["failed"]                       # a row that could not go is asked for again at the next pass, or ``keep`` lists it
         left += self.writes(door, seg.ACTIVITY, [], updates, inserts, until, out, "activity")
-        gone, saves = seg.plan_refresh(members, customers, kept)
+        gone, saves = seg.plan_refresh(members, customers, kept, loyal)
         held, lost, unread = self.held(door, members)
         gone, failed = sorted({*gone, *lost}), out.get("failed", 0)
         left += self.writes(door, seg.MEMBER, gone, [(m, c) for m, c in saves if m not in lost], [], until, out, "members")
@@ -522,10 +522,10 @@ class Service:
         """Why the activity has no loyalty figures to go by on an updated site; blank when it has them."""
         return "" if not seg.updated(settings) or seg.tick(settings["loyalty_read"]) else settings.get("loyalty_note") or LOYALTY_WAIT
 
-    def keep(self, door, name: str, today: datetime.date, until: float, out: dict, wait: str = "") -> None:
+    def keep(self, door, name: str, today: datetime.date, until: float, out: dict, settings: dict) -> None:
         """One Active segment's members kept equal to the customers who fit; one with a loyalty condition is left as it is
-        while the loyalty records are not read (``wait``), but for a customer without the consent it asks for."""
-        doc = door.doc(seg.SEGMENT, name)
+        while the loyalty records are not read, but for a customer without the consent it asks for."""
+        doc, wait = door.doc(seg.SEGMENT, name), self.loyalty_wait(settings)
         if wait and seg.asks_loyalty(doc):
             yes, unread = self.consenting(door, doc)
             have = [] if yes is None else self.members_of(door, name)
@@ -533,8 +533,10 @@ class Service:
             self.writes(door, seg.MEMBER, gone, [], [], until, out, "members")
             self.mark(door, doc, int(doc.get("size_now") or 0) - len(gone), int(doc.get("still_to_come") or 0), wait, out, moved=bool(gone))
             return
-        want = {r["customer"] for flt in in_parts(seg.filters_of(doc, today)) for r in paged(
-            lambda s: door.rows(seg.ACTIVITY, ["customer"], flt, "name asc", PAGE, "", s)) if r.get("customer")}
+        day = ["points_expire_on"] if seg.updated(settings) else []        # on the member too: the day a letter to them names
+        fits = {r["customer"]: {k: r.get(k) for k in day} for flt in in_parts(seg.filters_of(doc, today)) for r in paged(
+            lambda s: door.rows(seg.ACTIVITY, ["customer", *day], flt, "name asc", PAGE, "", s)) if r.get("customer")}
+        want = set(fits)
         yes, note = self.consenting(door, doc)
         want = want if yes is None else want & yes
         if note:
@@ -542,7 +544,7 @@ class Service:
             return
         have = self.members_of(door, name)
         adds, drops = seg.plan_members(want, have)
-        left = self.writes(door, seg.MEMBER, drops, [], [{"segment": name, "customer": c} for c in adds], until, out,
+        left = self.writes(door, seg.MEMBER, drops, [], [{"segment": name, "customer": c, **fits[c]} for c in adds], until, out,
                            "members")
         self.mark(door, doc, len(want), left, "", out, moved=bool(adds or drops))
 
@@ -572,7 +574,6 @@ class Service:
         settings = door.doc(seg.SETTINGS, seg.SETTINGS)
         if seg.night_due(settings, clock):
             self.night(door, today, until, out, settings)
-        wait = self.loyalty_wait(settings)
         segments = door.rows(seg.SEGMENT, ["name", "workflow_state"],
                              [["workflow_state", "in", [seg.ACTIVE, seg.DRAFT]]], "name asc")
         for s in segments:
@@ -581,7 +582,7 @@ class Service:
                 continue
             try:
                 if s.get("workflow_state") == seg.ACTIVE:
-                    self.keep(door, s["name"], today, until, out, wait)
+                    self.keep(door, s["name"], today, until, out, settings)
                 else:
                     self.empty(door, s["name"], until, out)
             except TenantError as e:            # one segment's failure never stops the others
@@ -610,19 +611,22 @@ class Service:
 
     # ---- What they buy -------------------------------------------------------------------------------------------
 
-    def on_list(self, door, doc: dict, today: datetime.date, until: float) -> set | None:
-        """The segment's members; in Draft, which has none, the customers who fit now. None where ``until`` came first."""
-        draft = (doc.get("workflow_state") or seg.DRAFT) == seg.DRAFT
-        what, reads = (seg.ACTIVITY, in_parts(seg.filters_of(doc, today))) if draft else (seg.MEMBER, [[["segment", "=", doc["name"]]]])
-
-        def page(flt, start):
+    def on_list(self, door, doc: dict, today: datetime.date, until: float) -> tuple[set | None, bool]:
+        """(the segment's members, False); where it has none yet, in Draft or at a step the retailer put before Active, (the
+        customers who fit now, True). None for the customers where ``until`` came first."""
+        def page(what, flt, start):
             if self.clock() >= until:
                 raise TooLong
             return door.rows(what, ["customer"], flt, "name asc", PAGE, "", start)
+        def every(what, reads):
+            return {r["customer"] for flt in reads for r in paged(lambda s: page(what, flt, s)) if r.get("customer")}
+        state = doc.get("workflow_state") or seg.DRAFT
         try:
-            return {r["customer"] for flt in reads for r in paged(lambda s: page(flt, s)) if r.get("customer")}
+            names = every(seg.MEMBER, [[["segment", "=", doc["name"]]]]) if state != seg.DRAFT else set()
+            fitting = not names and state not in (seg.ACTIVE, seg.PAUSED)
+            return (every(seg.ACTIVITY, in_parts(seg.filters_of(doc, today))) if fitting else names), fitting
         except TooLong:
-            return None
+            return None, False
 
     def bought_by(self, door, names: list, tills: list | None, periods: list, until: float) -> list:
         """[(the period's place, a read's rows)]: what these customers bought at the tills (None: every till), by item group.
@@ -655,7 +659,7 @@ class Service:
         """*What they buy* of one segment at a store or a group of stores, as the record it is written on: its status
         reads *Working* where ``until`` came first. ``ValueError`` for a store no till sells at."""
         today = clock.date()
-        stores, tills, names = together([lambda: door.rows("Warehouse", ["name", "lft", "rgt"], []),
+        stores, tills, (names, fitting) = together([lambda: door.rows("Warehouse", ["name", "lft", "rgt"], []),
                                          lambda: door.rows("POS Profile", ["name", "warehouse"], []),
                                          lambda: self.on_list(door, doc, today, until)])
         mine, every = seg.tills_under(store, stores, tills)
@@ -683,7 +687,7 @@ class Service:
                 raise
             return out                              # no answer in time: the pass asks again, with more time
         lines, year, month = seg.spent(tally)
-        who = "customers who fit it now, before consent" if (doc.get("workflow_state") or seg.DRAFT) == seg.DRAFT else "members"
+        who = "customers who fit it now, before consent" if fitting else "members"
         return dict(out, status="Done", lines=lines, spent_year=year, spent_month=month, worked_out_at=clock.strftime("%Y-%m-%d %H:%M:%S"),
                     note=f"The till sales of its {who}, less returns, before tax. An order counts on the day it was made or last changed.")
 

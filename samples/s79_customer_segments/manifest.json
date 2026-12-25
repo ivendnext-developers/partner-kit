@@ -48,6 +48,13 @@
      "columns": 2
     },
     {
+     "fieldname": "points_expire_on",
+     "fieldtype": "Date",
+     "label": "Next points expire on",
+     "read_only": 1,
+     "description": "For a loyalty member: the last day the till takes the next points they lose. Put right each night."
+    },
+    {
      "fieldname": "column_contact",
      "fieldtype": "Column Break"
     },

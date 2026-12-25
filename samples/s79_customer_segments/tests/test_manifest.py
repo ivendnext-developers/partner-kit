@@ -123,6 +123,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(s["loyalty_levels"]["options"], f"{seg.PREFIX} Level")
         self.assertEqual((self.f[f"{seg.PREFIX} Level"]["loyalty_level"]["options"], act["loyalty_level"]["options"]), ("Loyalty Level", "Loyalty Level"))
         self.assertTrue(set(seg.LOYALTY_FIELDS) <= set(act))
+        self.assertEqual(self.f[seg.MEMBER]["points_expire_on"]["fieldtype"], "Date")
         self.assertEqual(self.f[seg.SETTINGS]["loyalty_read"]["fieldtype"], "Check")       # answers 0 on an updated site, is absent before
 
     def test_the_apps_user_reads_the_retailers_records_and_writes_only_its_own(self):

@@ -82,7 +82,7 @@ CANARIES = [
      RU + "ActivityTest.test_an_erased_or_gone_customer_and_a_second_row_of_one_customer_are_deleted"),
     ("an erased customer leaves a paused list", R, '        if c not in kept or k in seen:', '        if k in seen:',
      T + "test_an_erased_customer_leaves_the_activity_and_every_list_paused_too"),
-    ("a changed customer's member is saved again", R, '            saves.append((m["name"], {"customer": c}))', '            pass',
+    ("a changed customer's member is saved again", R, 'change = {"customer": c} if str(', 'change = {} if str(',
      T + "test_a_customer_changed_since_their_member_was_saved_is_saved_again_that_night"),
     ("the night waits for 2am", R, '    return done is None or (done < clock.date() and clock.hour >= WORK_HOUR)', '    return done is None or done < clock.date()',
      RU + "ActivityTest.test_the_night_runs_from_2am_once_a_day_and_at_once_on_a_new_site"),
@@ -200,7 +200,6 @@ CANARIES = [
     ("a store's own tills alone", S, '        at = [] if tills is None else [["pos_profile", "in", tills]]', '        at = []', B + "test_a_store_and_a_group_of_stores_count_their_own_tills_alone"),
     ("a group of stores is every store under it", R, ' or lo <= tree[t["warehouse"]][0] and tree[t["warehouse"]][1] <= hi))', '))', B + "test_a_store_and_a_group_of_stores_count_their_own_tills_alone"),
     ("the month is last year's", R, '(choice == MONTHS[1]) - 12\n', '(choice == MONTHS[1])\n', LR + "test_the_month_a_year_ago_over_the_turn_of_the_year"),
-    ("the lines past 99 are added up", R, 'got = got[:GROUPS_SHOWN] + [(', 'got = got[:GROUPS_SHOWN] + [][:0] and [(', LR + "test_the_lines_add_up_to_the_totals_the_largest_first_and_past_99_the_others_are_one"),
     ("one answer a segment and store", S, '        old = had[0] if had else {}', '        old = {}', B + "test_pressed_twice_it_is_one_answer_and_the_same"),
     ("the press stops in time", S, '            if self.clock() >= until:\n                raise TooLong\n            return door.rows("POS Invoice"', '            return door.rows("POS Invoice"', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
     ("the pass finishes it", S, '                elif r.get("status") == "Working":', '                elif False:', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
@@ -208,6 +207,9 @@ CANARIES = [
     ("a finished answer is not taken away by another press", S, 'if not done and (old.get("status"),', 'if False and (old.get("status"),', B + "test_a_list_too_long_for_a_press_is_finished_by_the_pass"),
     ("the list itself is read within the time", S, '            if self.clock() >= until:\n                raise TooLong\n            return door.rows(what,', '            return door.rows(what,', B + "test_a_list_that_cannot_even_be_read_in_time_is_left_to_the_pass"),
     ("who withdraws leaves while the loyalty records are unread", S, 'if m["customer"] not in (yes or ())]', 'if False]', L + "test_loyalty_records_that_cannot_be_read_leave_those_lists_as_they_were_and_the_others_go_on"),
+    ("a list at a step before Active answers for who fits", S, 'fitting = not names and state not in (seg.ACTIVE, seg.PAUSED)', 'fitting = state == seg.DRAFT', B + "test_a_draft_answers_for_who_fits_now_and_a_paused_list_for_its_members"),
+    ("the day is on the member", S, '**fits[c]} for c in adds]', '} for c in adds]', L + "test_each_member_carries_the_day_for_the_letter_and_the_night_puts_it_right_on_a_paused_list_too"),
+    ("the night puts the day right", R, '            change["points_expire_on"] = day', '            pass', L + "test_each_member_carries_the_day_for_the_letter_and_the_night_puts_it_right_on_a_paused_list_too"),
     ("a person kept to a store reads its answers alone", MF, '"label": "Store, or group of stores",\n     "options": "Warehouse"', '"label": "Store, or group of stores",\n     "options": "Customer Group"', M + "test_what_they_buy_is_a_press_of_its_own_that_asks_for_a_store_the_person_may_see"),
 ]
 

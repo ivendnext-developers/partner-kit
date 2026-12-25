@@ -26,7 +26,7 @@ No birth date, gender or other personal attribute can be chosen. **Count** on th
 | **Active** | every hour, keeps one *Segment member* per customer who fits: customers join and leave by themselves |
 | **Paused** | keeps the members as they are: a list that no longer changes. The exceptions, at the night's work: a customer erased at the till, a store's walk-in customer, a customer whose one order was cancelled whole and, on a segment with a consent condition, a customer without that consent (one who withdrew it, or, when the condition was added or its channel changed while the list was paused, one who never gave it) |
 
-**Back to draft** takes the members away at the next pass, within the hour; then the segment can be deleted. A member carries the customer's name, phone and e-mail, and the mobile and e-mail of the customer's contact, fetched by the retailer's own site. One segment ships ready-made, in Draft: **Lapsing regulars** (at least 6 visits in the last year, the last one 60 to 180 days ago). Where the tills began selling only a few months ago, no one may fit it yet: change its figures.
+**Back to draft** takes the members away at the next pass, within the hour; then the segment can be deleted. A member carries the customer's name, phone and e-mail, and the mobile and e-mail of the customer's contact, fetched by the retailer's own site, and the day their next points expire, put right each night. One segment ships ready-made, in Draft: **Lapsing regulars** (at least 6 visits in the last year, the last one 60 to 180 days ago). Where the tills began selling only a few months ago, no one may fit it yet: change its figures.
 
 **Industries:** Grocery, Thrift and resale, Electronics and phones, Fashion and footwear
 
@@ -87,7 +87,7 @@ The tests: `python3 -m unittest discover -s samples/s79_customer_segments/tests 
 - On a paused segment with a consent condition, set one member's consent to *Withdrawn* in Consent: after the night's work that member is gone and every other is still there.
 - On the members' list, tick any member, **Actions** → **Export**, **Export Type** *Filtered Records*, **Select All** fields (only *ID* is ticked at first).
 
-- Make a segment with **By points about to expire**, 30 days, and press **Count**. **Next points expire on** on each member's *Customer activity* says the day.
+- Make a segment with **By points about to expire**, 30 days, and press **Count**. **Next points expire on** on each member, and in the export, says the day.
 - Press **What they buy** on any segment, pick a store or a group of stores: the answer opens, with a line for each item group. Its total for 365 days is the net spend of the segment's customers on *Customer activity* as of last night, with today's sales. Goods bought before the 365 days and brought back in them come off here too.
 
 ## What it does not do
@@ -119,7 +119,7 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.4.0
 
-- **Three loyalty conditions:** *Loyalty member*, *Level is one of* and *Points expire in the next (days)*. The night's work reads each member's level and points and writes them on *Customer activity*, with the last day the till takes the next points to expire, the program's days of grace included. A member who never bought at a till has an activity too, and fits only where a loyalty condition is ticked: no list made before changes.
+- **Three loyalty conditions:** *Loyalty member*, *Level is one of* and *Points expire in the next (days)*. The night's work reads each member's level and points and writes them on *Customer activity*, with the last day the till takes the next points to expire, the program's days of grace included; the day is on each *Segment member* too, for the letter. A member who never bought at a till has an activity too, and fits only where a loyalty condition is ticked: no list made before changes.
 - **What they buy:** a second button on a segment. It adds up what the segment's customers bought by item group, for the last 365 days and for this month or the next one last year, at the stores picked. A Draft answers for the customers who fit now. The answer is a record that carries its store, so the site's own user permissions decide who reads it.
 - **New rights:** the app's role reads Loyalty Journal, Loyalty Level and Loyalty Setup, and *Segments manager* may pick a level. The retailer agrees to them once, at the update. **What they buy** has a service of its own, so **Count** keeps its consent.
 - The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py`, `service/app.py` and the manifest's new record types, rights, service and button; a service for one retailer also takes `IVN_BUYS_SECRET`.
@@ -128,7 +128,6 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 - **A store's own walk-in customer is on no list.** Up to 0.2.0 only the customer named on a till's POS Profile was left out, and the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, everybody nobody knew was one customer with a great many visits, on every list of frequent visitors. The first night after the update takes that customer's activity and memberships away.
 - **An order cancelled whole at the till is no visit.** It counted as a visit of 0.00 and as the customer's last visit. The order and its cancel are now both left out, and the last visit is the one before; a customer with nothing else has no activity and leaves every list, a paused one too. A list by last visit can gain a customer that night: the cancelled order had made them look recent. This reaches a site not yet updated too, at the first night after the new service.
-- *Members now* on a paused segment follows whoever leaves it at night; it kept the old number. An erased customer's activity that the site was slow to delete is asked for again within the hour, not the next night.
 - **The app's role reads Warehouse.** That is a new right, so the retailer agrees to it once, at the update. On a site not updated, the tills' own customers alone are left out, as before.
 - The workflow did not change, so an update keeps the steps the retailer added. In a copy, take `seg.py` and `service/app.py` again and add the right to your manifest.
 
@@ -137,8 +136,6 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 - An order changed at the till is one visit, at its last value. The till books a change as a new order and both stay submitted, so 0.1.0 counted each: one order of 100.00 changed to 130.00 was two visits and 230.00 of net spend. The first night after the new service puts the figures right, on a site still on 0.1.0 too, and an Active segment's members follow.
 - A paused segment with a consent condition drops, at the night's work, a customer whose consent is not given for the purpose and channel it names. 0.1.0 never read a paused segment's consent again. Its other conditions still move nothing, and an erased customer leaves every list, as before. Where Consent cannot be read, the list stays as it was: the segment's *Note* says why, or, when the site was only slow, the next pass asks again.
 - The members' list shows **Mobile** and **Contact e-mail**, the contact's, where the till kept none; it leaves out the customer's ID (the name is the first column). Desk's side menu is headed *Customer segments*, not the app's code.
-- A chain whose tills have more walk-in customers than fit in one address, or a segment that names a hundred stores or more, is read in parts: a site refuses a request line over 4,094 bytes.
-- *FulFillment* leaves the modes read: the till writes it on a sale's lines, never on the sale.
 - The workflow did not change, so an update keeps the steps the retailer added. No new right. In a copy, take `seg.py` and `service/app.py` again.
 
 ### 0.1.0

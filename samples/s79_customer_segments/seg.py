@@ -60,7 +60,6 @@ RETURN_FIELDS = ["customer", "sum(base_net_total) as net_total"]
 LINE = "`tabPOS Invoice Item`"
 BOUGHT_FIELDS = ["items.item_group as item_group", f"sum({LINE}.base_net_amount) as net_total"]
 MONTHS = ("This month", "Next month")       # the month *What they buy* sets beside the year: the same one, last year
-GROUPS_SHOWN = 99                # the item groups shown one by one; what is left is added up in one line
 
 PREFIX = "PP SEG"
 ACTIVITY = SEGMENT = MEMBER = SETTINGS = BOUGHT = MANAGER = INTEGRATION = ""
@@ -278,10 +277,11 @@ def plan_activity(worked: dict, existing: list, customers: dict, today: datetime
     return inserts, updates, deletes, kept
 
 
-def plan_refresh(members: list, customers: dict, kept: set) -> tuple[list, list]:
+def plan_refresh(members: list, customers: dict, kept: set, loyal: dict | None = None) -> tuple[list, list]:
     """(deletes, saves): every segment's members, each night. A member whose customer has no activity left (erased,
     gone) is deleted, Paused segments included; so is a second member of one customer in one segment (a merge). A
-    member whose customer changed after it was saved is saved again, so the site fetches the new phone and e-mail."""
+    member whose customer changed after it was saved is saved again, so the site fetches the new phone and e-mail; one
+    whose next points expire on another day than it says gets the new day (``loyal``, as ``plan_activity``'s)."""
     seen, deletes, saves = set(), [], []
     for m in sorted(members, key=lambda m: str(m.get("name") or "")):
         c, k = m.get("customer"), (m.get("segment"), m.get("customer"))
@@ -289,8 +289,12 @@ def plan_refresh(members: list, customers: dict, kept: set) -> tuple[list, list]
             deletes.append(m["name"])
             continue
         seen.add(k)
-        if str((customers.get(c) or {}).get("modified") or "") > str(m.get("modified") or ""):
-            saves.append((m["name"], {"customer": c}))
+        change = {"customer": c} if str((customers.get(c) or {}).get("modified") or "") > str(m.get("modified") or "") else {}
+        day = ((loyal or {}).get(c) or {}).get("points_expire_on")
+        if loyal is not None and not _same("points_expire_on", m.get("points_expire_on"), day):
+            change["points_expire_on"] = day
+        if change:
+            saves.append((m["name"], change))
     return deletes, saves
 
 
@@ -438,13 +442,9 @@ def add_up(tally: dict, rows: list, at: int) -> None:
 
 
 def spent(tally: dict) -> tuple[list, float, float]:
-    """(the lines, the largest year first; the year's total; the month's). A group that came to nothing in both is left out,
-    and past GROUPS_SHOWN the others are one line, so the lines always add up to the totals."""
+    """(the lines, the largest year first; the year's total; the month's). A group that came to nothing in both is left out."""
     got = sorted(((g, round(y, 2), round(m, 2)) for g, (y, m) in tally.items() if round(y, 2) or round(m, 2)), key=lambda x: (-x[1], -x[2], x[0]))
     year, month = round(sum(x[1] for x in got), 2), round(sum(x[2] for x in got), 2)
-    if len(got) > GROUPS_SHOWN + 1:
-        rest = got[GROUPS_SHOWN:]
-        got = got[:GROUPS_SHOWN] + [(f"{len(rest)} more item groups", round(sum(x[1] for x in rest), 2), round(sum(x[2] for x in rest), 2))]
     return [{"item_group": g, "spent_year": y, "share_pct": round(100 * y / year, 1) if year > 0 else 0, "spent_month": m} for g, y, m in got], year, month
 
 
