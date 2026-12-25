@@ -31,7 +31,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 2
     },
     {
      "fieldname": "target",
@@ -40,7 +40,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 2
     },
     {
      "fieldname": "vs_target",
@@ -58,7 +58,7 @@
      "options": "currency",
      "read_only": 1,
      "in_list_view": 1,
-     "columns": 1,
+     "columns": 2,
      "description": "The same weekday 52 weeks back."
     },
     {
@@ -86,7 +86,7 @@
      "label": "Invoices",
      "options": "currency",
      "read_only": 1,
-     "in_list_view": 1,
+     "in_list_view": 0,
      "columns": 1
     },
     {
