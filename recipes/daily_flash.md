@@ -106,6 +106,8 @@ So the Monday after, the list reads *Brattleboro, −24,535 then, −25,243 now*
 
 Write on the month or the season to see the store move: a week that is over moves only when one of its flashes does.
 
+![A printed month on a test site: each store's line, the furthest behind first, with its notes under it: the date, who wrote it and how far behind the store was then](../samples/s68_daily_flash/screenshots/07_notes.png)
+
 Anyone who reads the period may write a note. Only its writer changes it or hands it on, and only its writer or an administrator deletes it. Two people may each write one on the same store. The planner's role reads none of the retailer's own records, the warehouses included, so the app keeps the list of stores to choose from. A person with a **User Permission** for one store reads that store's notes alone, in the list and on the print.
 
 A note stays when its month ends. Desk refuses to delete a period that has notes, and names the note. To change the weeks' first day, change the setting, wait for the next pass, then delete the old weeks: their notes stay, with the week's name and figures.
