@@ -254,7 +254,7 @@ To have an order or a request *stopped* when it passes a figure, iVendNext's own
 
 Before a season a planner works the budget out in a spreadsheet: **planned intake is planned sales, and the stock to end the month with, less the stock at its start.** The view *Make the budget* does it on the page, for each category and month, at cost. The code is `intake.py` (the sums and the words) and `service/making.py` (the reads and the page's calls).
 
-By hand, for bags with 2,000 in stock on 1 January, ten per cent more than last year, and four weeks of stock to end each month with:
+By hand, in December, for bags that will have 2,000 in stock on 1 January with nothing on order, ten per cent more than last year, and four weeks of stock to end each month with:
 
 | | January | February | March |
 |---|---|---|---|

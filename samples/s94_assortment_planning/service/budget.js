@@ -122,7 +122,7 @@
       d.months.forEach(function (m, i) {
         var c = r[2][i] || [], td = make("td", "is-num"), was = c[P.SALES] != null ? c[P.SALES] : "", label = function (x) { return "Planned sales of " + x[0] + ", " + m[1]; };
         if (S.plans) td.appendChild(typed(label(r), was, function (words) { save({ cells: [[r[0], m[0], "sales", words, was]] }); }, function (by) { return rows[at + by] && label(rows[at + by]); }, function (block) { save({ paste: pasted(block, rows, at, i) }); })); else td.appendChild(make("div", "", was === "" ? "–" : exact(was)));
-        if (c[P.INNER] != null && c[P.SALES] != null && Math.round(c[P.INNER] - c[P.SALES])) td.appendChild(make("div", "rng-sub rng-otb-over", "under it " + n(c[P.INNER])));
+        if (c[P.INNER] != null && c[P.SALES] != null && Math.abs(c[P.INNER] - c[P.SALES]) > Math.max(20, c[P.SALES] / 1000)) td.appendChild(make("div", "rng-sub", "under it " + n(c[P.INNER])));      /* each is a whole amount: a few apart is their rounding */
         if (c[P.LAST] != null) td.appendChild(make("div", "rng-sub", "last year " + n(c[P.LAST])));
         if (c[P.INTAKE] != null) td.appendChild(make("div", "rng-sub", n(c[P.INTAKE]) + " to come in")); tr.appendChild(td);
       }); body.appendChild(tr);
@@ -130,7 +130,7 @@
     foot.appendChild(make("th", "", "All planned sales")); d.totals.forEach(function (t) { var td = make("td", "is-num"); if (t) { td.appendChild(make("b", "", n(t[0]))); if (t[1] != null) td.appendChild(make("div", "rng-sub", n(t[1]) + " to come in")); } foot.appendChild(td); });
     var o = $("make-older"); show("make-older", !!d.older); if (d.older) o.textContent = (d.older[0] === 1 ? "1 order" : n(d.older[0]) + " orders") + " more than two months overdue, with " + n(d.older[1]) + " still to come, " + (d.older[0] === 1 ? "is" : "are") + " not counted. Close " + (d.older[0] === 1 ? "it if its" : "those whose") + " goods will not come.";
     show("since", !!d.since); $("since").textContent = d.since; show("make-bar", S.plans);
-    $("make-how").textContent = (S.plans ? "Fill planned sales from the same months last year, or type them, or paste a block from a spreadsheet. What is to come in follows from them, your stock and the weeks to end with." : "Planned sales are typed by a planner or an approver.") + " In " + (S.money[$("company").value] || "the company's money") + ", at cost.";
+    $("make-how").textContent = (S.plans ? "Fill planned sales from the same months last year, or type them, or paste a block from a spreadsheet. With no percentage, Fill sets the weeks alone. What is to come in follows from them, your stock and the weeks to end with." : "Planned sales are typed by a planner or an approver.") + " In " + (S.money[$("company").value] || "the company's money") + ", at cost.";
   }
   function drawSheet(rows) {
     var d = S.plan, r = rows.filter(function (x) { return x[0] === S.cat; })[0], heads = clear($("sheet-heads")), body = clear($("sheet")); show("sheet-card", !!r); if (!r) return;

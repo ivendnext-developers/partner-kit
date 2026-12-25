@@ -261,6 +261,8 @@ class MakeTest(Page):
         under = copy.deepcopy(PLAN)
         under["rows"][1][2][1][10] = 1440
         self.assertIn("under it 1,440", self.make(otb_plan=under)["making"]["rows"][0][2])
+        under["rows"][1][2][1][10] = 1102                    # each of them rounded: nothing to say
+        self.assertNotIn("under it", self.make(otb_plan=under)["making"]["rows"][0][2])
         self.assertIn("1 order more than two months overdue, with 40 still to come, is not counted.", self.make(otb_plan={**PLAN, "older": [1, 40]})["making"]["older"])
 
     def test_a_block_pasted_into_the_sheet_goes_along_its_months(self):

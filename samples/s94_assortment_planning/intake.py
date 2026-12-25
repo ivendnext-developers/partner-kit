@@ -8,7 +8,7 @@ The rules, each one a buyer can check by hand:
 - *Stock to end with* is the planned sales of the weeks that follow the month, day by day: 4 weeks after February are 28 of March's 31 days. A month after it with no planned sales counts as last
   year's; where there is none, at the rate of the last month there was.
 - A month starts with what the one before it ends with: its start, and what comes in, less what it sells. **What comes in is the planned intake, or what is ordered already where that is more.** In the
-  running month it is what arrived and is ordered, an order that is up to two months overdue with it, and what is still open of its budget; its start is no plan, it is what the shelves held.
+  running month it is what arrived and is ordered, an overdue order with it (since the first month with a budget, or up to two months without one), and what is still open of its budget; its start is no plan, it is what the shelves held.
 - A category that has more than it needs has a planned intake of 0, and the month after starts with what is over.
 """
 

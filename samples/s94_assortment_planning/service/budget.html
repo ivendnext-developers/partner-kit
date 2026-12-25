@@ -58,7 +58,7 @@
       <div class="rng-pick"><label class="ivn-label" for="scope">For</label><select id="scope" class="ivn-select"></select></div>
       <div class="rng-pick rng-otb-few"><label class="ivn-label" for="percent">Change from last year, %</label><input id="percent" class="ivn-input" type="text" inputmode="text" autocomplete="off" placeholder="as 5 or -3"></div>
       <div class="rng-pick rng-otb-few"><label class="ivn-label" for="weeks">Weeks of stock to end with</label><input id="weeks" class="ivn-input" type="text" inputmode="decimal" autocomplete="off" placeholder="as 8"></div>
-      <button id="fill" type="button" class="ivn-btn">Fill from last year</button>
+      <button id="fill" type="button" class="ivn-btn">Fill</button>
       <button id="take" type="button" class="ivn-btn ivn-btn-primary">Use the planned intake as the budget</button>
     </div>
     <p id="make-how" class="rng-foot ivn-muted"></p>
@@ -76,7 +76,7 @@
         <li>New stores and stores that closed are in last year as they were: put them into your percentage.</li>
         <li><b>Stock to end with</b> is the planned sales of the weeks that follow the month. Four weeks after February are 28 of March's 31 days. A month that has no planned sales yet counts as last year's; with no last year either, at the rate of the month before it.</li>
         <li><b>Stock at the start</b> of the running month is what your stock was worth on its first day, in every warehouse. A later month starts with what the month before it ends with: its start, and what comes in, less its planned sales.</li>
-        <li>What comes in is the planned intake, or what is on order for that month already where that is more. In the running month it is what has arrived and is on order, and what is still open of this month's budget: with no budget this month, only what is ordered counts. Orders that are up to two months overdue are waited for; older ones are not counted.</li>
+        <li>What comes in is the planned intake, or what is on order for that month already where that is more. In the running month it is what has arrived and is on order, and what is still open of this month's budget: with no budget this month, only what is ordered counts. What is overdue is waited for: every order due since your first month with a budget, and those up to two months overdue without one.</li>
         <li>A category counts everything under it. The total adds the highest category with planned sales in each branch, so nothing is counted twice. Where one category has too much and another too little, their planned intakes add to more than their department's: the sheet of the department shows both.</li>
         <li>Nothing here is your budget until you use it as one. The <b>first budget</b> is the one that stood when the day you first gave it was over: it stays beside the one you work with.</li>
         <li>Sales and stock are read once a day; <b>Read again</b> reads them now. It is no forecast: it knows last year, your percentage and what you type.</li>
