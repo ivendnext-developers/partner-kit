@@ -13,7 +13,7 @@ The till keeps a tip apart from the sale and books it to the store's *Tips Payab
 3. Every hour, read the till days first and the tips after them. Work each sheet still in *Draft* out again from nothing and replace what you wrote; never add to it. Save only what changed.
 4. Give the sheet one button, **Check and send**, that works the shares out again. Send only when nobody's amount moved (below).
 5. Let a person approve in a workflow, and lock every figure from the state before the approval on.
-6. Let the workflow write a mark on *Approved* (`finished_as`), and let payroll and your report go by the mark, never by the state's name.
+6. Let the workflow write a mark on *Approved* (`finished_as`), and let payroll and your report go by the mark, never by the state's name. Let that report list everyone on the sheet, those who get 0 too: hidden by a filter on the line, they can turn up in payroll's exported file in place of someone who is paid ([why](aged_stock.md#one-list-of-every-store)).
 
 ## The tip rule
 

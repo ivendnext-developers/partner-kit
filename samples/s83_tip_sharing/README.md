@@ -8,7 +8,7 @@ This app shares a week's tips among a store's staff. It adds up the tips taken a
 | **Tip sheet** (*Draft*), one for each store and week | the service makes it at the week's first tip and keeps it up to date every hour. *What to do next* names what is missing: a till day not closed, a shift nobody ended, a person with no answer |
 | **Tip sheet** → **Check and send** | the button works the shares out again. If anybody's amount moved, it shows the new figures and waits for another press; if not, the sheet goes to *Waiting for approval* |
 | **Tip sheet** → **Actions** | the approver takes **Approve** or **Reject**. From *Waiting for approval* on, no figure changes, for anybody |
-| **Tips by person** | the approved amounts, a row a person, the newest week first |
+| **Tips by person** | the approved sheets, a row a person, the newest week first, with 0 for someone who gets nothing. Payroll exports it |
 
 ![An approved tip sheet on our test bench: 1,256.59 shared among five people by role, with a line added by hand for two of them](screenshots/01_tip_sheet.png)
 
@@ -79,6 +79,7 @@ The tests: `python3 -m unittest discover -s samples/s83_tip_sharing/tests -p 'te
 - A tip written on a card slip afterwards, and a service charge, are not tips taken at Pay and are not on the sheet.
 - There is no way back from *Approved*: payroll may have paid from it. A mistake is put right by hand on the next sheet, +10.00 for one person and -10.00 for another.
 - Payroll's user can see drafts too, because a role can't be limited to a state: ask for the sheets with *Finished as* (`finished_as`) *Approved* only.
+- **For one person's lines,** export the whole week and pick the person in the spreadsheet. On release 26.12.0, Desk's **Export** drops a filter on a line (a name, a role, an amount), and the file can have somebody else's line in place of the one on the screen. Ticked lines export their whole sheets.
 - In some countries managers may not share in tips. The app doesn't know: the store answers **No** for them.
 
 ## Make it your own
@@ -90,3 +91,4 @@ The app's prefix is a setting (`TIP_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.1.0
 
 - First version in the kit: a week's tips shared by hours or tipped out by role, from the till's tip journals and the time clock, checked by one button and approved in a workflow the retailer can change.
+- Manifest 0.1.1 (the report only): *Tips by person* shows everybody on an approved sheet, with 0 for someone who gets nothing. It hid them with a filter on the line, which Desk's **Export** drops on release 26.12.0: the file could have such a person in place of one who is paid. If you copied 0.1.0, take `manifest.json`; the service and its package are unchanged.

@@ -3,7 +3,7 @@
  "app": "pp_tip",
  "prefix": "PP TIP",
  "title": "Tip sharing",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "A week's tips shared among a store's staff, checked by the store manager and approved before payroll pays. One Tip rule a store says how: by hours (the week's tips divided by everyone's hours from the time clock at the till) or tip-out by role (each role gets its percent of all the tips, by hours; whoever took the tips keeps the rest), and who is in the pool. Every hour the app lists on the rule whoever clocked in or took a tip there, and keeps one Tip sheet a store and week: the tips taken at Pay by till day, each person's hours, the tips they took and their total, what is not shared, and what is still missing (a till day not closed, a shift nobody ended, a person with no Yes or No). The store manager presses Check and send: the app works the shares out again and sends the sheet when no amount moved. A Tip approver approves or rejects it; from then on its figures are locked. The steps are the retailer's to change. Payroll reads the approved sheets. The app books nothing and pays nobody. The service reads, as the app's user, each tip's amount, payment method, store, day and who took it; each person's name, sign-in name and clock times; the tills, till days, currencies and time zone; and writes the tip sheets. It asks for no customer, item or sale's total.",
  "allowed_urls": [
@@ -1047,9 +1047,9 @@
      "Approved"
     ],
     [
-     "shares.total",
-     "!=",
-     0
+     "shares.person",
+     "is",
+     "set"
     ]
    ],
    "order_by": "week_from desc",
