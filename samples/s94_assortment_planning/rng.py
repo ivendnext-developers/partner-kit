@@ -25,7 +25,7 @@ import re
 import time
 from collections import namedtuple
 
-PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = CURVE = CURVE_SIZE = RULE = FIELD = ALLOCATION = ALLOCATION_ITEM = ALLOCATION_STORE = ALLOCATION_TRANSFER = SENT_FROM = FOR_STORE = ""
+PREFIX = CLUSTER = CLUSTER_STORE = RANGE = CHANGE = LINE = NOTICE = NOTICE_LINE = READING = CURVE = CURVE_SIZE = RULE = FIELD = ALLOCATION = ALLOCATION_ITEM = ALLOCATION_STORE = ALLOCATION_TRANSFER = SENT_FROM = FOR_STORE = BUDGET = ""
 DRAFT = WAITING = APPROVED = REJECTED = CANCELED = SEND = SENT_OUT = SEND_OUT = ""
 YES, NO = "Approved", "Canceled"                       # the mark the workflow writes in ``decided``
 ADD, OUT, FOLLOW, AS_THE_CHANGE = "Add", "Take out", "Follow its cluster", "As the change says"
@@ -44,13 +44,14 @@ RETRY_DAYS = 14
 PART = 1000                    # lines on one notice
 NAMED = 8                      # things named in one sentence; the count is whole
 SKEW_S = 300
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 # the attribute that is a color, by its name in the languages iVendNext speaks: a new season's color is rarely last season's
 COLOR = re.compile(r"colou?r|couleur|farbe|\bcor\b|colore|لون", re.I)
 
 
 def use_prefix(prefix: str) -> None:
     names = {"CLUSTER": "Store Cluster", "CLUSTER_STORE": "Cluster Store", "RANGE": "Range Line", "CHANGE": "Range Change", "LINE": "Range Change Line",
-             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "CURVE": "Size Curve", "CURVE_SIZE": "Curve Size", "RULE": "Share Rule", "ALLOCATION": "Store Allocation", "ALLOCATION_ITEM": "Store Allocation Item", "ALLOCATION_STORE": "Allocation Store", "ALLOCATION_TRANSFER": "Allocation Transfer", "SENT_OUT": "Sent to the warehouse", "SEND_OUT": "Send to the warehouse", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
+             "NOTICE": "Store Range Notice", "NOTICE_LINE": "Notice Line", "READING": "Range Reading", "CURVE": "Size Curve", "CURVE_SIZE": "Curve Size", "RULE": "Share Rule", "BUDGET": "Category Budget", "ALLOCATION": "Store Allocation", "ALLOCATION_ITEM": "Store Allocation Item", "ALLOCATION_STORE": "Allocation Store", "ALLOCATION_TRANSFER": "Allocation Transfer", "SENT_OUT": "Sent to the warehouse", "SEND_OUT": "Send to the warehouse", "DRAFT": "Draft", "WAITING": "Waiting for approval", "APPROVED": "Approved",
              "REJECTED": "Rejected", "CANCELED": "Canceled", "SEND": "Send for approval"}
     globals().update({k: f"{prefix} {v}" for k, v in names.items()}, PREFIX=prefix, **{k: f"{prefix.lower().replace(' ', '_')}_{v}" for k, v in (("FIELD", "change"), ("SENT_FROM", "allocation"), ("FOR_STORE", "for_store"))})      # on the retailer's own request, and on its transfer
 

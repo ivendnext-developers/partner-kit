@@ -2,7 +2,7 @@
 
 A chain decides which items each store sells, and from when to when. Today that plan is often a spreadsheet, and somebody types it into reorder levels item by item and store by store. This app keeps the plan in iVendNext Desk and carries it into ordering. A merchandiser plans for *store clusters*, one person approves, and then each new item gets its reorder level in time, each item that leaves stops being ordered, and each store is told.
 
-It decides **which** items a store orders. **How many to reorder** stays with the retailer's own report *Reorder Levels by Store*: the app reads its figures and never works one out. **How many of a new item each store gets first** is the planner's figure: the app splits it by size and drafts the requests. **What goes out of the warehouse later**, a delivery or the part held back, it splits among the stores by what each sells and has, and drafts the transfers.
+It decides **which** items a store orders. **How many to reorder** stays with the retailer's own report *Reorder Levels by Store*: the app reads its figures and never works one out. **How many of a new item each store gets first** is the planner's figure: the app splits it by size and drafts the requests. **What goes out of the warehouse later**, a delivery or the part held back, it splits among the stores by what each sells and has, and drafts the transfers. **What there is still to spend** it shows by category and month: the budget, less what has arrived and what is ordered.
 
 | Where | What happens |
 |---|---|
@@ -14,6 +14,8 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 | **Share rule** | how a total is shared, kept to use again: by which sales, the least and the most a store gets, and the part held back at the warehouse. A line that names one takes its figures, and the planner may type over them |
 | **Send to stores** | a page for the planner. Pick what a receipt brought, or what a warehouse holds, and the goods are split among the stores that range each item: by what each sells a week, counting what it has and has coming, with a least, a most and a part held back. The planner types over any store's figure and presses **Send to the warehouse**. The stock is read again, and each store has a draft transfer for the warehouse to submit |
 | **Store allocation** | one such split, kept: its items (*Store allocation item*), what each store gets of them, its transfers and what became of each |
+| **Open to buy** | a page for the chain. Type a budget for each category and month, or paste a block from a spreadsheet, and under each is what is open: the budget, less what has arrived, what is ordered and still to come, and what is late. Press a month to see it figure by figure, and a figure to see the orders behind it. A buy drafted here and not ordered yet is shown beside it, as *Planned* |
+| **Category budget** | one budget: a category, a month, a company, with those figures beside it as they were last read. It imports and exports as any Desk list does |
 | **Range line** | the plan itself: which item (or one color of it), which cluster or store, from when to when. Only an approved change writes it. It exports as any Desk list does |
 | **Store range notice** | one for each store and change: what joins, what leaves, and what became of each size. It goes to the store's own e-mail address once the change is approved. **Draft the order** drafts what the store's levels call for today |
 
@@ -28,6 +30,8 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 ![A total shared: the rule, its figures on this line, and what each store gets](screenshots/10_shared.png)
 
 ![Send to stores: a delivery split among nine stores, one style held to a least and a most with a part kept back, and what each store gets of each size](screenshots/11_send_to_stores.png)
+
+![Open to buy: a season of budgets by category and month with what is open under each, and one month figure by figure](screenshots/13_open_to_buy.png)
 
 ![One size: what each store sells, has and gets, and what it ends with](screenshots/12_send_one_size.png)
 
@@ -64,6 +68,7 @@ What a partner usually changes:
 - **How a total is shared:** `out` in `share.py`. It has no word of a first order in it: *Send to stores* calls it too, with what each store has already.
 - **What a warehouse can send:** `available` in `send.py`, and `goods` in `service/retailer.py`, which reads the stock, the requests and the transfers behind it.
 - **Which stores an item is sent to:** `in_range` in `service/deliveries.py`: those that range it. One that another warehouse fills, or that it joins later, is listed and not ticked.
+- **What open to buy counts:** `Open` in `otb.py` has the sum, and `otb_arrived`, `otb_coming` and `otb_buys` in `service/budgets.py` read what goes into it. A buyer's own rules (a reserve for markdowns, a split by supplier) go there.
 - **How far ahead a level starts:** `AHEAD` in `rng.py`, two days before the lead time.
 - **What is suggested for a first plan:** `suggestNew` in `service/page.js`: an item that at least half of a cluster's stores sold.
 - **What needs a look:** `looks` in `service/page.js`.
@@ -83,12 +88,13 @@ More: the [recipe](../../recipes/assortment_planning.md).
 5. Decide how the stores order. *Replenishment*, in *Retail AI Agents*, drafts each store's order every morning from its reorder levels; it uses the retailer's own AI provider's account. Without it, press **Draft the order** on a store's notice, or order as today.
 6. For first orders: put a usual supplier on each item, its group or its brand, or *PO Builder* leaves it out of the orders. On an item that a warehouse sends to the stores, name that warehouse as its default warehouse: *Send to stores* ticks the stores that way too.
 7. In System Settings, set **Max File Size (MB)** to 500. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops. The stores' notices are the most of it: one line for each store and size of a change. The app deletes the notices of a change 400 days after its approval, once it is finished, and an allocation's items 400 days after it was made.
-8. Whoever submits a transfer in the warehouse must be allowed to see the warehouse and the store. Somebody kept to the warehouse alone, by *User Permission*, cannot open it.
+8. For open to buy: keep orders and receipts in iVendNext, with the date each order's goods are due, and close an order whose goods will not come. Put the items' buying prices on the site's buying price list, so that a first order is counted before it is ordered. Then type the budgets, or have an administrator who is also a *Range planner* import them into *Category budget* (only a *System Manager* may make a *Data Import*): a category, any day of the month, and the amount, with the company where the site has more than one. A month has one budget: a later one for the same month takes its place.
+9. Whoever submits a transfer in the warehouse must be allowed to see the warehouse and the store. Somebody kept to the warehouse alone, by *User Permission*, cannot open it.
 
 What the app's role may do, and no more:
 
-- on the record types the app adds, read and write (a *Share rule* it only reads); create changes, lines, range lines, notices, readings, size curves, allocations and their items; delete lines, range lines, notices, readings and an allocation's items (`permissions` in `manifest.json`);
-- from `role_rights`, read Warehouse, POS Profile, Item Group, Item Attribute, Brand, Bin, Stock Ledger Entry, Purchase Order, Purchase Receipt, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read, create and delete Material Request and Stock Entry, never submit one; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
+- on the record types the app adds, read and write (a *Share rule* it only reads); create changes, lines, range lines, notices, readings, size curves, allocations and their items, and category budgets; delete lines, range lines, notices, readings, an allocation's items and category budgets (`permissions` in `manifest.json`);
+- from `role_rights`, read Warehouse, POS Profile, Item Group, Item Attribute, Brand, Bin, Stock Ledger Entry, Purchase Order, Purchase Receipt, Purchase Invoice, Item Price, Buying Settings, Stock Settings, System Settings, Retail AI Agents, User Permission and Company; read, report on and write Item, to write its reorder rows; read, create and delete Material Request and Stock Entry, never submit one; run *Reorder Levels by Store*; read and write *Item Variant Settings*.
 
 That last right is for one thing. Many sites copy a style's reorder levels onto its sizes each time the style is saved, which would undo the level of each size. The report's own writer takes that copying off the first time it writes a size's level, and it can only do so for a user who may change that setting.
 
@@ -98,7 +104,9 @@ That last right is for one thing. Many sites copy a style's reorder levels onto 
 
 *Purchase Receipt* says what a receipt brought: its number and day and, for each line, the item and the units accepted. *Stock Entry* is the draft transfer, and what became of it. Two fields are added to it: *Store allocation*, and *For store*, which goes on saying where the goods are for while they are on their way through another warehouse.
 
-It opens no customer, supplier, cost or sale record. Sales figures come from the report; of an order it reads the number, the state, and for each line the item, the store and the quantities ordered and received. It submits nothing. Each store's figures are kept in the retailer's own iVendNext (*Range reading*, 14 days), so the page opens at once; the service itself keeps nothing.
+For open to buy it reads, of each open purchase order, the number, the state and the supplier's name and, for each line, the item, its item group, the date it is due, the quantities ordered and received and the net amount; what receipts, and suppliers' invoices that book goods in themselves, brought in, by item group and day (one paper at a time only when a person presses a figure); the buying price of an item with a first order (*Item Price*, on the list that *Buying Settings* names, or the item's last purchase price); and each company's currency. **Whoever holds one of the app's three roles sees these figures at cost.**
+
+It opens no customer and no sale record. Sales figures come from the report. It submits nothing. Each store's figures are kept in the retailer's own iVendNext (*Range reading*, 14 days), so the page opens at once; the service itself keeps nothing.
 
 ## Run it
 
@@ -118,11 +126,13 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - Under **One store**, press **Its first order** on that item, change a size and press **Save for this store**.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
 - Submit a *Purchase Receipt* of that item at a warehouse. Open **Send to stores**, pick the warehouse and the receipt, and press **Split among the stores**. Type a most, type over one store's figure, and press **Send to the warehouse**: under *Stock Entry* there is a draft for each store.
+- Put a buying price on that item's sizes. Open **Open to buy** and type a budget for its category in the month the change's goods are needed: *Planned* shows what the change buys. Submit a purchase order for the category, due that month, and press **Read again**: it is under *Still to come*, and *Open* is less by its net amount. Send another change with a first order: *Against the budget*, on the change, says whether it fits.
 - Take the similar item out with a second change, and have it approved. Once its day has come, run *Reorder Levels by Store* for that store with **Show** set to *All*: the line reads *Not ordered at this store since* that day, and **Use these levels** leaves it alone.
 
 ## What it does not do
 
 - It works out no reorder quantity, and submits no request and no transfer.
+- *Open to buy* is not a merchandise plan: it does not work from planned sales or a planned closing stock, and it never changes a budget. It stops no order. It is at cost, before tax, without freight or duty added later and without services such as a delivery charge, and for the chain, not for one store. It counts what is in iVendNext: an order raised in another system counts once it is there. It is not the budget in the accounts: whether an order has been invoiced changes nothing, unless the invoice itself books the goods in.
 - *Send to stores* follows what each store sold. It does not forecast what a store will sell. Each size is split on its own, so from a very small delivery a store may get sizes 7 and 11 alone: the page shows the sizes side by side, and the planner corrects them.
 - A draft transfer holds no stock: until somebody submits it, a sale can take the goods. The app counts its own drafts, so it does not promise them twice.
 - It splits at most 500 items at once, each size one, and only among stores of the warehouse's own company. It is for a planner who may see every store.
@@ -145,6 +155,12 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plan from one app to another, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.7.0
+
+- **Open to buy:** a budget for each category and month, typed, pasted or imported, and beside it what has arrived, what is still to come, what is late, what is open and what is planned. A new record, *Category budget*, and a page for those who type budgets and one for those who read.
+- A change with first orders says what it buys against each budget it touches, before it is approved. It is told, never refused.
+- Rights more for the app's user: read *Purchase Invoice*, *Item Price* and *Buying Settings*. This version reads cost, which none before it did.
 
 ### 0.6.0
 

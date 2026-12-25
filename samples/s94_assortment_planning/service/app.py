@@ -12,6 +12,7 @@ approved (standard library only).
     POST /rng/open      *Open the range plan* on a cluster or a change: Desk opens the page.
     /rng/plan/ · /rng/look/ · /rng/api/…    the page *Range plan* and its calls (page.py)
     /rng/deliver/       the page *Send to stores*: a delivery split among the stores, and its draft transfers (deliveries.py)
+    /rng/otb/ · /rng/otb-look/    the page *Open to buy*: a budget for each category and month, and what is left of it (budgets.py)
     a schedule ``pass`` (every 5 minutes): works out what was sent; an approved change is written into the range; each level
                         starts and each ordering stops on its day, through the report's own writer (``set_reorder_levels``),
                         and only what is read back counts as done; first orders are drafted, never submitted, and followed until
@@ -24,9 +25,9 @@ Every read and write is made as the app's own integration user. It works out no 
 nothing between passes: what is still to do is read from the retailer's records each time.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the nine secrets handed back at
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the eleven secrets handed back at
     install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET, IVN_OPEN_SECRET, IVN_START_SECRET, IVN_SIZES_SECRET,
-    IVN_PLAN_SECRET, IVN_LOOK_SECRET, IVN_DELIVER_SECRET
+    IVN_PLAN_SECRET, IVN_LOOK_SECRET, IVN_DELIVER_SECRET, IVN_OTB_SECRET, IVN_OTB_LOOK_SECRET
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_rng), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
@@ -36,7 +37,7 @@ RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
 On CitiXsys hosting it runs as a FUNCTION with a schedule (app.json "runs": "function"; ``lambda_handler`` below).
 
 The door (``Tenant``) is ``retailer.py``'s, the page's own calls are ``page.py``'s, first orders are ``orders.py``'s, goods sent
-out ``deliveries.py``'s. The press is S93's
+out ``deliveries.py``'s, open to buy ``budgets.py``'s. The press is S93's
 (``samples/s93_sales_vs_last_year/service/app.py``), kit ``main`` ``b658b396``: a defect here is a defect there — report it
 on the Partner Programme's board.
 """
@@ -68,8 +69,9 @@ import buy  # noqa: E402
 import rng  # noqa: E402
 from orders import FirstOrders, Wrong  # noqa: E402
 from buyview import BuyView  # noqa: E402
-from page import API, OUT, PAGES, RangePlan  # noqa: E402
+from page import PAGES, VERBS, RangePlan  # noqa: E402
 from deliveries import SendToStores  # noqa: E402
+from budgets import OpenToBuy  # noqa: E402
 from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
 PRESS_S = 7.5                        # a press: Desk waits 10 seconds
@@ -90,18 +92,18 @@ NOT_SENT = "It is worked out, but this site's workflow no longer lets the app se
 LATER = "It is being worked out from the sales of {}. It goes to its approver by itself, usually within ten minutes. You can close this."
 
 
-class Service(RangePlan, BuyView, SendToStores, FirstOrders):
+class Service(RangePlan, BuyView, SendToStores, OpenToBuy, FirstOrders):
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time):
         self.app = oneshop.value(conf, oneshop.MANY)
         prefix = (conf.get("RNG_PREFIX") or "").strip()
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but RNG_PREFIX is not (IVENDNEXT RNG for the App library's app)")
         rng.use_prefix(prefix or "PP RNG")
-        self.tenants, self.now = tenants, now
+        self.tenants, self.now, self.kept = tenants, now, {}      # kept: open to buy's last readings, for the budgets typed after them
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET", "IVN_DELIVER_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET", "IVN_DELIVER_SECRET", "IVN_OTB_SECRET", "IVN_OTB_LOOK_SECRET"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
             self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in (*ROUTES.values(), *PAGES.values())}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
@@ -267,11 +269,13 @@ class Service(RangePlan, BuyView, SendToStores, FirstOrders):
             raise TenantError(f"{len(lost)} lines of {name} could not be saved", 417)
         if plan:
             self.write_notices(door, site, doc, plan, items, held)
+        drafts = first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}
+        budget = self.against_budget(door, site, name, end) if drafts["to_draft"] else {"against_budget": "", "budget_on": ""}      # its notices say what it buys
         days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
         door.update(rng.CHANGE, name, {
             "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters, options),
             "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "follows": self.follows(site, lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
-            **(first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}), "first_look": "",
+            **drafts, **budget, "first_look": "",
             "needs_look": rng.first_of(look), "what_it_does": rng.change_words(plan, lines) if plan else "",
             "how_ordered": "The starting range: no level starts, none stops, and no store gets a notice." if start else rng.how_ordered(site.submits, site.drafts)})
         if {(x["name"], x["item"], x["does"]) for x in self.lines(door, name)} != {(x["name"], x["item"], x["does"]) for x in lines}:
@@ -313,7 +317,7 @@ class Service(RangePlan, BuyView, SendToStores, FirstOrders):
         """Everything a retailer has waiting, each piece on its own: one that fails is tried again by the next pass."""
         end, out = time.monotonic() + seconds, {}
         site = Site(door, self.now())
-        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.old_notices, self.old_readings, self.old_allocations):
+        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.keep_budgets, self.old_notices, self.old_readings, self.old_allocations):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = job.__name__
                 break
@@ -360,6 +364,8 @@ class Service(RangePlan, BuyView, SendToStores, FirstOrders):
         back = by_names(lambda b: door.rows(rng.CHANGE, ["name"], [["name", "in", b], ["workflow_state", "in", [rng.DRAFT, rng.REJECTED]], ["asked", "=", 0], ["progress", "is", "not set"]]), waiting)
         for x in [x for r in back for x in waiting[r["name"]]]:
             door.delete(rng.NOTICE, x)
+        if back:
+            self.others_again(door)
         return len(back)
 
     def approved(self, door, site: Site, end: float) -> int:
@@ -473,6 +479,8 @@ class Service(RangePlan, BuyView, SendToStores, FirstOrders):
                 self.drop_notices(door, r["name"])
             door.update_many(rng.NOTICE, [{"name": x["name"], "status": rng.NO} for x in door.rows(rng.NOTICE, ["name"], [["range_change", "=", r["name"]], ["status", "=", rng.ON]])])
             door.update(rng.CHANGE, r["name"], {"canceled_on": site.today.isoformat(), "how_far": "Canceled: no level was started and none was stopped.", "first_look": left, "to_draft": 0})
+        if todo:
+            self.others_again(door)
         return len(todo)
 
     # ---- the levels, each on its day -------------------------------------------------------------------------------------
@@ -851,7 +859,7 @@ class Service(RangePlan, BuyView, SendToStores, FirstOrders):
             return _json(*self.press(ROUTES[path], headers, raw))
         if method == "POST" and path.rstrip("/") in PAGES and testcall.is_test(headers):
             return _json(*self.page_test(PAGES[path.rstrip("/")], headers, raw))
-        if method == "POST" and path.startswith("/rng/api/") and path[9:] in ("open", *API, *OUT):
+        if method == "POST" and path.startswith("/rng/api/") and path[9:] in ("open", *VERBS):
             return _zipped(*_json(200, self.api(path[9:], raw)), headers)
         return _json(404, {"error": "not found"})
 

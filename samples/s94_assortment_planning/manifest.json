@@ -3,9 +3,9 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.6.0",
+ "version": "0.7.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, and drafts a transfer for each store, for the warehouse to submit. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the items and quantities on a purchase receipt somebody picks, what a warehouse keeps for orders, the transfers on their way, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer, no supplier's name, no cost and no sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, and drafts a transfer for each store, for the warehouse to submit. The page Open to buy keeps a buying budget for each category and month, typed, pasted or imported, and shows beside it what has arrived, what is ordered and still to come, what is late, and what is open; a change with first orders says what it buys against the budget before it is approved, and is never refused for it. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the items and quantities on a purchase receipt somebody picks, what a warehouse keeps for orders, the transfers on their way, for open to buy the open purchase orders with each line's item group, date, quantity, received quantity and net amount and the supplier's name, what receipts and supplier's invoices that book goods in brought by item group and day, each company's money and the buying prices of items with a first order, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer and no sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
@@ -15,7 +15,9 @@
   "https://host.docker.internal:8125/rng/sizes",
   "https://host.docker.internal:8125/rng/plan/",
   "https://host.docker.internal:8125/rng/look/",
-  "https://host.docker.internal:8125/rng/deliver/"
+  "https://host.docker.internal:8125/rng/deliver/",
+  "https://host.docker.internal:8125/rng/otb/",
+  "https://host.docker.internal:8125/rng/otb-look/"
  ],
  "doctypes": [
   {
@@ -777,6 +779,19 @@
      "read_only": 1
     },
     {
+     "fieldname": "sec_budget",
+     "fieldtype": "Section Break",
+     "depends_on": "against_budget"
+    },
+    {
+     "fieldname": "against_budget",
+     "fieldtype": "Small Text",
+     "label": "Against the budget",
+     "no_copy": 1,
+     "description": "Whether this change fits what is open in each budget it touches. It never stops an approval.",
+     "read_only": 1
+    },
+    {
      "fieldname": "sec_first",
      "fieldtype": "Section Break",
      "label": "First orders",
@@ -872,6 +887,14 @@
      "fieldname": "followed_on",
      "fieldtype": "Date",
      "label": "First orders looked at on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "budget_on",
+     "fieldtype": "Data",
+     "label": "Budget looked at",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -1343,6 +1366,201 @@
      "fieldname": "sizes",
      "fieldtype": "Long Text",
      "label": "Its sizes when it was sent",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Category Budget",
+   "autoname": "hash",
+   "title_field": "item_group",
+   "sort_field": "month",
+   "sort_order": "ASC",
+   "allow_import": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0,
+     "import": 1
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Category",
+     "options": "Item Group",
+     "reqd": 1,
+     "description": "It counts everything under it too.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "month",
+     "fieldtype": "Date",
+     "label": "Month",
+     "reqd": 1,
+     "description": "Any day of the month. A month has one budget: a later one for the same month takes its place.",
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "col_budget",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "budget",
+     "fieldtype": "Currency",
+     "label": "Budget",
+     "options": "Company:company:default_currency",
+     "reqd": 1,
+     "description": "What may be bought to arrive in this month: at the cost on the order, before tax, in the company's own money.",
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "reqd": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sec_open",
+     "fieldtype": "Section Break",
+     "label": "Open to buy",
+     "depends_on": "read_at",
+     "description": "Read each night, and within five minutes of a budget you type here. The page Open to buy reads it at once."
+    },
+    {
+     "fieldname": "stands",
+     "fieldtype": "Data",
+     "label": "How it stands",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "open_to_buy",
+     "fieldtype": "Currency",
+     "label": "Open, or left over",
+     "options": "Company:company:default_currency",
+     "description": "The budget, less the three below. For a month that is over: what was left over, which cannot be spent.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "arrived",
+     "fieldtype": "Currency",
+     "label": "Arrived",
+     "options": "Company:company:default_currency",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "still_to_come",
+     "fieldtype": "Currency",
+     "label": "Still to come",
+     "options": "Company:company:default_currency",
+     "description": "Ordered for this month and not received yet.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "late",
+     "fieldtype": "Currency",
+     "label": "Late",
+     "options": "Company:company:default_currency",
+     "description": "Ordered for an earlier month and not received yet. It counts in the running month.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_planned",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "planned",
+     "fieldtype": "Currency",
+     "label": "Planned",
+     "options": "Company:company:default_currency",
+     "description": "First orders drafted here that are not on an order yet. Not taken off Open.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "open_after",
+     "fieldtype": "Currency",
+     "label": "Open after what is planned",
+     "options": "Company:company:default_currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "read_at",
+     "fieldtype": "Data",
+     "label": "Read at",
+     "read_only": 1
+    },
+    {
+     "fieldname": "budget_read",
+     "fieldtype": "Float",
+     "label": "Budget when it was read",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -3384,6 +3602,10 @@
   },
   {
    "kind": "page",
+   "name": "otb"
+  },
+  {
+   "kind": "page",
    "name": "deliver",
    "line": {
     "number_card": "PP RNG Goods to send",
@@ -3476,6 +3698,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#send-to-stores"
+  },
+  {
+   "doc_type": "PP RNG Category Budget",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#open-to-buy"
   }
  ],
  "registered_applications": [
@@ -3585,6 +3813,27 @@
    ]
   },
   {
+   "doctype": "Purchase Invoice",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Price",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Buying Settings",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
    "doctype": "Stock Entry",
    "role": "PP RNG Integration",
    "rights": [
@@ -3645,6 +3894,27 @@
    "role": "PP RNG Range Planner",
    "rights": [
     "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP RNG Range Planner",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP RNG Range Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP RNG Range Approver",
+   "rights": [
+    "select"
    ]
   },
   {
@@ -3756,6 +4026,35 @@
    "page_placement": "Desk page",
    "page_roles": [
     "PP RNG Range Planner"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "otb",
+   "point": "page",
+   "label": "Open to buy",
+   "endpoint_url": "https://host.docker.internal:8125/rng/otb/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP RNG Range Planner",
+    "PP RNG Range Approver"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "otb_look",
+   "point": "page",
+   "label": "Open to buy, to read",
+   "endpoint_url": "https://host.docker.internal:8125/rng/otb-look/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP RNG Range Reader"
    ],
    "page_send_user": 1,
    "page_send_sale": 0,
@@ -3883,6 +4182,7 @@
     "PP RNG Size Curve": "Size curve",
     "PP RNG Curve Size": "Curve size",
     "PP RNG Share Rule": "Share rule",
+    "PP RNG Category Budget": "Category budget",
     "PP RNG Store Allocation": "Store allocation",
     "PP RNG Store Allocation Item": "Store allocation item",
     "PP RNG Allocation Store": "Allocation store",

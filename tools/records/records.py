@@ -358,6 +358,7 @@ SKIP = {
     "Customize Form": FORM_TOOL, "Custom Field": FORM_TOOL, "Property Setter": FORM_TOOL, "Custom DocPerm": FORM_TOOL,
     "Workflow Action Master": FORM_TOOL,
     "Location": A_LABEL, "Note": A_LABEL, "Version": A_LABEL, "Report": A_LABEL, "File": A_LABEL, "Issue": A_LABEL,
+    "Buying Settings": "the retailer's buying price list, whose name S94 reads once to value a first order before it is on an order",
     "Selling Settings": "the retailer's default selling list, read once by S40's expiry worklist to show a lot's own price",
     "Dashboard": A_LABEL, "Campaign": A_LABEL, "OAuth Provider Settings": "the site's sign-in settings, named once in the sign-in recipe",
     "Print Settings": "the site's printing settings, named once as configuration",

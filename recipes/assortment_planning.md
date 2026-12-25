@@ -211,6 +211,44 @@ A receipt's lines are read through the receipt; `stock_qty` is what was accepted
 
 **The workflow** is *Draft*, *Sent to the warehouse*, *Canceled*. The page takes the first step as the app's user, and a planner can take the same one under **Actions**, so the manifest has it twice, once for each role. A retailer who wants a second person to look first puts a state in between: change the *Next State* of **both** rows to it, and add its own rows on to *Sent to the warehouse* and back to *Draft*. Nothing is drafted while an allocation waits there. A **Cancel** deletes the drafts and names the transfers already submitted.
 
+<a id="open-to-buy"></a>
+## Open to buy
+
+A buyer has a budget to buy with, by category and month, and asks each morning what is left of it. The page *Open to buy* answers from the retailer's own orders and receipts. The code is `otb.py` (the sums and the words) and `service/budgets.py` (the reads, the page's calls and the pass).
+
+**Open is the budget, less what has arrived, less what is still to come, less what is late.** By hand, for running shoes in March, read on 3 March:
+
+| | | |
+|---|---|---|
+| Budget | | 120,000 |
+| Arrived | receipts booked on 1 and 2 March | 38,400 |
+| Still to come | orders due in March. One of them: 300 pairs, a net amount of 16,200, 100 received: 16,200 × 200 ÷ 300 = 10,800 | 52,300 |
+| Late | an order due on 20 February, not received | 6,100 |
+| **Open** | | **23,200** |
+
+A change that buys 528 pairs at 54, 28,512, passes it by 5,312, and says so before it is approved. Once 300 of the pairs are ordered, 16,200 moves from *Planned* to *Still to come*: nothing is counted twice, and nothing is lost between the request and the order.
+
+**What to copy:**
+
+- **An order counts in the month its goods are due** (`schedule_date` on its line), and until they arrive, whether it is billed or not. Read the lines through the order: submitted, not *Closed*, `per_received` below 100. What is left of a line is its `base_net_amount` times the part not received.
+- **Late counts from the first month that has a budget.** A chain has years of orders that nobody closed: list those apart, and count none of them.
+- **Goods arrive in two ways:** on a purchase receipt, and on a supplier's invoice with `update_stock` 1. Read both, or open rises as goods land. A return counts as minus.
+- **Leave out the return of rejected goods** (`return_qty_from_rejected_warehouse` 1 on the receipt's line). A receipt's amount never held them. The report *Purchase Analytics* takes them off, and reads too low by that much.
+- **A return on an open order is owed again:** iVendNext lowers what the order has received. It frees nothing until the order is closed.
+- **A buy that is not on an order yet has three places:** a change that waits for approval, a draft request, a submitted request less what is ordered of it. Read each buy in one of them (`otb_buys`).
+- **A category is an item group with everything under it.** For a total, add the highest category with a budget in each branch, and nothing below it.
+- **Add up where the data is.** `sum(…)` with `group_by` on the item group and the day answers a year of 394,000 receipt lines in 1.2 seconds; 12,000 open order lines are read in 0.1. So the page reads everything each time it opens, and needs no night's figure to bring up to date.
+- **Leave out what is no purchase of goods.** A delivery charge or a repair on an order (`is_stock_item` 0) is billed, and never waited for; the receipt made from the order carries it too. A move between the company's own warehouses can be written as an order and a receipt from itself: `represents_company` is then the company.
+- **Place nothing by a guess.** A pasted block whose headings or names cannot be read is not taken by its places: a figure on the wrong category reads as well as one on the right.
+- **A saved figure is for the company and the cell it was typed in,** whatever the person picks while it waits its turn. And a reading that ends while somebody types keeps the box and what is in it: taking a focused box off the page fires its change.
+- **Read an amount as people type it.** 120,000 and 120000.00 and 120 000 are one figure. The last three figures after a sign are thousands, whichever sign it is. What cannot be read is left as it was, and named.
+
+An item's buying price is for one stock unit in the company's money: from the site's buying price list, a price for a case divided by the units in it; else the item's last purchase price. A price in another currency is not used. iVendNext keeps no price for a style, only for its sizes. An item with no price is named, and not counted.
+
+The figures on *Category budget* are written once a day, and within five minutes of a budget that somebody typed or imported in Desk. No workflow comes with it: a budget is typed by whoever holds the right, and nothing follows from it but a figure. A retailer who wants budgets approved adds a workflow to the record; the app reads a budget whatever its state.
+
+To have an order or a request *stopped* when it passes a figure, iVendNext's own **Budget** can be kept by item group, once an *Accounting Dimension* is made for it. It counts as accounts do: an order until it is billed, never a receipt.
+
 <a id="a-size-curve"></a>
 ### A size curve
 
