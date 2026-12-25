@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Send to stores</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn rng">
+<main class="rng-main">
+  <h1 class="ivn-sr-only">Send to stores</h1>
+  <p id="note" class="rng-info rng-note" role="status" dir="auto" hidden></p>
+
+  <section id="pickers" class="ivn-card rng-pickers rng-out-top" hidden>
+    <div class="rng-pick rng-wide"><label class="ivn-label" for="which">Goods to send</label><select id="which" class="ivn-select"></select></div>
+    <div id="title-f" class="rng-pick rng-wide" hidden><label class="ivn-label" for="title">Name</label><input id="title" class="ivn-input" type="text" maxlength="140" dir="auto"></div>
+    <div id="by-f" class="rng-pick" hidden><label class="ivn-label" for="by">Share by</label><select id="by" class="ivn-select"><option>This category's weekly sales</option><option>The item's own sales in the last four weeks</option></select></div>
+    <button id="again" type="button" class="ivn-btn" hidden>Work it out again</button>
+    <button id="send" type="button" class="ivn-btn ivn-btn-primary" hidden>Send to the warehouse</button>
+  </section>
+
+  <section id="new" class="ivn-card" hidden>
+    <div class="rng-pickers rng-out-new">
+      <div class="rng-pick"><label class="ivn-label" for="place">The goods are at</label><select id="place" class="ivn-select"></select></div>
+      <div class="rng-pick"><span class="ivn-label" id="from-l">Send</span><div class="rng-chips" role="group" aria-labelledby="from-l">
+        <button id="from-receipt" type="button" class="ivn-chip" aria-pressed="true">What a receipt brought</button><button id="from-here" type="button" class="ivn-chip" aria-pressed="false">What is there now</button></div></div>
+      <div id="receipt-f" class="rng-pick rng-wide"><label class="ivn-label" for="receipt">Receipt, last 30 days</label><select id="receipt" class="ivn-select"></select></div>
+      <div id="group-f" class="rng-pick rng-wide" hidden><label class="ivn-label" for="group">Item group</label><select id="group" class="ivn-select"></select></div>
+    </div>
+    <div id="goods-box" hidden>
+      <div class="rng-bar"><input id="goods-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item"><span id="goods-count" class="ivn-muted"></span><span class="ivn-spacer"></span><button id="make" type="button" class="ivn-btn ivn-btn-primary" disabled>Split among the stores</button></div>
+      <div class="rng-by-box rng-tall"><table class="rng-by"><thead><tr id="goods-heads"></tr></thead><tbody id="goods"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="told" class="ivn-card rng-out-told" hidden></section>
+
+  <section id="items-card" class="ivn-card" hidden>
+    <div class="rng-by-box rng-out-items"><table class="rng-by"><thead><tr id="item-heads"></tr></thead><tbody id="items"></tbody></table></div>
+    <p id="items-foot" class="rng-foot ivn-muted" dir="auto"></p>
+  </section>
+
+  <section id="stores-card" class="ivn-card" hidden>
+    <div class="rng-bar"><h2 id="stores-h" class="ivn-section-title rng-out-h" dir="auto"></h2><span class="ivn-spacer"></span>
+      <span id="size-f" class="ivn-row"><label for="size">Show</label><select id="size" class="ivn-select rng-small"></select></span></div>
+    <div id="one" class="rng-shares rng-out-one" hidden></div>
+    <p id="stays" class="rng-foot" dir="auto"></p>
+    <div class="rng-by-box rng-out-stores"><table class="rng-by"><thead><tr id="store-heads"></tr></thead><tbody id="stores"></tbody></table></div>
+    <p id="stores-foot" class="rng-foot ivn-muted"></p>
+  </section>
+</main>
+
+<dialog class="ivn-dialog" id="d-said" aria-labelledby="s-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="s-title"></h2></div>
+  <div class="ivn-dialog-body ivn-stack" id="s-body"></div>
+  <div class="ivn-dialog-foot"><button class="ivn-btn ivn-btn-primary" type="button" data-ivn-close="ok">Close</button></div>
+</dialog>
+
+<script src="ivn-kit.js"></script>
+<script src="deliver.js"></script>
+</body>
+</html>

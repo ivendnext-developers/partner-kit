@@ -9,9 +9,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
-sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "..", "..", "tools", "manifest")]
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service"), os.path.join(SAMPLE, "..", "..", "tools", "manifest"), os.path.join(SAMPLE, "..", "..", "tools", "app_template", "service")]
 import buy  # noqa: E402
 import rng  # noqa: E402
+import send  # noqa: E402
 from site_rules import refusals  # noqa: E402
 from validate import validate  # noqa: E402
 
@@ -70,15 +71,19 @@ class ManifestTest(unittest.TestCase):
     def test_who_plans_and_who_reads_have_a_page_each(self):
         pages = {s["key"]: s for s in self.m["extension_subscriptions"] if s["point"] == "page"}
         self.assertEqual({k: (s["label"], s["page_roles"], s["page_placement"], s["page_send_user"], s["page_send_sale"]) for k, s in pages.items()},
-                         {"plan": ("Range plan", [PLANNER], "Desk page", 1, 0), "look": ("Range plan, to read", [APPROVER, READER], "Desk page", 1, 0)})
+                         {"plan": ("Range plan", [PLANNER], "Desk page", 1, 0), "look": ("Range plan, to read", [APPROVER, READER], "Desk page", 1, 0), "deliver": ("Send to stores", [PLANNER], "Desk page", 1, 0)})
         self.assertEqual({s["endpoint_url"] for s in self.m["extension_subscriptions"]}, set(self.m["allowed_urls"]))
 
     def test_a_request_opens_its_change_and_a_change_lists_its_requests(self):
-        (f,) = self.m["custom_fields"]
+        f, a, s = self.m["custom_fields"]
         self.assertEqual((f["dt"], f["fieldname"], f["options"], f["no_copy"], f["read_only"]), ("Material Request", rng.FIELD, rng.CHANGE, 1, 1))      # Duplicate leaves it out: the app deletes what carries it
         self.assertIn({"doctype": rng.CHANGE, "link_doctype": "Material Request", "link_fieldname": rng.FIELD, "group": "First orders"}, self.m["links"])
+        # a transfer names its allocation, which a copy of it does not; its store goes on to the entry that receives it
+        self.assertEqual((a["dt"], a["fieldname"], a["options"], a["no_copy"], a["read_only"]), ("Stock Entry", rng.SENT_FROM, rng.ALLOCATION, 1, 1))
+        self.assertEqual((s["dt"], s["fieldname"], s["options"], s.get("no_copy"), s["read_only"]), ("Stock Entry", rng.FOR_STORE, "Warehouse", None, 1))
+        self.assertIn({"doctype": rng.ALLOCATION, "link_doctype": "Stock Entry", "link_fieldname": rng.SENT_FROM, "group": "Goods"}, self.m["links"])
         rng.use_prefix("IVENDNEXT RNG")
-        self.assertEqual(rng.FIELD, "ivendnext_rng_change")
+        self.assertEqual((rng.FIELD, rng.SENT_FROM, rng.FOR_STORE), ("ivendnext_rng_change", "ivendnext_rng_allocation", "ivendnext_rng_for_store"))
 
     def test_a_first_order_asks_for_nothing_on_a_line_without_one(self):
         x = self.f[rng.LINE]
@@ -99,7 +104,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_apps_user_reads_no_customer_supplier_or_sale_and_submits_nothing(self):
         mine = {r.get("doctype") or r.get("report"): r.get("rights") for r in self.m["role_rights"] if r["role"] == APP}
-        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Company": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Item Attribute": ["read"], "Brand": ["read"], "Stock Ledger Entry": ["read"], "Material Request": ["read", "create", "delete"], "Purchase Order": ["read"], "Stock Settings": ["read"],
+        self.assertEqual(mine, {"Warehouse": ["read"], "POS Profile": ["read"], "User Permission": ["read"], "Company": ["read"], "Item": ["read", "write", "report"], "Item Group": ["read"], "Bin": ["read"], "Item Attribute": ["read"], "Brand": ["read"], "Stock Ledger Entry": ["read"], "Material Request": ["read", "create", "delete"], "Purchase Order": ["read"], "Purchase Receipt": ["read"], "Stock Entry": ["read", "create", "delete"], "Stock Settings": ["read"],
                                 "System Settings": ["read"], "Retail AI Agents": ["read"], "Item Variant Settings": ["read", "write"], "Reorder Levels by Store": None})
 
     def test_the_planner_can_fill_the_forms(self):
@@ -107,7 +112,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(theirs, {"Item": ["read"], "Item Group": ["read"], "Warehouse": ["read"]})      # a field fetched from a link needs Read
 
     def test_the_approval_is_the_retailers_to_change_and_two_steps_are_kept(self):
-        (w,) = self.m["workflows"]
+        w = self.m["workflows"][0]
         marks = {s["state"]: (s["update_field"], s.get("update_value")) for s in w["states"]}
         self.assertEqual(marks, {rng.DRAFT: ("decided", None), rng.WAITING: ("decided", None), rng.APPROVED: ("decided", rng.YES), rng.REJECTED: ("decided", None), rng.CANCELED: ("decided", rng.NO)})
         steps = {(t["state"], t["action"]): t for t in w["transitions"]}
@@ -149,12 +154,31 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("custom_is_retail_store", self.f[rng.CLUSTER_STORE]["store"]["link_filters"])
 
     def test_its_planning_screens_are_its_own(self):
-        page, tool, setup, rules = self.m["planning_screens"]
+        page, out, tool, setup, rules = self.m["planning_screens"]
+        self.assertEqual((out["kind"], out["name"], out["line"]["number_card"]), ("page", "deliver", self.m["number_cards"][1]["name"]))
+        self.assertEqual((self.m["number_cards"][1]["document_type"], self.m["number_cards"][1]["filters"]), (rng.ALLOCATION, [["workflow_state", "=", rng.DRAFT]]))
+        self.assertTrue(len(out["line"]["text"]) <= 40 and out["line"]["text"].count("{0}") == 1)
         self.assertEqual((page, tool["name"], setup), ({"kind": "page", "name": "plan"}, rng.CHANGE, {"kind": "doctype", "name": rng.CLUSTER, "set_up": True}))
         self.assertEqual(rules, {"kind": "doctype", "name": rng.RULE, "set_up": True})
-        (card,) = self.m["number_cards"]
+        card = self.m["number_cards"][0]
         self.assertEqual((tool["line"]["number_card"], card["document_type"], card["filters"]), (card["name"], rng.CHANGE, [["workflow_state", "=", rng.WAITING]]))
         self.assertTrue(len(tool["line"]["text"]) <= 40 and tool["line"]["text"].count("{0}") == 1)
+
+    def test_an_allocation_is_made_on_its_page_and_sent_or_canceled_by_a_planner(self):
+        look = {"read", "report", "export", "print"}
+        self.assertEqual(self.may(rng.ALLOCATION), {ADMIN: look | {"write", "delete"}, PLANNER: look | {"write"}, APPROVER: look | {"write"}, READER: look, APP: {"read", "write", "create"}})      # Write: a step is a save, one the retailer gives the approver too
+        self.assertEqual({r for r, p in self.may(rng.ALLOCATION_ITEM).items() if p & {"write", "create"}}, {APP})
+        for name in (rng.ALLOCATION, rng.ALLOCATION_ITEM, rng.ALLOCATION_STORE, rng.ALLOCATION_TRANSFER):
+            self.assertEqual([k for k, x in self.f[name].items() if "Break" not in x["fieldtype"] and not x.get("read_only")], ["allocation_title"] if name == rng.ALLOCATION else [], name)
+        import deliveries
+        self.assertEqual(set(deliveries.HEAD) - set(self.f[rng.ALLOCATION]), {"name", "workflow_state", "creation", "modified"})
+        self.assertEqual(set(deliveries.ITEM) - set(self.f[rng.ALLOCATION_ITEM]), {"name"})
+        self.assertEqual(set(deliveries.STORE), set(self.f[rng.ALLOCATION_STORE]))
+        w = self.m["workflows"][1]
+        self.assertEqual({s["state"]: s.get("update_value") for s in w["states"]}, {rng.DRAFT: None, rng.SENT_OUT: send.SENT, rng.CANCELED: rng.NO})
+        steps = [(t["state"], t["action"], t["next_state"], t["allowed"], t.get("condition")) for t in w["transitions"]]
+        self.assertEqual(steps, [(rng.DRAFT, rng.SEND_OUT, rng.SENT_OUT, PLANNER, "doc.worked"), (rng.DRAFT, rng.SEND_OUT, rng.SENT_OUT, APP, "doc.worked"), (rng.DRAFT, "PP RNG Cancel", rng.CANCELED, PLANNER, None), (rng.SENT_OUT, "PP RNG Cancel", rng.CANCELED, PLANNER, "not doc.carried_out")])
+        self.assertTrue(w["workflow_data"] and all(x.get("workflow_builder_id") for x in w["states"] + w["transitions"]))
 
     def test_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]

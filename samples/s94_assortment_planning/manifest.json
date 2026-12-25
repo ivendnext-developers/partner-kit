@@ -3,9 +3,9 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.5.0",
+ "version": "0.6.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The app works out no reorder quantity and submits no request. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items and draft requests, and it deletes a draft of its own when its change is canceled. It reads no customer, no supplier's name, no cost and no sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, and drafts a transfer for each store, for the warehouse to submit. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the items and quantities on a purchase receipt somebody picks, what a warehouse keeps for orders, the transfers on their way, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer, no supplier's name, no cost and no sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
@@ -14,7 +14,8 @@
   "https://host.docker.internal:8125/rng/start",
   "https://host.docker.internal:8125/rng/sizes",
   "https://host.docker.internal:8125/rng/plan/",
-  "https://host.docker.internal:8125/rng/look/"
+  "https://host.docker.internal:8125/rng/look/",
+  "https://host.docker.internal:8125/rng/deliver/"
  ],
  "doctypes": [
   {
@@ -1464,6 +1465,685 @@
    ]
   },
   {
+   "name": "PP RNG Allocation Store",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "columns": 3,
+     "ignore_user_permissions": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "ticked",
+     "fieldtype": "Check",
+     "label": "Sent to",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "a_week",
+     "fieldtype": "Float",
+     "label": "A week",
+     "precision": "1",
+     "columns": 1,
+     "description": "A week of what it sells, which its share follows.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "has",
+     "fieldtype": "Float",
+     "label": "Has",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "coming",
+     "fieldtype": "Float",
+     "label": "Coming",
+     "columns": 1,
+     "description": "On order, asked for, or on its way.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "gets",
+     "fieldtype": "Float",
+     "label": "Gets",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "ends_with",
+     "fieldtype": "Float",
+     "label": "Ends with",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "typed",
+     "fieldtype": "Check",
+     "label": "Typed by a person",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "most",
+     "fieldtype": "Float",
+     "label": "Its own maximum",
+     "read_only": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Data",
+     "label": "What to know",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Allocation Transfer",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "columns": 3,
+     "ignore_user_permissions": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "transfer",
+     "fieldtype": "Data",
+     "label": "Transfer",
+     "columns": 3,
+     "description": "The number of the stock entry that was drafted.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "items",
+     "fieldtype": "Int",
+     "label": "Lines",
+     "read_only": 1
+    },
+    {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Drafted",
+     "columns": 1,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "moved",
+     "fieldtype": "Float",
+     "label": "Moved",
+     "columns": 1,
+     "description": "What the warehouse submitted: it may have corrected a quantity.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "state",
+     "fieldtype": "Data",
+     "label": "What became of it",
+     "columns": 2,
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "part",
+     "fieldtype": "Int",
+     "label": "Part",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "still",
+     "fieldtype": "Check",
+     "label": "More may come",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Store Allocation",
+   "autoname": "RNG-A-.#####",
+   "title_field": "allocation_title",
+   "show_title_field_in_link": 1,
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "allocation_title",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "warehouse",
+     "fieldtype": "Link",
+     "label": "Sent from",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "receipt",
+     "fieldtype": "Data",
+     "label": "Receipt",
+     "depends_on": "receipt",
+     "description": "The purchase receipt whose goods these are.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "share_by",
+     "fieldtype": "Data",
+     "label": "Shared by",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_top",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "asked_by",
+     "fieldtype": "Link",
+     "label": "Made by",
+     "options": "User",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "read_on",
+     "fieldtype": "Date",
+     "label": "Sales and stock read on",
+     "read_only": 1
+    },
+    {
+     "fieldname": "how_far",
+     "fieldtype": "Data",
+     "label": "How far it is",
+     "depends_on": "how_far",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "carried_out",
+     "fieldtype": "Check",
+     "label": "Carried out",
+     "description": "Every transfer is in, or was deleted.",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_look",
+     "fieldtype": "Section Break",
+     "label": "What to know",
+     "depends_on": "eval:doc.shared_again || doc.needs_look"
+    },
+    {
+     "fieldname": "shared_again",
+     "fieldtype": "Small Text",
+     "label": "Shared again when it was sent",
+     "depends_on": "shared_again",
+     "description": "Fewer were there than the stores were to get.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "needs_look",
+     "fieldtype": "Small Text",
+     "label": "Needs a look",
+     "depends_on": "needs_look",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_transfers",
+     "fieldtype": "Section Break",
+     "depends_on": "drafted_on"
+    },
+    {
+     "fieldname": "transfers",
+     "fieldtype": "Table",
+     "label": "Transfers",
+     "options": "PP RNG Allocation Transfer",
+     "read_only": 1
+    },
+    {
+     "fieldname": "worked",
+     "fieldtype": "Check",
+     "label": "Worked out",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "decided",
+     "fieldtype": "Data",
+     "label": "Decided",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "drafting",
+     "fieldtype": "Data",
+     "label": "Being drafted since",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "checked",
+     "fieldtype": "Check",
+     "label": "Stock read again",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "drafted_on",
+     "fieldtype": "Date",
+     "label": "Drafted on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "canceled_on",
+     "fieldtype": "Date",
+     "label": "Canceled on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "followed_on",
+     "fieldtype": "Date",
+     "label": "Looked at on",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "weights",
+     "fieldtype": "Long Text",
+     "label": "What each store sells",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP RNG Store Allocation Item",
+   "autoname": "hash",
+   "title_field": "item_name",
+   "sort_field": "creation",
+   "sort_order": "ASC",
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Planner",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Approver",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Range Reader",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RNG Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "allocation",
+     "fieldtype": "Link",
+     "label": "Store allocation",
+     "options": "PP RNG Store Allocation",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "fetch_from": "item.item_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "fetch_from": "item.item_group",
+     "read_only": 1
+    },
+    {
+     "fieldname": "color",
+     "fieldtype": "Data",
+     "label": "Color",
+     "read_only": 1
+    },
+    {
+     "fieldname": "size",
+     "fieldtype": "Data",
+     "label": "Size",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_fig",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "available",
+     "fieldtype": "Float",
+     "label": "Can be sent",
+     "description": "On hand, less what customers' orders and stores have asked for, and less this app's own transfers not submitted yet.",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "received",
+     "fieldtype": "Float",
+     "label": "Received",
+     "depends_on": "from_receipt",
+     "read_only": 1
+    },
+    {
+     "fieldname": "send_percent",
+     "fieldtype": "Float",
+     "label": "Send now, %",
+     "precision": "1",
+     "read_only": 1
+    },
+    {
+     "fieldname": "send_now",
+     "fieldtype": "Float",
+     "label": "Send now",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "least",
+     "fieldtype": "Float",
+     "label": "Least a store",
+     "read_only": 1
+    },
+    {
+     "fieldname": "most",
+     "fieldtype": "Float",
+     "label": "Most a store",
+     "description": "0: no most.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "in_cases",
+     "fieldtype": "Check",
+     "label": "In whole cases",
+     "read_only": 1
+    },
+    {
+     "fieldname": "case_size",
+     "fieldtype": "Float",
+     "label": "Units in a case",
+     "depends_on": "case_size",
+     "read_only": 1
+    },
+    {
+     "fieldname": "case_unit",
+     "fieldtype": "Data",
+     "label": "Case",
+     "depends_on": "case_size",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_out",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "goes_out",
+     "fieldtype": "Float",
+     "label": "Goes to stores",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "stays",
+     "fieldtype": "Small Text",
+     "label": "What stays, and why",
+     "read_only": 1
+    },
+    {
+     "fieldname": "wrong",
+     "fieldtype": "Small Text",
+     "label": "To put right",
+     "depends_on": "wrong",
+     "read_only": 1
+    },
+    {
+     "fieldname": "stores",
+     "fieldtype": "Table",
+     "label": "Stores",
+     "options": "PP RNG Allocation Store",
+     "read_only": 1
+    },
+    {
+     "fieldname": "style",
+     "fieldtype": "Link",
+     "label": "Style",
+     "options": "Item",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "style_name",
+     "fieldtype": "Data",
+     "label": "Style name",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "place",
+     "fieldtype": "Int",
+     "label": "Place",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "from_receipt",
+     "fieldtype": "Check",
+     "label": "From a receipt",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "send_typed",
+     "fieldtype": "Check",
+     "label": "Quantity typed",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "short",
+     "fieldtype": "Float",
+     "label": "Short of the least",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "placed_all",
+     "fieldtype": "Float",
+     "label": "No store may take",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "even",
+     "fieldtype": "Check",
+     "label": "Shared evenly",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "worked_at",
+     "fieldtype": "Data",
+     "label": "Worked out at",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
    "name": "PP RNG Curve Size",
    "istable": 1,
    "fields": [
@@ -2350,6 +3030,148 @@
      }
     }
    ]
+  },
+  {
+   "name": "PP RNG Store Allocation",
+   "document_type": "PP RNG Store Allocation",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP RNG Draft",
+     "allow_edit": "PP RNG Range Planner",
+     "workflow_builder_id": "1",
+     "update_field": "decided"
+    },
+    {
+     "state": "PP RNG Sent to the warehouse",
+     "allow_edit": "PP RNG Range Planner",
+     "workflow_builder_id": "2",
+     "update_field": "decided",
+     "update_value": "Sent"
+    },
+    {
+     "state": "PP RNG Canceled",
+     "allow_edit": "PP RNG Range Planner",
+     "workflow_builder_id": "3",
+     "update_field": "decided",
+     "update_value": "Canceled"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP RNG Draft",
+     "action": "PP RNG Send to the warehouse",
+     "next_state": "PP RNG Sent to the warehouse",
+     "allowed": "PP RNG Range Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1",
+     "condition": "doc.worked",
+     "condition_words": "it was worked out on the page Send to stores"
+    },
+    {
+     "state": "PP RNG Draft",
+     "action": "PP RNG Send to the warehouse",
+     "next_state": "PP RNG Sent to the warehouse",
+     "allowed": "PP RNG Integration",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2",
+     "condition": "doc.worked",
+     "condition_words": "it was worked out on the page Send to stores"
+    },
+    {
+     "state": "PP RNG Draft",
+     "action": "PP RNG Cancel",
+     "next_state": "PP RNG Canceled",
+     "allowed": "PP RNG Range Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP RNG Sent to the warehouse",
+     "action": "PP RNG Cancel",
+     "next_state": "PP RNG Canceled",
+     "allowed": "PP RNG Range Planner",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4",
+     "condition": "not doc.carried_out",
+     "condition_words": "some of its transfers are not in yet"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 720,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 720,
+      "y": 480
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 160
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 360
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 720,
+      "y": 280
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    }
+   ]
   }
  ],
  "custom_fields": [
@@ -2365,6 +3187,31 @@
    "search_index": 1,
    "depends_on": "pp_rng_change",
    "description": "The change whose first order this request is."
+  },
+  {
+   "dt": "Stock Entry",
+   "fieldname": "pp_rng_allocation",
+   "fieldtype": "Link",
+   "label": "Store allocation",
+   "options": "PP RNG Store Allocation",
+   "insert_after": "stock_entry_type",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1,
+   "depends_on": "pp_rng_allocation",
+   "description": "The goods sent to stores that this transfer is part of."
+  },
+  {
+   "dt": "Stock Entry",
+   "fieldname": "pp_rng_for_store",
+   "fieldtype": "Link",
+   "label": "For store",
+   "options": "Warehouse",
+   "insert_after": "pp_rng_allocation",
+   "read_only": 1,
+   "ignore_user_permissions": 1,
+   "depends_on": "pp_rng_for_store",
+   "description": "The store these goods are for, also while they are on their way through another warehouse."
   }
  ],
  "links": [
@@ -2391,6 +3238,18 @@
    "link_doctype": "PP RNG Range Line",
    "link_fieldname": "cluster",
    "group": "Range"
+  },
+  {
+   "doctype": "PP RNG Store Allocation",
+   "link_doctype": "Stock Entry",
+   "link_fieldname": "pp_rng_allocation",
+   "group": "Goods"
+  },
+  {
+   "doctype": "PP RNG Store Allocation",
+   "link_doctype": "PP RNG Store Allocation Item",
+   "link_fieldname": "allocation",
+   "group": "Goods"
   }
  ],
  "save_rules": [
@@ -2504,12 +3363,32 @@
      "PP RNG Waiting for approval"
     ]
    ]
+  },
+  {
+   "name": "PP RNG Goods to send",
+   "document_type": "PP RNG Store Allocation",
+   "function": "Count",
+   "filters": [
+    [
+     "workflow_state",
+     "=",
+     "PP RNG Draft"
+    ]
+   ]
   }
  ],
  "planning_screens": [
   {
    "kind": "page",
    "name": "plan"
+  },
+  {
+   "kind": "page",
+   "name": "deliver",
+   "line": {
+    "number_card": "PP RNG Goods to send",
+    "text": "{0} not sent to stores yet"
+   }
   },
   {
    "kind": "doctype",
@@ -2585,6 +3464,18 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#a-share-rule"
+  },
+  {
+   "doc_type": "PP RNG Store Allocation",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#send-to-stores"
+  },
+  {
+   "doc_type": "PP RNG Store Allocation Item",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/assortment_planning.html#send-to-stores"
   }
  ],
  "registered_applications": [
@@ -2684,6 +3575,22 @@
    "role": "PP RNG Integration",
    "rights": [
     "read"
+   ]
+  },
+  {
+   "doctype": "Purchase Receipt",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Entry",
+   "role": "PP RNG Integration",
+   "rights": [
+    "read",
+    "create",
+    "delete"
    ]
   },
   {
@@ -2840,6 +3747,20 @@
    "page_send_sale": 0,
    "page_returns_message": 0,
    "page_returns_sale_attributes": 0
+  },
+  {
+   "key": "deliver",
+   "point": "page",
+   "label": "Send to stores",
+   "endpoint_url": "https://host.docker.internal:8125/rng/deliver/",
+   "page_placement": "Desk page",
+   "page_roles": [
+    "PP RNG Range Planner"
+   ],
+   "page_send_user": 1,
+   "page_send_sale": 0,
+   "page_returns_message": 0,
+   "page_returns_sale_attributes": 0
   }
  ],
  "desk_actions": [
@@ -2962,6 +3883,13 @@
     "PP RNG Size Curve": "Size curve",
     "PP RNG Curve Size": "Curve size",
     "PP RNG Share Rule": "Share rule",
+    "PP RNG Store Allocation": "Store allocation",
+    "PP RNG Store Allocation Item": "Store allocation item",
+    "PP RNG Allocation Store": "Allocation store",
+    "PP RNG Allocation Transfer": "Allocation transfer",
+    "PP RNG Sent to the warehouse": "Sent to the warehouse",
+    "PP RNG Send to the warehouse": "Send to the warehouse",
+    "PP RNG Goods to send": "Goods to send to stores",
     "PP RNG Range Planner": "Range planner",
     "PP RNG Range Approver": "Range approver",
     "PP RNG Range Reader": "Range reader",
