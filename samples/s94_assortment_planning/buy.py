@@ -386,7 +386,7 @@ class First:
     in a store that sells it}; ``draft`` it is worked out for the page, where a share is typed beside the figures; ``like`` {the name of a line shared by
     its similar item's sales: {store: a week of them}}. ``wrong`` {a line's name: why its total cannot be shared out}, once the plan is made."""
 
-    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None, costs: tuple | None = None, cuts: dict | None = None):
+    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: dict, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None, costs: tuple | None = None, cuts: dict | None = None):
         self.draft, self.like, self.wrong = draft, like or {}, {}
         self.weeks, self.curves, self.units, self.supplied, self.taken, self.asked, self.open = weeks, curves, units, supplied, taken, asked, open_
         self.prices, self.currency, self.week_of = prices, currency, week_of
@@ -635,7 +635,7 @@ class First:
             out.append(f"{what}: {many(len(direct), 'store')} {'buys' if len(direct) == 1 else 'buy'} direct, so {line['filled_from']} sends {'it' if len(direct) == 1 else 'them'} nothing. A store's reorder levels say how it is supplied: Purchase, or Material Transfer.")
         if more and not kept and not no_home:
             out.append(f"{what}: the {n(more)} for the warehouse are not ordered. These stores buy direct: name a warehouse under Filled from to buy them.")
-        bare = sorted({p["item"] for p in mine if p["first_kind"] == TO_BUY} - self.supplied)
+        bare = sorted({p["item"] for p in mine if p["first_kind"] == TO_BUY} - set(self.supplied))
         return out + self._bare(items, what, bare, codes)
 
     @staticmethod

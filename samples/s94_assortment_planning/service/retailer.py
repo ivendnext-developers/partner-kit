@@ -364,13 +364,13 @@ class Site:
         return {r["name"]: (r["uom"], rng.num(r["factor"])) for r in by_names(lambda b: self.door.rows("Item", ["name", f"{child(t, 'uom')} as uom", f"{child(t, 'conversion_factor')} as factor"], [["name", "in", b]]), buys)
                 if r.get("uom") == buys[r["name"]] and rng.num(r.get("factor"))}
 
-    def supplied(self, items: rng.Items, codes) -> set:
-        """The items with a usual supplier: their own, their group's or their brand's, as *PO Builder* looks for one. No name is read."""
+    def supplied(self, items: rng.Items, codes) -> dict:
+        """{item: its usual supplier}: its own, its group's or its brand's, as *PO Builder* looks for one."""
         t = "Item Default"
-        read = lambda kind, names: {r["name"] for r in by_names(lambda b: self.door.rows(kind, ["name"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names)}      # noqa: E731
+        read = lambda kind, names: {r["name"]: r["supplier"] for r in by_names(lambda b: self.door.rows(kind, ["name", f"{child(t, 'default_supplier')} as supplier"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names)}      # noqa: E731
         row = {c: items.row.get(c) or {} for c in codes}
         own, groups, brands = together([lambda: read("Item", codes), lambda: read("Item Group", {r.get("item_group") for r in row.values()}), lambda: read("Brand", {r.get("brand") for r in row.values()})])
-        return {c for c, r in row.items() if c in own or r.get("item_group") in groups or r.get("brand") in brands}
+        return {c: s for c, r in row.items() if (s := own.get(c) or groups.get(r.get("item_group")) or brands.get(r.get("brand")))}
 
     def requested(self, codes) -> tuple[dict, dict]:
         """({(item, warehouse): what open transfer requests still take from it, and the goods sent out on *Send to stores* that nobody has submitted}, {(item, warehouse): what purchase requests nobody has

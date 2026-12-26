@@ -76,6 +76,8 @@
 .rng-first-cell .rng-sub { max-width: 206px; }
 .rng-qty { flex-wrap: nowrap; }
 .rng-qty .ivn-input { width: 78px; text-align: end; }
+.rng input[type=number] { appearance: textfield; }
+.rng input[type=number]::-webkit-inner-spin-button, .rng input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }      /* the arrows of a box whose figure is marked as she presses it */
 .rng-qty .rng-way { width: 142px; }
 .rng-budget p { margin: 0; }
 .rng-shares { display: flex; flex-wrap: wrap; gap: var(--ivn-s2) var(--ivn-s3); align-items: flex-end; }

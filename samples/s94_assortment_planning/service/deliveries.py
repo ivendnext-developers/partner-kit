@@ -110,7 +110,7 @@ class SendToStores:
         since = seen.site.today - datetime.timedelta(days=DUE_DAYS)
         held, place = {k for k, d in days.items() if rng.day(d) >= since}, self.place_of(seen, body)
         rows = seen.site.receipts(place, held)
-        rows = [r for r in rows if r[0] in held] + [r for r in rows if r[0] not in held][:200]      # one whose rest is still to go out is listed first, however old it is and however many came since
+        rows = [r for i, r in enumerate(rows) if i < 200 or r[0] in held]      # one with a day for its rest is listed however old it is and however many came since
         return {"receipts": [[*r[:4], int(r[0] in before), r[4], rng.said(days.get(r[0]))] for r in rows], "due": self.due_out(door, seen, place)}
 
     @staticmethod
@@ -123,7 +123,8 @@ class SendToStores:
         for r in sent:
             if r["item"] in out:
                 out[r["item"]] = max(0.0, out[r["item"]] - rng.num(r["units"]))
-        return {i: q for i, q in out.items() if q > 0}
+        goods = {r["name"] for r in by_names(lambda b: door.rows("Item", ["name"], [["name", "in", b], ["is_stock_item", "=", 1]]), out)}      # a delivery charge on the receipt is nothing to send
+        return {i: q for i, q in out.items() if q > 0 and i in goods}
 
     @staticmethod
     def place_of(seen, body: dict) -> str:
@@ -427,7 +428,7 @@ class SendToStores:
             return {"sent": 0, "said": f"Put {rng.many(len(wrong), 'item')} right first.", "look": wrong[:50]}
         if not any(rng.num(x["goes_out"]) for x in items):
             refuse("No store gets anything yet, so there is nothing to send.")
-        if doc.get("rest_on") and not any(send.can_send(x) > rng.num(x["goes_out"]) + 1e-6 for x in items):      # she held a part back, and then sent it all
+        if doc.get("rest_on") and not doc.get("receipt") and not any(send.can_send(x) > rng.num(x["goes_out"]) + 1e-6 for x in items):      # she held a part back, and then sent it all
             door.update(rng.ALLOCATION, doc["name"], {"rest_on": None})
         title = rng.text(body.get("title"))
         if title and title != doc["allocation_title"]:
@@ -504,6 +505,8 @@ class SendToStores:
                         if e.code != 417:
                             raise
                         row.update(transfer="", state=f"{send.REFUSED}{e.words or 'iVendNext gave no reason.'}"[:140], still=1)
+            if doc.get("receipt") and not self.brought(door, site, doc["receipt"], doc["warehouse"]):      # the last of the receipt: no day stands for a rest there is not
+                door.update_many(rng.ALLOCATION, [{"name": r["name"], "rest_on": None} for r in door.rows(rng.ALLOCATION, ["name"], [["receipt", "=", doc["receipt"]], ["rest_on", "is", "set"]])])
             put(drafting="", drafted_on=str(doc.get("drafted_on") or "")[:10] or site.today.isoformat(), followed_on=site.today.isoformat(), how_far=send.how_far(rows), needs_look=send.to_look_at(rows, None, site.today), carried_out=int(not any(rng.num(r["still"]) for r in rows)))
         except (Late, TenantError):
             put(drafting="")

@@ -145,7 +145,7 @@ class BesideTest(Money, Firsts):
         """The walk of 26 December 2026: 180 to buy beside sizes that added up to 150; the sizes of the 30 held back stood nowhere."""
         a = self.ask("split", **self.about(change=self.launch(), items=["TR2"]))
         rows = a["orders"]["TR2"]
-        self.assertEqual({(r[0], r[1], r[3], r[6]) for r in rows}, {("TR2, Slate", "TR2", "2027-03-14", 50)})
+        self.assertEqual({(r[0], r[1], r[3], r[6], r[7]) for r in rows}, {("TR2, Slate", "TR2", "2027-03-14", 50, "Shoes Co")})
         self.assertEqual((sum(r[5] for r in rows), sorted({r[4] for r in rows}), sum(q for *_k, q in a["buys"]["TR2"])), (18, ["10", "9"], 18))
 
     def test_a_month_with_no_budget_is_said_and_a_chain_with_none_hears_nothing(self):
@@ -268,12 +268,32 @@ class NothingTest(Out):
         self.assertEqual((len(self.due()), [r[0] for r in self.out("receipts", warehouse="Depot")["receipts"]]), (1, ["PR-1"]))
 
     def test_a_part_held_back_and_then_sent_has_no_day(self):
-        name = self.example()
+        for i in (self.ten, self.nine):
+            self.d.put("Bin", f"{i}@Depot", item_code=i, warehouse="Depot", actual_qty=42, ordered_qty=0, indented_qty=0)
+        name = self.example(receipt="")                      # what was there, not what a receipt brought
         self.set(name, set={"send_percent": 50})
         self.out("set", name=name, items=[], rest_on="2027-02-20")
         self.set(name, set={"send_percent": 100, "most": 0})
         self.out("send", name=name)
         self.assertIsNone(self.a(name)["rest_on"])           # nobody is mailed of a rest there is not
+
+    def test_the_rest_sent_before_its_day_takes_the_day_with_it(self):
+        """Else every planner and buyer is mailed on the 20th of goods that went on the 12th, and the delivery stands as not carried out."""
+        name = self.example()
+        self.set(name, set={"send_percent": 50})
+        self.out("set", name=name, items=[], rest_on="2027-02-20")
+        self.out("send", name=name)
+        self.d.t["Purchase Receipt"]["PR-1"]["items"].append({**self.d.t["Purchase Receipt"]["PR-1"]["items"][0], "name": "PR-1/9", "item_code": "FREIGHT"})      # a delivery charge is nothing to send
+        self.d.item("FREIGHT", is_stock_item=0)
+        rest = self.begin([self.ten])
+        self.work(rest)
+        self.out("send", name=rest)
+        self.assertEqual(self.a(name)["rest_on"], "2027-02-20")      # the nines are still there
+        nines = self.begin([self.nine])
+        self.work(nines)
+        self.set(nines, self.nine, set={"most": 0, "send_percent": 100})
+        self.out("send", name=nines)
+        self.assertEqual((self.a(name)["rest_on"], self.due()), (None, []))
 
     def test_a_receipt_whose_rest_is_due_is_listed_however_many_came_since(self):
         self.d.t["Purchase Receipt"]["PR-1"]["posting_date"] = ago(25)
@@ -284,7 +304,7 @@ class NothingTest(Out):
         self.out("set", name=name, items=[], rest_on=TODAY.isoformat())
         self.out("send", name=name)
         a = self.out("receipts", warehouse="Depot")
-        self.assertEqual((a["receipts"][0][0], len(a["receipts"]), len(a["due"])), ("PR-1", 201, 1))
+        self.assertEqual((a["receipts"][-1][0], len(a["receipts"]), len(a["due"])), ("PR-1", 201, 1))      # in its place by its day, after the newest
         self.assertEqual(self.out("receipts", warehouse="Oak Street")["due"], [])      # it is not there to be picked
 
     def test_the_rest_sent_out_is_due_no_more(self):

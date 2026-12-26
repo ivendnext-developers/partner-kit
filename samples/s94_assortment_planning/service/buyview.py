@@ -104,16 +104,16 @@ class BuyView:
     @staticmethod
     def bought_by(plan: rng.Plan, first_, site, items: rng.Items, wanted: set) -> tuple[dict, dict]:
         """({an item of the change: [[company, a size of it, the month it is needed in, units]]}, what open to buy will count of it once it is sent; {the same: [[its name and color, its code, for which store or
-        warehouse, the day it is needed, a size, units, what one costs or none]]}, as a buyer places it, what a warehouse holds back in it)."""
+        warehouse, the day it is needed, a size, units, what one costs or none, its usual supplier]]}, as a buyer places it, what a warehouse holds back in it)."""
         by, out = {i: {} for i in wanted}, {i: {} for i in wanted}
         for store, pairs in plan.pairs.items() if first_ else ():
             for p in pairs:
                 if p["first_kind"] == buy.TO_BUY and p["first_qty"]:
                     a, k = by.setdefault(p["ranged_item"], {}), ((site.stores.get(store) or {}).get("company") or "", p["item"], p["first_by"][:7])
                     a[k] = a.get(k, 0.0) + p["first_qty"]
-                    a, k = out.setdefault(p["ranged_item"], {}), (p["named"], p["ranged_item"], store, p["first_by"], items.place(p["item"]), items.size_of(p["item"]) if items.color_of(p["item"]) in p["named"] else items.size_words(p["item"]), first_.costs.get(p["item"]))
+                    a, k = out.setdefault(p["ranged_item"], {}), (p["named"], p["ranged_item"], store, p["first_by"], items.place(p["item"]), items.size_of(p["item"]) if items.color_of(p["item"]) in p["named"] else items.size_words(p["item"]), first_.costs.get(p["item"]), first_.supplied.get(p["item"]) or "")
                     a[k] = a.get(k, 0.0) + p["first_qty"]
-        return {i: [[*k, q] for k, q in ks.items()] for i, ks in by.items()}, {i: [[*k[:4], k[5], ks[k], k[6]] for k in sorted(ks, key=lambda k: k[:5])] for i, ks in out.items()}
+        return {i: [[*k, q] for k, q in ks.items()] for i, ks in by.items()}, {i: [[*k[:4], k[5], ks[k], k[6], k[7]] for k in sorted(ks, key=lambda k: k[:5])] for i, ks in out.items()}
 
     @staticmethod
     def whole(door, seen, site, every: list) -> tuple[str, set]:
