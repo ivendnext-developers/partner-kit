@@ -33,7 +33,7 @@ KEPT_S = 600                         # how long a reading answers for typed budg
 MONTHS_MOST, SET_MOST, LINES_MOST = 12, 1000, 200
 BACK = 2                             # months before the running one that a late receipt or a return may still change
 TIME_TO_READ = 2.5                   # with less than this left of a press, the line on the change is the next pass's
-CHAIN = "Open to buy is for the whole chain, and your login is kept to some of its stores. Ask a planner who sees them all."
+CHAIN = "This page is for the whole chain, and your login is kept to some of its stores. Ask a planner who sees them all."
 ROW = ["name", "item_group", "month", "company", "budget", "budget_read", "read_at", "modified", "no_budget", "planned_sales", "weeks_to_end", "plan_typed", "first_budget", "first_on"]
 FROM = {"arrived", "to_come", "late", "planned", "older"}
 

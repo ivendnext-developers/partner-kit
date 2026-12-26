@@ -146,7 +146,7 @@ class ReadTest(Money):
     def test_a_person_kept_to_some_stores_is_told_it_is_for_the_chain(self):
         self.d.put("User Permission", "UP1", user="sam@ace.example", allow="Warehouse", for_value="Oak Street")
         a = self.open("sam@ace.example", "otb")
-        self.assertIn("Open to buy is for the whole chain", a["elsewhere"])
+        self.assertIn("This page is for the whole chain", a["elsewhere"])
         self.assertIn("for the whole chain", self.ask("otb_read", "otb", **SPAN)["why"])
         self.d.put("Company", "Bay", default_currency="EUR", lft=3, rgt=4)      # one kept to a whole company sees that company
         self.d.store("Quay", company="Bay")

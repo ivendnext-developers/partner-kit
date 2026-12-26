@@ -79,7 +79,7 @@
 .rng-shares { display: flex; flex-wrap: wrap; gap: var(--ivn-s2) var(--ivn-s3); align-items: flex-end; }
 .rng-shares .ivn-select { width: auto; max-width: 240px; }
 .rng-first-cell .rng-link { margin-block-start: var(--ivn-s1); white-space: normal; text-align: start; }
-.rng-sizes { display: flex; flex-wrap: wrap; gap: 0 var(--ivn-s2); height: auto; max-height: 100px; overflow: auto; font-weight: 400; padding: var(--ivn-s1) var(--ivn-s2); background: var(--ivn-surface); color: var(--ivn-text); }
+.rng-sizes { display: flex; flex-wrap: wrap; min-width: 124px; gap: 0 var(--ivn-s2); height: auto; max-height: 100px; overflow: auto; font-weight: 400; padding: var(--ivn-s1) var(--ivn-s2); background: var(--ivn-surface); color: var(--ivn-text); }
 .rng-sizes > span { display: grid; min-width: 26px; text-align: end; font-variant-numeric: tabular-nums; }
 .rng-sizes small, .rng-pack small { color: var(--ivn-text-muted); font-size: .85em; }
 .rng-sizes .is-dry small { color: var(--ivn-pill-orange-ink); background: var(--ivn-pill-orange-bg); border-radius: var(--ivn-radius); padding-inline: 2px; }
