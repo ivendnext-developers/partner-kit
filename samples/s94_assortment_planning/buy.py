@@ -29,7 +29,7 @@ OF_A_RULE = ("share_by", "least_a_store", "most_a_store", "held_back")      # a 
 TO_BUY, TO_MOVE = "Purchase", "Material Transfer"            # the two kinds of request, as iVendNext names them
 LINES = 500                                                  # lines on one request: a save of 500 takes 2.4 s, of 2,000 takes 7.3
 FEW_SOLD = 10                                                # fewer sold than this for each size it has: too few to trust, and nothing is corrected
-LEAST_SOLD, LEAST_THERE, NEARLY = 5, 10, 99                  # a size that sold fewer, or was in stock for less of the time (%), is marked and not corrected: one sale on one day would make it the largest. From NEARLY on it was there
+LEAST_SOLD, MOST_TIMES, NEARLY = 5, 3, 99                   # a size that sold fewer is marked and not corrected; none counts for more than so many times what it sold (a launch sells most in its first weeks); in stock this much of the time (%), it was there
 DRAFTED, DELETED, ON_ROAD = "Drafted", "Deleted", "On its way"
 NOT_DRAFTED = "Not drafted: "
 HERE = "another line of this change"
@@ -121,7 +121,7 @@ class Curve:
     """Each size's share of a buy. ``rows`` [{size, sold, came (the stores it ever came to), dry (those where it ran out), there (how much
     of the time it was in stock, in per cent), of (how many days were looked at; 0 where the site does not say), yours (a share a person
     typed)}], in the sizes' own order. A size's share is what it sold over what all the sizes sold, one that was out of stock for a
-    part of the time counted for all of it (``counted``); a typed share is kept, and the others share what is left in proportion."""
+    part of the time counted for all of it, up to three times what it sold (``counted``); a typed share is kept, and the others share what is left in proportion."""
 
     def __init__(self, rows: list, stores: int = 0, called: str = "its size curve"):
         self.rows, self.stores, self.called, self.wrong = rows, stores, called, []
@@ -153,9 +153,9 @@ class Curve:
         return num(r.get("sold")) > 0 and num(r.get("of")) > 0 and 0 < num(r.get("there")) < 100
 
     def _counted(self, r: dict) -> Fraction:
-        """What a size counts as: its sold over how much of the time it was in stock. Too little to go by: what it sold."""
+        """What a size counts as: its sold over how much of the time it was in stock, so many times over at most. Too few sold: what it sold."""
         sold, there = (Fraction(str(round(num(r.get(k)), 3))) for k in ("sold", "there"))
-        return 100 * sold / there if self.short(r) and self.enough and sold >= LEAST_SOLD and there >= LEAST_THERE else sold
+        return sold * min(100 / there, MOST_TIMES) if self.short(r) and self.enough and sold >= LEAST_SOLD else sold
 
     def corrected(self, i: int) -> bool:
         return i not in self.typed and self.counted[i] > Fraction(str(round(num(self.rows[i].get("sold")), 3)))
@@ -181,9 +181,9 @@ class Curve:
         if i in self.typed:
             return "Cut to what was left: the shares you typed come to more than 100." if r.get("cut") else "Your share."
         if self.corrected(i):
-            return f"{self.there(i).capitalize()}, so {n(sold)} sold counts as {n(round(float(self.counted[i]), 1))}."
+            return f"{self.there(i).capitalize()}, so {n(sold)} sold counts as {n(round(float(self.counted[i]), 1))}{f': {MOST_TIMES} times what it sold, the most it can' if num(r.get('there')) * MOST_TIMES < 100 else ''}."
         if sold > 0 and num(r.get("of")):
-            why = "Too few of it sold, or it was there too briefly," if self.enough else "Too few sold of all sizes together"
+            why = "Too few of it sold" if self.enough else "Too few sold of all sizes together"
             return f"{self.there(i).capitalize()}, so this share is too low. {why} to correct it: raise it yourself." if self.short(r) else ""
         if sold > 0:
             return f"Ran out in {dry} of {many(max(came, dry), 'store')}, so this share is too low. Raise it yourself: it is not corrected." if dry else ""

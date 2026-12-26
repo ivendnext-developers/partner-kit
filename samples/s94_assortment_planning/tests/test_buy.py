@@ -97,7 +97,14 @@ class TimeTest(unittest.TestCase):
 
     def test_one_store_is_the_sum_a_planner_does_herself(self):
         self.STORES = ("A",)
-        self.assertEqual(self.said(self.curve({"9": (30,), "10": (14,)}, {("A", "10"): 14}), 1), (31.1, 45.0, "In stock 31.1% of the time, so 14 sold counts as 45."))      # 14 of 45 days
+        self.assertEqual(self.said(self.curve({"9": (30,), "10": (18,)}, {("A", "10"): 18}), 1), (40, 45.0, "In stock 40% of the time, so 18 sold counts as 45."))      # 18 of 45 days
+
+    def test_no_size_counts_for_more_than_three_times_what_it_sold(self):
+        # gone after 9 of the 45 days: a fifth of the time, which would be five times over. A launch sells most in its first weeks
+        self.STORES = ("A",)
+        c = self.curve({"9": (40,), "10": (20,)}, {("A", "10"): 9})
+        self.assertEqual(self.said(c, 1), (20, 60.0, "In stock 20% of the time, so 20 sold counts as 60: 3 times what it sold, the most it can."))
+        self.assertEqual((c.low("10"), [float(x) for x in c.share]), (False, [40, 60]))
 
     def test_a_flagship_counts_for_more_than_a_kiosk(self):
         # A sold 100 of the style and had both sizes all the time; B sold 10, and size 10 on 9 of the 45 days: (100 + 10 / 5) / 110 = 92.7%. 55 / 0.927 = 59.3. Counted alike they would be 60%, and 91.7
@@ -138,12 +145,13 @@ class TimeTest(unittest.TestCase):
 
     def test_one_sale_on_the_only_day_never_makes_the_largest_size(self):
         self.STORES = ("A",)
-        for q, days in ((1, 1), (2, 1), (4, 5), (5, 4), (9, 4)):      # fewer than five sold, or there for less than a tenth of the 45 days
+        for q, days in ((1, 1), (2, 1), (4, 1), (4, 5)):
             c = self.curve({"9": (30,), "10": (40,), "11": (q,)}, {("A", "11"): days})
             self.assertEqual((float(c.counted[2]), c.low("11"), max(c.share) == c.share[1]), (q, True, True), (q, days))
-            self.assertEqual(c.note(2), f"In stock {rng.n(round(100 * days / 45, 1))}% of the time, so this share is too low. Too few of it sold, or it was there too briefly, to correct it: raise it yourself.")
+            self.assertEqual(c.note(2), f"In stock {rng.n(round(100 * days / 45, 1))}% of the time, so this share is too low. Too few of it sold to correct it: raise it yourself.")
             self.assertLessEqual(len(c.note(2)), 140)
-        self.assertEqual(round(float(self.curve({"9": (30,), "10": (40,), "11": (5,)}, {("A", "11"): 5}).counted[2])), 45)      # five sold in a ninth of the time: corrected
+        c = self.curve({"9": (30,), "10": (40,), "11": (5,)}, {("A", "11"): 1})      # five sold on one day: three times over, and still the smallest
+        self.assertEqual((float(c.counted[2]), min(c.share) == c.share[2]), (15, True))
 
     def test_too_few_sold_in_all_corrects_nothing(self):
         c = self.curve({"9": (9, 0, 0), "10": (10, 0, 0)}, {("A", "10"): 14})      # 19 of 2 sizes
