@@ -924,7 +924,7 @@ class ColorTest(Firsts):
         self.assertEqual((self.d.row(self.new["Slate", "9"], "Oak Street")[3], self.d.row(self.new["Slate", "9"], "Mill Road")[3]), (TODAY.isoformat(), None))
 
     def test_one_color_in_for_another_joins_and_leaves(self):
-        """The critic of 26 December 2026: both are the style's, and the color that leaves was read to the store as the end of a season."""
+        """Both are the style's, and the color that leaves was read to the store as the end of a season."""
         self.start(("Add", "TR2/Slate", "Main street", {"similar_item": "RUNNER"}))
         c = self.start(("Add", "TR2/Sand", "Main street", {"similar_item": "RUNNER", "from_date": ahead(20)}), ("Take out", "TR2/Slate", "Main street", {"stop_on": ahead(20)}))
         said = next(x for x in self.d.all(rng.NOTICE) if x["range_change"] == c)
