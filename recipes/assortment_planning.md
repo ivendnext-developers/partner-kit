@@ -315,7 +315,7 @@ A size that sold none has no share, and the curve says which of two facts is tru
 - **Measure against the days the style was there, not the dates.** A style that came half way through was short of nothing, and its small sizes, which sold too few to correct, must not shrink beside the others.
 - **Know when it is too little to go by.** A size with fewer than five sold, or in stock less than a tenth of the time, is marked and left as it is. So is every size where they sold under ten each on average. The planner types the share. And where one store's figures do not say the days, nothing is corrected: a half-corrected curve is wrong in a way nobody can see.
 
-A store that sold none of a size, and has no reorder level for it, has no line in the report and counts as having had it. A size that was in stock on none of the days says so, and is not said to have sold none.
+A store that sold none of a size, and has no reorder level for it, has no line in the report and counts as having had it, so an edge size sent to a few stores is corrected too little and never too much. Only the split is corrected: the level a new size starts from is the report's own, from what was sold. A size that was in stock on none of the days says so, and is not said to have sold none.
 
 Each line has a curve of its own, made at the first send and read again at each send, so a share typed for one color moves no other. A share typed after the change was sent counts once the change is taken back and sent again.
 

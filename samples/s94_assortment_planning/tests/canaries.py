@@ -138,7 +138,7 @@ CANARIES = [
     ("typed shares pass no hundred", BY, "typed[i] = min(got, left)", "typed[i] = got", BC + "test_typed_shares_pass_no_hundred_and_the_one_cut_says_so"),
     ("the others share what is left", BY, "left * free[i] / total", "Fraction(100) * free[i] / total", BC + "test_a_typed_share_is_kept_and_the_others_share_what_is_left"),
     ("a size that came and one that never did are told apart", BY, 'if came else "Never received', 'if True else "Never received', BC + "test_two_different_facts_of_a_size_that_sold_none_and_one_that_ran_out"),
-    ("too few sold is said", BY, "0 < self.sold < FEW_SOLD * len(self.rows)", "0 < self.sold < 0", BC + "test_fewer_than_ten_for_each_size_is_too_few"),
+    ("too few sold is said", BY, "self.sold > 0 and not self.enough and", "False and", BC + "test_fewer_than_ten_for_each_size_is_too_few"),
     # a size that was out of stock for a part of the time
     ("a sold-out size counts for the time it was out", BY, "return 100 * sold / there if", "return sold if", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
     ("a flagship counts for more than a kiosk", BY, "in units[style(z)].items():", "in {s: 1.0 for s in units[style(z)]}.items():", BA + "test_a_flagship_counts_for_more_than_a_kiosk"),
@@ -147,7 +147,7 @@ CANARIES = [
     ("one sale on one day is not multiplied", BY, "sold >= LEAST_SOLD and ", "", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
     ("a few days say too little", BY, " and there >= LEAST_THERE else sold", " else sold", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
     ("a curve of too few sales is left as it is", BY, "if self.short(r) and self.enough and", "if self.short(r) and", BA + "test_too_few_sold_in_all_corrects_nothing"),
-    ("a size typed in takes no correction away", BY, 'FEW_SOLD * sum(num(r.get("sold")) > 0 for r in rows)', "FEW_SOLD * len(rows)", BA + "test_a_share_typed_for_a_size_it_never_had_takes_no_correction_away"),
+    ("a size typed in takes no correction away", BY, 'sum(num(r.get("sold")) > 0 or not text(r.get("yours")) for r in rows)', "len(rows)", BA + "test_a_share_typed_for_a_size_it_never_had_takes_no_correction_away"),
     ("a slow style does not speak for a fast one", BY, '((items.row.get(z) or {}).get("variant_of") or z, items.color_of(z))', '""', BA + "test_in_a_category_a_slow_style_does_not_speak_for_a_fast_one"),
     ("a day or two out is not worth a word", BY, "100.0 if there >= NEARLY else there", "there", BA + "test_a_day_or_two_out_is_not_worth_a_word"),
     ("no days from one store, no correction at all", BY, 'known = known and r.get("days_in_stock") is not None', "pass", BA + "test_a_report_that_does_not_say_the_days_works_as_before"),

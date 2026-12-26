@@ -126,7 +126,7 @@ class Curve:
     def __init__(self, rows: list, stores: int = 0, called: str = "its size curve"):
         self.rows, self.stores, self.called, self.wrong = rows, stores, called, []
         self.sold = sum(num(r.get("sold")) for r in rows)
-        self.enough = self.sold >= FEW_SOLD * sum(num(r.get("sold")) > 0 for r in rows)      # sold in all, to correct any size by
+        self.enough = self.sold >= FEW_SOLD * sum(num(r.get("sold")) > 0 or not text(r.get("yours")) for r in rows)      # sold in all, to go by; a size somebody typed in that sold none is not asked for its ten
         self.counted = [self._counted(r) for r in rows]
         left, typed = Fraction(100), {}
         for i, r in enumerate(rows):
@@ -172,7 +172,7 @@ class Curve:
         return f"in stock {n(num(self.rows[i].get('there')))}% of the time"
 
     def few(self) -> bool:
-        return 0 < self.sold < FEW_SOLD * len(self.rows) and not self.typed
+        return self.sold > 0 and not self.enough and not self.typed
 
     def note(self, i: int) -> str:
         """What a person must know of a size before trusting its share."""
@@ -221,7 +221,7 @@ def curve_rows(items: rng.Items, sizes, report: dict, came: dict, stores, days: 
     color: a style that came half way through the dates was short of nothing. Over the stores it is one average, in which a store counts by what
     it sold of that style: a flagship's empty shelf costs more than a kiosk's. The sales are divided by it once. Divided store by store, one pair
     sold on the one day a small store had it would count as ninety. A store that sold none of a size and has no reorder level for it has no line in
-    the report, and counts as having had it. Where the report of one store does not say the days (an older release), nothing is corrected."""
+    the report: it counts as having had it, so an edge size sent to a few stores is corrected too little and never too much. Where the report of one store does not say the days (an older release), nothing is corrected."""
     by: dict = {}
     for z in sizes:
         word = items.size_of(z)

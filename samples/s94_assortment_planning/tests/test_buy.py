@@ -150,6 +150,10 @@ class TimeTest(unittest.TestCase):
         self.assertEqual(([float(x) for x in c.counted], c.low("10"), c.note(1)), ([9, 10], True, "In stock 31.1% of the time, so this share is too low. Too few sold of all sizes together to correct it: raise it yourself."))
         self.assertTrue(c.words().startswith("Only 19 sold: too few to trust these sizes."))
 
+    def test_what_is_too_few_to_trust_is_corrected_nowhere(self):
+        c = self.curve({"9": (12, 0, 0), "10": (12, 0, 0), "11": (0, 0, 0)}, {("A", "10"): 20})      # 24 of 3 sizes, one of which sold none
+        self.assertEqual((c.few(), c.corrected(1), c.low("10")), (True, False, True))
+
     def test_a_share_typed_for_a_size_it_never_had_takes_no_correction_away(self):
         # 20 sold of two sizes is just enough; a third row, hers, sold none
         c = self.curve({"9": (10, 0, 0), "10": (10, 0, 0)}, {("A", "10"): 15}, yours={"14": "10"})
