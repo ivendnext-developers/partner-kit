@@ -802,10 +802,10 @@ def notice_words(pairs: list, items: Items, held: dict, store: str) -> dict:
                      else "ordered here already" if any(p["already"] for p in ps) else "none: a one-off buy" if any(p["result"] == NEVER for p in ps) else "no level: nothing is ordered by itself", *([said(ps[0]["last_day"])] if off else [])])
     if rows:
         body += "<h4>Joins your range</h4>" + _table(["Item", "In range from", *(["First order"] if sent else []), "Reorder levels", *(["Off the shelf by"] if off else [])], rows)
-    comes = {i for _d, _w, i in joins}                       # what joins for a season and stops at its end does not leave the range today
-    if ends := sorted((stop, what) for stop, what, i in leaves if i in comes):
+    comes = {(what, i) for _d, what, i in joins}                     # what joins for a season and stops at its end does not leave the range today
+    if ends := sorted((stop, what) for stop, what, i in leaves if (what, i) in comes):
         body += "<h4>Ordering stops at the end of the season</h4>" + _table(["Item", "Ordering stops on"], [[what, said(stop)] for stop, what in ends])
-    leaves = {k: ps for k, ps in leaves.items() if k[2] not in comes}
+    leaves = {k: ps for k, ps in leaves.items() if k[1:] not in comes}      # red in for blue: blue leaves
     rows = [[what, said(stop), *(n(sum(num((held.get((p["item"], store)) or {}).get(k)) for p in ps)) for k in ("in_stock", "on_order")), *([said(ps[0]["last_day"])] if off else [])] for (stop, what, _i), ps in sorted(leaves.items())]
     if rows:
         body += "<h4>Leaves your range</h4>" + _table(["Item", "Ordering stops on", "In stock today", "On order", *(["Off the shelf by"] if off else [])], rows)
@@ -889,7 +889,8 @@ def carried(pending: list, trouble: int, waits: int = 0, coming: int = 0) -> str
     if pending:
         first = {k: min(str(d) for w, d in pending if w == k) for k in {w for w, _d in pending}}
         words = [f"{what} on {said(first[k])}" for k, what in ((JOIN, "reorder levels start"), (LEAVE, "ordering stops")) if k in first] or [f"the stores that order it already are looked at again on {said(first[KEEP])}"]
-        return f"Not yet: {', '.join([' and '.join(words), *orders])}."
+        long = f"Not yet: {', '.join([' and '.join(words), *orders])}."
+        return long if len(long) <= 140 else long.replace("reorder levels", "levels").replace("not all arrived", "to come").replace("wait for their first order", "wait for them")      # the field holds 140: with both days it was cut inside a word
     if trouble:
         return f"Not finished: {many(trouble, 'line')} could not be done: the store notices say why. Tried daily for {RETRY_DAYS} days; after that, make a new change."
     return "Carried out."

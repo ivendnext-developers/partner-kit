@@ -174,7 +174,8 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("custom_is_retail_store", self.f[rng.CLUSTER_STORE]["store"]["link_filters"])
 
     def test_its_planning_screens_are_its_own(self):
-        page, otb, out, tool, setup, rules = self.m["planning_screens"]
+        last, page, otb, out, tool, setup, rules = self.m["planning_screens"]
+        self.assertEqual(last, {"kind": "page", "name": "week"})      # what a planner opens first in her week, and what a reader may open
         self.assertEqual(otb, {"kind": "page", "name": "otb"})
         self.assertEqual((out["kind"], out["name"], out["line"]["number_card"]), ("page", "deliver", self.m["number_cards"][1]["name"]))
         self.assertEqual((self.m["number_cards"][1]["document_type"], self.m["number_cards"][1]["filters"]), (rng.ALLOCATION, [["workflow_state", "=", rng.DRAFT]]))

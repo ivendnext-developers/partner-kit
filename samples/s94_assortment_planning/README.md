@@ -78,7 +78,7 @@ What a partner usually changes:
 - **Which stores an item is sent to:** `in_range` in `service/deliveries.py`: those that range it. One that another warehouse fills, or that it joins later, is listed and not ticked.
 - **What open to buy counts:** `Open` in `otb.py` has the sum, and `otb_arrived`, `otb_coming` and `otb_buys` in `service/budgets.py` read what goes into it. A buyer's own rules (a reserve for markdowns, a split by supplier) go there.
 - **How a budget is made:** `Plan` in `intake.py` has the sum, and `sales_read` in `service/making.py` reads last year and the stock. A chain that leaves new stores out of last year, or plans by quarter, changes it there.
-- **What the week compares:** `week.py` has the sums: `YEAR` (the same week is 52 weeks back), `RATE` (a season runs on at the rate of its last four weeks) and `classes` (A to 80% of the sales, B to 95%). `service/trading.py` reads what is sold, by the rules of S68 and S93: change all three or none.
+- **What the week compares:** `week.py` has the sums: `YEAR` (the same week is 52 weeks back), `RATE` (a season runs on as last year's weeks did, moved as its last four weeks moved on theirs) and `classes` (A to 80% of the sales, B to 95%). `service/trading.py` reads what is sold, by the rules of S68 and S93: change all three or none.
 - **How far ahead a level starts:** `AHEAD` in `rng.py`, two days before the lead time.
 - **What is suggested for a first plan:** `suggestNew` in `service/page.js`: an item that at least half of a cluster's stores sold.
 - **What needs a look:** `looks` in `service/page.js`.
@@ -183,9 +183,10 @@ A merchandise planner walked a week of her work through 0.10.0, cold, on a chain
 - **What an approver reads first is what will not arrive,** and a small thing that many lines share is said once. A warehouse is no longer told to buy what this very change buys for it.
 - **Last week has a row of its own in the menu,** the department furthest behind stands first, the stores have a total, and the table is copied with a figure a cell.
 - **Send to stores** shares each item by its own category, where a truck brings several. One box sends a part of the whole delivery, and a store can be left out of all of it at once.
-- **An order is late the day after it was due,** not when its month is over: on the 26th an order due on the 15th stood under *Still to come*. *What to do about them today* names every draft request a buyer has yet to submit, with its day, and *Send to stores* says what became of the last deliveries as it opens.
+- **An order is late the day after it was due,** not when its month is over: on the 26th an order due on the 15th stood under *Still to come*. *What to do about them today* says how many draft requests a buyer has yet to submit and by when, and names the first of them, and *Send to stores* says what became of the last deliveries as it opens.
 - **A quantity a store turned into a total says so:** 96 typed first and *in all, shared* chosen after became 576 without a word. A store's box opens on the season the change is for, and a store's notice no longer lists what joins for a season under *Leaves your range*.
 - **Make the budget** fills each category of a department in one press. A store's notice shows color and size in its list, the sizes in their own order. *Stock turn* has two decimals, and says which department a category is part of.
+- *Range change* lists the day each was approved. New comparison dates say that first orders are worked out again.
 - One more page, so one more secret at the install (`week`). No new right.
 
 ### 0.10.0

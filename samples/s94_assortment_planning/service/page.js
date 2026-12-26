@@ -287,7 +287,7 @@
   function drawFirst() {
     var box = put($("first")), sold = S.grid.rows.filter(function (r) { return !quiet(r); }).length;
     box.appendChild(make("div", "ivn-empty-title", S.group + " has no range yet")); if (S.grid.unread) { box.appendChild(make("p", "", "Reading what your stores sold: the first plan can be made from it in a minute or so.")); return; }
-    box.appendChild(make("p", "", sold ? many(sold, "item was", "items were") + " sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + ". Start from that, then correct it." : "Nothing was sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + "."));
+    box.appendChild(make("p", "", sold ? many(sold, "item was", "items were") + " sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + ". Start from that, then correct it. For a season still to come, pick last season's days first, under Sales compared with." : "Nothing was sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + "."));
     if (!S.plans) { box.appendChild(make("p", "", "A range planner starts it.")); return; }
     var row = make("p", "ivn-row"); if (sold) row.appendChild(button("Start from what sold", "ivn-btn-primary", suggest)); row.appendChild(button("Paste from a spreadsheet", "", openPaste)); row.appendChild(button("Start with an empty plan", "", function () { S.grid.clusters.forEach(function (c) { c[2] = 1; }); drawGrid(true); })); box.appendChild(row);
     if (sold) box.appendChild(make("p", "ivn-muted", "An item is suggested for a cluster if at least half its stores sold it."));
@@ -712,7 +712,7 @@
     $("group").addEventListener("change", function () { if (!this.value) return; $("s-from").value = $("s-last").value = ""; try { window.localStorage.setItem("rng:group", this.value); } catch (e) { /* a private window keeps nothing */ } show("first", false); pickGroup(this.value); load(true); });
     $("store").addEventListener("change", function () { S.one = null; load(true); });
     $("compare").addEventListener("change", function () { S.picked = true; show("dates", this.value === "pick"); if (this.value === "pick") { $("from").value = days(S.day, -S.days); $("to").value = days(S.day, -1); } else load(); });
-    $("use-dates").addEventListener("click", function () { if (!period() || $("from").value > $("to").value) { note("Give the first day, and a last day after it.", null, true); return; } S.picked = true; load(); });
+    $("use-dates").addEventListener("click", function () { if (!period() || $("from").value > $("to").value) { note("Give the first day, and a last day after it.", null, true); return; } S.picked = true; load(); if (S.view === "buy" && buyView.state.rows.some(function (r) { return r.first; })) ivnKit.toast("The sizes and the weeks of this change's first orders are worked out again from these dates."); });
     $("see-clusters").addEventListener("click", function () { view("cluster"); }); $("see-store").addEventListener("click", function () { view("store"); }); $("see-buy").addEventListener("click", function () { view("buy"); });
     $("buy-cluster").addEventListener("change", function () { S.buyAt = this.value; load(true); }); buyView.start();
     $("again").addEventListener("click", function () { S.worthNew = true; read(true); });

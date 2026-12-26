@@ -54,6 +54,7 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
     out.seen = [];
     for (const [what, i, v] of opts.do || []) {
       if (what === "type") fire(row(i).first.firstChild.rngQty, v);
+      if (what === "dates") { $("compare").value = "pick"; $("from").value = i; $("to").value = v; $("use-dates").handlers.click[0](); }
       if (what === "way") fire(row(i).first.firstChild.rngWay, v);
       if (what === "made") { fire($("buy-attr"), v); out.kept = P.buy.shown().map((r) => r.name); }
       if (what === "open") P.buy.openLine(P.buy.state.rows[i]);

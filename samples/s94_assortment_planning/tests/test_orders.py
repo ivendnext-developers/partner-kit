@@ -383,6 +383,10 @@ class LevelTest(Firsts):
                 self.d.step(c, "Take back")
                 self.run_pass()
 
+    def test_how_far_it_is_is_never_cut_inside_a_word(self):
+        said = rng.carried([(rng.JOIN, "2026-12-31"), (rng.LEAVE, "2027-08-16")], 0, 2241, 2283)
+        self.assertEqual((said, len(said) <= 140), ("Not yet: levels start on 31 Dec 2026 and ordering stops on 16 Aug 2027, 2,283 lines of first orders to come, 2,241 levels wait for them.", True))
+
     def test_a_one_off_buy_is_carried_out_once_it_has_arrived(self):
         c = self.launch(where="Oak Street", start_levels=0)
         r = self.sent(c)["Purchase", "Oak Street"]["name"]
@@ -918,6 +922,13 @@ class ColorTest(Firsts):
         self.start(("Add", "TR2/Slate", "Main street", {"similar_item": "RUNNER"}))
         self.start(("Take out", "TR2", "Oak Street"))
         self.assertEqual((self.d.row(self.new["Slate", "9"], "Oak Street")[3], self.d.row(self.new["Slate", "9"], "Mill Road")[3]), (TODAY.isoformat(), None))
+
+    def test_one_color_in_for_another_joins_and_leaves(self):
+        """The critic of 26 December 2026: both are the style's, and the color that leaves was read to the store as the end of a season."""
+        self.start(("Add", "TR2/Slate", "Main street", {"similar_item": "RUNNER"}))
+        c = self.start(("Add", "TR2/Sand", "Main street", {"similar_item": "RUNNER", "from_date": ahead(20)}), ("Take out", "TR2/Slate", "Main street", {"stop_on": ahead(20)}))
+        said = next(x for x in self.d.all(rng.NOTICE) if x["range_change"] == c)
+        self.assertEqual((said["joins"], said["leaves"], "Leaves your range" in said["summary"], "end of the season" in said["summary"]), (1, 1, True, False))
 
     def test_one_color_taken_out_leaves_the_others_and_the_sizes_made_later(self):
         self.start(("Add", "TR2", "Main street", {"similar_item": "RUNNER"}))

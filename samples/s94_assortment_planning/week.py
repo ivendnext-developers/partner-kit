@@ -1,7 +1,7 @@
 """S94 — *Assortment planning*: the week (no framework, no network).
 
-What a planner reads on a Monday: each category's week beside the same week last year and beside its plan, which stores it was, which departments a store was; where a season ends at the rate of
-the last four weeks; how often a category's stock turns in a year; and which items make most of a category's sales. ``service/trading.py`` reads what it stands on.
+What a planner reads on a Monday: each category's week beside the same week last year and beside its plan, which stores it was, which departments a store was; where a season ends at the
+pace of the last four weeks on last year; how often a category's stock turns in a year; and which items make most of a category's sales. ``service/trading.py`` reads what it stands on.
 
 The rules, each one a planner can check by hand:
 - A week starts on the site's own first day. *The same week last year* is the one 52 weeks before, so that a Saturday stands beside a Saturday.

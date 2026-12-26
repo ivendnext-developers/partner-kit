@@ -771,6 +771,15 @@
      "read_only": 1
     },
     {
+     "fieldname": "approved_on",
+     "fieldtype": "Date",
+     "label": "Approved on",
+     "no_copy": 1,
+     "depends_on": "approved_on",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
      "fieldname": "carried_out",
      "fieldtype": "Check",
      "label": "Carried out",
@@ -855,7 +864,6 @@
      "fieldtype": "Date",
      "label": "First ordering stops on",
      "no_copy": 1,
-     "in_list_view": 1,
      "read_only": 1
     },
     {
@@ -942,14 +950,6 @@
      "fieldname": "decided",
      "fieldtype": "Data",
      "label": "Decided",
-     "read_only": 1,
-     "hidden": 1,
-     "no_copy": 1
-    },
-    {
-     "fieldname": "approved_on",
-     "fieldtype": "Date",
-     "label": "Approved on",
      "read_only": 1,
      "hidden": 1,
      "no_copy": 1
@@ -4136,6 +4136,10 @@
   }
  ],
  "planning_screens": [
+  {
+   "kind": "page",
+   "name": "week"
+  },
   {
    "kind": "page",
    "name": "plan"

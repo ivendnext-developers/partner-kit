@@ -377,6 +377,12 @@ class PageTest(unittest.TestCase):
         self.assertIn("Launch, 18 to 48, 40% held back", out["seen"][1][0][0][0])
         self.assertIn("288 in 8 stores, 192 held back", out["seen"][1][0][0][2])
 
+    def test_new_dates_say_that_first_orders_are_worked_out_again(self):
+        """The second walk of 26 December 2026: the sizes she had told her head of buying changed when she looked at another season for the next shoe."""
+        dates = lambda fig, **line: self.buy([{**self.ROW, **line}], {"L1": fig}, [["dates", "2026-03-01", "2026-07-31"]])["toasts"]      # noqa: E731
+        self.assertIn("worked out again from these dates", dates(self.FIG, first=1, a_store_gets=6)[-1])
+        self.assertEqual(dates(self.EMPTY, first=0), [])
+
     def test_a_stores_quantity_becomes_the_clusters_total_and_back(self):
         out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["way", 0, "By share"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "By share", "share_total": 132})      # 6 in each of 22 stores
