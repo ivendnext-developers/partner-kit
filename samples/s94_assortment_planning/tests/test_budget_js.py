@@ -76,7 +76,8 @@ class BudgetTest(Page):
         a = copy.deepcopy(SET)
         a["rows"][5][3] = 5000
         out = self.run_(["typed_then", BOX.format("Boots"), ["5,000", "Copy the season"]], otb_set=a)
-        self.assertIn("Boots\t\t5000\t\t5000", out["clip"])
+        self.assertEqual((out.get("clip"), out["toast"]), (None, "Still being worked out. Press Copy again in a moment."))      # never a table of the figures before
+        self.assertIn("Boots\t\t5000\t\t5000", self.run_(["typed_then", BOX.format("Boots"), ["5,000", "Copy the season"]], ["click", "season-copy"], otb_set=a)["clip"])
 
     def test_a_department_whose_categories_hold_the_budgets_stands_with_their_sum(self):
         a = copy.deepcopy(READ)

@@ -66,6 +66,7 @@ class DeliverTest(unittest.TestCase):
         self.assertEqual((out["rest"], self.sent(out, "out_set")), (["The 26 that stay go out on", "2027-02-20"], [{"name": "A1", "items": [], "rest_on": "2027-02-20"}]))
         self.assertIn("What stays at the warehouse goes out on 20 Feb 2027.", out["told"])
         self.assertIsNone(self.run_(OPENED)["rest"])         # all of it goes: there is no rest
+        self.assertNotIn("goes out on", self.run_(OPENED, out_show={**SHOW, "doc": {**DOC, "rest_on": "2027-02-20"}})["told"])      # she held some back, and then sent it all
         sent = self.run_(OPENED, out_show={**held, "doc": {**DOC, "draft": 0, "sent": 1, "rest_on": "2027-02-20"}})
         self.assertEqual(sent["rest"], ["What stays goes out on", "2027-02-20"])      # hers to move after it was sent
         self.assertEqual(self.run_(out_receipts={**RECEIPTS, "due": ["Northgate: 214 held back were to go out on 12 Feb 2027."]})["due"], "Northgate: 214 held back were to go out on 12 Feb 2027.")
@@ -78,12 +79,13 @@ class DeliverTest(unittest.TestCase):
 
     def test_what_is_not_carried_out_yet_stands_on_the_page(self):
         """She opened it for *is anything still to go out?*, and it looked empty."""
-        rows = [["A1", "Spring", "Draft", 0, ""], ["A0", "Boots", "Sent to the warehouse", 1, "9 transfers: 3 drafts, 6 submitted or received; the rest on 15 Jan 2027"], ["A9", "Old", "Sent to the warehouse", 1, "2 transfers: 2 submitted or received. Carried out"]]
-        self.assertEqual(self.run_(open={**OPEN, "open": rows})["still"], ["Not carried out yet", "Spring: not sent yet", "Boots: 9 transfers: 3 drafts, 6 submitted or received; the rest on 15 Jan 2027"])
+        rows = [["A1", "Spring", "Draft", 0, ""], ["A0", "Boots", "Sent to the warehouse", 1, "9 transfers: 3 drafts, 6 submitted or received"], ["A8", "Truck", "Sent to the warehouse", 1, "9 transfers: 9 submitted or received. Carried out; the rest on 15 Jan 2027"], ["A9", "Old", "Sent to the warehouse", 1, "2 transfers: 2 submitted or received. Carried out"]]
+        self.assertEqual(self.run_(open={**OPEN, "open": rows})["still"], ["Not carried out yet", "Spring: not sent yet", "Boots: 9 transfers: 3 drafts, 6 submitted or received", "Truck: 9 transfers: 9 submitted or received. Carried out; the rest on 15 Jan 2027"])
 
     def test_a_year_half_typed_is_no_day(self):
         held = {**SHOW, "items": [item("I10", "10", goes_out=22)]}
-        self.assertEqual(self.sent(self.run_(OPENED, ["choose", "rest", "0002-02-20"], out_show=held), "out_set"), [])
+        out = self.run_(OPENED, ["choose", "rest", "0002-02-20"], out_show=held)
+        self.assertEqual((self.sent(out, "out_set"), out["note"]), ([], ""))      # she is still typing it
         out = self.run_(OPENED, ["choose", "rest", "2026-02-20"], out_show=held)      # last year's: the slip of every January, and nobody would ever have been told
         self.assertEqual((self.sent(out, "out_set"), out["note"], out["rest"][1]), ([], "20 Feb 2026 has gone by. Pick the day the rest is to go out.", ""))
 
@@ -91,6 +93,8 @@ class DeliverTest(unittest.TestCase):
         """The walk of 26 December 2026: 88 pairs on the sheet and 42 on the screen, twice: the table was of the split before."""
         after = {**self.WHO, "rows": [["Pier 9", 38, 0, 2, ""], ["Airport", 4, 5, 0, ""]], "said": []}
         out = self.run_(OPENED, ["typecopy", "Airport gets, size 10", "3"], rest=450, out_who=[self.WHO, after])
+        self.assertEqual((out.get("clip"), out["toast"]), (None, "Still being worked out. Press Copy again in a moment."))
+        out = self.run_(OPENED, ["typecopy", "Airport gets, size 10", "3"], ["click", "who-copy"], rest=450, out_who=[self.WHO, after])
         self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Spring", "Gets in all", "Has of these", "Coming", "Why nothing"], ["Pier 9", "38", "0", "2", ""], ["Airport", "4", "5", "0", ""], ["All stores", "42", "5", "2"], ["Stays at the warehouse", "2"]])
         self.assertEqual(out["copies"], 1)
 

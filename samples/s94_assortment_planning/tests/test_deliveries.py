@@ -591,7 +591,7 @@ class FollowTest(Out):
         self.assertEqual((self.a(self.name)["how_far"], self.a(self.name)["carried_out"], self.a(self.name)["needs_look"]), ("7 transfers: 4 drafts, 1 on its way, 1 submitted or received, 1 deleted or canceled.", 0, ""))
         self.run_pass(3)
         self.assertIn("Still drafts, 3 days on: ", self.a(self.name)["needs_look"])
-        self.assertIn([self.name, "Receipt PR-1", "Sent to the warehouse", 1, "needs a look"], self.svc.out_list(self.d))
+        self.assertIn([self.name, "Receipt PR-1", "Sent to the warehouse", 1, "needs a look"], self.svc.out_list(self.d, TODAY))
         for s in ("Harbour Mall", "Pier Nine", "Union Square", "Station Hall"):
             self.d.move(self.e[s])
         self.d.take_in(self.e["Old Town"])

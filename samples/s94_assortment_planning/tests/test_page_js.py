@@ -368,19 +368,21 @@ class PageTest(unittest.TestCase):
         """The walk of 26 December 2026: six weeks of a sandal at the pace of October was one pair a store; and 144 pairs stood beside an empty box."""
         ok = {"state": "ok", "figs": {"L1": {**self.FIG, "line": {**self.LINE, "a_store_gets": 17, "modified": "12"}}}, "currency": "USD", "clash": [], "gone": []}
         typed = lambda **line: self.buy([{**self.ROW, **line}], {"L1": self.EMPTY}, [["way", 0, "weeks"], ["type", 0, "6"]], first=ok)["rows"][0][0]      # noqa: E731
-        other = "It joins for another season: pick last year's days under Sales compared with"
+        other = "As sold 3 Aug 2026 to 31 Jan 2027, another season: pick its days under Sales compared with"
         self.assertNotIn(other, typed())                     # it joins on 14 March; a year before is 15 March 2026, outside 3 August to 31 January, but it joins within 45 days of them
         self.assertIn(other, typed(from_date="2027-05-01"))
         self.assertNotIn(other, typed(from_date="2027-10-01"))      # October a year before is among them
         out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 24}], {"L1": {**self.FIG, "line": {**self.LINE, "a_store_gets": 24}}}, [["way", 0, "weeks"]])
         self.assertIn("24 a store, until you type the weeks", out["rows"][0][0])
 
-    def test_a_copy_pressed_right_after_typing_waits_for_its_budget_too(self):
+    def test_a_copy_pressed_right_after_typing_is_of_nothing_older(self):
         """The line was right and the sentence under it was the one from before: one sheet, two answers."""
         fig = lambda q, m: {**self.FIG, "called": "TR2, Slate", "code": "TR2", "at": "Main street", "a_store": q, "line": {**self.LINE, "a_store_gets": q, "modified": m}}      # noqa: E731
         a = lambda q, m: {"state": "ok", "figs": {"L1": fig(q, m)}, "buys": {"TR2": [["Ace", "TR2-9", "2027-03", q]]}, "orders": {"TR2": []}, "currency": "USD", "left": 0, "clash": [], "gone": []}      # noqa: E731
-        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, [["typecopy", 0, "18"]], split=a(6, "11"), first={**a(18, "12"), "wait": 40}, beside=[{"state": "ok", "said": ["buys 6"]}, {"state": "ok", "said": ["buys 18"], "wait": 40}])
-        self.assertEqual((out["clip"].split("\n")[-1], out["copies"]), ("buys 18", 1))
+        more = lambda: {"split": a(6, "11"), "first": {**a(18, "12"), "wait": 40}, "beside": [{"state": "ok", "said": ["buys 6"]}, {"state": "ok", "said": ["buys 18"], "wait": 40}]}      # noqa: E731
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, [["typecopy", 0, "18"]], **more())
+        self.assertEqual((out.get("clip"), out["toasts"]), (None, ["Still being worked out. Press Copy again in a moment."]))
+        self.assertEqual(self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, [["typecopy", 0, "18"]], copy=1, **more())["clip"].split("\n")[-1], "buys 18")
 
     def test_a_line_with_no_first_order_still_says_what_needs_a_look(self):
         """A sandal with no first order could never have arrived, and she read so once her change had gone."""
@@ -416,7 +418,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual([b["buys"] for v, b in out["sent"] if v == "beside"], [[["Ace", "TR2-9", "2027-03", 144]]])
         self.assertEqual(out["budget"], [[said[0], "rng-otb-over"], [said[1], ""]])
         self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [      # a size a column; and what is bought apart, the part held back in it
-            ["What the stores get", "Code", "Where", "Stores", "9", "10", "In all", "Held back", "Lasts", "At list price, USD", "At cost, USD"], ["TR2, Slate", "TR2", "Main street", "22", "44", "88", "132", "12", "About 2 weeks", "15840", "6600"], ["The whole change", "", "", "", "44", "88", "132", "12", "", "15840", "6600"], [""],
+            ["What the stores get", "Code", "Where", "Stores", "9", "10", "In all", "Ordered there already", "Held back", "Lasts", "At list price, USD", "At cost, USD"], ["TR2, Slate", "TR2", "Main street", "22", "44", "88", "132", "", "12", "About 2 weeks", "15840", "6600"], ["The whole change", "", "", "", "44", "88", "132", "", "12", "", "15840", "6600"], [""],
             ["To buy, with what is held back", "Code", "For", "Needed by", "9", "10", "In all", "Cost of one, USD", "At cost, USD"], ["TR2, Slate", "TR2", "Central", "2027-02-12", "48", "96", "144", "50", "7200"], ["To buy in all", "", "", "", "48", "96", "144", "", "7200"], [""], *([w] for w in said)])
 
     def test_a_quantity_is_typed_saved_and_its_split_shown(self):

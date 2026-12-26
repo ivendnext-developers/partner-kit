@@ -42,7 +42,7 @@
     pickFrom(S.from);
   }
   function still() {      /* what is not carried out yet, on the page and not only in its list: she asked what is still to go out, and it looked empty */
-    var box_ = put($("still")), open = S.open.filter(function (o) { return !o[3] || (o[4] || "").indexOf("Carried out") < 0; }); show("still", open.length > 0); if (!open.length) return; box_.appendChild(make("b", "", "Not carried out yet"));
+    var box_ = put($("still")), open = S.open.filter(function (o) { return !o[3] || !/Carried out/.test(o[4] || "") || /the rest on/.test(o[4]); }); show("still", open.length > 0); if (!open.length) return; box_.appendChild(make("b", "", "Not carried out yet"));
     open.slice(0, 8).forEach(function (o) { var p = make("p"), b = make("button", "ivn-btn rng-link", o[1]); b.type = "button"; b.dir = "auto"; b.addEventListener("click", function () { S.stores = {}; show("new", false); note("Opening…"); load(o[0]); }); p.appendChild(b); p.appendChild(make("span", "ivn-muted", ": " + (o[3] ? o[4] || "being drafted" : "not sent yet"))); box_.appendChild(p); });
     if (open.length > 8) box_.appendChild(make("p", "ivn-muted", n(open.length - 8) + " more under Goods to send."));
   }
@@ -136,7 +136,7 @@
   function can() { return !!S.doc && !!S.doc.draft && !S.busy; }
   function same(g, k) { var v = g.items[0][k]; return g.items.every(function (x) { return x[k] === v; }) ? v : null; }
   function box(value, label, press, off, hint) {      /* a number that is saved when it is left; Enter goes to the box under it */
-    var i = make("input", "ivn-input rng-out-box"); i.type = "number"; i.min = "0"; i.step = "any"; i.value = value == null ? "" : String(value); i.placeholder = hint || ""; i.disabled = !!off; i.setAttribute("aria-label", label); i.setAttribute("inputmode", "numeric"); i.rngWas = i.value;
+    var i = make("input", "ivn-input rng-out-box"); i.type = "number"; i.min = "0"; i.step = "any"; i.value = value == null ? "" : String(value); i.placeholder = hint || ""; i.disabled = !!off; i.setAttribute("aria-label", label); i.setAttribute("inputmode", "numeric"); i.rngWas = i.value; window.rngTyped(i);
     var go = function () { if (i.value === i.rngWas || S.drawing) return; i.rngWas = i.value; press(i.value === "" ? null : Math.max(0, Number(i.value) || 0)); }; i.addEventListener("change", go); i.addEventListener("blur", go);      /* once, also when the page was drawn again meanwhile */
     i.addEventListener("keydown", function (e) { if (e.key !== "Enter") return; e.preventDefault(); var td = i.parentNode, tr = td.parentNode, at = Array.prototype.indexOf.call(tr.children, td), to = tr.nextSibling && tr.nextSibling.children[at]; to = to && to.querySelector("input:not([disabled])"); if (to) { to.focus(); to.select(); } else i.blur(); });
     return i;
@@ -172,10 +172,10 @@
       box_.appendChild(make("p", "", many(some.length, "store") + (some.length === 1 ? " gets " : " get ") + many(sum(some, function (r) { return r[1]; }), "unit") + (d.draft ? "." : ", as it was sent."))); a.said.forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; box_.appendChild(p); });
       heads("who-heads", [["Store"], ["Gets in all", 1], ["Has of these", 1], ["Coming", 1], ["Why nothing"]]);
       a.rows.forEach(function (r) { var tr = make("tr"); tr.appendChild(storeCell(r[0])); [r[1], r[2], r[3]].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); tr.appendChild(make("td", "ivn-muted", r[4])); body.appendChild(tr); });
-      S.whose = a.rows; if (S.copy) copyWho();
+      S.whose = a.rows;
     });
   }
-  function copyWho() { S.copy = !S.whose; if (S.copy) return;      /* copied once it is worked out */
+  function copyWho() { if (!S.whose) { window.rngWait(); return; }
     var d = S.doc, held = heldBack(); window.rngCopy([[S.doc.allocation_title, "Gets in all", "Has of these", "Coming", "Why nothing"]].concat(S.whose, [["All stores"].concat([1, 2, 3].map(function (k) { return sum(S.whose, function (r) { return r[k]; }); }))], held > 0 ? [["Stays at the warehouse" + (d.rest_on ? ", to go out on " + said(d.rest_on) : ""), held]] : [])); }
   function heldBack() { return sum(S.items, function (x) { return Math.max(0, x.may - x.goes_out); }); }
 
@@ -208,7 +208,7 @@
     b.addEventListener("click", function () { S.nothing[store] = 1; everything(null, { store: store, ticked: 0 }); ivnKit.toast(store + " is off every item of this delivery."); }); if (td.textContent) td.appendChild(make("br")); td.appendChild(b);
   }
   function gets(x, line) {      /* what a store gets, typed over where a person wants; emptied, it is the split's again */
-    var u = unit(x), i = box(line[TICKED] ? line[GETS] / u : null, line[STORE] + " gets" + (x.size ? ", size " + x.size : ""), function (v) { set([x.name], null, { store: line[STORE], gets: v == null ? null : v * u }); }, !can()); if (line[TYPED]) { i.className += " is-typed"; i.title = "Typed. Empty it to go back to the split."; } return i;
+    var u = unit(x), i = box(line[TICKED] ? line[GETS] / u : null, line[STORE] + " gets" + (x.size ? ", size " + x.size : ""), function (v) { delete S.nothing[line[STORE]]; set([x.name], null, { store: line[STORE], gets: v == null ? null : v * u }); }, !can()); if (line[TYPED]) { i.className += " is-typed"; i.title = "Typed. Empty it to go back to the split."; } return i;
   }
   function storeCell(name) { var td = make("td", "", name); td.dir = "auto"; return td; }
   function oneSize(g, x) {
@@ -241,7 +241,7 @@
     inTurn(function () {
       if (!S.doc || S.doc.name !== name) return; var b = { name: name, items: names, set: put_ || {} }; for (var k in store || {}) b[k] = store[k];
       return post("out_set", b).then(function (a) {
-        if (!S.doc || S.doc.name !== name) return; if (a.state !== "ok") { S.held = (a.why || "It was not saved.") + " The page shows what is saved: look, and type it again."; note(S.held, true); load(name, function () { note(S.held || a.why, true); }); return; }
+        if (!S.doc || S.doc.name !== name) return; if (a.state !== "ok") { S.nothing = {}; S.held = (a.why || "It was not saved.") + " The page shows what is saved: look, and type it again."; note(S.held, true); load(name, function () { note(S.held || a.why, true); }); return; }
         var by = {}; a.items.forEach(function (x) { by[x.name] = x; }); S.items = S.items.map(function (x) { return by[x.name] || x; }); for (var i in a.stores) S.stores[i] = a.stores[i]; if (a.said) { note(a.said); S.held = a.said; }
         if (S.waits <= 1) { redraw(); who(); }      /* more was typed meanwhile: drawn once, after the last */
       });

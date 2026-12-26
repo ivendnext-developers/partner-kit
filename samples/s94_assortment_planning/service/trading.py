@@ -222,8 +222,8 @@ class TradingWeeks:
                 refuse("This store was not found. Press Back, and pick it again.")
             rows, under = self.styles_at(door, seen.site, _company, w, seen.under(category), store), set(seen.under(category))
             late = {k: v for k, v in (w.t.open.basis.due_on or {}).items() if k[0] in under and rng.day(k[1]) < seen.site.today and rng.day(k[1]) >= seen.site.today - datetime.timedelta(days=LATE_DAYS)}      # for the whole chain: an order names no store
-            return {"styles": rows, "said": week.behind_said([(r[1], r[2][0], r[2][2]) for r in rows], category, store) if rows else "",
-                    "late": f"{rng.n(sum(v[1] for v in late.values()))} of {category} are late from your suppliers, for the whole chain, since {rng.said(min(k[1] for k in late))}: press Late on Open to buy to see which." if late else ""}
+            return {"styles": rows, "said": week.behind_said([(r[1], r[2][0], r[2][2]) for r in rows], category, store) if rows and all(w.t.has_last(k) for k in w.weeks) else "",      # in a first year there is nothing to be less than, and the page says so
+                    "late": f"{rng.n(sum(v[1] for v in late.values()))} units of {category} are late from your suppliers, for the whole chain, since {rng.said(first := min(k[1] for k in late))}" + (": press Late on Open to buy to see which." if w.t.open.counts_late(otb.month_of(first)) or otb.month_of(first) == w.t.open.now else ".") if late else ""}
         if category in seen.groups:
             return {"stores": self.store_rows(w, category), "pace": w.pace(category)}
         if not isinstance(store, str) or store not in w.stores:

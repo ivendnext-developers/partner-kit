@@ -25,7 +25,7 @@ import time
 import rng
 import send
 from page import refuse
-from retailer import Late, Site, TenantError, by_names, child
+from retailer import Late, Site, TenantError, by_names, child, together
 
 SE, SED = "Stock Entry", "Stock Entry Detail"
 ITEMS_MAX = 500                      # items in one allocation, each size one
@@ -69,32 +69,32 @@ class SendToStores:
             depth.append([g["name"], len(stack)])
             stack.append(g["rgt"])
         places = seen.site.stores
-        return {"elsewhere": "", "today": seen.site.today.isoformat(), "groups": depth, "warehouses": sorted(([w, int(rng.num(x.get("custom_is_retail_store")))] for w, x in places.items() if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))), key=lambda w: (w[1], w[0])), "open": SendToStores.out_list(door)}
+        return {"elsewhere": "", "today": seen.site.today.isoformat(), "groups": depth, "warehouses": sorted(([w, int(rng.num(x.get("custom_is_retail_store")))] for w, x in places.items() if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))), key=lambda w: (w[1], w[0])), "open": SendToStores.out_list(door, seen.site.today)}
 
     @staticmethod
-    def out_list(door) -> list:
+    def out_list(door, today: datetime.date) -> list:
         """The allocations not sent yet and those not carried out, then the last few that are: [name, title, state, sent, how far, or that it needs a look]."""
-        rest = lambda r: f"the rest on {rng.said(r['rest_on'])}" if r.get("rest_on") else ""      # noqa: E731
+        rest = lambda r: f"the rest on {rng.said(r['rest_on'])}" if r.get("rest_on") and (not rng.num(r["carried_out"]) or rng.day(r["rest_on"]) >= today) else ""      # noqa: E731 — a day passed is not said of a delivery that is carried out
         rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "workflow_state", "decided", "how_far", "carried_out", "needs_look", "rest_on"], [["canceled_on", "is", "not set"], ["decided", "!=", rng.NO]], order_by="modified desc", limit=60)
         return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "; ".join(filter(None, ["needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).rstrip("."), rest(r)]))] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
 
-    def due_out(self, door, seen) -> list:
-        """What was held back until a day that has come: a sentence each, until it is sent out. Of a receipt the last day somebody gave counts, whichever delivery it stands on; one of goods that were there already is
-        said until its day is taken away."""
-        today, sent = seen.site.today, [["decided", "=", send.SENT], ["canceled_on", "is", "not set"]]
-        fields = ["name", "allocation_title", "warehouse", "receipt", "rest_on", "creation"]
-        rows = door.rows(rng.ALLOCATION, fields, [["rest_on", "between", [(today - datetime.timedelta(days=DUE_DAYS)).isoformat(), today.isoformat()]], *sent], order_by="creation desc, name desc")
-        days = {r["receipt"]: r["rest_on"] for r in sorted(by_names(lambda b: door.rows(rng.ALLOCATION, fields, [["receipt", "in", b], ["rest_on", "is", "set"], *sent]), {r["receipt"] for r in rows if r.get("receipt")}), key=lambda r: (str(r["creation"]), r["name"]))}
-        out, had = [], set()
-        for r in rows:
-            if r.get("receipt") in had or len(out) == LOOKED_AT:
-                continue
-            had |= {r["receipt"]} if r.get("receipt") else set()
+    def due_out(self, door, seen, place: str) -> list:
+        """What was held back at a warehouse until a day that has come: a sentence each, until it is sent out. Of a receipt the last day somebody gave counts, whichever delivery it stands on; one of goods that were
+        there already is said until its day is taken away."""
+        today, sent = seen.site.today, [["warehouse", "=", place], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"]]
+        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "receipt", "rest_on", "creation"], [["rest_on", ">=", (today - datetime.timedelta(days=DUE_DAYS)).isoformat()], *sent], order_by="creation desc, name desc")
+        last: dict = {}
+        for r in rows:                                       # the newest first
+            last.setdefault(r.get("receipt") or r["name"], r)
+        due = [r for r in last.values() if rng.day(r["rest_on"]) <= today]
+        left = dict(zip([r["name"] for r in due if r.get("receipt")], together([lambda r=r: sum(self.brought(door, seen.site, r["receipt"], place).values()) for r in due if r.get("receipt")], 6)))
+        out = []
+        for r in due:
             if not r.get("receipt"):
                 out.append(f"{r['allocation_title']}: what was held back was to go out on {rng.said(r['rest_on'])}. Send it from What is there now; then open this one and take the day away.")
-            elif rng.day(days[r["receipt"]]) <= today and (left := sum(self.brought(door, seen.site, r["receipt"], r["warehouse"]).values())):
-                out.append(f"{r['allocation_title']}: the rest was to go out on {rng.said(days[r['receipt']])}. {rng.n(left)} of receipt {r['receipt']} are still at {r['warehouse']}: pick it below to send them.")
-        return out
+            elif left[r["name"]]:
+                out.append(f"{r['allocation_title']}: the rest was to go out on {rng.said(r['rest_on'])}. {rng.n(left[r['name']])} of receipt {r['receipt']} are still at {place}: pick it below to send them.")
+        return out[:LOOKED_AT]
 
     @staticmethod
     def may_send(seen) -> None:
@@ -108,8 +108,10 @@ class SendToStores:
             before.add(r["receipt"])
             days.update({r["receipt"]: r["rest_on"]} if r.get("rest_on") else {})
         since = seen.site.today - datetime.timedelta(days=DUE_DAYS)
-        rows = seen.site.receipts(self.place_of(seen, body), {k for k, d in days.items() if rng.day(d) >= since})[:200]      # one whose rest is still to go out is listed however old it is
-        return {"receipts": [[*r[:4], int(r[0] in before), r[4], rng.said(days.get(r[0]))] for r in rows], "due": self.due_out(door, seen)}
+        held, place = {k for k, d in days.items() if rng.day(d) >= since}, self.place_of(seen, body)
+        rows = seen.site.receipts(place, held)
+        rows = [r for r in rows if r[0] in held] + [r for r in rows if r[0] not in held][:200]      # one whose rest is still to go out is listed first, however old it is and however many came since
+        return {"receipts": [[*r[:4], int(r[0] in before), r[4], rng.said(days.get(r[0]))] for r in rows], "due": self.due_out(door, seen, place)}
 
     @staticmethod
     def brought(door, site: Site, receipt: str, warehouse: str, but: str = "") -> dict:
@@ -278,7 +280,7 @@ class SendToStores:
         if doc.get("drafted_on") and not rng.num(doc.get("carried_out")) and not doc.get("canceled_on"):
             self.follow_one(door, seen.site, doc)            # looked at now, not as it was this morning
             doc = self.head(door, doc["name"])
-        return {"doc": self.out_head(door, doc), "items": [self.brief(x) for x in self.load(door, doc["name"])], "open": self.out_list(door)}
+        return {"doc": self.out_head(door, doc), "items": [self.brief(x) for x in self.load(door, doc["name"])], "open": self.out_list(door, seen.site.today)}
 
     def page_out_stores(self, door, seen, body: dict) -> dict:
         self.may_send(seen)
@@ -425,6 +427,8 @@ class SendToStores:
             return {"sent": 0, "said": f"Put {rng.many(len(wrong), 'item')} right first.", "look": wrong[:50]}
         if not any(rng.num(x["goes_out"]) for x in items):
             refuse("No store gets anything yet, so there is nothing to send.")
+        if doc.get("rest_on") and not any(send.can_send(x) > rng.num(x["goes_out"]) + 1e-6 for x in items):      # she held a part back, and then sent it all
+            door.update(rng.ALLOCATION, doc["name"], {"rest_on": None})
         title = rng.text(body.get("title"))
         if title and title != doc["allocation_title"]:
             door.update(rng.ALLOCATION, doc["name"], {"allocation_title": title[:140]})

@@ -267,6 +267,26 @@ class NothingTest(Out):
         self.out("send", name=part)
         self.assertEqual((len(self.due()), [r[0] for r in self.out("receipts", warehouse="Depot")["receipts"]]), (1, ["PR-1"]))
 
+    def test_a_part_held_back_and_then_sent_has_no_day(self):
+        name = self.example()
+        self.set(name, set={"send_percent": 50})
+        self.out("set", name=name, items=[], rest_on="2027-02-20")
+        self.set(name, set={"send_percent": 100, "most": 0})
+        self.out("send", name=name)
+        self.assertIsNone(self.a(name)["rest_on"])           # nobody is mailed of a rest there is not
+
+    def test_a_receipt_whose_rest_is_due_is_listed_however_many_came_since(self):
+        self.d.t["Purchase Receipt"]["PR-1"]["posting_date"] = ago(25)
+        for k in range(205):
+            self.d.brought(f"PX-{k}", "Depot", (self.ten, 1))
+        name = self.example()
+        self.set(name, set={"send_percent": 50})
+        self.out("set", name=name, items=[], rest_on=TODAY.isoformat())
+        self.out("send", name=name)
+        a = self.out("receipts", warehouse="Depot")
+        self.assertEqual((a["receipts"][0][0], len(a["receipts"]), len(a["due"])), ("PR-1", 201, 1))
+        self.assertEqual(self.out("receipts", warehouse="Oak Street")["due"], [])      # it is not there to be picked
+
     def test_the_rest_sent_out_is_due_no_more(self):
         name = self.example()
         self.set(name, set={"send_percent": 50})
@@ -331,6 +351,10 @@ class StylesTest(Trading):
         self.d.till("Pier 1", "Pier 9")
         self.d.rang("SHOE", 700, 7, LAST, till="Pier 1", store="Pier 9")
         self.assertEqual(self.where(category="Shoes", store="Pier 9")["said"], "Pier 9 sold nothing of Shoes in these weeks last year.")
+        for k in [k for k, x in self.d.t["POS Invoice"].items() if x["posting_date"] < "2027-01-01"]:
+            del self.d.t["POS Invoice"][k]
+        self.wk(fresh=1)
+        self.assertEqual(self.where(category="Shoes", store="Oak Street")["said"], "")      # a chain in its first year: iVendNext holds no last year to say that of
 
     def test_what_is_late_from_the_suppliers_stands_beside_what_is_missing(self):
         """Roanoke's nines were on an order eleven days late, and the page that missed them did not say so."""
@@ -338,7 +362,10 @@ class StylesTest(Trading):
         self.d.buy("SHOE", 10, 500, "2027-02-20")            # not due yet
         self.d.buy("SHOE", 10, 500, "2026-01-20")            # a year old: nobody closed it
         self.wk(fresh=1)
-        self.assertEqual(self.styles()["late"], "6 of Shoes are late from your suppliers, for the whole chain, since 1 Feb 2027: press Late on Open to buy to see which.")
+        self.assertEqual(self.styles()["late"], "6 units of Shoes are late from your suppliers, for the whole chain, since 1 Feb 2027: press Late on Open to buy to see which.")
+        self.d.buy("SHOE", 1, 50, "2027-01-20")              # before the first month with a budget: Late does not count it
+        self.wk(fresh=1)
+        self.assertEqual(self.styles()["late"], "7 units of Shoes are late from your suppliers, for the whole chain, since 20 Jan 2027.")
 
     def test_nothing_is_kept_and_a_reader_may_ask(self):
         self.wk()
@@ -376,6 +403,13 @@ class HeldTest(Worth):
         a, b = self.range("RUN", class_here="B", classed_in="Shoes", sales_value=10), self.range("HAT", class_here="A", classed_in="Shoes", sales_value=90)
         self.run_pass()
         self.assertEqual([self.d.t[rng.RANGE][n]["class_place"] for n in (b, a)], ["1 Shoes 00000", "1 Shoes 00001"])
+        self.worth()
+        self.run_pass()
+        for n in (a, b):                                     # as 0.11.0 left them: no place, and nothing of the chain
+            self.d.update(rng.RANGE, n, {"class_place": "", "sales_in_chain": 0})
+        self.run_pass()
+        self.run_pass()
+        self.assertEqual([self.d.t[rng.RANGE][n]["sales_in_chain"] for n in (a, b)], [1920, 20])
 
     def test_a_department_none_of_whose_categories_is_read_says_so_once(self):
         """Two hundred categories nobody has read are no two hundred lines before the first class."""

@@ -152,6 +152,8 @@ class Worth:
         for r in door.rows(rng.RANGE, ["name", "classed_in", "sales_value"], [["class_here", "is", "set"], ["class_here", "!=", NOT_READ], ["class_place", "is", "not set"]]):
             old.setdefault(r["classed_in"] or "", []).append(r)
         out += [x for g, rows in old.items() for x in placed(g, rows)]
+        if old:                                              # and what the chain sold of it, from the readings that are kept
+            door.update_many(rng.READING, [{"name": r["name"], "written_on": None} for r in door.rows(rng.READING, ["name"], [["store", "is", "not set"], ["item_group", "is", "set"], ["written_on", "is", "set"]])])
         if out and (lost := door.update_many(rng.RANGE, list({x["name"]: x for x in out}.values()))):
             raise TenantError(f"{len(lost)} range lines could not be saved", 417)
         return len(out)
