@@ -43,10 +43,22 @@ class SheetTest(unittest.TestCase):
         self.assertEqual((round(x.ends, 2), x.intake), (1476.13, 576))
 
     def test_a_month_after_the_plan_counts_as_last_years_and_else_at_the_plans_own_rate(self):
-        # March's four weeks: April sold 900 a year ago, 28 of 30 days: 840
-        self.assertEqual(round(bags(4, 0, 1100, 880, 1320, last={**LAST, ("Bags", "2026-04"): 900}).at("Bags", MAR).ends, 2), 840)
+        # March's four weeks: April sold 900 a year ago; March is planned at 1,320 for 1,200, a tenth up, so April counts as 990: 28 of its 30 days are 924
+        self.assertEqual(round(bags(4, 0, 1100, 880, 1320, last={**LAST, ("Bags", "2026-04"): 900}).at("Bags", MAR).ends, 2), 924)
+        self.assertEqual(bags(4, 0, 1100, 880, 1320, last={**LAST, ("Bags", "2026-04"): 900}).at("Bags", MAR).ahead, "April 2027 is not planned yet: it counts as last year's, 10% up, as March 2027 is planned.")
         # a chain that began in October has none: March's own 1,320 in 31 days, for 28 days: 1,192.26
         self.assertEqual(round(bags(4, 0, 1100, 880, 1320, last={}, first="2026-10-01").at("Bags", MAR).ends, 2), 1192.26)
+
+    def test_which_growth_a_month_nobody_planned_counts(self):
+        """The walk of 26 December 2026: a season planned 8% up looked into August and September at last year's bare sales, and only a closed text said so."""
+        last = {**LAST, ("Bags", "2026-04"): 900, ("Bags", "2026-05"): 620}
+        ahead = lambda w, *v: bags(w, *v, last=last).at("Bags", otb.plus(DEC, len(v) - 1)).ahead      # noqa: E731
+        self.assertEqual(ahead(8, 0, 1100, 880, 1080), "April 2027 and May 2027 are not planned yet: they count as last year's, 10% down, as March 2027 is planned.")
+        self.assertEqual(ahead(8, 0, 1100, 880, 1200), "April 2027 and May 2027 are not planned yet: they count as last year's.")
+        # planned at more than twice its last year: a category that has just begun says nothing of what follows; one that is planned to sell nothing goes on so
+        self.assertEqual((ahead(4, 0, 1100, 880, 2500), ahead(4, 0, 1100, 880, 0)), ("April 2027 is not planned yet: it counts as last year's.", "April 2027 is not planned yet: it counts as last year's, 100% down, as March 2027 is planned."))
+        self.assertEqual([round(bags(4, 0, 1100, 880, v, last=last).at("Bags", MAR).ends, 2) for v in (2500, 0)], [840, 0])      # 900 x 28 / 30
+        self.assertEqual((ahead(0, 0, 1100, 880, 1320), bags(4, 0, 1100, 880, 1320).at("Bags", JAN).ahead), ("", ""))      # no weeks; the weeks stay within what is planned
 
     def test_a_season_that_ends_with_nothing(self):
         # 0 weeks: 1,100 - 2,000: nothing, 900 left; 880 of it sells; March needs 1,320 - 20 = 1,300
@@ -103,7 +115,7 @@ class SheetTest(unittest.TestCase):
 
 class MissingTest(unittest.TestCase):
     def test_what_is_still_to_be_given_is_said_and_nothing_is_guessed(self):
-        self.assertEqual(plan({("Bags", JAN): T(1100, 4)}).at("Bags", JAN)[2:6], (None, 4, 800, None))      # December is not planned; four weeks after January: February a year ago
+        self.assertEqual(plan({("Bags", JAN): T(1100, 4)}).at("Bags", JAN)[2:6], (None, 4, 880, None))      # December is not planned; four weeks after January: February a year ago, 800, up by the tenth January is planned up
         self.assertEqual(plan({("Bags", JAN): T(1100, 4)}).at("Bags", JAN).why, "Give December 2026 its planned sales first: each month starts with what the one before it ends with.")
         self.assertEqual(plan({("Bags", DEC): T(0, None), ("Bags", FEB): T(880, 4)}).at("Bags", FEB).why, "Give January 2027 its planned sales first: each month starts with what the one before it ends with.")
         self.assertEqual(plan({("Bags", DEC): T(0, None), ("Bags", JAN): T(1100, None)}).at("Bags", JAN).why, "Say how many weeks of stock to end with.")

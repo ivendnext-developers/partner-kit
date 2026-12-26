@@ -17,7 +17,7 @@ global.ivnKit = { toast(w) { page.toast = w; }, openDialog: (d) => { d.open = tr
 const answers = opts.answers || {};
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""); sent.push([verb, JSON.parse(req.body)]); let a = answers[verb]; if (Array.isArray(a)) a = a.length > 1 ? a.shift() : a[0]; at_once.now += 1; at_once.most = Math.max(at_once.most, at_once.now); return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); }, (a && a.wait) || 0)); };
 const $ = document.getElementById; ["views", "pickers", "company-f", "season-card", "month-card", "older", "make-card", "sheet-card", "since", "make-older", "week-card", "weeks-card", "week-since", "week-back"].forEach((x) => { $(x).hidden = true; });
-["week.js", "budget.js"].forEach((f) => { (0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", f), "utf8")); });
+["copy.js", "week.js", "budget.js"].forEach((f) => { (0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", f), "utf8")); });
 const fire = (e, k, more) => (e.handlers[k] || []).forEach((f) => f.call(e, { target: e, preventDefault() { page.prevented = (page.prevented || 0) + 1; }, ...more })), rest = () => new Promise((r) => setTimeout(r, opts.rest || 30));
 const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] === label)[0], press = (label) => every((e) => e.tag === "button" && (e.attrs["aria-label"] === label || e.textContent === label))[0];
 (async () => {

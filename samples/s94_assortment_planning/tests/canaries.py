@@ -44,6 +44,8 @@ IS, IF, IT = (f"test_intake.{x}Test." for x in ("Sheet", "FirstYear", "Typed"))
 MR, MF_, MT, MK_, MP = (f"test_making.{x}Test." for x in ("Read", "Fill", "Typed", "Taken", "Pass"))
 PO, PR, PC, PP, PS, PF = (f"test_page.{x}Test." for x in ("Open", "Grid", "Change", "Paste", "Start", "Fence"))
 
+QC, QR, QB, QN, QS, QH = (f"test_beside.{x}Test." for x in ("Clearance", "Rate", "Beside", "Nothing", "Styles", "Held"))
+
 CANARIES = [
     # what a level starts from
     ("the figure of an item nobody orders any more is read", R, 'level, qty, most = line.get("level_from_sales"), line.get("qty_from_sales"), None', "return None", C + "test_an_item_that_replaces_its_similar_item"),
@@ -728,6 +730,43 @@ CANARIES = [
     ("a plan is behind in words", WJ, '(by < 0 ? " behind" : " ahead")', '""', KW + "test_the_categories_of_last_week"),
     ("another company's weeks are not left on the screen", BJ, "week.clear(); CARDS", "CARDS", KW + "test_what_fails_leaves_the_last_figures_and_going_back_opens_the_other_view"),
     ("Read again reads the sales", WJ, "fresh ? { fresh: 1 } : again", "false ? { fresh: 1 } : again", KW + "test_read_again_reads_sales_too_and_with_no_plan_there_is_no_column_for_one"),
+    # what a planner kept in a sheet of her own (item 133)
+    ("a clearance is no week at full price", BY, "if not off or len(off) == days or units >= whole:", "if True:", QC + "test_the_days_of_a_clearance_are_left_out_of_the_rate"),
+    ("a day of a clearance that sold none is one of it", BY, "on = by[d][1] * 2 > by[d][0] if d in by else on", "on = by[d][1] * 2 > by[d][0] if d in by else False", QC + "test_a_day_that_sold_none_is_as_the_last_one_that_did"),
+    ("two damaged pairs are no clearance", BY, "by[d][1] * 2 > by[d][0]", "by[d][1] > 0", QC + "test_what_is_no_clearance"),
+    ("one slip is not the full price", BY, "left = FULL_OF * sum(", "left = 0 * sum(", QC + "test_the_full_price_is_that_of_the_dearest_tenth_not_of_a_slip"),
+    ("a clearance that came and went counts its days", BY, 'if cut["days"] < (', "if False and (", QC + "test_a_clearance_that_came_and_went_says_how_many_days"),
+    ("weeks of sales are at full price", OR, '(cut["rate"] if cut else 1)', "1", QR + "test_weeks_of_sales_are_weeks_at_full_price"),
+    ("a clearance is of the line's own stores", OR, ', ["warehouse", "in", s]]', "]", QR + "test_weeks_of_sales_are_weeks_at_full_price"),
+    ("what was sold off is read once", OR, "if not at or time.monotonic() - at > SOLD_OFF_S:", "if True:", QR + "test_it_is_read_once_for_all_she_types"),
+    ("a buy counts once beside its budget", BG, "[b for b in basis.planned if b.change != change] + mine", "[*basis.planned] + mine", QB + "test_a_buy_says_before_it_is_sent_what_the_change_will_say"),
+    ("a month with no budget is said", OT, "if b.change == change and b.value and not any(", "if False and not any(", QB + "test_a_month_with_no_budget_is_said_and_a_chain_with_none_hears_nothing"),
+    ("a size with no buying price is not counted", BV, "cost = first_.costs.get(p[\"item\"])\n", "cost = first_.costs.get(p[\"item\"]) or 1\n", QB + "test_a_size_with_no_buying_price_is_said_and_not_counted"),
+    ("a person kept to some stores hears no budget", BG, "        if seen.only is None:\n            for c in sorted(firms & {x[0]", "        if True:\n            for c in sorted(firms & {x[0]", QB + "test_a_person_kept_to_some_stores_is_told_no_budget_of_the_chain"),
+    ("a category bought over takes nothing from the others", OT, "return sum(max(0.0, v) for v in cells)", "return sum(v for v in cells)", "test_beside.StillTest.test_what_can_still_be_bought_where_another_category_is_over"),
+    ("a month that is over can buy nothing", OT, "if cells and month >= self.now else None\n\n    def inside", "if cells else None\n\n    def inside", "test_beside.StillTest.test_what_can_still_be_bought_where_another_category_is_over"),
+    ("an unplanned month moves as the last planned one", IN, "round(was * self.growth(category, month)[1], 6)", "was", IS + "test_a_month_after_the_plan_counts_as_last_years_and_else_at_the_plans_own_rate"),
+    ("a category that has just begun says nothing of what follows", IN, "<= GROWTH_MOST else 1.0", "<= 99 else 1.0", IS + "test_which_growth_a_month_nobody_planned_counts"),
+    ("a store that gets nothing says why", DS, "else TYPED_NONE if num(r[\"typed\"])", "else ENOUGH if num(r[\"typed\"])", QN + "test_which_stores_get_nothing_and_why_before_it_is_sent"),
+    ("a store that ranges none of it is said", DV, "for s in sorted(shops | set(got))]", "for s in sorted(set(got))]", QN + "test_which_stores_get_nothing_and_why_before_it_is_sent"),
+    ("an item with none at the warehouse is said", DV, 'return sorted((x for x in out if x[1]), key=', "return sorted((x for x in [] if x[1]), key=", QN + "test_an_item_the_warehouse_has_none_of_is_said"),
+    ("a size with none to send is said", DV, "if items.kept(z, site.today) and not can.get(z)]", "if False]", QN + "test_an_item_the_warehouse_has_none_of_is_said"),
+    ("the rest is due on its day", DV, 'rng.day(r["rest_on"]) > seen.site.today', 'rng.day(r["rest_on"]) >= seen.site.today', QN + "test_the_day_the_rest_goes_out_stands_on_the_delivery_and_is_said_when_it_comes"),
+    ("a rest that was sent is due no more", DV, 'last = not r.get("receipt") or r["receipt"] not in had', "last = True", QN + "test_the_rest_sent_out_is_due_no_more"),
+    ("a store's styles are its own", TR, 'or r.get("place")) == store]', 'or r.get("place"))]', QS + "test_the_styles_and_sizes_behind_a_stores_category"),
+    ("the style that lost most stands first", TR, "key=lambda r: (r[2][0] - r[2][2], r[1]))", "key=lambda r: r[1], reverse=False)", QS + "test_the_styles_and_sizes_behind_a_stores_category"),
+    ("a style that left its range says so", TR, "if ranged and s not in ranged else", "if False else", QS + "test_a_style_that_left_its_range_says_so_and_one_long_gone_is_left_out"),
+    ("a category nobody read says so", WO, "return done + self.not_read(door)", "return done", QH + "test_a_category_nobody_has_read_says_so_once_and_first"),
+    ("one line says it", WO, "for g in sorted(bare - set(name))]", "for g in sorted(bare)]", QH + "test_a_category_nobody_has_read_says_so_once_and_first"),
+    ("weeks are turned into pieces", BU, "if (way(r) === WEEKS) { inWeeks(r, v); return; }", "", J + "test_weeks_of_sales_typed_in_place_of_pieces"),
+    ("two colors share their weeks", BU, "each = w * f.week / m", "each = w * f.week", J + "test_weeks_of_sales_typed_in_place_of_pieces"),
+    ("choosing weeks saves nothing", BU, "if (v === WEEKS || was && v === (r.shared ? SHARED : SAME)) { paint(r); return; }", "", J + "test_choosing_weeks_changes_nothing_until_they_are_typed"),
+    ("a buy over its budget stands out", BU, '/ passes the budget by | over already|no budget yet/.test(w) ? "rng-otb-over" : ""', '""', J + "test_the_change_stands_beside_its_budget_and_the_order_is_one_table"),
+    ("the budget is copied with what can still be bought", BJ, 'line("Can still be bought", d.totals', 'line("", d.totals', YJ + "test_the_budget_is_one_table_to_hand_over"),
+    ("a month that is over is in no sum of what is open", BJ, "(!now || d.months[i][2] >= 0)", "true", YJ + "test_the_budget_is_one_table_to_hand_over"),
+    ("the page says who gets nothing before it is sent", DJ, "a.said.forEach(function (w) { var p = make(\"p\", \"\", w); p.dir = \"auto\"; box_.appendChild(p); });\n      heads(\"who-heads\"", "heads(\"who-heads\"", XJ + "test_what_each_store_gets_of_it_all_is_said_before_it_is_sent"),
+    ("the day of the rest is saved", DJ, 'setRest(this.value);', "", XJ + "test_the_day_the_rest_goes_out_is_typed_once_and_stands_on_the_delivery"),
+    ("a store's category goes on to its styles", WJ, "look({ category: r[0], store: W.at.store });", "look({ category: r[0] });", KW + "test_a_press_goes_on_to_the_styles_and_sizes_behind_a_stores_category"),
 ]
 
 

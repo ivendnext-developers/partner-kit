@@ -162,14 +162,14 @@ def together(calls: list, most: int = 8) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
-def batches(names) -> list:
-    """The names in lists of at most BATCH, each no longer in an address than NAMES_BYTES."""
+def batches(names, most: int = NAMES_BYTES) -> list:
+    """The names in lists of at most BATCH, each no longer in an address than ``most`` bytes."""
     out, room = [], 0
     for name in sorted({x for x in names if x}):
         size = len(urllib.parse.quote_plus(json.dumps(name))) + 4
         if not out or len(out[-1]) == BATCH or size > room:
             out.append([])
-            room = NAMES_BYTES
+            room = most
         out[-1].append(name)
         room -= size
     return out
@@ -447,11 +447,11 @@ class Site:
         return [(r["item"], r["store"], open_[r["allocation"]][0], rng.num(r["gets"])) for r in rows if r["allocation"] in open_ and r["store"] not in open_[r["allocation"]][1]]
 
     def receipts(self, warehouse: str) -> list:
-        """The receipts at a warehouse in the last days, the newest first: [number, day, how many items, how many units were accepted]."""
+        """The receipts at a warehouse in the last days, the newest first: [number, day, how many items, how many units were accepted, whose they were]."""
         t = "Purchase Receipt Item"
-        rows = self.door.rows("Purchase Receipt", ["name", "posting_date", f"count({child(t, 'name')}) as items", f"sum({child(t, 'stock_qty')}) as units"], [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", (self.today - datetime.timedelta(days=send.RECEIPT_DAYS)).isoformat()], [t, "warehouse", "=", warehouse], [t, "stock_qty", ">", 0]],
-                              group_by="name, posting_date")
-        return sorted(([r["name"], str(r["posting_date"])[:10], int(rng.num(r["items"])), rng.num(r["units"])] for r in rows), key=lambda r: (r[1], r[0]), reverse=True)
+        rows = self.door.rows("Purchase Receipt", ["name", "posting_date", "supplier_name", f"count({child(t, 'name')}) as items", f"sum({child(t, 'stock_qty')}) as units"], [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", (self.today - datetime.timedelta(days=send.RECEIPT_DAYS)).isoformat()], [t, "warehouse", "=", warehouse], [t, "stock_qty", ">", 0]],
+                              group_by="name, posting_date, supplier_name")
+        return sorted(([r["name"], str(r["posting_date"])[:10], int(rng.num(r["items"])), rng.num(r["units"]), r.get("supplier_name") or ""] for r in rows), key=lambda r: (r[1], r[0]), reverse=True)
 
     def received(self, receipt: str, warehouse: str) -> dict:
         """{item: the units a receipt brought to a warehouse, those rejected left out}, in stock units."""

@@ -78,7 +78,7 @@ class PickTest(Out):
         self.d.brought("PR-3", "Oak Street", (self.ten, 5))
         self.d.brought("PR-4", "Depot", (self.ten, 5))
         self.d.t["Purchase Receipt"]["PR-4"]["is_return"] = 1
-        self.assertEqual(self.out("receipts", warehouse="Depot")["receipts"], [["PR-1", TODAY.isoformat(), 2, 58, 0], ["PR-2", ago(3), 1, 5, 0]])
+        self.assertEqual(self.out("receipts", warehouse="Depot")["receipts"], [["PR-1", TODAY.isoformat(), 2, 58, 0, "", ""], ["PR-2", ago(3), 1, 5, 0, "", ""]])
 
     def test_what_a_receipt_brought_is_what_was_accepted(self):
         got = self.out("goods", warehouse="Depot", receipt="PR-1")["goods"]

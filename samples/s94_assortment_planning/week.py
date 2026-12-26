@@ -309,6 +309,16 @@ class Where:
         return out
 
 
+def behind_said(rows: list, category: str, store: str) -> str:
+    """What one store lost or gained on last year in a category, and which styles it was. ``rows`` [(a style's name, sales, last year's)]."""
+    by = sum(a - b for _n, a, b in rows)
+    lost = sorted(((a - b, name) for name, a, b in rows if round(a - b) < 0))[:2]
+    which = " and ".join(f"{name}, {otb.money(-v)} less" for v, name in lost)
+    if round(by) < 0:
+        return f"{store} sold {otb.money(-by)} less than last year in {category}. Most of it: {which}."
+    return f"{store} sold {f'{otb.money(by)} more than' if round(by) else 'as much as'} last year in {category}." + (f" Behind all the same: {which}." if which else "")
+
+
 def change(now: float, was: float) -> float | None:
     """This year against last, in per cent."""
     return round((now - was) / was * 100, 1) if was > 0 else None

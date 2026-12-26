@@ -252,6 +252,44 @@ def curve_rows(items: rng.Items, sizes, report: dict, came: dict, stores, days: 
     return out + [{"size": word, "sold": 0, "came": 0, "dry": 0, "yours": v} for word, v in yours.items() if text(v)]      # a size a person wrote in
 
 
+# ---- a week's sales, without a clearance -------------------------------------------------------------------------------------
+
+FULL_OF, CLEAR = 0.1, 0.7                # an item's full price: that of the dearest tenth it sold; a clearance: 70% of it or less
+
+
+def cleared(rows: list, last: datetime.date) -> dict | None:
+    """The days on which an item was sold off, and what its sales are worth as a rate without them; None where there were none, or nothing else. ``rows`` [{day, price, units}], what some
+    stores sold of it. A day counts as sold off where most of what it sold went at ``CLEAR`` of the full price or less; a day that sold none is as the last one that did. Hand sum: the
+    units of the other days, over the other days."""
+    by, sold = {}, sorted(((num(r["price"]), num(r["units"]), rng.day(r["day"])) for r in rows if num(r["price"]) > 0 and num(r["units"]) > 0), key=lambda x: -x[0])
+    if not sold:
+        return None
+    left = FULL_OF * sum(u for _p, u, _d in sold)
+    full = next(p for p, u, _d in sold if (left := left - u) <= 1e-9)
+    for p, u, d in sold:
+        a = by.setdefault(d, [0.0, 0.0])
+        a[0] += u
+        a[1] += u * (p <= CLEAR * full + 1e-9)
+    d, off, on, units = min(by), [], False, 0.0
+    days = (last - d).days + 1
+    while d <= last:
+        on = by[d][1] * 2 > by[d][0] if d in by else on
+        if on:
+            off.append(d)
+            units += by.get(d, [0.0])[0]
+        d += datetime.timedelta(days=1)
+    whole = sum(a[0] for a in by.values())
+    if not off or len(off) == days or units >= whole:
+        return None
+    return {"rate": (whole - units) / (days - len(off)) / (whole / days), "units": units, "since": off[0], "until": off[-1], "days": len(off)}
+
+
+def cut_words(cut: dict) -> str:
+    """1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more"""
+    apart = f"{many(cut['days'], 'day')} between " if cut["days"] < (cut["until"] - cut["since"]).days + 1 else ""
+    return f"{apart}{said(cut['since'])}{' and ' if apart else ' to '}{said(cut['until'])}, sold mostly at {round(100 - CLEAR * 100)}% off or more"
+
+
 def deal(shares: list, wants: list) -> list:
     """Units handed out one at a time, store after store in the order given, each to the size furthest behind its share of
     everything handed out so far, this unit included; a tie goes to the larger share, then to the smaller size. Every store gets
@@ -337,11 +375,12 @@ class First:
     in a store that sells it}; ``draft`` it is worked out for the page, where a share is typed beside the figures; ``like`` {the name of a line shared by
     its similar item's sales: {store: a week of them}}. ``wrong`` {a line's name: why its total cannot be shared out}, once the plan is made."""
 
-    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None, costs: tuple | None = None):
+    def __init__(self, weeks: dict, curves: dict, units: dict, supplied: set, taken: dict, asked: dict, open_: dict, prices: dict, currency: str, week_of: dict, draft: bool = False, like: dict | None = None, costs: tuple | None = None, cuts: dict | None = None):
         self.draft, self.like, self.wrong = draft, like or {}, {}
         self.weeks, self.curves, self.units, self.supplied, self.taken, self.asked, self.open = weeks, curves, units, supplied, taken, asked, open_
         self.prices, self.currency, self.week_of = prices, currency, week_of
         self.costs, self.cost_money = costs or ({}, "")
+        self.cuts = cuts or {}                                # {a line's name: the clearance left out of its week's sales}
         self.packs: dict = {}                                # {a line in packs: {item: how many one pack holds}}
         self.need: dict = {}                                 # {warehouse: {item: [units to send, the line, the day it is needed, units to keep there]}}
         self.stats = {"units": 0.0, "stores": set(), "value": 0.0, "priced": True, "cost": 0.0, "costed": True, "bought": 0.0, "to_buy": 0.0, "buy_cost": 0.0}
@@ -536,7 +575,7 @@ class First:
             whose = f"{items.called(like)}{', ' + color if color else ', all its colors together,' if len(items.colors(like)) > 1 else ''}"
             q, colors = self._colors_together(plan, line, q, stores)
             how_long = "Less than a week" if q < 0.95 * week else "About a week" if q < 1.5 * week else f"About {n(round(q / week))} weeks"
-            out.append((f"With its {colors} colors here, {how_long.lower()}" if colors > 1 else how_long) + f" of sales: {whose} sells {n(week)} a week in a store that has it.")
+            out.append((f"With its {colors} colors here, {how_long.lower()}" if colors > 1 else how_long) + f" of sales: {whose} sells {n(week)} a week in a store that has it" + (f", with {cut_words(cut)}, left out." if (cut := self.cuts.get(line["name"])) else "."))
         if already or waiting:
             gone = len(already | set().union(*waiting.values()))
             why = [f"{many(len(already), 'store')} {'orders' if len(already) == 1 else 'order'} it already"] if already else []

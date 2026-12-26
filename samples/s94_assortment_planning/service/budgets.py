@@ -4,6 +4,7 @@
     GET  /rng/otb/ · /rng/otb-look/   the page: for those who type budgets, and for those who read them. Which of the two a person may open is the site's own rule
     POST /rng/api/otb_read            one company's categories by month: budget, arrived, still to come, late, open, planned
     POST /rng/api/otb_set             budgets typed or pasted: saved at once; the figures come back
+    POST /rng/api/beside              what the change on the page *Range plan* would buy against the budgets, before it is sent
     POST /rng/api/otb_lines           the orders, receipts or buys behind one figure, read then and there
     the view *Make the budget*, on the same page, is in ``making.py``
     at the send   ``against_budget``  what a change buys against the budgets it touches, before its approver sees it
@@ -209,7 +210,8 @@ class OpenToBuy:
 
     @staticmethod
     def otb_told(seen, months: list, basis: otb.Basis, budgets: dict, firsts: dict) -> dict:
-        """The figures as the page draws them: a cell is [budget, arrived, still to come, late, open, planned, open after what is planned, what the budgets under it add to, how it stands, the first budget where it was another]; none where there is nothing to say."""
+        """The figures as the page draws them: a cell is [budget, arrived, still to come, late, open, planned, open after what is planned, what the budgets under it add to, how it stands, the first budget where it was another], a
+        total's has what can still be bought after those; none where there is nothing to say. Beside a row its budgets added up: a category with none of its own, those of the categories under it."""
         tree = otb.Tree(list(seen.groups.values()))
         o = otb.Open(tree, basis, budgets, seen.site.today)
         cents = lambda c: [None if v is None else round(v, 2) for v in c]      # noqa: E731
@@ -221,8 +223,9 @@ class OpenToBuy:
             for m in months:
                 c, inner = o.at(g, m), o.inside(g, m)
                 cells.append([*cents(c), inner, o.stands(g, m) if c.budget is not None else "", moved([g], m) if c.budget is not None else None] if c.budget is not None or inner is not None or any(round(v, 2) for v in (c.arrived, c.to_come, c.late, c.planned)) else 0)
-            out.append([g, tree.depth(g), cells])
-        totals = [[*cents(c), None, "", moved(tree.tops(g for g, x in budgets if x == m), m)] if (c := o.total(m)) else 0 for m in months]
+            mine = [v for c in cells if c and (v := c[0] if c[0] is not None else c[7]) is not None]
+            out.append([g, tree.depth(g), cells, round(sum(mine), 2) if mine else None])
+        totals = [[*cents(c), None, "", moved(tree.tops(g for g, x in budgets if x == m), m), *cents([o.still(m)])] if (c := o.total(m)) else 0 for m in months]
         count, amount = o.older()
         return {"months": [[m, otb.said(m), (m > o.now) - (m < o.now)] for m in months], "rows": out, "totals": totals, "first": o.first, "older": [count, round(amount, 2)] if count else None, "read_at": basis.read_at}
 
@@ -372,6 +375,22 @@ class OpenToBuy:
         except TenantError as e:
             print(json.dumps({"budget_not_read": e.code or 0}), flush=True)
             return {"against_budget": "", "budget_on": ""}
+
+    def page_beside(self, door, seen, body: dict) -> dict:
+        """What a change that is still being made buys against the budgets, in the words it will say once it is sent. ``buys`` [company, item, item group, month, at cost or none, units], as ``buyview.split`` gave them.
+        A person kept to some stores is told nothing: a budget is the whole chain's."""
+        said, site, change = [], seen.site, rng.text(body.get("change")) or "-"
+        firms, now = {r["company"] for r in door.rows(rng.BUDGET, ["company"], [])}, otb.month_of(site.today)
+        buys = [x for x in body.get("buys") or [] if isinstance(x, list) and len(x) == 6 and x[2] in seen.groups and otb.month_typed(x[3])][:SET_MOST * 10]
+        if seen.only is None:
+            for c in sorted(firms & {x[0] for x in buys if isinstance(x[0], str)}):
+                basis, budgets = self.otb_kept(door, site, c, now, fresh=bool(body.get("fresh"))), self.budgets_of(self.budget_rows(door, company=c))      # read anew as the view opens, and kept for what she types then
+                mine = [otb.Buy(change, x[2], otb.month_typed(x[3]), None if x[4] is None else rng.num(x[4]), rng.text(x[1]), rng.num(x[5])) for x in buys if x[0] == c]
+                basis = basis._replace(planned=[b for b in basis.planned if b.change != change] + mine)
+                o = otb.Open(otb.Tree(list(seen.groups.values())), basis, budgets, site.today)
+                words = self.words_for(door, site, c, basis, budgets, {change}, len(firms) > 1)[change] + [f"{c}: {w}" if len(firms) > 1 else w for w in otb.unbudgeted(o, change, self.otb_currency(door, c))]
+                said += words + [f"Orders and receipts as of {rng.said(basis.read_at)}, {basis.read_at[11:]}."] * bool(words)
+        return {"said": said}
 
     def others_again(self, door, but: str = "") -> None:
         """A change was sent, taken back, rejected or canceled: more is open now, or less, for the others that wait. The next pass says it on them."""

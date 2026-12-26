@@ -19,11 +19,13 @@ import time
 import buy
 import rng
 from retailer import REQUESTS, Late, Site, TenantError, batches, by_names, child, together
+from trading import INVOICE, TILL
 
 FIRST = ["item", "ranged_item", "color", "does", "result", "waits", *(k for k in rng.NO_FIRST if k != "waits"), "request", "arrived"]
 MR, MRI, PO, POI = "Material Request", "Material Request Item", "Purchase Order", "Purchase Order Item"
 NOTICES = 5                          # notices read at once: up to a thousand lines each
 KEEP_LOOK_DAYS = 14                  # what a person should look at stays this long on a change that is carried out
+SOLD_OFF_S, HALF = 600, 1200         # how long a reading of what was sold off answers; and the items' and the stores' names of its address, side by side
 FEW_STORES = 6                       # a size curve of this many stores is read while the planner waits
 
 
@@ -63,13 +65,33 @@ class FirstOrders:
         stores = {s for x in asked for s in rng.scope(x, site.clusters)}
         units, supplied, (taken, waiting), (prices, money), open_, costs = together([lambda: site.units(items, codes), lambda: site.supplied(items, codes), lambda: site.requested(codes), lambda: site.prices(codes, stores),
                                                                               lambda: site.open_firsts(codes, doc["name"]), lambda: self.costs_of(door, site, codes, stores)])
-        week, by_store = {}, {}
+        week, by_store, cuts = {}, {}, {}
         for x in asked:
             like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x.get("color") or "")
-            week[x["name"]] = rng.shown(like, self.curve_stores(site, self.place(site, x)), items, report, first, last, color)["a_week"]
+            week[x["name"]], cuts[x["name"]] = self.pace_of(door, site, items, like, color, self.curve_stores(site, self.place(site, x)), report, first, last)
             if buy.by_share(x) and rng.text(x.get("share_by")) == buy.BY_SIMILAR:
                 by_store[x["name"]] = {s: rng.week_at(like, s, items, report, first, last, color) for s in rng.scope(x, site.clusters)}
-        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None, by_store, costs)
+        return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None, by_store, costs, cuts)
+
+    # ---- a week's sales, without a clearance ---------------------------------------------------------------------------------
+
+    def pace_of(self, door, site: Site, items: rng.Items, like: str, color: str, stores: set, report: dict, first, last) -> tuple[float, dict | None]:
+        """(a week of an item's sales in a store that sold it, the days it was sold off left out; those days). A buy for so many weeks is for weeks at full price."""
+        weeks = [w for s in stores if (w := rng.week_at(like, s, items, report, first, last, color)) > 0]
+        cut = self.sold_off(door, site, items.opened(like, color), stores, first, last) if weeks else None
+        return round(sum(weeks) / len(weeks) * (cut["rate"] if cut else 1), 1) if weeks else 0.0, cut
+
+    def sold_off(self, door, site: Site, codes: list, stores: set, first, last) -> dict | None:
+        """What ``buy.cleared`` says of these items in these stores: their sales by day and price, added up by the site. Kept in this process for ten minutes: a planner types many quantities."""
+        k = (getattr(door, "base", ""), "sold off", tuple(sorted(codes)), tuple(sorted(stores)), first, last)
+        at, got = self.looked.get(k, (0.0, None))
+        if not at or time.monotonic() - at > SOLD_OFF_S:
+            line = {kind: self.sales_of_kind(kind, "")[0] for kind in (TILL, INVOICE)}
+            rows = together([lambda c=c, k=kind, i=i, s=s: self.sales_rows(door, k, c, first, last, {"day": "posting_date", "price": child(line[k], "base_net_rate")}, [["item_code", "in", i], ["warehouse", "in", s]])
+                             for c in sorted({(site.stores.get(s) or {}).get("company") for s in stores} - {None, ""}) for kind in line for i in batches(codes, HALF) for s in batches(stores, HALF)], 4)
+            got = buy.cleared([r for part in rows for r in part], last)
+            self.looked = {x: v for x, v in self.looked.items() if time.monotonic() - v[0] <= SOLD_OFF_S} | {k: (time.monotonic(), got)}
+        return got
 
     def costs_of(self, door, site: Site, codes: set, stores: set) -> tuple[dict, str]:
         """({item: what one costs to buy}, the money), as open to buy counts a buy; nothing where the stores keep their books in more than one money."""

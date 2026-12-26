@@ -335,7 +335,46 @@ class PageTest(unittest.TestCase):
     def buy(self, rows, figs, todo=(), **more):
         a = {"state": "ok", "rows": rows, "elsewhere": 0, "items": sorted({r["item"] for r in rows}), "cluster": "Main street", "clusters": ["Main street", "Small"], "of": 22, "start_levels": 1, "warehouses": ["Central"], "stores": 32, "from": "2026-08-03", "to": "2027-01-31",
              "read_at": "2027-02-12 08:10:00", "left": 0, "unread": 0, "days": 0, "change": "C1", "drafts": [["C1", "Spring", "dana@ace.example", 0, 0, ""]], "lines": [], "moved": [], **more.pop("buy", {})}
-        return self.run_("buy", grid=GRID, state={"change": "C1", "plans": more.pop("plans", True), "all": [["Main street", 22, ""]]}, do=list(todo), answers={"buy": a, "split": {"state": "ok", "figs": figs, "currency": "USD", "left": 0}, **more})
+        return self.run_("buy", grid=GRID, state={"change": "C1", "plans": more.pop("plans", True), "all": [["Main street", 22, ""]]}, do=list(todo), copy=more.pop("copy", 0), answers={"buy": a, "split": {"state": "ok", "figs": figs, "currency": "USD", "left": 0}, **more})
+
+    def test_weeks_of_sales_typed_in_place_of_pieces(self):
+        """The walk of 26 December 2026: *enough for about six weeks* was worked out with a calculator, for each group of stores."""
+        ok, like = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, {"similar_item": "RUNNER"}
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["way", 0, "weeks"], ["type", 0, "6"]], first=ok)
+        self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "The same for each store", "a_store_gets": 17})      # 6 x 2.9 = 17.4
+        self.assertEqual(out["toasts"], ["6 weeks of 2.9 a week is 17 a store."])
+        # two colors of one style share the customers its similar item had: 8.7 for each
+        out = self.buy([{**self.ROW, **like}, {**self.ROW, **like, "name": "L2", "color": "Sand"}], {"L1": self.EMPTY, "L2": self.EMPTY}, [["way", 0, "weeks"], ["type", 0, "6"]], first=ok)
+        self.assertEqual((sent(out, "first")["put"][0]["set"]["a_store_gets"], out["toasts"]), (9, ["6 weeks of 2.9 a week, shared by its 2 colors, is 9 a store."]))
+        # a total that is shared stays one, with what is held back on top: 22 stores x 17.4 = 382.8, and a quarter held back: 510
+        shared = {"first_order": "By share", "share_total": 480, "shared": 1, "first": 1, "held_back": 25, "a_store_gets": 0}
+        out = self.buy([{**self.ROW, **shared}], {"L1": {**self.FIG, "line": {**self.LINE, **shared}}}, [["way", 0, "weeks"], ["type", 0, "6"]], first=ok)
+        self.assertEqual((sent(out, "first")["put"][0]["set"], out["toasts"]), ({"first_order": "By share", "share_total": 510}, ["6 weeks of 2.9 a week is 510 in all, with what is held back."]))
+
+    def test_choosing_weeks_changes_nothing_until_they_are_typed(self):
+        typed = {**self.ROW, "first": 1, "a_store_gets": 6}
+        out = self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"]])
+        self.assertEqual(([v for v, _b in out["sent"] if v == "first"], out["typed"]), ([], [["", "weeks"]]))
+        self.assertEqual(self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["way", 0, "The same for each store"]])["typed"], [["6", "The same for each store"]])
+        out = self.buy([self.ROW], {"L1": {**self.EMPTY, "week": 0}}, [["way", 0, "weeks"], ["type", 0, "6"]])
+        self.assertEqual(([v for v, _b in out["sent"] if v == "first"], out["toasts"][0][:43]), ([], "Nothing like it was sold here in these days"))
+        fig = {**self.FIG, "line": {**self.LINE, "a_store_gets": 17, "modified": "12"}}      # typed over what stood: the box then holds what they came to
+        out = self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["type", 0, "6"]], first={"state": "ok", "figs": {"L1": fig}, "currency": "USD", "clash": [], "gone": []})
+        self.assertEqual(out["typed"], [["17", "The same for each store"]])
+
+    def test_a_clearance_left_out_of_the_rate_is_said_beside_it(self):
+        out = self.buy([self.ROW], {"L1": {**self.EMPTY, "week": 2.3, "cut": "1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more"}})
+        self.assertEqual(out["like"], ["Runner: 2.3 a week a storeLeft out: 1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more"])
+
+    def test_the_change_stands_beside_its_budget_and_the_order_is_one_table(self):
+        """The walk of 26 December 2026: the cost stood on one page and the budget on another, and the order went into her sheet by hand."""
+        said = ["Shoes, March 2027: this change buys 7,920 USD. 7,000 is open. It passes the budget by 920.", "Orders and receipts as of 12 Feb 2027, 06:00."]
+        fig = {**self.FIG, "called": "TR2, Slate", "at": "Main street", "cost": 6600, "buys": 0, "buys_cost": 0, "bought": 144, "bought_cost": 7200, "held_back": 12}
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, copy=1, split={"state": "ok", "figs": {"L1": fig}, "buys": {"TR2": [["Ace", "TR2", "Shoes", "2027-03", 7920, 144]]}, "currency": "USD", "cost_money": "USD", "left": 0}, beside={"state": "ok", "said": said})
+        self.assertEqual([b["buys"] for v, b in out["sent"] if v == "beside"], [[["Ace", "TR2", "Shoes", "2027-03", 7920, 144]]])
+        self.assertEqual(out["budget"], [[said[0], "rng-otb-over"], [said[1], ""]])
+        self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Item", "Where", "Stores", "To stores", "By size", "Held back", "Lasts", "At list price, USD", "At cost, USD", "To buy", "To buy, at cost, USD"],
+                         ["TR2, Slate", "Main street", "22", "132", "9: 44, 10: 88", "12", "About 2 weeks", "15840", "6600", "144", "7200"], ["The whole change", "", "", "132", "", "12", "", "15840", "6600", "144", "7200"], *([w] for w in said)])
 
     def test_a_quantity_is_typed_saved_and_its_split_shown(self):
         out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": []})

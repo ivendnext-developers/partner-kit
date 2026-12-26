@@ -7,6 +7,7 @@ file of its own; ``send.py`` holds the sums and the words.
     POST /rng/api/out_new             a new allocation of the items ticked
     POST /rng/api/out_work            works it out: reads the stores' sales, then stock, and splits each item. The page asks again until it is done
     POST /rng/api/out_show · out_stores    the allocation and its items; the stores of the items on the screen
+    POST /rng/api/out_who             what each store gets of the whole delivery and, where it gets nothing, why: read before it is sent
     POST /rng/api/out_set             what a person typed or ticked; the items it is about come back
     POST /rng/api/out_send            *Send to the warehouse*
     in the pass   ``send_out``        what was sent under Actions, or cut off: the warehouse's stock is read again, and a draft transfer made for each store.
@@ -34,7 +35,7 @@ WORK_S, REPORT_MOST_S, SEND_S = 18.0, 40.0, 25.0      # one call of the page sta
 CLAIM_S = 900                        # the longest a pass lives: a claim older than this was left by one that died
 SAID = 100                           # items said by name on the allocation
 KEEP_DAYS = 400                      # how long the items of a finished allocation stay
-HEAD = ["name", "allocation_title", "warehouse", "receipt", "share_by", "workflow_state", "asked_by", "worked", "read_on", "decided", "drafting", "checked", "drafted_on", "canceled_on", "carried_out", "how_far", "needs_look", "shared_again", "weights", "creation", "modified"]
+HEAD = ["name", "allocation_title", "warehouse", "receipt", "share_by", "workflow_state", "asked_by", "worked", "read_on", "decided", "drafting", "checked", "drafted_on", "canceled_on", "carried_out", "how_far", "needs_look", "shared_again", "weights", "rest_on", "creation", "modified"]
 ITEM = ["name", "allocation", "item", "item_name", "style", "style_name", "color", "size", "place", "item_group", "from_receipt", "received", "available", "send_percent", "send_now", "send_typed", "least", "most", "in_cases", "case_size", "case_unit", "goes_out", "stays", "wrong", "short", "placed_all", "even", "worked_at"]
 STORE = ["store", "ticked", "a_week", "has", "coming", "most", "gets", "typed", "ends_with", "note"]
 TYPED = ("send_percent", "send_now", "least", "most", "in_cases")
@@ -67,13 +68,28 @@ class SendToStores:
             depth.append([g["name"], len(stack)])
             stack.append(g["rgt"])
         places = seen.site.stores
-        return {"elsewhere": "", "today": seen.site.today.isoformat(), "groups": depth, "warehouses": sorted(([w, int(rng.num(x.get("custom_is_retail_store")))] for w, x in places.items() if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))), key=lambda w: (w[1], w[0])), "open": SendToStores.out_list(door)}
+        return {"elsewhere": "", "today": seen.site.today.isoformat(), "groups": depth, "due": self.due_out(door, seen), "warehouses": sorted(([w, int(rng.num(x.get("custom_is_retail_store")))] for w, x in places.items() if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))), key=lambda w: (w[1], w[0])), "open": SendToStores.out_list(door)}
 
     @staticmethod
     def out_list(door) -> list:
         """The allocations not sent yet and those not carried out, then the last few that are: [name, title, state, sent, how far, or that it needs a look]."""
-        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "workflow_state", "decided", "how_far", "carried_out", "needs_look"], [["canceled_on", "is", "not set"], ["decided", "!=", rng.NO]], order_by="modified desc", limit=60)
-        return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).rstrip(".")] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
+        rest = lambda r: f"the rest on {rng.said(r['rest_on'])}" if r.get("rest_on") else ""      # noqa: E731
+        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "workflow_state", "decided", "how_far", "carried_out", "needs_look", "rest_on"], [["canceled_on", "is", "not set"], ["decided", "!=", rng.NO]], order_by="modified desc", limit=60)
+        return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "; ".join(filter(None, ["needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).rstrip("."), rest(r)]))] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
+
+    def due_out(self, door, seen) -> list:
+        """What was held back until a day that has come: a sentence each, until it is sent out. Of a receipt the last delivery counts; one of goods that were there already is said until its day is taken away."""
+        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "warehouse", "receipt", "rest_on"], [["decided", "=", send.SENT], ["canceled_on", "is", "not set"]], order_by="creation desc, name desc", limit=200)
+        out, had = [], set()
+        for r in rows:
+            last = not r.get("receipt") or r["receipt"] not in had
+            had.add(r.get("receipt"))
+            if not last or not r.get("rest_on") or rng.day(r["rest_on"]) > seen.site.today or len(out) == LOOKED_AT:
+                continue
+            left = sum(self.brought(door, seen.site, r["receipt"], r["warehouse"]).values()) if r.get("receipt") else 0
+            if left or not r.get("receipt"):
+                out.append(f"{r['allocation_title']}: " + (f"{rng.n(left)} held back were to go out on {rng.said(r['rest_on'])}. Pick receipt {r['receipt']} below to send them." if left else f"what was held back was to go out on {rng.said(r['rest_on'])}. Send it from What is there now; then open this one and take the day away."))
+        return out
 
     @staticmethod
     def may_send(seen) -> None:
@@ -82,8 +98,8 @@ class SendToStores:
 
     def page_out_receipts(self, door, seen, body: dict) -> dict:
         self.may_send(seen)
-        rows, before = seen.site.receipts(self.place_of(seen, body))[:200], {r["receipt"] for r in door.rows(rng.ALLOCATION, ["receipt"], [["receipt", "is", "set"], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"]])}
-        return {"receipts": [[*r, int(r[0] in before)] for r in rows]}
+        rows, before = seen.site.receipts(self.place_of(seen, body))[:200], {r["receipt"]: r.get("rest_on") for r in door.rows(rng.ALLOCATION, ["receipt", "rest_on"], [["receipt", "is", "set"], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"]], order_by="creation asc")}
+        return {"receipts": [[*r[:4], int(r[0] in before), r[4], rng.said(before.get(r[0]))] for r in rows]}
 
     @staticmethod
     def brought(door, site: Site, receipt: str, warehouse: str, but: str = "") -> dict:
@@ -115,7 +131,8 @@ class SendToStores:
             tops = seen.styles(seen.group(body))
             names = {z for r in tops for z in (seen.sizes.get(r["name"]) or ([] if rng.num(r.get("has_variants")) else [r["name"]]))}
             there = {b["item_code"] for b in by_names(lambda b: door.rows("Bin", ["item_code"], [["warehouse", "=", warehouse], ["actual_qty", ">", 0], ["item_code", "in", b]]), names)}
-            items, brought = site.items(there), dict.fromkeys(there, 0.0)
+            row = {r["name"]: r for r in seen.item_rows}
+            items, brought = site.items({row[i].get("variant_of") or i for i in there}), dict.fromkeys(there, 0.0)      # a style whole: a size of it may be gone
         codes = [i for i in brought if items.row.get(i) and rng.num(items.row[i].get("is_stock_item"))]
         can, _has = site.goods(codes, warehouse) if codes else ({}, {})
         stores, styles = self.in_range(site, items, codes, warehouse), {items.row[i].get("variant_of") or i for i in codes}
@@ -125,7 +142,20 @@ class SendToStores:
             r = rows.setdefault((style, rng.fold(color)), [style, color, names.get(style) or style, [], 0.0, 0.0, 0])
             may = min(can[i], brought[i]) if receipt else can[i]
             r[3], r[4], r[5], r[6] = r[3] + [i], r[4] + (brought[i] if receipt else can[i]), r[5] + may, max(r[6], len(stores[i]))
-        return {"goods": sorted((r for r in rows.values() if receipt or r[5] > 0), key=lambda r: (r[2].casefold(), r[1].casefold())), "most": ITEMS_MAX}
+        if not receipt:                                      # a size that is not there beside sizes that are
+            for (style, _c), r in rows.items():
+                if gone := [z for z in items.opened(style, r[1]) if items.kept(z, site.today) and not can.get(z)] if items.is_style(style) else []:
+                    r.append(rng.named((items.size_of(z) or z for z in sorted(gone, key=items.place)), 8))
+        return {"goods": sorted((r for r in rows.values() if receipt or r[5] > 0), key=lambda r: (r[2].casefold(), r[1].casefold())), "most": ITEMS_MAX, "none": [] if receipt else self.none_there(door, seen, seen.group(body), warehouse, {r[0] for r in rows.values() if r[5] > 0})}
+
+    @staticmethod
+    def none_there(door, seen, group: str, warehouse: str, there: set) -> list:
+        """[a style that stores of this warehouse's company have in their range today, and how many stores]: those of which the warehouse has nothing to send. They stand in no list of goods, so it is said."""
+        site, styles = seen.site, {r["name"]: r for r in seen.item_rows if not r.get("variant_of")}
+        ranged = {r["item"] for r in seen.lines_of(group) if rng.num(r.get("in_range")) and r["item"] in styles} - there
+        book, shops = site.book(ranged), [s for s, w in site.stores.items() if rng.num(w.get("custom_is_retail_store")) and w.get("company") == (site.stores.get(warehouse) or {}).get("company") and s != warehouse]
+        out = [[styles[i].get("item_name") or i, sum(any(book.orders(s, i, site.today, c) for c in {"", *(k[1] for k in book.lines if k[0] == i)}) for s in shops)] for i in ranged]
+        return sorted((x for x in out if x[1]), key=lambda x: (-x[1], x[0].casefold()))
 
     @staticmethod
     def in_range(site: Site, items: rng.Items, codes, warehouse: str) -> dict:
@@ -226,7 +256,7 @@ class SendToStores:
 
     def out_head(self, door, doc: dict) -> dict:
         transfers = door.doc(rng.ALLOCATION, doc["name"]).get("transfers") or [] if doc.get("decided") else []
-        return {**{k: doc.get(k) or "" for k in ("name", "allocation_title", "warehouse", "receipt", "share_by", "how_far", "needs_look", "shared_again")}, "state": rng.text(doc["workflow_state"]).replace(f"{rng.PREFIX} ", ""), "draft": int(self.is_draft(doc)), "worked": int(rng.num(doc.get("worked"))), "read_on": str(doc.get("read_on") or "")[:10],
+        return {**{k: doc.get(k) or "" for k in ("name", "allocation_title", "warehouse", "receipt", "share_by", "how_far", "needs_look", "shared_again")}, "state": rng.text(doc["workflow_state"]).replace(f"{rng.PREFIX} ", ""), "draft": int(self.is_draft(doc)), "worked": int(rng.num(doc.get("worked"))), "rest_on": str(doc.get("rest_on") or "")[:10], "canceled": int(bool(doc.get("canceled_on")) or doc.get("decided") == rng.NO), "read_on": str(doc.get("read_on") or "")[:10],
                 "sent": int(doc.get("decided") == send.SENT), "drafted": int(bool(doc.get("drafted_on"))), "transfers": [[r["store"], r.get("transfer") or "", rng.num(r.get("units")), rng.num(r.get("moved")), r.get("state") or ""] for r in transfers]}
 
     def page_out_show(self, door, seen, body: dict) -> dict:
@@ -240,6 +270,18 @@ class SendToStores:
     def page_out_stores(self, door, seen, body: dict) -> dict:
         self.may_send(seen)
         return {"stores": {x["name"]: [[s[k] for k in STORE] for s in x["stores"]] for x in self.stores(door, self.load(door, rng.text(body.get("name")), self.names_of(body)))}}
+
+    def page_out_who(self, door, seen, body: dict) -> dict:
+        """[[a store, what it gets of the whole delivery, has, has coming, why nothing]], those that get most first, and what is said of those that get nothing. The site adds the lines up."""
+        self.may_send(seen)
+        doc, t, site = self.head(door, rng.text(body.get("name"))), rng.ALLOCATION_STORE, seen.site
+        got = {r["store"]: r for r in door.rows(rng.ALLOCATION_ITEM, [f"{child(t, 'store')} as store", *(f"sum({child(t, f)}) as {f}" for f in ("ticked", "typed", "gets", "has", "coming", "a_week")), f"count({child(t, 'store')}) as lines"], [["allocation", "=", doc["name"]]], group_by="store") if r.get("store")}
+        idle = {s for s, r in got.items() if not rng.num(r["ticked"])}
+        notes = {r["store"]: r["note"] for r in door.rows(rng.ALLOCATION_ITEM, [f"{child(t, 'store')} as store", f"{child(t, 'note')} as note", f"count({child(t, 'store')}) as lines"], [["allocation", "=", doc["name"]], [t, "ticked", "=", 0]], group_by="store, note") if r.get("note")} if idle else {}
+        company = (site.stores.get(doc["warehouse"]) or {}).get("company")
+        shops = {s for s, w in site.stores.items() if rng.num(w.get("custom_is_retail_store")) and w.get("company") == company and s != doc["warehouse"]}
+        rows = [[s, rng.num((r := {**(got.get(s) or {}), "note": notes.get(s)}).get("gets")), rng.num(r.get("has")), rng.num(r.get("coming")), send.nothing_why(r)] for s in sorted(shops | set(got))]
+        return {"rows": sorted(rows, key=lambda r: (-r[1], r[0])), "said": send.nothing_said([(r[0], r[4]) for r in rows])}
 
     @staticmethod
     def names_of(body: dict) -> list:
@@ -322,6 +364,9 @@ class SendToStores:
         """What was typed for an item, or for all the sizes on a row; a store ticked or not; a store's own figure. Everything but that last shares the item out again."""
         self.may_send(seen)
         doc = self.head(door, rng.text(body.get("name")))
+        if "rest_on" in body and not doc.get("canceled_on"):      # her own note of a day: it stands to be changed after the goods were sent too
+            door.update(rng.ALLOCATION, doc["name"], {"rest_on": rng.day(body["rest_on"]).isoformat() if rng.day(body["rest_on"]) else None})
+            return {"items": [], "stores": {}, "said": ""}
         if not self.is_draft(doc):
             refuse(self.stands(doc))
         if title := rng.text(body.get("title")):

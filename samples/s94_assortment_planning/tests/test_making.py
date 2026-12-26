@@ -103,14 +103,18 @@ class ReadTest(Making):
         self.assertEqual((self.of(b)[LAST], self.of(b, month=FEB)[START]), (9999, 70))
 
 
+PAST = "Weeks that run past April 2027 count last year's sales, moved as you planned it: press a category to see by how much."
+
+
 class FillTest(Making):
     def test_one_percentage_and_the_weeks_give_a_season(self):
         # ten per cent up: 1,100 a month. February ends with 2,000 + 500 - 1,100 = 1,400. Four weeks after March: 28 of April's 30 days, 1,026.67: 1,100 + 1,026.67 - 1,400 = 726.67.
-        # March ends with 1,400 + 727 - 1,100 = 1,027. After April: May, not planned, as last year: 1,000 x 28 / 31 = 903.23: 1,100 + 903.23 - 1,027 = 976.23
+        # March ends with 1,400 + 727 - 1,100 = 1,027. After April: May, not planned, as last year a tenth up, as April is: 1,100 x 28 / 31 = 993.55: 1,100 + 993.55 - 1,027 = 1,066.55
         a = self.fill("10")
         self.assertEqual([self.of(a, month=m)[SALES] for m in (FEB, MAR, APR)], [1100, 1100, 1100])
-        self.assertEqual([self.of(a, month=m)[START:INTAKE + 1] for m in (MAR, APR)], [[1400, 4, 1026.67, 727], [1027, 4, 903.23, 976]])
-        self.assertEqual((a["set"], a["said"], a["totals"][1:], self.of(a, month=FEB)[INTAKE]), (3, [], [[1100, 727], [1100, 976]], None))
+        self.assertEqual([self.of(a, month=m)[START:INTAKE + 1] for m in (MAR, APR)], [[1400, 4, 1026.67, 727], [1027, 4, 993.55, 1067]])
+        self.assertEqual((a["set"], a["said"], a["totals"][1:], self.of(a, month=FEB)[INTAKE]), (3, [PAST], [[1100, 727], [1100, 1067]], None))
+        self.assertEqual([self.of(a, month=m)[-1] for m in (MAR, APR)], ["", "May 2027 is not planned yet: it counts as last year's, 10% up, as April 2027 is planned."])
         r = self.budget("Shoes", MAR)
         self.assertEqual({k: r[k] for k in ("planned_sales", "weeks_to_end", "last_year", "stock_at_start", "planned_intake", "budget", "no_budget", "stands")},
                          {"planned_sales": 1100, "weeks_to_end": 4, "last_year": 1000, "stock_at_start": 1400, "planned_intake": 727, "budget": 0, "no_budget": 1, "stands": "No budget yet: 727 is planned to come in"})
@@ -118,16 +122,16 @@ class FillTest(Making):
     def test_filling_again_says_what_it_wrote_over(self):
         self.fill("10")
         self.give(cells=[["Shoes", MAR, "sales", "1,300", 1100]])
-        self.assertEqual(self.fill("10")["said"], ["1 figure that was there before was written over."])
+        self.assertEqual(self.fill("10")["said"], ["1 figure that was there before was written over.", PAST])
 
         self.give(cells=[["Shoes", MAR, "weeks", "10", 4]])
-        self.assertEqual(self.fill("", "4")["said"], ["1 figure that was there before was written over."])      # the weeks she gave one month too
+        self.assertEqual(self.fill("", "4")["said"], ["1 figure that was there before was written over.", PAST])      # the weeks she gave one month too
 
     def test_a_season_ahead_fills_the_months_before_it_that_have_none(self):
         """March is on the screen first, and starts with what February ends with."""
         self.give(cells=[["Shoes", FEB, "weeks", "", ""]])
         a = self.fill("10", "4", **{"from": MAR, "months": 2})
-        self.assertEqual(([self.of(a, month=m)[INTAKE] for m in (MAR, APR)], a["said"]), ([727, 976], ["February 2027 had no planned sales and was filled too: each month starts with what the one before it ends with."]))
+        self.assertEqual(([self.of(a, month=m)[INTAKE] for m in (MAR, APR)], a["said"]), ([727, 1067], ["February 2027 had no planned sales and was filled too: each month starts with what the one before it ends with.", PAST]))
         self.give(cells=[["Shoes", FEB, "sales", "1,000", 1100]])
         self.assertEqual(self.of(self.fill("10", "4", **{"from": MAR, "months": 2}), month=MAR)[START], 1500)      # one that has its figure keeps it
 
@@ -136,11 +140,11 @@ class FillTest(Making):
             del self.d.t["Stock Ledger Entry"][n]
         self.d.left("SHOE", 1, "2026-03-02")
         a = self.fill("0", "4", **{"from": MAR, "months": 2})
-        self.assertEqual((self.of(a)[INTAKE], a["said"]), (None, ["February 2027 has no planned sales yet, and nothing can be worked out before it does: pick February 2027 under From."]))
+        self.assertEqual((self.of(a)[INTAKE], a["said"]), (None, ["February 2027 has no planned sales yet, and nothing can be worked out before it does: pick February 2027 under From.", PAST]))
 
     def test_a_month_that_sold_nothing_last_year_is_said(self):
         self.assertEqual(self.fill("-100", "0", "Shoes")["said"], [])      # 100% less is the nought she asked for: they did sell
-        self.assertEqual(self.fill("0", "4", "Boots")["said"], ["Boots sold nothing in some of these months last year, so 0 is planned there. Type over it where that is wrong."])
+        self.assertEqual(self.fill("0", "4", "Boots")["said"], ["Boots sold nothing in some of these months last year, so 0 is planned there. Type over it where that is wrong.", PAST])
 
     def test_a_plan_is_no_budget(self):
         self.fill()
@@ -197,16 +201,16 @@ class TypedTest(Making):
         self.fill("10")
         self.give(cells=[["Shoes", MAR, "sales", "1,300", 1100]])
         # March ends with 1,026.67 again, but for its rounding: 1,300 + 1,026.67 - 1,400 = 926.67; April starts with 1,400 + 927 - 1,300 = 1,027
-        self.assertEqual([self.budget("Shoes", m)["planned_intake"] for m in (MAR, APR)], [927, 976])
+        self.assertEqual([self.budget("Shoes", m)["planned_intake"] for m in (MAR, APR)], [927, 1067])
         self.give(cells=[["Shoes", FEB, "sales", "1,300", 1100]])      # February ends with 1,200
-        self.assertEqual([self.budget("Shoes", m)["planned_intake"] for m in (MAR, APR)], [1127, 976])
+        self.assertEqual([self.budget("Shoes", m)["planned_intake"] for m in (MAR, APR)], [1127, 1067])
 
 
 class TakenTest(Making):
     def test_the_planned_intake_taken_as_the_budget(self):
         self.fill("10")
         a = self.take(["Shoes", MAR, "727"], ["Shoes", APR, "976"])
-        self.assertEqual(([self.of(a, month=m)[BUDGET] for m in (MAR, APR)], [self.of(a, month=m)[INTAKE] for m in (MAR, APR)], a["set"]), ([727, 976], [727, 976], 2))
+        self.assertEqual(([self.of(a, month=m)[BUDGET] for m in (MAR, APR)], [self.of(a, month=m)[INTAKE] for m in (MAR, APR)], a["set"]), ([727, 976], [727, 1067], 2))
         r = self.budget("Shoes", MAR)
         self.assertEqual((r["budget"], r["no_budget"], r["stands"], r["planned_sales"], len(self.d.all(rng.BUDGET))), (727, 0, "727 open", 1100, 3))      # on the row of the plan, not a second one
         self.assertEqual(self.has("Shoes", MAR)[0], 727)

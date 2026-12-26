@@ -23,4 +23,4 @@ A page in Desk on which a planner picks a receipt, or the goods a warehouse hold
 - Each size is split on its own.
 
 ## Tell the customer
-When a delivery arrives you pick the receipt, and the app says how many each store should get, from what it sells and what it has. You set a least, a most and a part to keep back, correct what you know better, and press once. Your warehouse finds a transfer for each store, ready to check and submit.
+When a delivery arrives you pick the receipt, and the app says how many each store should get, from what it sells and what it has. You set a least, a most and a part to keep back, see which stores get nothing and why, correct what you know better, and press once. Your warehouse finds a transfer for each store, ready to check and submit.

@@ -1,0 +1,289 @@
+"""What a planner kept in a spreadsheet beside the app (the walk of 26 December 2026), end to end against the stand-in retailer: a clearance told apart in a week's sales, what a buy costs beside its
+budget before it is sent, what can still be bought where a category is over, which stores get nothing of a delivery and why, the day the rest goes out, the styles and sizes behind a store's weak
+category, and which categories *ABC classes* holds. The day is 12 February 2027; every figure is worked out by hand."""
+
+import datetime
+import unittest
+
+from test_budgets import FEB, MAR, Money
+from test_buyview import SAME, BuyCase
+from test_deliveries import FLAGSHIP, Out
+from test_orders import Firsts
+from test_service import TODAY, ago, rng
+from test_trading import LAST, YEAR_AGO, Trading
+from test_worth import Worth
+
+import buy  # noqa: E402, I001
+import send  # noqa: E402
+import worth  # noqa: E402
+
+D = datetime.date
+
+
+class ClearanceTest(unittest.TestCase):
+    """100 a day for ten days, 60 of them sold at full price in the first six; ``sold`` {day: [(price, units)]}."""
+
+    @staticmethod
+    def cut(sold, last=10):
+        return buy.cleared([{"day": f"2026-08-{d:02}", "price": p, "units": u} for d, xs in sold.items() for p, u in xs], D(2026, 8, last))
+
+    def test_the_days_of_a_clearance_are_left_out_of_the_rate(self):
+        # six days of 2 at 79, four days of 5 at 39.50: 32 in ten days are 3.2 a day, 12 in six days are 2 a day: 0.625 of it
+        got = self.cut({**{d: [(79, 2)] for d in range(1, 7)}, **{d: [(39.5, 5)] for d in range(7, 11)}})
+        self.assertEqual((round(got["rate"], 6), got["units"], got["since"], got["until"], got["days"]), (0.625, 20, D(2026, 8, 7), D(2026, 8, 10), 4))
+        self.assertEqual(buy.cut_words(got), "7 Aug 2026 to 10 Aug 2026, sold mostly at 30% off or more")
+
+    def test_a_day_that_sold_none_is_as_the_last_one_that_did(self):
+        # sold off from the 7th: the 8th and the 9th sold none, and are no days at full price
+        got = self.cut({1: [(79, 6)], 7: [(39.5, 5)], 10: [(39.5, 5)]})
+        self.assertEqual((got["days"], round(got["rate"], 6)), (4, round((6 / 6) / (16 / 10), 6)))
+
+    def test_what_is_no_clearance(self):
+        self.assertIsNone(self.cut({1: [(79, 6)], 5: [(63.2, 6)]}))      # a member's fifth off
+        self.assertIsNone(self.cut({1: [(79, 6)], 5: [(79, 3), (39.5, 2)]}))      # two damaged pairs of a day's five
+        self.assertIsNone(self.cut({}))
+        self.assertIsNone(self.cut({1: [(0, 4)], 2: [(79, -1)]}))      # given away; brought back
+
+    def test_the_full_price_is_that_of_the_dearest_tenth_not_of_a_slip(self):
+        # one of thirty rung at 790 by mistake makes no clearance of the others; and where most of a season went at half price, the tenth that did not still says what full was
+        self.assertIsNone(self.cut({1: [(790, 1)], 2: [(79, 29)]}, 2))
+        self.assertEqual(self.cut({1: [(79, 5)], 2: [(39.5, 45)]}, 2)["units"], 45)
+
+    def test_a_clearance_that_came_and_went_says_how_many_days(self):
+        self.assertEqual(buy.cut_words(self.cut({1: [(79, 2)], 3: [(39, 3)], 5: [(79, 2)], 7: [(39, 3)], 8: [(79, 2)]})), "3 days between 3 Aug 2026 and 7 Aug 2026, sold mostly at 30% off or more")
+
+
+class RateTest(BuyCase):
+    """RUNNER sold 2.2 a week a store in the 182 days to 31 January: 78 at Oak Street, 39 at Mill Road. The tills' lines say at what price."""
+
+    def sell(self, *lines):
+        for on, price, units, store in lines:
+            self.d.rang(self.old["Black", "10"], price * units, units, on, store=store)
+
+    def test_weeks_of_sales_are_weeks_at_full_price(self):
+        # 60 in the 152 days to 1 January; then 57 in 31 days at half price. In all 117 in 183 - 1 = 182 days: at full price 60 / 151 a day against 117 / 182: 0.618
+        self.sell(("2026-08-03", 100, 40, "Oak Street"), ("2026-12-01", 100, 20, "Mill Road"), ("2027-01-01", 50, 57, "Oak Street"), ("2027-01-05", 50, 500, "Kiosk 7"))
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 8}))
+        (f,) = self.split(c).values()
+        self.assertEqual((f["week"], f["cut"]), (1.4, "1 Jan 2027 to 31 Jan 2027, sold mostly at 30% off or more"))      # 2.25 x 0.618; another cluster's sales are not read
+        said = "About 6 weeks of sales: RUNNER sells 1.4 a week in a store that has it, with 1 Jan 2027 to 31 Jan 2027, sold mostly at 30% off or more, left out."
+        self.assertIn(said, f["words"])
+        self.assertEqual(self.ask("send", **self.about(change=c))["waits"], 1)
+        self.assertIn(said, next(iter(self.d.all(rng.LINE, range_change=c)))["what_happens"])      # and the change says the same
+
+    def test_without_a_clearance_the_rate_is_what_it_was(self):
+        self.sell(("2026-08-03", 100, 40, "Oak Street"), ("2027-01-10", 85, 20, "Oak Street"))
+        (f,) = self.split(self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 8}))).values()
+        self.assertEqual((f["week"], f["cut"]), (2.2, ""))
+
+    def test_it_is_read_once_for_all_she_types(self):
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 8}))
+        self.split(c)
+        self.d.calls.clear()
+        self.type(c, next(iter(self.names(c).values())), a_store_gets=9)
+        self.assertEqual([x for x in self.d.calls if x[1] in ("POS Invoice", "Sales Invoice")], [])
+
+
+class BesideTest(Money, Firsts):
+    """The first order of test_budgets: 6 pairs of TR2 in Slate for each of three stores at 50 a pair, needed on 14 March: 900."""
+
+    def setUp(self):
+        super().setUp()
+        for z in self.new.values():
+            self.d.put("Item Price", f"IP-{self.d.count}", item_code=z, price_list="Buying", currency="USD", price_list_rate=50, uom="Nos")
+        self.open()
+        self.read()
+
+    def beside(self, c):
+        a = self.ask("split", **self.about(change=c, items=["TR2"]))
+        self.assertEqual(a["state"], "ok", a)
+        b = self.ask("beside", **self.about(change=c, fresh=1, buys=[x for xs in a["buys"].values() for x in xs]))
+        self.assertEqual(b["state"], "ok", b)
+        return b["said"]
+
+    def test_a_buy_says_before_it_is_sent_what_the_change_will_say(self):
+        self.put(("Shoes", MAR, "1000"))
+        self.d.buy("SHOE", 1, 300, "2027-03-20")
+        c = self.launch()
+        said = self.beside(c)
+        self.assertEqual(said, ["Shoes, March 2027: this change buys 900 USD. 700 is open. It passes the budget by 200.", "Orders and receipts as of 12 Feb 2027, 06:00."])
+        self.send(c)
+        self.assertEqual((self.d.t[rng.CHANGE][c]["against_budget"]).split("\n"), said)
+        self.assertEqual(self.beside(c), said)               # once it waits it is in what is planned: it is not counted twice
+
+    def test_a_month_with_no_budget_is_said_and_a_chain_with_none_hears_nothing(self):
+        c = self.launch()
+        self.assertEqual(self.beside(c), [])
+        self.put(("Shoes", FEB, "1000"))
+        self.assertEqual(self.beside(c)[0], "Shoes, March 2027: this change buys 900 USD, and there is no budget yet. Make one under Open to buy, in the menu.")
+        self.put(("All Item Groups", MAR, "5000"))           # one above it is one
+        self.assertEqual(self.beside(c)[0], "All Item Groups, March 2027: this change buys 900 USD. 5,000 is open. It fits: 4,100 stays open.")
+
+    def test_a_size_with_no_buying_price_is_said_and_not_counted(self):
+        self.put(("Shoes", MAR, "1000"))
+        for n in [n for n, p in self.d.t["Item Price"].items() if p["price_list"] == "Buying"]:
+            del self.d.t["Item Price"][n]
+        self.assertEqual(self.beside(self.launch())[0], "TR2 has no buying price: the 18 it would buy are not counted. Put a price on the site's buying price list.")
+
+    def test_a_person_kept_to_some_stores_is_told_no_budget_of_the_chain(self):
+        self.put(("Shoes", MAR, "1000"))
+        c = self.launch()
+        self.d.put("User Permission", "UP1", user=self.who, allow="Warehouse", for_value="Oak Street", applicable_for=None, hide_descendants=0)
+        self.d.put("User Permission", "UP2", user=self.who, allow="Warehouse", for_value="Kiosk 7", applicable_for=None, hide_descendants=0)
+        a = self.ask("beside", **self.about(change=c, buys=[["Ace", "TR2", "Shoes", MAR, 900, 18]]))
+        self.assertEqual(a, {"state": "ok", "said": []})
+
+
+class StillTest(Money):
+    def test_what_can_still_be_bought_where_another_category_is_over(self):
+        self.put(("Shoes", FEB, "1000"), ("Boots", FEB, "300"), ("Shoes", "2027-01", "50"))
+        self.d.buy("BOOT", 10, 700, "2027-02-20")            # boots are 400 over, shoes 1,000 open: 600 in the total
+        a = self.otb()
+        self.assertEqual((a["totals"][1][4], a["totals"][1][10], a["totals"][0][10]), (600, 1000, None))      # a month that is over can buy nothing
+        self.assertEqual([next(r for r in a["rows"] if r[0] == g)[3] for g in ("All Item Groups", "Shoes", "Boots")], [1350, 1050, 300])      # a row's months added up; one with no budget of its own, those under it
+
+
+class NothingTest(Out):
+    def who_gets(self, name):
+        return self.out("who", name=name)
+
+    def test_which_stores_get_nothing_and_why_before_it_is_sent(self):
+        self.d.store("Far Quay")                             # in no cluster: it ranges none of it
+        name = self.example()                                # 42 of size 10 among eight: the Airport has its share already
+        self.set(name, store="Old Town", ticked=0)
+        self.set(name, store="Riverside", gets=0)
+        a = self.who_gets(name)
+        got = {r[0]: r for r in a["rows"]}
+        self.assertEqual({s: got[s][4] for s in ("Old Town", "Riverside", "Far Quay", "Pier Nine")}, {"Old Town": "You left it out", "Riverside": "You typed 0", "Far Quay": "None of these is in its range", "Pier Nine": ""})
+        self.assertEqual({s: r[1] for s, r in got.items() if s in FLAGSHIP}, {s: g or 0 for s, g in self.gets(name).items()})
+        self.assertIn("Old Town gets nothing: you left it out.", a["said"])
+        self.assertIn("Riverside gets nothing: you typed 0.", a["said"])
+        self.assertEqual(a["said"][-1][:9], "Far Quay,")     # those that range none of it stand last
+
+    def test_the_words_of_each_reason(self):
+        r = {"lines": 2, "ticked": 2, "typed": 0, "gets": 0, "has": 12, "coming": 0, "a_week": 3}
+        self.assertEqual([send.nothing_why({**r, **more}) for more in ({}, {"coming": 4}, {"has": 0}, {"a_week": 0}, {"ticked": 0, "note": "Joins on 1 Mar 2027"}, {"gets": 5})],
+                         ["It has enough: 12, for what it sells", "It has enough: 16 with what is coming, for what it sells", "Too few to go round: the others sell more", "It sold none of this in the days looked at", "Joins on 1 Mar 2027", ""])
+        self.assertEqual(send.nothing_said([("Boone", "It has enough: 12, for what it sells"), ("Beaufort", "It has enough: 16 with what is coming, for what it sells"), ("Hickory", send.LEFT_OUT), ("Far Quay", send.NOT_RANGED), ("Asheville", ""), ("Pier", "Joins on 1 Mar 2027")]),
+                         ["Beaufort, Boone get nothing: they have enough already for what they sell.", "Pier gets nothing: joins on 1 Mar 2027.", "Hickory gets nothing: you left it out.", "Far Quay gets nothing: none of these is in its range."])
+
+    def test_an_item_the_warehouse_has_none_of_is_said(self):
+        self.range("SOCK", "Flagship")
+        self.d.put("Bin", f"{self.ten}@Depot", item_code=self.ten, warehouse="Depot", actual_qty=42, ordered_qty=0, indented_qty=0)
+        self.d.put("Bin", f"{self.nine}@Depot", item_code=self.nine, warehouse="Depot", actual_qty=0, ordered_qty=0, indented_qty=0)
+        a = self.out("goods", warehouse="Depot", receipt="", group="Shoes")
+        self.assertEqual((a["none"], [(g[0], g[5], g[7:]) for g in a["goods"]]), ([["SOCK", 8]], [("TR2", 42, ["9"])]))      # eight stores range the sock; of the runner no size 9
+        self.assertEqual(self.out("goods", warehouse="Depot", receipt="PR-1")["none"], [])
+
+    def test_the_day_the_rest_goes_out_stands_on_the_delivery_and_is_said_when_it_comes(self):
+        name = self.example()
+        self.set(name, set={"send_percent": 50})
+        self.out("set", name=name, items=[], rest_on="2027-02-20")
+        self.assertEqual(self.out("send", name=name)["sent"], 1)
+        self.assertEqual(self.out("show", name=name)["doc"]["rest_on"], "2027-02-20")
+        self.assertIn("; the rest on 20 Feb 2027", next(r for r in self.out("show", name=name)["open"] if r[0] == name)[4])
+        self.assertEqual(self.out("receipts", warehouse="Depot")["receipts"][0][4:], [1, "", "20 Feb 2027"])
+        self.assertEqual(self.open(page="deliver")["due"], [])
+        self.out("set", name=name, items=[], rest_on=TODAY.isoformat())      # moved after it was sent: it is her note
+        left = 58 - sum(self.gets(name).values())            # 42 and 16 came; the nines were not in it
+        self.assertEqual(self.open(page="deliver")["due"], [f"{self.a(name)['allocation_title']}: {left:g} held back were to go out on 12 Feb 2027. Pick receipt PR-1 below to send them."])
+        self.out("set", name=name, items=[], rest_on="")
+        self.assertEqual((self.a(name)["rest_on"], self.open(page="deliver")["due"]), (None, []))
+
+    def test_the_rest_sent_out_is_due_no_more(self):
+        name = self.example()
+        self.set(name, set={"send_percent": 50})
+        self.out("set", name=name, items=[], rest_on=ago(1))
+        self.out("send", name=name)
+        self.assertEqual(len(self.open(page="deliver")["due"]), 1)
+        part = self.begin([self.nine])                       # a part of the rest, and the day moved for what is left: the first delivery's day has had its say
+        self.work(part)
+        self.out("set", name=part, items=[], rest_on="2027-02-20")
+        self.out("send", name=part)
+        self.assertEqual(self.open(page="deliver")["due"], [])
+        self.out("set", name=part, items=[], rest_on=TODAY.isoformat())
+        self.assertEqual(len(self.open(page="deliver")["due"]), 1)
+        rest = self.begin([self.ten])
+        self.work(rest)
+        self.out("send", name=rest)
+        self.assertEqual(self.open(page="deliver")["due"], [])
+
+
+class StylesTest(Trading):
+    """Last week at Oak Street: SHOE 900 for 9 against 1,000 for 10 a year ago."""
+
+    def setUp(self):
+        super().setUp()
+        self.trail = self.d.style("TRAIL", ("9", "10"), ("Slate",))
+        nine, ten = self.trail["Slate", "9"], self.trail["Slate", "10"]
+        self.d.rang(nine, 80, 1, LAST)
+        self.d.rang(ten, 400, 5, YEAR_AGO)
+        self.d.rang(ten, 9000, 90, YEAR_AGO, till="Mill 1", store="Mill Road")      # another store's
+        self.d.billed(ten, 70, 1, LAST)                      # beside the tills
+        self.d.billed(ten, 7000, 70, LAST, store="Mill Road")
+        self.d.rang(ten, 5000, 50, "2027-01-27")             # another week
+        self.d.worth(nine, 120, units=3)
+        self.d.worth(ten, 0, units=0)
+
+    def styles(self, **more):
+        return self.where(category="Shoes", store="Oak Street", **more)
+
+    def test_the_styles_and_sizes_behind_a_stores_category(self):
+        a = self.styles()
+        # TRAIL 80 + 70 for 2 against 400 for 5: 250 less; SHOE 100 less. Size 10 is out
+        self.assertEqual([[r[1], r[2], r[3]] for r in a["styles"]], [["TRAIL", [150, 2, 400, 5, 3], "Slate 10"], ["SHOE", [900, 9, 1000, 10, 40], ""]])
+        self.assertEqual((a["styles"][0][4], a["styles"][1][4]), ([["Slate 9", [80, 1, 0, 0, 3]], ["Slate 10", [70, 1, 400, 5, 0]]], []))
+        self.assertEqual(a["said"], "Oak Street sold 350 less than last year in Shoes. Most of it: TRAIL, 250 less and SHOE, 100 less.")
+        week = next(r for r in self.where(store="Oak Street")["rows"] if r[0] == "Shoes")[2]
+        self.assertEqual([sum(r[2][k] for r in a["styles"]) for k in range(4)], week[:4])      # they add up to the store's own line
+
+    def test_a_style_that_left_its_range_says_so_and_one_long_gone_is_left_out(self):
+        self.d.item("OLD")
+        self.d.worth("OLD", 0, units=0)
+        self.d.insert(rng.RANGE, {"item": "SHOE", "color": "", "cluster": "", "store": "Oak Street", "in_range": 1, "from_date": ago(90), "to_date": None, "stop_on": None, "pair_key": "k"})
+        self.assertEqual([(r[0], r[5]) for r in self.styles()["styles"]], [("TRAIL", "Not in its range now"), ("SHOE", "")])
+
+    def test_nothing_is_kept_and_a_reader_may_ask(self):
+        self.wk()
+        self.d.calls.clear()
+        self.styles()
+        self.assertEqual({c[0] for c in self.d.calls} & {"insert", "update", "delete", "insert_many"}, set())
+        self.assertEqual(self.ask("otb_where", "otb", company="Ace", category="Shoes", store="Nowhere")["state"], "refused")
+
+    def test_four_weeks_are_read_as_one(self):
+        self.assertEqual(next(r[2][:2] for r in self.styles(span="4")["styles"] if r[0] == "TRAIL"), [5150, 52])      # with the week of 24 January
+
+
+class HeldTest(Worth):
+    """*ABC classes* lists the range lines that have a class. Runners, hats and caps are shoes; the boots were never read."""
+
+    def held(self):
+        rows = [r for r in self.d.all(rng.RANGE, in_range=1) if r.get("class_here")]
+        return [(r["item"], r["class_here"]) for r in sorted(rows, key=lambda r: r["class_place"])]
+
+    def test_a_category_nobody_has_read_says_so_once_and_first(self):
+        self.d.item("BOOT", group="Boots")
+        self.d.item("WADER", group="Boots")
+        for i in ("RUN", "HAT", "BOOT", "WADER"):
+            self.range(i)
+        self.run_pass()
+        self.assertEqual(self.held(), [("BOOT", worth.NOT_READ), ("RUN", worth.NOT_READ)])      # a line for each category, not for each item
+        self.worth()
+        self.run_pass()
+        self.assertEqual(self.held(), [("BOOT", worth.NOT_READ), ("RUN", "A"), ("HAT", "C")])      # the shoes were read: what sold most in them first
+        self.d.calls.clear()
+        self.run_pass()
+        self.assertEqual([c for c in self.d.calls if c[0] == "update" and c[1] == rng.RANGE], [])
+
+    def test_the_line_that_says_it_leaves_the_range_and_another_takes_it_over(self):
+        self.d.item("BOOT", group="Boots")
+        self.d.item("WADER", group="Boots")
+        first, second = self.range("BOOT"), self.range("WADER")
+        self.run_pass()
+        self.d.update(rng.RANGE, first, {"in_range": 0})
+        self.run_pass()
+        self.assertEqual([self.d.t[rng.RANGE][n]["class_here"] for n in (first, second)], ["", worth.NOT_READ])
+
+
+if __name__ == "__main__":
+    unittest.main()

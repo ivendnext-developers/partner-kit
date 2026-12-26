@@ -29,13 +29,13 @@
   </section>
 
   <section id="season-card" class="ivn-card rng-grid-card" hidden>
-    <p id="how-to" class="rng-foot ivn-muted"></p>
+    <div class="rng-bar"><p id="how-to" class="ivn-muted rng-otb-lead"></p><span class="ivn-spacer"></span><button id="season-copy" type="button" class="ivn-btn ivn-btn-sm">Copy this table</button></div>
     <div class="rng-by-box rng-otb-box"><table class="rng-by rng-otb"><thead><tr id="season-heads"></tr></thead><tbody id="season"></tbody><tfoot><tr id="season-total"></tr></tfoot></table></div>
     <p id="older" class="rng-foot" dir="auto" hidden></p>
   </section>
 
   <section id="month-card" class="ivn-card rng-grid-card" hidden>
-    <div class="rng-bar"><h2 id="month-h" class="ivn-section-title rng-out-h"></h2><span class="ivn-muted">Press a figure to see what is behind it.</span></div>
+    <div class="rng-bar"><h2 id="month-h" class="ivn-section-title rng-out-h"></h2><span class="ivn-muted">Press a figure to see what is behind it.</span><span class="ivn-spacer"></span><button id="month-copy" type="button" class="ivn-btn ivn-btn-sm">Copy this table</button></div>
     <div class="rng-by-box rng-otb-box"><table class="rng-by"><thead><tr id="month-heads"></tr></thead><tbody id="month"></tbody><tfoot><tr id="month-total"></tr></tfoot></table></div>
     <details class="rng-foot"><summary>How this is counted</summary>
       <ul class="rng-otb-how">
@@ -44,20 +44,20 @@
         <li>An order counts once it is submitted, not while it is a draft, and in the month its goods are due. Once their day is gone they are <b>late</b>, and count in the running month until they arrive or the order is closed. Orders due before the first month that has a budget are not counted: the page says how many there are. An order on hold still counts.</li>
         <li>Goods sent back to a supplier are taken off what arrived. While their order is open they read as still to come again: close the order if no more is coming.</li>
         <li><b>Planned</b> is a buy drafted in Assortment planning that is not on an order yet: first orders waiting to be submitted or ordered, and changes waiting for approval. It is shown beside, and not taken off Open.</li>
-        <li>A category counts everything under it. The total adds the highest category with a budget in each branch, so nothing is counted twice.</li>
+        <li>A category counts everything under it. The total adds the highest category with a budget in each branch, so nothing is counted twice. <b>Can still be bought</b> adds only those of them that have something open: a category bought over its budget takes nothing from it.</li>
         <li>A month that is over cannot be spent: it shows what was left over.</li>
         <li>Only orders and receipts kept in iVendNext are counted. An order raised in another system counts once it is in iVendNext.</li>
         <li>This is not the budget in your accounts: whether an order has been invoiced changes nothing here, unless the invoice itself books the goods in.</li>
         <li>It never changes your budget by itself, and it stops no order.</li>
       </ul></details>
-    <p class="rng-foot ivn-muted">Each budget is a record under Category budget, in the menu, with these figures as they were last read, each night at least. Export them there.</p>
+    <p class="rng-foot ivn-muted">Each budget is a record under Category budget, in the menu, with these figures as they were last read, each night at least.</p>
   </section>
 
   <section id="make-card" class="ivn-card rng-grid-card" hidden>
     <p id="since" class="rng-foot" hidden></p>
     <div id="make-bar" class="rng-pickers">
       <div class="rng-pick"><label class="ivn-label" for="scope">For</label><select id="scope" class="ivn-select"></select></div>
-      <div class="rng-pick rng-otb-few"><label class="ivn-label" for="percent">Change from last year, %</label><input id="percent" class="ivn-input" type="text" inputmode="text" autocomplete="off" placeholder="as 5 or -3"></div>
+      <div class="rng-pick rng-otb-few"><label class="ivn-label" for="percent">Change from last year, %</label><input id="percent" class="ivn-input" type="text" inputmode="text" autocomplete="off" placeholder="5, -3; -100: nothing"></div>
       <div class="rng-pick rng-otb-few"><label class="ivn-label" for="weeks">Weeks of stock to end with</label><input id="weeks" class="ivn-input" type="text" inputmode="decimal" autocomplete="off" placeholder="as 8"></div>
       <button id="fill" type="button" class="ivn-btn">Fill</button>
       <button id="take" type="button" class="ivn-btn ivn-btn-primary">Use the planned intake as the budget</button>
@@ -75,7 +75,7 @@
         <li><b>Planned intake</b> is planned sales, and the stock to end the month with, less the stock at its start. Everything is at cost, before tax, in the company's own money, and to the nearest whole amount. It is 0 where you have enough.</li>
         <li><b>Last year</b> is what the sales of the same month a year ago took out of your stock, at cost, by the day the goods left, with returns taken off. Goods written off, counted or moved between stores are no sales. A category sold through a service or never kept in stock has none.</li>
         <li>New stores and stores that closed are in last year as they were: put them into your percentage.</li>
-        <li><b>Stock to end with</b> is the planned sales of the weeks that follow the month. Four weeks after February are 28 of March's 31 days. A month that has no planned sales yet counts as last year's; with no last year either, at the rate of the month before it.</li>
+        <li><b>Stock to end with</b> is the planned sales of the weeks that follow the month. Four weeks after February are 28 of March's 31 days. A month that has no planned sales yet counts as last year's, moved as the last month you planned before it: 8% up where that one is planned 8% up. The sheet names those months. With no last year either, at the rate of the month before it.</li>
         <li><b>Stock at the start</b> of the running month is what your stock was worth on its first day, in every warehouse. A later month starts with what the month before it ends with: its start, and what comes in, less its planned sales.</li>
         <li>What comes in is the planned intake, or what is on order for that month already where that is more. In the running month it is what has arrived and is on order, and what is still open of this month's budget: with no budget this month, only what is ordered counts. What is overdue is waited for: every order due since your first month with a budget, and those up to two months overdue without one.</li>
         <li>A category counts everything under it. The total adds the highest category with planned sales in each branch, so nothing is counted twice. Where one category has too much and another too little, their planned intakes do not add up to their department's, where the one covers the other: the sheet of the department shows both.</li>
@@ -92,6 +92,7 @@
     </div>
     <div class="rng-bar"><h2 id="week-h" class="ivn-section-title rng-out-h" dir="auto"></h2><button id="week-back" type="button" class="ivn-btn ivn-btn-sm" hidden>Back</button><span class="ivn-spacer"></span><button id="week-copy" type="button" class="ivn-btn ivn-btn-sm">Copy this table</button></div>
     <p id="week-how" class="rng-foot ivn-muted" dir="auto"></p>
+    <p id="week-every" class="rng-foot"></p>
     <div class="rng-by-box rng-otb-box"><table class="rng-by rng-otb"><thead><tr id="week-heads"></tr></thead><tbody id="week-rows"></tbody><tfoot><tr id="week-total"></tr></tfoot></table></div>
   </section>
 
@@ -129,6 +130,7 @@
 </dialog>
 
 <script src="ivn-kit.js"></script>
+<script src="copy.js"></script>
 <script src="week.js"></script>
 <script src="budget.js"></script>
 </body>

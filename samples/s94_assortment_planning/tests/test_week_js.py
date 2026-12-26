@@ -83,11 +83,27 @@ class WeekTest(Page):
         self.assertEqual([r[0].lstrip("+−– ") for r in got["week"]["rows"]][:3], ["Products", "Boots", "Shoes"])
         self.assertEqual([r.split("\t")[0] for r in got["clip"].split("\n")][1:4], ["Products", "  Boots", "  Shoes"])
 
+    def test_a_press_goes_on_to_the_styles_and_sizes_behind_a_stores_category(self):
+        """The walk of 26 December 2026: Roanoke was behind in women's boots, and the page ended there: which boot, which size?"""
+        styles = {"state": "ok", "said": "Oak Street sold 350 less than last year in Shoes.", "styles": [["TRAIL", "Trail 2", [150, 2, 400, 5, 3], "Slate 10", [["Slate 9", [80, 1, 0, 0, 3]], ["Slate 10", [70, 1, 400, 5, 0]]], "Not in its range now"], ["SHOE", "Shoe", [900, 9, 1000, 10, 40], "", [], ""]]}
+        to = (["click", "by-stores"], ["press", "Show the categories of Oak Street"], ["press", "Show the styles of Shoes at Oak Street"])
+        out = self.see(*to, otb_where=[CATEGORIES, styles])
+        self.assertEqual({k: v for k, v in self.sent(out, "otb_where")[1].items() if k in ("store", "category")}, {"store": "Oak Street", "category": "Shoes"})
+        w = out["week"]
+        self.assertEqual((w["title"], w["heads"], w["back"]), ("Shoes at Oak Street, style by style", ["Style", "Sales units", "Last year units", "Against last year", "In stock now units", "None left of"], True))
+        self.assertEqual(w["rows"], [["+ Trail 2 Not in its range now", "150 2", "400 5", "250 less", "3", "Slate 10"], ["Shoe", "900 9", "1,000 10", "100 less", "40", ""]])
+        self.assertEqual((w["total"], w["how"].startswith("The week from 31 Jan 2027 to 6 Feb 2027. Oak Street sold 350 less than last year in Shoes.")), (["All styles", "1,050 11", "1,400 15", "350 less", "43", ""], True))
+        out = self.see(*to, ["press", "Show the sizes of Trail 2"], ["click", "week-copy"], otb_where=[CATEGORIES, styles])
+        self.assertEqual(out["week"]["rows"][1:3], [["Slate 9", "80 1", "0 0", "80 more", "3", ""], ["Slate 10", "70 1", "400 5", "330 less", "0", "None left"]])
+        self.assertEqual(out["clip"].split("\n")[:3], ["Style\tSales\tUnits\tLast year\tUnits last year\tAgainst last year\tUnits in stock now\tNone left of", "Trail 2\t150\t2\t400\t5\t-250\t3\tSlate 10", "  Slate 9\t80\t1\t0\t0\t80\t3\t"])
+        self.assertEqual(self.see(*to, ["click", "week-back"], otb_where=[CATEGORIES, styles, CATEGORIES])["week"]["title"], "Oak Street, category by category")
+        self.assertEqual(self.see(*to, ["press", "See Shoes in every store"], otb_where=[CATEGORIES, styles, STORES])["week"]["title"], "Shoes, store by store")
+
     def test_from_a_categorys_stores_on_to_one_of_them_and_back_one_at_a_time(self):
-        to = (["press", "Show the stores of Shoes"], ["press", "Show the categories of Oak Street"])
-        answers = [STORES, CATEGORIES, STORES]
+        to = (["press", "Show the stores of Shoes"], ["press", "Show the styles of Shoes at Oak Street"])
+        answers = [STORES, {"state": "ok", "said": "", "styles": []}, STORES]
         out = self.see(*to, otb_where=copy.deepcopy(answers))
-        self.assertEqual((out["week"]["title"], [r[0] for r in out["week"]["rows"]]), ("Oak Street, category by category", ["+ Shoes", "Boots"]))
+        self.assertEqual((out["week"]["title"], [r[0] for r in out["week"]["rows"]]), ("Shoes at Oak Street, style by style", ["None of it was sold or held here in these weeks, this year or last."]))
         self.assertEqual(self.see(*to, ["click", "week-back"], otb_where=copy.deepcopy(answers))["week"]["title"], "Shoes, store by store")
         out = self.see(*to, ["click", "week-back"], ["click", "week-back"], otb_where=copy.deepcopy(answers))["week"]
         self.assertEqual((out["title"], out["back"]), ("The week from 31 Jan 2027 to 6 Feb 2027", False))

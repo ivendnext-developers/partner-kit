@@ -46,11 +46,13 @@
         <input id="buy-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item">
         <select id="buy-attr" class="ivn-select rng-small" aria-label="Made in" hidden></select>
         <span class="ivn-spacer"></span>
+        <button id="buy-copy" type="button" class="ivn-btn ivn-btn-sm">Copy the order</button>
         <label class="rng-tick"><input id="buy-levels" type="checkbox"><span>Start reorder levels for these items</span></label>
       </div>
       <div id="buy-none" class="ivn-empty rng-first" hidden></div>
       <div id="buy-wrap" class="rng-wrap" tabindex="0" aria-label="First orders"><table class="rng-table rng-buy"><thead><tr id="buy-heads"></tr></thead><tbody id="buy-body"></tbody></table></div>
       <p id="buy-foot" class="rng-foot ivn-muted" dir="auto"></p>
+      <div id="buy-budget" class="rng-foot rng-budget" role="status" hidden></div>
     </section>
     <section id="grid-card" class="ivn-card rng-grid-card">
       <div class="rng-bar">
@@ -157,6 +159,7 @@
 </dialog>
 
 <script src="ivn-kit.js"></script>
+<script src="copy.js"></script>
 <script src="buy.js"></script>
 <script src="page.js"></script>
 </body>

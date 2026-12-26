@@ -15,11 +15,11 @@ function El(tag, id) {
 const every = (test) => Object.values(els).flatMap((e) => all(e, test));
 global.document = { activeElement: null, getElementById: (id) => els[id] || (els[id] = El("div", id)), createElement: (t) => El(t), querySelectorAll: (q) => (q === "input" ? every((e) => e.tag === "input") : []) };
 global.window = { location: { hash: "#ctx=a.b", search: "", pathname: "/rng/deliver/" }, history: {}, localStorage: { getItem: () => null, setItem() {} } };
-global.ivnKit = { openDialog: (d) => { d.open = true; }, closeDialog() {}, toast() {}, applyTheme() {}, applyDir() {} };
+global.ivnKit = { openDialog: (d) => { d.open = true; }, closeDialog() {}, toast(w) { page.toast = w; }, applyTheme() {}, applyDir() {} };
 const answers = opts.answers || {}, at_once = { now: 0, most: 0 };
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""); sent.push([verb, JSON.parse(req.body)]); let a = answers[verb]; if (Array.isArray(a)) a = a.length > 1 ? a.shift() : a[0]; const done = { json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }; at_once.now += 1; at_once.most = Math.max(at_once.most, at_once.now); return new Promise((r) => setTimeout(() => { at_once.now -= 1; r(done); }, (a && a.wait) || 0)); };
-const $ = document.getElementById; ["new", "told", "items-card", "stores-card", "goods-box", "one"].forEach((x) => { $(x).hidden = true; });
-eval(fs.readFileSync(path.join(__dirname, "..", "service", "deliver.js"), "utf8"));
+const $ = document.getElementById; ["new", "told", "items-card", "stores-card", "goods-box", "one", "who-card", "rest-f", "due", "goods-none"].forEach((x) => { $(x).hidden = true; });
+["copy.js", "deliver.js"].forEach((f) => { (0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", f), "utf8")); });
 const fire = (e, k, v) => { if (v !== undefined) e.value = v; (e.handlers[k] || []).forEach((f) => f.call(e, { target: e, key: "Enter", preventDefault() {} })); }, rest = () => new Promise((r) => setTimeout(r, opts.rest || 40));
 const byLabel = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] === label)[0];
 (async () => {
@@ -39,7 +39,7 @@ const byLabel = (label) => every((e) => e.tag === "input" && e.attrs["aria-label
   }
   const rows = (id) => $(id).children.map((r) => r.children.map((c) => { const i = all(c, (e) => e.tag === "input")[0]; return i ? (i.type === "checkbox" ? i.checked : i.value) : c.textContent; }));
   const at = document.activeElement;
-  Object.assign(page, { one: all($("one"), (e) => e.tag === "input").map((i) => (i.type === "checkbox" ? i.checked : i.value)), half: all($("stores"), (e) => e.type === "checkbox").map((i) => !!i.indeterminate), items_foot: $("items-foot").textContent, sent, together: at_once.most, note: $("note").hidden ? "" : $("note").textContent, goods: rows("goods"), count: $("goods-count").textContent, make: !$("make").disabled, items: rows("items"), heads: $("store-heads").children.map((c) => c.textContent), stores: rows("stores"), foot: $("stores-foot").textContent, stays: $("stays").textContent, title: $("stores-h").textContent,
+  Object.assign(page, { who: $("who-card").hidden ? null : [$("who-said").children.map((c) => c.textContent), rows("who")], rest: $("rest-f").hidden ? null : [$("rest-l").textContent, $("rest").value], due: $("due").hidden ? "" : $("due").textContent, receipts: $("receipt").children.map((c) => c.textContent), none: $("goods-none").hidden ? "" : $("goods-none").textContent, one: all($("one"), (e) => e.tag === "input").map((i) => (i.type === "checkbox" ? i.checked : i.value)), half: all($("stores"), (e) => e.type === "checkbox").map((i) => !!i.indeterminate), items_foot: $("items-foot").textContent, sent, together: at_once.most, note: $("note").hidden ? "" : $("note").textContent, goods: rows("goods"), count: $("goods-count").textContent, make: !$("make").disabled, items: rows("items"), heads: $("store-heads").children.map((c) => c.textContent), stores: rows("stores"), foot: $("stores-foot").textContent, stays: $("stays").textContent, title: $("stores-h").textContent,
     told: $("told").textContent, said: [$("s-title").textContent, $("s-body").textContent], send: !$("send").hidden && !$("send").disabled, off: all($("stores"), (e) => e.tag === "input").every((e) => e.disabled), at: at && at.attrs ? [at.attrs["aria-label"], at.value] : null, which: $("which").children.map((g) => (g.children.length ? [g.label, g.children.map((o) => o.textContent)] : g.textContent)), fresh: !$("new").hidden });
   process.stdout.write(JSON.stringify(page));
 })();

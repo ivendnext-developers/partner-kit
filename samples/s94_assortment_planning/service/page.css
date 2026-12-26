@@ -76,7 +76,8 @@
 .rng-first-cell .rng-sub { max-width: 206px; }
 .rng-qty { flex-wrap: nowrap; }
 .rng-qty .ivn-input { width: 78px; text-align: end; }
-.rng-qty .rng-way { width: 122px; }
+.rng-qty .rng-way { width: 128px; }
+.rng-budget p { margin: 0; }
 .rng-shares { display: flex; flex-wrap: wrap; gap: var(--ivn-s2) var(--ivn-s3); align-items: flex-end; }
 .rng-shares .ivn-select { width: auto; max-width: 240px; }
 .rng-first-cell .rng-link { margin-block-start: var(--ivn-s1); white-space: normal; text-align: start; }
@@ -132,6 +133,7 @@
 .rng-otb-why { white-space: normal; font-weight: 400; min-width: 110px; max-width: 128px; margin-inline-start: auto; }
 .rng-otb-name .rng-link[aria-pressed="true"] { font-weight: 600; color: inherit; text-decoration: none; }
 .rng-otb-tick { width: 18px; text-decoration: none; font-weight: 600; }
+.rng-otb-lead { margin: 0; flex: 1 1 60%; }
 .rng-otb-over, .rng-sub.rng-otb-over { color: var(--ivn-pill-orange-ink); font-weight: 600; }
 .rng-by tr.is-now td { background: var(--ivn-primary-tint); }
 .rng-otb-how { margin: var(--ivn-s2) 0 0; padding-inline-start: 1.2em; display: grid; gap: var(--ivn-s1); }

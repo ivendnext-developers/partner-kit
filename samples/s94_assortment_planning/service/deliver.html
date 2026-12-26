@@ -23,6 +23,7 @@
   </section>
 
   <section id="new" class="ivn-card" hidden>
+    <div id="due" class="rng-info rng-out-told" hidden></div>
     <div class="rng-pickers rng-out-new">
       <div class="rng-pick"><label class="ivn-label" for="place">The goods are at</label><select id="place" class="ivn-select"></select></div>
       <div class="rng-pick"><span class="ivn-label" id="from-l">Send</span><div class="rng-chips" role="group" aria-labelledby="from-l">
@@ -33,6 +34,7 @@
     <div id="goods-box" hidden>
       <div class="rng-bar"><input id="goods-q" class="ivn-input rng-q" type="search" placeholder="Find an item" aria-label="Find an item"><span id="goods-count" class="ivn-muted"></span><span class="ivn-spacer"></span><button id="make" type="button" class="ivn-btn ivn-btn-primary" disabled>Split among the stores</button></div>
       <div class="rng-by-box rng-tall"><table class="rng-by"><thead><tr id="goods-heads"></tr></thead><tbody id="goods"></tbody></table></div>
+      <p id="goods-none" class="rng-foot" dir="auto" hidden></p>
     </div>
   </section>
 
@@ -40,8 +42,15 @@
 
   <section id="items-card" class="ivn-card" hidden>
     <div id="all-f" class="rng-bar" hidden><label class="ivn-label" for="all-percent">Of the whole delivery, send now, %</label><span id="all-box"></span></div>
+    <div id="rest-f" class="rng-bar" hidden><label class="ivn-label" for="rest" id="rest-l">What stays goes out on</label><input id="rest" class="ivn-input rng-small" type="date"><span class="ivn-muted">A note for you: it stands on this delivery, and the page says so on the day. You may leave it empty.</span></div>
     <div class="rng-by-box rng-out-items"><table class="rng-by"><thead><tr id="item-heads"></tr></thead><tbody id="items"></tbody></table></div>
     <p id="items-foot" class="rng-foot ivn-muted" dir="auto"></p>
+  </section>
+
+  <section id="who-card" class="ivn-card" hidden>
+    <div class="rng-bar"><h2 class="ivn-section-title rng-out-h">What each store gets</h2><span class="ivn-spacer"></span><button id="who-copy" type="button" class="ivn-btn ivn-btn-sm">Copy this table</button></div>
+    <div id="who-said" class="rng-out-told" role="status"></div>
+    <details class="rng-foot"><summary>Store by store</summary><div class="rng-by-box rng-tall"><table class="rng-by"><thead><tr id="who-heads"></tr></thead><tbody id="who"></tbody></table></div></details>
   </section>
 
   <section id="stores-card" class="ivn-card" hidden>
@@ -61,6 +70,7 @@
 </dialog>
 
 <script src="ivn-kit.js"></script>
+<script src="copy.js"></script>
 <script src="deliver.js"></script>
 </body>
 </html>
