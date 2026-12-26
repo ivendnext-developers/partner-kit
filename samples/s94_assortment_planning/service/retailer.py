@@ -365,12 +365,16 @@ class Site:
                 if r.get("uom") == buys[r["name"]] and rng.num(r.get("factor"))}
 
     def supplied(self, items: rng.Items, codes) -> dict:
-        """{item: its usual supplier}: its own, its group's or its brand's, as *PO Builder* looks for one."""
-        t = "Item Default"
-        read = lambda kind, names: {r["name"]: r["supplier"] for r in by_names(lambda b: self.door.rows(kind, ["name", f"{child(t, 'default_supplier')} as supplier"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names)}      # noqa: E731
-        row = {c: items.row.get(c) or {} for c in codes}
+        """{item: {company: its usual supplier there}}: its own, else its group's or its brand's, as *PO Builder* looks for one."""
+        t, row = "Item Default", {c: items.row.get(c) or {} for c in codes}
+
+        def read(kind, names) -> dict:
+            out: dict = {}
+            for r in by_names(lambda b: self.door.rows(kind, ["name", f"{child(t, 'company')} as company", f"{child(t, 'default_supplier')} as supplier"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names):
+                out.setdefault(r["name"], {})[r.get("company") or ""] = r["supplier"]
+            return out
         own, groups, brands = together([lambda: read("Item", codes), lambda: read("Item Group", {r.get("item_group") for r in row.values()}), lambda: read("Brand", {r.get("brand") for r in row.values()})])
-        return {c: s for c, r in row.items() if (s := own.get(c) or groups.get(r.get("item_group")) or brands.get(r.get("brand")))}
+        return {c: s for c, r in row.items() if (s := {**brands.get(r.get("brand"), {}), **groups.get(r.get("item_group"), {}), **own.get(c, {})})}
 
     def requested(self, codes) -> tuple[dict, dict]:
         """({(item, warehouse): what open transfer requests still take from it, and the goods sent out on *Send to stores* that nobody has submitted}, {(item, warehouse): what purchase requests nobody has

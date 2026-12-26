@@ -506,7 +506,7 @@ class SendToStores:
                             raise
                         row.update(transfer="", state=f"{send.REFUSED}{e.words or 'iVendNext gave no reason.'}"[:140], still=1)
             if doc.get("receipt") and not self.brought(door, site, doc["receipt"], doc["warehouse"]):      # the last of the receipt: no day stands for a rest there is not
-                door.update_many(rng.ALLOCATION, [{"name": r["name"], "rest_on": None} for r in door.rows(rng.ALLOCATION, ["name"], [["receipt", "=", doc["receipt"]], ["rest_on", "is", "set"]])])
+                door.update_many(rng.ALLOCATION, [{"name": r["name"], "rest_on": None} for r in door.rows(rng.ALLOCATION, ["name"], [["receipt", "=", doc["receipt"]], ["warehouse", "=", doc["warehouse"]], ["rest_on", "is", "set"]])])
             put(drafting="", drafted_on=str(doc.get("drafted_on") or "")[:10] or site.today.isoformat(), followed_on=site.today.isoformat(), how_far=send.how_far(rows), needs_look=send.to_look_at(rows, None, site.today), carried_out=int(not any(rng.num(r["still"]) for r in rows)))
         except (Late, TenantError):
             put(drafting="")

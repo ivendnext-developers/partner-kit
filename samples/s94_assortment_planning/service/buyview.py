@@ -111,7 +111,7 @@ class BuyView:
                 if p["first_kind"] == buy.TO_BUY and p["first_qty"]:
                     a, k = by.setdefault(p["ranged_item"], {}), ((site.stores.get(store) or {}).get("company") or "", p["item"], p["first_by"][:7])
                     a[k] = a.get(k, 0.0) + p["first_qty"]
-                    a, k = out.setdefault(p["ranged_item"], {}), (p["named"], p["ranged_item"], store, p["first_by"], items.place(p["item"]), items.size_of(p["item"]) if items.color_of(p["item"]) in p["named"] else items.size_words(p["item"]), first_.costs.get(p["item"]), first_.supplied.get(p["item"]) or "")
+                    a, k = out.setdefault(p["ranged_item"], {}), (p["named"], p["ranged_item"], store, p["first_by"], items.place(p["item"]), items.size_of(p["item"]) if items.color_of(p["item"]) in p["named"] else items.size_words(p["item"]), first_.costs.get(p["item"]), (first_.supplied.get(p["item"]) or {}).get((site.stores.get(store) or {}).get("company") or "") or "")
                     a[k] = a.get(k, 0.0) + p["first_qty"]
         return {i: [[*k, q] for k, q in ks.items()] for i, ks in by.items()}, {i: [[*k[:4], k[5], ks[k], k[6], k[7]] for k in sorted(ks, key=lambda k: k[:5])] for i, ks in out.items()}
 

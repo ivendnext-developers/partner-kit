@@ -784,6 +784,7 @@ CANARIES = [
     ("a store's category goes on to its styles", WJ, "look({ category: r[0], store: W.at.store });", "look({ category: r[0] });", KW + "test_a_press_goes_on_to_the_styles_and_sizes_behind_a_stores_category"),
     # what the walk of 0.12.0 found
     ("a part held back and then sent has no day", DV, 'door.update(rng.ALLOCATION, doc["name"], {"rest_on": None})\n        title', "pass\n        title", QN + "test_a_part_held_back_and_then_sent_has_no_day"),
+    ("a supplier is of the buying company", BV, '.get((site.stores.get(store) or {}).get("company") or "") or "")', '.get("Bay") or "")', QB + "test_the_supplier_is_the_buying_companys_own"),
     ("the last of a receipt takes its day with it", DV, 'if doc.get("receipt") and not self.brought(', 'if False and not self.brought(', QN + "test_the_rest_sent_before_its_day_takes_the_day_with_it"),
     ("a delivery charge is nothing to send", DV, "if q > 0 and i in goods}", "if q > 0}", QN + "test_the_rest_sent_before_its_day_takes_the_day_with_it"),
     ("a receipt whose rest is due is not cut off", DV, "[r for i, r in enumerate(rows) if i < 200 or r[0] in held]", "rows[:200]", QN + "test_a_receipt_whose_rest_is_due_is_listed_however_many_came_since"),

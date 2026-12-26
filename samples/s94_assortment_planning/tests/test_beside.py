@@ -148,6 +148,11 @@ class BesideTest(Money, Firsts):
         self.assertEqual({(r[0], r[1], r[3], r[6], r[7]) for r in rows}, {("TR2, Slate", "TR2", "2027-03-14", 50, "Shoes Co")})
         self.assertEqual((sum(r[5] for r in rows), sorted({r[4] for r in rows}), sum(q for *_k, q in a["buys"]["TR2"])), (18, ["10", "9"], 18))
 
+    def test_the_supplier_is_the_buying_companys_own(self):
+        for z in self.new.values():
+            self.d.t["Item"][z]["item_defaults"].append({"company": "Bay", "default_warehouse": "", "default_supplier": "Maple Shoes"})
+        self.assertEqual({r[7] for r in self.ask("split", **self.about(change=self.launch(), items=["TR2"]))["orders"]["TR2"]}, {"Shoes Co"})      # Ace's; the row that comes last is Bay's
+
     def test_a_month_with_no_budget_is_said_and_a_chain_with_none_hears_nothing(self):
         c = self.launch()
         self.assertEqual(self.beside(c), [])
