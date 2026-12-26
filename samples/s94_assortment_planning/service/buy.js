@@ -152,7 +152,7 @@ window.rngBuy = function (P) {
     if (!f.units) { td.appendChild(make("span", "ivn-muted", f.sized ? "Type a quantity to see its sizes." : "No sizes")); return; }
     if (!f.sized) { td.appendChild(make("span", "ivn-muted", "One size: " + n(f.units))); return; }
     var box = make("button", "ivn-btn rng-sizes"); box.type = "button"; box.setAttribute("aria-label", "The sizes of " + title(r)); box.addEventListener("click", function () { openLine(r); });
-    f.sizes.forEach(function (s) { var x = make("span", s[3] ? "is-dry" : ""); if (s[3]) x.title = "Out of stock on some days, so its share is too low"; x.appendChild(make("small", "", s[0])); x.appendChild(make("b", "", n(s[1]))); box.appendChild(x); }); td.appendChild(box);
+    f.sizes.forEach(function (s) { var x = make("span", s[3] ? "is-dry" : ""); if (s[3]) x.title = "Out of stock for a part of the time, so its share is too low"; x.appendChild(make("small", "", s[0])); x.appendChild(make("b", "", n(s[1]))); box.appendChild(x); }); td.appendChild(box);
   }
   function sum(r, td, f) {
     put(td); if (!f || f.wrong || !f.units) return;

@@ -714,16 +714,16 @@ class CurveTest(Firsts):
         self.d.had = {(s, self.old["Black", "10"]): 91 for s in ("Oak Street", "Mill Road")}
         self.d.ran_out |= {(s, self.old["Black", "10"]) for s in ("Oak Street", "Mill Road")}
 
-    def test_a_size_out_of_stock_for_half_the_days_counts_for_all_of_them(self):
+    def test_a_size_out_of_stock_for_half_the_time_counts_for_all_of_it(self):
         self.out_for_half()
         c = self.launch(10)
         self.send(c)
         (curve,) = self.d.all(rng.CURVE)
         # 39 of size 9, and 78 of size 10 in half the days, which counts as 156: a fifth and four fifths of 30
-        self.assertEqual([(r["size"], r["sold"], r["days_in"], r["days_of"], r["from_sales"], r["share"], r["note"]) for r in curve["sizes"]][:2],
-                         [("9", 39, 182, 182, 20.0, 20.0, ""), ("10", 78, 91, 182, 80.0, 80.0, "In stock 91 of 182 days a store, so 78 sold counts as 156.")])
+        self.assertEqual([(r["size"], r["sold"], r["in_stock"], r["days_of"], r["from_sales"], r["share"], r["note"]) for r in curve["sizes"]][:2],
+                         [("9", 39, 100, 182, 20.0, 20.0, ""), ("10", 78, 50, 182, 80.0, 80.0, "In stock 50% of the time, so 78 sold counts as 156.")])
         self.assertEqual({z: sum(p["first_qty"] for (_s, i), p in self.lines(c).items() if i == self.new["Slate", z]) for z in ("9", "10")}, {"9": 6, "10": 24})
-        self.assertIn("Corrected for the days out of stock: size 10 (in stock 91 of 182 days).", self.line(c)["what_happens"])
+        self.assertIn("Corrected for the time out of stock: size 10 (in stock 50% of the time).", self.line(c)["what_happens"])
         self.assertNotIn("its share is too low", self.c(c)["needs_look"] or "")
         self.d.step(c, "Take back")
         self.run_pass()
@@ -749,7 +749,7 @@ class CurveTest(Firsts):
         c = self.launch(6, item="TR3")
         self.send(c)
         self.assertEqual(len(new), 3)
-        self.assertIn("size 11 was out of stock on some of these days and is not corrected, so its share is too low.", self.c(c)["needs_look"])
+        self.assertIn("size 11 was out of stock for a part of the time and is not corrected, so its share is too low.", self.c(c)["needs_look"])
 
     def test_a_share_changed_for_one_cluster_moves_no_other(self):
         self.d.store("Quay")

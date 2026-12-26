@@ -304,17 +304,18 @@ On a Monday a planner is asked why one store is behind, and which department it 
 <a id="a-size-curve"></a>
 ### A size curve
 
-A size's share is what it sold, over what all the sizes sold: the similar item, in the cluster's stores, over the dates on the change. Size means every attribute but the color, so a waist and a length together are one size. A share typed under *Yours* is kept, and the other sizes share what is left.
+A size's share is what it sold, over what all the sizes sold: the similar item, in the cluster's stores, over the dates on the change. A size that sold out counts for more than it sold (below). Size means every attribute but the color, so a waist and a length together are one size. A share typed under *Yours* is kept, and the other sizes share what is left.
 
 A size that sold none has no share, and the curve says which of two facts is true: *Received in 18 stores, sold none*, or *Never received here, so nothing is known*. Read the first from the stock ledger: a stock record can stand though nothing ever arrived.
 
-**A size that sold out sold less than it could have.** The report's line says on how many of the dates' days the store had the item (`days_in_stock`), so the curve counts the size for all of them: 40 sold while a store had it on 34.7 of 45 days, on average, counts as 51.9. Three things to copy, each found by trying it on made-up chains whose true split was known:
+**A size that sold out sold less than it could have.** The report's line says on how many of the dates' days the store had the item (`days_in_stock`). From those the curve works out how much of the time the size was in stock, and divides once: 40 sold in 78% of the time counts as 51.3. Four things to copy, each found by trying it on made-up chains whose true split was known:
 
-- **Add up the stores' days first, and divide once.** Dividing store by store and adding up after looks fairer, and is worse than no correction wherever a store sells only a few of a size: one pair sold on the one day a small store had it becomes 45. Over 22 stores that sell 20 pairs each, the curve was 14 points wrong with nothing corrected, 19 store by store, and 6 with the days added up.
-- **Know when it is too little to go by.** A size with fewer than five sold, or in stock on fewer than a tenth of the days, is marked and left as it is; so is every size where the app says *too few to trust*. The planner types its share.
-- **Correct all the stores or none.** If one store's figures were read before the site gave the days, nothing is corrected until it is read again. A half-corrected curve is wrong in a way nobody can see.
+- **Work out one percentage for the size, not one for each store.** Dividing store by store and adding up after looks fairer, and is worse than no correction wherever a store sells only a few of a size: one pair sold on the one day a small store had it becomes 45. Over 22 stores that sell 20 pairs each, with too few of the best size sent, the curve was 14 points wrong with nothing corrected, 19 store by store, and 6 this way.
+- **Let a store count by what it sold of the style.** With every store counted alike, 18 small stores with a pair of each size outvote four flagships, and the curve was 11 points wrong where the uncorrected one was 5. Counted by sales it was 4.
+- **Measure against the days the style was there, not the dates.** A style that came half way through was short of nothing, and its small sizes, which sold too few to correct, must not shrink beside the others.
+- **Know when it is too little to go by.** A size with fewer than five sold, or in stock less than a tenth of the time, is marked and left as it is. So is every size where they sold under ten each on average. The planner types the share. And where one store's figures do not say the days, nothing is corrected: a half-corrected curve is wrong in a way nobody can see.
 
-A store that sold some of a style and none of one size counts as having had that size all the time, because the report has no line for it. A size that was in stock on none of the days says so, and is not said to have sold none.
+A store that sold none of a size, and has no reorder level for it, has no line in the report and counts as having had it. A size that was in stock on none of the days says so, and is not said to have sold none.
 
 Each line has a curve of its own, made at the first send and read again at each send, so a share typed for one color moves no other. A share typed after the change was sent counts once the change is taken back and sent again.
 

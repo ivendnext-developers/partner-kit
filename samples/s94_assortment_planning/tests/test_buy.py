@@ -62,98 +62,133 @@ class CurveTest(unittest.TestCase):
 
 
 class Shoes:
-    """The sizes 9, 10 and 11 of one style: what ``curve_rows`` asks of the items."""
-    row = {z: {"variant_of": "RUNNER"} for z in ("R-9", "R-10", "R-11")}
-    size_of, place = staticmethod(lambda z: z[2:]), staticmethod(lambda z: int(z[2:]))
+    """Sizes of a style, named style-size: what ``curve_rows`` asks of the items."""
+    row = {f"{t}-{z}": {"variant_of": t} for t in ("RUN", "SLOW") for z in ("9", "10", "11")}
+    size_of, place, color_of = staticmethod(lambda z: z.split("-")[1]), staticmethod(lambda z: int(z.split("-")[1])), staticmethod(lambda z: "Black")
 
 
-class DaysTest(unittest.TestCase):
-    """A size that was out of stock on some days, over 45 days in three stores: each sum worked out by hand."""
+class TimeTest(unittest.TestCase):
+    """A size that was out of stock for a part of the time, over 45 days: each sum worked out by hand."""
 
     STORES = ("A", "B", "C")
 
-    def rows(self, sold: dict, days: dict | None = None, came=None, yours=None, of=45):
+    def rows(self, sold: dict, days: dict | None = None, came=None, yours=None, style="RUN"):
         """sold {size: what each store sold of it}; days {(store, size): the days it had it, where not all}; days None: the report does not say."""
         report = {}
         for z, got in sold.items():
             for s, q in zip(self.STORES, got):
                 if q:
-                    report.setdefault(s, {})[f"R-{z}"] = {"sold": q, "ran_out": bool(days and (s, z) in days), **({"days_in_stock": days.get((s, z), of)} if days is not None else {})}
-        came = {f"R-{z}": set(self.STORES) for z in sold} if came is None else came
-        return report, came, lambda: buy.Curve(buy.curve_rows(Shoes, [f"R-{z}" for z in sold], report, came, self.STORES, of, yours))
+                    report.setdefault(s, {})[f"{style}-{z}"] = {"sold": q, "ran_out": bool(days and (s, z) in days), **({"days_in_stock": days.get((s, z), 45)} if days is not None else {})}
+        came = {f"{style}-{z}": set(self.STORES) for z in sold} if came is None else came
+        return report, came, lambda: buy.Curve(buy.curve_rows(Shoes, [f"{style}-{z}" for z in sold], report, came, self.STORES, 45, yours))
 
     def curve(self, *a, **k):
         return self.rows(*a, **k)[2]()
 
+    def said(self, c, i):
+        return c.rows[i]["there"], round(float(c.counted[i]), 1), c.note(i)
+
     def test_a_size_out_from_week_two_in_one_store_of_three(self):
-        # size 10: A sold 12 in 14 days and had none after; B and C had it all 45. A store had it (14 + 45 + 45) / 3 = 34.7 days: 40 x 45 / 34.7 = 51.9
+        # size 10: A had it 14 of 45 days, B and C all of them. A sold 32 of the style, B and C 34 each: (32 x 14 / 45 + 68) / 100 = 78.0%. 40 / 0.78 = 51.3
         c = self.curve({"9": (10, 10, 10), "10": (12, 14, 14), "11": (10, 10, 10)}, {("A", "10"): 14})
-        self.assertEqual([round(float(x), 2) for x in c.counted], [30, 51.87, 30])
-        self.assertEqual([round(float(x), 1) for x in c.share], [26.8, 46.4, 26.8])      # 51.87 of 111.87; it was 40 of 100
-        self.assertEqual((sum(c.share), c.note(0), c.note(1)), (100, "", "In stock 34.7 of 45 days a store, so 40 sold counts as 51.9."))
-        self.assertEqual((c.low("10"), c.sold, c.figures()[1]["sold"], c.figures()[1]["from_sales"]), (False, 100, 40, 46.4))
+        self.assertEqual(self.said(c, 1), (78.0, 51.3, "In stock 78% of the time, so 40 sold counts as 51.3."))
+        self.assertEqual([round(float(x), 1) for x in c.share], [27.0, 46.1, 27.0])      # 51.3 of 111.3; it was 40 of 100
+        self.assertEqual((sum(c.share), c.note(0), c.low("10"), c.sold, c.figures()[1]["sold"], c.figures()[1]["from_sales"]), (100, "", False, 100, 40, 46.1))
 
     def test_one_store_is_the_sum_a_planner_does_herself(self):
         self.STORES = ("A",)
-        c = self.curve({"9": (30,), "10": (14,)}, {("A", "10"): 14})
-        self.assertEqual((float(c.counted[1]), c.note(1)), (45.0, "In stock 14 of 45 days a store, so 14 sold counts as 45."))
+        self.assertEqual(self.said(self.curve({"9": (30,), "10": (14,)}, {("A", "10"): 14}), 1), (31.1, 45.0, "In stock 31.1% of the time, so 14 sold counts as 45."))      # 14 of 45 days
+
+    def test_a_flagship_counts_for_more_than_a_kiosk(self):
+        # A sold 100 of the style and had both sizes all the time; B sold 10, and size 10 on 9 of the 45 days: (100 + 10 / 5) / 110 = 92.7%. 55 / 0.927 = 59.3. Counted alike they would be 60%, and 91.7
+        self.STORES = ("A", "B")
+        self.assertEqual(self.said(self.curve({"9": (50, 5), "10": (50, 5)}, {("B", "10"): 9}), 1), (92.7, 59.3, "In stock 92.7% of the time, so 55 sold counts as 59.3."))
 
     def test_in_stock_every_day_nothing_moves_to_the_last_digit(self):
         sold = {"9": (13, 7, 11), "10": (26, 5, 17), "11": (3, 8, 10)}
-        self.assertEqual(self.curve(sold, {}).share, self.curve(sold, None).share)
-        self.assertEqual([c.note(i) for c in (self.curve(sold, {}),) for i in range(3)], ["", "", ""])
+        c = self.curve(sold, {})
+        self.assertEqual((c.share, [c.note(i) for i in range(3)]), (self.curve(sold, None).share, ["", "", ""]))
+
+    def test_a_style_that_came_half_way_was_short_of_nothing(self):
+        sold = {"9": (13, 7, 11), "10": (26, 5, 17), "11": (3, 1, 0)}
+        c = self.curve(sold, {(s, z): 23 for s in "ABC" for z in sold})
+        self.assertEqual((c.share, [c.note(i) for i in range(3)], c.low("11")), (self.curve(sold, None).share, ["", "", ""], False))
+
+    def test_a_size_that_came_half_way_through_the_dates(self):
+        # size 9 was there all 45 days, size 10 the last 23 of them, in every store: 51.1%. It never ran out. 23 / 0.511 = 45
+        c = self.curve({"9": (15, 15, 15), "10": (8, 8, 7)}, {(s, "10"): 23 for s in "ABC"})
+        self.assertEqual((self.said(c, 1), [round(float(x), 1) for x in c.share]), ((51.1, 45.0, "In stock 51.1% of the time, so 23 sold counts as 45."), [50, 50]))
 
     def test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none(self):
         report, came, made = self.rows({"9": (10, 10, 10), "10": (0, 0, 0)}, {})
         for s in ("A", "B", "C"):
-            report[s]["R-10"] = {"sold": 0, "days_in_stock": 0, "ran_out": True, "level_now": 2}
+            report[s]["RUN-10"] = {"sold": 0, "days_in_stock": 0, "ran_out": True, "level_now": 2}
         self.assertEqual((made().note(1), made().share[1]), ("In stock on none of these days, so nothing is known. Type a share to plan it.", 0))
-        report["C"]["R-10"]["days_in_stock"] = 9             # there for nine days in one store, and nobody bought it
+        report["C"]["RUN-10"]["days_in_stock"] = 9            # there for nine days in one store, and nobody bought it
         self.assertEqual(made().note(1), "Received in 3 stores, sold none. None planned: type a share to keep it.")
-        came["R-10"] = set()
+        came["RUN-10"] = set()
         self.assertEqual(made().note(1), "Never received here, so nothing is known. Type a share to plan it.")
+
+    def test_a_store_that_had_it_on_no_day_though_others_sold_it(self):
+        # A orders size 10 and had none on any day; it sold 20 of the style, B and C 34 each: 68 / 88 = 77.3%. 28 / 0.773 = 36.2
+        report, _came, made = self.rows({"9": (10, 10, 10), "10": (0, 14, 14), "11": (10, 10, 10)}, {})
+        self.assertEqual(self.said(made(), 1), (100, 28, ""))      # no line for it at A: nothing says it was not there
+        report["A"]["RUN-10"] = {"sold": 0, "days_in_stock": 0, "ran_out": True, "level_now": 2}
+        self.assertEqual(self.said(made(), 1)[:2], (77.3, 36.2))
 
     def test_one_sale_on_the_only_day_never_makes_the_largest_size(self):
         self.STORES = ("A",)
-        for q, days in ((1, 1), (2, 1), (4, 2), (5, 4), (9, 4)):      # too few sold, or on fewer than 4.5 of the 45 days
+        for q, days in ((1, 1), (2, 1), (4, 5), (5, 4), (9, 4)):      # fewer than five sold, or there for less than a tenth of the 45 days
             c = self.curve({"9": (30,), "10": (40,), "11": (q,)}, {("A", "11"): days})
             self.assertEqual((float(c.counted[2]), c.low("11"), max(c.share) == c.share[1]), (q, True, True), (q, days))
-            self.assertEqual(c.note(2), f"In stock {days} of 45 days a store, so this share is too low. Too few sold, or too few days, to correct it: raise it yourself.")
-        self.assertEqual(float(self.curve({"9": (30,), "10": (40,), "11": (5,)}, {("A", "11"): 5}).counted[2]), 45)      # five sold in a tenth of the days: corrected
+            self.assertEqual(c.note(2), f"In stock {rng.n(round(100 * days / 45, 1))}% of the time, so this share is too low. Too few of it sold, or it was there too briefly, to correct it: raise it yourself.")
+            self.assertLessEqual(len(c.note(2)), 140)
+        self.assertEqual(round(float(self.curve({"9": (30,), "10": (40,), "11": (5,)}, {("A", "11"): 5}).counted[2])), 45)      # five sold in a ninth of the time: corrected
 
     def test_too_few_sold_in_all_corrects_nothing(self):
         c = self.curve({"9": (9, 0, 0), "10": (10, 0, 0)}, {("A", "10"): 14})      # 19 of 2 sizes
-        self.assertEqual(([float(x) for x in c.counted], c.low("10")), ([9, 10], True))
+        self.assertEqual(([float(x) for x in c.counted], c.low("10"), c.note(1)), ([9, 10], True, "In stock 31.1% of the time, so this share is too low. Too few sold of all sizes together to correct it: raise it yourself."))
         self.assertTrue(c.words().startswith("Only 19 sold: too few to trust these sizes."))
 
-    def test_a_size_that_came_half_way_through_the_dates(self):
-        # it never ran out: 23 of the 45 days in every store. 23 x 45 / 23 = 45
-        c = self.curve({"9": (15, 15, 15), "10": (8, 8, 7)}, {(s, "10"): 23 for s in "ABC"})
-        self.assertEqual(([float(x) for x in c.share], c.note(1)), ([50, 50], "In stock 23 of 45 days a store, so 23 sold counts as 45."))
+    def test_a_share_typed_for_a_size_it_never_had_takes_no_correction_away(self):
+        # 20 sold of two sizes is just enough; a third row, hers, sold none
+        c = self.curve({"9": (10, 0, 0), "10": (10, 0, 0)}, {("A", "10"): 15}, yours={"14": "10"})
+        self.assertEqual((self.said(c, 1)[:2], [r["size"] for r in c.rows]), ((33.3, 30.0), ["9", "10", "14"]))
 
     def test_a_return_comes_off_what_was_sold(self):
-        # B took two back that another store sold: 12 - 2 + 20 = 30 sold; A had it 15 days, B and C 45: 35 a store
+        # B took two back that another store sold: 12 - 2 + 20 = 30 sold. A had it 15 of 45 days and sold 22 of the style, B 10, C 30: (22 / 3 + 40) / 62 = 76.3%. 30 / 0.763 = 39.3
         c = self.curve({"9": (10, 10, 10), "10": (12, -2, 20)}, {("A", "10"): 15})
-        self.assertEqual((c.rows[1]["sold"], c.rows[1]["days"], round(float(c.counted[1]), 2)), (30, 35.0, 38.57))
+        self.assertEqual((c.rows[1]["sold"], *self.said(c, 1)[:2]), (30, 76.3, 39.3))
 
     def test_a_typed_share_beside_a_corrected_one(self):
         # size 9 typed 40: the others share 60 by 45 and 15
         c = self.curve({"9": (10, 10, 10), "10": (10, 10, 10), "11": (5, 5, 5)}, {(s, "10"): 30 for s in "ABC"}, yours={"9": "40"})
-        self.assertEqual(([float(x) for x in c.share], c.note(0), c.note(1)), ([40, 45, 15], "Your share.", "In stock 30 of 45 days a store, so 30 sold counts as 45."))
+        self.assertEqual(([round(float(x), 1) for x in c.share], c.note(0), c.note(1), sum(c.share)), ([40, 45, 15], "Your share.", "In stock 66.7% of the time, so 30 sold counts as 45.", 100))
         c = self.curve({"9": (10, 10, 10), "10": (10, 10, 10)}, {("A", "10"): 1}, yours={"10": "70"})      # hers, on the size that was out
         self.assertEqual(([float(x) for x in c.share], c.note(1), c.corrected(1), c.low("10")), ([30, 70], "Your share.", False, False))
 
     def test_a_report_that_does_not_say_the_days_works_as_before(self):
         report, _came, made = self.rows({"9": (10, 10, 10), "10": (12, 14, 14)}, None)
-        report["A"]["R-10"]["ran_out"] = True
+        report["A"]["RUN-10"]["ran_out"] = True
         c = made()
         self.assertEqual(([float(x) for x in c.counted], c.note(1), c.low("10"), c.figures()[1]["days_of"]), ([30, 40], "Ran out in 1 of 3 stores, so this share is too low. Raise it yourself: it is not corrected.", True, 0))
-        report["B"]["R-10"]["days_in_stock"] = 20             # one store read since the site moved on, the others before: none is corrected
+        report["B"]["RUN-10"]["days_in_stock"] = 20           # one store read since the site moved on, the others before: none is corrected
         self.assertEqual([float(x) for x in made().counted], [30, 40])
 
     def test_a_store_that_never_sold_the_style_says_nothing_of_its_sizes(self):
         c = self.curve({"9": (15, 15, 0), "10": (15, 15, 0)}, {("A", "10"): 15})
-        self.assertEqual((c.rows[1]["days"], float(c.counted[1])), (30.0, 45.0))      # (15 + 45) / 2, and not over three stores
+        self.assertEqual(self.said(c, 1)[:2], (66.7, 45.0))      # (1 / 3 + 1) / 2, and not over three stores
+
+    def test_in_a_category_a_slow_style_does_not_speak_for_a_fast_one(self):
+        # RUN sold 300 at A and had both sizes all the time. SLOW sold 10 at B, its size 10 on 3 of the 45 days: (300 + 10 / 15) / 310 = 97%. 205 / 0.97 = 211.3
+        a, _c, _m = self.rows({"9": (100, 0, 0), "10": (200, 0, 0)}, {})
+        b, _c, _m = self.rows({"9": (0, 5, 0), "10": (0, 5, 0)}, {("B", "10"): 3}, style="SLOW")
+        c = buy.Curve(buy.curve_rows(Shoes, ["RUN-9", "RUN-10", "SLOW-9", "SLOW-10"], {**a, **b}, {}, self.STORES, 45))
+        self.assertEqual((c.rows[1]["sold"], *self.said(c, 1)[:2]), (205, 97.0, 211.3))
+
+    def test_a_day_or_two_out_is_not_worth_a_word(self):
+        c = self.curve({"9": (30, 30, 30), "10": (30, 30, 30)}, {("A", "10"): 44})      # 99.3%
+        self.assertEqual((c.rows[1]["there"], c.note(1), c.share), (100, "", [50, 50]))
 
     def test_what_the_record_keeps_gives_the_same_curve_again(self):
         c = self.curve({"9": (13, 7, 11), "10": (12, 14, 14), "11": (10, 1, 9)}, {("A", "10"): 14, ("B", "11"): 3})

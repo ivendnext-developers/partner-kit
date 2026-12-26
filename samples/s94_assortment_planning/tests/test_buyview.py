@@ -520,9 +520,9 @@ class DaysTest(BuyCase):
         x = self.names(c)["TR2", "Slate", "Main street"]
         f = self.split(c, full=x)[x]
         self.assertEqual([s[:2] + s[3:] for s in f["sizes"]], [["9", 6, 0], ["10", 24, 0]])      # 39 and 156: a fifth and four fifths, and neither is marked
-        self.assertEqual([(r[0], r[1], r[2], r[4], r[5]) for r in f["full"]["rows"]][:2], [("9", 39, 20.0, 20.0, ""), ("10", 78, 80.0, 80.0, "In stock 91 of 182 days a store, so 78 sold counts as 156.")])
+        self.assertEqual([(r[0], r[1], r[2], r[4], r[5]) for r in f["full"]["rows"]][:2], [("9", 39, 20.0, 20.0, ""), ("10", 78, 80.0, 80.0, "In stock 50% of the time, so 78 sold counts as 156.")])
         self.assertEqual([r[2:4] + r[5:] for r in self.split(c)[x]["sizes"]], [r[2:4] + r[5:] for r in f["sizes"]])      # the same with its sizes closed
-        self.assertIn("Corrected for the days out of stock: size 10 (in stock 91 of 182 days).", f["words"])
+        self.assertIn("Corrected for the time out of stock: size 10 (in stock 50% of the time).", f["words"])
         self.ask("send", **self.about(change=c))
         self.run_pass()
         self.assertEqual({(s, self.new["Slate", z]): q for s, got in f["full"]["by"] for (z, *_u), q in zip(f["sizes"], got) if q}, self.first(c))
@@ -531,13 +531,13 @@ class DaysTest(BuyCase):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 10}), ("TR2/Sand", "Main street", {**SAME, "a_store_gets": 10}))
         x, y = (self.names(c)["TR2", k, "Main street"] for k in ("Slate", "Sand"))
         rows = self.call("share", c, line=x, how="type", size="9", value="30")["figs"][x]["full"]["rows"]
-        self.assertEqual([(r[0], r[3], r[4], r[5]) for r in rows][:2], [("9", "30", 30.0, "Your share."), ("10", "", 70.0, "In stock 91 of 182 days a store, so 78 sold counts as 156.")])
+        self.assertEqual([(r[0], r[3], r[4], r[5]) for r in rows][:2], [("9", "30", 30.0, "Your share."), ("10", "", 70.0, "In stock 50% of the time, so 78 sold counts as 156.")])
         own = self.d.t[rng.LINE][x]["size_curve"]
         self.type(c, y, size_curve=own)
         self.call("share", c, line=y, how="type", size="9", value="")      # a copy of the other line's, with her share taken off
         copy = self.d.t[rng.CURVE][self.d.t[rng.LINE][y]["size_curve"]]
         self.assertNotEqual(copy["name"], own)
-        self.assertEqual([(r["days_in"], r["share"]) for r in copy["sizes"]][:2], [(182, 20.0), (91, 80.0)])
+        self.assertEqual([(r["in_stock"], r["share"]) for r in copy["sizes"]][:2], [(100, 20.0), (50, 80.0)])
 
     def test_a_whole_category_is_corrected_too(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 10}))

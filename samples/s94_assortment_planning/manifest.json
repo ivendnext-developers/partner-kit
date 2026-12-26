@@ -2872,16 +2872,16 @@
      "read_only": 1
     },
     {
-     "fieldname": "days_in",
+     "fieldname": "in_stock",
      "fieldtype": "Float",
-     "label": "Days in stock, a store",
+     "label": "In stock, % of the time",
      "precision": "1",
      "read_only": 1
     },
     {
      "fieldname": "days_of",
      "fieldtype": "Int",
-     "label": "Of this many days",
+     "label": "Days looked at",
      "read_only": 1
     }
    ]

@@ -23,7 +23,7 @@ W, K, O, B = "test_service.WritingTest.", "test_service.ClusterTest.", "test_ser
 M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.ManyTest.", "test_retailer_steps.RetailerStepsTest."
 PJ, J = "service/page.js", "test_page_js.PageTest."
 BY, OR = "buy.py", "service/orders.py"
-BC, BD, BB, BR, BA = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Request", "Days"))
+BC, BD, BB, BR, BA = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Request", "Time"))
 BV, BU = "service/buyview.py", "service/buy.js"
 VS, VH, VP, VO, VC, VF, VR, VD = (f"test_buyview.{x}Test." for x in ("Shown", "Shares", "Pack", "Own", "Colors", "Follow", "Reading", "Days"))
 OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "Move", "Cancel", "Curve", "Color"))
@@ -139,25 +139,29 @@ CANARIES = [
     ("the others share what is left", BY, "left * free[i] / total", "Fraction(100) * free[i] / total", BC + "test_a_typed_share_is_kept_and_the_others_share_what_is_left"),
     ("a size that came and one that never did are told apart", BY, 'if came else "Never received', 'if True else "Never received', BC + "test_two_different_facts_of_a_size_that_sold_none_and_one_that_ran_out"),
     ("too few sold is said", BY, "0 < self.sold < FEW_SOLD * len(self.rows)", "0 < self.sold < 0", BC + "test_fewer_than_ten_for_each_size_is_too_few"),
-    # a size that was out of stock on some days
-    ("a sold-out size counts for the days it was out", BY, "return sold * of / days if self.short(r) and fair else sold", "return sold", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
-    ("the stores' days are added up, not divided store by store", BY, "had = round(sum(had) / len(had), 1) if had else", "had = round(min(had), 1) if had else", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
+    # a size that was out of stock for a part of the time
+    ("a sold-out size counts for the time it was out", BY, "return 100 * sold / there if", "return sold if", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
+    ("a flagship counts for more than a kiosk", BY, "in units[style(z)].items():", "in {s: 1.0 for s in units[style(z)]}.items():", BA + "test_a_flagship_counts_for_more_than_a_kiosk"),
+    ("a style that came late was short of nothing", BY, "q * num(got) / (most[style(z)][s] or 1.0))", "q * num(got) / days)", BA + "test_a_style_that_came_half_way_was_short_of_nothing"),
+    ("a store that had none of it on any day is counted", BY, 'got = line(s, z).get("days_in_stock")', 'got = line(s, z).get("days_in_stock") or None', BA + "test_a_store_that_had_it_on_no_day_though_others_sold_it"),
     ("one sale on one day is not multiplied", BY, "sold >= LEAST_SOLD and ", "", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
-    ("a few days say too little", BY, " and days >= LEAST_DAYS * of", "", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
-    ("a curve of too few sales is left as it is", BY, "fair = self.sold >= FEW_SOLD * len(self.rows) and ", "fair = ", BA + "test_too_few_sold_in_all_corrects_nothing"),
-    ("a store that never sold the style is left out", BY, "for s in sold_in[style(z)]]", "for s in stores]", BA + "test_a_store_that_never_sold_the_style_says_nothing_of_its_sizes"),
-    ("no days from one store, no correction at all", BY, 'said_ = all(line(s, z).get("days_in_stock") is not None for', 'said_ = any(line(s, z).get("days_in_stock") is not None for', BA + "test_a_report_that_does_not_say_the_days_works_as_before"),
-    ("a size on no day is told from one nobody bought", BY, 'if came and num(r.get("of")) and not num(r.get("days")):', "if False:", BA + "test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none"),
-    ("one store that had it is enough to say nobody bought it", BY, 'all(line(s, z).get("days_in_stock") == 0 for', 'any(line(s, z).get("days_in_stock") == 0 for', BA + "test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none"),
+    ("a few days say too little", BY, " and there >= LEAST_THERE else sold", " else sold", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
+    ("a curve of too few sales is left as it is", BY, "if self.short(r) and self.enough and", "if self.short(r) and", BA + "test_too_few_sold_in_all_corrects_nothing"),
+    ("a size typed in takes no correction away", BY, 'FEW_SOLD * sum(num(r.get("sold")) > 0 for r in rows)', "FEW_SOLD * len(rows)", BA + "test_a_share_typed_for_a_size_it_never_had_takes_no_correction_away"),
+    ("a slow style does not speak for a fast one", BY, '((items.row.get(z) or {}).get("variant_of") or z, items.color_of(z))', '""', BA + "test_in_a_category_a_slow_style_does_not_speak_for_a_fast_one"),
+    ("a day or two out is not worth a word", BY, "100.0 if there >= NEARLY else there", "there", BA + "test_a_day_or_two_out_is_not_worth_a_word"),
+    ("no days from one store, no correction at all", BY, 'known = known and r.get("days_in_stock") is not None', "pass", BA + "test_a_report_that_does_not_say_the_days_works_as_before"),
+    ("a size on no day is told from one nobody bought", BY, 'if came and num(r.get("of")) and not num(r.get("there")):', "if False:", BA + "test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none"),
+    ("one store that had it is enough to say nobody bought it", BY, 'all(r.get("days_in_stock") == 0 for', 'any(r.get("days_in_stock") == 0 for', BA + "test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none"),
     ("a corrected size is not marked too low", BY, "if i is None or i in self.typed or self.corrected(i):", "if i is None or i in self.typed:", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
-    ("the record keeps the days", BY, '"days": r.get("days_in"), "of": r.get("days_of"), ', "", OC + "test_a_curve_that_was_kept_is_used_as_it_was_corrected"),
-    ("a copy keeps the days", BV, '"stores_dry", "days_in", "days_of", "yours")', '"stores_dry", "yours")', VD + "test_a_share_typed_beside_it_and_a_copy_keep_the_days"),
+    ("the record keeps the time in stock", BY, '"there": r.get("in_stock"), "of": r.get("days_of"), ', "", OC + "test_a_curve_that_was_kept_is_used_as_it_was_corrected"),
+    ("a copy keeps the time in stock", BV, '"stores_dry", "in_stock", "days_of", "yours")', '"stores_dry", "yours")', VD + "test_a_share_typed_beside_it_and_a_copy_keep_the_days"),
     ("the page reads the days the send reads", GR, '"first_here", "days_in_stock")', '"first_here")', VD + "test_the_view_shows_the_corrected_split_and_the_send_writes_it"),
-    ("the approver is told what was corrected", BY, 'out.append("Corrected for the days out of stock: "', '("Corrected for the days out of stock: "', OC + "test_a_size_out_of_stock_for_half_the_days_counts_for_all_of_them"),
+    ("the approver is told what was corrected", BY, 'out.append("Corrected for the time out of stock: "', '("Corrected for the time out of stock: "', OC + "test_a_size_out_of_stock_for_half_the_time_counts_for_all_of_it"),
     ("the store that sells most is dealt first", BY, "key=lambda s: (-num(self.weeks.get(s)), s)", "key=lambda s: s", OD + "test_the_store_that_sells_most_is_dealt_first"),
     ("sizes stand in the retailer's own order", H, 'items.rank[(r["name"].casefold(), rng.fold(r.get("value")))] = int(rng.num(r.get("idx")))', "pass", OC + "test_letters_stand_in_the_retailers_own_order_and_a_waist_with_its_length"),
     ("a share a person typed stands at the next send", OR, 'for r in doc.get("sizes") or []} if same else {}', 'for r in []}', OC + "test_it_is_made_once_and_a_share_typed_on_it_stands_at_the_next_send"),
-    ("the shares typed stand when it is read again", OR, 'stores, {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []})', "stores, {})", OC + "test_read_again_the_shares_a_person_typed_stand"),
+    ("the shares typed stand when it is read again", OR, 'stores, (last - first).days + 1, {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []})', "stores, (last - first).days + 1, {})", OC + "test_read_again_the_shares_a_person_typed_stand"),
     ("a size's stores are read from the ledger", H, '["actual_qty", ">", 0], ["is_cancelled", "=", 0], ["posting_date", "<=",', '["actual_qty", "<", 0], ["is_cancelled", "=", 0], ["posting_date", "<=",', OC + "test_it_is_made_once_and_a_share_typed_on_it_stands_at_the_next_send"),
     # what is drafted
     ("raised to the least order", BY, "    qty = max(qty, least)\n", "", "test_buy.BoughtTest.test_example_c_cases_and_a_least_order"),
@@ -293,7 +297,7 @@ CANARIES = [
     ("back to its own sales forgets what was typed", BV, '"item_group": None, "copied_from": "", "sizes": []})\n            door.update(rng.LINE', '"item_group": None, "copied_from": ""})\n            door.update(rng.LINE', VH + "test_back_to_its_own_sales"),
     ("a size the item is not made in is told apart", BV, 'if (k := rng.fold(r["size"])) in by else 0, int(k in words)]', 'if (k := rng.fold(r["size"])) in by else 0, 1]', VH + "test_what_is_known_of_each_size_is_beside_it"),
     ("a share for a size the curve lacks is kept", BV, 'rows.append(mine := {"size": size, "sold": 0})', 'mine = {"size": size, "sold": 0}', VH + "test_a_share_for_a_size_the_similar_item_never_had"),
-    ("a whole category keeps the shares typed", BV, 'stores, {rng.fold(r["size"]): r.get("yours") for r in (own or {}).get("sizes") or []}), len(stores))\n        where', "stores, {}), len(stores))\n        where", VR + "test_a_cluster_of_many_stores_and_its_whole_category"),
+    ("a whole category keeps the shares typed", BV, 'stores, (last - first).days + 1, {rng.fold(r["size"]): r.get("yours") for r in (own or {}).get("sizes") or []}), len(stores))\n        where', "stores, (last - first).days + 1, {}), len(stores))\n        where", VR + "test_a_cluster_of_many_stores_and_its_whole_category"),
     ("no split is shown that the send would not make", BV, "if not lines or top and top not in seen.under(seen.group(body)):", "if not lines:", VR + "test_a_change_of_more_than_the_group_on_the_screen_shows_no_split"),
     # packs, and one store's sizes
     ("every store gets the same pack", BY, "dealt = [[q * k for k in pack]] * len(order)", "dealt = deal([curve.of(w) for w in words], [q * sum(pack)] * len(order))", VP + "test_a_pack_from_the_shares"),

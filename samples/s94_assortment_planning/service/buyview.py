@@ -256,7 +256,7 @@ class BuyView:
         picked = x.get("size_curve") and x["size_curve"] != (own or {}).get("name")
         if picked:                                           # the other one, and every line that uses it, stays as it is
             other = door.doc(rng.CURVE, x["size_curve"])
-            source = {"copied_from": rng.text(other.get("curve_title")) or other["name"], "sizes": [{k: v for k, v in r.items() if k in ("size", "sold", "stores_in", "stores_dry", "days_in", "days_of", "yours")} for r in other.get("sizes") or []],
+            source = {"copied_from": rng.text(other.get("curve_title")) or other["name"], "sizes": [{k: v for k, v in r.items() if k in ("size", "sold", "stores_in", "stores_dry", "in_stock", "days_of", "yours")} for r in other.get("sizes") or []],
                       **{k: other.get(k) for k in ("item", "color", "cluster", "store", "sales_from", "sales_to")}, "item_group": None}
             rows = source["sizes"]
         else:

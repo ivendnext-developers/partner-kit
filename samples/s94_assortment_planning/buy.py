@@ -29,7 +29,7 @@ OF_A_RULE = ("share_by", "least_a_store", "most_a_store", "held_back")      # a 
 TO_BUY, TO_MOVE = "Purchase", "Material Transfer"            # the two kinds of request, as iVendNext names them
 LINES = 500                                                  # lines on one request: a save of 500 takes 2.4 s, of 2,000 takes 7.3
 FEW_SOLD = 10                                                # fewer sold than this for each size it has: too few to trust, and nothing is corrected
-LEAST_SOLD, LEAST_DAYS = 5, Fraction(1, 10)                  # a size that sold fewer, or was in stock on a smaller part of the days, is marked and not corrected: one sale on one day would make it the largest
+LEAST_SOLD, LEAST_THERE, NEARLY = 5, 10, 99                  # a size that sold fewer, or was in stock for less of the time (%), is marked and not corrected: one sale on one day would make it the largest. From NEARLY on it was there
 DRAFTED, DELETED, ON_ROAD = "Drafted", "Deleted", "On its way"
 NOT_DRAFTED = "Not drafted: "
 HERE = "another line of this change"
@@ -118,15 +118,15 @@ def share_typed(v) -> Fraction | None | str:
 
 
 class Curve:
-    """Each size's share of a buy. ``rows`` [{size, sold, came (the stores it ever came to), dry (those where it ran out), days (on how many
-    days a store had it, all of them together), of (how many days were looked at; 0 where the site does not say), yours (a share a person
-    typed)}], in the sizes' own order. A size's share is what it sold over what all the sizes sold, one that was out of stock on
-    some days counted at the rate it sold while it was there (``counted``); a typed share is kept, and the others share what is
-    left in proportion."""
+    """Each size's share of a buy. ``rows`` [{size, sold, came (the stores it ever came to), dry (those where it ran out), there (how much
+    of the time it was in stock, in per cent), of (how many days were looked at; 0 where the site does not say), yours (a share a person
+    typed)}], in the sizes' own order. A size's share is what it sold over what all the sizes sold, one that was out of stock for a
+    part of the time counted for all of it (``counted``); a typed share is kept, and the others share what is left in proportion."""
 
     def __init__(self, rows: list, stores: int = 0, called: str = "its size curve"):
         self.rows, self.stores, self.called, self.wrong = rows, stores, called, []
         self.sold = sum(num(r.get("sold")) for r in rows)
+        self.enough = self.sold >= FEW_SOLD * sum(num(r.get("sold")) > 0 for r in rows)      # sold in all, to correct any size by
         self.counted = [self._counted(r) for r in rows]
         left, typed = Fraction(100), {}
         for i, r in enumerate(rows):
@@ -149,28 +149,27 @@ class Curve:
 
     @staticmethod
     def short(r: dict) -> bool:
-        """It sold, and was not in stock on every day."""
-        return num(r.get("sold")) > 0 and 0 < num(r.get("days")) < num(r.get("of"))
+        """It sold, and was out of stock for a part of the time."""
+        return num(r.get("sold")) > 0 and num(r.get("of")) > 0 and 0 < num(r.get("there")) < 100
 
     def _counted(self, r: dict) -> Fraction:
-        """What a size counts as: its sold over the days it was in stock, times all the days. Too few sold: what it sold."""
-        sold, days, of = (Fraction(str(round(num(r.get(k)), 3))) for k in ("sold", "days", "of"))
-        fair = self.sold >= FEW_SOLD * len(self.rows) and sold >= LEAST_SOLD and days >= LEAST_DAYS * of
-        return sold * of / days if self.short(r) and fair else sold
+        """What a size counts as: its sold over how much of the time it was in stock. Too little to go by: what it sold."""
+        sold, there = (Fraction(str(round(num(r.get(k)), 3))) for k in ("sold", "there"))
+        return 100 * sold / there if self.short(r) and self.enough and sold >= LEAST_SOLD and there >= LEAST_THERE else sold
 
     def corrected(self, i: int) -> bool:
         return i not in self.typed and self.counted[i] > Fraction(str(round(num(self.rows[i].get("sold")), 3)))
 
     def low(self, size: str) -> bool:
-        """Its share is too low: it was out of stock on some days, that is not corrected, and nobody has typed a share for it."""
+        """Its share is too low: it was out of stock for a part of the time, that is not corrected, and nobody has typed a share for it."""
         i = self.at.get(rng.fold(size))
         if i is None or i in self.typed or self.corrected(i):
             return False
         r = self.rows[i]
         return self.short(r) if num(r.get("of")) else num(r.get("dry")) > 0 and num(r.get("sold")) > 0
 
-    def days_said(self, i: int) -> str:
-        return f"in stock {n(num(self.rows[i].get('days')))} of {many(int(num(self.rows[i].get('of'))), 'day')}"
+    def there(self, i: int) -> str:
+        return f"in stock {n(num(self.rows[i].get('there')))}% of the time"
 
     def few(self) -> bool:
         return 0 < self.sold < FEW_SOLD * len(self.rows) and not self.typed
@@ -182,12 +181,13 @@ class Curve:
         if i in self.typed:
             return "Cut to what was left: the shares you typed come to more than 100." if r.get("cut") else "Your share."
         if self.corrected(i):
-            return f"{self.days_said(i).capitalize()} a store, so {n(sold)} sold counts as {n(round(float(self.counted[i]), 1))}."
+            return f"{self.there(i).capitalize()}, so {n(sold)} sold counts as {n(round(float(self.counted[i]), 1))}."
         if sold > 0 and num(r.get("of")):
-            return f"{self.days_said(i).capitalize()} a store, so this share is too low. Too few sold, or too few days, to correct it: raise it yourself." if self.short(r) else ""
+            why = "Too few of it sold, or it was there too briefly," if self.enough else "Too few sold of all sizes together"
+            return f"{self.there(i).capitalize()}, so this share is too low. {why} to correct it: raise it yourself." if self.short(r) else ""
         if sold > 0:
             return f"Ran out in {dry} of {many(max(came, dry), 'store')}, so this share is too low. Raise it yourself: it is not corrected." if dry else ""
-        if came and num(r.get("of")) and not num(r.get("days")):
+        if came and num(r.get("of")) and not num(r.get("there")):
             return "In stock on none of these days, so nothing is known. Type a share to plan it."
         return f"Received in {many(came, 'store')}, sold none. None planned: type a share to keep it." if came else "Never received here, so nothing is known. Type a share to plan it."
 
@@ -203,44 +203,52 @@ class Curve:
         """The rows as the record keeps them."""
         total = sum(self.counted)
         from_sales = [float(100 * q / total) if total else 0 for q in self.counted]
-        return [{"size": r["size"], "sold": num(r.get("sold")), "stores_in": int(num(r.get("came"))), "stores_dry": int(num(r.get("dry"))), "days_in": num(r.get("days")), "days_of": int(num(r.get("of"))), "from_sales": round(from_sales[i], 1),
+        return [{"size": r["size"], "sold": num(r.get("sold")), "stores_in": int(num(r.get("came"))), "stores_dry": int(num(r.get("dry"))), "in_stock": num(r.get("there")), "days_of": int(num(r.get("of"))), "from_sales": round(from_sales[i], 1),
                  "yours": text(r.get("yours")), "share": round(float(self.share[i]), 1), "note": self.note(i)[:140]} for i, r in enumerate(self.rows)]
 
 
 def of_record(rows: list | None) -> list:
     """The rows as a kept size curve has them, for ``Curve``."""
-    return [{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "days": r.get("days_in"), "of": r.get("days_of"), "yours": r.get("yours")} for r in rows or []]
+    return [{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "there": r.get("in_stock"), "of": r.get("days_of"), "yours": r.get("yours")} for r in rows or []]
 
 
 def curve_rows(items: rng.Items, sizes, report: dict, came: dict, stores, days: int, yours: dict | None = None) -> list:
     """The sizes of these items (one color of a style, all its colors together, or a whole category) in some stores: what each
-    sold, the stores it ever came to, those where it ran out, on how many of the ``days`` a store had it. ``came`` {item: the stores it
-    ever came to}; ``yours`` the shares a person typed before, by size, which stand.
+    sold, the stores it ever came to, those where it ran out, how much of the time it was in stock (``there``, in per cent). ``came`` {item: the
+    stores it ever came to}; ``days`` how many the report looked at; ``yours`` the shares a person typed before, by size, which stand.
 
-    **The stores' days are added up first, and the sales divided by them once.** Divided store by store, one pair sold on the one day a
-    small store had it counts as ninety, and a chain that sells a few of a size in each store reads worse than uncorrected. A store that
-    sold some of a style and none of this size counts as having had it all the time, as the report often has no line to say otherwise; one
-    that sold none of the style is left out, as it says nothing of its sizes. Where the report of one store does not say the days (an older
-    release), nothing is corrected."""
+    **How much of the time a size was there** is, for one store, its days in stock over the days that store had any size of the same style and
+    color: a style that came half way through the dates was short of nothing. Over the stores it is one average, in which a store counts by what
+    it sold of that style: a flagship's empty shelf costs more than a kiosk's. The sales are divided by it once. Divided store by store, one pair
+    sold on the one day a small store had it would count as ninety. A store that sold none of a size and has no reorder level for it has no line in
+    the report, and counts as having had it. Where the report of one store does not say the days (an older release), nothing is corrected."""
     by: dict = {}
     for z in sizes:
         word = items.size_of(z)
         if word:
             by.setdefault(rng.fold(word), [items.place(z), word, []])[2].append(z)
     out, yours, line = [], dict(yours or {}), lambda s, z: report.get(s, {}).get(z) or {}      # noqa: E731
-    sells = {z: [s for s in stores if num(line(s, z).get("sold")) > 0] for z in sizes}
-    style, sold_in = lambda z: (items.row.get(z) or {}).get("variant_of") or z, {}      # noqa: E731
-    for z, where in sells.items():
-        sold_in.setdefault(style(z), set()).update(where)
-    said_ = all(line(s, z).get("days_in_stock") is not None for z, where in sells.items() for s in where)
+    style = lambda z: ((items.row.get(z) or {}).get("variant_of") or z, items.color_of(z))      # noqa: E731
+    units, most, known = {}, {}, True                        # {a style and color: {store: what it sold there}}, the same: the most days a size of it was there
+    for z in sizes:
+        for s in stores:
+            r, k = line(s, z), style(z)
+            if num(r.get("sold")) > 0:
+                known = known and r.get("days_in_stock") is not None
+                units.setdefault(k, {})[s] = units.get(k, {}).get(s, 0.0) + num(r["sold"])
+            most.setdefault(k, {})[s] = max(most.get(k, {}).get(s, 0.0), num(r.get("days_in_stock")))
     for k, (_place, word, codes) in sorted(by.items(), key=lambda x: x[1][0]):
-        lines, sold = {s: [r for z in codes if (r := report.get(s, {}).get(z))] for s in stores}, [z for z in codes if sells[z]]
-        there = [(s, z) for z in codes for s in set(stores) & set(came.get(z, ()))]
-        never = not sold and there and all(line(s, z).get("days_in_stock") == 0 for s, z in there)      # it has been here, and was not on these days
-        had = [num(line(s, z)["days_in_stock"]) if s in sells[z] else days for z in sold for s in sold_in[style(z)]] if said_ else []
-        had = round(sum(had) / len(had), 1) if had else 0.0 if never else float(days)
+        lines = {s: [r for z in codes if (r := report.get(s, {}).get(z))] for s in stores}
+        sold, all_, had = [z for z in codes if any(num(line(s, z).get("sold")) > 0 for s in stores)], 0.0, 0.0
+        for z in sold if known else ():
+            for s, q in units[style(z)].items():
+                got = line(s, z).get("days_in_stock")
+                all_, had = all_ + q, had + (q if got is None else q * num(got) / (most[style(z)][s] or 1.0))
+        here = [line(s, z) for z in codes for s in set(stores) & set(came.get(z, ()))]
+        never = not sold and here and all(r.get("days_in_stock") == 0 for r in here)      # it has been here, and was not on these days
+        there = round(100 * had / all_, 1) if all_ else 0.0
         out.append({"size": word, "sold": sum(num(r.get("sold")) for rs in lines.values() for r in rs), "came": len(set(stores) & set().union(*(came.get(z, ()) for z in codes))),
-                    "dry": sum(any(r.get("ran_out") and num(r.get("sold")) > 0 for r in rs) for rs in lines.values()), "days": had if said_ else 0.0, "of": days if said_ else 0, "yours": yours.pop(k, "")})
+                    "dry": sum(any(r.get("ran_out") and num(r.get("sold")) > 0 for r in rs) for rs in lines.values()), "there": 100.0 if there >= NEARLY else there, "of": days if all_ or never else 0, "yours": yours.pop(k, "")})
     return out + [{"size": word, "sold": 0, "came": 0, "dry": 0, "yours": v} for word, v in yours.items() if text(v)]      # a size a person wrote in
 
 
@@ -527,7 +535,7 @@ class First:
             out.append(f"{n(made)} for {n(sent)} planned: {n(made - sent)} added in the stores that buy, to reach {' and '.join(why) or 'what the supplier sells'}.")
         here = {rng.fold(items.size_of(z)) for z in codes}
         if curve and (fixed := [i for i, r in enumerate(curve.rows) if curve.corrected(i) and rng.fold(r["size"]) in here]):
-            out.append("Corrected for the days out of stock: " + named(f"size {curve.rows[i]['size']} ({curve.days_said(i)})" for i in fixed) + ".")
+            out.append("Corrected for the time out of stock: " + named(f"size {curve.rows[i]['size']} ({curve.there(i)})" for i in fixed) + ".")
         if value:
             out.append(f"{value}.")
         if movers:
@@ -546,7 +554,7 @@ class First:
                 out.append(f"{what}: its sizes are split by only {n(curve.sold)} sold: too few to trust. See {curve.called}.")
             here = {rng.fold(items.size_of(z)) for z in codes}
             dry = [r["size"] for r in curve.rows if rng.fold(r["size"]) in here and curve.low(r["size"])]
-            ran = f"{'was' if len(dry) == 1 else 'were'} out of stock on some of these days and {'is' if len(dry) == 1 else 'are'} not corrected" if any(num(r.get("of")) for r in curve.rows) else "ran out in some of these stores"
+            ran = f"{'was' if len(dry) == 1 else 'were'} out of stock for a part of the time and {'is' if len(dry) == 1 else 'are'} not corrected" if any(num(r.get("of")) for r in curve.rows) else "ran out in some of these stores"
             none = [items.size_of(z) for z in codes if not curve.of(items.size_of(z))]
             if dry:
                 out.append(f"{what}: {'size' if len(dry) == 1 else 'sizes'} {named(dry)} {ran}, so {'its share is' if len(dry) == 1 else 'their shares are'} too low. To raise {'it' if len(dry) == 1 else 'them'}, {back('it' if len(dry) == 1 else 'them')}.")
