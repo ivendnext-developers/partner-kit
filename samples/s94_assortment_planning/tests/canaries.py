@@ -144,7 +144,7 @@ CANARIES = [
     ("a flagship counts for more than a kiosk", BY, "in units[style(z)].items():", "in {s: 1.0 for s in units[style(z)]}.items():", BA + "test_a_flagship_counts_for_more_than_a_kiosk"),
     ("a style that came late was short of nothing", BY, "q * num(got) / (most[style(z)][s] or 1.0))", "q * num(got) / days)", BA + "test_a_style_that_came_half_way_was_short_of_nothing"),
     ("a store that had none of it on any day is counted", BY, 'got = line(s, z).get("days_in_stock")', 'got = line(s, z).get("days_in_stock") or None', BA + "test_a_store_that_had_it_on_no_day_though_others_sold_it"),
-    ("one sale on one day is not multiplied", BY, "sold >= LEAST_SOLD and ", "", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
+    ("one sale on one day is not multiplied", BY, " and sold >= LEAST_SOLD else sold", " else sold", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
     ("no size counts for more than three times what it sold", BY, "min(100 / there, MOST_TIMES)", "(100 / there)", BA + "test_no_size_counts_for_more_than_three_times_what_it_sold"),
     ("a curve of too few sales is left as it is", BY, "if self.short(r) and self.enough and", "if self.short(r) and", BA + "test_too_few_sold_in_all_corrects_nothing"),
     ("a size typed in takes no correction away", BY, 'sum(num(r.get("sold")) > 0 or not text(r.get("yours")) for r in rows)', "len(rows)", BA + "test_a_share_typed_for_a_size_it_never_had_takes_no_correction_away"),
