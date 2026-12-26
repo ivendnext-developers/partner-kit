@@ -308,7 +308,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
     def write_notices(door, site: Site, doc: dict, plan: rng.Plan, items: rng.Items, held: dict) -> None:
         """One after the other: a site makes two of one record type at once wait for each other (measured: a deadlock)."""
         for store, pairs in sorted(plan.pairs.items()):
-            words, cut = rng.notice_words(pairs, items, held, store), rng.parts(pairs)
+            words, cut = rng.notice_words(pairs, items, held, store), rng.parts(pairs, items)
             for i, part in enumerate(cut, start=1):
                 door.insert(rng.NOTICE, {"store": store, "range_change": doc["name"], "change_title": doc.get("change_title"), "status": rng.PROPOSED, "part": i, "parts": len(cut),
                              "store_email": (site.stores.get(store) or {}).get("email_id") or "", **(words if i == 1 else {"summary": "", "joins": 0, "leaves": 0}),

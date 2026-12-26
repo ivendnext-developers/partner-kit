@@ -773,9 +773,9 @@ def store_week(lines: dict, since: datetime.date, last: datetime.date) -> dict:
 # ---- the notice ----------------------------------------------------------------------------------------------------------
 
 
-def parts(pairs: list) -> list:
-    """A store's pairs cut into notices of ``PART`` lines."""
-    pairs = sorted(pairs, key=lambda p: (p["does"] != JOIN, p["ranged_item"], p["item"], p["day"]))
+def parts(pairs: list, items: Items) -> list:
+    """A store's pairs cut into notices of ``PART`` lines, an item's sizes in their own order: 8, 9, 10."""
+    pairs = sorted(pairs, key=lambda p: (p["does"] != JOIN, p["ranged_item"], p["color"], not p["style"], items.place(p["item"]), p["item"], p["day"]))
     return [pairs[i:i + PART] for i in range(0, len(pairs), PART)]
 
 

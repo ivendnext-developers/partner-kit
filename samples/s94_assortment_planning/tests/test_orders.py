@@ -94,6 +94,8 @@ class DraftTest(Firsts):
         z9, z10 = self.new["Slate", "9"], self.new["Slate", "10"]
         self.assertEqual(got, {(s, z): (q, "Purchase", "Drafted") for s in ("Oak Street", "Mill Road", "Pier 9") for z, q in ((z9, 2), (z10, 4))})
         self.assertEqual({(p["color"], p["size"]) for p in self.lines(c).values()}, {("Slate", "9"), ("Slate", "10")})      # a store reads its sizes in the list: the item's number is cut short there
+        oak = next(x for x in self.d.all(rng.NOTICE) if x["range_change"] == c and x["store"] == "Oak Street")
+        self.assertEqual([p["size"] for p in oak["lines"]], ["9", "10"])      # in their own order: the item number of 10 comes before that of 9
         r = self.requests(c)
         self.assertEqual({k: sorted((x["item_code"], x["qty"]) for x in v["items"]) for k, v in r.items()}, {("Purchase", s): sorted([(z9, 2), (z10, 4)]) for s in ("Oak Street", "Mill Road", "Pier 9")})
         one = r["Purchase", "Oak Street"]
