@@ -95,11 +95,20 @@ class ReadTest(Money):
     def test_a_hundred_old_orders_are_counted_apart(self):
         for i in range(100):
             self.d.buy("SHOE", 1, 10, f"2025-{i % 12 + 1:02}-05")
-        self.d.buy("SHOE", 1, 7, "2027-02-01")             # due this month, days ago: this month's
+        self.d.buy("SHOE", 1, 7, "2027-02-01")             # due this month, days ago: this month's, and late
         self.assertEqual(self.otb()["older"], [100, 1000])
         a = self.put(("Shoes", FEB, "50"))
-        self.assertEqual((self.cell(a, "Shoes")[:5], a["older"]), ([50, 0, 7, 0, 43], [100, 1000]))
+        self.assertEqual((self.cell(a, "Shoes")[:5], a["older"]), ([50, 0, 0, 7, 43], [100, 1000]))
         self.assertEqual((len((got := self.otb("lines", what="older", category=""))["lines"]), got["all"]), (100, 1000))
+
+    def test_an_order_is_late_the_day_after_it_was_due(self):
+        """The walk of 26 December 2026: an order due on the 15th stood under *Still to come*, with *Late* 0 beside it, and she would have told her head that nothing was late. Read on 12 February."""
+        for day, price in (("2027-02-11", 7), ("2027-02-12", 11), ("2027-02-20", 13)):      # yesterday, today, next week
+            self.d.buy("SHOE", 1, price, day)
+        a = self.put(("Shoes", FEB, "50"))
+        self.assertEqual(self.cell(a, "Shoes")[:5], [50, 0, 24, 7, 19])
+        late, comes = (self.otb("lines", what=w, category="Shoes", month=FEB) for w in ("late", "to_come"))
+        self.assertEqual(([(x[2], x[4], x[5]) for x in late["lines"]], [(x[2], x[4], x[5]) for x in comes["lines"]]), ([("2027-02-11", 1, 7)], [("2027-02-12", 0, 11), ("2027-02-20", 0, 13)]))      # each list adds up to its figure
 
     def test_more_lines_than_one_read_holds(self):
         was, budgets.PAGE = budgets.PAGE, 4

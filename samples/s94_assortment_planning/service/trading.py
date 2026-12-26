@@ -284,7 +284,7 @@ class TradingWeeks:
         sold = [t.of(g, k, f) if k <= 0 else 0 for f in (week.NET, week.UNITS, week.COST)]
         out = {"sales": sold[0], "units": sold[1], "cost": sold[2], "margin": week.margin(sold[0], sold[2]), "last_year": t.last_year(g, k), "units_last_year": t.last_year(g, k, week.UNITS), "planned_sales": t.planned(g, k),
                "stock_at_end": t.stock(g, k) if k <= 0 else 0, "stock_units": t.stock(g, k, True) if k <= 0 else 0, "arrived": t.arrived(g, k)[0] if k <= 0 else 0, "arrived_units": t.arrived(g, k)[1] if k <= 0 else 0, "still_to_come": t.to_come(g, k)[0] if k >= 0 else 0,
-               "last_whole_week": int(k == -1), "stock_turn": turn.get("turn") and round(turn["turn"], 1), "turn_weeks": turn.get("over"), "year_cost": turn.get("cost"), "average_stock": turn.get("average")}
+               "last_whole_week": int(k == -1), "stock_turn": turn.get("turn") and round(turn["turn"], 2), "turn_weeks": turn.get("over"), "year_cost": turn.get("cost"), "average_stock": turn.get("average")}
         return {**{f: round(v or 0, 2) + 0 for f, v in out.items()}, "last_day": t.last(k).isoformat()}
 
 

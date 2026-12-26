@@ -209,6 +209,7 @@ class Site:
             self.zone = datetime.timezone.utc
         self.today = datetime.datetime.fromtimestamp(now, self.zone).date()
         self.week_starts = rng.text(system.get("first_day_of_the_week")) or "Sunday"      # iVendNext's own setting; Sunday as it ships
+        self.dates = rng.text(system.get("date_format")).lower()      # how the site writes a date: mm-dd-yyyy
         self.weeks, self.mostly = {}, {}                     # filled by ``sold``
 
     # ---- reads ----

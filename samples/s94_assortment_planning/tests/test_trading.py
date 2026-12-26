@@ -119,6 +119,8 @@ class WeekTest(Trading):
     def test_a_reader_reads_it_and_one_kept_to_a_store_is_told(self):
         self.open(page="otb_look")
         self.assertEqual(self.row(self.wk("otb_look"), "Boots")[0], 300)
+        a = self.open(page="week")                           # the menu's own row for it: it reads the weeks, and has no other call
+        self.assertEqual((a["week"], a["plans"], self.row(self.wk("week"), "Boots")[0], self.ask("otb_read", "week", company="Ace")["state"]), (1, False, 300, "unknown"))
         self.d.put("User Permission", "UP1", user=self.who, allow="Warehouse", for_value="Oak Street", applicable_for="", hide_descendants=0)
         a = self.ask("otb_week", "otb", company="Ace")
         self.assertEqual((a["state"], "whole chain" in a["why"]), ("refused", True))
@@ -202,7 +204,7 @@ class SheetTest(Trading):
         self.assertEqual(a["sheet"][2], [1, None, None, 1400, 14, None, 1400, None, None, None, None, 90, 10])
         self.assertEqual((a["sheet"][3][0], a["sheet"][3][6], a["season"]), (2, 1400, [-1, 2]))
         # one week at 1,400 for 560 at cost: three weeks more; 2,550 + 60 arrived + 240 to come - 1,680
-        self.assertEqual(a["said"], ["At last week's rate, Shoes sells 5,600 this season at selling price, and ends it with 1,170 of stock at cost, 2.1 weeks' worth."])
+        self.assertEqual(a["said"], ["At the pace of last week, level with the same week last year, Shoes sells 5,600 this season at selling price, and ends it with 1,170 of stock at cost, more than a year's worth."])      # last year sold none in the weeks after these
 
     def test_a_week_in_two_months_is_asked_for_what_each_months_days_sold(self):
         """The week of 31 January 2027 has one day of January. A year ago that day's Sunday, 1 February 2026, sold 600 beside the 1,400 of the days that are February's now."""
@@ -249,7 +251,7 @@ class KeptTest(Trading):
         # 52 weeks to 6 February: 560 at cost; the stock was 2,500 at the end, 2,360 for the 51 weeks between (the 560 sold and 700 come of last week, turned back) and at the start
         self.assertEqual((w["year_cost"], w["turn_weeks"]), (560, 52))
         self.assertAlmostEqual(w["average_stock"], round((2500 + 52 * 2360) / 53, 2))
-        self.assertEqual(w["stock_turn"], round(560 / ((2500 + 52 * 2360) / 53), 1))      # as the record shows it
+        self.assertEqual(w["stock_turn"], round(560 / ((2500 + 52 * 2360) / 53), 2))      # as the record shows it
         self.assertEqual([r["stock_turn"] for d, r in self.weeks().items() if d != "2027-01-31" and r["stock_turn"]], [])
 
     def test_the_next_week_moves_the_mark_and_writes_what_changed_alone(self):

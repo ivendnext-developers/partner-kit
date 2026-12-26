@@ -58,6 +58,29 @@ class Firsts(Case):
                 self.d.receive(self.d.order(request, x["item_code"]))
 
 
+class SaidTest(Firsts):
+    """What the approver reads: the walk of 26 December 2026."""
+
+    def test_two_colors_of_a_style_are_weeks_of_its_sales_together(self):
+        """RUNNER sold in two colors, 2.2 a week in all; Slate and Sand bring 6 a store each. 12 for 2.2 a week is five weeks, not three and three."""
+        red = self.d.style("RUNNER", ("9",), ("Red",), supplier="Shoes Co")
+        self.d.sold(red["Red", "9"], "Oak Street", 1)
+        c = self.d.change("Launch", *(("Add", f"TR2/{z}", "Main street", {**SAME, "similar_item": "RUNNER", "a_store_gets": 6, "from_date": ahead(30)}) for z in ("Slate", "Sand")), **SEASON)
+        self.send(c)
+        said = [x["what_happens"] for x in self.d.all(rng.LINE) if x["range_change"] == c]
+        self.assertEqual(len(said), 2)
+        for x in said:
+            self.assertIn("With its 2 colors here, about 5 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", x)
+        self.send(one := self.launch(title="One"))
+        self.assertIn("About 3 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", self.line(one)["what_happens"])
+
+    def test_what_will_not_come_is_read_first_and_a_small_thing_many_lines_share_once(self):
+        small = [f"TR2, {z}: in 3 stores the first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive. 9 at Oak Street: first 1, level 1, reorders 3." for z in ("Slate", "Sand")]
+        look = [small[0], "TR2, Slate: RUNNER was not made in it, so 2 sizes start from Black, the color that sold most in these stores.", small[1], "LARK: no starting level in 2 stores. Nothing will be ordered for it there."]
+        self.assertEqual(rng.worst_first(look), [look[3], look[1], "The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: TR2, Sand, TR2, Slate. Each line says in which stores."])
+        self.assertEqual(rng.worst_first([small[0], look[1]]), [look[1], small[0]])      # one line's stays as it is
+
+
 class DraftTest(Firsts):
     def test_a_first_order_is_split_by_what_the_similar_item_sold_and_drafted_a_store(self):
         c = self.launch()
@@ -66,6 +89,7 @@ class DraftTest(Firsts):
         got = {k: (p["first_qty"], p["first_kind"], p["first_state"]) for k, p in self.lines(c).items()}
         z9, z10 = self.new["Slate", "9"], self.new["Slate", "10"]
         self.assertEqual(got, {(s, z): (q, "Purchase", "Drafted") for s in ("Oak Street", "Mill Road", "Pier 9") for z, q in ((z9, 2), (z10, 4))})
+        self.assertEqual({(p["color"], p["size"]) for p in self.lines(c).values()}, {("Slate", "9"), ("Slate", "10")})      # a store reads its sizes in the list: the item's number is cut short there
         r = self.requests(c)
         self.assertEqual({k: sorted((x["item_code"], x["qty"]) for x in v["items"]) for k, v in r.items()}, {("Purchase", s): sorted([(z9, 2), (z10, 4)]) for s in ("Oak Street", "Mill Road", "Pier 9")})
         one = r["Purchase", "Oak Street"]
@@ -249,7 +273,9 @@ class DraftTest(Firsts):
         self.run_pass()
         self.assertFalse(self.d.t.get(MR))                   # not every five minutes
         self.run_pass(1)
-        self.assertEqual((len(self.d.t[MR]), self.c(c)["first_look"]), (3, ""))
+        # and the buyer reads which to submit, for whom and by when, weeks before the day (the walk of 26 December 2026: the number stood only in the window of one size)
+        by = {r["items"][0]["warehouse"]: r["name"] for r in self.d.t[MR].values()}
+        self.assertEqual((len(self.d.t[MR]), self.c(c)["first_look"]), (3, "Drafted, to buy: " + ", ".join(f"{by[s]} for {s} by 7 Mar 2027" for s in sorted(by, key=by.get)) + "."))
 
 
 class LevelTest(Firsts):

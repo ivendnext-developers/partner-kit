@@ -36,8 +36,8 @@ BOX = "Budget of {}, February 2027"
 class Page(unittest.TestCase):
     maxDiff = None
 
-    def run_(self, *do, rest=30, kept=None, season=None, **more):
-        p = subprocess.run([NODE, os.path.join(HERE, "budget_harness.js")], input=json.dumps({"answers": {"open": OPEN, "otb_read": READ, "otb_set": SET, **more}, "do": do, "rest": rest, "kept": kept, "season": season}), capture_output=True, text=True, timeout=60)
+    def run_(self, *do, rest=30, kept=None, season=None, selected=(), **more):
+        p = subprocess.run([NODE, os.path.join(HERE, "budget_harness.js")], input=json.dumps({"answers": {"open": OPEN, "otb_read": READ, "otb_set": SET, **more}, "do": do, "rest": rest, "kept": kept, "season": season, "selected": list(selected)}), capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr[-1500:])
         return json.loads(p.stdout)
 
@@ -194,7 +194,7 @@ class MakeTest(Page):
         m = out["making"]
         self.assertEqual((m["heads"], m["total"]), (["Planned sales, at cost", "February 2027 this month", "March 2027"], ["All planned sales", "1,100", "1,100 727 to come in"]))
         self.assertEqual([r[1:] for r in m["rows"]], [[["1,100", "last year 1,000"], ["1,100", "last year 1,000", "727 to come in"]], [["", "last year 0"], ["", "last year 600"]]])
-        self.assertEqual((out["shown"], m["scope"], out["read"]), (False, ["The 2 categories shown", "Shoes", "Boots"], "Sales and stock read 12 Feb 2027, 02:00; orders 12 Feb 2027, 09:40."))
+        self.assertEqual((out["shown"], m["scope"], out["read"]), (False, ["The 2 categories shown", "Shoes", "Shoes: each category under it", "Boots"], "Sales and stock read 12 Feb 2027, 02:00; orders 12 Feb 2027, 09:40."))
         self.assertIn("In USD, at cost.", m["how"])
 
     def test_one_category_as_a_planners_sheet_has_it(self):
@@ -214,6 +214,9 @@ class MakeTest(Page):
         out = self.make(["fill", " +5 ", "8"])
         self.assertEqual(self.sent(out, "otb_plan_set"), [{"company": "Ace", "from": "2027-02", "months": 6, "fill": {"categories": ["Shoes", "Boots"], "percent": "+5", "weeks": "8"}}])
         self.assertEqual((out["note"], out["bad"]), ("Filled: 2 cells.", False))
+        # a department's categories one by one, in one press: planned as one line it had hidden what sandals needed behind leftover boots (the walk of 26 December 2026)
+        out = self.make(["choose", "scope", "each under: Shoes"], ["fill", "8", "8"])
+        self.assertEqual([b["fill"]["categories"] for b in self.sent(out, "otb_plan_set")], [["Trail"]])
         out = self.make(["choose", "scope", "Boots"], ["fill", "5", ""])
         self.assertEqual((self.sent(out, "otb_plan_set")[0]["fill"]["categories"], out["sheet"][0]), (["Boots"], "Boots, month by month"))
         out = self.make(["fill", "ten", ""], otb_plan_set={"state": "refused", "why": "ten could not be read."})

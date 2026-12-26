@@ -177,7 +177,7 @@ class MakeBudget:
                     v = intake.changed(plan.last_year(g, m), by)
                     over += was is not None and was != v
                     before |= {m} & set(ahead)
-                    if m in months and not v:
+                    if m in months and not v and not plan.last_year(g, m):      # 100% less is her own nought
                         nought.add(g)
                     give((g, m), sales=v)
                 elif m in ahead and was is None and g not in bare:

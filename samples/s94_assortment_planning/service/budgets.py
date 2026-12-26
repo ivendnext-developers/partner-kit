@@ -337,17 +337,17 @@ class OpenToBuy:
             rows = sorted(by.values(), key=lambda x: (x[2], x[1], x[0]))
         else:
             services = self.otb_services(door)
-            before = otb.first_day(now).isoformat()
+            before, today = otb.first_day(now).isoformat(), site.today.isoformat()
             if what == "older":
                 got = self.otb_coming(door, company, services, [POI, "schedule_date", "<", min(otb.first_day(first).isoformat(), before) if first else before])
             else:
-                since = (otb.first_day(first) if first and what == "late" else otb.first_day(m)).isoformat()      # what is late has a figure of its own: a list adds up to the one that was pressed
-                until = (otb.first_day(now) - datetime.timedelta(days=1) if what == "late" else otb.last_day(m)).isoformat()
+                since = (otb.first_day(first) if first and what == "late" else otb.first_day(now) if what == "late" else max(otb.first_day(m), site.today) if m == now else otb.first_day(m)).isoformat()      # what is late has a figure of its own: a list adds up to the one that was pressed
+                until = (site.today - datetime.timedelta(days=1) if what == "late" else otb.last_day(m)).isoformat()
                 got = by_names(lambda b: self.otb_coming(door, company, services, [POI, "item_group", "in", b], [POI, "schedule_date", ">=", since], [POI, "schedule_date", "<=", until]), mine)
             by = {}
             for r in got:
                 d = str(r["due"])[:10]
-                x = by.setdefault((r["name"], d), [r["name"], r.get("supplier_name") or "", d, int(r["status"] == "On Hold"), int(d < before), 0.0])
+                x = by.setdefault((r["name"], d), [r["name"], r.get("supplier_name") or "", d, int(r["status"] == "On Hold"), int(d < today), 0.0])
                 x[5] += r["left"]
             rows = sorted(([*x[:5], round(x[5], 2)] for x in by.values()), key=lambda x: (x[2], x[0]))
         return {"lines": rows[:LINES_MOST], "more": max(0, len(rows) - LINES_MOST), "all": round(sum(r[5 if what != "arrived" else 2] for r in rows), 2)}

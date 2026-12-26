@@ -72,6 +72,15 @@ class FlagshipTest(Firsts):
         self.assertEqual({k: x[k] for k in LAUNCH}, LAUNCH)      # the rule's four figures stand on the line now
         self.assertNotIn("a_store_gets", {k for k, v in x.items() if v})
 
+    def test_what_the_whole_buy_costs_has_what_is_held_back_in_it(self):
+        """The walk of 26 December 2026: 490 pairs for the stores read 20,150 at cost, and the 60 held back stood beside them without their 2,700. Here 288 go to stores and 192 stay, at 50 each: 24,000."""
+        for z in self.two.values():
+            self.d.put("Item Price", f"P{z}", item_code=z, price_list="Buying", currency="USD", price_list_rate=50, uom="Nos", supplier=None, customer=None, batch_no=None, valid_from=None, valid_upto=None)
+        c = self.plan()
+        self.approve(c)
+        said = self.c(c)["first_orders"].split("\n")
+        self.assertEqual((said[0], said[1:3]), ("288 units for 8 stores, 14,400 USD at cost.", ["480 bought for the warehouses that fill them.", "To buy in all: 480 units, 24,000 USD at cost."]))
+
     def test_a_least_that_cannot_be_met_holds_the_send(self):
         c = self.plan(200)                                   # 120 to send, and 8 x 18 is 144
         said, _ = self.send(c)

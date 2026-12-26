@@ -194,13 +194,27 @@ class PageTest(unittest.TestCase):
         self.assertEqual([s[0] for s in out["sent"]][:2], ["start", "send"])
         self.assertEqual((out["sent"][1][1]["change"], out["said"][0]), ("C9", "Sent for approval"))
 
+    def test_a_season_to_come_is_ordinary_lines_with_its_first_and_last_day_and_nothing_is_sent(self):
+        """A planner's walk of 26 December 2026: last summer's sandals for 1 March to 31 August. *Make this the range* had written them from today, with no last day, and sent them."""
+        grid = {"clusters": [["Main street", 22, 0], ["Small", 10, 0]], "rows": [row("half", [None, [11, 11, 1, 0, 0, 0, 0, 11]], [None, NONE]), row("less", [None, [10, 10, 1, 0, 0, 0, 0, 10]], [None, [5, 5, 1, 0, 0, 0, 0, 5]])]}
+        made = {"state": "ok", "change": "C9", "title": "Shoes", "put": [line("half", last_day="2027-08-31", from_date="2027-03-01")], "dropped": [], "clash": []}
+        out = self.run_("first", grid=grid, season=["2027-03-01", "2027-08-31"], answers={"lines": made})
+        self.assertEqual(out["bar"], ["Not now", "Add them to this change"])
+        self.assertIn("it is sent when you press Send for approval", out["words"])
+        self.assertEqual([s[0] for s in out["sent"]], ["lines"])
+        self.assertEqual(sorted((x["item"], x["cluster"], x["does"], x["from_date"], x["last_day"], x["stop_on"]) for x in out["sent"][0][1]["put"]), [("half", "Main street", "Add", "2027-03-01", "2027-08-31", ""), ("less", "Small", "Add", "2027-03-01", "2027-08-31", "")])
+        self.assertIn("Look at the two days", self.run_("first", grid=grid, season=["2027-03-01", "2027-02-01"])["said"][0])
+        words = self.run_("first", grid=grid, season=["", ""], answers={"start": "lost"})
+        self.assertEqual(words["bar"], ["Not now", "Make this the range and send it for approval"])      # the button says what it does
+        self.assertIn("from today, and sends it for approval", words["words"])
+
     def test_the_first_plan_leaves_out_what_nothing_can_order(self):
         grid = {"clusters": [["Main street", 2, 0]], "rows": [row("live", [None, [9, 2, 1, 0, 0, 0, 0, 0]]), row("dead", [None, [9, 2, 1, 0, 0, 0, 0, 0]], can=0)]}
         self.assertEqual(self.run_("first", grid=grid)["suggested"], [["live", "Main street"]])
 
     def test_a_first_plan_that_stopped_goes_on_and_says_so(self):
         grid = {"clusters": [["Main street", 2, 0]], "rows": [row("one", [None, [9, 2, 1, 0, 0, 0, 0, 0]])]}
-        self.assertIn("Press Make this the range again", self.run_("first", grid=grid, answers={"start": "lost"})["note"])
+        self.assertIn("Press the button again", self.run_("first", grid=grid, answers={"start": "lost"})["note"])
         out = self.run_("first", grid=grid, answers={"start": {"state": "ok", "change": "C9", "made": 1}, "send": "lost", "grid": {**ANSWER, "change": "C9", **grid}})
         self.assertIn("Its lines are kept, under This change", out["note"])
 
@@ -214,17 +228,22 @@ class PageTest(unittest.TestCase):
         # Main street: runner and road are in, kids waits, tempo is leaving and is kept; Small: runner and kids are in, road and tempo join
         self.assertEqual([(x["item"], x["cluster"]) for x in out["lines"]], [("road", "Small"), ("tempo", "Main street"), ("tempo", "Small")])
         self.assertIn("4 items, 2 clusters: 32 stores. 5 are so already or wait for approval, and are left as they are.", out["count"])
-        # a line of hers that said the opposite of what she asks for now, where the range says it already, goes
+        # a season's last day, once for all of them; taking out asks for none
+        out = self.run_("many", grid=GRID, does="Add", sel=["road", "tempo"], at=[1], last="2027-08-31")
+        self.assertEqual((out["last"], [x["last_day"] for x in out["lines"]]), (True, ["2027-08-31"] * 2))
+        self.assertFalse(self.run_("many", grid=GRID, does="Take out", sel=["road"], at=[1])["last"])
+        # a line of hers that said the opposite of what she asks for now, where the range says it already, goes, and the box says so before the press
         out = self.run_("many", grid=GRID, does="Take out", sel=["runner 2"], at=[0], lines=[line("runner 2", name="L7")])
         self.assertEqual((out["lines"], out["off"]), ([], ["L7"]))
+        self.assertIn("1 is only being added by this change, not in the range yet: its line comes off, whatever day you give.", out["count"])
         out = self.run_("many", grid=GRID, does="Take out", sel=["road", "tempo"], at=[1])
         self.assertEqual([(x["item"], x["cluster"]) for x in out["lines"]], [("road", "Small")])      # one store orders road there
 
     def test_a_spreadsheets_rows(self):
-        p = self.run_("parse", text="Item\tMain street\tSmall\tSimilar item\tDate\r\nrunner 2\tYes\tNo\trunner\t2027-03-01\r\n\r\nroad\tNo\t\t\t\r\n")["parsed"]
-        self.assertEqual(p, {"heads": ["Main street", "Small"], "rows": [["runner 2", ["Yes", "No"], "runner", "2027-03-01"], ["road", ["No", ""], "", ""]]})
+        p = self.run_("parse", text="Item\tMain street\tSmall\tSimilar item\tDate\tLast day\r\nrunner 2\tYes\tNo\trunner\t2027-03-01\t2027-08-31\r\n\r\nroad\tNo\t\t\t\t\r\n")["parsed"]
+        self.assertEqual(p, {"heads": ["Main street", "Small"], "rows": [["runner 2", ["Yes", "No"], "runner", "2027-03-01", "2027-08-31"], ["road", ["No", ""], "", "", ""]]})
         p = self.run_("parse", text='Item;"Main street"\nroad;Yes')["parsed"]
-        self.assertEqual(p, {"heads": ["Main street"], "rows": [["road", ["Yes"], "", ""]]})
+        self.assertEqual(p, {"heads": ["Main street"], "rows": [["road", ["Yes"], "", "", ""]]})
         out = self.run_("paste", grid=GRID, text="Item\tMain street\tDockside\nroad\tNo\tYes", answers={"paste": {"state": "ok", "change": "C1", "title": "t", "put": [line("road", "Take out")], "same": 0, "taken_off": 0, "wrong": ["There is no cluster or store called Dockside: its column was left out"]}})
         self.assertEqual(out["said"][0], "1 line added to this change")
         self.assertIn("1 thing needs a look, and was left out:There is no cluster or store called Dockside", out["said"][1])

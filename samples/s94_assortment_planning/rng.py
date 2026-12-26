@@ -482,10 +482,15 @@ class Plan:
         self.orders, self.last, self.mostly, self.first = orders or {}, last or today, mostly or {}, first      # the last day of the sales looked at
         self.was = Book(clusters, book.lines.values())       # the range as it stands
         self.now = book                                      # and with every line of the change taken in
+        self.lines = lines
         for x in lines:
             self.now.take(x)
         self.pairs: dict = {}                                # {store: [pair]}
         self.of_line = {x["name"]: self._line(x) for x in lines}
+        buys = {(z, wh) for wh, wants in first.need.items() for z in wants} if first else set()      # what this very change buys for a warehouse is there to send
+        for x in lines:
+            y = self.of_line[x["name"]]
+            y["look"] += self._from_warehouse(x, y.pop("starting", []), buys)
         if first:
             first.warehouses(self)
 
@@ -499,7 +504,7 @@ class Plan:
         r = self.report.get(store, {}).get(item) or {}
         p = Pair({"line": line["name"], "item": item, "ranged_item": line["item"], "does": does, "day": on.isoformat(), "level": 0.0, "qty": 0.0, "most": 0.0, "has_most": 0,
              "request_type": r.get("request_type") or "", "result": "", "why": "", "starts_like": "", "style": 0, "already": 0,
-             "color": "" if more.get("style") else self.items.color_of(item), "named": self.items.named_as(line),
+             "color": "" if more.get("style") else self.items.color_of(item), "size": "" if more.get("style") else self.items.size_of(item), "named": self.items.named_as(line),
              "had_row": int(r.get("level_now") is not None), "was_level": num(r.get("level_now")), "was_qty": num(r.get("qty_now")), "was_most": num(r.get("max_now")),
              "store": store, "last_day": line["last_day"].isoformat() if line.get("last_day") else "", **more})
         self.pairs.setdefault(store, []).append(p)
@@ -665,7 +670,7 @@ class Plan:
                 elif count:
                     look.append(f"{one or f'{what}, {ours}'}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
-            look += self._from_warehouse(line, [p for p in start if not p["first_qty"]])
+            out["starting"] = start
             if self.last < self.today - datetime.timedelta(days=ORDER_LASTS) and (left := {p["store"] for p in start if p.get("returns") and num((self.held.get((p["item"], p["store"])) or {}).get("in_stock")) > 0}):
                 look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Until it sells there again, Reorder Levels by Store offers to lower its level: leave those lines unticked.")
         if line.get("stop_on"):
@@ -703,14 +708,14 @@ class Plan:
             out.append(f"{which}: no starting level in {many(len(stores), 'store')}. " + ("After the first order nothing reorders" if after else "Nothing will be ordered for") + f" {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
         return out
 
-    def _from_warehouse(self, line: dict, start: list) -> list:
+    def _from_warehouse(self, line: dict, start: list, buys: set) -> list:
         """Stores filled from a warehouse nobody was told to buy the item for."""
         dry, what = {}, self.items.named_as(line)
         for p in start:
             if p["request_type"] == TRANSFER:
                 home = self.items.home_of(p["item"], line["item"], (self.stores.get(p["store"]) or {}).get("company"))
                 h = self.held.get((p["item"], home)) or {}
-                if not home or not (num(self._row(p["item"], home).get("level")) or num(h.get("in_stock")) or num(h.get("on_order"))):
+                if not home or (p["item"], home) not in buys and not (num(self._row(p["item"], home).get("level")) or num(h.get("in_stock")) or num(h.get("on_order"))):
                     dry.setdefault(home, set()).add(p["store"])
         return [f"{many(len(s), 'store')} of these {'is' if len(s) == 1 else 'are'} filled " + (
             f"from {home}, which has no level for {what} and none in stock or on order: buy it for the warehouse first, or it cannot be sent." if home
@@ -816,6 +821,18 @@ def change_words(plan: Plan, lines: list) -> str:
     """The change in one table: each line and what it does. The first 200; the list has them all."""
     rows = [[f"{x['does']} {plan.items.named_as(x)}: {x.get('store') or x.get('cluster')}", plan.of_line[x["name"]]["words"]] for x in lines[:200]]
     return _table(["Line", "What happens when it is approved"], rows) + (f"<p>And {len(lines) - 200:,} more: open Range change lines.</p>" if len(lines) > 200 else "")
+
+
+NOTHING_COMES = ("Nothing will be ordered", "cannot be sent", "not ordered", "Not drafted", "names no usual warehouse")
+SMALL = re.compile(r"^(?P<what>.+): in [\d,]+ stores? the first quantity(?: of some sizes)? is not above the starting level")
+
+
+def worst_first(look: list) -> list:
+    """What an approver should read first: goods that will not come. And a small thing that many lines share is said once, last."""
+    small = {m["what"]: x for x in look if (m := SMALL.match(x))}
+    if len(small) > 1:
+        look = [x for x in look if x not in small.values()] + [f"The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: {named(sorted(small))}. Each line says in which stores."]
+    return sorted(look, key=lambda x: 0 if any(w in x for w in NOTHING_COMES) else 2 if SMALL.match(x) or x.startswith("The first quantity of some sizes") else 1)
 
 
 def first_of(sentences: list, most: int = 50) -> str:

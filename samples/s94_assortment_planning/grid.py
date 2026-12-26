@@ -204,8 +204,9 @@ def is_open(change: dict) -> bool:
 # ---- a spreadsheet's rows ------------------------------------------------------------------------------------------------
 
 
-def a_day(text: str) -> datetime.date | None | str:
-    """A date as a spreadsheet shows it; None where there is none; a sentence where it can be read two ways, or not at all."""
+def a_day(text: str, shows: str = "") -> datetime.date | None | str:
+    """A date as a spreadsheet shows it; None where there is none; a sentence where it can be read two ways, or not at all. ``shows`` how the site itself writes a date (*mm-dd-yyyy*): 3/1/2027 is
+    read as the site would write it."""
     t = rng.text(text)
     if not t:
         return None
@@ -215,9 +216,11 @@ def a_day(text: str) -> datetime.date | None | str:
         d, mo, y = int(m[1]), MONTHS.get(m[2][:3].lower(), 0), int(m[3])
     elif m := re.fullmatch(r"([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})", t):
         d, mo, y = int(m[2]), MONTHS.get(m[1][:3].lower(), 0), int(m[3])
-    elif m := re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})", t):
+    elif m := re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})", t):
         one, two, y = map(int, m.groups())
-        if one <= 12 and two <= 12 and one != two:
+        if one <= 12 and two <= 12 and shows[:2] in ("mm", "dd"):
+            one, two = (two, one) if shows[:2] == "mm" else (one, two)
+        elif one <= 12 and two <= 12 and one != two:
             return f"the date {t} can be read two ways: write it as {y + 2000 if y < 100 else y}-{two:02}-{one:02} or {y + 2000 if y < 100 else y}-{one:02}-{two:02}"
         d, mo = (one, two) if two <= 12 else (two, one)
     else:
@@ -234,18 +237,22 @@ def answer(text: str) -> bool | None | str:
     return None if not t else True if t in YES else False if t in NO else rng.text(text)
 
 
-def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.date, mine: dict | None = None) -> dict:
+def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.date, mine: dict | None = None, shows: str = "") -> dict:
     """What a spreadsheet asks for that the range does not say yet. ``heads`` [(cluster, store)] for its columns, ``items`` {code in
-    lower case: the item}; a row is [code, [an answer for each column], similar item, date]; ``mine`` {(item, cluster, store): the
+    lower case: the item}, by its name as well; a row is [code, [an answer for each column], similar item, date, last day]; ``mine`` {(item, cluster, store): the
     line this change has there}, taken off (``drop``) where the sheet now says what the range does. Nothing is guessed: what cannot
     be read is named, and the rest goes in."""
     put, kept, wrong, drop = [], 0, [], []
-    for code, says, like, when in rows:
-        it, on, twin = items.get(rng.text(code).casefold()), a_day(when), items.get(rng.text(like).casefold())
-        said = (f"the item {rng.text(code)[:60]} was not found" if not it
+    for code, says, like, when, until in rows:
+        it, on, last, twin = items.get(rng.text(code).casefold()), a_day(when, shows), a_day(until, shows), items.get(rng.text(like).casefold())
+        said = (f"the item {rng.text(code)[:60]} was not found" if it is None
+                else f"{rng.text(code)[:60]} is the name of more than one item: write its code" if not it
+                else f"{it['name']}: {last}" if isinstance(last, str)
+                else f"{it['name']}: its last day is before its first" if last and not isinstance(on, str) and last < (on or today)
                 else f"{it['name']} is one size: use its style, {it['variant_of']}" if it.get("variant_of")
                 else f"{it['name']}: {on}" if isinstance(on, str)
-                else f"{it['name']}: the similar item {rng.text(like)[:60]} was not found" if rng.text(like) and not twin
+                else f"{it['name']}: the similar item {rng.text(like)[:60]} was not found" if rng.text(like) and twin is None
+                else f"{it['name']}: {rng.text(like)[:60]} is the name of more than one item: write its code" if rng.text(like) and not twin
                 else f"{it['name']}: the similar item {twin['name']} is one size: use its style, {twin['variant_of']}" if twin and twin.get("variant_of") else "")
         if said:
             wrong.append(said)
@@ -268,5 +275,5 @@ def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.d
                 kept += 1
                 continue
             put.append({"item": it["name"], "cluster": cluster, "store": store, "does": rng.ADD if v else rng.OUT, "from_date": (on or today).isoformat() if v else None,
-                        "stop_on": None if v else (on or today).isoformat(), "last_day": None, "similar_item": twin["name"] if v and twin else None})
+                        "stop_on": None if v else (on or today).isoformat(), "last_day": last.isoformat() if v and last else None, "similar_item": twin["name"] if v and twin else None})
     return {"put": put, "same": kept, "wrong": wrong, "drop": drop}

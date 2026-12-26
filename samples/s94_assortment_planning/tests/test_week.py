@@ -112,6 +112,24 @@ class RateTest(unittest.TestCase):
         self.assertEqual((t.at_rate("Running", -2, 1)["weeks"], t.at_rate("Running", -2, 1)["sells"]), (2, 4 * 44000))
         self.assertEqual((t.at_rate("Running", -10, -1), t.at_rate("Running", 0, 5), week.rate_said(None, "x")), (None, None, []))
 
+    def test_after_a_busy_month_each_week_to_come_sells_what_it_sold_last_year_moved_as_the_last_four_weeks_moved(self):
+        """Boots after Christmas, a planner's walk of 26 December 2026: the four weeks before sold 30,000 a week for 40,000 last year, 25% below; last year the six to come sold 12,000 each, at half its price. So 9,000 a
+        week, 4,500 at cost: 60,000 on the shelf ends with 60,000 - 27,000 = 33,000. The weeks after sold 4,000 last year at cost 2,000: 1,500 a week, 22 weeks. At Christmas's own rate it would run out in the fourth."""
+        of = {"Running": goods(net={**dict.fromkeys(range(-4, 0), 30000), **dict.fromkeys(range(-56, -52), 40000), **dict.fromkeys(range(-52, -46), 12000), **dict.fromkeys(range(-46, -4), 4000)},
+                               cost={**dict.fromkeys(range(-4, 0), 15000), **dict.fromkeys(range(-56, -52), 20000), **dict.fromkeys(range(-52, -46), 6000), **dict.fromkeys(range(-46, -4), 2000)})}
+        r = trading(of, {"Running": [60000, 0]}).at_rate("Running", -4, 5)
+        self.assertEqual((r["by"], r["moved"], round(r["sells"]), round(r["ends"]), round(r["worth"], 1), r["out"]), ("last year", -25.0, 4 * 30000 + 6 * 9000, 33000, 22.0, None))
+        self.assertEqual(week.rate_said(r, "Boots"), ["At the pace of the last 4 weeks, 25% below the same weeks last year, Boots sells 174,000 this season at selling price, and ends it with 33,000 of stock at cost, 22.0 weeks' worth."])
+        more = trading(of, {"Running": [200000, 0]}).at_rate("Running", -4, 5)      # 173,000 left; 42 weeks at 1,500 are 63,000, then Christmas comes again and takes 15,000 a week, which last year says up to the week a year from now
+        self.assertEqual((more["worth"], week.rate_said(more, "Boots")[0].endswith("173,000 of stock at cost, more than a year's worth.")), (None, True))
+
+    def test_where_last_year_sold_next_to_nothing_in_those_weeks_the_rate_itself_is_carried(self):
+        """A season's first weeks: 10 a week for 1 last year, and last year's weeks to come sold 100: a thousand a week nobody sells. The rate stands: 10. At a quarter of what is to come (25 for 100) last year counts."""
+        for was, by, sells in ((1, "rate", 40 + 60), (25, "last year", 40 + 6 * 40)):
+            of = {"Running": goods(net={**dict.fromkeys(range(-4, 0), 10), **dict.fromkeys(range(-56, -52), was), **dict.fromkeys(range(-52, -46), 100)}, cost={**dict.fromkeys(range(-4, 0), 5), **dict.fromkeys(range(-56, -52), was / 2), **dict.fromkeys(range(-52, -46), 50)})}
+            r = trading(of, {"Running": [500, 0]}).at_rate("Running", -4, 5)
+            self.assertEqual((r["by"], round(r["sells"], 6)), (by, sells))
+
     def test_what_arrived_since_the_last_whole_week_is_in_the_stock(self):
         r = trading(self.of, {"Running": [330000, 0]}, came={("Running", "2027-04-12"): [20000, 0]}, due=self.due).at_rate("Running", -10, 15)
         self.assertEqual(round(r["ends"]), 330000 + 20000 + 142000 - 337920)      # the shelf that was read had it not yet

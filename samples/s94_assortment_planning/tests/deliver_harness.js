@@ -15,7 +15,7 @@ function El(tag, id) {
 const every = (test) => Object.values(els).flatMap((e) => all(e, test));
 global.document = { activeElement: null, getElementById: (id) => els[id] || (els[id] = El("div", id)), createElement: (t) => El(t), querySelectorAll: (q) => (q === "input" ? every((e) => e.tag === "input") : []) };
 global.window = { location: { hash: "#ctx=a.b", search: "", pathname: "/rng/deliver/" }, history: {}, localStorage: { getItem: () => null, setItem() {} } };
-global.ivnKit = { openDialog: (d) => { d.open = true; }, closeDialog() {}, applyTheme() {}, applyDir() {} };
+global.ivnKit = { openDialog: (d) => { d.open = true; }, closeDialog() {}, toast() {}, applyTheme() {}, applyDir() {} };
 const answers = opts.answers || {}, at_once = { now: 0, most: 0 };
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""); sent.push([verb, JSON.parse(req.body)]); let a = answers[verb]; if (Array.isArray(a)) a = a.length > 1 ? a.shift() : a[0]; const done = { json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }; at_once.now += 1; at_once.most = Math.max(at_once.most, at_once.now); return new Promise((r) => setTimeout(() => { at_once.now -= 1; r(done); }, (a && a.wait) || 0)); };
 const $ = document.getElementById; ["new", "told", "items-card", "stores-card", "goods-box", "one"].forEach((x) => { $(x).hidden = true; });
@@ -32,6 +32,7 @@ const byLabel = (label) => every((e) => e.tag === "input" && e.attrs["aria-label
     if (what === "quick") { for (const [l, v] of a) { const i = byLabel(l); i.focus(); fire(i, "change", v); } }      // typed one after the other, faster than an answer
     if (what === "half") { const i = byLabel(a[0]); i.focus(); fire(i, "change", a[1]); const j = byLabel(b[0]); j.focus(); j.value = b[1]; }      // one saved, the next half typed
     if (what === "typesend") { const i = byLabel(a); i.focus(); fire(i, "change", b); fire($("send"), "click"); }
+    if (what === "press") fire(every((e) => e.tag === "button" && e.attrs["aria-label"] === a)[0], "click");
     if (what === "tick") { const i = byLabel(a); i.checked = b; fire(i, "change"); }
     if (what === "enter") { const i = byLabel(a); i.focus(); fire(i, "keydown"); }
     await rest();

@@ -41,7 +41,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((self.m["app"], self.m["prefix"], self.m["title"]), ("pp_rng", rng.PREFIX, "Assortment planning"))
 
     def test_the_records_hold_every_field_the_service_writes(self):
-        pair = {"item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already", "color", "request", "arrived", *rng.NO_FIRST}
+        pair = {"item", "ranged_item", "does", "day", "range_from", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "tried_on", "style", "already", "color", "size", "request", "arrived", *rng.NO_FIRST}
         self.assertEqual(set(self.f[rng.NOTICE_LINE]) - {"item_name"}, pair)
         self.assertTrue({"in_range", "from_date", "to_date", "stop_on", "similar_item", "range_change", "pair_key", "was", "read_on", "sizes", "color", "similar_color"} <= set(self.f[rng.RANGE]))
         self.assertEqual(set(self.f[rng.READING]), {"store", "item_group", "compared", "sales_from", "sales_to", "read_at", "figures", "size_figures", "written_on", "pair_key"})
@@ -90,7 +90,8 @@ class ManifestTest(unittest.TestCase):
         pages = {s["key"]: s for s in self.m["extension_subscriptions"] if s["point"] == "page"}
         self.assertEqual({k: (s["label"], s["page_roles"], s["page_placement"], s["page_send_user"], s["page_send_sale"]) for k, s in pages.items()},
                          {"plan": ("Range plan", [PLANNER], "Desk page", 1, 0), "look": ("Range plan, to read", [APPROVER, READER], "Desk page", 1, 0), "deliver": ("Send to stores", [PLANNER], "Desk page", 1, 0),
-                          "otb": ("Open to buy", [PLANNER, APPROVER], "Desk page", 1, 0), "otb_look": ("Open to buy, to read", [READER], "Desk page", 1, 0)})
+                          "otb": ("Open to buy", [PLANNER, APPROVER], "Desk page", 1, 0), "otb_look": ("Open to buy, to read", [READER], "Desk page", 1, 0),
+                          "week": ("Last week", [PLANNER, APPROVER, READER], "Desk page", 1, 0)})      # reading alone, so one page serves all three
         self.assertEqual({s["endpoint_url"] for s in self.m["extension_subscriptions"]}, set(self.m["allowed_urls"]))
 
     def test_a_request_opens_its_change_and_a_change_lists_its_requests(self):

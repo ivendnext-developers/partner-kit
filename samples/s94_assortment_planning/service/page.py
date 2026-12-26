@@ -3,6 +3,7 @@
 
     GET  /rng/deliver/               the page *Send to stores*, whose calls are in ``deliveries.py``
     GET  /rng/otb/ · /rng/otb-look/  the page *Open to buy*, whose calls are in ``budgets.py``
+    GET  /rng/week/                  its view *By week* alone, under the name a planner looks for on the first day of her week: *Last week*
     GET  /rng/plan/ · /rng/look/     the page. Desk opens it with #ctx=<payload>.<signature>: *plan* for a planner, *look* for the
                                      people who read. Which of the two a person may open is the site's own rule (page_roles).
     POST /rng/api/open   {ctx}       a session of the page's own, and the item groups, clusters and stores this person may see
@@ -34,9 +35,11 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import urllib.parse
+from collections import Counter
 
 import shops
 import testcall
@@ -47,14 +50,14 @@ import rng
 from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver", "/rng/otb": "otb", "/rng/otb-look": "otb_look"}         # extension_subscriptions[].key, by route
-HTML = {"/rng/deliver": "deliver.html", "/rng/otb": "budget.html", "/rng/otb-look": "budget.html"}      # the others open page.html
+PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver", "/rng/otb": "otb", "/rng/otb-look": "otb_look", "/rng/week": "week"}         # extension_subscriptions[].key, by route
+HTML = {"/rng/deliver": "deliver.html", "/rng/otb": "budget.html", "/rng/otb-look": "budget.html", "/rng/week": "budget.html"}      # the others open page.html
 STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "budget.js": ("budget.js", "text/javascript; charset=utf-8"), "week.js": ("week.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
 API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options", "worth")
 OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
 OTB = ("otb_read", "otb_set", "otb_lines", "otb_plan", "otb_plan_set", "otb_week", "otb_where")      # the page *Open to buy* (budgets.py) and its views *Make the budget* (making.py) and *By week* (trading.py)
-VERBS = {**dict.fromkeys(API, ("plan", "look")), **dict.fromkeys(OUT, ("deliver",)), **dict.fromkeys(OTB, ("otb", "otb_look"))}      # which pages may make a call
+VERBS = {**dict.fromkeys(API, ("plan", "look")), **dict.fromkeys(OUT, ("deliver",)), **dict.fromkeys(OTB, ("otb", "otb_look")), **dict.fromkeys(("otb_week", "otb_where"), ("otb", "otb_look", "week"))}      # which pages may make a call
 WRITES = {**dict.fromkeys(("lines", "paste", "start", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), **dict.fromkeys(("otb_set", "otb_plan_set"), ("otb", "Budgets are typed by a range planner or an approver. You can read them."))}      # and the one that may write
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
@@ -68,7 +71,7 @@ LINE = ["name", "range_change", "item", "item_name", "color", "cluster", "store"
 RANGE = ["name", "item", "color", "cluster", "store", "in_range", "from_date", "to_date", "stop_on", "similar_item", "sizes", "read_on"]
 CHANGE = ["name", "change_title", "asked_by", "workflow_state", "decided", "approved_on", "asked", "progress", "starting_range", "sales_from", "sales_to"]
 
-LATE = {"deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept.", **dict.fromkeys(("otb", "otb_look"), "This page was open for a long time, so nothing more is saved here. Open it again from the menu: the budgets saved before are there.")}
+LATE = {"week": "This page was open for a long time. Open Last week again from the menu.", "deliver": "This page was open for a long time. Open Send to stores again: what you typed is kept.", **dict.fromkeys(("otb", "otb_look"), "This page was open for a long time, so nothing more is saved here. Open it again from the menu: the budgets saved before are there.")}
 LATE_PLAN = "This page was open for a long time. Open Range plan again: what you added is kept in your change."
 YOURS_ELSEWHERE = "This view plans ranges for groups of stores. Your stores are under One store."
 ALREADY_SELL = "What the stores already sell. No level starts, none stops, and no store gets a notice."
@@ -227,7 +230,7 @@ class RangePlan:
         return {"state": "late" if late else "unknown", "why": LATE.get(late, LATE_PLAN) if late else ""}
 
     def facts(self, page: str, door, seen: Seen, body: dict) -> dict:
-        return self.out_facts(door, seen) if page == "deliver" else self.otb_facts(door, seen) if page in VERBS["otb_read"] else self.first_facts(door, seen, body)
+        return self.out_facts(door, seen) if page == "deliver" else {**self.otb_facts(door, seen), "week": int(page == "week")} if page in VERBS["otb_week"] else self.first_facts(door, seen, body)
 
     @staticmethod
     def first_facts(door, seen: Seen, body: dict) -> dict:
@@ -479,9 +482,11 @@ class RangePlan:
         return [line_out(x) for x in by_names(lambda b: door.rows(rng.LINE, LINE, [["name", "in", b]]), names)]
 
     def page_paste(self, door, seen: Seen, body: dict) -> dict:
-        """Rows of a spreadsheet, at most PUT_MAX a call: ``heads`` its columns' titles, ``rows`` [code, [answers], similar item, date]."""
-        rows = [r for r in body.get("rows") or [] if isinstance(r, list) and len(r) == 4 and isinstance(r[1], list)][:PUT_MAX]
-        clusters, stores, heads, keep, wrong = {c.casefold(): c for c in seen.clusters}, {s.casefold(): s for s in seen.selling}, [], [], []
+        """Rows of a spreadsheet, at most PUT_MAX a call: ``heads`` its columns' titles, ``rows`` [code, [answers], similar item, date, last day]. A store may be
+        named without its company's letters, and an item by its name, as the page shows it."""
+        rows = [[*r, ""][:5] for r in body.get("rows") or [] if isinstance(r, list) and len(r) in (4, 5) and isinstance(r[1], list)][:PUT_MAX]
+        short = Counter(bare(s).casefold() for s in seen.selling)
+        clusters, stores, heads, keep, wrong = {c.casefold(): c for c in seen.clusters}, {**{k: s for s in seen.selling if short[k := bare(s).casefold()] == 1}, **{s.casefold(): s for s in seen.selling}}, [], [], []
         for n, h in enumerate(body.get("heads") or []):
             name = rng.text(h).casefold()
             if name in clusters or name in stores:
@@ -491,11 +496,14 @@ class RangePlan:
                 wrong.append(f"There is no cluster or store called {rng.text(h)[:60]}: its column was left out")
         codes = {rng.text(c) for r in rows for c in (r[0], r[2]) if rng.text(c)}
         items = {r["name"].casefold(): r for r in by_names(lambda b: door.rows("Item", ["name", "variant_of"], [["name", "in", b]]), codes)}
+        for r in by_names(lambda b: door.rows("Item", ["name", "variant_of", "item_name"], [["item_name", "in", b], ["variant_of", "is", "not set"]]), {c for c in codes if c.casefold() not in items}):
+            k = rng.text(r["item_name"]).casefold()
+            items[k] = {} if k in items else r               # two items of one name: neither is meant until she says which
         change, doc, put = rng.text(body.get("change")), {}, []
-        cells = self.cells_of(door, seen, {i["name"] for i in items.values()}, change)
+        cells = self.cells_of(door, seen, {i["name"] for i in items.values() if i}, change)
         mine = {(x["item"], "" if x.get("store") else x.get("cluster") or "", x.get("store") or ""): x["name"] for x in door.rows(rng.LINE, LINE, [["range_change", "=", change]]) if not x.get("color")} if change else {}
         starting = {"starting_range": 1, "reason": ALREADY_SELL} if body.get("starting") else {}      # her sheet is what the stores sell already
-        got = grid.pasted([[r[0], [r[1][k] if k < len(r[1]) else "" for k in keep], r[2], r[3]] for r in rows], heads, items, cells, seen.site.today, mine)
+        got = grid.pasted([[r[0], [r[1][k] if k < len(r[1]) else "" for k in keep], *r[2:]] for r in rows], heads, items, cells, seen.site.today, mine, seen.site.dates)
         if got["put"] or got["drop"]:
             doc = self.draft(door, seen, body, f"Starting range: {rng.text(body.get('group'))}" if starting else f"{rng.text(body.get('group')) or 'Range'}, {rng.said(seen.site.today)}", **starting)
             change = doc["name"]
@@ -542,6 +550,11 @@ class RangePlan:
 
 def i_in(item: str, book: rng.Book, clusters: list) -> bool:
     return any(k[0] == item and k[2] in clusters for k in book.lines)
+
+
+def bare(store: str) -> str:
+    """A store as people call it: iVendNext puts the company's letters after a warehouse's name (Asheville - WXC)."""
+    return re.sub(r" - [^-]+$", "", store)
 
 
 def day_of(v):

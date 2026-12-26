@@ -19,7 +19,7 @@ from standin import NOW, TODAY, Door, ago, ahead  # noqa: E402
 
 SEASON = {"sales_from": "2026-08-03", "sales_to": "2027-01-31"}
 AT = datetime.datetime(TODAY.year, TODAY.month, TODAY.day, 6, tzinfo=datetime.timezone.utc)
-CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_SEND_SECRET": "one", "IVN_SALES_SECRET": "two", "IVN_ORDER_SECRET": "three", "IVN_OPEN_SECRET": "four", "IVN_START_SECRET": "seven", "IVN_SIZES_SECRET": "eight", "IVN_PLAN_SECRET": "five", "IVN_LOOK_SECRET": "six", "IVN_DELIVER_SECRET": "nine", "IVN_OTB_SECRET": "ten", "IVN_OTB_LOOK_SECRET": "eleven"}
+CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_SEND_SECRET": "one", "IVN_SALES_SECRET": "two", "IVN_ORDER_SECRET": "three", "IVN_OPEN_SECRET": "four", "IVN_START_SECRET": "seven", "IVN_SIZES_SECRET": "eight", "IVN_PLAN_SECRET": "five", "IVN_LOOK_SECRET": "six", "IVN_DELIVER_SECRET": "nine", "IVN_OTB_SECRET": "ten", "IVN_OTB_LOOK_SECRET": "eleven", "IVN_WEEK_SECRET": "week-secret"}
 
 
 class Case(unittest.TestCase):
@@ -724,6 +724,16 @@ class WarehouseTest(Case):
         for s in ("Oak Street", "Pier 9"):
             self.d.sold("OLD", s, 90)
             self.d.level("OLD", s, 7, 28, kind="Transfer")
+
+    def test_a_warehouse_this_very_change_buys_for_is_told_to_buy(self):
+        """The walk of 26 December 2026: one line bought 190 pairs for the center, and another line of the style read *none in stock or on order: buy it for the warehouse first*."""
+        self.d.store("Kiosk")
+        self.d.cluster("Kiosks", "Kiosk")
+        self.d.sold("OLD", "Kiosk", 90)
+        self.d.level("OLD", "Kiosk", 7, 28, kind="Transfer")
+        c = self.d.change("New", ("Add", "NEW", "Main street", {"similar_item": "OLD", "first_order": "The same for each store", "a_store_gets": 6}), ("Add", "NEW", "Kiosks", {"similar_item": "OLD"}))
+        self.send(c)
+        self.assertNotIn("none in stock or on order", self.c(c)["needs_look"])
 
     def test_stores_filled_from_a_warehouse_nobody_told_to_buy(self):
         c = self.d.change("New", ("Add", "NEW", "Main street", {"similar_item": "OLD"}))
