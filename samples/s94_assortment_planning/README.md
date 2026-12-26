@@ -10,7 +10,7 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 | **Store cluster** | a name and its stores (*Flagship*, *Main street*, *Small*). **Read sales** puts each store's sales of the category beside it, as a week's sales. *Most options* is the number of options the planner wants there at most: the page counts against it |
 | **Range change** | items to add or take out, for a cluster or one store, with their days. A new item names a similar one. **Send for approval** works the change out: how many stores get a level, on which day, and where nothing would be ordered. One person approves or rejects |
 | **First order**, on a line | how many of a new item each store of the cluster gets, one color at a time, in units or in the supplier's packs; or a total for the cluster, shared by what each store sells. The app splits it by size, rounds what is bought to the item's least order and buying unit, and says before the approval what will be drafted. Once approved, each store has a draft request to buy or to move, and a warehouse that fills stores has one for what it must buy. A buyer submits them. The item's reorder level starts once those goods have arrived |
-| **Size curve** | how the sizes of a style share a buy: what each size sold in the cluster, in how many stores it ran out, and the share it gets. Each line has its own. The planner may type a share, and the line uses it when its change is next sent |
+| **Size curve** | how the sizes of a style share a buy: what each size sold in the cluster, on how many of the days a store had it, and the share it gets. Each line has its own. The planner may type a share, and the line uses it when its change is next sent |
 | **Share rule** | how a total is shared, kept to use again: by which sales, the least and the most a store gets, and the part held back at the warehouse. A line that names one takes its figures, and the planner may type over them |
 | **Send to stores** | a page for the planner. Pick what a receipt brought, or what a warehouse holds, and the goods are split among the stores that range each item: by what each sells a week, counting what it has and has coming, with a least, a most and a part held back. The planner types over any store's figure and presses **Send to the warehouse**. The stock is read again, and each store has a draft transfer for the warehouse to submit |
 | **Store allocation** | one such split, kept: its items (*Store allocation item*), what each store gets of them, its transfers and what became of each |
@@ -71,7 +71,7 @@ What a partner usually changes:
 - **Where a new item's level comes from:** `Likeness` in `rng.py`. It takes the similar item's figure at the store, else the lowest of the cluster's other stores.
 - **What a color is:** `COLOR` in `rng.py` knows a color attribute by its name in seven languages. A retailer that names it otherwise adds its word.
 - **The view Buy:** `service/buyview.py` answers it and `service/buy.js` draws it. It has no sum of its own: it calls the plan the send calls.
-- **How a first order is split:** `deal` in `buy.py` hands the units out one at a time across the cluster's stores; `Curve` works out the shares. Fewer than ten sold for each size (`FEW_SOLD`) is said to be too few to trust.
+- **How a first order is split:** `deal` in `buy.py` hands the units out one at a time across the cluster's stores; `Curve` works out the shares. Fewer than ten sold for each size (`FEW_SOLD`) is said to be too few to trust. `curve_rows` counts a size that sold out for all the days, by the days a store had it; `LEAST_SOLD` and `LEAST_DAYS` say when that is too little to go by.
 - **How a total is shared:** `out` in `share.py`. It has no word of a first order in it: *Send to stores* calls it too, with what each store has already.
 - **What a warehouse can send:** `available` in `send.py`, and `goods` in `service/retailer.py`, which reads the stock, the requests and the transfers behind it.
 - **Which stores an item is sent to:** `in_range` in `service/deliveries.py`: those that range it. One that another warehouse fills, or that it joins later, is listed and not ticked.
@@ -153,7 +153,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 - A draft transfer holds no stock: until somebody submits it, a sale can take the goods. The app counts its own drafts, so it does not promise them twice.
 - It splits at most 500 items at once, each size one, and only among stores of the warehouse's own company. It is for a planner who may see every store.
 - It plans a style whole or one color of it, never one size.
-- It does not correct a size that ran out: its sales are too low, and so is its share. The size curve marks it, and the planner raises it.
+- A size that sold out is corrected by the days a store had it: 40 sold in 34.7 of 45 days counts as 51.9. It takes those days to be like the others, so where a style sells most in its first weeks, a size that sold out then counts for a little too much. Under five sold, in stock on fewer than a tenth of the days, or under ten sold for each size together, it is marked and not corrected: the planner raises it. The figures beside an item (a week in a store, weeks of sales, a store's part of a total) stay what was sold.
 - A first order's total is shared by each store's sales, in the category or of the similar item. It takes no account of what a store has in stock (*Send to stores* does), and a line in packs is not shared. What the least and the most do not allow is said, and never bought without a word.
 - It counts a cluster's options and stops nobody. A style planned whole counts as one, however many colors it has.
 - A first order is the same for each store of a line, or shared by its rule. To give one store another quantity, type its sizes under **One store**: it then has a line of its own. **Undo** takes that off while the change is not sent; once it is approved, **Follow its cluster again**, there, does.
@@ -171,6 +171,13 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plan from one app to another, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.10.0
+
+- **A size that sold out no longer reads as a poor seller.** The size curve divides what a size sold by the days a store had it and counts it for all the days, and says so beside the size: *In stock 34.7 of 45 days a store, so 40 sold counts as 51.9.* A size that came half way through the dates is counted the same way. The change tells the approver which sizes were corrected.
+- **Too little to go by is marked, as before, and not corrected:** one pair sold on the only day a size was there does not make it the largest size. A share a person typed still wins.
+- *In stock on none of these days* is told apart from *sold none*.
+- It reads one figure more of the report *Reorder Levels by Store*, the days in stock. A site whose report does not say them works as 0.9.0 did. No new right. A size curve kept by an earlier version is corrected the next time it is read.
 
 ### 0.9.0
 

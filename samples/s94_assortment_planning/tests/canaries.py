@@ -23,9 +23,9 @@ W, K, O, B = "test_service.WritingTest.", "test_service.ClusterTest.", "test_ser
 M, D, N, T = "test_manifest.ManifestTest.", "test_door.DoorTest.", "test_door.ManyTest.", "test_retailer_steps.RetailerStepsTest."
 PJ, J = "service/page.js", "test_page_js.PageTest."
 BY, OR = "buy.py", "service/orders.py"
-BC, BD, BB, BR = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Request"))
+BC, BD, BB, BR, BA = (f"test_buy.{x}Test." for x in ("Curve", "Deal", "Became", "Request", "Days"))
 BV, BU = "service/buyview.py", "service/buy.js"
-VS, VH, VP, VO, VC, VF, VR = (f"test_buyview.{x}Test." for x in ("Shown", "Shares", "Pack", "Own", "Colors", "Follow", "Reading"))
+VS, VH, VP, VO, VC, VF, VR, VD = (f"test_buyview.{x}Test." for x in ("Shown", "Shares", "Pack", "Own", "Colors", "Follow", "Reading", "Days"))
 OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "Move", "Cancel", "Curve", "Color"))
 SH, SO, SM, SB, SV = (f"test_share_rule.{x}Test." for x in ("Share", "Options", "Made", "Flagship", "View"))
 SU, SR = "test_share.ShareTest.", "share.py"
@@ -139,6 +139,21 @@ CANARIES = [
     ("the others share what is left", BY, "left * free[i] / total", "Fraction(100) * free[i] / total", BC + "test_a_typed_share_is_kept_and_the_others_share_what_is_left"),
     ("a size that came and one that never did are told apart", BY, 'if came else "Never received', 'if True else "Never received', BC + "test_two_different_facts_of_a_size_that_sold_none_and_one_that_ran_out"),
     ("too few sold is said", BY, "0 < self.sold < FEW_SOLD * len(self.rows)", "0 < self.sold < 0", BC + "test_fewer_than_ten_for_each_size_is_too_few"),
+    # a size that was out of stock on some days
+    ("a sold-out size counts for the days it was out", BY, "return sold * of / days if self.short(r) and fair else sold", "return sold", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
+    ("the stores' days are added up, not divided store by store", BY, "had = round(sum(had) / len(had), 1) if had else", "had = round(min(had), 1) if had else", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
+    ("one sale on one day is not multiplied", BY, "sold >= LEAST_SOLD and ", "", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
+    ("a few days say too little", BY, " and days >= LEAST_DAYS * of", "", BA + "test_one_sale_on_the_only_day_never_makes_the_largest_size"),
+    ("a curve of too few sales is left as it is", BY, "fair = self.sold >= FEW_SOLD * len(self.rows) and ", "fair = ", BA + "test_too_few_sold_in_all_corrects_nothing"),
+    ("a store that never sold the style is left out", BY, "for s in sold_in[style(z)]]", "for s in stores]", BA + "test_a_store_that_never_sold_the_style_says_nothing_of_its_sizes"),
+    ("no days from one store, no correction at all", BY, 'said_ = all(line(s, z).get("days_in_stock") is not None for', 'said_ = any(line(s, z).get("days_in_stock") is not None for', BA + "test_a_report_that_does_not_say_the_days_works_as_before"),
+    ("a size on no day is told from one nobody bought", BY, 'if came and num(r.get("of")) and not num(r.get("days")):', "if False:", BA + "test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none"),
+    ("one store that had it is enough to say nobody bought it", BY, 'all(line(s, z).get("days_in_stock") == 0 for', 'any(line(s, z).get("days_in_stock") == 0 for', BA + "test_a_size_in_stock_on_no_day_is_not_said_to_have_sold_none"),
+    ("a corrected size is not marked too low", BY, "if i is None or i in self.typed or self.corrected(i):", "if i is None or i in self.typed:", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
+    ("the record keeps the days", BY, '"days": r.get("days_in"), "of": r.get("days_of"), ', "", OC + "test_a_curve_that_was_kept_is_used_as_it_was_corrected"),
+    ("a copy keeps the days", BV, '"stores_dry", "days_in", "days_of", "yours")', '"stores_dry", "yours")', VD + "test_a_share_typed_beside_it_and_a_copy_keep_the_days"),
+    ("the page reads the days the send reads", GR, '"first_here", "days_in_stock")', '"first_here")', VD + "test_the_view_shows_the_corrected_split_and_the_send_writes_it"),
+    ("the approver is told what was corrected", BY, 'out.append("Corrected for the days out of stock: "', '("Corrected for the days out of stock: "', OC + "test_a_size_out_of_stock_for_half_the_days_counts_for_all_of_them"),
     ("the store that sells most is dealt first", BY, "key=lambda s: (-num(self.weeks.get(s)), s)", "key=lambda s: s", OD + "test_the_store_that_sells_most_is_dealt_first"),
     ("sizes stand in the retailer's own order", H, 'items.rank[(r["name"].casefold(), rng.fold(r.get("value")))] = int(rng.num(r.get("idx")))', "pass", OC + "test_letters_stand_in_the_retailers_own_order_and_a_waist_with_its_length"),
     ("a share a person typed stands at the next send", OR, 'for r in doc.get("sizes") or []} if same else {}', 'for r in []}', OC + "test_it_is_made_once_and_a_share_typed_on_it_stands_at_the_next_send"),

@@ -19,7 +19,7 @@ Record types in iVendNext Desk, your manifest's own: store clusters, the range, 
 ## Limits
 - It needs release 27.1.0.
 - It plans a style whole or one color of it, never one size, and works out no reorder quantity.
-- A first order is a draft for a buyer to submit. A size that ran out last season is marked, not corrected.
+- A first order is a draft for a buyer to submit. A size that sold out last season is counted by the days a store had it; where it sold too few to go by, it is marked and the planner types its share.
 - It places no order. *Replenishment* drafts each store's request for a buyer to submit, the site submits its own daily requests, or a buyer orders by hand.
 - An item outside a store's range can still be sold at its till.
 

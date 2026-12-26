@@ -56,7 +56,7 @@ def reading(items: rng.Items, report: dict, held: dict, first: datetime.date, la
 
 
 # what a report's line keeps of itself for the view *Buy*, which works the sizes out as the send does (``buy.First``, ``rng.Plan``)
-KEPT = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here")
+KEPT = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock")
 
 
 def by_size(items: rng.Items, report: dict, first: datetime.date, last: datetime.date) -> dict:

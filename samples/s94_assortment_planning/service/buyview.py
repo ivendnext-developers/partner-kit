@@ -129,7 +129,7 @@ class BuyView:
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         out = {"words": f.get("words") or [], "look": y["look"], "week": week, "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
                "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
-               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.dry(w)))] for w, q in f.get("sizes") or []]}
+               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.low(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
             by, units, words = {rng.fold(w): i for i, (w, _q) in enumerate(f.get("sizes") or [])}, f.get("units") or 0, {rng.fold(items.size_of(z)) for z in sized}
             rows = curve.figures() if curve else []
@@ -234,7 +234,7 @@ class BuyView:
         sold = {z: {s for s in report if num(report[s].get(z, {}).get("sold"))} for z in sizes}
         none = {rng.fold(items.size_of(z)) for z in sizes} - {rng.fold(items.size_of(z)) for z in sizes if sold[z]}
         came = {**sold, **site.came([z for z in sizes if rng.fold(items.size_of(z)) in none], last)}      # a size no style of it sold: did it ever come?
-        curve = buy.Curve(buy.curve_rows(items, sizes, report, came, stores, {rng.fold(r["size"]): r.get("yours") for r in (own or {}).get("sizes") or []}), len(stores))
+        curve = buy.Curve(buy.curve_rows(items, sizes, report, came, stores, (last - first).days + 1, {rng.fold(r["size"]): r.get("yours") for r in (own or {}).get("sizes") or []}), len(stores))
         where = self.place(site, x)
         new = {"item_group": about, "copied_from": "", "cluster": where["cluster"] or None, "store": where["store"] or None, "sales_from": first.isoformat(), "sales_to": last.isoformat(), "read_on": site.today.isoformat(), "asked": 0, **self.read_out(curve)}
         if own:
@@ -256,7 +256,7 @@ class BuyView:
         picked = x.get("size_curve") and x["size_curve"] != (own or {}).get("name")
         if picked:                                           # the other one, and every line that uses it, stays as it is
             other = door.doc(rng.CURVE, x["size_curve"])
-            source = {"copied_from": rng.text(other.get("curve_title")) or other["name"], "sizes": [{k: v for k, v in r.items() if k in ("size", "sold", "stores_in", "stores_dry", "yours")} for r in other.get("sizes") or []],
+            source = {"copied_from": rng.text(other.get("curve_title")) or other["name"], "sizes": [{k: v for k, v in r.items() if k in ("size", "sold", "stores_in", "stores_dry", "days_in", "days_of", "yours")} for r in other.get("sizes") or []],
                       **{k: other.get(k) for k in ("item", "color", "cluster", "store", "sales_from", "sales_to")}, "item_group": None}
             rows = source["sizes"]
         else:
@@ -268,7 +268,7 @@ class BuyView:
         if not mine:                                         # a size that what it is read from was never made in
             rows.append(mine := {"size": size, "sold": 0})
         mine["yours"] = value
-        curve = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in rows])
+        curve = buy.Curve(buy.of_record(rows))
         new = {**source, **self.read_out(curve)}
         name = own["name"] if own else ""
         if own:
