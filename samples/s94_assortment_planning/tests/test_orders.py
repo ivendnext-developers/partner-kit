@@ -709,6 +709,48 @@ class CurveTest(Firsts):
         self.send(c)
         self.assertEqual((len(self.d.all(rng.CURVE)), sorted(p["first_qty"] for p in self.pairs(c))), (1, [3, 3]))
 
+    def out_for_half(self):
+        """Size 10 was gone after 91 of the 182 days at Oak Street and at Mill Road; size 9 stood there on all of them."""
+        self.d.had = {(s, self.old["Black", "10"]): 91 for s in ("Oak Street", "Mill Road")}
+        self.d.ran_out |= {(s, self.old["Black", "10"]) for s in ("Oak Street", "Mill Road")}
+
+    def test_a_size_out_of_stock_for_half_the_time_counts_for_all_of_it(self):
+        self.out_for_half()
+        c = self.launch(10)
+        self.send(c)
+        (curve,) = self.d.all(rng.CURVE)
+        # 39 of size 9, and 78 of size 10 in half the days, which counts as 156: a fifth and four fifths of 30
+        self.assertEqual([(r["size"], r["sold"], r["in_stock"], r["days_of"], r["from_sales"], r["share"], r["note"]) for r in curve["sizes"]][:2],
+                         [("9", 39, 100, 182, 20.0, 20.0, ""), ("10", 78, 50, 182, 80.0, 80.0, "In stock 50% of the time, so 78 sold counts as 156.")])
+        self.assertEqual({z: sum(p["first_qty"] for (_s, i), p in self.lines(c).items() if i == self.new["Slate", z]) for z in ("9", "10")}, {"9": 6, "10": 24})
+        self.assertIn("Corrected for the time out of stock: size 10 (in stock 50% of the time).", self.line(c)["what_happens"])
+        self.assertNotIn("its share is too low", self.c(c)["needs_look"] or "")
+        self.d.step(c, "Take back")
+        self.run_pass()
+        curve["sizes"][1]["yours"] = "50"                    # hers wins
+        self.send(c)
+        self.assertEqual([(r["share"], r["note"]) for r in self.d.all(rng.CURVE)[0]["sizes"]][:2], [(50, ""), (50, "Your share.")])
+        self.assertNotIn("Corrected", self.line(c)["what_happens"])
+
+    def test_a_curve_that_was_kept_is_used_as_it_was_corrected(self):
+        self.out_for_half()
+        name = self.d.insert(rng.CURVE, {"curve_title": "Runner", "item": "RUNNER", "cluster": "Main street", **SEASON, "sizes": []})["name"]
+        self.svc.sizes(self.d, name, "")
+        self.d.had = None
+        c = self.launch(10, size_curve=name)
+        self.send(c)
+        self.assertEqual([r["share"] for r in self.d.t[rng.CURVE][name]["sizes"]], [20.0, 80.0, 0])
+        self.assertEqual({z: sum(p["first_qty"] for (_s, i), p in self.lines(c).items() if i == self.new["Slate", z]) for z in ("9", "10")}, {"9": 6, "10": 24})
+
+    def test_too_few_sold_of_a_size_to_correct_it_is_said(self):
+        self.d.sold(self.old["Black", "11"], "Oak Street", 1)
+        self.d.had = {("Oak Street", self.old["Black", "11"]): 1}
+        new = self.d.style("TR3", ("9", "10", "11"), supplier="Shoes Co")
+        c = self.launch(6, item="TR3")
+        self.send(c)
+        self.assertEqual(len(new), 3)
+        self.assertIn("size 11 was out of stock for a part of the time and is not corrected, so its share is too low.", self.c(c)["needs_look"])
+
     def test_a_share_changed_for_one_cluster_moves_no_other(self):
         self.d.store("Quay")
         self.d.cluster("Small", "Quay")

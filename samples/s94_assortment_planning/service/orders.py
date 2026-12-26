@@ -106,7 +106,7 @@ class FirstOrders:
             stands = doc.get("item_group") or doc.get("copied_from")      # its own, read from a whole category or copied from another
             if x.get("size_curve") and x["size_curve"] != own or stands:
                 doc = doc if stands and x.get("size_curve") in (own, None, "") else door.doc(rng.CURVE, x["size_curve"])
-                c = buy.Curve([{"size": r["size"], "sold": r.get("sold"), "came": r.get("stores_in"), "dry": r.get("stores_dry"), "yours": r.get("yours")} for r in doc.get("sizes") or []], called="its size curve" if doc["name"] == own else f"the size curve {doc.get('curve_title') or doc['name']}")
+                c = buy.Curve(buy.of_record(doc.get("sizes")), called="its size curve" if doc["name"] == own else f"the size curve {doc.get('curve_title') or doc['name']}")
                 if not c.rows:
                     c.wrong.append("it has no sizes yet: open it and press Read the sizes")
                 elif page is None and any(rng.num(r.get("share")) != f["share"] or rng.text(r.get("note")) != f["note"] for r, f in zip(doc["sizes"], c.figures())):
@@ -119,7 +119,7 @@ class FirstOrders:
                 sizes, stores = items.opened(source, color), self.curve_stores(site, where)
                 if (source, color) not in came and (page is None or x["name"] in page):
                     came[source, color] = site.came(sizes, last)
-                c = buy.Curve(buy.curve_rows(items, sizes, report, came.get((source, color), {}), stores, yours), len(stores))
+                c = buy.Curve(buy.curve_rows(items, sizes, report, came.get((source, color), {}), stores, (last - first).days + 1, yours), len(stores))
                 if page is not None:
                     x["curve"], out[x["name"]] = own or "", c
                     continue
@@ -165,7 +165,7 @@ class FirstOrders:
         site.ranks(items)
         sizes, stores = [z for zs in items.sizes.values() for z in zs] if whole else items.opened(doc["item"], doc.get("color") or ""), self.curve_stores(site, doc)
         report = site.sold(stores, site.group_of({(items.row.get(z) or {}).get("item_group") for z in sizes}), first, last, set(sizes), end)
-        curve = buy.Curve(buy.curve_rows(items, sizes, report, site.came(sizes, last), stores, {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []}), len(stores))
+        curve = buy.Curve(buy.curve_rows(items, sizes, report, site.came(sizes, last), stores, (last - first).days + 1, {rng.fold(r["size"]): r.get("yours") for r in doc.get("sizes") or []}), len(stores))
         door.update(rng.CURVE, doc["name"], {"asked": 0, "sales_from": first.isoformat(), "sales_to": last.isoformat(), "read_on": site.today.isoformat(), "modified": doc["modified"], **self.read_out(curve)})
         return curve
 

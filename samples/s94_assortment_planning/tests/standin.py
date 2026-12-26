@@ -37,6 +37,7 @@ class Door:
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
         self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
+        self.had = None                            # {(store, item): on how many of the days it was in stock}; None: a release whose report does not say
         with open(os.path.join(os.path.dirname(HERE), "manifest.json"), encoding="utf-8") as f:
             shipped = json.load(f)
         self.flow, self.out_flow, self.notes = workflow or shipped["workflows"][0], shipped["workflows"][1], shipped["notifications"]
@@ -402,6 +403,8 @@ class Door:
             r = {"store": store, "item_code": code, "in_stock": stock, "sold": units, "request_type": live[0]["material_request_type"] if live else "Purchase", "level_now": live[0]["warehouse_reorder_level"] if live else None,
                  "qty_now": live[0]["warehouse_reorder_qty"] if live else None, "max_now": own[0]["custom_mpos_max_stock_level"] if own else 0.0, "ran_out": (store, code) in self.ran_out,
                  "first_here": (last - datetime.timedelta(days=new - 1)).isoformat() if new else None, "level_new": None, "qty_new": None, "max_new": None, "a_day": None}
+            if self.had is not None:
+                r["days_in_stock"] = self.had.get((store, code), days if units > 0 or stock > 0 else 0)
             if style:
                 r["why"] = "A style: its sizes carry the levels."
             elif it["disabled"] or stop and stop <= NOW[0].isoformat():

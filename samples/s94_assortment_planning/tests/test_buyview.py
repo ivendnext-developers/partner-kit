@@ -508,6 +508,53 @@ class FollowTest(BuyCase):
         self.assertEqual(self.put({"item": "RUNNER", "cluster": "Main street", "store": "", "does": rng.FOLLOW, "seen": [1, []]}, new=1)["put"][0]["does"], "Take out")      # only a store follows
 
 
+class DaysTest(BuyCase):
+    def setUp(self):
+        super().setUp()
+        self.d.had = {(s, self.old["Black", "10"]): 91 for s in ("Oak Street", "Mill Road")}      # size 10 was gone for half of the 182 days
+        self.d.t[rng.READING].clear()
+        self.read()
+
+    def test_the_view_shows_the_corrected_split_and_the_send_writes_it(self):
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 10}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        f = self.split(c, full=x)[x]
+        self.assertEqual([s[:2] + s[3:] for s in f["sizes"]], [["9", 6, 0], ["10", 24, 0]])      # 39 and 156: a fifth and four fifths, and neither is marked
+        self.assertEqual([(r[0], r[1], r[2], r[4], r[5]) for r in f["full"]["rows"]][:2], [("9", 39, 20.0, 20.0, ""), ("10", 78, 80.0, 80.0, "In stock 50% of the time, so 78 sold counts as 156.")])
+        self.assertEqual([r[2:4] + r[5:] for r in self.split(c)[x]["sizes"]], [r[2:4] + r[5:] for r in f["sizes"]])      # the same with its sizes closed
+        self.assertIn("Corrected for the time out of stock: size 10 (in stock 50% of the time).", f["words"])
+        self.ask("send", **self.about(change=c))
+        self.run_pass()
+        self.assertEqual({(s, self.new["Slate", z]): q for s, got in f["full"]["by"] for (z, *_u), q in zip(f["sizes"], got) if q}, self.first(c))
+
+    def test_a_share_typed_beside_it_and_a_copy_keep_the_days(self):
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 10}), ("TR2/Sand", "Main street", {**SAME, "a_store_gets": 10}))
+        x, y = (self.names(c)["TR2", k, "Main street"] for k in ("Slate", "Sand"))
+        rows = self.call("share", c, line=x, how="type", size="9", value="30")["figs"][x]["full"]["rows"]
+        self.assertEqual([(r[0], r[3], r[4], r[5]) for r in rows][:2], [("9", "30", 30.0, "Your share."), ("10", "", 70.0, "In stock 50% of the time, so 78 sold counts as 156.")])
+        own = self.d.t[rng.LINE][x]["size_curve"]
+        self.type(c, y, size_curve=own)
+        self.call("share", c, line=y, how="type", size="9", value="")      # a copy of the other line's, with her share taken off
+        copy = self.d.t[rng.CURVE][self.d.t[rng.LINE][y]["size_curve"]]
+        self.assertNotEqual(copy["name"], own)
+        self.assertEqual([(r["in_stock"], r["share"]) for r in copy["sizes"]][:2], [(100, 20.0), (50, 80.0)])
+
+    def test_a_whole_category_is_corrected_too(self):
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 10}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        rows = self.call("share", c, line=x, how="category")["figs"][x]["full"]["rows"]
+        self.assertEqual([(r[0], r[4]) for r in rows][:2], [("9", 20.0), ("10", 80.0)])
+
+    def test_a_reading_from_before_the_report_said_the_days_is_not_half_corrected(self):
+        r = self.d.all(rng.READING, store="Mill Road")[0]
+        got = grid.unpack(r["size_figures"])
+        got["sizes"] = {k: v[:-1] for k, v in got["sizes"].items()}
+        r["size_figures"] = grid.pack(got)
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 9}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        self.assertEqual([s[1] for s in self.split(c)[x]["sizes"]], [9, 18])
+
+
 class ReadingTest(BuyCase):
     def test_a_store_not_read_by_size_yet_is_said(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
@@ -555,7 +602,7 @@ class ReadingTest(BuyCase):
         back = grid.sized(got, set(want), "Oak Street")
         self.assertIsNotNone(seen)
         # what the plan and the first orders read of a line (``rng.py``, ``buy.py``)
-        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here")
+        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock")
         self.assertEqual({i: {k: r.get(k) for k in keys} for i, r in back.items()}, {i: {k: int(r[k]) if isinstance(r.get(k), bool) else r.get(k) for k in keys} for i, r in want.items()})
         week, mostly = grid.about_store(got, {"Shoes"})
         self.assertEqual((round(week, 6), mostly), (round(site.weeks["Oak Street"], 6), site.mostly["Oak Street"]))
