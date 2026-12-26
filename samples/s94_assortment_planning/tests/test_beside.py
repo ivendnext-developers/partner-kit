@@ -14,6 +14,7 @@ from test_trading import LAST, YEAR_AGO, Trading
 from test_worth import Worth
 
 import buy  # noqa: E402, I001
+import otb  # noqa: E402
 import send  # noqa: E402
 import worth  # noqa: E402
 
@@ -140,6 +141,13 @@ class BesideTest(Money, Firsts):
         self.assertEqual((self.d.t[rng.CHANGE][c]["against_budget"]).split("\n"), said)
         self.assertEqual(self.beside(c), said)               # once it waits it is in what is planned: it is not counted twice
 
+    def test_what_is_bought_is_given_by_size_with_the_part_held_back(self):
+        """The walk of 26 December 2026: 180 to buy beside sizes that added up to 150; the sizes of the 30 held back stood nowhere."""
+        a = self.ask("split", **self.about(change=self.launch(), items=["TR2"]))
+        rows = a["orders"]["TR2"]
+        self.assertEqual({(r[0], r[1], r[3], r[6]) for r in rows}, {("TR2, Slate", "TR2", "2027-03-14", 50)})
+        self.assertEqual((sum(r[5] for r in rows), sorted({r[4] for r in rows}), sum(q for *_k, q in a["buys"]["TR2"])), (18, ["10", "9"], 18))
+
     def test_a_month_with_no_budget_is_said_and_a_chain_with_none_hears_nothing(self):
         c = self.launch()
         self.assertEqual(self.beside(c), [])
@@ -178,6 +186,19 @@ class StillTest(Money):
         a = self.otb()
         self.assertEqual((a["totals"][1][4], a["totals"][1][10], a["totals"][0][10]), (600, 1000, None))      # a month that is over can buy nothing
         self.assertEqual([next(r for r in a["rows"] if r[0] == g)[3] for g in ("All Item Groups", "Shoes", "Boots")], [1350, 1050, 300])      # a row's months added up; one with no budget of its own, those under it
+
+
+    def test_a_buy_that_is_planned_can_not_be_bought_twice(self):
+        """The walk of 26 December 2026: with 22,850 of February's 27,545 approved and not ordered yet, the page still said 27,545 can be bought."""
+        o = otb.Open(otb.Tree([{"name": n, "lft": a, "rgt": b} for n, a, b in (("All", 1, 6), ("Shoes", 2, 3), ("Boots", 4, 5))]), otb.Basis(FEB, {}, {("Boots", FEB): 700.0}, {}, [otb.Buy("C", "Shoes", FEB, 850.0, "S", 10)], "2027-02-12 06:00"), {("Shoes", FEB): 1000.0, ("Boots", FEB): 300.0}, D(2027, 2, 12))
+        self.assertEqual((o.total(FEB).open, o.still(FEB)), (600, 150))
+
+    def test_which_goods_an_order_still_owes(self):
+        """She was told that an order was late, and not of what: the number was no link, and she has no orders in her menu."""
+        ten = self.d.style("WELLY", ("9", "10"), ("Navy",), group="Boots")
+        n = self.d.buy(ten["Navy", "10"], 6, 300, "2027-01-20", got=2)      # 4 of 6 still to come: 200
+        self.d.t["Purchase Order"][n]["items"].append({**self.d.t["Purchase Order"][n]["items"][0], "name": f"{n}/9", "item_code": ten["Navy", "9"], "qty": 1, "stock_qty": 1, "received_qty": 0, "base_net_amount": 50})
+        self.assertEqual([self.ask("otb_lines", "otb", company="Ace", category=g, month=FEB, order=n)["lines"] for g in ("Boots", "Shoes")], [[["WELLY", "Navy 9", "2027-01-20", 1, 50], ["WELLY", "Navy 10", "2027-01-20", 4, 200]], []])
 
 
 class NothingTest(Out):
@@ -226,7 +247,7 @@ class NothingTest(Out):
         self.assertEqual(self.due(), [])
         self.out("set", name=name, items=[], rest_on=TODAY.isoformat())      # moved after it was sent: it is her note
         left = 58 - sum(self.gets(name).values())            # 42 and 16 came; the nines were not in it
-        self.assertEqual(self.due(), [f"{self.a(name)['allocation_title']}: {left:g} held back at Depot were to go out on 12 Feb 2027. Pick receipt PR-1 below to send them."])
+        self.assertEqual(self.due(), [f"{self.a(name)['allocation_title']}: the rest was to go out on 12 Feb 2027. {left:g} of receipt PR-1 are still at Depot: pick it below to send them."])
         self.out("set", name=name, items=[], rest_on="")
         self.assertEqual((self.a(name)["rest_on"], self.due()), (None, []))
 
@@ -311,6 +332,14 @@ class StylesTest(Trading):
         self.d.rang("SHOE", 700, 7, LAST, till="Pier 1", store="Pier 9")
         self.assertEqual(self.where(category="Shoes", store="Pier 9")["said"], "Pier 9 sold nothing of Shoes in these weeks last year.")
 
+    def test_what_is_late_from_the_suppliers_stands_beside_what_is_missing(self):
+        """Roanoke's nines were on an order eleven days late, and the page that missed them did not say so."""
+        self.d.buy("SHOE", 10, 500, "2027-02-01", got=4)
+        self.d.buy("SHOE", 10, 500, "2027-02-20")            # not due yet
+        self.d.buy("SHOE", 10, 500, "2026-01-20")            # a year old: nobody closed it
+        self.wk(fresh=1)
+        self.assertEqual(self.styles()["late"], "6 of Shoes are late from your suppliers, for the whole chain, since 1 Feb 2027: press Late on Open to buy to see which.")
+
     def test_nothing_is_kept_and_a_reader_may_ask(self):
         self.wk()
         self.d.calls.clear()
@@ -328,6 +357,20 @@ class HeldTest(Worth):
     def held(self):
         rows = [r for r in self.d.all(rng.RANGE, in_range=1) if r.get("class_here")]
         return [(r["item"], r["class_here"]) for r in sorted(rows, key=lambda r: r["class_place"])]
+
+    def test_one_reading_of_everything_is_a_class_for_each_department(self):
+        """The walk of 26 December 2026: *that list for every department* came out as one list, with the whole chain's best sellers on top and the classes read before written over."""
+        self.d.item("BOOT", group="Boots")
+        self.d.sold("BOOT", "Oak Street", 1, stock=3)
+        self.d.rang("BOOT", 5, 1, "2027-01-10", cost=2)
+        for i in ("RUN", "HAT", "BOOT"):
+            self.range(i)
+        self.d.t[rng.READING].clear()
+        self.read(group="All Item Groups")
+        self.worth(group="All Item Groups")
+        self.run_pass()
+        # the boots sold 5 of 1,561 in the chain: C among everything, A among the boots
+        self.assertEqual([(r["classed_in"], r["item"], r["class_here"]) for r in sorted((r for r in self.d.all(rng.RANGE, in_range=1)), key=lambda r: r["class_place"])], [("Boots", "BOOT", "A"), ("Shoes", "RUN", "A"), ("Shoes", "HAT", "C")])
 
     def test_a_class_written_before_has_its_place_after_the_update(self):
         a, b = self.range("RUN", class_here="B", classed_in="Shoes", sales_value=10), self.range("HAT", class_here="A", classed_in="Shoes", sales_value=90)

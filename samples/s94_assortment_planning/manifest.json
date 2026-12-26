@@ -524,6 +524,13 @@
      "no_copy": 1
     },
     {
+     "fieldname": "sales_in_chain",
+     "fieldtype": "Currency",
+     "label": "Sales in the chain",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
      "fieldname": "worth_from",
      "fieldtype": "Date",
      "label": "From",
@@ -2441,7 +2448,8 @@
      "fieldtype": "Date",
      "label": "What stays goes out on",
      "depends_on": "rest_on",
-     "description": "A note of whoever sent it: the page Send to stores says so on that day.",
+     "in_list_view": 1,
+     "description": "A note of whoever sent it: the page Send to stores says so on that day, and planners and readers get a mail.",
      "read_only": 1
     },
     {
@@ -3919,17 +3927,19 @@
    "columns": [
     "classed_in",
     "class_here",
-    "class_in_chain",
-    "item",
+    "worth_from",
+    "worth_to",
     "item_name",
+    "item",
+    "item_group",
+    "sales_in_chain",
+    "class_in_chain",
     "cluster",
     "store",
     "sales_value",
     "margin",
     "sell_through",
     "stock_at_cost",
-    "worth_from",
-    "worth_to",
     "currency"
    ],
    "filters": [
@@ -4057,6 +4067,25 @@
   }
  ],
  "notifications": [
+  {
+   "name": "PP RNG Rest of a delivery",
+   "document_type": "PP RNG Store Allocation",
+   "event": "Days After",
+   "date_changed": "rest_on",
+   "days_in_advance": 0,
+   "channel": "Email",
+   "condition": "doc.decided == \"Sent\" and not doc.canceled_on",
+   "subject": "To go out today: the rest of {{ doc.allocation_title }}",
+   "message": "<p>{{ doc.allocation_title }} was sent from {{ doc.warehouse }} with a part held back, to go out on this day.</p><p>A planner opens <b>Send to stores</b>{% if doc.receipt %}, picks receipt {{ doc.receipt }}{% else %}, chooses <b>What is there now</b>{% endif %} and sends the rest. If it has gone out already, there is nothing to do.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP RNG Range Planner"
+    },
+    {
+     "receiver_by_role": "PP RNG Range Reader"
+    }
+   ]
+  },
   {
    "name": "PP RNG Store range notice",
    "document_type": "PP RNG Store Range Notice",
@@ -4808,6 +4837,7 @@
     "PP RNG Range change canceled": "Range change canceled",
     "PP RNG Store range notice": "Store range notice",
     "PP RNG Store range notice canceled": "Store range notice canceled",
+    "PP RNG Rest of a delivery": "Rest of a delivery",
     "PP RNG a line names where": "A line names a cluster or a store",
     "PP RNG lines change in Draft only": "Lines change in Draft only"
    }

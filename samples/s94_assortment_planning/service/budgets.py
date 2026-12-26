@@ -316,6 +316,8 @@ class OpenToBuy:
         """What stands behind one figure: orders as [number, supplier, due, on hold, late, still to come], papers as [number, day, amount], buys as [request or change, day, items, units, value, how it stands]."""
         company, now, what = self.otb_firm(door, seen, body), otb.month_of(seen.site.today), body.get("what")
         g, m = rng.text(body.get("category")), otb.month_typed(body.get("month")) or now
+        if (order := rng.text(body.get("order"))) and g in seen.groups:
+            return self.order_lines(door, seen, company, order, otb.Tree(list(seen.groups.values())).under(g))
         if what not in FROM or g not in seen.groups and what != "older":
             refuse("Press a figure of a category.")
         mine, site = otb.Tree(list(seen.groups.values())).under(g) if g in seen.groups else [], seen.site
@@ -354,6 +356,16 @@ class OpenToBuy:
                 x[5] += r["left"]
             rows = sorted(([*x[:5], round(x[5], 2)] for x in by.values()), key=lambda x: (x[2], x[0]))
         return {"lines": rows[:LINES_MOST], "more": max(0, len(rows) - LINES_MOST), "all": round(sum(r[5 if what != "arrived" else 2] for r in rows), 2)}
+
+    def order_lines(self, door, seen, company: str, order: str, groups: list) -> dict:
+        """What is still to come on one order, of a category: [style, size, the day it is due, units, amount]. Which boots are late, and are the nines in it?"""
+        got = [r for r in self.otb_coming(door, company, self.otb_services(door), ["name", "=", order]) if r["category"] in groups]
+        items = seen.site.items({r["item"] for r in got})
+        seen.site.ranks(items)
+        style = {r["name"]: r.get("item_name") for r in by_names(lambda b: door.rows("Item", ["name", "item_name"], [["name", "in", b]]), {x.get("variant_of") for x in items.row.values()} - {None, ""})}
+        of = lambda i: (items.row.get(i) or {}).get("variant_of") or ""      # noqa: E731
+        rows = sorted(([style.get(of(r["item"])) or items.called(r["item"]), items.size_words(r["item"]) if of(r["item"]) else "", str(r["due"])[:10], round(rng.num(r["units"]) * (1 - rng.num(r["got"]) / rng.num(r["qty"])), 3), round(r["left"], 2)] for r in sorted(got, key=lambda r: items.place(r["item"]))), key=lambda x: (x[2], x[0], x[1].split(" ")[0]))
+        return {"lines": rows[:LINES_MOST], "more": max(0, len(rows) - LINES_MOST), "units": round(sum(r[3] for r in rows), 3), "all": round(sum(r[4] for r in rows), 2)}
 
     # ---- a change against the budget -----------------------------------------------------------------------------------------
 

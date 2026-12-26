@@ -361,6 +361,31 @@ class PageTest(unittest.TestCase):
         fig = {**self.FIG, "line": {**self.LINE, "a_store_gets": 17, "modified": "12"}}      # typed over what stood: the box then holds what they came to
         out = self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["type", 0, "6"]], first={"state": "ok", "figs": {"L1": fig}, "currency": "USD", "clash": [], "gone": []})
         self.assertEqual(out["typed"], [["17", "The same for each store"]])
+        self.assertIn("6 weeks of 2.9 a week, as sold 3 Aug 2026 to 31 Jan 2027Sizes", out["rows"][0][0])      # her 6 did not vanish: what it became says so, under its box
+        self.assertNotIn("6 weeks of 2.9 a week", self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["type", 0, "6"], ["type", 0, "9"]], first=[{"state": "ok", "figs": {"L1": f}, "currency": "USD", "clash": [], "gone": []} for f in (fig, {**fig, "line": {**fig["line"], "a_store_gets": 9, "modified": "13"}})])["rows"][0][0])
+
+    def test_weeks_of_another_season_say_so_and_the_old_order_says_it_stands(self):
+        """The walk of 26 December 2026: six weeks of a sandal at the pace of October was one pair a store; and 144 pairs stood beside an empty box."""
+        ok = {"state": "ok", "figs": {"L1": {**self.FIG, "line": {**self.LINE, "a_store_gets": 17, "modified": "12"}}}, "currency": "USD", "clash": [], "gone": []}
+        typed = lambda **line: self.buy([{**self.ROW, **line}], {"L1": self.EMPTY}, [["way", 0, "weeks"], ["type", 0, "6"]], first=ok)["rows"][0][0]      # noqa: E731
+        other = "It joins for another season: pick last year's days under Sales compared with"
+        self.assertNotIn(other, typed())                     # it joins on 14 March; a year before is 15 March 2026, outside 3 August to 31 January, but it joins within 45 days of them
+        self.assertIn(other, typed(from_date="2027-05-01"))
+        self.assertNotIn(other, typed(from_date="2027-10-01"))      # October a year before is among them
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 24}], {"L1": {**self.FIG, "line": {**self.LINE, "a_store_gets": 24}}}, [["way", 0, "weeks"]])
+        self.assertIn("24 a store, until you type the weeks", out["rows"][0][0])
+
+    def test_a_copy_pressed_right_after_typing_waits_for_its_budget_too(self):
+        """The line was right and the sentence under it was the one from before: one sheet, two answers."""
+        fig = lambda q, m: {**self.FIG, "called": "TR2, Slate", "code": "TR2", "at": "Main street", "a_store": q, "line": {**self.LINE, "a_store_gets": q, "modified": m}}      # noqa: E731
+        a = lambda q, m: {"state": "ok", "figs": {"L1": fig(q, m)}, "buys": {"TR2": [["Ace", "TR2-9", "2027-03", q]]}, "orders": {"TR2": []}, "currency": "USD", "left": 0, "clash": [], "gone": []}      # noqa: E731
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, [["typecopy", 0, "18"]], split=a(6, "11"), first={**a(18, "12"), "wait": 40}, beside=[{"state": "ok", "said": ["buys 6"]}, {"state": "ok", "said": ["buys 18"], "wait": 40}])
+        self.assertEqual((out["clip"].split("\n")[-1], out["copies"]), ("buys 18", 1))
+
+    def test_a_line_with_no_first_order_still_says_what_needs_a_look(self):
+        """A sandal with no first order could never have arrived, and she read so once her change had gone."""
+        out = self.buy([self.ROW], {"L1": {**self.EMPTY, "look": ["TR2, Slate: buy it for the warehouse first."]}})
+        self.assertEqual(out["rows"][0][2], "1 thing needs a look")
 
     def test_every_empty_line_reads_as_it_shows(self):
         """One selector turned, and the next empty line showed the one while it was read as the other: 6 weeks became 6 pieces."""
@@ -386,12 +411,13 @@ class PageTest(unittest.TestCase):
     def test_the_change_stands_beside_its_budget_and_the_order_is_one_table(self):
         """The walk of 26 December 2026: the cost stood on one page and the budget on another, and the order went into her sheet by hand."""
         said = ["Shoes, March 2027: this change buys 7,920 USD. 7,000 is open. It passes the budget by 920.", "Orders and receipts as of 12 Feb 2027, 06:00."]
-        fig = {**self.FIG, "called": "TR2, Slate", "at": "Main street", "cost": 6600, "buys": 0, "buys_cost": 0, "bought": 144, "bought_cost": 7200, "held_back": 12}
-        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, copy=1, split={"state": "ok", "figs": {"L1": fig}, "buys": {"TR2": [["Ace", "TR2-9", "2027-03", 144]]}, "currency": "USD", "cost_money": "USD", "left": 0}, beside={"state": "ok", "said": said})
+        fig = {**self.FIG, "called": "TR2, Slate", "code": "TR2", "at": "Main street", "cost": 6600, "buys": 0, "buys_cost": 0, "bought": 144, "bought_cost": 7200, "held_back": 12}
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, copy=1, split={"state": "ok", "figs": {"L1": fig}, "buys": {"TR2": [["Ace", "TR2-9", "2027-03", 144]]}, "orders": {"TR2": [["TR2, Slate", "TR2", "Central", "2027-02-12", "9", 48, 50], ["TR2, Slate", "TR2", "Central", "2027-02-12", "10", 96, 50]]}, "currency": "USD", "cost_money": "USD", "left": 0}, beside={"state": "ok", "said": said})
         self.assertEqual([b["buys"] for v, b in out["sent"] if v == "beside"], [[["Ace", "TR2-9", "2027-03", 144]]])
         self.assertEqual(out["budget"], [[said[0], "rng-otb-over"], [said[1], ""]])
-        self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Item", "Where", "Stores", "To stores", "By size", "Held back", "Lasts", "At list price, USD", "At cost, USD", "To buy", "To buy, at cost, USD"],
-                         ["TR2, Slate", "Main street", "22", "132", "9: 44, 10: 88", "12", "About 2 weeks", "15840", "6600", "144", "7200"], ["The whole change", "", "", "132", "", "12", "", "15840", "6600", "144", "7200"], *([w] for w in said)])
+        self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [      # a size a column; and what is bought apart, the part held back in it
+            ["What the stores get", "Code", "Where", "Stores", "9", "10", "In all", "Held back", "Lasts", "At list price, USD", "At cost, USD"], ["TR2, Slate", "TR2", "Main street", "22", "44", "88", "132", "12", "About 2 weeks", "15840", "6600"], ["The whole change", "", "", "", "44", "88", "132", "12", "", "15840", "6600"], [""],
+            ["To buy, with what is held back", "Code", "For", "Needed by", "9", "10", "In all", "Cost of one, USD", "At cost, USD"], ["TR2, Slate", "TR2", "Central", "2027-02-12", "48", "96", "144", "50", "7200"], ["To buy in all", "", "", "", "48", "96", "144", "", "7200"], [""], *([w] for w in said)])
 
     def test_a_quantity_is_typed_saved_and_its_split_shown(self):
         out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": []})

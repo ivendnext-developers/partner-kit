@@ -59,7 +59,7 @@
     var td = make("td", "rng-otb-name rng-in-" + Math.min(4, Math.max(0, r[1] - 1))), t = S.shown[r[0]];
     if (r.kids && r.more && r[1] > 0) { var b = link(t ? "−" : "+", function () { S.shown[r[0]] = !t; draw(); }, (t ? "Close " : "Open ") + r[0]); b.className += " rng-otb-tick"; b.setAttribute("aria-expanded", t ? "true" : "false"); td.appendChild(b); }
     if (press) { var w = link(r[0], press, label); w.dir = "auto"; td.appendChild(w); return td; }
-    if (S.view === "make") { var c = link(r[0], function () { S.cat = r[0]; draw(); }, "Show " + r[0] + " month by month"); c.dir = "auto"; c.setAttribute("aria-pressed", r[0] === S.cat ? "true" : "false"); td.appendChild(c); return td; }
+    if (S.view === "make") { var c = link(r[0], function () { S.cat = r[0]; draw(); var card = $("sheet-card"); if (card.scrollIntoView) card.scrollIntoView({ block: "nearest" }); }, "Show " + r[0] + " month by month"); c.dir = "auto"; c.setAttribute("aria-pressed", r[0] === S.cat ? "true" : "false"); td.appendChild(c); return td; }
     var s = make("span", "", r[0]); s.dir = "auto"; td.appendChild(s); return td;
   }
 
@@ -73,6 +73,7 @@
     var b = make("input", "ivn-input rng-otb-in"); b.type = "text"; b.setAttribute("inputmode", "decimal"); b.setAttribute("aria-label", label); b.value = was === "" ? "" : exact(was); b.rngWas = b.value; b.autocomplete = "off";
     var go = function () { if (S.drawing || b.value.trim() === b.rngWas) return; b.rngWas = b.value; give(b.value.trim()); };
     b.addEventListener("change", go); b.addEventListener("blur", go);
+    b.addEventListener("focus", function () { b.select(); b.rngNew = true; }); b.addEventListener("mouseup", function (e) { if (b.rngNew) e.preventDefault(); b.rngNew = false; });      /* what she types takes the place of what is there: 1500 over a 0 became 15000 */
     b.addEventListener("keydown", function (e) { if (e.key !== "Enter" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return; e.preventDefault(); var to = next && boxOf(next(e.key === "ArrowUp" ? -1 : 1)); if (to) { to.focus(); to.select(); } else if (e.key === "Enter") b.blur(); });
     if (paste) b.addEventListener("paste", function (e) {
       var words = e.clipboardData && e.clipboardData.getData("text"); if (!words || !/[\t\n]/.test(words.replace(/\r?\n$/, ""))) return;      /* one figure goes into its box as typed */
@@ -82,7 +83,10 @@
   }
   function boxOf(label) { return label ? Array.prototype.filter.call(document.querySelectorAll("input"), function (i) { return i.getAttribute("aria-label") === label; })[0] : null; }
   function under(c) {
-    if (!c) return null; if (c[BUDGET] != null) return make("div", "rng-sub" + (/ over$/.test(c[STANDS]) && !/left over$/.test(c[STANDS]) ? " rng-otb-over" : ""), c[STANDS]);
+    if (!c) return null; if (c[BUDGET] != null) {
+      var d = make("div", "rng-sub" + (/ over$/.test(c[STANDS]) && !/left over$/.test(c[STANDS]) ? " rng-otb-over" : ""), c[STANDS]); if (!Math.round(c[PLANNED])) return d;      /* a buy that is approved and not ordered yet is spent all the same */
+      var two = make("div"); two.appendChild(d); two.appendChild(make("div", "rng-sub" + (Math.round(c[AFTER]) < 0 ? " rng-otb-over" : ""), Math.round(c[AFTER]) < 0 ? n(-c[AFTER]) + " over with what is planned" : n(c[AFTER]) + " after what is planned")); return two;
+    }
     var bought = c[ARRIVED] + c[COMES] + c[LATE]; return Math.round(bought) ? make("div", "rng-sub", n(bought) + " bought") : null;
   }
   function drawSeason(rows) {
@@ -106,8 +110,8 @@
     var d = S.data, rows = listed(), money = S.money[$("company").value] || "", names = d.months.map(function (m) { return m[1]; }), all = "All " + d.months.length + " months", sum = function (list, now) { var some = list.filter(function (v, i) { return v != null && (!now || d.months[i][2] >= 0); }); return some.length ? some.reduce(function (a, b) { return a + b; }, 0) : null; };
     var called = function (r) { return new Array(Math.max(0, r[1] - 1) * 2 + 1).join(" ") + r[0]; }, line = function (words, list, now) { return [words].concat(list, [sum(list, now)]); }, has = rows.filter(function (r) { return r[3] != null; });
     var out = [["Budget, at cost" + (money ? ", " + money : "")].concat(names, [all])].concat(has.map(function (r) { return line(called(r), r[2].map(whole)); }), [line("All budgets", d.totals.map(function (c) { return c ? c[BUDGET] : null; }))]);
-    var open = has.filter(function (r) { return r[2].some(function (c) { return c && c[OPEN] != null; }); });
-    if (open.length) out = out.concat([[]], [["Open to buy (minus: over)"].concat(names, ["From this month on"])], open.map(function (r) { return line(called(r), r[2].map(function (c) { return c ? c[OPEN] : null; }), true); }), [line("All budgets", d.totals.map(function (c) { return c ? c[OPEN] : null; }), true), line("Can still be bought", d.totals.map(function (c) { return c ? c[STILL] : null; }), true)]);      /* what a month that is over left cannot be spent: it is in no sum */
+    var open = has.filter(function (r) { return r[2].some(function (c) { return c && c[AFTER] != null; }); });
+    if (open.length) out = out.concat([[]], [["Open to buy, after what is planned (minus: over)"].concat(names, ["From this month on"])], open.map(function (r) { return line(called(r), r[2].map(function (c) { return c ? c[AFTER] : null; }), true); }), [line("All budgets", d.totals.map(function (c) { return c ? c[AFTER] : null; }), true), line("Can still be bought", d.totals.map(function (c) { return c ? c[STILL] : null; }), true)]);      /* what a month that is over left cannot be spent: it is in no sum */
     window.rngCopy(out);
   }
   function copyMonth() { window.rngCopy([[$("month-h").textContent].concat(S.cols.map(function (c) { return c[0]; }))].concat(S.rows.map(function (r) { return [new Array(Math.max(0, r[1] - 1) * 2 + 1).join(" ") + r[0]].concat(S.cols.map(function (k) { return r[2][S.i][k[1]]; })); }), S.data.totals[S.i] ? [["All budgets"].concat(S.cols.map(function (k) { return S.data.totals[S.i][k[1]]; }))] : [])); }
@@ -183,12 +187,13 @@
       if (!cells.length) { note(any ? "Every planned intake here is the budget already." : "There is no planned intake here yet: give planned sales, and the weeks of stock to end with, from this month on."); return; }
       var over = cells.filter(function (c) { return c[3] !== ""; }).length; if (months || !over) { save({ budgets: cells }); return; }
       var at = S.plan.months.filter(function (m) { return cells.some(function (c) { return c[1] === m[0]; }); });
-      S.taking = cells; $("t-words").textContent = "This sets " + (cells.length === 1 ? "1 budget" : n(cells.length) + " budgets") + (at.length > 1 ? ", from " + at[0][1] + " to " + at[at.length - 1][1] : ", for " + at[0][1]) + ". " + (over === 1 ? "1 takes" : n(over) + " take") + " the place of a budget that is there."; ivnKit.openDialog($("d-take"));
+      S.taking = { budgets: cells }; $("t-words").textContent = "This sets " + (cells.length === 1 ? "1 budget" : n(cells.length) + " budgets") + (at.length > 1 ? ", from " + at[0][1] + " to " + at[at.length - 1][1] : ", for " + at[0][1]) + ". " + (over === 1 ? "1 takes" : n(over) + " take") + " the place of a budget that is there."; ivnKit.openDialog($("d-take"));
     });
   }
   function draw() { if (S.view === "week") { week.draw(); return; } if (S.view === "make") { if (!S.plan) return; var some = listed(); show("make-card", true); told(); drawMake(some); drawSheet(some); return; } if (!S.data) return; var rows = listed(); show("season-card", true); show("month-card", true); told(); drawSeason(rows); drawMonth(rows); }
 
   /* ── what was typed, filled or taken ── */
+  function whose_(cells) { var of = (cells || []).map(function (c) { return c[0]; }).filter(function (g, i, all) { return all.indexOf(g) === i; }); return !of.length ? "" : of.length === 1 ? " for " + of[0] : ", of " + n(of.length) + " categories"; }      /* a list left on one department sets its budgets alone, and says so */
   function save(what) {
     var make = S.view === "make", sent = about(what), whose = sent.company; S.waits += 1; note(what.paste ? "Setting what you pasted." : what.fill ? "Filling." : what.budgets ? "Setting the budgets." : "");      /* for the company it was typed for, whatever is picked meanwhile */
     S.saving = S.saving.then(function () {
@@ -200,8 +205,8 @@
       if (a.state !== "ok") { S.wrong = (a.why || "It was not saved. Try again.") + (a.state === "late" || what.fill ? "" : " The page shows what is saved."); if (!S.waits) { redraw(); note(S.wrong, true); S.wrong = ""; } return; }
       if (make) S.plan = a; else S.data = a; if (a.said.length) S.wrong = (S.wrong ? S.wrong + " " : "") + a.said.join(" ");
       if (S.waits) return;      /* more was typed meanwhile: drawn once, after the last */
-      if (what.fill) $("percent").value = $("weeks").value = "";      /* pressed again for the weeks alone, it writes over no sales she corrected */
-      redraw(); var many = a.set !== 1, took = (what.budgets || []).filter(function (c) { return c[3] !== ""; }).length; note([what.fill ? "Filled: " + n(a.set) + (many ? " cells." : " cell.") : what.paste || what.budgets ? (many ? n(a.set) : "1") + (make && what.paste ? many ? " months are" : " month is" : many ? " budgets are" : " budget is") + " set." : "", took ? (took === 1 ? "1 took" : n(took) + " took") + " the place of a budget that was there." : "", S.wrong].filter(Boolean).join(" "), !!S.wrong && !what.fill); S.wrong = "";
+      if (what.fill) $("percent").value = "";      /* pressed again for the weeks alone, it writes over no sales she corrected; the weeks stand for the next department */
+      redraw(); var many = a.set !== 1, took = (what.budgets || []).filter(function (c) { return c[3] !== ""; }).length; note([what.fill ? "Filled: " + n(a.set) + (many ? " cells." : " cell.") : what.paste || what.budgets ? (many ? n(a.set) : "1") + (make && what.paste ? many ? " months are" : " month is" : many ? " budgets are" : " budget is") + " set" + whose_(what.budgets) + "." : "", took ? (took === 1 ? "1 took" : n(took) + " took") + " the place of a budget that was there." : "", S.wrong].filter(Boolean).join(" "), !!S.wrong && !what.fill); S.wrong = "";
     });
   }
   function redraw() {      /* the box a person is in stays theirs: found again by its label, with what is half typed in it */
@@ -216,12 +221,22 @@
     post("otb_lines", { company: $("company").value, category: category, month: month, what: what }).then(function (a) {
       if (job !== S.look) return; if (a.state !== "ok") { $("l-note").textContent = a.why || "It could not be read. Try again."; return; }
       var papers = what === "arrived", buys = what === "planned", list = clear($("l-lines")), heads = clear($("l-heads"));
-      $("l-note").textContent = !a.lines.length ? "Nothing is there any more: press Read again." : (a.more ? "The first " + n(a.lines.length) + " of " + n(a.lines.length + a.more) + ". " : "") + n(a.all) + (papers ? " in all. Find a receipt by its number in the search of iVendNext." : buys ? " in all. A draft is submitted, and then ordered, under Material Request." : (what === "late" ? " late" : " still to come") + ". Find an order by its number under Purchase Order in iVendNext. To give up on one, close it there.");
+      $("l-note").textContent = !a.lines.length ? "Nothing is there any more: press Read again." : (a.more ? "The first " + n(a.lines.length) + " of " + n(a.lines.length + a.more) + ". " : "") + n(a.all) + (papers ? " in all. Find a receipt by its number in the search of iVendNext." : buys ? " in all. A draft is submitted, and then ordered, under Material Request." : (what === "late" ? " late" : " still to come") + ". " + (category ? "Press an order to see its items and sizes. " : "") + "To give up on one, close it under Purchase Order in iVendNext.");
       if (!a.lines.length) return; (papers ? [["Receipt or invoice"], ["Booked in"], ["Amount", 1]] : buys ? [["Request"], ["Range change"], ["Needed by"], ["Units", 1], ["At cost", 1], ["Where it stands"]] : [["Order"], ["Supplier"], ["Due"], ["Still to come", 1], [""]]).forEach(function (h) { head(heads, h[0], h[1]); });
       a.lines.forEach(function (x) {
         var tr = make("tr"), row = papers ? [x[0], day(x[1]), n(x[2])] : buys ? [x[0] || "–", x[1], day(x[2]), n(x[4]), x[7] ? n(x[5]) + " *" : n(x[5]), x[6] + (x[7] ? ". * " + (x[7] === 1 ? "One item has" : n(x[7]) + " items have") + " no buying price, and " + (x[7] === 1 ? "is" : "are") + " not counted" : "")] : [x[0], x[1], day(x[2]), n(x[5]), [x[4] ? "Late" : "", x[3] ? "On hold" : ""].filter(Boolean).join(", ")];
-        row.forEach(function (v, i) { var td = make("td", (papers ? i === 2 : buys ? i === 3 || i === 4 : i === 3) ? "is-num" : "", v); td.dir = "auto"; tr.appendChild(td); }); list.appendChild(tr);
+        row.forEach(function (v, i) { if (!papers && !buys && i === 0 && category) { var o = make("td"); o.appendChild(link(v, function () { order(x[0], category, month, title, what); }, "What is still to come on " + v)); tr.appendChild(o); return; } var td = make("td", (papers ? i === 2 : buys ? i === 3 || i === 4 : i === 3) ? "is-num" : "", v); td.dir = "auto"; tr.appendChild(td); }); list.appendChild(tr);
       });
+    });
+  }
+
+  function order(name_, category, month, title, what) {      /* which boots are late */
+    $("l-title").textContent = name_ + ": " + category; $("l-note").textContent = "Reading…"; clear($("l-heads")); clear($("l-lines")); var job = S.look = {};
+    post("otb_lines", { company: $("company").value, category: category, month: month, order: name_ }).then(function (a) {
+      if (job !== S.look) return; var back = link("Back to the list", function () { lines(what, category, month, title); }); if (a.state !== "ok") { $("l-note").textContent = a.why || "It could not be read. Try again."; $("l-note").appendChild(back); return; }
+      $("l-note").textContent = n(a.units) + " units still to come on this order, " + n(a.all) + " at cost. " + (a.more ? "The first " + n(a.lines.length) + " of " + n(a.lines.length + a.more) + " lines. " : ""); $("l-note").appendChild(back);
+      [["Item"], ["Size"], ["Due"], ["Units", 1], ["At cost", 1]].forEach(function (h) { head($("l-heads"), h[0], h[1]); });
+      a.lines.forEach(function (x) { var tr = make("tr"); [x[0], x[1], day(x[2]), n(x[3]), n(x[4])].forEach(function (v, i) { var td = make("td", i > 2 ? "is-num" : "", v); td.dir = "auto"; tr.appendChild(td); }); $("l-lines").appendChild(tr); });
     });
   }
 
@@ -243,7 +258,7 @@
     var hash = window.location.hash || "", ctx = hash.indexOf("#ctx=") === 0 ? hash.slice(5) : ""; if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
     $("company").addEventListener("change", function () { try { window.localStorage.setItem("rng:company", this.value); } catch (e) { /* a private window keeps nothing */ } S.data = null; S.plan = null; week.clear(); CARDS.forEach(function (c) { show(c, false); }); read(); });
     $("from").addEventListener("change", function () { read(); }); $("count").addEventListener("change", function () { read(); }); $("again").addEventListener("click", function () { read(true); }); $("see-open").addEventListener("click", function () { see("open"); }); $("see-make").addEventListener("click", function () { see("make"); }); $("see-week").addEventListener("click", function () { see("week"); });
-    $("scope").addEventListener("change", function () { S.scope = this.value; if (S.scope) { S.cat = S.scope.indexOf(UNDER) === 0 ? S.scope.slice(UNDER.length) : S.scope; draw(); } }); $("fill").addEventListener("click", fill); [["season-copy", copySeason], ["month-copy", copyMonth]].forEach(function (x) { $(x[0]).addEventListener("click", function () { if (S.waits) S.saving.then(x[1]); else x[1](); }); });      /* what she typed a moment ago is in it */ $("take").addEventListener("click", function () { take(scoped()); }); $("take-yes").addEventListener("click", function () { var cells = S.taking; S.taking = null; if (cells) save({ budgets: cells }); }); $("q").addEventListener("input", draw);
+    $("scope").addEventListener("change", function () { S.scope = this.value; if (S.scope) { S.cat = S.scope.indexOf(UNDER) === 0 ? S.scope.slice(UNDER.length) : S.scope; draw(); } }); $("fill").addEventListener("click", fill); [["season-copy", copySeason], ["month-copy", copyMonth]].forEach(function (x) { $(x[0]).addEventListener("click", function () { if (S.waits) S.saving.then(x[1]); else x[1](); }); });      /* what she typed a moment ago is in it */ $("take").addEventListener("click", function () { take(scoped()); }); $("take-yes").addEventListener("click", function () { var cells = S.taking; S.taking = null; if (cells) save(cells); }); $("q").addEventListener("input", draw);
     if (!ctx) { note("Open this page from the menu in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });
   }

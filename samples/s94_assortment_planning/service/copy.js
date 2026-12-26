@@ -5,5 +5,5 @@ window.rngCopy = function (rows) {      /* rows: lists of cells; a blank cell is
   box.value = rows.map(function (r) { return r.map(function (c) { return c == null ? "" : typeof c === "number" ? Math.round(c * 100) / 100 : String(c).replace(/[\t\r\n]+/g, " "); }).join("\t"); }).join("\n");
   box.setAttribute("aria-hidden", "true"); box.style.position = "fixed"; box.style.opacity = "0"; document.body.appendChild(box); box.select();
   try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-  document.body.removeChild(box); ivnKit.toast(ok ? "Copied. Paste it into your spreadsheet: a figure a cell." : "Your browser did not allow it. Select the rows and copy them.", ok ? undefined : { kind: "error" }); return ok;
+  document.body.removeChild(box); ivnKit.toast(ok ? "Copied. Paste it into your spreadsheet: a figure a cell." : "Your browser did not allow it. Press it once more.", ok ? undefined : { kind: "error" }); return ok;
 };

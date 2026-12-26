@@ -70,12 +70,29 @@ class DeliverTest(unittest.TestCase):
         self.assertEqual(sent["rest"], ["What stays goes out on", "2027-02-20"])      # hers to move after it was sent
         self.assertEqual(self.run_(out_receipts={**RECEIPTS, "due": ["Northgate: 214 held back were to go out on 12 Feb 2027."]})["due"], "Northgate: 214 held back were to go out on 12 Feb 2027.")
 
+    def test_a_store_left_out_of_it_all_says_so_in_its_row(self):
+        """The walk of 26 December 2026: the same link, still there: she scrolled to the top to see whether it had worked."""
+        off = {**STORES, "stores": {k: [[*r[:1], 0, *r[2:]] if r[0] == "Airport" else r for r in v] for k, v in STORES["stores"].items()}}
+        out = self.run_(OPENED, ["press", "Send Airport nothing of this delivery"], out_show={**SHOW, "items": [*SHOW["items"], item("S1", item="SOCK", item_name="Sock", style="SOCK", color="")]}, out_stores=off, out_set={**SET, "items": [], "stores": {}})
+        self.assertIn("It gets nothing of this delivery", str(out["stores"]))
+
+    def test_what_is_not_carried_out_yet_stands_on_the_page(self):
+        """She opened it for *is anything still to go out?*, and it looked empty."""
+        rows = [["A1", "Spring", "Draft", 0, ""], ["A0", "Boots", "Sent to the warehouse", 1, "9 transfers: 3 drafts, 6 submitted or received; the rest on 15 Jan 2027"], ["A9", "Old", "Sent to the warehouse", 1, "2 transfers: 2 submitted or received. Carried out"]]
+        self.assertEqual(self.run_(open={**OPEN, "open": rows})["still"], ["Not carried out yet", "Spring: not sent yet", "Boots: 9 transfers: 3 drafts, 6 submitted or received; the rest on 15 Jan 2027"])
+
     def test_a_year_half_typed_is_no_day(self):
         held = {**SHOW, "items": [item("I10", "10", goes_out=22)]}
         self.assertEqual(self.sent(self.run_(OPENED, ["choose", "rest", "0002-02-20"], out_show=held), "out_set"), [])
+        out = self.run_(OPENED, ["choose", "rest", "2026-02-20"], out_show=held)      # last year's: the slip of every January, and nobody would ever have been told
+        self.assertEqual((self.sent(out, "out_set"), out["note"], out["rest"][1]), ([], "20 Feb 2026 has gone by. Pick the day the rest is to go out.", ""))
 
     def test_the_table_is_copied_once_it_is_worked_out(self):
-        self.assertEqual(self.run_(OPENED, ["click", "who-copy"], out_who=self.WHO)["toast"], "Still working it out. Press it again in a moment.")
+        """The walk of 26 December 2026: 88 pairs on the sheet and 42 on the screen, twice: the table was of the split before."""
+        after = {**self.WHO, "rows": [["Pier 9", 38, 0, 2, ""], ["Airport", 4, 5, 0, ""]], "said": []}
+        out = self.run_(OPENED, ["typecopy", "Airport gets, size 10", "3"], rest=450, out_who=[self.WHO, after])
+        self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Spring", "Gets in all", "Has of these", "Coming", "Why nothing"], ["Pier 9", "38", "0", "2", ""], ["Airport", "4", "5", "0", ""], ["All stores", "42", "5", "2"], ["Stays at the warehouse", "2"]])
+        self.assertEqual(out["copies"], 1)
 
     def test_what_the_warehouse_has_none_of_is_said(self):
         out = self.run_(["click", "from-here"], ["choose", "group", "Shoes"], out_goods={**GOODS, "goods": [[*GOODS["goods"][0], "11, 12"]], "none": [["Isla Wedge", 9], ["Sock", 1]]})

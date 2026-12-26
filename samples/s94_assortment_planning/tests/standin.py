@@ -136,7 +136,7 @@ class Door:
         for long in [k for d, rows in kinds.items() for r in rows for k, v in r.items() if (d, k) in self.short and len(str(v or "")) > 140]:
             raise self.app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "CharacterLengthExceededError", f"{long} takes 140 characters")
         for n in self.notes:                                 # the manifest's own mails, by its own conditions
-            if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
+            if n["event"] == "Value Change" and n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
                 to = n["recipients"][0]
                 self.mail.append(("readers" if "receiver_by_role" in to else doc[to["receiver_by_document_field"]], doc.get("status") or ("Canceled" if doc.get("canceled_on") else "Approved"), doc.get("store") or doc["name"]))
         if doctype in (self.rng.RANGE, self.rng.READING) and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:

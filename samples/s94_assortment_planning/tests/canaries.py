@@ -748,6 +748,7 @@ CANARIES = [
     ("a top-up takes no day away", DV, 'days.update({r["receipt"]: r["rest_on"]} if r.get("rest_on") else {})', 'days.update({r["receipt"]: r["rest_on"] or "2000-01-01"})', QN + "test_a_rest_held_for_weeks_can_still_be_picked"),
     ("a color gone from the store is no size that ran out", TR, "items.color_of(i)) in here}", "items.color_of(i)) in here or True}", QS + "test_a_color_that_is_gone_from_the_store_is_no_size_that_ran_out"),
     ("a class written before gets its place", WO, "out += [x for g, rows in old.items() for x in placed(g, rows)]", "pass", QH + "test_a_class_written_before_has_its_place_after_the_update"),
+    ("everything read at once is a class a department", WO, 'whole = [], {}, len(tree.above.get(r["item_group"], ())) == 1', "whole = [], {}, False", QH + "test_one_reading_of_everything_is_a_class_for_each_department"),
     ("a department nobody read says so once", WO, "want.setdefault(up[-1], set())", "want.setdefault(g, set())", QH + "test_a_department_none_of_whose_categories_is_read_says_so_once"),
     ("every empty line shows how it is read", BU, "r.byWeeks = v === WEEKS && r.first ? 1 : 0; B.rows.forEach(paint);", "r.byWeeks = v === WEEKS && r.first ? 1 : 0; paint(r);", J + "test_every_empty_line_reads_as_it_shows"),
     ("figures on their way are no weeks", BU, "if (!f || f.wrong) {", "if (f && f.wrong) {", J + "test_a_slow_seller_and_figures_still_on_their_way"),
@@ -781,6 +782,21 @@ CANARIES = [
     ("the page says who gets nothing before it is sent", DJ, "a.said.forEach(function (w) { var p = make(\"p\", \"\", w); p.dir = \"auto\"; box_.appendChild(p); });\n      heads(\"who-heads\"", "heads(\"who-heads\"", XJ + "test_what_each_store_gets_of_it_all_is_said_before_it_is_sent"),
     ("the day of the rest is saved", DJ, 'setRest(this.value);', "", XJ + "test_the_day_the_rest_goes_out_is_typed_once_and_stands_on_the_delivery"),
     ("a store's category goes on to its styles", WJ, "look({ category: r[0], store: W.at.store });", "look({ category: r[0] });", KW + "test_a_press_goes_on_to_the_styles_and_sizes_behind_a_stores_category"),
+    # what the walk of 0.12.0 found
+    ("a buy that is planned is not open twice", OT, "cells = [self.at(g, month).after for g", "cells = [self.at(g, month).open for g", "test_beside.StillTest.test_a_buy_that_is_planned_can_not_be_bought_twice"),
+    ("an order owes what has not come", BG, '(1 - rng.num(r["got"]) / rng.num(r["qty"])), 3)', "1, 3)", "test_beside.StillTest.test_which_goods_an_order_still_owes"),
+    ("an order's goods are of the category pressed", BG, 'if r["category"] in groups]\n        items', "]\n        items", "test_beside.StillTest.test_which_goods_an_order_still_owes"),
+    ("what is late stands beside what is missing", TR, "rng.day(k[1]) < seen.site.today and", "", QS + "test_what_is_late_from_the_suppliers_stands_beside_what_is_missing"),
+    ("an order nobody closed is not said to be late", TR, " and rng.day(k[1]) >= seen.site.today - datetime.timedelta(days=LATE_DAYS)", "", QS + "test_what_is_late_from_the_suppliers_stands_beside_what_is_missing"),
+    ("what is held back is in what is to be bought", BV, 'a[k] = a.get(k, 0.0) + p["first_qty"]\n        return', 'a[k] = p["first_qty"]\n        return', QB + "test_what_is_bought_is_given_by_size_with_the_part_held_back"),
+    ("a figure typed takes the nought's place", BJ, "b.select(); b.rngNew = true;", "b.rngNew = true;", YJ + "test_what_is_typed_over_a_nought_takes_its_place"),
+    ("the copy waits for its budget", BU, "B.copy = B.typing > 0 || B.asking > 0 || B.said == null;", "B.copy = B.typing > 0 || B.asking > 0;", J + "test_a_copy_pressed_right_after_typing_waits_for_its_budget_too"),
+    ("the split before is not copied", DJ, 'note(""); S.whose = null;', 'note("");', XJ + "test_the_table_is_copied_once_it_is_worked_out"),
+    ("a day gone by is no day", DJ, "if (v && v < S.today) {", "if (false) {", XJ + "test_a_year_half_typed_is_no_day"),
+    ("what is not carried out stands on the page", DJ, '(o[4] || "").indexOf("Carried out") < 0', "false", XJ + "test_what_is_not_carried_out_yet_stands_on_the_page"),
+    ("a store left out of all of it says so", DJ, "S.nothing[store] = 1; everything", "everything", XJ + "test_a_store_left_out_of_it_all_says_so_in_its_row"),
+    ("weeks of another season say so", BU, "return d < from && (from - d) / 864e5 > 14 || d > to;", "return false;", J + "test_weeks_of_another_season_say_so_and_the_old_order_says_it_stands"),
+    ("a line with no first order says what needs a look", BU, "if (!f.units) { if (f.look.length)", "if (!f.units) { if (false)", J + "test_a_line_with_no_first_order_still_says_what_needs_a_look"),
 ]
 
 

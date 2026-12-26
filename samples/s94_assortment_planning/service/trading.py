@@ -26,6 +26,7 @@ from retailer import Late, Site, TenantError, batches, by_names, child, together
 TILL, TILL_LINE, INVOICE, INVOICE_LINE = "POS Invoice", "POS Invoice Item", "Sales Invoice", "Sales Invoice Item"
 NOT_SOLD = ["Order", "Delivery", "Quotation"]      # what an order sold is on its Sales Invoice
 PIECES = 13                          # two years of the tills' sales in this many reads, three at once: eight weeks each, so that one ends in its time on a large chain
+LATE_DAYS = 90                       # an order older than that is one nobody closed
 FOUR = 4                             # the weeks looked at together, at most
 SEASON = (-13, 12)                   # what the page opens on: thirteen weeks behind and thirteen ahead, this one the first of them
 ROW = ["name", "item_group", "week", "pair_key", "sales", "last_year", "units", "units_last_year", "cost", "margin", "planned_sales", "stock_at_end", "stock_units", "last_day", "arrived", "arrived_units", "still_to_come", "last_whole_week", "stock_turn", "turn_weeks", "year_cost", "average_stock", "part_of"]
@@ -219,8 +220,10 @@ class TradingWeeks:
         if category in seen.groups and isinstance(store, str) and store:
             if store not in seen.site.stores:
                 refuse("This store was not found. Press Back, and pick it again.")
-            rows = self.styles_at(door, seen.site, _company, w, seen.under(category), store)
-            return {"styles": rows, "said": week.behind_said([(r[1], r[2][0], r[2][2]) for r in rows], category, store) if rows else ""}
+            rows, under = self.styles_at(door, seen.site, _company, w, seen.under(category), store), set(seen.under(category))
+            late = {k: v for k, v in (w.t.open.basis.due_on or {}).items() if k[0] in under and rng.day(k[1]) < seen.site.today and rng.day(k[1]) >= seen.site.today - datetime.timedelta(days=LATE_DAYS)}      # for the whole chain: an order names no store
+            return {"styles": rows, "said": week.behind_said([(r[1], r[2][0], r[2][2]) for r in rows], category, store) if rows else "",
+                    "late": f"{rng.n(sum(v[1] for v in late.values()))} of {category} are late from your suppliers, for the whole chain, since {rng.said(min(k[1] for k in late))}: press Late on Open to buy to see which." if late else ""}
         if category in seen.groups:
             return {"stores": self.store_rows(w, category), "pace": w.pace(category)}
         if not isinstance(store, str) or store not in w.stores:

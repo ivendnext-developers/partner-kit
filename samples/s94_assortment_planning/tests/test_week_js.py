@@ -55,19 +55,19 @@ class WeekTest(Page):
         """The walk of 26 December 2026: 15 rows copied for a meeting came out as 120 lines, two figures a cell. Rows she selects herself, and the button, give one figure a cell."""
         out = self.see(["click", "by-stores"], ["copy"], selected=["Oak Street", "Mill Road"])
         rows = [r.split("\t") for r in out["copied"]["text/plain"].split("\n")]
-        self.assertEqual(rows, [["Store", "Sales", "Units", "Last year", "Units last year", "Change, %", "Asked by the plan", "Sold of that", "Behind (-) or ahead", "Stock now, at cost", "Units in stock"],
+        self.assertEqual(rows, [["Store: all, week from 31 Jan 2027 to 6 Feb 2027", "Sales", "Units", "Last year", "Units last year", "Change, %", "Asked by the plan", "Sold of that", "Behind (-) or ahead", "Stock now, at cost", "Units in stock"],
                                 ["Oak Street", "900", "9", "1000", "10", "-10", "1250", "900", "-350", "2000", "40"], ["Mill Road", "500", "5", "0", "0", "", "", "", "", "500", "10"]])
         self.assertIsNone(self.see(["click", "by-stores"], ["copy"], selected=["Oak Street"])["copied"].get("text/plain"))      # a word or a figure of one row is copied as it stands
         out = self.see(["click", "by-stores"], ["click", "week-copy"])
         self.assertEqual(out["clip"].split("\n")[-1].split("\t")[:4], ["All stores", "1470", "15", "1000"])
         self.assertEqual((len(out["clip"].split("\n")), out["clip"].split("\n")[1]), (5, "Oak Street\t900\t9\t1000\t10\t-10\t1250\t900\t-350\t2000\t40"))
-        self.assertEqual(self.see(["click", "week-copy"])["clip"].split("\n")[:2], ["Category\tSales\tUnits\tLast year\tUnits last year\tSame stores, %\tPlanned, at cost\tCost of sales\tBehind (-) or ahead\tStock at the end, at cost\tUnits in stock\tArrived, at cost\tUnits arrived",
+        self.assertEqual(self.see(["click", "week-copy"])["clip"].split("\n")[:2], ["Category: all, week from 31 Jan 2027 to 6 Feb 2027\tSales\tUnits\tLast year\tUnits last year\tSame stores, %\tPlanned, at cost\tCost of sales\tBehind (-) or ahead\tStock at the end, at cost\tUnits in stock\tArrived, at cost\tUnits arrived",
                                                                                 "Shoes\t1400\t14\t1500\t15\t-6.7\t700\t560\t-140\t2500\t50\t700\t7"])
 
     def test_the_stores_have_a_total_at_the_prices_they_are_measured_at(self):
         # sales 900 + 500 + 70, last year 1,000; the plan can ask Oak Street alone: 900 of 1,250; the same stores as under Categories
-        self.assertEqual(self.see(["click", "by-stores"])["week"]["total"], ["All stores", "1,470 15", "1,000 10", "0%", "350 behind 900 of 1,250 asked", "2,500 50"])
-        self.assertEqual(self.see(["press", "Show the stores of Shoes"])["week"]["total"][:4], ["All stores", "1,400 14", "1,000 10", "-6.7%"])
+        self.assertEqual(self.see(["click", "by-stores"])["week"]["total"], ["All stores", "1,470 15", "1,000 10", "0% same stores", "350 behind 900 of 1,250 asked", "2,500 50"])
+        self.assertEqual(self.see(["press", "Show the stores of Shoes"])["week"]["total"][:4], ["All stores", "1,400 14", "1,000 10", "-6.7% same stores"])
         self.assertEqual(self.see(["click", "by-stores"], ["find", "mill"])["week"]["total"], [])
 
     def test_the_department_furthest_behind_stands_first(self):
@@ -95,7 +95,7 @@ class WeekTest(Page):
         self.assertEqual((w["total"], w["how"].startswith("The week from 31 Jan 2027 to 6 Feb 2027. Oak Street sold 350 less than last year in Shoes.")), (["All styles", "1,050 11", "1,400 15", "350 less", "43", ""], True))
         out = self.see(*to, ["press", "Show the sizes of Trail 2"], ["click", "week-copy"], otb_where=[CATEGORIES, styles])
         self.assertEqual(out["week"]["rows"][1:3], [["Slate 9", "80 1", "0 0", "80 more", "3", ""], ["Slate 10", "70 1", "400 5", "330 less", "0", "None left"]])
-        self.assertEqual(out["clip"].split("\n")[:3], ["Style\tSales\tUnits\tLast year\tUnits last year\tAgainst last year\tUnits in stock now\tNone left of", "Trail 2\t150\t2\t400\t5\t-250\t3\tSlate 10", "  Slate 9\t80\t1\t0\t0\t80\t3\t"])
+        self.assertEqual(out["clip"].split("\n")[:3], ["Style: Shoes at Oak Street, week from 31 Jan 2027 to 6 Feb 2027\tSales\tUnits\tLast year\tUnits last year\tAgainst last year\tUnits in stock now\tNone left of", "Trail 2\t150\t2\t400\t5\t-250\t3\tSlate 10", "  Slate 9\t80\t1\t0\t0\t80\t3\t"])
         self.assertEqual(self.see(*to, ["click", "week-back"], otb_where=[CATEGORIES, styles, CATEGORIES])["week"]["title"], "Oak Street, category by category")
         self.assertEqual(self.see(*to, ["press", "See Shoes in every store"], otb_where=[CATEGORIES, styles, STORES])["week"]["title"], "Shoes, store by store")
 

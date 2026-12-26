@@ -34,7 +34,7 @@ window.rngWeek = function (P) {
     var at = W.at, body = both(at) ? { category: at.category, store: at.store } : at.category != null ? { category: at.category } : { store: at.store, category: "" }; W.rows = null; drawWhere();
     P.post("otb_where", about(body)).then(function (a) {
       if (W.at !== at || !P.on()) return; if (a.state !== "ok") { P.note(a.why || "It could not be read. Try again.", true); W.at = null; drawWhere(); return; }
-      W.rows = both(at) ? a.styles : at.category != null ? a.stores : a.rows; W.said = a.said || ""; W.pace = a.pace; W.open = {}; drawWhere();
+      W.rows = both(at) ? a.styles : at.category != null ? a.stores : a.rows; W.said = (a.said || "") + (a.late ? " " + a.late : ""); W.pace = a.pace; W.open = {}; drawWhere();
     });
   }
   function look(at) { $("q").value = ""; if (W.at) W.trail.push(W.at); W.at = at; if (at.category != null && at.category !== W.cat) { W.cat = at.category; W.rows = null; drawWhere(); read(false, true); } else where(); }      /* what she searched for was in the list she leaves */
@@ -59,14 +59,15 @@ window.rngWeek = function (P) {
   }
   /* the table as a spreadsheet wants it: a figure a cell, in figures alone */
   function lines(trs) {      /* of these rows of the table; a category stands in under its department */
-    if (W.at && both(W.at)) return [["Style", "Sales", "Units", "Last year", "Units last year", "Against last year", "Units in stock now", "None left of"]].concat(trs.map(function (tr) { return tr.rngLine; }));
+    if (W.at && both(W.at)) return [["Style: " + $("week-h").textContent.replace(", style by style", "") + ", " + when_(), "Sales", "Units", "Last year", "Units last year", "Against last year", "Units in stock now", "None left of"]].concat(trs.map(function (tr) { return tr.rngLine; }));
     var at = W.at, byStore = at ? at.category != null : W.by === "stores", costs = !byStore && !at, round = function (v) { return v == null ? "" : Math.round(v * 10) / 10; }, plans = trs.some(function (tr) { return tr.rngCell[costs ? PLAN : ASKED] != null; });
-    var top = [byStore ? "Store" : "Category", "Sales", "Units", "Last year", "Units last year", costs ? "Same stores, %" : "Change, %"].concat(plans ? [costs ? "Planned, at cost" : "Asked by the plan", costs ? "Cost of sales" : "Sold of that", "Behind (-) or ahead"] : [], costs ? ["Stock at the end, at cost", "Units in stock", "Arrived, at cost", "Units arrived"] : ["Stock now, at cost", "Units in stock"]);
+    var top = [(byStore ? "Store: " : "Category: ") + (at ? at.category || at.store : "all") + ", " + when_(), "Sales", "Units", "Last year", "Units last year", costs ? "Same stores, %" : "Change, %"].concat(plans ? [costs ? "Planned, at cost" : "Asked by the plan", costs ? "Cost of sales" : "Sold of that", "Behind (-) or ahead"] : [], costs ? ["Stock at the end, at cost", "Units in stock", "Arrived, at cost", "Units arrived"] : ["Stock now, at cost", "Units in stock"]);
     return [top].concat(trs.map(function (tr) {
       var c = tr.rngCell, p = !costs ? [c[ASKED], c[SOLD]] : c.length > ALL_PLAN ? [c[ALL_PLAN], c[ALL_COST]] : [c[PLAN], c[COST]], none_ = p[0] == null, step = new Array(Math.max(0, (tr.rngDepth || 1) - 1) * 2 + 1).join(" ");
       return [step + (tr.rngName || "No store named")].concat([c[NET], c[UNITS], c[WAS], c[WAS_UNITS], c[SAME]].map(round), plans ? [round(p[0]), none_ ? "" : round(p[1]), none_ ? "" : round(p[1] - p[0])] : [], (costs ? [c[STOCK], c[STOCK_UNITS], c[CAME], c[CAME_UNITS]] : [c[HELD], c[HELD_UNITS]]).map(round));
     }));
   }
+  function when_() { return span().replace("The week", "week").replace("The four", "four"); }      /* a table in a mail says of what it is, and of when */
   function mark(tr, name, cell, depth) { tr.rngName = name; tr.rngCell = cell; tr.rngDepth = depth; return tr; }      /* what a row says, for a copy */
   function trs() { return Array.prototype.filter.call($("week-rows").children, function (tr) { return tr.rngName != null; }); }
   function copyAll() {
@@ -86,7 +87,8 @@ window.rngWeek = function (P) {
     });
     if (!q && rows.length > 1) {      /* the chain at the same prices as its stores: what they sold, and what the plan asks of those it can ask */
       var all = rows.reduce(function (a, r) { r[1].forEach(function (v, i) { if (v != null && i !== SAME) a[i] = (a[i] || 0) + v; }); return a; }, []), of = W.at ? W.data.rows.filter(function (r) { return r[0] === W.at.category; })[0] : null, tr = $("week-total");
-      all[SAME] = W.at ? of && of[2] ? of[2][SAME] : null : W.data.total ? W.data.total[SAME] : null; if (all[ASKED] === undefined) all[ASKED] = null; mark(tr, "All stores", all).appendChild(make("th", "", "All stores")); figures(tr, all, plans);
+      /* the chain's change is of the stores that sold in both years */
+      all[SAME] = W.at ? of && of[2] ? of[2][SAME] : null : W.data.total ? W.data.total[SAME] : null; if (all[ASKED] === undefined) all[ASKED] = null; mark(tr, "All stores", all).appendChild(make("th", "", "All stores")); figures(tr, all, plans); if (all[SAME] != null) sub(tr.children[3], "same stores");
     }
     if (!body.children.length) none(body, heads, q ? "No store is called that." : "Nothing was sold in these weeks, this year or last.");
   }

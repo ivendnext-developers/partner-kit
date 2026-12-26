@@ -22,13 +22,13 @@ from retailer import Late, Site, TenantError, batches, child, together
 from trading import INVOICE, TILL, TradingWeeks
 
 SOLD = ["Sales Invoice", "Delivery Note"]
-NOT_READ = "Not read yet"
+NOT_READ = "Not read yet: pick it under Item group on Range plan"
 WHOLE = "every store"                # the reading of a whole chain, beside each store's own
 
 
 def placed(group: str, rows: list) -> list:
-    """Each line with its place in *ABC classes*, which sorts by one field: the category, then what sold most in it."""
-    return [{"name": x["name"], "class_place": f"1 {group[:130]} {i:05}"} for i, x in enumerate(sorted(rows, key=lambda x: (-rng.num(x["sales_value"]), x["name"])))]
+    """Each line with its place in *ABC classes*, which sorts by one field: the category, then what sold most in the chain, an item's clusters together."""
+    return [{"name": x["name"], "class_place": f"1 {group[:130]} {i:05}"} for i, x in enumerate(sorted(rows, key=lambda x: (-(rng.num(x.get("sales_in_chain")) or rng.num(x["sales_value"])), x.get("item") or "", -rng.num(x["sales_value"]), x["name"])))]
 
 
 class Worth:
@@ -106,17 +106,21 @@ class Worth:
             figs = {x["store"]: x["figures"] for x in door.rows(rng.READING, ["store", "figures"], [["item_group", "=", r["item_group"]], ["compared", "=", r["compared"]], ["store", "is", "set"]]) if kept.get((site.stores.get(x["store"]) or {}).get("company")) == r["size_figures"]}
             chain, places = grid.unpack(r["figures"]), {**{("cluster", c): ss for c, ss in site.clusters.items() if ss and ss <= set(figs)}, **{("store", s): {s} for s in figs}}
             lines = [x for b in batches(tree.under(r["item_group"]) if r["item_group"] in tree.above else []) for x in door.rows(rng.RANGE, ["name", "item", "color", "cluster", "store"], [["item_group", "in", b], ["in_range", "=", 1]])]
-            old, at = [], {}
+            old, at, whole = [], {}, len(tree.above.get(r["item_group"], ())) == 1
+            # *All item groups* read in one go is a class for each department, not one list with the whole chain's best sellers on top
+            dept = {i["name"]: (tree.above.get(i["item_group"]) or [i["item_group"]])[:-1][-1:] for b in batches(tree.under(r["item_group"])) for i in door.rows("Item", ["name", "item_group"], [["item_group", "in", b], ["variant_of", "is", "not set"]])} if whole else {}
+            within = lambda i: (dept.get(i) or [r["item_group"]])[0]      # noqa: E731, B023
             for x in lines:
                 where = ("store", x["store"]) if x.get("store") else ("cluster", x.get("cluster"))
                 if x.get("color") or where not in places:      # a color's own sales are not read apart
                     continue
                 if where not in at:
-                    at[where] = grid.worth(grid.figures(places[where], figs, {}), chain)
-                f = at[where].get(x["item"]) or [0, None, None, week.NONE, 0, week.NONE]
-                old.append({"name": x["name"], "currency": r["size_figures"], "sales_value": f[0], "margin": f[1] or 0, "sell_through": f[2] or 0, "class_here": f[3], "stock_at_cost": f[4], "class_in_chain": f[5], "classed_in": r["item_group"], "worth_from": str(r["sales_from"])[:10], "worth_to": str(r["sales_to"])[:10]})
-            place = {x["name"]: x["class_place"] for x in placed(r["item_group"], old)}
-            old = [{**x, "class_place": place[x["name"]]} for x in old]
+                    sold = grid.figures(places[where], figs, {})
+                    at[where] = {i: f for d in {within(i) for i in sold} for i, f in grid.worth({i: f for i, f in sold.items() if within(i) == d}, {i: v for i, v in chain.items() if within(i) == d}).items()}
+                f, v = at[where].get(x["item"]) or [0, None, None, week.NONE, 0, week.NONE], chain.get(x["item"]) or [0]
+                old.append({"name": x["name"], "currency": r["size_figures"], "item": x["item"], "sales_value": f[0], "sales_in_chain": round(max(0.0, v[0]), 2), "margin": f[1] or 0, "sell_through": f[2] or 0, "class_here": f[3], "stock_at_cost": f[4], "class_in_chain": f[5], "classed_in": within(x["item"]), "worth_from": str(r["sales_from"])[:10], "worth_to": str(r["sales_to"])[:10]})
+            place = {x["name"]: x["class_place"] for d in {x["classed_in"] for x in old} for x in placed(d, [x for x in old if x["classed_in"] == d])}
+            old = [{**{k: v for k, v in x.items() if k != "item"}, "class_place": place[x["name"]]} for x in old]
             if old and (lost := door.update_many(rng.RANGE, old)):
                 raise TenantError(f"{len(lost)} range lines could not be saved", 417)
             door.update(rng.READING, r["name"], {"written_on": site.today.isoformat()})

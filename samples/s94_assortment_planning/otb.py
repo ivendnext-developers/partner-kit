@@ -173,8 +173,9 @@ class Open:
         return self._cell(*(sum(getattr(c, k) for c in cells) for k in ("budget", "arrived", "to_come", "late", "planned"))) if cells else None
 
     def still(self, month: str) -> float | None:
-        """What can still be bought: the same categories, those that have something open alone, so that one bought over takes nothing from the others. None for a month that is over, or has no budget."""
-        cells = [self.at(g, month).open for g in self.tree.tops(g for g, m in self.budgets if m == month)]
+        """What can still be bought: the same categories, what is open in each once the buys that are planned are ordered; those that have something open alone, so that one bought over takes nothing from the
+        others. None for a month that is over, or has no budget."""
+        cells = [self.at(g, month).after for g in self.tree.tops(g for g, m in self.budgets if m == month)]
         return sum(max(0.0, v) for v in cells) if cells and month >= self.now else None
 
     def inside(self, category: str, month: str) -> float | None:

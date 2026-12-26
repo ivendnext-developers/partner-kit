@@ -19,7 +19,7 @@ def cell(budget, arrived=0, comes=0, late=0, planned=0, inner=None, stands=""):
     return [budget, arrived, comes, late, o, planned, None if o is None else o - planned, inner, stands]
 
 
-READ = {"state": "ok", "months": M, "first": "2027-01", "older": None, "read_at": "2027-02-12 09:40", "totals": [[*cell(900), None, None], [*cell(1000, 210, 225, 70, 100), None, 495], 0], "rows": [
+READ = {"state": "ok", "months": M, "first": "2027-01", "older": None, "read_at": "2027-02-12 09:40", "totals": [[*cell(900), None, None], [*cell(1000, 210, 225, 70, 100), None, 395], 0], "rows": [
     ["All", 0, [0, cell(None, 260, 225, 70, inner=1000), 0], 1000],
     ["Shoes", 1, [cell(900, stands="900 left over"), cell(1000, 210, 225, 70, 100, 300, "495 open"), 0], 1900],
     ["Trail", 2, [0, cell(300, 400, stands="100 over"), 0], 300],
@@ -48,10 +48,10 @@ class Page(unittest.TestCase):
 @unittest.skipUnless(NODE, "node is not here")
 class BudgetTest(Page):
     def over(self):
-        """Shoes 495 open, boots 300 over: 195 in the total, and 495 can still be bought."""
+        """Shoes 495 open with 100 of it planned, boots 300 over: 195 open in the total, and 395 can still be bought."""
         a = copy.deepcopy(READ)
         a["rows"][5] = ["Boots", 1, [0, cell(200, 500, stands="300 over"), 0], 200]
-        a["totals"][1] = [*cell(1200, 710, 225, 70, 100), None, 495]
+        a["totals"][1] = [*cell(1200, 710, 225, 70, 100), None, 395]
         return a
 
     def test_the_budget_is_one_table_to_hand_over(self):
@@ -59,7 +59,18 @@ class BudgetTest(Page):
         out = self.run_(["click", "season-copy"], otb_read=self.over())
         self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [
             ["Budget, at cost, USD", "January 2027", "February 2027", "March 2027", "All 3 months"], ["Shoes", "900", "1000", "", "1900"], ["  Trail", "", "300", "", "300"], ["Boots", "", "200", "", "200"], ["All budgets", "900", "1200", "", "2100"], [""],
-            ["Open to buy (minus: over)", "January 2027", "February 2027", "March 2027", "From this month on"], ["Shoes", "900", "495", "", "495"], ["  Trail", "", "-100", "", "-100"], ["Boots", "", "-300", "", "-300"], ["All budgets", "900", "195", "", "195"], ["Can still be bought", "", "495", "", "495"]])
+            ["Open to buy, after what is planned (minus: over)", "January 2027", "February 2027", "March 2027", "From this month on"], ["Shoes", "900", "395", "", "395"], ["  Trail", "", "-100", "", "-100"], ["Boots", "", "-300", "", "-300"], ["All budgets", "900", "95", "", "95"], ["Can still be bought", "", "395", "", "395"]])
+
+    def test_what_is_typed_over_a_nought_takes_its_place(self):
+        """The walk of 26 December 2026: 1500 typed in a cell with a 0 became 15,000, and the page took it."""
+        out = self.run_(["focused", BOX.format("Shoes")])
+        self.assertEqual(out["focused"], [True, 1])          # the whole figure is marked, and the click that brought her there does not unmark it
+
+    def test_a_press_on_an_order_shows_which_goods_it_owes(self):
+        late, owes = {"state": "ok", "lines": [["PO-7", "Harrow", "2027-01-15", 0, 1, 250]], "more": 0, "all": 250}, {"state": "ok", "lines": [["Welly", "Navy 9", "2027-01-15", 4, 200]], "more": 0, "units": 4, "all": 200}
+        out = self.run_(["press", "Late of Shoes: 70"], ["press", "What is still to come on PO-7"], otb_lines=[late, owes])
+        self.assertEqual({k: v for k, v in self.sent(out, "otb_lines")[1].items() if k in ("order", "category")}, {"order": "PO-7", "category": "Shoes"})
+        self.assertEqual(out["lines"], ["PO-7: Shoes", "4 units still to come on this order, 200 at cost.  Back to the list", ["Item", "Size", "Due", "Units", "At cost"], [["Welly", "Navy 9", "15 Jan 2027", "4", "200"]]])
 
     def test_what_she_typed_a_moment_ago_is_in_the_copy(self):
         a = copy.deepcopy(SET)
@@ -75,10 +86,12 @@ class BudgetTest(Page):
 
     def test_what_can_still_be_bought_stands_beside_the_total(self):
         out = self.run_(["click", "month-copy"], otb_read=self.over())
-        self.assertEqual((out["total"][2], out["month"][3][5]), ("1,200 195 open 495 can still be bought", "195 495 can still be bought"))
+        self.assertEqual((out["total"][2], out["month"][3][5]), ("1,200 195 open 395 can still be bought", "195 395 can still be bought"))
         self.assertEqual(out["clip"].split("\n")[0].split("\t"), ["February 2027", "Budget", "Arrived", "Still to come", "Late", "Open", "Planned", "Open after what is planned"])
         self.assertEqual(out["clip"].split("\n")[-1].split("\t")[:6], ["All budgets", "1200", "710", "225", "70", "195"])
-        self.assertNotIn("can still be bought", self.run_()["total"][2])      # nothing is over: the total says it
+        one = copy.deepcopy(READ)
+        one["totals"][1] = [*cell(1000, 210, 225, 70), None, 495]
+        self.assertNotIn("can still be bought", self.run_(otb_read=one)["total"][2])      # nothing is over or planned: the total says it
 
     def test_the_season_opens_on_last_month_with_a_budget_in_each_cell_and_what_is_open_under_it(self):
         out = self.run_()
@@ -86,8 +99,8 @@ class BudgetTest(Page):
         self.assertEqual(out["heads"], ["Category", "January 2027 is over", "February 2027 this month", "March 2027", "All 3 months"])
         # the first level, and what has a budget under it; not Court, nor Wellies
         self.assertEqual([[r[0].replace("+", "").replace("−", "").strip(), *r[1:]] for r in out["season"]],
-                         [["Shoes", ["900", "900 left over"], ["1,000", "495 open"], [""], "1,900"], ["Trail", [""], ["300", "100 over"], [""], "300"], ["Boots", [""], ["", "50 bought"], [""], ""]])
-        self.assertEqual(out["total"], ["All budgets", "900 900 left over", "1,000 495 open", "", "1,900"])
+                         [["Shoes", ["900", "900 left over"], ["1,000", "495 open 395 after what is planned"], [""], "1,900"], ["Trail", [""], ["300", "100 over"], [""], "300"], ["Boots", [""], ["", "50 bought"], [""], ""]])
+        self.assertEqual(out["total"], ["All budgets", "900 900 left over", "1,000 495 open 395 can still be bought", "", "1,900"])
         self.assertEqual((out["company"], out["read"], out["older"]), (None, "Orders and receipts read 12 Feb 2027, 09:40.", ""))
         self.assertIn("In USD, at cost.", out["how"])
 
@@ -96,7 +109,7 @@ class BudgetTest(Page):
         self.assertEqual((title, heads), ("February 2027", ["Category", "Budget", "Arrived", "Still to come", "Late", "Open", "Planned", "Open after what is planned"]))
         self.assertEqual(rows[0][1:], ["1,000", "210", "225", "70", "495", "100", "395"])
         self.assertIn("Counts the categories under it too; their own budgets add to 300.", rows[0][0])
-        self.assertEqual((rows[1][5], rows[2][1], total), ("-100", "–", ["All budgets", "1,000", "210", "225", "70", "495", "100", "395"]))
+        self.assertEqual((rows[1][5], rows[2][1], total), ("-100", "–", ["All budgets", "1,000", "210", "225", "70", "495 395 can still be bought", "100", "395"]))
         self.assertIn("No budget: not in the total.", rows[2][0])
         title, heads, rows, _t = self.run_(["press", "Show January 2027 figure by figure"])["month"]      # over: it cannot be spent, and nothing comes in it any more
         self.assertEqual((title, heads, len(rows)), ("January 2027", ["Category", "Budget", "Arrived", "Left over"], 1))
@@ -145,7 +158,7 @@ class BudgetTest(Page):
 
     def test_a_reader_reads_and_has_no_box(self):
         out = self.run_(open={**OPEN, "plans": False})
-        self.assertEqual((out["season"][0][1:3], out["how"]), (["900 900 left over", "1,000 495 open"], "Budgets are typed by a planner or an approver. In USD, at cost."))
+        self.assertEqual((out["season"][0][1:3], out["how"]), (["900 900 left over", "1,000 495 open 395 after what is planned"], "Budgets are typed by a planner or an approver. In USD, at cost."))
 
     def test_what_is_behind_a_figure(self):
         got = {"state": "ok", "all": 95, "more": 0, "lines": [["PO-1", "Shoes Co", "2027-01-20", 0, 1, 70], ["PO-2", "Boot Co", "2027-02-25", 1, 0, 25]]}
@@ -261,7 +274,7 @@ class MakeTest(Page):
         out = self.make(["click", "take"])
         self.assertEqual((self.sent(out, "otb_plan_set"), out["asked"]), ([], "This sets 1 budget, for March 2027. 1 takes the place of a budget that is there."))
         out = self.make(["click", "take"], ["click", "take-yes"], otb_plan_set={**PUT, "set": 1})
-        self.assertEqual(out["note"], "1 budget is set. 1 took the place of a budget that was there.")
+        self.assertEqual(out["note"], "1 budget is set for Shoes. 1 took the place of a budget that was there.")
         same = copy.deepcopy(PLAN)
         same["rows"][1][2][1][8] = 727
         self.assertEqual([(o["note"], self.sent(o, "otb_plan_set")) for o in [self.make(["click", "take"], otb_plan=same)]], [("Every planned intake here is the budget already.", [])])
@@ -289,7 +302,7 @@ class MakeTest(Page):
         under = copy.deepcopy(PLAN)
         under["rows"][2][2] = [plan(5), plan(5)]
         out = self.make(["find", "trail"], ["fill", "5", "8"], otb_plan=under, otb_plan_set={**under, "set": 2, "said": []})
-        self.assertEqual((self.sent(out, "otb_plan_set")[0]["fill"]["categories"], out["making"]["scope"][0], out["boxes"]), (["Trail"], "The category shown", ["", ""]))
+        self.assertEqual((self.sent(out, "otb_plan_set")[0]["fill"]["categories"], out["making"]["scope"][0], out["boxes"]), (["Trail"], "The category shown", ["", "8"]))      # the weeks stand for the next department; a percentage does not
         out = self.make(["choose", "scope", "Boots"], ["find", "trail"], ["fill", "5", ""], otb_plan=under)      # the one she picked stays picked
         self.assertEqual(self.sent(out, "otb_plan_set")[0]["fill"]["categories"], ["Boots"])
 

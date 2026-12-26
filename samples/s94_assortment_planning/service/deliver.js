@@ -38,8 +38,13 @@
 
   /* ── a new one: what to send ── */
   function start() {
-    S.doc = null; S.goods = []; S.sel = {}; ["title-f", "by-f", "again", "send", "told", "items-card", "stores-card", "goods-box", "who-card"].forEach(function (x) { show(x, false); }); show("new", true); show("by-f", true); $("by").disabled = false; $("which").value = "";
+    S.doc = null; S.goods = []; S.sel = {}; S.nothing = {}; ["title-f", "by-f", "again", "send", "told", "items-card", "stores-card", "goods-box", "who-card"].forEach(function (x) { show(x, false); }); show("new", true); still(); show("by-f", true); $("by").disabled = false; $("which").value = "";
     pickFrom(S.from);
+  }
+  function still() {      /* what is not carried out yet, on the page and not only in its list: she asked what is still to go out, and it looked empty */
+    var box_ = put($("still")), open = S.open.filter(function (o) { return !o[3] || (o[4] || "").indexOf("Carried out") < 0; }); show("still", open.length > 0); if (!open.length) return; box_.appendChild(make("b", "", "Not carried out yet"));
+    open.slice(0, 8).forEach(function (o) { var p = make("p"), b = make("button", "ivn-btn rng-link", o[1]); b.type = "button"; b.dir = "auto"; b.addEventListener("click", function () { S.stores = {}; show("new", false); note("Opening…"); load(o[0]); }); p.appendChild(b); p.appendChild(make("span", "ivn-muted", ": " + (o[3] ? o[4] || "being drafted" : "not sent yet"))); box_.appendChild(p); });
+    if (open.length > 8) box_.appendChild(make("p", "ivn-muted", n(open.length - 8) + " more under Goods to send."));
   }
   function pickFrom(how) {
     S.from = how; $("from-receipt").setAttribute("aria-pressed", how === "receipt" ? "true" : "false"); $("from-here").setAttribute("aria-pressed", how === "receipt" ? "false" : "true");
@@ -110,7 +115,7 @@
     var job = ++S.job;
     post("out_show", { name: name }).then(function (a) {
       if (job !== S.job) return; if (a.state !== "ok") { if (S.doc) draw(); note(a.why || "It could not be opened. Try again.", true); return; }
-      note(""); S.doc = a.doc; S.items = a.items; show("who-card", false); S.open = a.open; S.stores = {}; list(); var gs = groups(); if (!gs.some(function (g) { return g.key === S.at; })) { S.at = gs.length ? gs[0].key : ""; S.size = ""; }
+      note(""); if (!S.doc || S.doc.name !== a.doc.name) S.nothing = {}; S.doc = a.doc; S.items = a.items; show("who-card", false); S.open = a.open; S.stores = {}; list(); var gs = groups(); if (!gs.some(function (g) { return g.key === S.at; })) { S.at = gs.length ? gs[0].key : ""; S.size = ""; }
       draw(); if (then) then();
     });
   }
@@ -167,18 +172,21 @@
       box_.appendChild(make("p", "", many(some.length, "store") + (some.length === 1 ? " gets " : " get ") + many(sum(some, function (r) { return r[1]; }), "unit") + (d.draft ? "." : ", as it was sent."))); a.said.forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; box_.appendChild(p); });
       heads("who-heads", [["Store"], ["Gets in all", 1], ["Has of these", 1], ["Coming", 1], ["Why nothing"]]);
       a.rows.forEach(function (r) { var tr = make("tr"); tr.appendChild(storeCell(r[0])); [r[1], r[2], r[3]].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); tr.appendChild(make("td", "ivn-muted", r[4])); body.appendChild(tr); });
-      S.whose = a.rows;
+      S.whose = a.rows; if (S.copy) copyWho();
     });
   }
-  function copyWho() { if (!S.whose) { ivnKit.toast("Still working it out. Press it again in a moment."); return; } window.rngCopy([[S.doc.allocation_title, "Gets in all", "Has of these", "Coming", "Why nothing"]].concat(S.whose)); }
+  function copyWho() { S.copy = !S.whose; if (S.copy) return;      /* copied once it is worked out */
+    var d = S.doc, held = heldBack(); window.rngCopy([[S.doc.allocation_title, "Gets in all", "Has of these", "Coming", "Why nothing"]].concat(S.whose, [["All stores"].concat([1, 2, 3].map(function (k) { return sum(S.whose, function (r) { return r[k]; }); }))], held > 0 ? [["Stays at the warehouse" + (d.rest_on ? ", to go out on " + said(d.rest_on) : ""), held]] : [])); }
+  function heldBack() { return sum(S.items, function (x) { return Math.max(0, x.may - x.goes_out); }); }
 
   /* ── the day what is held back goes out: a note of hers, on the delivery ── */
-  function drawRest() {
-    var d = S.doc, held = sum(S.items, function (x) { return Math.max(0, x.may - x.goes_out); }), on = !d.canceled && (d.rest_on || held > 0 && !!d.worked || d.sent && d.receipt); show("rest-f", !!on); if (!on) return;
-    var i = $("rest"); if (document.activeElement !== i) i.value = d.rest_on || ""; $("rest-l").textContent = d.draft && held ? "The " + n(held) + " that stay go out on" : "What stays goes out on";
+  function drawRest(back) {
+    var d = S.doc, held = heldBack(), on = !d.canceled && (d.rest_on || held > 0 && !!d.worked || d.sent && d.receipt); show("rest-f", !!on); if (!on) return;
+    var i = $("rest"); if (back || document.activeElement !== i) i.value = d.rest_on || ""; $("rest-l").textContent = d.draft && held ? "The " + n(held) + " that stay go out on" : "What stays goes out on";
   }
   function setRest(v) {
-    var d = S.doc, name = d.name; if (v === (d.rest_on || "") || v && v < "2000") return;      /* a year half typed */ note("");
+    var d = S.doc, name = d.name; if (v === (d.rest_on || "") || v && v < "2000") return;      /* a year half typed */
+    if (v && v < S.today) { note(said(v) + " has gone by. Pick the day the rest is to go out.", true); drawRest(true); return; }      /* the slip of every January: nobody would ever be told */ note("");
     inTurn(function () { return post("out_set", { name: name, items: [], rest_on: v }).then(function (a) { if (a.state !== "ok") { note(a.why || "The day was not saved. Pick it again.", true); return; } d.rest_on = v; if (S.doc === d) told(); }); });
   }
 
@@ -193,11 +201,11 @@
     var x = S.size ? g.items.filter(function (i) { return i.name === S.size; })[0] : g.items.length === 1 ? g.items[0] : null; $("stays").textContent = x ? x.wrong || x.stays || "" : ""; $("stays").className = "rng-foot" + (x && x.wrong ? " rng-warn" : "");
     if (x) oneSize(g, x); else allSizes(g);
   }
-  function tickBox(store, on, names, some) { var i = make("input"); i.type = "checkbox"; i.checked = on; i.indeterminate = !!some; i.disabled = !can(); i.setAttribute("aria-label", "Send to " + store); i.addEventListener("change", function () { set(names, null, { store: store, ticked: i.checked ? 1 : 0 }); }); return i; }
+  function tickBox(store, on, names, some) { var i = make("input"); i.type = "checkbox"; i.checked = on; i.indeterminate = !!some; i.disabled = !can(); i.setAttribute("aria-label", "Send to " + store); i.addEventListener("change", function () { delete S.nothing[store]; set(names, null, { store: store, ticked: i.checked ? 1 : 0 }); }); return i; }
   function everything(put_, store) { for (var i = 0; i < S.items.length; i += 60) set(S.items.slice(i, i + 60).map(function (x) { return x.name; }), put_, store); }      /* some items a call, one call after the other */
   function nothing(td, store, off) {      /* a tick is one item's: a store that is shut wants nothing of the whole delivery */
-    if (!off || !can() || groups().length < 2) return; var b = make("button", "ivn-btn rng-link", "Send it nothing of this delivery"); b.type = "button"; b.setAttribute("aria-label", "Send " + store + " nothing of this delivery");
-    b.addEventListener("click", function () { everything(null, { store: store, ticked: 0 }); ivnKit.toast(store + " is off every item of this delivery."); }); if (td.textContent) td.appendChild(make("br")); td.appendChild(b);
+    if (!off || !can() || groups().length < 2) return; if (S.nothing[store]) { if (td.textContent) td.appendChild(make("br")); td.appendChild(make("b", "", "It gets nothing of this delivery")); return; } var b = make("button", "ivn-btn rng-link", "Send it nothing of this delivery"); b.type = "button"; b.setAttribute("aria-label", "Send " + store + " nothing of this delivery");
+    b.addEventListener("click", function () { S.nothing[store] = 1; everything(null, { store: store, ticked: 0 }); ivnKit.toast(store + " is off every item of this delivery."); }); if (td.textContent) td.appendChild(make("br")); td.appendChild(b);
   }
   function gets(x, line) {      /* what a store gets, typed over where a person wants; emptied, it is the split's again */
     var u = unit(x), i = box(line[TICKED] ? line[GETS] / u : null, line[STORE] + " gets" + (x.size ? ", size " + x.size : ""), function (v) { set([x.name], null, { store: line[STORE], gets: v == null ? null : v * u }); }, !can()); if (line[TYPED]) { i.className += " is-typed"; i.title = "Typed. Empty it to go back to the split."; } return i;
@@ -229,7 +237,7 @@
 
   /* ── what is typed ── */
   function set(names, put_, store) {
-    var name = S.doc.name; note("");
+    var name = S.doc.name; note(""); S.whose = null;      /* the table is of the split before, until it is read again */
     inTurn(function () {
       if (!S.doc || S.doc.name !== name) return; var b = { name: name, items: names, set: put_ || {} }; for (var k in store || {}) b[k] = store[k];
       return post("out_set", b).then(function (a) {
@@ -251,12 +259,12 @@
     show("again", !!d.draft); $("again").disabled = !can(); $("again").textContent = d.worked ? "Work it out again" : "Work it out"; show("send", !!d.draft); $("send").disabled = !can() || !d.worked; show("items-card", S.items.length > 0); told(); drawItems(); drawRest(); drawStores(); who();
   }
   function told() {
-    var d = S.doc, box_ = put($("told")); box_.appendChild(make("p", "", "From " + d.warehouse + (d.receipt ? ", receipt " + d.receipt : "") + "." + (d.draft ? "" : d.drafted ? " " + d.how_far : d.sent ? " Its transfers are being drafted, usually within five minutes." : d.state === "Canceled" ? " It was canceled." : " It stands at " + d.state + ": the next step is under Actions, on the record, under Store allocation in the menu.") + (d.rest_on ? " What stays at the warehouse goes out on " + said(d.rest_on) + "." : "")));
+    var d = S.doc, box_ = put($("told")); box_.appendChild(make("p", "", "From " + d.warehouse + (d.receipt ? ", receipt " + d.receipt : "") + "." + (d.draft ? "" : d.drafted ? " " + d.how_far : d.sent ? " Its transfers are being drafted, usually within five minutes." : d.state === "Canceled" ? " It was canceled." : " It stands at " + d.state + ": the next step is under Actions, on the record, under Store allocation in the menu.") + (d.rest_on && (!d.draft || heldBack() > 0) ? " What stays at the warehouse goes out on " + said(d.rest_on) + "." : "")));
     (d.shared_again + "\n" + d.needs_look).split("\n").filter(Boolean).forEach(function (w) { var p = make("p", "rng-warn", w); p.dir = "auto"; box_.appendChild(p); });
     if (d.draft) box_.appendChild(make("p", "ivn-help", "Not needed? Open it under Store allocation, in the menu, and take Cancel under Actions."));
     if (d.transfers.length) {
       var t = make("table", "rng-by"), h = make("tr"), b = make("div", "rng-by-box"); [["Store"], ["Transfer"], ["Drafted", 1], ["Moved", 1], ["What became of it"]].forEach(function (x) { h.appendChild(make("th", x[1] ? "is-num" : "", x[0])); }); t.appendChild(h);
-      d.transfers.forEach(function (r) { var tr = make("tr"); tr.appendChild(storeCell(r[0])); tr.appendChild(make("td", "", r[1])); tr.appendChild(make("td", "is-num", n(r[2]))); tr.appendChild(make("td", "is-num", r[3] ? n(r[3]) : "")); tr.appendChild(make("td", "", r[4])); t.appendChild(tr); }); b.appendChild(t); box_.appendChild(b);
+      d.transfers.slice().sort(function (a, b) { return (b[4] === "Drafted") - (a[4] === "Drafted"); }).forEach(function (r) { var tr = make("tr"); tr.appendChild(storeCell(r[0])); tr.appendChild(make("td", "", r[1])); tr.appendChild(make("td", "is-num", n(r[2]))); tr.appendChild(make("td", "is-num", r[3] ? n(r[3]) : "")); tr.appendChild(make("td", "", r[4])); t.appendChild(tr); }); b.appendChild(t); box_.appendChild(b);
       box_.appendChild(make("p", "ivn-help", "The warehouse submits each transfer, under Stock Entry. To cancel, open this under Store allocation, in the menu, and take Cancel under Actions: the drafts go."));
     }
     show("told", true);

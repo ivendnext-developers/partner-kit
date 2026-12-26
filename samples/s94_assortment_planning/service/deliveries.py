@@ -93,7 +93,7 @@ class SendToStores:
             if not r.get("receipt"):
                 out.append(f"{r['allocation_title']}: what was held back was to go out on {rng.said(r['rest_on'])}. Send it from What is there now; then open this one and take the day away.")
             elif rng.day(days[r["receipt"]]) <= today and (left := sum(self.brought(door, seen.site, r["receipt"], r["warehouse"]).values())):
-                out.append(f"{r['allocation_title']}: {rng.n(left)} held back at {r['warehouse']} were to go out on {rng.said(days[r['receipt']])}. Pick receipt {r['receipt']} below to send them.")
+                out.append(f"{r['allocation_title']}: the rest was to go out on {rng.said(days[r['receipt']])}. {rng.n(left)} of receipt {r['receipt']} are still at {r['warehouse']}: pick it below to send them.")
         return out
 
     @staticmethod

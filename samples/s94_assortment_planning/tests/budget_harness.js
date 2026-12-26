@@ -36,6 +36,7 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
     if (what === "during") { fire($("again"), "click"); const i = box(a); i.focus(); i.value = b; await rest(); }      // half typed while the page is reading
     if (what === "switch") { for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); } $("company").value = b; fire($("company"), "change"); }      // and on to the other company at once
     if (what === "key") { const i = box(a); i.focus(); fire(i, "keydown", { key: b }); }
+    if (what === "focused") { const i = box(a); i.selected = false; fire(i, "focus"); const was = page.prevented || 0; fire(i, "mouseup"); page.focused = [i.selected, (page.prevented || 0) - was]; }
     if (what === "copy") { page.copied = {}; fire($("week-card"), "copy", { clipboardData: { setData: (k, v) => { page.copied[k] = v; } } }); }
     if (what === "paste") fire(box(a), "paste", { clipboardData: { getData: () => b } });
     await rest();
