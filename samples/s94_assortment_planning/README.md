@@ -25,13 +25,13 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 
 ![Start from what sold: the first plan of a category, suggested from what at least half of a cluster's stores sold](screenshots/04_start_from_what_sold.png)
 
-![Buy: a quantity a store for each new item, what each size gets in all, how many weeks of sales that is, and what needs a look](screenshots/08_buy.png)
+![Buy: first orders typed as weeks of sales, a store or a shared total, with a clearance left out of the rate, and above them what the change leaves of its month's budget](screenshots/08_buy.png)
 
 ![The sizes of one line: what each sold, the share it gets, a share typed over it, and what the stores get](screenshots/09_buy_sizes.png)
 
 ![A total shared: the rule, its figures on this line, and what each store gets](screenshots/10_shared.png)
 
-![Send to stores: a delivery split among nine stores, one style held to a least and a most with a part kept back, and what each store gets of each size](screenshots/11_send_to_stores.png)
+![Send to stores: which stores get nothing and why, a part of one style kept back until 15 January, and what each store gets of each size](screenshots/11_send_to_stores.png)
 
 ![Open to buy: a season of budgets by category and month with what is open under each, and one month figure by figure](screenshots/13_open_to_buy.png)
 
@@ -40,6 +40,8 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 ![By week: last week by category beside last year and the plan, and one category week by week with where its season ends](screenshots/15_by_week.png)
 
 ![A store's categories: which of them holds it back, beside what the plan asks of it](screenshots/16_one_stores_week.png)
+
+![The styles and sizes behind one category of a store: what lost most on last year first, with the sizes there are none left of](screenshots/17_one_stores_styles.png)
 
 ![One size: what each store sells, has and gets, and what it ends with](screenshots/12_send_one_size.png)
 
