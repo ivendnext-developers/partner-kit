@@ -71,14 +71,18 @@ class SaidTest(Firsts):
         self.assertEqual(len(said), 2)
         for x in said:
             self.assertIn("With its 2 colors here, about 5 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", x)
+        packs = self.d.change("Packs", *(("Add", f"TR2/{z}", "Main street", {**SAME, "similar_item": "RUNNER", "a_store_gets": 2, "in_packs": 1, "by_size": "9: 2, 10: 4", "from_date": ahead(30)}) for z in ("Slate", "Sand")), **SEASON)
+        self.send(packs)                                     # two packs of six in each color: 24 a store, whether a pack's size is typed or its sizes are
+        self.assertIn("With its 2 colors here, about 10 weeks", next(x["what_happens"] for x in self.d.all(rng.LINE) if x["range_change"] == packs))
         self.send(one := self.launch(title="One"))
         self.assertIn("About 3 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", self.line(one)["what_happens"])
 
     def test_what_will_not_come_is_read_first_and_a_small_thing_many_lines_share_once(self):
         small = [f"TR2, {z}: in 3 stores the first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive. 9 at Oak Street: first 1, level 1, reorders 3." for z in ("Slate", "Sand")]
         look = [small[0], "TR2, Slate: RUNNER was not made in it, so 2 sizes start from Black, the color that sold most in these stores.", small[1], "LARK: no starting level in 2 stores. Nothing will be ordered for it there."]
-        self.assertEqual(rng.worst_first(look), [look[3], look[1], "The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: TR2, Sand, TR2, Slate. Each line says in which stores."])
+        self.assertEqual(rng.worst_first(look), [look[3], look[1], "The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: TR2, Sand, TR2, Slate. Each line says in how many stores."])
         self.assertEqual(rng.worst_first([small[0], look[1]]), [look[1], small[0]])      # one line's stays as it is
+        self.assertEqual(len(rng.worst_first([*small, *(x.replace("3 stores", "6 stores") for x in small)])), 1)      # the same colors in a second cluster
 
 
 class DraftTest(Firsts):

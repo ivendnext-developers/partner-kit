@@ -120,8 +120,11 @@ class RateTest(unittest.TestCase):
         r = trading(of, {"Running": [60000, 0]}).at_rate("Running", -4, 5)
         self.assertEqual((r["by"], r["moved"], round(r["sells"]), round(r["ends"]), round(r["worth"], 1), r["out"]), ("last year", -25.0, 4 * 30000 + 6 * 9000, 33000, 22.0, None))
         self.assertEqual(week.rate_said(r, "Boots"), ["At the pace of the last 4 weeks, 25% below the same weeks last year, Boots sells 174,000 this season at selling price, and ends it with 33,000 of stock at cost, 22.0 weeks' worth."])
-        more = trading(of, {"Running": [200000, 0]}).at_rate("Running", -4, 5)      # 173,000 left; 42 weeks at 1,500 are 63,000, then Christmas comes again and takes 15,000 a week, which last year says up to the week a year from now
-        self.assertEqual((more["worth"], week.rate_said(more, "Boots")[0].endswith("173,000 of stock at cost, more than a year's worth.")), (None, True))
+        # 131,000 at cost left: 42 weeks at 1,500 are 63,000; the four before next Christmas sell 25% less than this one's 30,000, 11,250 each at cost: 45,000; 23,000 at 4,500 a week are 5.1 more. It is looked for a year long after the season, not to a year from now
+        more = trading(of, {"Running": [158000, 0]}).at_rate("Running", -4, 5)
+        self.assertEqual((round(more["ends"]), round(more["worth"], 1)), (131000, 51.1))
+        huge = trading(of, {"Running": [400000, 0]}).at_rate("Running", -4, 5)
+        self.assertEqual((huge["worth"], week.rate_said(huge, "Boots")[0].endswith("373,000 of stock at cost, more than a year's worth.")), (None, True))
 
     def test_where_last_year_sold_next_to_nothing_in_those_weeks_the_rate_itself_is_carried(self):
         """A season's first weeks: 10 a week for 1 last year, and last year's weeks to come sold 100: a thousand a week nobody sells. The rate stands: 10. At a quarter of what is to come (25 for 100) last year counts."""

@@ -40,7 +40,7 @@ STORE = ["store", "ticked", "a_week", "has", "coming", "most", "gets", "typed", 
 TYPED = ("send_percent", "send_now", "least", "most", "in_cases")
 CHAIN = "Goods are sent out for the whole chain, and your login is kept to some of its stores. Ask a planner who sees them all."
 NOT_DRAFT = "This was sent to the warehouse already. To change what a store gets, correct its transfer in iVendNext, or cancel this under Store allocation and make a new one."
-LOOKED_AT = 8                                              # allocations whose transfers are read as the page opens: two reads and a save each
+LOOKED_AT, LOOK_S = 8, 5.0                                 # allocations whose transfers are read as the page opens, two reads and a save each, and for how long
 
 
 class SendToStores:
@@ -52,8 +52,14 @@ class SendToStores:
         """What the page needs before anything is picked. The last few that were sent are looked at now: the list says what became of them, and the pass looks once a day."""
         if seen.only is not None:
             return {"elsewhere": CHAIN}
+        start = time.monotonic()
         for doc in door.rows(rng.ALLOCATION, HEAD, [["drafted_on", "is", "set"], ["carried_out", "=", 0], ["canceled_on", "is", "not set"]], order_by="modified desc", limit=LOOKED_AT):
-            self.follow_one(door, seen.site, doc)
+            if time.monotonic() - start > LOOK_S:
+                break
+            try:
+                self.follow_one(door, seen.site, doc)
+            except TenantError:                              # the page opens all the same; the pass looks again tonight
+                pass
         depth, stack = [], []
         for g in sorted(seen.groups.values(), key=lambda g: g["lft"]):
             while stack and stack[-1] < g["lft"]:
@@ -257,13 +263,13 @@ class SendToStores:
         every = site.items({x["style"] for x in items} | {x["item"] for x in items})
         ranged = self.in_range(site, every, [x["item"] for x in items if x["item"] in every.row], doc["warehouse"])
         stores = {s for x in ranged.values() for s in x}
-        mine = {x["item_group"] for x in items if x.get("item_group")}      # each item by its own category; by the item, one reading of the smallest group that holds them all
-        weights = was if was.get("since") == since else {"since": since, "by": by, "week": {}, "groups": [site.group_of(mine)] if by == send.BY_ITEM else sorted(mine) or [""]}
-        lacks = lambda g: sorted(s for s in stores if g not in weights["week"].get(s, {}))      # noqa: E731
-        while (g := next((g for g in weights["groups"] if lacks(g)), None)) is not None and time.monotonic() - start < WORK_S:
-            for s, w in self.weeks(site, lacks(g)[:3], g, weights, items, every).items():
-                weights["week"].setdefault(s, {})[g] = w
-        left = {s for g in weights["groups"] for s in lacks(g)}
+        mine = {x["item_group"] for x in items if x.get("item_group")}
+        weights = was if was.get("since") == since else {"since": since, "by": by, "week": {}, "group": site.group_of(mine)}
+        left = sorted(stores - set(weights["week"]))
+        about = {r["name"]: r["item_group"] for r in by_names(lambda b: door.rows("Item", ["name", "item_group"], [["item_group", "in", b]]), mine)} if left and by != send.BY_ITEM else {}
+        while left and time.monotonic() - start < WORK_S:
+            some, left = left[:3], left[3:]
+            weights["week"].update(self.weeks(site, some, weights, items, every, about))
         door.update(rng.ALLOCATION, doc["name"], {"weights": json.dumps(weights), "share_by": by, "worked": 0})
         while not left and todo and time.monotonic() - start < WORK_S:
             some, todo = todo[:AT_ONCE], todo[AT_ONCE:]
@@ -284,13 +290,18 @@ class SendToStores:
     def key(x: dict) -> str:
         return json.dumps([x["style"], rng.fold(x.get("color"))])
 
-    def weeks(self, site: Site, stores: list, group: str, weights: dict, items: list, every: rng.Items) -> dict:
-        """{store: a week of what it sold of a category}, or, by the item, {store: {a style and color: a week of it, its sizes together}}."""
+    def weeks(self, site: Site, stores: list, weights: dict, items: list, every: rng.Items, about: dict) -> dict:
+        """{store: {a category of the delivery: a week of what it sold of it}}, or, by the item, {store: {a style and color: a week of it, its sizes together}}. A store's report is run once, for the smallest item
+        group that holds the whole delivery, and added up by ``about`` {item: its category}: a truck of six categories takes no longer than one of one."""
         last = site.today - datetime.timedelta(days=1)
         first = last - datetime.timedelta(days=(send.ITEM_DAYS if weights["by"] == send.BY_ITEM else send.CATEGORY_DAYS) - 1)
-        lines = site.sold(stores, group, first, last, {z for s in {x["style"] for x in items} for z in every.opened(s)}, time.monotonic() + REPORT_MOST_S)
+        lines = site.sold(stores, weights["group"], first, last, set(about) or {z for s in {x["style"] for x in items} for z in every.opened(s)}, time.monotonic() + REPORT_MOST_S)
         if weights["by"] != send.BY_ITEM:
-            return {s: round(site.weeks[s], 3) for s in stores}
+            out = {s: dict.fromkeys(about.values(), 0.0) for s in stores}
+            for s, got in lines.items():
+                for i, r in got.items():
+                    out[s][about[i]] += rng.a_day(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
+            return {s: {g: round(w, 3) for g, w in x.items()} for s, x in out.items()}
         options = {self.key(x): x for x in items}
         return {s: {k: round(w, 3) for k, x in options.items() if (w := rng.week_at(x["style"], s, every, lines, first, last, x.get("color") or ""))} for s in stores}
 
@@ -299,7 +310,7 @@ class SendToStores:
         was, out = {s["store"]: s for s in x["stores"]}, []
         for s, (most, tick, note) in ranged.items():
             w, old = weights["week"].get(s) or {}, was.get(s)
-            w = next(iter(w.values()), {}).get(self.key(x)) if weights["by"] == send.BY_ITEM else w.get(x.get("item_group") or "")
+            w = w.get(self.key(x) if weights["by"] == send.BY_ITEM else x.get("item_group") or "")
             there, coming = has.get((x["item"], s)) or (0.0, 0.0)
             out.append({"store": s, "ticked": int(rng.num(old["ticked"])) if old else int(tick), "a_week": rng.num(w), "has": there, "coming": coming, "most": most,
                         "gets": rng.num(old["gets"]) if old else 0.0, "typed": int(rng.num(old["typed"])) if old else 0, "ends_with": 0.0, "note": note})

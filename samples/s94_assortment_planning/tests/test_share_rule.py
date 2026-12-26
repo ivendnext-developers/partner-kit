@@ -72,6 +72,20 @@ class FlagshipTest(Firsts):
         self.assertEqual({k: x[k] for k in LAUNCH}, LAUNCH)      # the rule's four figures stand on the line now
         self.assertNotIn("a_store_gets", {k for k, v in x.items() if v})
 
+    def test_a_size_that_no_store_gets_at_first_is_no_word_that_the_warehouse_was_told_nothing(self):
+        """The walk of 26 December 2026: the change bought 190 pairs for the center, and said of the same shoe *none in stock or on order: buy it for the warehouse first*, for the sizes a store got none of."""
+        c = self.plan(16, share_rule="", least_a_store=0, most_a_store=0, held_back=0)
+        self.send(c)
+        self.assertIn(0, [q for s, v in self.by_store(c).items() if s != "Central" for q in v])
+        self.assertNotIn("none in stock or on order", self.c(c)["needs_look"])
+
+    def test_nothing_to_buy_is_said_where_the_warehouse_has_it_all(self):
+        for z in self.two.values():
+            self.d.put("Bin", f"{z}@Central", item_code=z, warehouse="Central", actual_qty=500, ordered_qty=0, indented_qty=0)
+        c = self.plan()
+        self.send(c)
+        self.assertEqual(self.c(c)["first_orders"].split("\n")[1], "Nothing is to be bought: the warehouses have it.")
+
     def test_what_the_whole_buy_costs_has_what_is_held_back_in_it(self):
         """The walk of 26 December 2026: 490 pairs for the stores read 20,150 at cost, and the 60 held back stood beside them without their 2,700. Here 288 go to stores and 192 stay, at 50 each: 24,000."""
         for z in self.two.values():

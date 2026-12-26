@@ -110,6 +110,11 @@ class ReadTest(Money):
         late, comes = (self.otb("lines", what=w, category="Shoes", month=FEB) for w in ("late", "to_come"))
         self.assertEqual(([(x[2], x[4], x[5]) for x in late["lines"]], [(x[2], x[4], x[5]) for x in comes["lines"]]), ([("2027-02-11", 1, 7)], [("2027-02-12", 0, 11), ("2027-02-20", 0, 13)]))      # each list adds up to its figure
 
+    def test_what_is_late_is_listed_where_the_first_budget_is_a_later_month(self):
+        self.d.buy("SHOE", 1, 70, "2027-02-05")
+        a = self.put(("Shoes", "2027-03", "500"))
+        self.assertEqual((self.cell(a, "Shoes")[3], self.otb("lines", what="late", category="Shoes", month=FEB)["all"]), (70, 70))
+
     def test_more_lines_than_one_read_holds(self):
         was, budgets.PAGE = budgets.PAGE, 4
         self.addCleanup(setattr, budgets, "PAGE", was)

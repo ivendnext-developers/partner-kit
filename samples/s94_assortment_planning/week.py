@@ -168,12 +168,12 @@ class Trading:
             out = k if here < 0 and out is None else out
         ends = stock - sum(costs)
 
-        def lasts(held: float) -> float | None:              # how many of the weeks after the season it covers; past what last year says, None
+        def lasts(held: float) -> float | None:              # how many of the weeks after the season it covers; more than a year of them, None
             if not known:
                 return held / cost if cost > 0 else None
             k, n = b + 1, 0.0
-            while held > 0 and k < YEAR:
-                c = cost * part(k)
+            while held > 0 and n < YEAR:
+                c = cost * part(k % YEAR)                    # past a year from now the same weeks come round again
                 if c >= held:
                     return n + held / c
                 held, k, n = held - c, k + 1, n + 1

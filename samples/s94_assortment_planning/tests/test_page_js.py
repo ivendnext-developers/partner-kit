@@ -204,6 +204,8 @@ class PageTest(unittest.TestCase):
         self.assertEqual([s[0] for s in out["sent"]], ["lines"])
         self.assertEqual(sorted((x["item"], x["cluster"], x["does"], x["from_date"], x["last_day"], x["stop_on"]) for x in out["sent"][0][1]["put"]), [("half", "Main street", "Add", "2027-03-01", "2027-08-31", ""), ("less", "Small", "Add", "2027-03-01", "2027-08-31", "")])
         self.assertIn("Look at the two days", self.run_("first", grid=grid, season=["2027-03-01", "2027-02-01"])["said"][0])
+        alone = self.run_("first", grid=grid, season=["", "2027-02-28"], answers={"lines": made})      # boots that sell now and end with February: the last day alone, from today, and nothing is sent
+        self.assertEqual(([s[0] for s in alone["sent"]], {(x["from_date"], x["last_day"]) for x in alone["sent"][0][1]["put"]}), (["lines"], {("2027-02-12", "2027-02-28")}))
         words = self.run_("first", grid=grid, season=["", ""], answers={"start": "lost"})
         self.assertEqual(words["bar"], ["Not now", "Make this the range and send it for approval"])      # the button says what it does
         self.assertIn("from today, and sends it for approval", words["words"])
@@ -232,6 +234,9 @@ class PageTest(unittest.TestCase):
         out = self.run_("many", grid=GRID, does="Add", sel=["road", "tempo"], at=[1], last="2027-08-31")
         self.assertEqual((out["last"], [x["last_day"] for x in out["lines"]]), (True, ["2027-08-31"] * 2))
         self.assertFalse(self.run_("many", grid=GRID, does="Take out", sel=["road"], at=[1])["last"])
+        out = self.run_("many", grid=GRID, does="Add", sel=["runner", "road"], at=[0, 1], last="2027-08-31")      # runner is in the range of both, road of one: they get their last day, as from the box of a cell
+        self.assertEqual(sorted((x["item"], x["cluster"], x["does"], x["last_day"], x["stop_on"]) for x in out["lines"]), [("road", "Main street", "Take out", "2027-08-31", ""), ("road", "Small", "Add", "2027-08-31", ""), ("runner", "Main street", "Take out", "2027-08-31", ""), ("runner", "Small", "Take out", "2027-08-31", "")])
+        self.assertIn("3 are in the range already and get this last day alone.", out["count"])
         # a line of hers that said the opposite of what she asks for now, where the range says it already, goes, and the box says so before the press
         out = self.run_("many", grid=GRID, does="Take out", sel=["runner 2"], at=[0], lines=[line("runner 2", name="L7")])
         self.assertEqual((out["lines"], out["off"]), ([], ["L7"]))

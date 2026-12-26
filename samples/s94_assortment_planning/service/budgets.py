@@ -341,7 +341,7 @@ class OpenToBuy:
             if what == "older":
                 got = self.otb_coming(door, company, services, [POI, "schedule_date", "<", min(otb.first_day(first).isoformat(), before) if first else before])
             else:
-                since = (otb.first_day(first) if first and what == "late" else otb.first_day(now) if what == "late" else max(otb.first_day(m), site.today) if m == now else otb.first_day(m)).isoformat()      # what is late has a figure of its own: a list adds up to the one that was pressed
+                since = (otb.first_day(min(first or now, now)) if what == "late" else max(otb.first_day(m), site.today) if m == now else otb.first_day(m)).isoformat()      # what is late has a figure of its own: a list adds up to the one that was pressed
                 until = (site.today - datetime.timedelta(days=1) if what == "late" else otb.last_day(m)).isoformat()
                 got = by_names(lambda b: self.otb_coming(door, company, services, [POI, "item_group", "in", b], [POI, "schedule_date", ">=", since], [POI, "schedule_date", "<=", until]), mine)
             by = {}

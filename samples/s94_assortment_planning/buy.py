@@ -518,7 +518,7 @@ class First:
         three weeks. A color set beside one color of the similar item stands by itself."""
         others = [x for x in plan.lines if x is not line and line.get("color") and x.get("color") and not line.get("similar_color") and not x.get("similar_color") and asks(x) and x["item"] == line["item"]
                   and (x.get("cluster"), x.get("store"), x.get("similar_item")) == (line.get("cluster"), line.get("store"), line.get("similar_item"))] if line.get("similar_item") else []
-        return q + sum(held_of(x)[0] / stores if by_share(x) else one_store(x)[0] * (num(x.get("pack_size")) if in_packs(x) else 1) for x in others), 1 + len(others)
+        return q + sum(held_of(x)[0] / stores if by_share(x) else one_store(x)[0] * ((sum(one_store(x)[1].values()) or num(x.get("pack_size"))) if in_packs(x) else 1) for x in others), 1 + len(others)
 
     def _words(self, plan, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short, shared=None, curve=None) -> list:
         out, week, packs = [], num(self.week_of.get(line["name"])), num(line.get("a_store_gets")) if in_packs(line) else 0
@@ -663,6 +663,9 @@ class First:
         said_ = [f"{n(s['units'])} {'unit' if s['units'] == 1 else 'units'} for {many(len(s['stores']), 'store')}" + (f", {worth}" if (worth := self._money(s["value"] * s["priced"], s["cost"] * s["costed"])) else "") + "."]
         if s["bought"]:
             said_.append(f"{n(s['bought'])} bought for the warehouses that fill them.")
+        if not s["to_buy"]:
+            said_.append("Nothing is to be bought: the warehouses have it.")
+        elif s["bought"] or s["to_buy"] != s["units"]:
             money = self._money(0, s["buy_cost"] * s["costed"])      # with what a warehouse holds back, and without what it has already
             said_.append(f"To buy in all: {n(s['to_buy'])} {'unit' if s['to_buy'] == 1 else 'units'}" + (f", {money}" if money else "") + ".")
         said_.append(f"{many(sum(kinds.values()), 'draft request')}: " + " and ".join(f"{k} to {w}" for k, w in ((kinds[TO_BUY], "buy"), (kinds[TO_MOVE], "move")) if k) + ". Your buyer submits them: nothing is ordered before that.")

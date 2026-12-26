@@ -268,6 +268,9 @@ def pasted(rows: list, heads: list, items: dict, cells: Cells, today: datetime.d
                 wrong.append(f"{it['name']} at {store or cluster} is in another change, {others[0][6]}, so it was left as it is")
                 continue
             inside, stops = (bool(now), "") if not isinstance(now, list) else (bool(now[0]), now[2])
+            if v and inside and last and not stops:      # in the range already: what the sheet adds is its last day
+                put.append({"item": it["name"], "cluster": cluster, "store": store, "does": rng.OUT, "from_date": None, "stop_on": None, "last_day": last.isoformat(), "similar_item": None})
+                continue
             if v == inside and not (v and stops) or not v and inside and stops and not on:      # No to what leaves already, on its day
                 line = (mine or {}).get((it["name"], "" if store else cluster, store))
                 if line:

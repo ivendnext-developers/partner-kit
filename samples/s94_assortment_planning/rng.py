@@ -487,10 +487,6 @@ class Plan:
             self.now.take(x)
         self.pairs: dict = {}                                # {store: [pair]}
         self.of_line = {x["name"]: self._line(x) for x in lines}
-        buys = {(z, wh) for wh, wants in first.need.items() for z in wants} if first else set()      # what this very change buys for a warehouse is there to send
-        for x in lines:
-            y = self.of_line[x["name"]]
-            y["look"] += self._from_warehouse(x, y.pop("starting", []), buys)
         if first:
             first.warehouses(self)
 
@@ -670,7 +666,7 @@ class Plan:
                 elif count:
                     look.append(f"{one or f'{what}, {ours}'}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
-            out["starting"] = start
+            look += [] if out["first"] else self._from_warehouse(line, start)      # a line with a first order says itself what its warehouse buys
             if self.last < self.today - datetime.timedelta(days=ORDER_LASTS) and (left := {p["store"] for p in start if p.get("returns") and num((self.held.get((p["item"], p["store"])) or {}).get("in_stock")) > 0}):
                 look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Until it sells there again, Reorder Levels by Store offers to lower its level: leave those lines unticked.")
         if line.get("stop_on"):
@@ -708,14 +704,14 @@ class Plan:
             out.append(f"{which}: no starting level in {many(len(stores), 'store')}. " + ("After the first order nothing reorders" if after else "Nothing will be ordered for") + f" {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
         return out
 
-    def _from_warehouse(self, line: dict, start: list, buys: set) -> list:
+    def _from_warehouse(self, line: dict, start: list) -> list:
         """Stores filled from a warehouse nobody was told to buy the item for."""
         dry, what = {}, self.items.named_as(line)
         for p in start:
             if p["request_type"] == TRANSFER:
                 home = self.items.home_of(p["item"], line["item"], (self.stores.get(p["store"]) or {}).get("company"))
                 h = self.held.get((p["item"], home)) or {}
-                if not home or (p["item"], home) not in buys and not (num(self._row(p["item"], home).get("level")) or num(h.get("in_stock")) or num(h.get("on_order"))):
+                if not home or not (num(self._row(p["item"], home).get("level")) or num(h.get("in_stock")) or num(h.get("on_order"))):
                     dry.setdefault(home, set()).add(p["store"])
         return [f"{many(len(s), 'store')} of these {'is' if len(s) == 1 else 'are'} filled " + (
             f"from {home}, which has no level for {what} and none in stock or on order: buy it for the warehouse first, or it cannot be sent." if home
@@ -823,15 +819,15 @@ def change_words(plan: Plan, lines: list) -> str:
     return _table(["Line", "What happens when it is approved"], rows) + (f"<p>And {len(lines) - 200:,} more: open Range change lines.</p>" if len(lines) > 200 else "")
 
 
-NOTHING_COMES = ("Nothing will be ordered", "cannot be sent", "not ordered", "Not drafted", "names no usual warehouse")
+NOTHING_COMES = ("Nothing will be ordered", "cannot be sent", "not ordered", "Not drafted", "names no usual warehouse", "leave it out of the orders")
 SMALL = re.compile(r"^(?P<what>.+): in [\d,]+ stores? the first quantity(?: of some sizes)? is not above the starting level")
 
 
 def worst_first(look: list) -> list:
     """What an approver should read first: goods that will not come. And a small thing that many lines share is said once, last."""
-    small = {m["what"]: x for x in look if (m := SMALL.match(x))}
+    small = [m["what"] for x in look if (m := SMALL.match(x))]      # one color may stand on a line for each of several clusters
     if len(small) > 1:
-        look = [x for x in look if x not in small.values()] + [f"The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: {named(sorted(small))}. Each line says in which stores."]
+        look = [x for x in look if not SMALL.match(x)] + [f"The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: {named(sorted(set(small)))}. Each line says in how many stores."]
     return sorted(look, key=lambda x: 0 if any(w in x for w in NOTHING_COMES) else 2 if SMALL.match(x) or x.startswith("The first quantity of some sizes") else 1)
 
 

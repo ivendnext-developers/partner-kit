@@ -204,7 +204,7 @@ class SheetTest(Trading):
         self.assertEqual(a["sheet"][2], [1, None, None, 1400, 14, None, 1400, None, None, None, None, 90, 10])
         self.assertEqual((a["sheet"][3][0], a["sheet"][3][6], a["season"]), (2, 1400, [-1, 2]))
         # one week at 1,400 for 560 at cost: three weeks more; 2,550 + 60 arrived + 240 to come - 1,680
-        self.assertEqual(a["said"], ["At the pace of last week, level with the same week last year, Shoes sells 5,600 this season at selling price, and ends it with 1,170 of stock at cost, more than a year's worth."])      # last year sold none in the weeks after these
+        self.assertEqual(a["said"], ["At the pace of last week, level with the same week last year, Shoes sells 5,600 this season at selling price, and ends it with 1,170 of stock at cost, 49.1 weeks' worth."])      # last year sold none in the 46 weeks after these; then these come round again, at 560 a week
 
     def test_a_week_in_two_months_is_asked_for_what_each_months_days_sold(self):
         """The week of 31 January 2027 has one day of January. A year ago that day's Sunday, 1 February 2026, sold 600 beside the 1,400 of the days that are February's now."""

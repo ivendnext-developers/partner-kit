@@ -59,7 +59,8 @@ class WeekTest(Page):
                                 ["Oak Street", "900", "9", "1000", "10", "-10", "1250", "900", "-350", "2000", "40"], ["Mill Road", "500", "5", "0", "0", "", "", "", "", "500", "10"]])
         self.assertIsNone(self.see(["click", "by-stores"], ["copy"], selected=["Oak Street"])["copied"].get("text/plain"))      # a word or a figure of one row is copied as it stands
         out = self.see(["click", "by-stores"], ["click", "week-copy"])
-        self.assertEqual((len(out["clip"].split("\n")), out["clip"].split("\n")[1]), (4, "Oak Street\t900\t9\t1000\t10\t-10\t1250\t900\t-350\t2000\t40"))
+        self.assertEqual(out["clip"].split("\n")[-1].split("\t")[:4], ["All stores", "1470", "15", "1000"])
+        self.assertEqual((len(out["clip"].split("\n")), out["clip"].split("\n")[1]), (5, "Oak Street\t900\t9\t1000\t10\t-10\t1250\t900\t-350\t2000\t40"))
         self.assertEqual(self.see(["click", "week-copy"])["clip"].split("\n")[:2], ["Category\tSales\tUnits\tLast year\tUnits last year\tSame stores, %\tPlanned, at cost\tCost of sales\tBehind (-) or ahead\tStock at the end, at cost\tUnits in stock\tArrived, at cost\tUnits arrived",
                                                                                 "Shoes\t1400\t14\t1500\t15\t-6.7\t700\t560\t-140\t2500\t50\t700\t7"])
 
@@ -75,6 +76,12 @@ class WeekTest(Page):
         out = self.see(otb_week=week)["week"]
         self.assertEqual([r[0] for r in out["rows"]], ["Boots", "+ Shoes", "Trail"])
         self.assertIn("The department furthest behind the plan stands first.", out["how"])
+        # a chain that keeps its departments under one group of its own: they are sorted there too, and a copy shows which stands under which
+        deep = copy.deepcopy(week)
+        deep["rows"] = [deep["rows"][0], ["Products", 1, [1700, 16, 1700, 17, 0, 660, 1600, 2800, 56, 700, 7]], *([r[0], r[1] + 1, r[2]] for r in deep["rows"][1:])]
+        got = self.see(["press", "Open Products"], ["click", "week-copy"], otb_week=deep)
+        self.assertEqual([r[0].lstrip("+−– ") for r in got["week"]["rows"]][:3], ["Products", "Boots", "Shoes"])
+        self.assertEqual([r.split("\t")[0] for r in got["clip"].split("\n")][1:4], ["Products", "  Boots", "  Shoes"])
 
     def test_from_a_categorys_stores_on_to_one_of_them_and_back_one_at_a_time(self):
         to = (["press", "Show the stores of Shoes"], ["press", "Show the categories of Oak Street"])

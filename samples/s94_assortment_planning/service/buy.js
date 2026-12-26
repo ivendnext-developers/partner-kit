@@ -165,9 +165,9 @@ window.rngBuy = function (P) {
   }
   function worth(value, cost) { return [value ? P.money(value) + " at list price" : "", cost ? P.money(cost, B.costMoney) + " at cost" : ""].filter(Boolean).join(", "); }      /* the budget is kept at cost */
   function total(rows) {
-    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value), a[6] + (f.cost || 0), a[7] || (!!f.made && !f.cost), a[8] + (f.buys || 0) + f.bought, a[9] + (f.buys_cost || 0) + (f.bought_cost || 0)]; }, [0, 0, 0, 0, 0, false, 0, false, 0, 0]);
+    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value), a[6] + (f.cost || 0), a[7] || (!!f.made && !f.cost), a[8] + (f.buys == null ? f.made : f.buys) + f.bought, a[9] + (f.buys_cost || 0) + (f.bought_cost || 0)]; }, [0, 0, 0, 0, 0, false, 0, false, 0, 0]);
   }
-  function told(t, whole) { return n(t[0]) + " units on " + many(t[4], "line") + (worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) ? ", " + worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (t[3] && whole ? "; " + n(t[3]) + " bought for warehouses. To buy in all: " + n(t[8]) + " units" + (t[7] || !t[9] ? "" : ", " + worth(0, t[9])) : ""); }
+  function told(t, whole) { return n(t[0]) + " units on " + many(t[4], "line") + (worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) ? ", " + worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (!whole || !t[3] && t[8] === t[0] + t[2] ? "" : (t[3] ? "; " + n(t[3]) + " bought for warehouses" : "") + (t[8] ? ". To buy in all: " + n(t[8]) + " units" + (t[7] || !t[9] ? "" : ", " + worth(0, t[9])) : ". Nothing is to be bought: the warehouses have it")); }
   function foot() {
     var here = B.rows.map(fig).filter(Boolean), every = Object.keys(B.figs).map(function (k) { return B.figs[k]; }), others = every.length > here.length, words = [];
     if (B.wider) words.push("This change holds items of more than one item group. Pick " + B.wider + " under Item group to see how they split: what you type here is kept either way.");

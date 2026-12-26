@@ -42,34 +42,33 @@ window.rngWeek = function (P) {
   function asked(td, plan, got, words) {      /* against what the plan asks: behind in orange */
     if (plan == null) { td.textContent = "–"; return td; } var by = got - plan; td.textContent = Math.round(by) ? n(Math.abs(by)) + (by < 0 ? " behind" : " ahead") : "On it"; if (Math.round(by) < 0) td.className += " rng-otb-over"; return sub(td, words);
   }
-  function worst(rows) {      /* the department furthest behind the plan stands first, with what is under it; with no plan, the one that lost most on last year; one with nothing to compare last */
+  function worst(rows) {      /* of those side by side, the one furthest behind the plan stands first, with what is under it; with no plan, the one that lost most on last year; one with nothing to compare last */
     var blocks = [], by = function (c) { var some = c && c.length > ALL_PLAN, plan = c && (some ? c[ALL_PLAN] : c[PLAN]); return !c ? [3, 0] : plan != null ? [0, (some ? c[ALL_COST] : c[COST]) - plan] : c[SAME] != null ? [1, c[NET] - c[WAS]] : [2, -c[NET]]; };
     var least = rows.reduce(function (a, r) { return Math.min(a, r[1]); }, 99); rows.forEach(function (r) { if (r[1] === least || !blocks.length) blocks.push([]); blocks[blocks.length - 1].push(r); });
-    return blocks.map(function (b, i) { return [by(b[0][2]), i, b]; }).sort(function (a, b) { return a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]; }).reduce(function (a, x) { return a.concat(x[2]); }, []);
+    return blocks.map(function (b, i) { return [by(b[0][2]), i, b]; }).sort(function (a, b) { return a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[1] - b[1]; }).reduce(function (a, x) { return a.concat([x[2][0]], x[2].length > 1 ? worst(x[2].slice(1)) : []); }, []);
   }
   function categories(rows) {
     var d = W.data, heads = clear($("week-heads")), body = clear($("week-rows")), foot = clear($("week-total")), plans = d.plans;
     head(heads, "Category"); head(heads, "Sales", true, "units"); head(heads, "Last year", true, "units"); head(heads, "Same stores", true, "on last year"); if (plans) head(heads, "Against the plan", true, "at cost"); head(heads, "Stock at the end", true, "at cost, units"); head(heads, "Arrived", true, "at cost, units");
     var plan = function (planned, cost) { return asked(make("td", "is-num"), planned, cost, planned == null ? "" : n(cost) + " of " + n(planned)); };
     var line = function (c, first, tr) { tr.appendChild(first); tr.appendChild(num(c[NET], n(c[UNITS]))); tr.appendChild(num(c[WAS], c[WAS_UNITS] == null ? "" : n(c[WAS_UNITS]))); tr.appendChild(change(c[SAME])); if (plans) { var some = c.length > ALL_PLAN, td = some ? plan(c[ALL_PLAN], c[ALL_COST]) : plan(c[PLAN], c[COST]); if (some && Math.round(c[ALL_COST]) !== Math.round(c[COST])) sub(td, "in what is planned"); tr.appendChild(td); } tr.appendChild(num(c[STOCK], n(c[STOCK_UNITS]))); tr.appendChild(num(c[CAME], n(c[CAME_UNITS]))); };
-    rows.forEach(function (r) { if (!r[2]) return; var tr = make("tr"); line(r[2], P.name(r, function () { look({ category: r[0] }); }, "Show the stores of " + r[0]), tr); tr.rngName = r[0]; body.appendChild(tr); });
+    rows.forEach(function (r) { if (!r[2]) return; var tr = make("tr"); line(r[2], P.name(r, function () { look({ category: r[0] }); }, "Show the stores of " + r[0]), tr); body.appendChild(mark(tr, r[0], r[2], r[1])); });
     if (!rows.some(function (r) { return r[2]; })) none(body, heads, $("q").value.trim() ? "No category here is called that." : "Nothing was sold, held or received in these weeks.");
-    if (d.total) line(d.total, make("th", "", "All categories"), foot);
+    if (d.total) line(d.total, make("th", "", "All categories"), mark(foot, "All categories", d.total));
   }
   /* the table as a spreadsheet wants it: a figure a cell, in figures alone */
-  function lines(trs) {      /* of these rows of the table, or of all of them */
-    var d = W.data, at = W.at, byStore = at ? at.category != null : W.by === "stores", rows = at ? W.rows : byStore ? d.stores : d.rows, round = function (v) { return v == null ? "" : Math.round(v * 10) / 10; }, by = {};
-    var plans = (rows || []).some(function (r) { return r[r.length - 1] && r[r.length - 1][byStore || at ? ASKED : PLAN] != null; }), money_ = !byStore && !at; rows.forEach(function (r) { by[r[0]] = r[r.length - 1]; });
-    var top = [byStore ? "Store" : "Category", "Sales", "Units", "Last year", "Units last year", money_ ? "Same stores, %" : "Change, %"].concat(plans ? [money_ ? "Planned, at cost" : "Asked by the plan", money_ ? "Cost of sales" : "Sold of that", "Behind (-) or ahead"] : [], money_ ? ["Stock at the end, at cost", "Units in stock", "Arrived, at cost", "Units arrived"] : ["Stock now, at cost", "Units in stock"]);
-    var out = [top]; trs.forEach(function (tr) {
-      var c = by[tr.rngName]; if (!c) return; var p = money_ ? (c.length > ALL_PLAN ? [c[ALL_PLAN], c[ALL_COST]] : [c[PLAN], c[COST]]) : [c[ASKED], c[SOLD]];
-      out.push([tr.rngName || "No store named"].concat([c[NET], c[UNITS], c[WAS], c[WAS_UNITS], c[SAME]].map(round), plans ? [round(p[0]), p[0] == null ? "" : round(p[1]), p[0] == null ? "" : round(p[1] - p[0])] : [], (money_ ? [c[STOCK], c[STOCK_UNITS], c[CAME], c[CAME_UNITS]] : [c[HELD], c[HELD_UNITS]]).map(round)));
-    });
-    return out.map(function (r) { return r.join("\t"); }).join("\n");
+  function lines(trs) {      /* of these rows of the table; a category stands in under its department */
+    var at = W.at, byStore = at ? at.category != null : W.by === "stores", costs = !byStore && !at, round = function (v) { return v == null ? "" : Math.round(v * 10) / 10; }, plans = trs.some(function (tr) { return tr.rngCell[costs ? PLAN : ASKED] != null; });
+    var top = [byStore ? "Store" : "Category", "Sales", "Units", "Last year", "Units last year", costs ? "Same stores, %" : "Change, %"].concat(plans ? [costs ? "Planned, at cost" : "Asked by the plan", costs ? "Cost of sales" : "Sold of that", "Behind (-) or ahead"] : [], costs ? ["Stock at the end, at cost", "Units in stock", "Arrived, at cost", "Units arrived"] : ["Stock now, at cost", "Units in stock"]);
+    return [top].concat(trs.map(function (tr) {
+      var c = tr.rngCell, p = !costs ? [c[ASKED], c[SOLD]] : c.length > ALL_PLAN ? [c[ALL_PLAN], c[ALL_COST]] : [c[PLAN], c[COST]], none_ = p[0] == null, step = new Array(Math.max(0, (tr.rngDepth || 1) - 1) * 2 + 1).join(" ");
+      return [step + (tr.rngName || "No store named")].concat([c[NET], c[UNITS], c[WAS], c[WAS_UNITS], c[SAME]].map(round), plans ? [round(p[0]), none_ ? "" : round(p[1]), none_ ? "" : round(p[1] - p[0])] : [], (costs ? [c[STOCK], c[STOCK_UNITS], c[CAME], c[CAME_UNITS]] : [c[HELD], c[HELD_UNITS]]).map(round));
+    })).map(function (r) { return r.join("\t"); }).join("\n");
   }
+  function mark(tr, name, cell, depth) { tr.rngName = name; tr.rngCell = cell; tr.rngDepth = depth; return tr; }      /* what a row says, for a copy */
   function trs() { return Array.prototype.filter.call($("week-rows").children, function (tr) { return tr.rngName != null; }); }
   function copyAll() {      /* the page stands in a frame, where only a copy of what is selected is sure to be allowed */
-    var box = make("textarea"); box.value = lines(trs()); box.setAttribute("aria-hidden", "true"); box.style.position = "fixed"; box.style.opacity = "0"; document.body.appendChild(box); box.select();
+    var box = make("textarea"); box.value = lines(trs().concat($("week-total").children.length ? [$("week-total")] : []));      /* the total too, so that nobody adds a department to its own categories */ box.setAttribute("aria-hidden", "true"); box.style.position = "fixed"; box.style.opacity = "0"; document.body.appendChild(box); box.select();
     var ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; } document.body.removeChild(box);
     P.toast(ok ? "Copied. Paste it into your spreadsheet: a figure a cell." : "Your browser did not allow it. Select the rows and copy them: they paste the same way.");
   }
@@ -83,11 +82,11 @@ window.rngWeek = function (P) {
     head(heads, "Store"); head(heads, "Sales", true, "units"); head(heads, "Last year", true, "units"); head(heads, "Change", true); if (plans) head(heads, "Against the plan", true, "at selling price"); head(heads, "Stock now", true, "at cost, units");
     rows.forEach(function (r) {
       var c = r[1], tr = make("tr"), td = make("td", "rng-otb-name"), s = r[0] ? link(r[0], function () { look({ store: r[0] }); }, "Show the categories of " + r[0]) : make("span", "ivn-muted", "No store named on the invoice"); if (q && r[0].toLowerCase().indexOf(q) < 0) return;
-      s.dir = "auto"; td.appendChild(s); compared(td, c); tr.appendChild(td); figures(tr, c, plans); tr.rngName = r[0]; body.appendChild(tr);
+      s.dir = "auto"; td.appendChild(s); compared(td, c); tr.appendChild(td); figures(tr, c, plans); body.appendChild(mark(tr, r[0], c));
     });
     if (!q && rows.length > 1) {      /* the chain at the same prices as its stores: what they sold, and what the plan asks of those it can ask */
       var all = rows.reduce(function (a, r) { r[1].forEach(function (v, i) { if (v != null && i !== SAME) a[i] = (a[i] || 0) + v; }); return a; }, []), of = W.at ? W.data.rows.filter(function (r) { return r[0] === W.at.category; })[0] : null, tr = $("week-total");
-      all[SAME] = W.at ? of && of[2] ? of[2][SAME] : null : W.data.total ? W.data.total[SAME] : null; if (all[ASKED] === undefined) all[ASKED] = null; tr.appendChild(make("th", "", "All stores")); figures(tr, all, plans);
+      all[SAME] = W.at ? of && of[2] ? of[2][SAME] : null : W.data.total ? W.data.total[SAME] : null; if (all[ASKED] === undefined) all[ASKED] = null; mark(tr, "All stores", all).appendChild(make("th", "", "All stores")); figures(tr, all, plans);
     }
     if (!body.children.length) none(body, heads, q ? "No store is called that." : "Nothing was sold in these weeks, this year or last.");
   }
@@ -100,7 +99,7 @@ window.rngWeek = function (P) {
   function ofStore(rows) {      /* one store's categories: the first level, and what is opened */
     var heads = clear($("week-heads")), body = clear($("week-rows")), by = {}, plans = rows.some(function (r) { return r[2][ASKED] != null; }); clear($("week-total")); rows.forEach(function (r) { by[r[0]] = r; });
     head(heads, "Category"); head(heads, "Sales", true, "units"); head(heads, "Last year", true, "units"); head(heads, "Change", true); if (plans) head(heads, "Against the plan", true, "at selling price"); head(heads, "Stock now", true, "at cost, units");
-    P.listed(W.data.rows, function (r) { return !!by[r[0]] && by[r[0]][2][ASKED] != null; }).forEach(function (r) { var x = by[r[0]]; if (!x) return; var tr = make("tr"), td = P.name(r, function () { look({ category: r[0] }); }, "Show the stores of " + r[0]); if (!x[2][COMPARED]) compared(td, x[2]); tr.appendChild(td); figures(tr, x[2], plans); tr.rngName = r[0]; body.appendChild(tr); });
+    P.listed(W.data.rows, function (r) { return !!by[r[0]] && by[r[0]][2][ASKED] != null; }).forEach(function (r) { var x = by[r[0]]; if (!x) return; var tr = make("tr"), td = P.name(r, function () { look({ category: r[0] }); }, "Show the stores of " + r[0]); if (!x[2][COMPARED]) compared(td, x[2]); tr.appendChild(td); figures(tr, x[2], plans); body.appendChild(mark(tr, r[0], x[2], r[1])); });
     if (!body.children.length) none(body, heads, $("q").value.trim() ? "No category here is called that." : "This store sold nothing in these weeks, this year or last.");
   }
   function drawWhere() {

@@ -301,13 +301,14 @@
   function banner(bare) {
     var words = "", act = put($("banner-do"));
     if (S.start) {
-      words = "This is a suggestion from what your stores sold. Press a cell to switch it. " + ($("s-from").value ? "Pressing the button makes a line for each in this change, with these days. You can go on with it, and it is sent when you press Send for approval." : "When it is right, make it the range: that writes down what the stores already sell, from today, and sends it for approval. No reorder level starts, none stops and no store gets a notice. An item you leave out keeps the levels it has until you stop it. What you correct here is kept once you press it.");
-      act.appendChild(button("Not now", "ivn-btn-sm", function () { S.start = null; S.startFor = {}; $("s-from").value = $("s-last").value = ""; drawGrid(true); })); act.appendChild(button($("s-from").value ? "Add them to this change" : "Make this the range and send it for approval", "ivn-btn-primary ivn-btn-sm", $("s-from").value ? addSeason : makeRange));
+      words = "This is a suggestion from what your stores sold. Press a cell to switch it. " + (season_() ? "Pressing the button makes a line for each in this change, with these days. You can go on with it, and it is sent when you press Send for approval." : "When it is right, make it the range: that writes down what the stores already sell, from today, and sends it for approval. No reorder level starts, none stops and no store gets a notice. An item you leave out keeps the levels it has until you stop it. What you correct here is kept once you press it.");
+      act.appendChild(button("Not now", "ivn-btn-sm", function () { S.start = null; S.startFor = {}; $("s-from").value = $("s-last").value = ""; drawGrid(true); })); act.appendChild(button(season_() ? "Add them to this change" : "Make this the range and send it for approval", "ivn-btn-primary ivn-btn-sm", season_() ? addSeason : makeRange));
     } else if (bare.length && !S.grid.unread && !busy(bare) && S.plans) { words = names(bare) + (bare.length === 1 ? " has" : " have") + " no range for " + S.group + " yet."; act.appendChild(button("Start from what sold", "ivn-btn-sm", suggest)); }
     show("banner", !!words); show("banner-season", !!S.start); $("banner-words").textContent = words;
   }
+  function season_() { return $("s-from").value || $("s-last").value; }      /* either day alone makes it a season: one that runs already has only its end */
   function addSeason() {      /* the suggestion as ordinary lines, from their first day to their last: their levels start and stop for it, and she goes on with the change */
-    var lines = [], from = $("s-from").value, last = $("s-last").value; if (last && last < from) { say("Look at the two days", ["The last day is before the first."]); return; }
+    var lines = [], from = $("s-from").value || S.day, last = $("s-last").value; if (last && last < from) { say("Look at the two days", ["The last day is before the first."]); return; }
     notStarted().forEach(function (k) { var c = S.grid.clusters[k]; S.grid.rows.forEach(function (r) { if (S.start[key(r[0], c[0])]) lines.push({ item: r[0], cluster: c[0], store: "", does: "Add", seen: seen(r[8][k]), from_date: from, stop_on: "", last_day: last, similar_item: quietAt(r, k) ? likeOf(r) : "" }); }); });
     if (!lines.length) { say("Nothing is suggested", ["Press the cells your stores sell first."]); return; }
     S.start = null; S.startFor = {}; $("s-from").value = $("s-last").value = ""; save(lines, [], function (made) { drawGrid(true); if (made) ivnKit.toast(many(made, "line") + " added to this change."); });
@@ -350,6 +351,7 @@
     var at = x.store ? x.store + (x.moved ? "" : " only") : x.cluster, add = x.does === "Add", r = S.index && S.index[x.item], sub;
     if (follows(x)) return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + " follows its cluster again at " + x.store, "Its cluster's plan counts here again from the day this is approved."];
     if (add) sub = "In its range from " + said(x.from_date || S.day) + "." + (x.similar_item ? " Starts like " + called(x.similar_item) + "." : "") + (x.last_day ? " Last day " + said(x.last_day) + "." : "") + (x.stop_on ? " Ordering stops " + said(x.stop_on) + "." : "");
+    else if (x.last_day && !x.stop_on) sub = "Last day in its range " + said(x.last_day) + ". Its ordering stops in time for it.";
     else sub = "Ordering stops " + said(x.stop_on || S.day) + "." + (x.last_day ? " Last day in its range " + said(x.last_day) + "." : " It sells until it is gone.");
     return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + (add ? " joins " : " leaves ") + at, sub];
   }
@@ -531,6 +533,7 @@
       var row = byCode(code); if (!row) return;
       ks.forEach(function (k) {
         var c = row[8][k], s = full(c[0]), m = mineAt(row, k); if (sent(c) || add && !row[9]) return;
+        if (add && s[0] && !s[2] && $("m-last").value) { out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: "Take out", seen: seen(c), from_date: "", stop_on: "", last_day: $("m-last").value, similar_item: "" }); return; }      /* in the range already: what is new is its last day */
         if (add ? s[0] && !s[2] : !s[0] && !figs(c)[ORDERING]) { if (m && (m.does === "Add") !== add) off.push(m.name); return; }      /* the range says so already: the line that said otherwise goes */
         out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: S.many, seen: seen(c), from_date: add ? $("m-day").value : "", stop_on: add ? "" : $("m-day").value, last_day: add ? $("m-last").value : "", similar_item: add && quietAt(row, k) ? likeOf(row) : "" });
       });
@@ -540,6 +543,7 @@
   function count() {
     var m = manyLines(), stores = m[0].reduce(function (a, k) { return a + S.grid.clusters[k][1]; }, 0), left = Object.keys(S.sel).length * m[0].length - m[1].length - m[2].length;
     $("m-count").textContent = m[0].length ? many(Object.keys(S.sel).length, "item") + ", " + many(m[0].length, "cluster") + ": " + many(stores, "store") + "." + (m[2].length ? " " + many(m[2].length, S.many === "Add" ? "is in the range as it stands: the line of this change that takes it out comes off" : "is only being added by this change, not in the range yet: its line comes off, whatever day you give", S.many === "Add" ? "are in the range as they stand: the lines of this change that take them out come off" : "are only being added by this change, not in the range yet: their lines come off, whatever day you give") + "." : "") + (left ? " " + many(left, "is so already or waits for approval, and is left as it is", "are so already or wait for approval, and are left as they are") + "." : "") : "Tick at least one cluster.";
+    var ends = S.many === "Add" ? m[1].filter(function (x) { return x.does !== "Add"; }).length : 0; if (ends) $("m-count").textContent += " " + many(ends, "is in the range already and gets", "are in the range already and get") + " this last day alone.";
     $("m-do").disabled = !m[1].length && !m[2].length;
   }
 
@@ -700,7 +704,7 @@
     var hash = window.location.hash || "", ctx = hash.indexOf("#ctx=") === 0 ? hash.slice(5) : "", q = new URLSearchParams(window.location.search);
     if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
     gridTable = Table($("wrap"), $("body"), ROW, drawRow); storeTable = Table($("store-wrap"), $("store-body"), STORE_ROW, storeRow); $("wrap").addEventListener("scroll", askPrices);
-    $("group").addEventListener("change", function () { if (!this.value) return; try { window.localStorage.setItem("rng:group", this.value); } catch (e) { /* a private window keeps nothing */ } show("first", false); pickGroup(this.value); load(true); });
+    $("group").addEventListener("change", function () { if (!this.value) return; $("s-from").value = $("s-last").value = ""; try { window.localStorage.setItem("rng:group", this.value); } catch (e) { /* a private window keeps nothing */ } show("first", false); pickGroup(this.value); load(true); });
     $("store").addEventListener("change", function () { S.one = null; load(true); });
     $("compare").addEventListener("change", function () { S.picked = true; show("dates", this.value === "pick"); if (this.value === "pick") { $("from").value = days(S.day, -S.days); $("to").value = days(S.day, -1); } else load(); });
     $("use-dates").addEventListener("click", function () { if (!period() || $("from").value > $("to").value) { note("Give the first day, and a last day after it.", null, true); return; } S.picked = true; load(); });
@@ -712,6 +716,7 @@
     ["attr", "buy-attr"].forEach(function (id) { $(id).addEventListener("change", function () { S.attr = this.value; ["attr", "buy-attr"].forEach(function (x) { $(x).value = S.attr; }); draw(true); }); });
     $("add-to").addEventListener("click", function () { openMany("Add"); }); $("take-out").addEventListener("click", function () { openMany("Take out"); });
     $("m-do").addEventListener("click", function () { var l = manyLines(); ivnKit.closeDialog($("d-many")); save(l[1], l[2], function (made) { S.sel = {}; drawGrid(); if (!made) ivnKit.toast(many(l[2].length, "line") + " taken off this change."); if (made) ivnKit.toast(many(made, "line") + " added to this change."); }); });
+    $("m-last").addEventListener("input", count);
     $("paste-open").addEventListener("click", openPaste); $("p-do").addEventListener("click", paste);
     $("p-text").addEventListener("input", function () { var p = parse(this.value); $("p-do").disabled = !p.rows.length || !p.heads.length; $("p-count").textContent = p.rows.length ? many(p.rows.length, "row") + ", " + many(p.heads.length, "column") + ": " + p.heads.join(", ") : this.value.trim() ? "The first row must hold the headings." : ""; });
     ["s-from", "s-last"].forEach(function (id) { $(id).addEventListener("change", function () { if (S.start) banner(notStarted()); }); });
