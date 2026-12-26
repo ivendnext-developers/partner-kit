@@ -50,7 +50,7 @@
     var job = ++S.job, sel = put($("receipt")); sel.appendChild(option("", "Reading the receipts")); sel.disabled = true;
     post("out_receipts", { warehouse: $("place").value }).then(function (a) {
       if (job !== S.job) return; put(sel); if (a.state !== "ok") { note(a.why || "The receipts could not be read. Try again.", true); return; }
-      sel.disabled = !a.receipts.length; sel.appendChild(option("", a.receipts.length ? "Pick a receipt" : "None in the last 30 days: choose What is there now"));
+      put($("due")); (a.due || []).forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; $("due").appendChild(p); }); show("due", !!(a.due || []).length); sel.disabled = !a.receipts.length; sel.appendChild(option("", a.receipts.length ? "Pick a receipt" : "None in the last 30 days: choose What is there now"));
       a.receipts.forEach(function (r) { sel.appendChild(option(r[0], said(r[1]) + (r[5] ? ", " + r[5] : "") + ", " + r[0] + ": " + many(r[2], "line") + ", " + many(r[3], "unit") + (r[4] ? ", some sent out already" + (r[6] ? ", the rest on " + r[6] : "") : ""))); });
     });
   }
@@ -157,7 +157,7 @@
 
   /* ── what each store gets of all of it, and why one gets nothing: read before it is sent ── */
   function who() {
-    var d = S.doc, job = ++S.who; if (!d || !d.worked || !S.items.length) { show("who-card", false); return; }
+    var d = S.doc, job = ++S.who; S.whose = null; if (!d || !d.worked || !S.items.length) { show("who-card", false); return; }
     setTimeout(function () { if (job === S.who) askWho(d, job); }, 300);      /* once, after the last of what she types */
   }
   function askWho(d, job) {
@@ -170,7 +170,7 @@
       S.whose = a.rows;
     });
   }
-  function copyWho() { window.rngCopy([[S.doc.allocation_title, "Gets in all", "Has of these", "Coming", "Why nothing"]].concat(S.whose || [])); }
+  function copyWho() { if (!S.whose) { ivnKit.toast("Still working it out. Press it again in a moment."); return; } window.rngCopy([[S.doc.allocation_title, "Gets in all", "Has of these", "Coming", "Why nothing"]].concat(S.whose)); }
 
   /* ── the day what is held back goes out: a note of hers, on the delivery ── */
   function drawRest() {
@@ -178,7 +178,7 @@
     var i = $("rest"); if (document.activeElement !== i) i.value = d.rest_on || ""; $("rest-l").textContent = d.draft && held ? "The " + n(held) + " that stay go out on" : "What stays goes out on";
   }
   function setRest(v) {
-    var d = S.doc, name = d.name; if (v === (d.rest_on || "")) return; note("");
+    var d = S.doc, name = d.name; if (v === (d.rest_on || "") || v && v < "2000") return;      /* a year half typed */ note("");
     inTurn(function () { return post("out_set", { name: name, items: [], rest_on: v }).then(function (a) { if (a.state !== "ok") { note(a.why || "The day was not saved. Pick it again.", true); return; } d.rest_on = v; if (S.doc === d) told(); }); });
   }
 
@@ -277,7 +277,7 @@
     S.t = a.t; S.today = a.today; S.open = a.open; a.warehouses.forEach(function (w) { $("place").appendChild(option(w[0], w[0] + (w[1] ? " (a store)" : ""))); });
     var kept = ""; try { kept = window.localStorage.getItem("rng:place") || ""; } catch (e) { kept = ""; } if (a.warehouses.some(function (w) { return w[0] === kept; })) $("place").value = kept;
     $("group").appendChild(option("", "Pick an item group")); a.groups.forEach(function (g) { $("group").appendChild(option(g[0], new Array(g[1] + 1).join("\u00a0\u00a0") + g[0])); });
-    show("pickers", true); (a.due || []).forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; $("due").appendChild(p); }); show("due", !!(a.due || []).length); list(); start();
+    show("pickers", true); list(); start();
   }
   function wire() {
     var hash = window.location.hash || "", ctx = hash.indexOf("#ctx=") === 0 ? hash.slice(5) : ""; if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);

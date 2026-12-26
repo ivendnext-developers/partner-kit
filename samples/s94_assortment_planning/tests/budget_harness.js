@@ -28,7 +28,7 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
     if (what === "press") fire(press(a), "click");
     if (what === "click") fire($(a), "click");
     if (what === "fill") { $("percent").value = a; $("weeks").value = b; fire($("fill"), "click"); }
-    if (what === "typed_then") { const i = box(a); i.focus(); i.value = b[0]; fire(i, "change"); fire(press(b[1]), "click"); }      // typed, and the button at once
+    if (what === "typed_then") { const i = box(a); i.focus(); i.value = b[0]; fire(i, "change"); fire(b[1] === "Copy the season" ? $("season-copy") : press(b[1]), "click"); }      // typed, and the button at once
     if (what === "again") fire($("again"), "click");
     if (what === "type") { const i = box(a); i.focus(); i.value = b; fire(i, "change"); fire(i, "blur"); }
     if (what === "quick") for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); }      // typed one after the other, faster than an answer

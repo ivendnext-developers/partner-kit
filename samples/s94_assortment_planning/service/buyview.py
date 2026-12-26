@@ -84,8 +84,7 @@ class BuyView:
         stores &= set(site.stores)
         report = self.reports(seen, site, group, (_name, first, last), stores, codes, under)
         held, levels = together([lambda: site.held(codes), lambda: site.levels(codes)])
-        like = lambda x: (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])      # noqa: E731
-        week = {x["name"]: self.pace_of(door, site, items, *like(x), self.curve_stores(site, self.place(site, x)), report, first, last) for x in lines if x["does"] == rng.ADD}
+        week = self.paces(door, site, [x for x in lines if x["does"] == rng.ADD], items, report, first, last)
         first_ = self.first_basis(door, site, doc, lines, items, report, first, last, {full}, wrong)
         plan = rng.Plan(lines, items, site.clusters, site.stores, book, report, held, site.today, site.usual, levels, {}, last, site.mostly, first_)
         wrong.update(w.split(": ", 1) for w in first_.wrong.values()) if first_ else None
@@ -99,20 +98,18 @@ class BuyView:
             out[name] = {**out.get(name, {}), "wrong": why[:1].upper() + why[1:]}
         for name, f in out.items():                          # what the line holds, so a page that was open shows it as it is
             f["line"] = {k: typed_[name].get(k) or (0 if k in (*NUMBERS, "in_packs") else "") for k in (*SET, "modified")} | {"first": int(buy.asks(typed_[name])), "shared": int(buy.by_share(typed_[name]))}
-        return {"figs": out, "buys": self.bought_by(plan, first_, site, items, wanted), "currency": first_.currency if first_ else "", "cost_money": first_.cost_money if first_ else "", "left": len(stores - set(report))}
+        return {"figs": out, "buys": self.bought_by(plan, first_, site, wanted), "currency": first_.currency if first_ else "", "cost_money": first_.cost_money if first_ else "", "left": len(stores - set(report))}
 
     @staticmethod
-    def bought_by(plan: rng.Plan, first_, site, items: rng.Items, wanted: set) -> dict:
-        """{an item of the change: [[company, what is bought, its item group, the month it is needed in, at cost or none where it has no buying price, units]]}: what open to buy will count of it once it is sent."""
+    def bought_by(plan: rng.Plan, first_, site, wanted: set) -> dict:
+        """{an item of the change: [[company, a size of it, the month it is needed in, units]]}: what open to buy will count of it once it is sent."""
         by: dict = {i: {} for i in wanted}
         for store, pairs in plan.pairs.items() if first_ else ():
             for p in pairs:
                 if p["first_kind"] == buy.TO_BUY and p["first_qty"]:
-                    cost = first_.costs.get(p["item"])
-                    k = ((site.stores.get(store) or {}).get("company") or "", p["item"] if not cost else p["ranged_item"], (items.row.get(p["item"]) or {}).get("item_group") or "", p["first_by"][:7])
-                    a = by.setdefault(p["ranged_item"], {}).setdefault(k, [0.0 if cost else None, 0.0])
-                    a[0], a[1] = a[0] + p["first_qty"] * cost if cost else None, a[1] + p["first_qty"]
-        return {i: [[*k, *a] for k, a in ks.items()] for i, ks in by.items()}
+                    a, k = by.setdefault(p["ranged_item"], {}), ((site.stores.get(store) or {}).get("company") or "", p["item"], p["first_by"][:7])
+                    a[k] = a.get(k, 0.0) + p["first_qty"]
+        return {i: [[*k, q] for k, q in ks.items()] for i, ks in by.items()}
 
     @staticmethod
     def whole(door, seen, site, every: list) -> tuple[str, set]:
@@ -142,7 +139,7 @@ class BuyView:
         made = items.colors(x["item"])
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         week, cut = pace
-        out = {"words": f.get("words") or [], "look": y["look"], "week": week, "cut": buy.cut_words(cut) if cut else "", "called": items.named_as(x), "at": x.get("store") or x.get("cluster") or "", "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
+        out = {"words": f.get("words") or [], "look": y["look"], "week": round(week, 1 if week >= 1 else 2), "rate": week, "cut": buy.cut_words(cut) if cut else "", "called": items.named_as(x), "at": x.get("store") or x.get("cluster") or "", "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
                "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0), "bought_cost": y.get("bought_cost", 0.0),
                **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "buys", "buys_cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.low(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here

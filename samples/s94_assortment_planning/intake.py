@@ -29,7 +29,8 @@ Month = namedtuple("Month", "last sales start weeks ends intake bought sold why 
 FIRST_WEEK, WEEKS_MOST, PERCENT_MOST = 7, 52, 1000
 OVERDUE = 2                          # months before the running one whose orders are still waited for, budget or none
 YEAR = 12
-GROWTH_MOST = 2                      # a month planned at more than twice its last year says nothing of the months after it: a category that has just begun
+GROWTH_MOST = 1.5                    # a month planned at more than half as much again as its last year says nothing of the months after it: a category that has just begun
+IN_SEASON = 0.25                     # nor does one that sold next to nothing last year: less than so much of the category's average month
 
 
 def whole(v: float) -> float:
@@ -82,8 +83,10 @@ class Plan:
         return (self.typed.get((category, month)) or Typed(None, None)).sales
 
     def growth(self, category: str, month: str) -> tuple[str, float]:
-        """(the last planned month before one that is not, what it asks for each 1 of its last year); 1 where it has no last year, or is planned at a multiple of it."""
-        before = max((m for (g, m), t in self.typed.items() if g == category and t.sales is not None and self.now <= m < month), default="")
+        """(the last planned month before one that is not, what it asks for each 1 of its last year); 1 where it has no last year, or is planned at a multiple of it. A month out of season is passed over: sandals
+        planned at nothing for December say nothing of March."""
+        average = sum(v for (g, _m), v in self.last.items() if g == category) / YEAR
+        before = max((m for (g, m), t in self.typed.items() if g == category and t.sales is not None and self.now <= m < month and (self.last_year(g, m) or 0.0) >= IN_SEASON * average), default="")
         was = self.last_year(category, before) if before else None
         return before, by if was and (by := (self.sales(category, before) or 0.0) / was) <= GROWTH_MOST else 1.0
 

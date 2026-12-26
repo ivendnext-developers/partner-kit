@@ -258,18 +258,24 @@ FULL_OF, CLEAR = 0.1, 0.7                # an item's full price: that of the dea
 
 
 def cleared(rows: list, last: datetime.date) -> dict | None:
-    """The days on which an item was sold off, and what its sales are worth as a rate without them; None where there were none, or nothing else. ``rows`` [{day, price, units}], what some
-    stores sold of it. A day counts as sold off where most of what it sold went at ``CLEAR`` of the full price or less; a day that sold none is as the last one that did. Hand sum: the
-    units of the other days, over the other days."""
-    by, sold = {}, sorted(((num(r["price"]), num(r["units"]), rng.day(r["day"])) for r in rows if num(r["price"]) > 0 and num(r["units"]) > 0), key=lambda x: -x[0])
-    if not sold:
+    """The days on which an item was sold off, and what its sales are worth as a rate without them; None where there were none, or nothing else. ``rows`` [{item, day, net, units}], what some
+    stores sold of its sizes, a row for each price; ``item`` with its company, for each size has a full price of its own. A day counts as sold off where most of what it sold went at ``CLEAR`` of
+    the full price or less; a day that sold none is as the last one that did. Hand sum: the units of the other days, over the other days."""
+    sold: dict = {}
+    for r in rows:
+        if num(r["net"]) > 0 and num(r["units"]) > 0:
+            sold.setdefault(r["item"], []).append((num(r["net"]) / num(r["units"]), num(r["units"]), rng.day(r["day"])))
+    by: dict = {}
+    for got in sold.values():
+        got.sort(key=lambda x: -x[0])
+        left = FULL_OF * sum(u for _p, u, _d in got)
+        full = next(p for p, u, _d in got if (left := left - u) <= 1e-9)
+        for p, u, d in got:
+            a = by.setdefault(d, [0.0, 0.0])
+            a[0] += u
+            a[1] += u * (p <= CLEAR * full + 1e-9)
+    if not by:
         return None
-    left = FULL_OF * sum(u for _p, u, _d in sold)
-    full = next(p for p, u, _d in sold if (left := left - u) <= 1e-9)
-    for p, u, d in sold:
-        a = by.setdefault(d, [0.0, 0.0])
-        a[0] += u
-        a[1] += u * (p <= CLEAR * full + 1e-9)
     d, off, on, units = min(by), [], False, 0.0
     days = (last - d).days + 1
     while d <= last:
@@ -282,6 +288,11 @@ def cleared(rows: list, last: datetime.date) -> dict | None:
     if not off or len(off) == days or units >= whole:
         return None
     return {"rate": (whole - units) / (days - len(off)) / (whole / days), "units": units, "since": off[0], "until": off[-1], "days": len(off)}
+
+
+def pace_said(week: float) -> str:
+    """A week's sales as it is shown: 3.7, and 0.14 for a slow one, which 0.1 would misstate by half."""
+    return n(round(week, 1 if week >= 1 else 2))
 
 
 def cut_words(cut: dict) -> str:
@@ -575,7 +586,7 @@ class First:
             whose = f"{items.called(like)}{', ' + color if color else ', all its colors together,' if len(items.colors(like)) > 1 else ''}"
             q, colors = self._colors_together(plan, line, q, stores)
             how_long = "Less than a week" if q < 0.95 * week else "About a week" if q < 1.5 * week else f"About {n(round(q / week))} weeks"
-            out.append((f"With its {colors} colors here, {how_long.lower()}" if colors > 1 else how_long) + f" of sales: {whose} sells {n(week)} a week in a store that has it" + (f", with {cut_words(cut)}, left out." if (cut := self.cuts.get(line["name"])) else "."))
+            out.append((f"With its {colors} colors here, {how_long.lower()}" if colors > 1 else how_long) + f" of sales: {whose} sells {pace_said(week)} a week in a store that has it" + (f", with {cut_words(cut)}, left out." if (cut := self.cuts.get(line["name"])) else "."))
         if already or waiting:
             gone = len(already | set().union(*waiting.values()))
             why = [f"{many(len(already), 'store')} {'orders' if len(already) == 1 else 'order'} it already"] if already else []

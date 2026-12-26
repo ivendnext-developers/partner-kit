@@ -328,7 +328,7 @@ class PageTest(unittest.TestCase):
     ROW = {"name": "L1", "item": "TR2", "item_name": "TR2", "color": "Slate", "cluster": "Main street", "store": "", "similar_item": "RUNNER", "similar_name": "Runner", "similar_color": "", "by_size": "", "filled_from": "", "level_too": "", "size_curve": "", "modified": "10",
            "image": "", "from_date": "2027-03-14", "first": 0, "in_packs": 0, "a_store_gets": 0, "pack_size": 0, "for_warehouse": 0, "style": 1}
     LINE = {"first_order": "The same for each store", "a_store_gets": 6, "in_packs": 0, "pack_size": 0, "by_size": "", "for_warehouse": 0, "filled_from": "", "level_too": "", "size_curve": "", "similar_color": "", "modified": "11", "first": 1}
-    FIG = {"words": ["First order: 6 for each of 22 stores, 132 in all (9: 44, 10: 88).", "About 2 weeks of sales: Runner sells 2.9 a week in a store that has it."], "look": ["TR2, Slate: size 10 ran out."], "week": 2.9, "whose": "Runner", "colors": [], "likes": ["Black"], "sized": 1,
+    FIG = {"words": ["First order: 6 for each of 22 stores, 132 in all (9: 44, 10: 88).", "About 2 weeks of sales: Runner sells 2.9 a week in a store that has it."], "look": ["TR2, Slate: size 10 ran out."], "week": 2.9, "rate": 2.9, "whose": "Runner", "colors": [], "likes": ["Black"], "sized": 1,
            "bought": 0, "a_store": 6, "names": ["9", "10"], "units": 132, "sent": 132, "made": 132, "value": 15840, "stores": 22, "sizes": [["9", 44, 33.3, 0], ["10", 88, 66.7, 1]], "line": LINE}
     EMPTY = {**FIG, "words": [], "look": [], "a_store": 0, "units": 0, "sent": 0, "made": 0, "value": 0, "stores": 0, "sizes": [], "line": {**LINE, "first_order": "None", "a_store_gets": 0, "first": 0, "modified": "10"}}
 
@@ -356,22 +356,39 @@ class PageTest(unittest.TestCase):
         out = self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"]])
         self.assertEqual(([v for v, _b in out["sent"] if v == "first"], out["typed"]), ([], [["", "weeks"]]))
         self.assertEqual(self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["way", 0, "The same for each store"]])["typed"], [["6", "The same for each store"]])
-        out = self.buy([self.ROW], {"L1": {**self.EMPTY, "week": 0}}, [["way", 0, "weeks"], ["type", 0, "6"]])
+        out = self.buy([self.ROW], {"L1": {**self.EMPTY, "week": 0, "rate": 0}}, [["way", 0, "weeks"], ["type", 0, "6"]])
         self.assertEqual(([v for v, _b in out["sent"] if v == "first"], out["toasts"][0][:43]), ([], "Nothing like it was sold here in these days"))
         fig = {**self.FIG, "line": {**self.LINE, "a_store_gets": 17, "modified": "12"}}      # typed over what stood: the box then holds what they came to
         out = self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["type", 0, "6"]], first={"state": "ok", "figs": {"L1": fig}, "currency": "USD", "clash": [], "gone": []})
         self.assertEqual(out["typed"], [["17", "The same for each store"]])
 
+    def test_every_empty_line_reads_as_it_shows(self):
+        """One selector turned, and the next empty line showed the one while it was read as the other: 6 weeks became 6 pieces."""
+        two = [self.ROW, {**self.ROW, "name": "L2", "item": "TR3"}]
+        out = self.buy(two, {"L1": self.EMPTY, "L2": self.EMPTY}, [["way", 0, "weeks"]])
+        self.assertEqual(out["typed"], [["", "weeks"], ["", "weeks"]])
+        first = [{**self.ROW, "first": 1, "a_store_gets": 6}, {**self.ROW, "name": "L2", "item": "TR3"}]
+        out = self.buy(first, {"L1": self.FIG, "L2": self.EMPTY}, [["way", 0, "weeks"], ["type", 1, "6"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual((out["typed"][1][1], sent(out, "first")["put"][0]["set"]["a_store_gets"]), ("weeks", 17))
+        self.assertEqual(self.buy(first, {"L1": self.FIG, "L2": self.EMPTY}, [["way", 0, "weeks"], ["open", 0]])["typed"][0], ["6", "The same for each store"])      # in its dialog a number is a number
+
+    def test_a_slow_seller_and_figures_still_on_their_way(self):
+        slow = {**self.EMPTY, "week": 0.14, "rate": 0.1401}
+        out = self.buy([self.ROW], {"L1": slow}, [["way", 0, "weeks"], ["type", 0, "13"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
+        self.assertEqual((out["like"], sent(out, "first")["put"][0]["set"]["a_store_gets"], out["toasts"]), (["0.14 a week a store: Runner"], 2, ["13 weeks of 0.14 a week is 2 a store."]))
+        out = self.buy([self.ROW], {}, [["way", 0, "weeks"], ["type", 0, "6"]])
+        self.assertEqual(([v for v, _b in out["sent"] if v == "first"], out["toasts"]), ([], ["Its sales are still being read. Type the weeks again in a moment."]))
+
     def test_a_clearance_left_out_of_the_rate_is_said_beside_it(self):
         out = self.buy([self.ROW], {"L1": {**self.EMPTY, "week": 2.3, "cut": "1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more"}})
-        self.assertEqual(out["like"], ["Runner: 2.3 a week a storeLeft out: 1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more"])
+        self.assertEqual((out["like"], out["rows"][0][0].endswith("Left out of the weekly sales: 1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more")), (["2.3 a week a store: Runner"], True))
 
     def test_the_change_stands_beside_its_budget_and_the_order_is_one_table(self):
         """The walk of 26 December 2026: the cost stood on one page and the budget on another, and the order went into her sheet by hand."""
         said = ["Shoes, March 2027: this change buys 7,920 USD. 7,000 is open. It passes the budget by 920.", "Orders and receipts as of 12 Feb 2027, 06:00."]
         fig = {**self.FIG, "called": "TR2, Slate", "at": "Main street", "cost": 6600, "buys": 0, "buys_cost": 0, "bought": 144, "bought_cost": 7200, "held_back": 12}
-        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, copy=1, split={"state": "ok", "figs": {"L1": fig}, "buys": {"TR2": [["Ace", "TR2", "Shoes", "2027-03", 7920, 144]]}, "currency": "USD", "cost_money": "USD", "left": 0}, beside={"state": "ok", "said": said})
-        self.assertEqual([b["buys"] for v, b in out["sent"] if v == "beside"], [[["Ace", "TR2", "Shoes", "2027-03", 7920, 144]]])
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {}, copy=1, split={"state": "ok", "figs": {"L1": fig}, "buys": {"TR2": [["Ace", "TR2-9", "2027-03", 144]]}, "currency": "USD", "cost_money": "USD", "left": 0}, beside={"state": "ok", "said": said})
+        self.assertEqual([b["buys"] for v, b in out["sent"] if v == "beside"], [[["Ace", "TR2-9", "2027-03", 144]]])
         self.assertEqual(out["budget"], [[said[0], "rng-otb-over"], [said[1], ""]])
         self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Item", "Where", "Stores", "To stores", "By size", "Held back", "Lasts", "At list price, USD", "At cost, USD", "To buy", "To buy, at cost, USD"],
                          ["TR2, Slate", "Main street", "22", "132", "9: 44, 10: 88", "12", "About 2 weeks", "15840", "6600", "144", "7200"], ["The whole change", "", "", "132", "", "12", "", "15840", "6600", "144", "7200"], *([w] for w in said)])

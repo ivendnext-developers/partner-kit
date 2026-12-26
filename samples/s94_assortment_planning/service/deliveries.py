@@ -34,6 +34,7 @@ AT_ONCE = 60                         # items worked out together: their stock is
 WORK_S, REPORT_MOST_S, SEND_S = 18.0, 40.0, 25.0      # one call of the page starts new work for this long; the load balancer waits 60 seconds
 CLAIM_S = 900                        # the longest a pass lives: a claim older than this was left by one that died
 SAID = 100                           # items said by name on the allocation
+DUE_DAYS = 60                        # how long a day that has passed is said
 KEEP_DAYS = 400                      # how long the items of a finished allocation stay
 HEAD = ["name", "allocation_title", "warehouse", "receipt", "share_by", "workflow_state", "asked_by", "worked", "read_on", "decided", "drafting", "checked", "drafted_on", "canceled_on", "carried_out", "how_far", "needs_look", "shared_again", "weights", "rest_on", "creation", "modified"]
 ITEM = ["name", "allocation", "item", "item_name", "style", "style_name", "color", "size", "place", "item_group", "from_receipt", "received", "available", "send_percent", "send_now", "send_typed", "least", "most", "in_cases", "case_size", "case_unit", "goes_out", "stays", "wrong", "short", "placed_all", "even", "worked_at"]
@@ -68,7 +69,7 @@ class SendToStores:
             depth.append([g["name"], len(stack)])
             stack.append(g["rgt"])
         places = seen.site.stores
-        return {"elsewhere": "", "today": seen.site.today.isoformat(), "groups": depth, "due": self.due_out(door, seen), "warehouses": sorted(([w, int(rng.num(x.get("custom_is_retail_store")))] for w, x in places.items() if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))), key=lambda w: (w[1], w[0])), "open": SendToStores.out_list(door)}
+        return {"elsewhere": "", "today": seen.site.today.isoformat(), "groups": depth, "warehouses": sorted(([w, int(rng.num(x.get("custom_is_retail_store")))] for w, x in places.items() if x.get("warehouse_type") != "Transit" and not rng.num(x.get("is_rejected_warehouse"))), key=lambda w: (w[1], w[0])), "open": SendToStores.out_list(door)}
 
     @staticmethod
     def out_list(door) -> list:
@@ -78,17 +79,21 @@ class SendToStores:
         return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "; ".join(filter(None, ["needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).rstrip("."), rest(r)]))] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
 
     def due_out(self, door, seen) -> list:
-        """What was held back until a day that has come: a sentence each, until it is sent out. Of a receipt the last delivery counts; one of goods that were there already is said until its day is taken away."""
-        rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "warehouse", "receipt", "rest_on"], [["decided", "=", send.SENT], ["canceled_on", "is", "not set"]], order_by="creation desc, name desc", limit=200)
+        """What was held back until a day that has come: a sentence each, until it is sent out. Of a receipt the last day somebody gave counts, whichever delivery it stands on; one of goods that were there already is
+        said until its day is taken away."""
+        today, sent = seen.site.today, [["decided", "=", send.SENT], ["canceled_on", "is", "not set"]]
+        fields = ["name", "allocation_title", "warehouse", "receipt", "rest_on", "creation"]
+        rows = door.rows(rng.ALLOCATION, fields, [["rest_on", "between", [(today - datetime.timedelta(days=DUE_DAYS)).isoformat(), today.isoformat()]], *sent], order_by="creation desc, name desc")
+        days = {r["receipt"]: r["rest_on"] for r in sorted(by_names(lambda b: door.rows(rng.ALLOCATION, fields, [["receipt", "in", b], ["rest_on", "is", "set"], *sent]), {r["receipt"] for r in rows if r.get("receipt")}), key=lambda r: (str(r["creation"]), r["name"]))}
         out, had = [], set()
         for r in rows:
-            last = not r.get("receipt") or r["receipt"] not in had
-            had.add(r.get("receipt"))
-            if not last or not r.get("rest_on") or rng.day(r["rest_on"]) > seen.site.today or len(out) == LOOKED_AT:
+            if r.get("receipt") in had or len(out) == LOOKED_AT:
                 continue
-            left = sum(self.brought(door, seen.site, r["receipt"], r["warehouse"]).values()) if r.get("receipt") else 0
-            if left or not r.get("receipt"):
-                out.append(f"{r['allocation_title']}: " + (f"{rng.n(left)} held back were to go out on {rng.said(r['rest_on'])}. Pick receipt {r['receipt']} below to send them." if left else f"what was held back was to go out on {rng.said(r['rest_on'])}. Send it from What is there now; then open this one and take the day away."))
+            had |= {r["receipt"]} if r.get("receipt") else set()
+            if not r.get("receipt"):
+                out.append(f"{r['allocation_title']}: what was held back was to go out on {rng.said(r['rest_on'])}. Send it from What is there now; then open this one and take the day away.")
+            elif rng.day(days[r["receipt"]]) <= today and (left := sum(self.brought(door, seen.site, r["receipt"], r["warehouse"]).values())):
+                out.append(f"{r['allocation_title']}: {rng.n(left)} held back at {r['warehouse']} were to go out on {rng.said(days[r['receipt']])}. Pick receipt {r['receipt']} below to send them.")
         return out
 
     @staticmethod
@@ -98,8 +103,13 @@ class SendToStores:
 
     def page_out_receipts(self, door, seen, body: dict) -> dict:
         self.may_send(seen)
-        rows, before = seen.site.receipts(self.place_of(seen, body))[:200], {r["receipt"]: r.get("rest_on") for r in door.rows(rng.ALLOCATION, ["receipt", "rest_on"], [["receipt", "is", "set"], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"]], order_by="creation asc")}
-        return {"receipts": [[*r[:4], int(r[0] in before), r[4], rng.said(before.get(r[0]))] for r in rows]}
+        before, days = set(), {}
+        for r in door.rows(rng.ALLOCATION, ["receipt", "rest_on"], [["receipt", "is", "set"], ["decided", "=", send.SENT], ["canceled_on", "is", "not set"]], order_by="creation asc, name asc"):
+            before.add(r["receipt"])
+            days.update({r["receipt"]: r["rest_on"]} if r.get("rest_on") else {})
+        since = seen.site.today - datetime.timedelta(days=DUE_DAYS)
+        rows = seen.site.receipts(self.place_of(seen, body), {k for k, d in days.items() if rng.day(d) >= since})[:200]      # one whose rest is still to go out is listed however old it is
+        return {"receipts": [[*r[:4], int(r[0] in before), r[4], rng.said(days.get(r[0]))] for r in rows], "due": self.due_out(door, seen)}
 
     @staticmethod
     def brought(door, site: Site, receipt: str, warehouse: str, but: str = "") -> dict:
@@ -154,7 +164,10 @@ class SendToStores:
         site, styles = seen.site, {r["name"]: r for r in seen.item_rows if not r.get("variant_of")}
         ranged = {r["item"] for r in seen.lines_of(group) if rng.num(r.get("in_range")) and r["item"] in styles} - there
         book, shops = site.book(ranged), [s for s, w in site.stores.items() if rng.num(w.get("custom_is_retail_store")) and w.get("company") == (site.stores.get(warehouse) or {}).get("company") and s != warehouse]
-        out = [[styles[i].get("item_name") or i, sum(any(book.orders(s, i, site.today, c) for c in {"", *(k[1] for k in book.lines if k[0] == i)}) for s in shops)] for i in ranged]
+        colors: dict = {}
+        for k in book.lines:
+            colors.setdefault(k[0], {""}).add(k[1])
+        out = [[styles[i].get("item_name") or i, sum(any(book.orders(s, i, site.today, c) for c in colors.get(i, {""})) for s in shops)] for i in ranged]
         return sorted((x for x in out if x[1]), key=lambda x: (-x[1], x[0].casefold()))
 
     @staticmethod

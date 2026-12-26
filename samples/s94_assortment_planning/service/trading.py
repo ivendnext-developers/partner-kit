@@ -251,9 +251,10 @@ class TradingWeeks:
                     c[4] += rng.num(r["units"])
         items, by = site.items(cells), {}
         site.ranks(items)
+        here = {((items.row.get(i) or {}).get("variant_of") or i, items.color_of(i)) for i, c in cells.items() if any(c[:4]) or c[4] > 0}
+        cells = {i: c for i, c in cells.items() if ((items.row.get(i) or {}).get("variant_of") or i, items.color_of(i)) in here}      # a color, or a style, that is long gone from the store has nothing to say of these weeks
         for i in sorted(cells, key=lambda i: (items.color_of(i).casefold(), items.place(i), i)):
             by.setdefault((items.row.get(i) or {}).get("variant_of") or i, []).append(i)
-        by = {s: ii for s, ii in by.items() if any(any(cells[i][:4]) or cells[i][4] > 0 for i in ii)}      # one that is long gone has nothing to say of these weeks
         names, book = {r["name"]: r.get("item_name") for r in by_names(lambda b: door.rows("Item", ["name", "item_name"], [["name", "in", b]]), by)}, site.book(by)
         ranged = {s for s, ii in by.items() if any(book.first_day(store, s, site.today, c) for c in {items.color_of(i) for i in ii})}
         out = []

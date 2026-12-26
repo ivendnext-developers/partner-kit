@@ -55,9 +55,12 @@ class SheetTest(unittest.TestCase):
         ahead = lambda w, *v: bags(w, *v, last=last).at("Bags", otb.plus(DEC, len(v) - 1)).ahead      # noqa: E731
         self.assertEqual(ahead(8, 0, 1100, 880, 1080), "April 2027 and May 2027 are not planned yet: they count as last year's, 10% down, as March 2027 is planned.")
         self.assertEqual(ahead(8, 0, 1100, 880, 1200), "April 2027 and May 2027 are not planned yet: they count as last year's.")
-        # planned at more than twice its last year: a category that has just begun says nothing of what follows; one that is planned to sell nothing goes on so
+        # planned at more than half as much again: a category that has just begun says nothing of what follows; one that is planned to sell nothing goes on so
         self.assertEqual((ahead(4, 0, 1100, 880, 2500), ahead(4, 0, 1100, 880, 0)), ("April 2027 is not planned yet: it counts as last year's.", "April 2027 is not planned yet: it counts as last year's, 100% down, as March 2027 is planned."))
         self.assertEqual([round(bags(4, 0, 1100, 880, v, last=last).at("Bags", MAR).ends, 2) for v in (2500, 0)], [840, 0])      # 900 x 28 / 30
+        # out of season: a December that sold 40, planned at nothing, says nothing of the spring
+        p = plan({("Bags", DEC): T(0, None), ("Bags", JAN): T(None, 4)}, last={**last, ("Bags", "2025-12"): 40})
+        self.assertEqual(p.growth("Bags", FEB), ("", 1.0))
         self.assertEqual((ahead(0, 0, 1100, 880, 1320), bags(4, 0, 1100, 880, 1320).at("Bags", JAN).ahead), ("", ""))      # no weeks; the weeks stay within what is planned
 
     def test_a_season_that_ends_with_nothing(self):

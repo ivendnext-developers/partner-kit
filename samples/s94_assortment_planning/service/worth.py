@@ -26,6 +26,11 @@ NOT_READ = "Not read yet"
 WHOLE = "every store"                # the reading of a whole chain, beside each store's own
 
 
+def placed(group: str, rows: list) -> list:
+    """Each line with its place in *ABC classes*, which sorts by one field: the category, then what sold most in it."""
+    return [{"name": x["name"], "class_place": f"1 {group[:130]} {i:05}"} for i, x in enumerate(sorted(rows, key=lambda x: (-rng.num(x["sales_value"]), x["name"])))]
+
+
 class Worth:
     @staticmethod
     def one_money(door, site: Site, stores) -> tuple[list, str]:
@@ -110,8 +115,8 @@ class Worth:
                     at[where] = grid.worth(grid.figures(places[where], figs, {}), chain)
                 f = at[where].get(x["item"]) or [0, None, None, week.NONE, 0, week.NONE]
                 old.append({"name": x["name"], "currency": r["size_figures"], "sales_value": f[0], "margin": f[1] or 0, "sell_through": f[2] or 0, "class_here": f[3], "stock_at_cost": f[4], "class_in_chain": f[5], "classed_in": r["item_group"], "worth_from": str(r["sales_from"])[:10], "worth_to": str(r["sales_to"])[:10]})
-            for i, x in enumerate(sorted(old, key=lambda x: (-x["sales_value"], x["name"]))):      # a report sorts by one field: the category, then what sold most in it
-                x["class_place"] = f"1 {r['item_group']} {i:05}"[-140:]
+            place = {x["name"]: x["class_place"] for x in placed(r["item_group"], old)}
+            old = [{**x, "class_place": place[x["name"]]} for x in old]
             if old and (lost := door.update_many(rng.RANGE, old)):
                 raise TenantError(f"{len(lost)} range lines could not be saved", 417)
             door.update(rng.READING, r["name"], {"written_on": site.today.isoformat()})
@@ -120,17 +125,29 @@ class Worth:
 
     @staticmethod
     def not_read(door) -> int:
-        """*ABC classes* holds the categories somebody has read on *Range plan*. Of each other category in a range one line says that it is not read, and stands first; it goes once it is."""
-        plain, by, name = [["in_range", "=", 1], ["color", "is", "not set"]], {}, {}
+        """*ABC classes* holds the categories somebody has read on *Range plan*. Of what is not read one line says so, and stands first: one for a department none of whose categories is read, else one for the
+        category. It goes once it is read. A class written before this version has no place yet: it gets one."""
+        plain, by = [["in_range", "=", 1], ["color", "is", "not set"]], {}
         for r in door.rows(rng.RANGE, ["item_group", "class_here", "count(name) as lines"], plain, group_by="item_group, class_here"):
             by.setdefault(r["item_group"], set()).add(r.get("class_here") or "")
-        bare = {g for g, classes in by.items() if g and classes <= {"", NOT_READ}}
-        marked = {r["name"]: r["item_group"] for r in door.rows(rng.RANGE, ["name", "item_group"], [["class_here", "=", NOT_READ], *plain], order_by="name asc")}
-        gone = [r["name"] for r in door.rows(rng.RANGE, ["name"], [["class_here", "=", NOT_READ]]) if marked.get(r["name"]) not in bare]
-        for n, g in marked.items():
-            name.setdefault(g, n)
-        new = [door.rows(rng.RANGE, ["name", "item_group"], [["item_group", "=", g], *plain], order_by="name asc", limit=1)[0] for g in sorted(bare - set(name))]
-        out = [{"name": n, "class_here": "", "classed_in": None, "class_place": ""} for n in [*gone, *(n for n, g in marked.items() if g in bare and name[g] != n)]] + [{"name": r["name"], "class_here": NOT_READ, "classed_in": r["item_group"], "class_place": f"0 {r['item_group']}"[:140]} for r in new]
-        if out and (lost := door.update_many(rng.RANGE, out)):
+        bare, tree = {g for g, classes in by.items() if g and classes <= {"", NOT_READ}}, otb.Tree(door.rows("Item Group", ["name", "lft", "rgt"], []))
+        want: dict = {}                                      # {what is said not to be read: its categories}
+        for g in sorted(bare):
+            up = [a for a in tree.above.get(g, [g])[:-1] or [g] if all(x in bare for x in by if a in tree.above.get(x, ()))] or [g]
+            want.setdefault(up[-1], set()).add(g)
+        out, have = [], set()
+        for r in door.rows(rng.RANGE, ["name", "item_group", "classed_in", "color", "in_range"], [["class_here", "=", NOT_READ]], order_by="name asc"):
+            if rng.num(r["in_range"]) and not r.get("color") and r["item_group"] in want.get(r["classed_in"], ()) and r["classed_in"] not in have:
+                have.add(r["classed_in"])
+            else:
+                out.append({"name": r["name"], "class_here": "", "classed_in": None, "class_place": ""})
+        for w in sorted(set(want) - have):
+            r = door.rows(rng.RANGE, ["name"], [["item_group", "=", min(want[w])], *plain], order_by="name asc", limit=1)[0]
+            out.append({"name": r["name"], "class_here": NOT_READ, "classed_in": w, "class_place": f"0 {w}"[:140]})
+        old: dict = {}
+        for r in door.rows(rng.RANGE, ["name", "classed_in", "sales_value"], [["class_here", "is", "set"], ["class_here", "!=", NOT_READ], ["class_place", "is", "not set"]]):
+            old.setdefault(r["classed_in"] or "", []).append(r)
+        out += [x for g, rows in old.items() for x in placed(g, rows)]
+        if out and (lost := door.update_many(rng.RANGE, list({x["name"]: x for x in out}.values()))):
             raise TenantError(f"{len(lost)} range lines could not be saved", 417)
         return len(out)

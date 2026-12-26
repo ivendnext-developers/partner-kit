@@ -185,14 +185,14 @@ def typed(x: dict, store: str, qty) -> str:
     return said_
 
 
-NOT_RANGED, LEFT_OUT, TYPED_NONE, SOLD_NONE, ENOUGH, FEW = "None of these is in its range", "You left it out", "You typed 0", "It sold none of this in the days looked at", "It has enough", "Too few to go round: the others sell more"
+NOT_RANGED, LEFT_OUT, TYPED_NONE, SOLD_NONE, MORE, FEW = "None of these is in its range", "You left it out", "You typed 0", "It sold none of this in the days looked at", "the others have less for what they sell", "Too few to go round: the others sell more"
 
 
 def nothing_why(r: dict) -> str:
     """Why a store gets nothing of a whole delivery; blank where it gets some. ``r`` its lines added up {lines, ticked, typed, gets, has, coming, a_week}, and ``note`` why one is not ticked."""
     there = num(r.get("has")) + num(r.get("coming"))
     return "" if num(r.get("gets")) else NOT_RANGED if not num(r.get("lines")) else (text(r.get("note")) or LEFT_OUT) if not num(r["ticked"]) else TYPED_NONE if num(r["typed"]) else SOLD_NONE if not num(r["a_week"]) \
-        else f"{ENOUGH}: {n(there)}{' with what is coming' if num(r['coming']) else ''}, for what it sells" if there else FEW
+        else f"It has {n(there)}{' with what is coming' if num(r['coming']) else ''}: {MORE}" if there else FEW
 
 
 def nothing_said(rows: list) -> list:
@@ -200,9 +200,9 @@ def nothing_said(rows: list) -> list:
     by: dict = {}
     for store, why in rows:
         if why:
-            by.setdefault(ENOUGH if why.startswith(ENOUGH) else why, []).append(store)
+            by.setdefault(MORE if why.endswith(MORE) else why, []).append(store)
     words = {NOT_RANGED: ("none of these is in its range", "none of these is in their range"), LEFT_OUT: ("you left it out", "you left them out"), TYPED_NONE: ("you typed 0", "you typed 0"),
-             SOLD_NONE: ("it sold none of this in the days looked at", "they sold none of this in the days looked at"), ENOUGH: ("it has enough already for what it sells", "they have enough already for what they sell")}
+             SOLD_NONE: ("it sold none of this in the days looked at", "they sold none of this in the days looked at"), MORE: ("for what it sells, it has more already than the others", "for what they sell, they have more already than the others")}
     return [f"{named(sorted(ss), 12)} {'gets' if len(ss) == 1 else 'get'} nothing: {words.get(why, (why[:1].lower() + why[1:],) * 2)[len(ss) > 1]}." for why, ss in sorted(by.items(), key=lambda x: (x[0] == NOT_RANGED, x[0]))]
 
 

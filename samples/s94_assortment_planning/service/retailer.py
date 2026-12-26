@@ -446,11 +446,12 @@ class Site:
         rows = by_names(lambda b: self.door.rows(rng.ALLOCATION_ITEM, ["item", "allocation", f"{child(s, 'store')} as store", f"{child(s, 'gets')} as gets"], [["item", "in", b], [s, "gets", ">", 0]]), codes)
         return [(r["item"], r["store"], open_[r["allocation"]][0], rng.num(r["gets"])) for r in rows if r["allocation"] in open_ and r["store"] not in open_[r["allocation"]][1]]
 
-    def receipts(self, warehouse: str) -> list:
-        """The receipts at a warehouse in the last days, the newest first: [number, day, how many items, how many units were accepted, whose they were]."""
+    def receipts(self, warehouse: str, also=()) -> list:
+        """The receipts at a warehouse in the last days, and these however old, the newest first: [number, day, how many items, how many units were accepted, whose they were]."""
         t = "Purchase Receipt Item"
-        rows = self.door.rows("Purchase Receipt", ["name", "posting_date", "supplier_name", f"count({child(t, 'name')}) as items", f"sum({child(t, 'stock_qty')}) as units"], [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", (self.today - datetime.timedelta(days=send.RECEIPT_DAYS)).isoformat()], [t, "warehouse", "=", warehouse], [t, "stock_qty", ">", 0]],
-                              group_by="name, posting_date, supplier_name")
+        read = lambda *which: self.door.rows("Purchase Receipt", ["name", "posting_date", "supplier_name", f"count({child(t, 'name')}) as items", f"sum({child(t, 'stock_qty')}) as units"], [["docstatus", "=", 1], ["is_return", "=", 0], *which, [t, "warehouse", "=", warehouse], [t, "stock_qty", ">", 0]],
+                              group_by="name, posting_date, supplier_name")      # noqa: E731
+        rows = {r["name"]: r for r in [*read(["posting_date", ">=", (self.today - datetime.timedelta(days=send.RECEIPT_DAYS)).isoformat()]), *by_names(lambda b: read(["name", "in", b]), also)]}.values()
         return sorted(([r["name"], str(r["posting_date"])[:10], int(rng.num(r["items"])), rng.num(r["units"]), r.get("supplier_name") or ""] for r in rows), key=lambda r: (r[1], r[0]), reverse=True)
 
     def received(self, receipt: str, warehouse: str) -> dict:

@@ -61,6 +61,12 @@ class BudgetTest(Page):
             ["Budget, at cost, USD", "January 2027", "February 2027", "March 2027", "All 3 months"], ["Shoes", "900", "1000", "", "1900"], ["  Trail", "", "300", "", "300"], ["Boots", "", "200", "", "200"], ["All budgets", "900", "1200", "", "2100"], [""],
             ["Open to buy (minus: over)", "January 2027", "February 2027", "March 2027", "From this month on"], ["Shoes", "900", "495", "", "495"], ["  Trail", "", "-100", "", "-100"], ["Boots", "", "-300", "", "-300"], ["All budgets", "900", "195", "", "195"], ["Can still be bought", "", "495", "", "495"]])
 
+    def test_what_she_typed_a_moment_ago_is_in_the_copy(self):
+        a = copy.deepcopy(SET)
+        a["rows"][5][3] = 5000
+        out = self.run_(["typed_then", BOX.format("Boots"), ["5,000", "Copy the season"]], otb_set=a)
+        self.assertIn("Boots\t\t5000\t\t5000", out["clip"])
+
     def test_a_department_whose_categories_hold_the_budgets_stands_with_their_sum(self):
         a = copy.deepcopy(READ)
         a["rows"][1] = ["Shoes", 1, [0, cell(None, inner=300), 0], 300]

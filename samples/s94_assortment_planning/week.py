@@ -313,6 +313,8 @@ def behind_said(rows: list, category: str, store: str) -> str:
     """What one store lost or gained on last year in a category, and which styles it was. ``rows`` [(a style's name, sales, last year's)]."""
     by = sum(a - b for _n, a, b in rows)
     lost = sorted(((a - b, name) for name, a, b in rows if round(a - b) < 0))[:2]
+    if not any(b for _n, _a, b in rows):
+        return f"{store} sold nothing of {category} in these weeks last year."
     which = " and ".join(f"{name}, {otb.money(-v)} less" for v, name in lost)
     if round(by) < 0:
         return f"{store} sold {otb.money(-by)} less than last year in {category}. Most of it: {which}."

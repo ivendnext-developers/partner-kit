@@ -377,15 +377,16 @@ class OpenToBuy:
             return {"against_budget": "", "budget_on": ""}
 
     def page_beside(self, door, seen, body: dict) -> dict:
-        """What a change that is still being made buys against the budgets, in the words it will say once it is sent. ``buys`` [company, item, item group, month, at cost or none, units], as ``buyview.split`` gave them.
+        """What a change that is still being made buys against the budgets, in the words it will say once it is sent. ``buys`` [company, item, month, units], as ``buyview.split`` gave them; priced here as every buy is, in the company's own money.
         A person kept to some stores is told nothing: a budget is the whole chain's."""
         said, site, change = [], seen.site, rng.text(body.get("change")) or "-"
         firms, now = {r["company"] for r in door.rows(rng.BUDGET, ["company"], [])}, otb.month_of(site.today)
-        buys = [x for x in body.get("buys") or [] if isinstance(x, list) and len(x) == 6 and x[2] in seen.groups and otb.month_typed(x[3])][:SET_MOST * 10]
+        buys = [x for x in body.get("buys") or [] if isinstance(x, list) and len(x) == 4 and all(isinstance(v, str) for v in x[:3]) and otb.month_typed(x[2])][:SET_MOST * 20]
         if seen.only is None:
-            for c in sorted(firms & {x[0] for x in buys if isinstance(x[0], str)}):
+            for c in sorted(firms & {x[0] for x in buys}):
                 basis, budgets = self.otb_kept(door, site, c, now, fresh=bool(body.get("fresh"))), self.budgets_of(self.budget_rows(door, company=c))      # read anew as the view opens, and kept for what she types then
-                mine = [otb.Buy(change, x[2], otb.month_typed(x[3]), None if x[4] is None else rng.num(x[4]), rng.text(x[1]), rng.num(x[5])) for x in buys if x[0] == c]
+                groups, cost = self.otb_priced(door, site, c, {x[1] for x in buys if x[0] == c})
+                mine = [otb.Buy(change, groups.get(i) or "", otb.month_typed(m), rng.num(q) * cost[i] if cost.get(i) else None, i, rng.num(q)) for f, i, m, q in buys if f == c]
                 basis = basis._replace(planned=[b for b in basis.planned if b.change != change] + mine)
                 o = otb.Open(otb.Tree(list(seen.groups.values())), basis, budgets, site.today)
                 words = self.words_for(door, site, c, basis, budgets, {change}, len(firms) > 1)[change] + [f"{c}: {w}" if len(firms) > 1 else w for w in otb.unbudgeted(o, change, self.otb_currency(door, c))]

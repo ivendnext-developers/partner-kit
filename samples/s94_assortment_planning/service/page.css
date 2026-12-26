@@ -76,7 +76,7 @@
 .rng-first-cell .rng-sub { max-width: 206px; }
 .rng-qty { flex-wrap: nowrap; }
 .rng-qty .ivn-input { width: 78px; text-align: end; }
-.rng-qty .rng-way { width: 128px; }
+.rng-qty .rng-way { width: 142px; }
 .rng-budget p { margin: 0; }
 .rng-shares { display: flex; flex-wrap: wrap; gap: var(--ivn-s2) var(--ivn-s3); align-items: flex-end; }
 .rng-shares .ivn-select { width: auto; max-width: 240px; }
@@ -114,6 +114,7 @@
 .rng-out-told p { margin: 0; }
 /* Open to buy */
 .rng-otb-box { max-height: 62vh; }
+#month-card .rng-otb-box { max-height: 88vh; }      /* the one line with money left was behind the total */
 .rng-otb-box th { position: sticky; inset-block-start: 0; background: var(--ivn-surface-2); z-index: 1; }
 .rng-otb-box th small { display: block; font-weight: 400; color: var(--ivn-text-muted); }
 .rng-otb-box tfoot td, .rng-otb-box tfoot th { position: sticky; inset-block-end: 0; inset-block-start: auto; background: var(--ivn-surface-2); box-shadow: 0 var(--ivn-s2) 0 var(--ivn-surface-2); }      /* no slice of a row shows under the total */

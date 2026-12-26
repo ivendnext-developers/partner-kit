@@ -68,7 +68,14 @@ class DeliverTest(unittest.TestCase):
         self.assertIsNone(self.run_(OPENED)["rest"])         # all of it goes: there is no rest
         sent = self.run_(OPENED, out_show={**held, "doc": {**DOC, "draft": 0, "sent": 1, "rest_on": "2027-02-20"}})
         self.assertEqual(sent["rest"], ["What stays goes out on", "2027-02-20"])      # hers to move after it was sent
-        self.assertEqual(self.run_(open={**OPEN, "due": ["Northgate: 214 held back were to go out on 12 Feb 2027."]})["due"], "Northgate: 214 held back were to go out on 12 Feb 2027.")
+        self.assertEqual(self.run_(out_receipts={**RECEIPTS, "due": ["Northgate: 214 held back were to go out on 12 Feb 2027."]})["due"], "Northgate: 214 held back were to go out on 12 Feb 2027.")
+
+    def test_a_year_half_typed_is_no_day(self):
+        held = {**SHOW, "items": [item("I10", "10", goes_out=22)]}
+        self.assertEqual(self.sent(self.run_(OPENED, ["choose", "rest", "0002-02-20"], out_show=held), "out_set"), [])
+
+    def test_the_table_is_copied_once_it_is_worked_out(self):
+        self.assertEqual(self.run_(OPENED, ["click", "who-copy"], out_who=self.WHO)["toast"], "Still working it out. Press it again in a moment.")
 
     def test_what_the_warehouse_has_none_of_is_said(self):
         out = self.run_(["click", "from-here"], ["choose", "group", "Shoes"], out_goods={**GOODS, "goods": [[*GOODS["goods"][0], "11, 12"]], "none": [["Isla Wedge", 9], ["Sock", 1]]})

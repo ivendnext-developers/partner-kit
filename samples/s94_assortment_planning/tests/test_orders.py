@@ -73,7 +73,7 @@ class SaidTest(Firsts):
             self.assertIn("With its 2 colors here, about 5 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", x)
         packs = self.d.change("Packs", *(("Add", f"TR2/{z}", "Main street", {**SAME, "similar_item": "RUNNER", "a_store_gets": 2, "in_packs": 1, "by_size": "9: 2, 10: 4", "from_date": ahead(30)}) for z in ("Slate", "Sand")), **SEASON)
         self.send(packs)                                     # two packs of six in each color: 24 a store, whether a pack's size is typed or its sizes are
-        self.assertIn("With its 2 colors here, about 10 weeks", next(x["what_happens"] for x in self.d.all(rng.LINE) if x["range_change"] == packs))
+        self.assertIn("With its 2 colors here, about 11 weeks", next(x["what_happens"] for x in self.d.all(rng.LINE) if x["range_change"] == packs))
         self.send(one := self.launch(title="One"))
         self.assertIn("About 3 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", self.line(one)["what_happens"])
 
