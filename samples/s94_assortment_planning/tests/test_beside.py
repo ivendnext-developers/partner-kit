@@ -295,8 +295,8 @@ class NothingTest(Out):
         self.assertEqual(len(self.due()), 1)
         part = self.begin([self.nine])                       # a part of the rest, and the day moved for what is left: the first delivery's day has had its say
         self.work(part)
-        self.out("set", name=part, items=[], rest_on="2027-02-20")
         self.out("send", name=part)
+        self.out("set", name=part, items=[], rest_on="2027-02-20")
         self.assertEqual(self.due(), [])
         self.out("set", name=part, items=[], rest_on=TODAY.isoformat())
         self.assertEqual(len(self.due()), 1)
