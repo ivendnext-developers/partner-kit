@@ -37,7 +37,7 @@
   </section>
 
   <section id="first" class="ivn-card ivn-empty rng-first" hidden></section>
-  <div id="banner" class="rng-info rng-banner" hidden><span id="banner-words" dir="auto"></span><span id="banner-do" class="ivn-row"></span></div>
+  <div id="banner" class="rng-info rng-banner" hidden><span id="banner-words" dir="auto"></span><span id="banner-season" class="ivn-row" hidden><label class="ivn-label" for="s-from">For a season to come: in their range from</label><input class="ivn-input rng-small" type="date" id="s-from"><label class="ivn-label" for="s-last">to their last day</label><input class="ivn-input rng-small" type="date" id="s-last"></span><span id="banner-do" class="ivn-row"></span></div>
   <section id="strip" class="rng-strip" aria-label="What needs a look" hidden></section>
 
   <div id="plan" class="rng-plan" hidden>
@@ -115,6 +115,7 @@
   <div class="ivn-dialog-body ivn-stack">
     <div id="m-clusters"></div>
     <div class="ivn-field"><label class="ivn-label" for="m-day" id="m-day-l"></label><input class="ivn-input" type="date" id="m-day"></div>
+    <div class="ivn-field" id="m-last-f"><label class="ivn-label" for="m-last">Last day in their range (you may leave this empty)</label><input class="ivn-input" type="date" id="m-last"><span class="ivn-help">Give a day for a season: their ordering then stops in time for it.</span></div>
     <p id="m-count" class="rng-info"></p>
   </div>
   <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="m-do"></button></div>
@@ -123,8 +124,8 @@
 <dialog class="ivn-dialog" id="d-paste" aria-labelledby="p-title">
   <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="p-title">Paste from a spreadsheet</h2></div>
   <div class="ivn-dialog-body ivn-stack">
-    <p>Copy your rows with their headings: a column for the item code, and one for each cluster or store, with Yes or No. Two more columns may be left out: <b>Similar item</b> and <b>Date</b>. A blank cell changes nothing.</p>
-    <textarea class="ivn-textarea ivn-mono rng-paste" id="p-text" aria-label="Your rows" placeholder="Item&#9;Main street&#9;Small&#9;Similar item&#9;Date" spellcheck="false"></textarea>
+    <p>Copy your rows with their headings: a column for the item code, and one for each cluster or store, with Yes or No. Three more columns may be left out: <b>Similar item</b>, <b>Date</b> and <b>Last day</b>. An item may be written by its code or its name. A blank cell changes nothing.</p>
+    <textarea class="ivn-textarea ivn-mono rng-paste" id="p-text" aria-label="Your rows" placeholder="Item&#9;Main street&#9;Small&#9;Similar item&#9;Date&#9;Last day" spellcheck="false"></textarea>
     <p id="p-count" class="ivn-muted"></p>
     <label id="p-start-f" class="rng-tick" hidden><input id="p-start" type="checkbox"><span>These rows are what the stores sell already: write them down as a starting range. No reorder level starts, and no store gets a notice.</span></label>
   </div>

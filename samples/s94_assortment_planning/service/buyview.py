@@ -49,6 +49,7 @@ class BuyView:
         under, here = set(seen.under(group)), [x for x in lines if x.get("cluster") == cluster and not x.get("store")]
         ours = lambda x: (info.get(x["item"]) or {}).get("item_group") in under      # noqa: E731
         (doc,) = door.rows(rng.CHANGE, ["name", "start_levels"], [["name", "=", mine]]) if mine else ({},)
+        here.sort(key=lambda x: rng.text((info.get(x["item"]) or {}).get("item_name") or x["item"]).casefold())      # as the grid has them: a style planned by color stays where it stood
         return {"rows": [self.told(x, info) for x in here if ours(x)], "elsewhere": len(here) - sum(map(ours, here)), "items": sorted({x["item"] for x in lines if ours(x)}), "cluster": cluster, "clusters": every, "of": len(seen.site.clusters[cluster]), "start_levels": int(num(doc.get("start_levels", 1))),
                 "warehouses": sorted(s for s, w in seen.site.stores.items() if not num(w.get("custom_is_retail_store")) and (seen.only is None or s in seen.only)), "stores": len({s for c in every for s in seen.site.clusters[c]}),
                 "rules": [[r["name"], *(r.get(k) or ("" if k == "share_by" else 0) for k in buy.OF_A_RULE)] for r in door.rows(rng.RULE, ["name", *buy.OF_A_RULE], [], order_by="name asc")], "options": seen.options([cluster], [x for x in open_lines if x["range_change"] == mine]), **seen.dated(period), **told, **self.my_change(seen, changes, open_lines, mine)}
@@ -128,8 +129,8 @@ class BuyView:
         made = items.colors(x["item"])
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         out = {"words": f.get("words") or [], "look": y["look"], "week": week, "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
-               "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0),
-               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.low(w)))] for w, q in f.get("sizes") or []]}
+               "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0), "bought_cost": y.get("bought_cost", 0.0),
+               **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "buys", "buys_cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.low(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
             by, units, words = {rng.fold(w): i for i, (w, _q) in enumerate(f.get("sizes") or [])}, f.get("units") or 0, {rng.fold(items.size_of(z)) for z in sized}
             rows = curve.figures() if curve else []

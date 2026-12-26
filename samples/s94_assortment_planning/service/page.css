@@ -71,6 +71,7 @@
 .rng-list { margin: 0; padding-inline-start: 1.2em; max-height: 34vh; overflow: auto; }
 .rng-tick { display: flex; gap: var(--ivn-s2); padding: var(--ivn-s1) 0; }
 .rng-buy .rng-row td:not(:first-child) { min-width: 0; }
+.rng-buy .rng-row td:last-child, .rng-buy .rng-row td:last-child .rng-sub { white-space: normal; }
 .rng-first-cell { width: 214px; }
 .rng-first-cell .rng-sub { max-width: 206px; }
 .rng-qty { flex-wrap: nowrap; }
@@ -79,7 +80,7 @@
 .rng-shares { display: flex; flex-wrap: wrap; gap: var(--ivn-s2) var(--ivn-s3); align-items: flex-end; }
 .rng-shares .ivn-select { width: auto; max-width: 240px; }
 .rng-first-cell .rng-link { margin-block-start: var(--ivn-s1); white-space: normal; text-align: start; }
-.rng-sizes { display: flex; flex-wrap: wrap; gap: 0 var(--ivn-s2); height: auto; max-height: 100px; overflow: auto; font-weight: 400; padding: var(--ivn-s1) var(--ivn-s2); background: var(--ivn-surface); color: var(--ivn-text); }
+.rng-sizes { display: flex; flex-wrap: wrap; width: 124px; gap: 0 var(--ivn-s2); height: auto; max-height: 100px; overflow: auto; font-weight: 400; padding: var(--ivn-s1) var(--ivn-s2); background: var(--ivn-surface); color: var(--ivn-text); }
 .rng-sizes > span { display: grid; min-width: 26px; text-align: end; font-variant-numeric: tabular-nums; }
 .rng-sizes small, .rng-pack small { color: var(--ivn-text-muted); font-size: .85em; }
 .rng-sizes .is-dry small { color: var(--ivn-pill-orange-ink); background: var(--ivn-pill-orange-bg); border-radius: var(--ivn-radius); padding-inline: 2px; }
@@ -114,7 +115,7 @@
 .rng-otb-box { max-height: 62vh; }
 .rng-otb-box th { position: sticky; inset-block-start: 0; background: var(--ivn-surface-2); z-index: 1; }
 .rng-otb-box th small { display: block; font-weight: 400; color: var(--ivn-text-muted); }
-.rng-otb-box tfoot td, .rng-otb-box tfoot th { position: sticky; inset-block-end: 0; inset-block-start: auto; background: var(--ivn-surface-2); }
+.rng-otb-box tfoot td, .rng-otb-box tfoot th { position: sticky; inset-block-end: 0; inset-block-start: auto; background: var(--ivn-surface-2); box-shadow: 0 var(--ivn-s2) 0 var(--ivn-surface-2); }      /* no slice of a row shows under the total */
 .rng-otb td:first-child, .rng-otb th:first-child { position: sticky; inset-inline-start: 0; background: var(--ivn-surface); z-index: 1; min-width: 190px; }
 .rng-otb th:first-child { z-index: 2; background: var(--ivn-surface-2); }
 .rng-otb td.is-num { min-width: 118px; vertical-align: top; }

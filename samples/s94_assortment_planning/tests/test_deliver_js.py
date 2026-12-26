@@ -15,14 +15,14 @@ GOODS = {"state": "ok", "most": 500, "goods": [["TR2", "Slate", "Trail Runner 2"
 
 
 def item(name, size="", **more):
-    return {"name": name, "item": f"T{size}", "item_name": f"Trail Runner 2 Slate {size}", "style": "TR2", "style_name": "Trail Runner 2", "color": "Slate", "size": size, "may": 42, "available": 42, "send_percent": 100, "send_now": 42, "send_typed": 0, "least": 0, "most": 0, "in_cases": 0, "case_size": 0, "goes_out": 42, "stays": "", "wrong": "", **more}
+    return {"name": name, "item": f"T{size}", "item_name": f"Trail Runner 2 Slate {size}", "style": "TR2", "style_name": "Trail Runner 2", "color": "Slate", "size": size, "item_group": "Shoes", "may": 42, "available": 42, "send_percent": 100, "send_now": 42, "send_typed": 0, "least": 0, "most": 0, "in_cases": 0, "case_size": 0, "goes_out": 42, "stays": "", "wrong": "", **more}
 
 
 def store(name, week, has, coming, gets, ticked=1, typed=0, most=0, note=""):
     return [name, ticked, week, has, coming, most, gets, typed, has + coming + gets, note]
 
 
-DOC = {"name": "A1", "allocation_title": "Spring", "warehouse": "Depot", "receipt": "PR-1", "share_by": "This category's weekly sales", "group": "Shoes", "state": "Draft", "draft": 1, "worked": 1, "sent": 0, "drafted": 0, "read_on": "2027-02-12", "how_far": "", "needs_look": "", "shared_again": "", "transfers": []}
+DOC = {"name": "A1", "allocation_title": "Spring", "warehouse": "Depot", "receipt": "PR-1", "share_by": "This category's weekly sales", "state": "Draft", "draft": 1, "worked": 1, "sent": 0, "drafted": 0, "read_on": "2027-02-12", "how_far": "", "needs_look": "", "shared_again": "", "transfers": []}
 SHOW = {"state": "ok", "doc": DOC, "items": [item("I9", "9", may=16, send_now=16, goes_out=16), item("I10", "10")], "open": OPEN["open"]}
 STORES = {"state": "ok", "stores": {"I9": [store("Airport", 0.9, 1, 0, 4), store("Pier 9", 3.7, 0, 0, 12)], "I10": [store("Airport", 0.9, 4, 0, 0), store("Pier 9", 3.7, 0, 2, 42, typed=1, most=50)]}}
 SET = {"state": "ok", "said": "", "items": [item("I10", "10", goes_out=40, stays="2 held back.")], "stores": {"I10": [store("Airport", 0.9, 4, 0, 3, typed=1), store("Pier 9", 3.7, 0, 2, 37)]}}
@@ -97,6 +97,15 @@ class DeliverTest(unittest.TestCase):
     def test_figures_typed_fast_are_sent_one_after_the_other(self):
         out = self.run_(OPENED, ["quick", [["Airport gets, size 9", "5"], ["Pier 9 gets, size 9", "6"], ["Airport gets, size 10", "7"]]], out_set={**SET, "wait": 15}, rest=90)
         self.assertEqual(([b["gets"] for b in self.sent(out, "out_set")], out["together"]), ([5, 6, 7], 1))
+
+    def test_a_part_of_everything_and_nothing_for_one_store_are_said_once_for_the_whole_delivery(self):
+        """The walk of 26 December 2026: a third of six shoes held back meant 67 typed six times, and a store shut for a refit was ticked again under the next shoe."""
+        two = [*SHOW["items"], item("B1", "", item="BOOT", style="BOOT", style_name="", color="", item_name="Boot")]
+        out = self.run_(OPENED, ["type", "Send now of everything, percent", "67"], out_show={**SHOW, "items": two})
+        self.assertEqual([(b["items"], b["set"]) for b in self.sent(out, "out_set")], [([x["name"] for x in two], {"send_percent": 67})])
+        shut = {k: [store("Airport", 62, 2, 0, 0, ticked=0), store("Pier 9", 48, 0, 0, 12)] for k in ("I9", "I10")}
+        out = self.run_(OPENED, ["press", "Send Airport nothing of this delivery"], out_show={**SHOW, "items": two}, out_stores={"state": "ok", "stores": shut})
+        self.assertEqual([(b["items"], b["store"], b["ticked"]) for b in self.sent(out, "out_set")], [([x["name"] for x in two], "Airport", 0)])
 
     def test_what_is_half_typed_survives_the_answer(self):
         out = self.run_(OPENED, ["half", ["Airport gets, size 10", "3"], ["Pier 9 gets, size 10", "1"]], out_set={**SET, "wait": 15}, rest=60)

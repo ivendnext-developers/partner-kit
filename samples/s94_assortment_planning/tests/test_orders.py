@@ -58,6 +58,33 @@ class Firsts(Case):
                 self.d.receive(self.d.order(request, x["item_code"]))
 
 
+class SaidTest(Firsts):
+    """What the approver reads: the walk of 26 December 2026."""
+
+    def test_two_colors_of_a_style_are_weeks_of_its_sales_together(self):
+        """RUNNER sold in two colors, 2.2 a week in all; Slate and Sand bring 6 a store each. 12 for 2.2 a week is five weeks, not three and three."""
+        red = self.d.style("RUNNER", ("9",), ("Red",), supplier="Shoes Co")
+        self.d.sold(red["Red", "9"], "Oak Street", 1)
+        c = self.d.change("Launch", *(("Add", f"TR2/{z}", "Main street", {**SAME, "similar_item": "RUNNER", "a_store_gets": 6, "from_date": ahead(30)}) for z in ("Slate", "Sand")), **SEASON)
+        self.send(c)
+        said = [x["what_happens"] for x in self.d.all(rng.LINE) if x["range_change"] == c]
+        self.assertEqual(len(said), 2)
+        for x in said:
+            self.assertIn("With its 2 colors here, about 5 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", x)
+        packs = self.d.change("Packs", *(("Add", f"TR2/{z}", "Main street", {**SAME, "similar_item": "RUNNER", "a_store_gets": 2, "in_packs": 1, "by_size": "9: 2, 10: 4", "from_date": ahead(30)}) for z in ("Slate", "Sand")), **SEASON)
+        self.send(packs)                                     # two packs of six in each color: 24 a store, whether a pack's size is typed or its sizes are
+        self.assertIn("With its 2 colors here, about 10 weeks", next(x["what_happens"] for x in self.d.all(rng.LINE) if x["range_change"] == packs))
+        self.send(one := self.launch(title="One"))
+        self.assertIn("About 3 weeks of sales: RUNNER, all its colors together, sells 2.3 a week", self.line(one)["what_happens"])
+
+    def test_what_will_not_come_is_read_first_and_a_small_thing_many_lines_share_once(self):
+        small = [f"TR2, {z}: in 3 stores the first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive. 9 at Oak Street: first 1, level 1, reorders 3." for z in ("Slate", "Sand")]
+        look = [small[0], "TR2, Slate: RUNNER was not made in it, so 2 sizes start from Black, the color that sold most in these stores.", small[1], "LARK: no starting level in 2 stores. Nothing will be ordered for it there."]
+        self.assertEqual(rng.worst_first(look), [look[3], look[1], "The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: TR2, Sand, TR2, Slate. Each line says in how many stores."])
+        self.assertEqual(rng.worst_first([small[0], look[1]]), [look[1], small[0]])      # one line's stays as it is
+        self.assertEqual(len(rng.worst_first([*small, *(x.replace("3 stores", "6 stores") for x in small)])), 1)      # the same colors in a second cluster
+
+
 class DraftTest(Firsts):
     def test_a_first_order_is_split_by_what_the_similar_item_sold_and_drafted_a_store(self):
         c = self.launch()
@@ -66,6 +93,9 @@ class DraftTest(Firsts):
         got = {k: (p["first_qty"], p["first_kind"], p["first_state"]) for k, p in self.lines(c).items()}
         z9, z10 = self.new["Slate", "9"], self.new["Slate", "10"]
         self.assertEqual(got, {(s, z): (q, "Purchase", "Drafted") for s in ("Oak Street", "Mill Road", "Pier 9") for z, q in ((z9, 2), (z10, 4))})
+        self.assertEqual({(p["color"], p["size"]) for p in self.lines(c).values()}, {("Slate", "9"), ("Slate", "10")})      # a store reads its sizes in the list: the item's number is cut short there
+        oak = next(x for x in self.d.all(rng.NOTICE) if x["range_change"] == c and x["store"] == "Oak Street")
+        self.assertEqual([p["size"] for p in oak["lines"]], ["9", "10"])      # in their own order: the item number of 10 comes before that of 9
         r = self.requests(c)
         self.assertEqual({k: sorted((x["item_code"], x["qty"]) for x in v["items"]) for k, v in r.items()}, {("Purchase", s): sorted([(z9, 2), (z10, 4)]) for s in ("Oak Street", "Mill Road", "Pier 9")})
         one = r["Purchase", "Oak Street"]
@@ -249,7 +279,9 @@ class DraftTest(Firsts):
         self.run_pass()
         self.assertFalse(self.d.t.get(MR))                   # not every five minutes
         self.run_pass(1)
-        self.assertEqual((len(self.d.t[MR]), self.c(c)["first_look"]), (3, ""))
+        # and the buyer reads which to submit, for whom and by when, weeks before the day (the walk of 26 December 2026: the number stood only in the window of one size)
+        by = {r["items"][0]["warehouse"]: r["name"] for r in self.d.t[MR].values()}
+        self.assertEqual((len(self.d.t[MR]), self.c(c)["first_look"]), (3, "Drafted, to buy: " + ", ".join(f"{by[s]} for {s} by 7 Mar 2027" for s in sorted(by, key=by.get)) + "."))
 
 
 class LevelTest(Firsts):
@@ -350,6 +382,10 @@ class LevelTest(Firsts):
                 self.assertEqual("No reorder level starts: none was asked for." in self.line(c)["what_happens"], not want)
                 self.d.step(c, "Take back")
                 self.run_pass()
+
+    def test_how_far_it_is_is_never_cut_inside_a_word(self):
+        said = rng.carried([(rng.JOIN, "2026-12-31"), (rng.LEAVE, "2027-08-16")], 0, 2241, 2283)
+        self.assertEqual((said, len(said) <= 140), ("Not yet: levels start on 31 Dec 2026 and ordering stops on 16 Aug 2027, 2,283 lines of first orders to come, 2,241 levels wait for them.", True))
 
     def test_a_one_off_buy_is_carried_out_once_it_has_arrived(self):
         c = self.launch(where="Oak Street", start_levels=0)
@@ -886,6 +922,13 @@ class ColorTest(Firsts):
         self.start(("Add", "TR2/Slate", "Main street", {"similar_item": "RUNNER"}))
         self.start(("Take out", "TR2", "Oak Street"))
         self.assertEqual((self.d.row(self.new["Slate", "9"], "Oak Street")[3], self.d.row(self.new["Slate", "9"], "Mill Road")[3]), (TODAY.isoformat(), None))
+
+    def test_one_color_in_for_another_joins_and_leaves(self):
+        """Both are the style's, and the color that leaves was read to the store as the end of a season."""
+        self.start(("Add", "TR2/Slate", "Main street", {"similar_item": "RUNNER"}))
+        c = self.start(("Add", "TR2/Sand", "Main street", {"similar_item": "RUNNER", "from_date": ahead(20)}), ("Take out", "TR2/Slate", "Main street", {"stop_on": ahead(20)}))
+        said = next(x for x in self.d.all(rng.NOTICE) if x["range_change"] == c)
+        self.assertEqual((said["joins"], said["leaves"], "Leaves your range" in said["summary"], "end of the season" in said["summary"]), (1, 1, True, False))
 
     def test_one_color_taken_out_leaves_the_others_and_the_sizes_made_later(self):
         self.start(("Add", "TR2", "Main street", {"similar_item": "RUNNER"}))

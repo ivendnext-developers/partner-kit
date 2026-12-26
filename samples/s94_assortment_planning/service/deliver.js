@@ -125,6 +125,7 @@
   }
   function here() { return groups().filter(function (g) { return g.key === S.at; })[0]; }
   function named(g) { var x = g.items[0], name = x.item_name || x.item; if (g.items.length === 1 && !x.size) return name; return x.style === x.item ? name : (x.style_name || x.style) + (x.color ? ", " + x.color : ""); }
+  function category(g) { return g && g.items[0].item_group || ""; }
   function can() { return !!S.doc && !!S.doc.draft && !S.busy; }
   function same(g, k) { var v = g.items[0][k]; return g.items.every(function (x) { return x[k] === v; }) ? v : null; }
   function box(value, label, press, off, hint) {      /* a number that is saved when it is left; Enter goes to the box under it */
@@ -148,6 +149,7 @@
       g.items.forEach(function (x) { var w = x.wrong || (g.items.length > 1 ? (x.stays || "").replace(/ ?[^.]* held back\.$/, "") : x.stays); if (w) (words[w] = words[w] || []).push(x.size); });      /* a style's sizes: what is held back is said once */
       Object.keys(words).slice(0, 3).forEach(function (w) { var p = make("div", wrong.length ? "rng-warn rng-why" : "rng-sub rng-out-sub", (g.items.length > 1 && words[w].length < g.items.length ? words[w].join(", ") + ": " : "") + w); p.dir = "auto"; why.appendChild(p); }); if (Object.keys(words).length > 3) why.appendChild(make("div", "rng-sub", "More under its sizes.")); tr.appendChild(why); body.appendChild(tr);
     });
+    show("all-f", gs.length > 1 && !off); if (gs.length > 1) { var every = S.items.every(function (x) { return !x.send_typed && x.send_percent === S.items[0].send_percent; }), b_ = box(every ? S.items[0].send_percent : null, "Send now of everything, percent", function (v) { everything({ send_percent: v == null ? 100 : Math.min(100, v) }); }, off, "varies"); b_.id = "all-percent"; put($("all-box")).appendChild(b_); }
     $("items-foot").textContent = many(gs.length, "item") + ". " + many(sum(S.items, function (x) { return x.goes_out; }), "unit") + " to stores, of " + n(sum(S.items, function (x) { return x.may; })) + " that can be sent." + (S.doc.read_on ? " Sales and stock read on " + said(S.doc.read_on) + "." + (S.doc.draft ? S.doc.read_on < S.today ? " Press Work it out again to count what the stores sold and asked for since: what you typed stands." : " The warehouse's stock is read again when you send it." : "") : "");
   }
 
@@ -163,6 +165,11 @@
     if (x) oneSize(g, x); else allSizes(g);
   }
   function tickBox(store, on, names, some) { var i = make("input"); i.type = "checkbox"; i.checked = on; i.indeterminate = !!some; i.disabled = !can(); i.setAttribute("aria-label", "Send to " + store); i.addEventListener("change", function () { set(names, null, { store: store, ticked: i.checked ? 1 : 0 }); }); return i; }
+  function everything(put_, store) { for (var i = 0; i < S.items.length; i += 60) set(S.items.slice(i, i + 60).map(function (x) { return x.name; }), put_, store); }      /* some items a call, one call after the other */
+  function nothing(td, store, off) {      /* a tick is one item's: a store that is shut wants nothing of the whole delivery */
+    if (!off || !can() || groups().length < 2) return; var b = make("button", "ivn-btn rng-link", "Send it nothing of this delivery"); b.type = "button"; b.setAttribute("aria-label", "Send " + store + " nothing of this delivery");
+    b.addEventListener("click", function () { everything(null, { store: store, ticked: 0 }); ivnKit.toast(store + " is off every item of this delivery."); }); if (td.textContent) td.appendChild(make("br")); td.appendChild(b);
+  }
   function gets(x, line) {      /* what a store gets, typed over where a person wants; emptied, it is the split's again */
     var u = unit(x), i = box(line[TICKED] ? line[GETS] / u : null, line[STORE] + " gets" + (x.size ? ", size " + x.size : ""), function (v) { set([x.name], null, { store: line[STORE], gets: v == null ? null : v * u }); }, !can()); if (line[TYPED]) { i.className += " is-typed"; i.title = "Typed. Empty it to go back to the split."; } return i;
   }
@@ -171,25 +178,25 @@
     var u = unit(x), box_ = put($("one")), off = !can(), body = put($("stores")), field = function (label, control) { var d = make("div", "ivn-field"), l = make("label", "ivn-label", label); control.id = "o-" + label.toLowerCase().replace(/[^a-z]+/g, "-"); l.htmlFor = control.id; d.appendChild(l); d.appendChild(control); box_.appendChild(d); }, turn = function (k, times) { return function (v) { var s = {}; s[k] = (v || 0) * times; set([x.name], s); }; };
     show("one", true); field("Send now", box(Math.floor(x.send_now / u), "Send now", turn("send_now", u), off)); if (g.items.length > 1) { field("Least a store", box(x.least ? cases("least", x.least, u) : null, "Least a store", turn("least", u), off)); field("Most a store", box(x.most ? cases("most", x.most, u) : null, "Most a store", turn("most", u), off)); }
     if (x.case_size > 1) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.checked = !!x.in_cases; i.disabled = off; i.addEventListener("change", function () { set([x.name], { in_cases: i.checked ? 1 : 0 }); }); l.appendChild(i); l.appendChild(make("span", "", "In whole cases of " + n(x.case_size))); box_.appendChild(l); }
-    heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, S.doc.share_by === "This category's weekly sales" ? "Of " + (S.doc.group || "the category") : "Of this item, its sizes together"], ["Has", 1], ["Coming", 1, "On order, asked for or on its way"], ["Gets", 1], ["Ends with", 1], ["What to know"]]);
+    heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, S.doc.share_by === "This category's weekly sales" ? "Of " + (category(g) || "the category") : "Of this item, its sizes together"], ["Has", 1], ["Coming", 1, "On order, asked for or on its way"], ["Gets", 1], ["Ends with", 1], ["What to know"]]);
     S.stores[x.name].forEach(function (s) {
       var tr = make("tr"), td = make("td"), g_ = make("td", "is-num"); td.appendChild(tickBox(s[STORE], !!s[TICKED], [x.name])); tr.appendChild(td); tr.appendChild(storeCell(s[STORE])); [s[WEEK], s[HAS] / u, s[COMING] / u].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); g_.appendChild(gets(x, s)); tr.appendChild(g_);
-      tr.appendChild(make("td", "is-num", n(s[ENDS] / u))); tr.appendChild(make("td", "ivn-muted", [s[NOTE], s[MOST] ? "Its maximum is " + n(s[MOST] / u) : ""].filter(Boolean).join(". "))); body.appendChild(tr);
+      tr.appendChild(make("td", "is-num", n(s[ENDS] / u))); tr.appendChild(make("td", "ivn-muted", [s[NOTE], s[MOST] ? "Its maximum is " + n(s[MOST] / u) : ""].filter(Boolean).join(". "))); nothing(tr.lastChild, s[STORE], !s[TICKED]); body.appendChild(tr);
     });
     foot(S.stores[x.name].length, u);
   }
   function allSizes(g) {
-    var body = put($("stores")), by = {}, order = [], names = g.items.map(function (x) { return x.name; }), week = S.doc.share_by === "This category's weekly sales" ? "Of " + (S.doc.group || "the category") : "Of this item, its sizes together"; show("one", false);
+    var body = put($("stores")), by = {}, order = [], names = g.items.map(function (x) { return x.name; }), week = S.doc.share_by === "This category's weekly sales" ? "Of " + (category(g) || "the category") : "Of this item, its sizes together"; show("one", false);
     g.items.forEach(function (x) { S.stores[x.name].forEach(function (s) { if (!by[s[STORE]]) { by[s[STORE]] = {}; order.push(s[STORE]); } by[s[STORE]][x.name] = s; }); }); order.sort();
     heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, week]].concat(g.items.map(function (x) { return [x.size || x.item, 1]; }), [["In all", 1], ["What to know"]]));
     order.forEach(function (name) {
       var mine = by[name], list = names.map(function (k) { return mine[k]; }).filter(Boolean), tr = make("tr"), td = make("td"), notes = {}; var on = list.filter(function (s) { return s[TICKED]; }).length; td.appendChild(tickBox(name, on === list.length, names, on > 0 && on < list.length)); tr.appendChild(td); tr.appendChild(storeCell(name)); tr.appendChild(make("td", "is-num", n(list[0][WEEK])));
       g.items.forEach(function (x) { var c = make("td", "is-num"), s = mine[x.name]; if (s) { c.appendChild(gets(x, s)); c.appendChild(make("div", "rng-sub", "has " + n((s[HAS] + s[COMING]) / unit(x)))); if (s[NOTE]) notes[s[NOTE]] = 1; } else c.textContent = "–"; tr.appendChild(c); });
-      tr.appendChild(make("td", "is-num", n(sum(list, function (s) { return s[GETS]; })))); tr.appendChild(make("td", "ivn-muted", Object.keys(notes).join(". "))); body.appendChild(tr);
+      tr.appendChild(make("td", "is-num", n(sum(list, function (s) { return s[GETS]; })))); tr.appendChild(make("td", "ivn-muted", Object.keys(notes).join(". "))); nothing(tr.lastChild, name, !on); body.appendChild(tr);
     });
     foot(order.length, 1, true);
   }
-  function foot(stores, u, all) { $("stores-foot").textContent = !stores ? "No store has it in its range today. Add it under Range plan, then press Work it out again." : (S.doc.share_by === "This category's weekly sales" ? "Shared by what each store sells of " + (S.doc.group || "the category") + ", the item group that holds all of this. " : "Shared by what each store sold of it in the last four weeks. ") + (all ? "Has counts what is coming too. " : "") + (u > 1 ? "Counted in cases of " + n(u) + ". " : "") + (can() ? "Type over what a store gets; empty the box to go back to the split." : ""); }
+  function foot(stores, u, all) { $("stores-foot").textContent = !stores ? "No store has it in its range today. Add it under Range plan, then press Work it out again." : (S.doc.share_by === "This category's weekly sales" ? "Shared by what each store sells of " + (category(here()) || "the category") + ", its item group. " : "Shared by what each store sold of it in the last four weeks. ") + (all ? "Has counts what is coming too. " : "") + (u > 1 ? "Counted in cases of " + n(u) + ". " : "") + (can() ? "Type over what a store gets; empty the box to go back to the split." : ""); }
 
   /* ── what is typed ── */
   function set(names, put_, store) {

@@ -396,6 +396,12 @@ class ColorsTest(BuyCase):
         self.assertTrue(all((ln["similar_item"], ln["from_date"]) == ("RUNNER", ahead(30)) for ln in self.d.all(rng.LINE, range_change=c)))
         self.assertEqual(self.ask("colors", **self.about(change=c, line=x, colors=["Sand"]))["state"], "refused")      # the line is gone
 
+    def test_its_colors_stand_where_the_style_stood(self):
+        c = self.launch(("TR2", "Main street", {}), ("OTHER", "Main street", {}))
+        self.d.item("OTHER", item_name="Zephyr")
+        self.call("colors", c, line=self.names(c)["TR2", "", "Main street"], colors=["Sand", "Slate"])
+        self.assertEqual([x["item"] for x in self.call("buy", c, cluster="Main street")["rows"]], ["TR2", "TR2", "OTHER"])
+
     def test_the_grid_does_not_make_a_color_of_it_a_line_of_the_style(self):
         c = self.launch(("TR2/Slate", "Main street", {}))
         a = self.put({"item": "TR2", "cluster": "Main street", "does": "Add", "from_date": ahead(5), "seen": [None, []]}, change=c)

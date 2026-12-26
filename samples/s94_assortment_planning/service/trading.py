@@ -28,8 +28,8 @@ NOT_SOLD = ["Order", "Delivery", "Quotation"]      # what an order sold is on it
 PIECES = 13                          # two years of the tills' sales in this many reads, three at once: eight weeks each, so that one ends in its time on a large chain
 FOUR = 4                             # the weeks looked at together, at most
 SEASON = (-13, 12)                   # what the page opens on: thirteen weeks behind and thirteen ahead, this one the first of them
-ROW = ["name", "item_group", "week", "pair_key", "sales", "last_year", "units", "units_last_year", "cost", "margin", "planned_sales", "stock_at_end", "stock_units", "last_day", "arrived", "arrived_units", "still_to_come", "last_whole_week", "stock_turn", "turn_weeks", "year_cost", "average_stock"]
-WORDS = ("name", "item_group", "week", "pair_key", "last_day")
+ROW = ["name", "item_group", "week", "pair_key", "sales", "last_year", "units", "units_last_year", "cost", "margin", "planned_sales", "stock_at_end", "stock_units", "last_day", "arrived", "arrived_units", "still_to_come", "last_whole_week", "stock_turn", "turn_weeks", "year_cost", "average_stock", "part_of"]
+WORDS = ("name", "item_group", "week", "pair_key", "last_day", "part_of")
 
 
 class TradingWeeks:
@@ -263,7 +263,7 @@ class TradingWeeks:
                         have[key] = was
                 elif not was:
                     new.append({"doctype": rng.WEEK, "company": company, "item_group": g, "week": t.first(k).isoformat(), "pair_key": key, "read_at": t.read_at, **body})
-                elif any(str(was.get(f) or "")[:10] != v if f in WORDS else round(rng.num(was.get(f)), 2) != v for f, v in body.items()):
+                elif any(str(was.get(f) or "")[:10] != v[:10] if f in WORDS else round(rng.num(was.get(f)), 2) != v for f, v in body.items()):
                     old.append({"name": was["name"], "read_at": t.read_at, **body})
         for i in range(0, max(len(new), len(old)), 200):
             if time.monotonic() > end:
@@ -284,8 +284,8 @@ class TradingWeeks:
         sold = [t.of(g, k, f) if k <= 0 else 0 for f in (week.NET, week.UNITS, week.COST)]
         out = {"sales": sold[0], "units": sold[1], "cost": sold[2], "margin": week.margin(sold[0], sold[2]), "last_year": t.last_year(g, k), "units_last_year": t.last_year(g, k, week.UNITS), "planned_sales": t.planned(g, k),
                "stock_at_end": t.stock(g, k) if k <= 0 else 0, "stock_units": t.stock(g, k, True) if k <= 0 else 0, "arrived": t.arrived(g, k)[0] if k <= 0 else 0, "arrived_units": t.arrived(g, k)[1] if k <= 0 else 0, "still_to_come": t.to_come(g, k)[0] if k >= 0 else 0,
-               "last_whole_week": int(k == -1), "stock_turn": turn.get("turn") and round(turn["turn"], 1), "turn_weeks": turn.get("over"), "year_cost": turn.get("cost"), "average_stock": turn.get("average")}
-        return {**{f: round(v or 0, 2) + 0 for f, v in out.items()}, "last_day": t.last(k).isoformat()}
+               "last_whole_week": int(k == -1), "stock_turn": turn.get("turn") and round(turn["turn"], 2), "turn_weeks": turn.get("over"), "year_cost": turn.get("cost"), "average_stock": turn.get("average")}
+        return {**{f: round(v or 0, 2) + 0 for f, v in out.items()}, "last_day": t.last(k).isoformat(), "part_of": "".join(t.tree.above[g][1:-1][:1])}      # a list of both told nobody which are the departments
 
 
 def _behind(row: list):

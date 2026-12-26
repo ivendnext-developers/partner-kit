@@ -38,11 +38,11 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
     if (opts.last) { $("c-last").value = opts.last; $("c-last").oninput(); out.stop = $("c-stop").value; }
     if (opts.press) { buttons("c-foot").find((b) => b.textContent === opts.press).click(); await tick(); } }
   if (c === "store") { P.drawStore(); out.know = S.one.rows.map((r) => P.know(r)); out.levels = S.one.rows.map((r) => P.levels(r)); out.cards = $("cards").textContent; out.bar = [$("store-change").hidden, $("store-lines").textContent]; }
-  if (c === "first") { P.drawGrid(); out.first = [$("first").hidden, $("first").textContent]; P.suggest(); out.suggested = Object.keys(S.start).map((k) => JSON.parse(k).slice(0, 2)); P.makeRange(); await tick(); await tick(); }
-  if (c === "many") { opts.sel.forEach((i) => { S.sel[i] = 1; }); P.openMany(opts.does); all($("m-clusters"), (e) => e.tag === "input").forEach((e) => { e.checked = opts.at.includes(+e.value); e.handlers.change[0](); }); out.count = $("m-count").textContent; out.lines = P.manyLines()[1]; out.off = P.manyLines()[2]; }
+  if (c === "first") { P.drawGrid(); out.first = [$("first").hidden, $("first").textContent]; P.suggest(); out.suggested = Object.keys(S.start).map((k) => JSON.parse(k).slice(0, 2)); if (opts.season) { $("s-from").value = opts.season[0]; $("s-last").value = opts.season[1]; $("s-from").handlers.change[0](); out.words = $("banner-words").textContent; out.bar = buttons("banner-do").map((b) => b.textContent); buttons("banner-do").pop().click(); } else P.makeRange(); await tick(); await tick(); }
+  if (c === "many") { opts.sel.forEach((i) => { S.sel[i] = 1; }); P.openMany(opts.does); all($("m-clusters"), (e) => e.tag === "input").forEach((e) => { e.checked = opts.at.includes(+e.value); e.handlers.change[0](); }); out.last = !$("m-last-f").hidden; if (opts.last) { $("m-last").value = opts.last; $("m-last").handlers.input[0](); } out.count = $("m-count").textContent; out.lines = P.manyLines()[1]; out.off = P.manyLines()[2]; }
   if (c === "two") { P.openCell(S.grid.rows[1], 0); buttons("c-foot").find((b) => b.textContent.startsWith("Add to")).click(); P.openCell(S.grid.rows[1], 1); buttons("c-foot").find((b) => b.textContent.startsWith("Add to")).click(); for (let i = 0; i < 4; i++) await tick(); }
   if (c === "heads") { P.drawGrid(); out.heads = $("heads").children.map((x) => x.textContent); out.strip = $("strip").children.map((x) => x.textContent); }
-  if (c === "storecell") { P.openStoreCell(S.one.rows[0]); out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); out.know = P.know(S.one.rows[0]); (buttons("c-foot").find((b) => b.textContent === opts.press) || buttons("c-foot").pop()).click(); await tick(); }
+  if (c === "storecell") { P.openStoreCell(S.one.rows[0]); out.days = [$("c-from").value, $("c-last").value]; out.fields = ["from", "like", "stop", "last"].filter((f) => !$("c-" + f + "-f").hidden); out.buttons = buttons("c-foot").map((b) => b.textContent); out.know = P.know(S.one.rows[0]); (buttons("c-foot").find((b) => b.textContent === opts.press) || buttons("c-foot").pop()).click(); await tick(); }
   if (c === "stay") { P.suggest(); Object.keys(S.start).slice(0, 1).forEach((k) => delete S.start[k]); out.before = Object.keys(S.start).length; S.grid.clusters.push(["Kiosks", 2, 0]); S.grid.rows.forEach((r) => r[8].push([null, [4, 2, 1, 0, 0, 0, 0, 0]])); P.suggest(); out.suggested = Object.keys(S.start).map((k) => JSON.parse(k).slice(0, 2)); }
   if (c === "pick") { S.all = opts.all; S.tree = { Shoes: [1, 2] }; S.most = 8; P.pickGroup("Shoes", opts.first); out.shown = S.clusters; }
   if (c === "send") { $("title").value = "Spring"; P.send(); await tick(); await tick(); }
@@ -54,6 +54,7 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
     out.seen = [];
     for (const [what, i, v] of opts.do || []) {
       if (what === "type") fire(row(i).first.firstChild.rngQty, v);
+      if (what === "dates") { $("compare").value = "pick"; $("from").value = i; $("to").value = v; $("use-dates").handlers.click[0](); }
       if (what === "way") fire(row(i).first.firstChild.rngWay, v);
       if (what === "made") { fire($("buy-attr"), v); out.kept = P.buy.shown().map((r) => r.name); }
       if (what === "open") P.buy.openLine(P.buy.state.rows[i]);

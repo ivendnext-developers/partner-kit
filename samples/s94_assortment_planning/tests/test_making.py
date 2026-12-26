@@ -139,6 +139,7 @@ class FillTest(Making):
         self.assertEqual((self.of(a)[INTAKE], a["said"]), (None, ["February 2027 has no planned sales yet, and nothing can be worked out before it does: pick February 2027 under From."]))
 
     def test_a_month_that_sold_nothing_last_year_is_said(self):
+        self.assertEqual(self.fill("-100", "0", "Shoes")["said"], [])      # 100% less is the nought she asked for: they did sell
         self.assertEqual(self.fill("0", "4", "Boots")["said"], ["Boots sold nothing in some of these months last year, so 0 is planned there. Type over it where that is wrong."])
 
     def test_a_plan_is_no_budget(self):

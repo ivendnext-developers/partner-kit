@@ -194,7 +194,7 @@
     th.appendChild(document.createTextNode(" Item")); tr.appendChild(th);
     columns().forEach(function (k) {
       var c = S.grid.clusters[k], x = make("th", "", c[0]), inside = 0, joins = 0, leaves = 0; x.scope = "col"; x.dir = "auto";
-      S.grid.rows.forEach(function (r) { var s = full(r[8][k][0]), now = s[0] && !s[1]; inside += now ? 1 : 0; joins += !now && joining(r, k) ? 1 : 0; leaves += leaving(r, k) ? 1 : 0; });
+      S.grid.rows.forEach(function (r) { var s = full(r[8][k][0]), now = s[0] && !s[1]; inside += now ? 1 : 0; joins += !now && (joining(r, k) || colorsMine(r, k).some(function (x) { return x.does === "Add"; })) ? 1 : 0; leaves += leaving(r, k) ? 1 : 0; });
       x.appendChild(make("small", "", many(c[1], "store") + ". " + (S.start ? many(S.grid.rows.filter(function (r) { return S.start[key(r[0], c[0])]; }).length, "item") + " suggested" : many(inside, "item") + " in range" + (joins ? ", " + n(joins) + " joining" : "") + (leaves ? ", " + n(leaves) + " leaving" : "") + ((S.grid.options || {})[c[0]] ? ". " + S.grid.options[c[0]] : "")))); tr.appendChild(x);
     });
   }
@@ -287,7 +287,7 @@
   function drawFirst() {
     var box = put($("first")), sold = S.grid.rows.filter(function (r) { return !quiet(r); }).length;
     box.appendChild(make("div", "ivn-empty-title", S.group + " has no range yet")); if (S.grid.unread) { box.appendChild(make("p", "", "Reading what your stores sold: the first plan can be made from it in a minute or so.")); return; }
-    box.appendChild(make("p", "", sold ? many(sold, "item was", "items were") + " sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + ". Start from that, then correct it." : "Nothing was sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + "."));
+    box.appendChild(make("p", "", sold ? many(sold, "item was", "items were") + " sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + ". Start from that, then correct it. For a season still to come, pick last season's days first, under Sales compared with." : "Nothing was sold or ordered in these stores between " + said(S.grid.from) + " and " + said(S.grid.to) + "."));
     if (!S.plans) { box.appendChild(make("p", "", "A range planner starts it.")); return; }
     var row = make("p", "ivn-row"); if (sold) row.appendChild(button("Start from what sold", "ivn-btn-primary", suggest)); row.appendChild(button("Paste from a spreadsheet", "", openPaste)); row.appendChild(button("Start with an empty plan", "", function () { S.grid.clusters.forEach(function (c) { c[2] = 1; }); drawGrid(true); })); box.appendChild(row);
     if (sold) box.appendChild(make("p", "ivn-muted", "An item is suggested for a cluster if at least half its stores sold it."));
@@ -301,10 +301,17 @@
   function banner(bare) {
     var words = "", act = put($("banner-do"));
     if (S.start) {
-      words = "This is a suggestion from what your stores sold. Press a cell to switch it. When it is right, make it the range: that writes down what the stores already sell, so no reorder level starts, none stops and no store gets a notice. An item you leave out keeps the levels it has until you stop it. What you correct here is kept once you press it.";
-      act.appendChild(button("Not now", "ivn-btn-sm", function () { S.start = null; S.startFor = {}; drawGrid(true); })); act.appendChild(button("Make this the range", "ivn-btn-primary ivn-btn-sm", makeRange));
+      words = "This is a suggestion from what your stores sold. Press a cell to switch it. " + (season_() ? "Pressing the button makes a line for each in this change, with these days. You can go on with it, and it is sent when you press Send for approval." : "When it is right, make it the range: that writes down what the stores already sell, from today, and sends it for approval. No reorder level starts, none stops and no store gets a notice. An item you leave out keeps the levels it has until you stop it. What you correct here is kept once you press it.");
+      act.appendChild(button("Not now", "ivn-btn-sm", function () { S.start = null; S.startFor = {}; $("s-from").value = $("s-last").value = ""; drawGrid(true); })); act.appendChild(button(season_() ? "Add them to this change" : "Make this the range and send it for approval", "ivn-btn-primary ivn-btn-sm", season_() ? addSeason : makeRange));
     } else if (bare.length && !S.grid.unread && !busy(bare) && S.plans) { words = names(bare) + (bare.length === 1 ? " has" : " have") + " no range for " + S.group + " yet."; act.appendChild(button("Start from what sold", "ivn-btn-sm", suggest)); }
-    show("banner", !!words); $("banner-words").textContent = words;
+    show("banner", !!words); show("banner-season", !!S.start); $("banner-words").textContent = words;
+  }
+  function season_() { return $("s-from").value || $("s-last").value; }      /* either day alone makes it a season: one that runs already has only its end */
+  function addSeason() {      /* the suggestion as ordinary lines, from their first day to their last: their levels start and stop for it, and she goes on with the change */
+    var lines = [], from = $("s-from").value || S.day, last = $("s-last").value; if (last && last < from) { say("Look at the two days", ["The last day is before the first."]); return; }
+    notStarted().forEach(function (k) { var c = S.grid.clusters[k]; S.grid.rows.forEach(function (r) { if (S.start[key(r[0], c[0])]) lines.push({ item: r[0], cluster: c[0], store: "", does: "Add", seen: seen(r[8][k]), from_date: from, stop_on: "", last_day: last, similar_item: quietAt(r, k) ? likeOf(r) : "" }); }); });
+    if (!lines.length) { say("Nothing is suggested", ["Press the cells your stores sell first."]); return; }
+    S.start = null; S.startFor = {}; $("s-from").value = $("s-last").value = ""; save(lines, [], function (made) { drawGrid(true); if (made) ivnKit.toast(many(made, "line") + " added to this change."); });
   }
   function makeRange(e) {
     var on = {}; notStarted().forEach(function (k) { on[S.grid.clusters[k][0]] = 1; });
@@ -321,7 +328,7 @@
         }); return;
       }
       post("start", about({ change: S.startChange, first: at ? 0 : 1, put: cells.slice(at, at + CHUNK) })).then(function (a) {
-        if (a.state !== "ok") { if (b) b.disabled = false; note((a.why || "It could not be written.") + " Press Make this the range again: it goes on where it stopped.", null, true); return; }
+        if (a.state !== "ok") { if (b) b.disabled = false; note((a.why || "It could not be written.") + " Press the button again: it goes on where it stopped.", null, true); return; }
         S.startChange = a.change; at += CHUNK; next();
       });
     })();
@@ -343,7 +350,8 @@
   function lineWords(x) {
     var at = x.store ? x.store + (x.moved ? "" : " only") : x.cluster, add = x.does === "Add", r = S.index && S.index[x.item], sub;
     if (follows(x)) return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + " follows its cluster again at " + x.store, "Its cluster's plan counts here again from the day this is approved."];
-    if (add) sub = "In its range from " + said(x.from_date || S.day) + "." + (x.similar_item ? " Starts like " + called(x.similar_item) + "." : "") + (x.stop_on ? " Ordering stops " + said(x.stop_on) + "." : "");
+    if (add) sub = "In its range from " + said(x.from_date || S.day) + "." + (x.similar_item ? " Starts like " + called(x.similar_item) + "." : "") + (x.last_day ? " Last day " + said(x.last_day) + "." : "") + (x.stop_on ? " Ordering stops " + said(x.stop_on) + "." : "");
+    else if (x.last_day && !x.stop_on) sub = "Last day in its range " + said(x.last_day) + ". Its ordering stops in time for it.";
     else sub = "Ordering stops " + said(x.stop_on || S.day) + "." + (x.last_day ? " Last day in its range " + said(x.last_day) + "." : " It sells until it is gone.");
     return [(x.item_name || (r && r[1]) || x.item) + (x.color ? ", " + x.color : "") + (add ? " joins " : " leaves ") + at, sub];
   }
@@ -434,10 +442,14 @@
   /* ── one cell, or one item at one store ── */
   function field(id, on) { show("c-" + id + "-f", on); }
   function lead(row) { return row.lead || S.usual; }
+  function season() {      /* the first and the last day that every item this change adds has: a planner gives them once */
+    var got = Object.keys(S.mine).map(function (k) { return S.mine[k]; }).filter(function (x) { return x.does === "Add"; }).map(function (x) { return [x.from_date || "", x.last_day || ""]; }), one = got[0]; return one && got.every(function (x) { return x[0] === one[0] && x[1] === one[1]; }) ? one : ["", ""];
+  }
   function openBox(o) {      /* {title, now, figs, stores, row, can: {from, like, stop, last}, at: {cluster|store}, seen, line, buttons: [[words, does, primary]]} */
     $("c-title").textContent = o.title; $("c-now").textContent = o.now; $("c-figs").textContent = o.figs || ""; $("c-stores").textContent = o.stores || ""; put($("c-by")); show("c-by", false);
     ["from", "like", "stop", "last"].forEach(function (f) { field(f, !!o.can[f]); });
-    $("c-from").value = o.from || S.day; $("c-stop").value = o.stop || S.day; $("c-last-w").textContent = o.can.from && !o.can.stop ? "Give a day only for a season: its ordering then stops in time for it." : "Give a day only if it must be off the shelf by then. Left empty, it sells until it is gone."; $("c-last").value = o.last || ""; $("c-like-h").textContent = o.fresh ? "For its new sizes alone: each starts from this item's same size, or from the color of it that sold most." : "It has no sales of its own here yet. In each store its first reorder level is what the similar item's sales there call for. After its first weeks its own sales decide.";
+    var days_ = o.can.from && !o.from && !o.last ? season() : ["", ""];      /* the season the rest of this change is for */
+    $("c-from").value = o.from || days_[0] || S.day; $("c-stop").value = o.stop || S.day; $("c-last-w").textContent = o.can.from && !o.can.stop ? "Give a day only for a season: its ordering then stops in time for it." : "Give a day only if it must be off the shelf by then. Left empty, it sells until it is gone."; $("c-last").value = o.last || days_[1]; $("c-like-h").textContent = o.fresh ? "For its new sizes alone: each starts from this item's same size, or from the color of it that sold most." : "It has no sales of its own here yet. In each store its first reorder level is what the similar item's sales there call for. After its first weeks its own sales decide.";
     S.box = { like: o.like || "", own: o.like === o.item ? o.item : "" }; $("c-like").value = o.like ? called(o.like) : "";
     var late = lead(o), told = function () {
       var starts = days($("c-from").value || S.day, -(late + S.ahead)); $("c-from-h").textContent = "Its reorder levels start " + (starts <= S.day ? "today" : "on " + said(starts)) + ": " + many(late, "day") + " for the order to arrive and " + S.ahead + " for it to be drafted and sent.";
@@ -515,7 +527,7 @@
   function ticked() { var k = Object.keys(S.sel).length; $("ticked").textContent = k ? many(k, "row") + " ticked" : "No rows ticked"; $("add-to").disabled = $("take-out").disabled = !k; }
   function openMany(does) {
     var add = does === "Add", items = Object.keys(S.sel), box = put($("m-clusters")); S.many = does;
-    $("m-title").textContent = (add ? "Add " : "Take out ") + many(items.length, "item") + (add ? " to" : " of"); $("m-day-l").textContent = add ? "In their range from" : "Stop ordering on"; $("m-day").value = S.day; $("m-do").textContent = add ? "Add" : "Take out";
+    $("m-title").textContent = (add ? "Add " : "Take out ") + many(items.length, "item") + (add ? " to" : " of"); $("m-day-l").textContent = add ? "In their range from" : "Stop ordering on"; $("m-day").value = S.day; $("m-last").value = ""; show("m-last-f", add); $("m-do").textContent = add ? "Add" : "Take out";
     S.grid.clusters.forEach(function (c, k) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.value = k; i.addEventListener("change", count); l.appendChild(i); l.appendChild(make("span", "", c[0] + " (" + many(c[1], "store") + ")")); box.appendChild(l); });
     count(); ivnKit.openDialog($("d-many"));
   }
@@ -525,25 +537,27 @@
       var row = byCode(code); if (!row) return;
       ks.forEach(function (k) {
         var c = row[8][k], s = full(c[0]), m = mineAt(row, k); if (sent(c) || add && !row[9]) return;
+        if (add && s[0] && !s[2] && $("m-last").value) { out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: "Take out", seen: seen(c), from_date: "", stop_on: "", last_day: $("m-last").value, similar_item: "" }); return; }      /* in the range already: what is new is its last day */
         if (add ? s[0] && !s[2] : !s[0] && !figs(c)[ORDERING]) { if (m && (m.does === "Add") !== add) off.push(m.name); return; }      /* the range says so already: the line that said otherwise goes */
-        out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: S.many, seen: seen(c), from_date: add ? $("m-day").value : "", stop_on: add ? "" : $("m-day").value, similar_item: add && quietAt(row, k) ? likeOf(row) : "" });
+        out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: S.many, seen: seen(c), from_date: add ? $("m-day").value : "", stop_on: add ? "" : $("m-day").value, last_day: add ? $("m-last").value : "", similar_item: add && quietAt(row, k) ? likeOf(row) : "" });
       });
     });
     return [ks, out, off];
   }
   function count() {
     var m = manyLines(), stores = m[0].reduce(function (a, k) { return a + S.grid.clusters[k][1]; }, 0), left = Object.keys(S.sel).length * m[0].length - m[1].length - m[2].length;
-    $("m-count").textContent = m[0].length ? many(Object.keys(S.sel).length, "item") + ", " + many(m[0].length, "cluster") + ": " + many(stores, "store") + "." + (left ? " " + many(left, "is so already or waits for approval, and is left as it is", "are so already or wait for approval, and are left as they are") + "." : "") : "Tick at least one cluster.";
+    $("m-count").textContent = m[0].length ? many(Object.keys(S.sel).length, "item") + ", " + many(m[0].length, "cluster") + ": " + many(stores, "store") + "." + (m[2].length ? " " + many(m[2].length, S.many === "Add" ? "is in the range as it stands: the line of this change that takes it out comes off" : "is only being added by this change, not in the range yet: its line comes off, whatever day you give", S.many === "Add" ? "are in the range as they stand: the lines of this change that take them out come off" : "are only being added by this change, not in the range yet: their lines come off, whatever day you give") + "." : "") + (left ? " " + many(left, "is so already or waits for approval, and is left as it is", "are so already or wait for approval, and are left as they are") + "." : "") : "Tick at least one cluster.";
+    var ends = S.many === "Add" ? m[1].filter(function (x) { return x.does !== "Add"; }).length : 0; if (ends) $("m-count").textContent += " " + many(ends, "is in the range already and gets", "are in the range already and get") + " this last day alone.";
     $("m-do").disabled = !m[1].length && !m[2].length;
   }
 
   /* ── a spreadsheet's rows ── */
   function openPaste() { $("p-text").value = ""; $("p-count").textContent = ""; $("p-do").disabled = true; $("p-start").checked = false; show("p-start-f", S.view === "cluster" && !!S.grid && !S.change && !$("first").hidden); ivnKit.openDialog($("d-paste")); $("p-text").focus(); }
-  function parse(text) {      /* {heads: the clusters' columns, rows: [code, [answers], similar item, date]} */
+  function parse(text) {      /* {heads: the clusters' columns, rows: [code, [answers], similar item, date, last day]} */
     var lines = text.split(/\r\n|\r|\n/).filter(function (l) { return l.trim(); }), cut = lines[0] && lines[0].indexOf("\t") < 0 ? (lines[0].indexOf(";") >= 0 ? ";" : ",") : "\t";
-    var cells = lines.map(function (l) { return l.split(cut).map(function (c) { return c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"'); }); }), top = cells.shift() || [], like = -1, day = -1, cols = [];
-    top.forEach(function (h, i) { if (!i) return; if (/similar/i.test(h)) like = i; else if (/^(date|day|from|in range from)$/i.test(h)) day = i; else if (h) cols.push(i); });
-    return { heads: cols.map(function (i) { return top[i]; }), rows: cells.filter(function (c) { return c[0]; }).map(function (c) { return [c[0], cols.map(function (i) { return c[i] || ""; }), like < 0 ? "" : c[like] || "", day < 0 ? "" : c[day] || ""]; }) };
+    var until = -1, cells = lines.map(function (l) { return l.split(cut).map(function (c) { return c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"'); }); }), top = cells.shift() || [], like = -1, day = -1, cols = [];
+    top.forEach(function (h, i) { if (!i) return; if (/similar/i.test(h)) like = i; else if (/^(date|day|from|in (its |their )?range from)$/i.test(h)) day = i; else if (/^(last day( in (its|their) range)?|until|to)$/i.test(h)) until = i; else if (h) cols.push(i); });
+    return { heads: cols.map(function (i) { return top[i]; }), rows: cells.filter(function (c) { return c[0]; }).map(function (c) { return [c[0], cols.map(function (i) { return c[i] || ""; }), like < 0 ? "" : c[like] || "", day < 0 ? "" : c[day] || "", until < 0 ? "" : c[until] || ""]; }) };
   }
   function paste() {
     var p = parse($("p-text").value), first = $("p-start").checked, at = 0, made = [], same = 0, off = 0, wrong = []; ivnKit.closeDialog($("d-paste"));
@@ -583,6 +597,7 @@
     if (!s[0] && (row[13] || []).length) return ["", "In range by color: " + some(row[13]) + "."];
     if (!s[0] && f[4]) return ["look", "Ordered here, though it is not in this store's range."];
     if (!s[0] && f[0] > 0) return ["", "Sold here, and not in its range."];
+    if (S.one.unread) return ["", "Its sales are being read."];      /* nothing is said of sales that were not read */
     if (s[0] && !(f[0] > 0)) return ["look", "In its range, and sold none in these days."];
     if (f[5]) return ["look", "It ran out on some days: it could have sold more."];
     return ["", ""];
@@ -594,7 +609,7 @@
     $("member").textContent = g.member.length ? g.store + " is in " + g.member.join(", ") + ". A line for this store only wins over its cluster's." : g.store + " is in no cluster yet: it has only the lines you give it here.";
     var mine = Object.keys(S.mine).length, name = (g.drafts || []).filter(function (d) { return d[0] === S.change; })[0]; show("store-change", S.plans && mine > 0);
     $("store-lines").textContent = "Your change" + (name ? " " + name[1] : "") + " has " + many(mine, "line") + ", not sent yet.";
-    var cards = put($("cards")); [["Items in its range", n(inside)], ["Sold in these days", n(sold)], ["A week", n(Math.round(week * 10) / 10)], ["Changes coming or waiting", n(coming)]].forEach(function (c) { var d = make("div", "ivn-card"); d.appendChild(make("b", "", c[1])); d.appendChild(make("span", "ivn-muted", c[0])); cards.appendChild(d); });
+    var cards = put($("cards")); [["Items in its range", n(inside)], ["Sold in these days", g.unread ? "…" : n(sold)], ["A week", g.unread ? "…" : n(Math.round(week * 10) / 10)], ["Changes coming or waiting", n(coming)]].forEach(function (c) { var d = make("div", "ivn-card"); d.appendChild(make("b", "", c[1])); d.appendChild(make("span", "ivn-muted", c[0])); cards.appendChild(d); });
     put($("store-filters")); STORE_FILTERS.forEach(function (f) { $("store-filters").appendChild(chip(f[1], S.storeFilter === f[0], function () { S.storeFilter = f[0]; drawStore(true); })); });
     var tr = put($("store-heads")); [["Item"], ["In its range by"], ["Sold", 1], ["A week", 1], ["In stock", 1], ["On order", 1], ["Reorder levels"], ["What to know"], [""]].forEach(function (h) { var th = make("th", h[1] ? "is-num" : "", h[0]); th.scope = "col"; tr.appendChild(th); });
     var q = $("store-q").value.trim().toLowerCase(), shown = rows.filter(function (r) { var k = know(r)[0]; return (!q || (r[1] + " " + r[0]).toLowerCase().indexOf(q) >= 0) && (S.storeFilter === "every" || S.storeFilter === "all" && (q || r[10]) || (S.storeFilter === "look" ? k === "look" : k === "join" || k === "leave" || k === "follow")); });
@@ -694,10 +709,10 @@
     var hash = window.location.hash || "", ctx = hash.indexOf("#ctx=") === 0 ? hash.slice(5) : "", q = new URLSearchParams(window.location.search);
     if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
     gridTable = Table($("wrap"), $("body"), ROW, drawRow); storeTable = Table($("store-wrap"), $("store-body"), STORE_ROW, storeRow); $("wrap").addEventListener("scroll", askPrices);
-    $("group").addEventListener("change", function () { if (!this.value) return; try { window.localStorage.setItem("rng:group", this.value); } catch (e) { /* a private window keeps nothing */ } show("first", false); pickGroup(this.value); load(true); });
+    $("group").addEventListener("change", function () { if (!this.value) return; $("s-from").value = $("s-last").value = ""; try { window.localStorage.setItem("rng:group", this.value); } catch (e) { /* a private window keeps nothing */ } show("first", false); pickGroup(this.value); load(true); });
     $("store").addEventListener("change", function () { S.one = null; load(true); });
     $("compare").addEventListener("change", function () { S.picked = true; show("dates", this.value === "pick"); if (this.value === "pick") { $("from").value = days(S.day, -S.days); $("to").value = days(S.day, -1); } else load(); });
-    $("use-dates").addEventListener("click", function () { if (!period() || $("from").value > $("to").value) { note("Give the first day, and a last day after it.", null, true); return; } S.picked = true; load(); });
+    $("use-dates").addEventListener("click", function () { if (!period() || $("from").value > $("to").value) { note("Give the first day, and a last day after it.", null, true); return; } S.picked = true; load(); if (S.view === "buy" && buyView.state.rows.some(function (r) { return r.first; })) ivnKit.toast("The sizes and the weeks of this change's first orders are worked out again from these dates."); });
     $("see-clusters").addEventListener("click", function () { view("cluster"); }); $("see-store").addEventListener("click", function () { view("store"); }); $("see-buy").addEventListener("click", function () { view("buy"); });
     $("buy-cluster").addEventListener("change", function () { S.buyAt = this.value; load(true); }); buyView.start();
     $("again").addEventListener("click", function () { S.worthNew = true; read(true); });
@@ -706,8 +721,10 @@
     ["attr", "buy-attr"].forEach(function (id) { $(id).addEventListener("change", function () { S.attr = this.value; ["attr", "buy-attr"].forEach(function (x) { $(x).value = S.attr; }); draw(true); }); });
     $("add-to").addEventListener("click", function () { openMany("Add"); }); $("take-out").addEventListener("click", function () { openMany("Take out"); });
     $("m-do").addEventListener("click", function () { var l = manyLines(); ivnKit.closeDialog($("d-many")); save(l[1], l[2], function (made) { S.sel = {}; drawGrid(); if (!made) ivnKit.toast(many(l[2].length, "line") + " taken off this change."); if (made) ivnKit.toast(many(made, "line") + " added to this change."); }); });
+    $("m-last").addEventListener("input", count);
     $("paste-open").addEventListener("click", openPaste); $("p-do").addEventListener("click", paste);
     $("p-text").addEventListener("input", function () { var p = parse(this.value); $("p-do").disabled = !p.rows.length || !p.heads.length; $("p-count").textContent = p.rows.length ? many(p.rows.length, "row") + ", " + many(p.heads.length, "column") + ": " + p.heads.join(", ") : this.value.trim() ? "The first row must hold the headings." : ""; });
+    ["s-from", "s-last"].forEach(function (id) { $(id).addEventListener("change", function () { if (S.start) banner(notStarted()); }); });
     $("change").addEventListener("change", function () { S.change = this.value; S.fresh = !this.value; S.last = []; S.title = ""; S.picked = false; $("compare").value = "last"; show("dates", false); load(); });
     $("title").addEventListener("change", function () { S.title = this.value.trim(); });
     $("undo-last").addEventListener("click", function () { var l = S.last; S.last = []; save([], l); }); $("send").addEventListener("click", send); $("store-send").addEventListener("click", send);

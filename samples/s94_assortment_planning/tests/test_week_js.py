@@ -36,6 +36,11 @@ class WeekTest(Page):
         self.assertEqual(w["total"], ["All categories", "1,700 16", "1,700 17", "0%", "140 behind 560 of 700 in what is planned", "2,800 56", "700 7"])      # 660 is what all of it cost
         self.assertIn("Press a category to see its stores. Sales are at selling price, before tax, in USD; the plan and the stock are at cost.", w["how"])
 
+    def test_last_week_has_a_row_of_its_own_in_the_menu(self):
+        """The walk of 26 December 2026: she read sixteen rows of the menu, and found last week at her third guess, inside *Open to buy*."""
+        out = self.run_(open={**OPEN, "plans": False, "week": 1}, otb_week=WEEK)
+        self.assertEqual((out["week"]["title"], [v for v, _b in out["sent"]], out["shown"], out["views"], out["name"]), ("The week from 31 Jan 2027 to 6 Feb 2027", ["open", "otb_week"], False, False, "Last week"))
+
     def test_a_press_on_a_category_lists_its_stores(self):
         out = self.see(["press", "Show the stores of Shoes"])
         self.assertEqual(self.sent(out, "otb_where"), [{"company": "Ace", "span": "-1", "category": "Shoes", "from_week": -1, "to_week": 2}])
@@ -45,6 +50,38 @@ class WeekTest(Page):
         self.assertIn("The store furthest behind stands first. Of the stores that sold last year too, this plan asks for +25% on last year, so that is asked of each.", w["how"])
         back = self.see(["press", "Show the stores of Shoes"], ["click", "week-back"])["week"]
         self.assertEqual((back["back"], back["rows"][0][0]), (False, "+ Shoes"))
+
+    def test_the_store_table_lands_in_a_sheet_a_figure_a_cell(self):
+        """The walk of 26 December 2026: 15 rows copied for a meeting came out as 120 lines, two figures a cell. Rows she selects herself, and the button, give one figure a cell."""
+        out = self.see(["click", "by-stores"], ["copy"], selected=["Oak Street", "Mill Road"])
+        rows = [r.split("\t") for r in out["copied"]["text/plain"].split("\n")]
+        self.assertEqual(rows, [["Store", "Sales", "Units", "Last year", "Units last year", "Change, %", "Asked by the plan", "Sold of that", "Behind (-) or ahead", "Stock now, at cost", "Units in stock"],
+                                ["Oak Street", "900", "9", "1000", "10", "-10", "1250", "900", "-350", "2000", "40"], ["Mill Road", "500", "5", "0", "0", "", "", "", "", "500", "10"]])
+        self.assertIsNone(self.see(["click", "by-stores"], ["copy"], selected=["Oak Street"])["copied"].get("text/plain"))      # a word or a figure of one row is copied as it stands
+        out = self.see(["click", "by-stores"], ["click", "week-copy"])
+        self.assertEqual(out["clip"].split("\n")[-1].split("\t")[:4], ["All stores", "1470", "15", "1000"])
+        self.assertEqual((len(out["clip"].split("\n")), out["clip"].split("\n")[1]), (5, "Oak Street\t900\t9\t1000\t10\t-10\t1250\t900\t-350\t2000\t40"))
+        self.assertEqual(self.see(["click", "week-copy"])["clip"].split("\n")[:2], ["Category\tSales\tUnits\tLast year\tUnits last year\tSame stores, %\tPlanned, at cost\tCost of sales\tBehind (-) or ahead\tStock at the end, at cost\tUnits in stock\tArrived, at cost\tUnits arrived",
+                                                                                "Shoes\t1400\t14\t1500\t15\t-6.7\t700\t560\t-140\t2500\t50\t700\t7"])
+
+    def test_the_stores_have_a_total_at_the_prices_they_are_measured_at(self):
+        # sales 900 + 500 + 70, last year 1,000; the plan can ask Oak Street alone: 900 of 1,250; the same stores as under Categories
+        self.assertEqual(self.see(["click", "by-stores"])["week"]["total"], ["All stores", "1,470 15", "1,000 10", "0%", "350 behind 900 of 1,250 asked", "2,500 50"])
+        self.assertEqual(self.see(["press", "Show the stores of Shoes"])["week"]["total"][:4], ["All stores", "1,400 14", "1,000 10", "-6.7%"])
+        self.assertEqual(self.see(["click", "by-stores"], ["find", "mill"])["week"]["total"], [])
+
+    def test_the_department_furthest_behind_stands_first(self):
+        week = copy.deepcopy(WEEK)
+        week["rows"][4][2][6] = 900                      # Boots cost 100 of 900 planned: 800 behind; Shoes 140
+        out = self.see(otb_week=week)["week"]
+        self.assertEqual([r[0] for r in out["rows"]], ["Boots", "+ Shoes", "Trail"])
+        self.assertIn("The department furthest behind the plan stands first.", out["how"])
+        # a chain that keeps its departments under one group of its own: they are sorted there too, and a copy shows which stands under which
+        deep = copy.deepcopy(week)
+        deep["rows"] = [deep["rows"][0], ["Products", 1, [1700, 16, 1700, 17, 0, 660, 1600, 2800, 56, 700, 7]], *([r[0], r[1] + 1, r[2]] for r in deep["rows"][1:])]
+        got = self.see(["press", "Open Products"], ["click", "week-copy"], otb_week=deep)
+        self.assertEqual([r[0].lstrip("+−– ") for r in got["week"]["rows"]][:3], ["Products", "Boots", "Shoes"])
+        self.assertEqual([r.split("\t")[0] for r in got["clip"].split("\n")][1:4], ["Products", "  Boots", "  Shoes"])
 
     def test_from_a_categorys_stores_on_to_one_of_them_and_back_one_at_a_time(self):
         to = (["press", "Show the stores of Shoes"], ["press", "Show the categories of Oak Street"])
@@ -62,6 +99,11 @@ class WeekTest(Page):
         first = self.sent(self.run_(["click", "see-week"], otb_week=WEEK, season='["2027-01-31","2027-02-20"]'), "otb_week")[0]
         self.assertEqual((first["from_day"], first["to_day"], first.get("from_week")), ("2027-01-31", "2027-02-20", None))
 
+    def test_a_plus_stands_only_where_something_opens(self):
+        """The second walk of 26 December 2026: she pressed it twice, and it turned into a minus over what stood open already."""
+        mark = lambda rows: [r[0][:1] for r in self.see(otb_week={**WEEK, "rows": rows})["week"]["rows"] if "Shoes" in r[0]]      # noqa: E731
+        self.assertEqual((mark(WEEK["rows"]), mark([r for r in WEEK["rows"] if r[0] != "Court"])), (["+"], ["S"]))      # Court has no plan and is hidden; Trail has one
+
     def test_a_press_on_another_category_shows_its_weeks_too(self):
         out = self.see(["press", "Show the stores of Boots"])
         self.assertEqual(self.sent(out, "otb_week")[1:], [{"company": "Ace", "span": "-1", "category": "Boots", "from_week": -1, "to_week": 2, "again": 1}])
@@ -70,6 +112,9 @@ class WeekTest(Page):
         out = self.see(["click", "by-stores"], ["press", "Show the categories of Oak Street"], otb_where=CATEGORIES)
         self.assertEqual([self.sent(out, "otb_where")[0][k] for k in ("store", "category")], ["Oak Street", ""])      # and not the category whose weeks stand below
         self.assertEqual((out["week"]["title"], out["week"]["rows"]), ("Oak Street, category by category", [["+ Shoes", "900 9", "1,000 10", "-10%", "350 behind 900 of 1,250 asked", "2,000 40"], ["Boots", "300 2", "200 2", "+50%", "–", "300 6"]]))
+        behind = copy.deepcopy(CATEGORIES)
+        behind["rows"][3][2][5:7] = [900, 300]               # Boots 600 behind, Shoes 350: Boots first, as on every other table of the page
+        self.assertEqual([r[0].lstrip("+ ") for r in self.see(["click", "by-stores"], ["press", "Show the categories of Oak Street"], otb_where=behind)["week"]["rows"]], ["Boots", "Shoes"])
         rows = self.see(["click", "by-stores"])["week"]["rows"]
         self.assertEqual([r[0] for r in rows], ["Oak Street", "Mill Road No sales here in these weeks last year: not compared", "No store named on the invoice No sales here in these weeks last year: not compared"])
         self.assertEqual([r[0] for r in self.see(["click", "by-stores"], ["find", "mill"])["week"]["rows"]], ["Mill Road No sales here in these weeks last year: not compared"])

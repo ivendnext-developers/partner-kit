@@ -344,7 +344,7 @@ class First:
         self.costs, self.cost_money = costs or ({}, "")
         self.packs: dict = {}                                # {a line in packs: {item: how many one pack holds}}
         self.need: dict = {}                                 # {warehouse: {item: [units to send, the line, the day it is needed, units to keep there]}}
-        self.stats = {"units": 0.0, "stores": set(), "value": 0.0, "priced": True, "cost": 0.0, "costed": True, "bought": 0.0}
+        self.stats = {"units": 0.0, "stores": set(), "value": 0.0, "priced": True, "cost": 0.0, "costed": True, "bought": 0.0, "to_buy": 0.0, "buy_cost": 0.0}
 
     # ---- one line ----
 
@@ -424,15 +424,19 @@ class First:
         price = [self.prices.get(z) for z in codes]
         value = sum(p["first_qty"] * num(self.prices.get(p["item"])) for ps in by.values() for p in ps.values()) if all(price) else 0
         cost = sum(p["first_qty"] * num(self.costs.get(p["item"])) for ps in by.values() for p in ps.values()) if all(self.costs.get(z) for z in codes) else 0
+        direct = [p for ps in by.values() for p in ps.values() if p["first_kind"] == TO_BUY]
+        buys, buys_cost = sum(p["first_qty"] for p in direct), sum(p["first_qty"] * num(self.costs.get(p["item"])) for p in direct)      # what a warehouse buys for it is added in ``warehouses``
+        self.stats["to_buy"] += buys
+        self.stats["buy_cost"] += buys_cost
         self.stats["cost"] += cost
         self.stats["costed"] = self.stats["costed"] and bool(cost or not made)
         self.stats["value"] += value
         self.stats["priced"] = self.stats["priced"] and bool(value or not made)
         free = curve if not sizes_ else None                 # the sizes are typed: what the curve says of them is not used
         look = self._shared_look(plan, line, shared, len(order), kept, no_home) if shared else []
-        return {"words": self._words(line, items, q, planned, sent, made, self._money(value, cost), codes, sizes, already, waiting, len(order), movers, buyers, homes, short, shared, free),
+        return {"words": self._words(plan, line, items, q, planned, sent, made, self._money(value, cost), codes, sizes, already, waiting, len(order), movers, buyers, homes, short, shared, free),
                 "look": look + self._look(plan, line, by, free, codes, num(line.get("for_warehouse")) if shared else more, kept, no_home, joins) + [f"{items.named_as(line)}: what {many(len(broken), 'store')} {'buys' if len(broken) == 1 else 'buy'} is not whole packs, because some of its sizes are ordered there already, or are raised to what the supplier sells. Look at {'that request' if len(broken) == 1 else 'those requests'} before {'it is' if len(broken) == 1 else 'they are'} submitted."] * bool(broken), "none": {z for z, w in zip(codes, words) if free and not free.of(w)},
-                "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "cost": cost, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
+                "a_store": q, "units": planned, "sent": sent, "made": made, "value": value, "cost": cost, "buys": buys, "buys_cost": buys_cost, "stores": len(order), "sizes": [[w, sizes[z]] for w, z in zip(words, codes)],
                 "by": [[s, got] for s, got in zip(order, dealt)], "held": dealt[-1] if more else [],
                 "share": [[s, round(w, 1), v] for (s, v), w in zip(shared["gets"].items(), shared["weeks"])] if shared else [], "held_back": shared["held"] if shared else 0, "left": shared["left"] if shared else 0}
 
@@ -509,7 +513,14 @@ class First:
         """28,512 USD at list price, 14,256 USD at cost: the budget is kept at cost."""
         return ", ".join([f"{n(round(value, 2))} {self.currency} at list price"] * bool(value) + [f"{n(round(cost, 2))} {self.cost_money} at cost"] * bool(cost))
 
-    def _words(self, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short, shared=None, curve=None) -> list:
+    def _colors_together(self, plan: rng.Plan, line: dict, q: float, stores: int) -> tuple[float, int]:
+        """(what a store gets of a style's colors together, how many of them have a first order here): two colors of one style share the customers that the similar item's colors shared, so three weeks of each are not
+        three weeks. A color set beside one color of the similar item stands by itself."""
+        others = [x for x in plan.lines if x is not line and line.get("color") and x.get("color") and not line.get("similar_color") and not x.get("similar_color") and asks(x) and x["item"] == line["item"]
+                  and (x.get("cluster"), x.get("store"), x.get("similar_item")) == (line.get("cluster"), line.get("store"), line.get("similar_item"))] if line.get("similar_item") else []
+        return q + sum(held_of(x)[0] / stores if by_share(x) else one_store(x)[0] * ((sum(one_store(x)[1].values()) or num(x.get("pack_size"))) if in_packs(x) else 1) for x in others), 1 + len(others)
+
+    def _words(self, plan, line, items, q, planned, sent, made, value, codes, sizes, already, waiting, stores, movers, buyers, homes, short, shared=None, curve=None) -> list:
         out, week, packs = [], num(self.week_of.get(line["name"])), num(line.get("a_store_gets")) if in_packs(line) else 0
         gets = f"{many(int(packs), 'pack')} of {n(q / packs)}, {n(q)}" if packs else n(q)
         if shared:
@@ -523,7 +534,9 @@ class First:
         if week:
             like, color = (line["similar_item"], line.get("similar_color") or "") if line.get("similar_item") else (line["item"], line.get("color") or "")
             whose = f"{items.called(like)}{', ' + color if color else ', all its colors together,' if len(items.colors(like)) > 1 else ''}"
-            out.append(f"{'Less than a week' if q < 0.95 * week else 'About a week' if q < 1.5 * week else f'About {n(round(q / week))} weeks'} of sales: {whose} sells {n(week)} a week in a store that has it.")
+            q, colors = self._colors_together(plan, line, q, stores)
+            how_long = "Less than a week" if q < 0.95 * week else "About a week" if q < 1.5 * week else f"About {n(round(q / week))} weeks"
+            out.append((f"With its {colors} colors here, {how_long.lower()}" if colors > 1 else how_long) + f" of sales: {whose} sells {n(week)} a week in a store that has it.")
         if already or waiting:
             gone = len(already | set().union(*waiting.values()))
             why = [f"{many(len(already), 'store')} {'orders' if len(already) == 1 else 'order'} it already"] if already else []
@@ -599,8 +612,11 @@ class First:
                     p.update(first_kind=TO_BUY, first_qty=buy, first_need=units - free, first_unit=unit, first_factor=factor or 1.0, first_by=max(need, plan.today).isoformat(), first_open=1, request_type="Purchase",
                              first_submit=max(need - datetime.timedelta(days=plan._lead(row, "Purchase")), plan.today).isoformat())
                     self.stats["bought"] += buy
-                a = by.setdefault(line["name"], {"line": line, "units": 0.0, "send": 0.0, "free": 0.0, "there": 0.0, "coming": 0.0, "taken": 0.0, "buy": 0.0, "level": False, "bare": [], "late": need < plan.today, "all": [], "by": {}})
-                for k, v in (("units", units), ("send", send), ("free", free), ("there", there), ("coming", coming), ("taken", taken), ("buy", buy)):
+                    self.stats["to_buy"] += buy
+                    self.stats["buy_cost"] += buy * num(self.costs.get(z))
+                    self.stats["costed"] = self.stats["costed"] and bool(self.costs.get(z))
+                a = by.setdefault(line["name"], {"line": line, "units": 0.0, "send": 0.0, "free": 0.0, "there": 0.0, "coming": 0.0, "taken": 0.0, "buy": 0.0, "cost": 0.0, "level": False, "bare": [], "late": need < plan.today, "all": [], "by": {}})
+                for k, v in (("units", units), ("send", send), ("free", free), ("there", there), ("coming", coming), ("taken", taken), ("buy", buy), ("cost", buy * num(self.costs.get(z)))):
                     a[k] += v
                 a["all"].append(z)
                 a["by"][z] = buy
@@ -608,6 +624,7 @@ class First:
                 a["bare"] += [z] if buy and z not in self.supplied else []
             for a in by.values():
                 plan.of_line[a["line"]["name"]]["bought"] = plan.of_line[a["line"]["name"]].get("bought", 0.0) + a["buy"]
+                plan.of_line[a["line"]["name"]]["bought_cost"] = plan.of_line[a["line"]["name"]].get("bought_cost", 0.0) + a["cost"]
                 self._warehouse_words(plan, wh, a)
 
     def _warehouse_words(self, plan, wh: str, a: dict) -> None:
@@ -646,6 +663,11 @@ class First:
         said_ = [f"{n(s['units'])} {'unit' if s['units'] == 1 else 'units'} for {many(len(s['stores']), 'store')}" + (f", {worth}" if (worth := self._money(s["value"] * s["priced"], s["cost"] * s["costed"])) else "") + "."]
         if s["bought"]:
             said_.append(f"{n(s['bought'])} bought for the warehouses that fill them.")
+        if not s["to_buy"]:
+            said_.append("Nothing is to be bought: the warehouses have it.")
+        elif s["bought"] or s["to_buy"] != s["units"]:
+            money = self._money(0, s["buy_cost"] * s["costed"])      # with what a warehouse holds back, and without what it has already
+            said_.append(f"To buy in all: {n(s['to_buy'])} {'unit' if s['to_buy'] == 1 else 'units'}" + (f", {money}" if money else "") + ".")
         said_.append(f"{many(sum(kinds.values()), 'draft request')}: " + " and ".join(f"{k} to {w}" for k, w in ((kinds[TO_BUY], "buy"), (kinds[TO_MOVE], "move")) if k) + ". Your buyer submits them: nothing is ordered before that.")
         said_.append(f"Submit the first by {said(by)}.")
         return {"first_orders": "\n".join(said_), "submit_by": by, "to_draft": 1}
@@ -734,6 +756,7 @@ def to_look_at(rows: list, called, today: datetime.date, ranged=lambda p: True, 
     """What a buyer or a planner should do about the first orders today, a line for each kind. ``rows`` the notices' lines with their
     store; ``called`` what a line's item is called, with its color; ``ranged`` whether a line's item is still in its store's range; ``late`` how many days after the
     first was to be submitted the change was approved."""
+    later: dict = {}                                         # {how it is ordered: {a draft that can still wait: (its day, its store)}}
     soon, week, gone, short, bad, out_, skipped, some = {}, {}, {}, {}, {}, {}, {}, set()      # ``some``: requests of which something has arrived
     for p in rows:
         by, need, state, what = rng.day(p.get("first_submit")), rng.day(p.get("first_by")), text(p.get("first_state")), called(p)
@@ -746,7 +769,10 @@ def to_look_at(rows: list, called, today: datetime.date, ranged=lambda p: True, 
         elif still and joins and not came and not ranged(p):
             out_.setdefault((what, state == DRAFTED), set()).add(p["request"])
         elif state == DRAFTED:
-            by and by <= today + datetime.timedelta(days=7) and soon.setdefault(p["request"], by)
+            if by and by <= today + datetime.timedelta(days=7):
+                soon.setdefault(p["request"], by)
+            elif by:
+                later.setdefault(p.get("first_kind") or TO_BUY, {}).setdefault(p["request"], (by, p["store"]))
         elif still and need and need <= today - datetime.timedelta(days=7):
             week.setdefault(p["request"], p["store"])
         elif not still and not came and state and (num(p.get("waits")) or p.get("result") in (rng.NEVER, rng.FIRST_ONLY, rng.NO_LEVEL)):      # not one a person has started since
@@ -766,6 +792,9 @@ def to_look_at(rows: list, called, today: datetime.date, ranged=lambda p: True, 
     for (what, how, waits, joins), stores in sorted(gone.items()):
         out.append(f"{what} at {named(sorted(stores))}: its first order was {how}, and none arrived." + (" Press Start the levels now, or leave it." if waits else "") if joins
                    else f"{named(sorted(stores))}: its buy of {what} was {how}, and none arrived. The stores it fills still wait for it.")
+    for kind, how in ((TO_BUY, "buy"), (TO_MOVE, "move")):   # a buyer asks for the number and the day long before the week it is due
+        if some_ := sorted((by, r, s) for r, (by, s) in later.get(kind, {}).items()):
+            out.append(f"Drafted, to {how}: " + (", ".join(f"{r} for {s} by {said(by)}" for by, r, s in some_) if len(some_) <= 3 else f"{n(len(some_))} requests, the first by {said(some_[0][0])}: {named(sorted(r for _b, r, _s in some_))}") + ".")
     out += [f"{what} at {named(sorted(stores))}: closed with some not delivered." for what, stores in sorted(short.items())]
     out += [f"{what} at {named(sorted(stores))}: not drafted. {why[:1].upper()}{why[1:]}." for (what, why), stores in sorted(skipped.items())]
     out += [f"Not drafted for {named(sorted(stores))}: {why}." for why, stores in sorted(bad.items())]

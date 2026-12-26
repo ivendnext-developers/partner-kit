@@ -140,7 +140,10 @@ class Open:
         self.tree, self.basis, self.budgets, self.now = tree, basis, budgets, month_of(today)
         self.first = min((m for _g, m in budgets), default="")      # the first month with a budget: what was due before it is not counted
         self.arrived, self.due = tree.up(basis.arrived), tree.up({k: v for k, v in basis.due.items() if k[1] >= self.now})      # in a month that is over nothing comes any more: it is late
-        self.late = tree.up(_sum((g, self.now, v) for (g, m), v in basis.due.items() if self.counts_late(m)))
+        overdue = [(g, self.now, v[0]) for (g, d), v in (basis.due_on or {}).items() if month_of(d) == self.now and day(d) < today]      # due this month, and its day is gone: a planner asked which orders are late is told of these too
+        self.late = tree.up(_sum([*((g, self.now, v) for (g, m), v in basis.due.items() if self.counts_late(m)), *overdue]))
+        for k, v in tree.up(_sum(overdue)).items():
+            self.due[k] -= v
         self.planned = tree.up(_sum((b.group, self.month_planned(b), b.value) for b in basis.planned if b.value))
 
     def counts_late(self, month: str) -> bool:

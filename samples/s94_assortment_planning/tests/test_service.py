@@ -19,7 +19,7 @@ from standin import NOW, TODAY, Door, ago, ahead  # noqa: E402
 
 SEASON = {"sales_from": "2026-08-03", "sales_to": "2027-01-31"}
 AT = datetime.datetime(TODAY.year, TODAY.month, TODAY.day, 6, tzinfo=datetime.timezone.utc)
-CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_SEND_SECRET": "one", "IVN_SALES_SECRET": "two", "IVN_ORDER_SECRET": "three", "IVN_OPEN_SECRET": "four", "IVN_START_SECRET": "seven", "IVN_SIZES_SECRET": "eight", "IVN_PLAN_SECRET": "five", "IVN_LOOK_SECRET": "six", "IVN_DELIVER_SECRET": "nine", "IVN_OTB_SECRET": "ten", "IVN_OTB_LOOK_SECRET": "eleven"}
+CONF = {"IVN_SHOP_URL": "https://ace.example", "IVN_SHOP_KEY": "k:s", "IVN_SEND_SECRET": "one", "IVN_SALES_SECRET": "two", "IVN_ORDER_SECRET": "three", "IVN_OPEN_SECRET": "four", "IVN_START_SECRET": "seven", "IVN_SIZES_SECRET": "eight", "IVN_PLAN_SECRET": "five", "IVN_LOOK_SECRET": "six", "IVN_DELIVER_SECRET": "nine", "IVN_OTB_SECRET": "ten", "IVN_OTB_LOOK_SECRET": "eleven", "IVN_WEEK_SECRET": "week-secret"}
 
 
 class Case(unittest.TestCase):
@@ -454,6 +454,8 @@ class ChangeTest(Case):
         self.d.sold("OLD", "Oak Street", 90)
         c = self.d.change("Christmas", ("Add", "XMAS", "Oak Street", {"similar_item": "OLD", "from_date": ahead(20), "stop_on": ahead(40), "last_day": ahead(60)}))
         self.approve(c)
+        (said,) = self.d.all(rng.NOTICE)                     # it joins, and stops at its season's end: it does not leave the range on the day it is approved
+        self.assertEqual((said["joins"], said["leaves"], "Leaves your range" in said["summary"], "Ordering stops at the end of the season" in said["summary"]), (1, 0, False, True))
         self.run_pass(11)
         self.assertEqual(self.d.row("XMAS", "Oak Street"), (7, 28, 0, None))
         self.assertEqual(self.c(c)["how_far"], "Not yet: ordering stops on 24 Mar 2027.")

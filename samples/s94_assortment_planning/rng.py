@@ -482,6 +482,7 @@ class Plan:
         self.orders, self.last, self.mostly, self.first = orders or {}, last or today, mostly or {}, first      # the last day of the sales looked at
         self.was = Book(clusters, book.lines.values())       # the range as it stands
         self.now = book                                      # and with every line of the change taken in
+        self.lines = lines
         for x in lines:
             self.now.take(x)
         self.pairs: dict = {}                                # {store: [pair]}
@@ -499,7 +500,7 @@ class Plan:
         r = self.report.get(store, {}).get(item) or {}
         p = Pair({"line": line["name"], "item": item, "ranged_item": line["item"], "does": does, "day": on.isoformat(), "level": 0.0, "qty": 0.0, "most": 0.0, "has_most": 0,
              "request_type": r.get("request_type") or "", "result": "", "why": "", "starts_like": "", "style": 0, "already": 0,
-             "color": "" if more.get("style") else self.items.color_of(item), "named": self.items.named_as(line),
+             "color": "" if more.get("style") else self.items.color_of(item), "size": "" if more.get("style") else self.items.size_of(item), "named": self.items.named_as(line),
              "had_row": int(r.get("level_now") is not None), "was_level": num(r.get("level_now")), "was_qty": num(r.get("qty_now")), "was_most": num(r.get("max_now")),
              "store": store, "last_day": line["last_day"].isoformat() if line.get("last_day") else "", **more})
         self.pairs.setdefault(store, []).append(p)
@@ -665,7 +666,7 @@ class Plan:
                 elif count:
                     look.append(f"{one or f'{what}, {ours}'}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
-            look += self._from_warehouse(line, [p for p in start if not p["first_qty"]])
+            look += [] if out["first"] else self._from_warehouse(line, start)      # a line with a first order says itself what its warehouse buys
             if self.last < self.today - datetime.timedelta(days=ORDER_LASTS) and (left := {p["store"] for p in start if p.get("returns") and num((self.held.get((p["item"], p["store"])) or {}).get("in_stock")) > 0}):
                 look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Until it sells there again, Reorder Levels by Store offers to lower its level: leave those lines unticked.")
         if line.get("stop_on"):
@@ -772,9 +773,9 @@ def store_week(lines: dict, since: datetime.date, last: datetime.date) -> dict:
 # ---- the notice ----------------------------------------------------------------------------------------------------------
 
 
-def parts(pairs: list) -> list:
-    """A store's pairs cut into notices of ``PART`` lines."""
-    pairs = sorted(pairs, key=lambda p: (p["does"] != JOIN, p["ranged_item"], p["item"], p["day"]))
+def parts(pairs: list, items: Items) -> list:
+    """A store's pairs cut into notices of ``PART`` lines, an item's sizes in their own order: 8, 9, 10."""
+    pairs = sorted(pairs, key=lambda p: (p["does"] != JOIN, p["ranged_item"], p["color"], not p["style"], items.place(p["item"]), p["item"], p["day"]))
     return [pairs[i:i + PART] for i in range(0, len(pairs), PART)]
 
 
@@ -801,6 +802,10 @@ def notice_words(pairs: list, items: Items, held: dict, store: str) -> dict:
                      else "ordered here already" if any(p["already"] for p in ps) else "none: a one-off buy" if any(p["result"] == NEVER for p in ps) else "no level: nothing is ordered by itself", *([said(ps[0]["last_day"])] if off else [])])
     if rows:
         body += "<h4>Joins your range</h4>" + _table(["Item", "In range from", *(["First order"] if sent else []), "Reorder levels", *(["Off the shelf by"] if off else [])], rows)
+    comes = {(what, i) for _d, what, i in joins}                     # what joins for a season and stops at its end does not leave the range today
+    if ends := sorted((stop, what) for stop, what, i in leaves if (what, i) in comes):
+        body += "<h4>Ordering stops at the end of the season</h4>" + _table(["Item", "Ordering stops on"], [[what, said(stop)] for stop, what in ends])
+    leaves = {k: ps for k, ps in leaves.items() if k[1:] not in comes}      # red in for blue: blue leaves
     rows = [[what, said(stop), *(n(sum(num((held.get((p["item"], store)) or {}).get(k)) for p in ps)) for k in ("in_stock", "on_order")), *([said(ps[0]["last_day"])] if off else [])] for (stop, what, _i), ps in sorted(leaves.items())]
     if rows:
         body += "<h4>Leaves your range</h4>" + _table(["Item", "Ordering stops on", "In stock today", "On order", *(["Off the shelf by"] if off else [])], rows)
@@ -816,6 +821,18 @@ def change_words(plan: Plan, lines: list) -> str:
     """The change in one table: each line and what it does. The first 200; the list has them all."""
     rows = [[f"{x['does']} {plan.items.named_as(x)}: {x.get('store') or x.get('cluster')}", plan.of_line[x["name"]]["words"]] for x in lines[:200]]
     return _table(["Line", "What happens when it is approved"], rows) + (f"<p>And {len(lines) - 200:,} more: open Range change lines.</p>" if len(lines) > 200 else "")
+
+
+NOTHING_COMES = ("Nothing will be ordered", "cannot be sent", "not ordered", "Not drafted", "names no usual warehouse", "leave it out of the orders")
+SMALL = re.compile(r"^(?P<what>.+): in [\d,]+ stores? the first quantity(?: of some sizes)? is not above the starting level")
+
+
+def worst_first(look: list) -> list:
+    """What an approver should read first: goods that will not come. And a small thing that many lines share is said once, last."""
+    small = [m["what"] for x in look if (m := SMALL.match(x))]      # one color may stand on a line for each of several clusters
+    if len(small) > 1:
+        look = [x for x in look if not SMALL.match(x)] + [f"The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: {named(sorted(set(small)))}. Each line says in how many stores."]
+    return sorted(look, key=lambda x: 0 if any(w in x for w in NOTHING_COMES) else 2 if SMALL.match(x) or x.startswith("The first quantity of some sizes") else 1)
 
 
 def first_of(sentences: list, most: int = 50) -> str:
@@ -872,7 +889,8 @@ def carried(pending: list, trouble: int, waits: int = 0, coming: int = 0) -> str
     if pending:
         first = {k: min(str(d) for w, d in pending if w == k) for k in {w for w, _d in pending}}
         words = [f"{what} on {said(first[k])}" for k, what in ((JOIN, "reorder levels start"), (LEAVE, "ordering stops")) if k in first] or [f"the stores that order it already are looked at again on {said(first[KEEP])}"]
-        return f"Not yet: {', '.join([' and '.join(words), *orders])}."
+        long = f"Not yet: {', '.join([' and '.join(words), *orders])}."
+        return long if len(long) <= 140 else long.replace("reorder levels", "levels").replace("not all arrived", "to come").replace("wait for their first order", "wait for them")      # the field holds 140: with both days it was cut inside a word
     if trouble:
         return f"Not finished: {many(trouble, 'line')} could not be done: the store notices say why. Tried daily for {RETRY_DAYS} days; after that, make a new change."
     return "Carried out."

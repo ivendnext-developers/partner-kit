@@ -51,7 +51,7 @@ The code is `service/page.py`, `service/page.js` and `grid.py`; for the view *Bu
 
 **What needs a look** counts, for the category on the screen: items new to a cluster with no sales there and no similar item; items ordered in stores whose range does not have them; items in range that sold nothing; items that ran out; what leaves this month, with what is in stock and on order; a size or a color made since its style was planned; and stores that changed cluster.
 
-**Start from what sold** suggests an item for a cluster if at least half of its stores sold it. *Make this the range* writes that down as a *Starting range*. It changes nothing in the ordering, so an item left out keeps the levels it has until somebody stops it.
+**Start from what sold** suggests an item for a cluster if at least half of its stores sold it. *Make this the range and send it for approval* writes that down as a *Starting range*, from today. It changes nothing in the ordering, so an item left out keeps the levels it has until somebody stops it. **For a season still to come** the planner gives its first and last day beside the suggestion: the same cells are then ordinary lines of the change she is making, their levels start and stop for those days, and nothing is sent until she sends it. A button that sends says so.
 
 <a id="the-clusters"></a>
 ## The clusters
@@ -231,6 +231,7 @@ A change that buys 528 pairs at 54, 28,512, passes it by 5,312, and says so befo
 **What to copy:**
 
 - **An order counts in the month its goods are due** (`schedule_date` on its line), and until they arrive, whether it is billed or not. Read the lines through the order: submitted, not *Closed*, `per_received` below 100. What is left of a line is its `base_net_amount` times the part not received.
+- **Late from the day after,** not from the end of the month: on the 26th an order due on the 15th is what the buyer is asked about. It counts in the running month either way, so nothing else moves.
 - **Late counts from the first month that has a budget.** A chain has years of orders that nobody closed: list those apart, and count none of them.
 - **Goods arrive in two ways:** on a purchase receipt, and on a supplier's invoice with `update_stock` 1. Read both, or open rises as goods land. A return counts as minus.
 - **Leave out the return of rejected goods** (`return_qty_from_rejected_warehouse` 1 on the receipt's line). A receipt's amount never held them. The report *Purchase Analytics* takes them off, and reads too low by that much.
@@ -281,7 +282,7 @@ By hand, in December, for bags that will have 2,000 in stock on 1 January with n
 <a id="by-week"></a>
 ### By week
 
-On a Monday a planner is asked why one store is behind, and which department it is. The view *By week* sets each category's last week beside the same week last year and beside its plan; a press on a category lists its stores, and a press on a store lists its categories. The code is `week.py` (the sums and the words), `service/trading.py` (the reads, the page's calls and the pass) and `service/week.js`.
+On a Monday a planner is asked why one store is behind, and which department it is. The view *By week* sets each category's last week beside the same week last year and beside its plan; a press on a category lists its stores, and a press on a store lists its categories. The menu has it as a page of its own as well, *Last week*, for all three roles: in a planner's walk nobody looked for last week's sales under *Open to buy*. The code is `week.py` (the sums and the words), `service/trading.py` (the reads, the page's calls and the pass) and `service/week.js`.
 
 ![By week: last week by category, and one category week by week](../samples/s94_assortment_planning/screenshots/15_by_week.png)
 
@@ -297,7 +298,8 @@ On a Monday a planner is asked why one store is behind, and which department it 
 - **Give each week the part of the month's plan that it had of last year's sales.** Spread evenly, December's plan asks too little of the week before Christmas and too much of the first, and every store reads as ahead or behind for no reason of its own. With no last year, each day has the same.
 - **The stock at the end of a week that is over** is what the shelves are worth now, less what the ledger says moved since that day.
 - **Keep what is read each day, and work out the rest when asked.** Two years of 1.2 million till lines and thirteen months of 3 million ledger lines take 10 seconds together: once a day, on one small record. The stores of a week are 0.6 seconds: read then, and never kept. 300 stores by 10 categories by 78 weeks would be 234,000 records.
-- **Say where a rate comes from.** The season goes on as its last four weeks did: *At the rate of the last 4 weeks, …*. It adds what is ordered to come by the last day and what is overdue, and names the month that has no budget.
+- **Carry a pace, not a rate.** On the day after Christmas four weeks' average says that boots run out in February; last year's own weeks say that a third of them is left. Each week to come sells what it sold last year, times the last four weeks over the same four last year: *At the pace of the last 4 weeks, 25.3% below the same weeks last year, …*. Where last year sold less than a quarter of that in those four weeks, as in a season's first days, the pace would multiply by ten: the average stands there, and the sentence says *At the rate of*. Add what is ordered to come by the last day and what is overdue, and name the month that has no budget.
+- **Give a table that people take to a meeting one figure a cell when it is copied.** On the page two figures stand in a cell, and each would land on a line of its own. A `copy` listener on the table writes the rows as tab-separated text; a button does the same through a selected text box and `document.execCommand("copy")`, since a page in a frame may not write to the clipboard by itself.
 
 **Stock turn** is the cost of a year's sales, divided by the average of the stock at its week ends. A chain that has sold for less than a year is brought to a year, and the record says over how many weeks. **ABC classes** sort the items of a category by sales value, the largest first: an item is A while those before it make less than 80% of the sales, B while they make less than 95%, then C. Both are Report Builder reports over records the app writes, since such a report neither adds nor divides.
 

@@ -503,6 +503,19 @@ class PasteTest(PageCase):
         self.paste(["Main street"], ["PACK", ["No"], "", "2027-02-20"])      # with a day of its own it is a change
         self.assertEqual(self.lines(), [("PACK", "Take out", "Main street", "", "", "2027-02-20")])
 
+    def test_a_sheet_says_a_season_and_names_things_as_the_page_shows_them(self):
+        """The walk of 26 December 2026: a name for the item and the similar item, a store without its company's letters, a date as the site writes it, and a last day: each had been refused or left out."""
+        for i, name in (("RUNNER", "Trail Runner"), ("RUNNER2", "Trail Runner 2")):
+            self.d.t["Item"][i]["item_name"] = name
+        a = self.paste(["Oak Street"], ["Trail Runner 2", ["Yes"], "Trail Runner", "2027-03-01", "2027-08-31"])
+        self.assertEqual((a["wrong"], [(x["item"], x["similar_item"], x["from_date"], x["last_day"]) for x in a["put"]]), ([], [("RUNNER2", "RUNNER", "2027-03-01", "2027-08-31")]))
+        self.assertIn("RUNNER2: its last day is before its first", self.paste(["Oak Street"], ["RUNNER2", ["Yes"], "", "2027-03-01", "2027-02-01"])["wrong"])
+        a = self.paste(["Main street"], ["PACK", ["Yes"], "", "", "2027-08-31"])      # in the range already: its last day is what the sheet adds, and the stop is worked out when it is sent
+        self.assertEqual([(x["item"], x["does"], x["last_day"], x["stop_on"]) for x in a["put"]], [("PACK", "Take out", "2027-08-31", "")])
+        self.assertEqual([str(grid.a_day("3/1/2027", x)) for x in ("mm-dd-yyyy", "dd-mm-yyyy")], ["2027-03-01", "2027-01-03"])
+        self.assertIn("can be read two ways", grid.a_day("3/1/2027"))
+        self.assertEqual([page.bare(x) for x in ("Asheville - WXC", "Winston-Salem - WXC", "Oak Street")], ["Asheville", "Winston-Salem", "Oak Street"])
+
     def test_a_sheet_of_what_the_stores_sell_already_is_a_starting_range(self):
         self.d.sold("RUNNER", "Oak Street", 26)
         self.read()

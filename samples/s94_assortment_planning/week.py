@@ -1,7 +1,7 @@
 """S94 — *Assortment planning*: the week (no framework, no network).
 
-What a planner reads on a Monday: each category's week beside the same week last year and beside its plan, which stores it was, which departments a store was; where a season ends at the rate of
-the last four weeks; how often a category's stock turns in a year; and which items make most of a category's sales. ``service/trading.py`` reads what it stands on.
+What a planner reads on a Monday: each category's week beside the same week last year and beside its plan, which stores it was, which departments a store was; where a season ends at the
+pace of the last four weeks on last year; how often a category's stock turns in a year; and which items make most of a category's sales. ``service/trading.py`` reads what it stands on.
 
 The rules, each one a planner can check by hand:
 - A week starts on the site's own first day. *The same week last year* is the one 52 weeks before, so that a Saturday stands beside a Saturday.
@@ -25,6 +25,7 @@ DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 YEAR, BACK, AHEAD = 52, 52, 26       # weeks: a year, how far back a week can be looked at, and how far ahead
 HEAD = 57                            # weeks of the stock ledger: a year's turn needs 53 week ends, and last year's cost of the last four weeks 56
 RATE = 4                             # the weeks a rate is taken from: the one place a forecast could go later
+LEAST_OF_LAST = 4                    # last year's same four weeks are something to go by where they sold at least a quarter of what its weeks to come did: else a season's first weeks would be multiplied by ten
 NET, UNITS, COST, MOVED, MOVED_UNITS, CAME, CAME_UNITS, NET_HEAD = range(8)      # what one item group's own items did in one week; the last: of its net, that of the days
 #                                                                                which, a year on, stand in the first of the two months that the week of then begins in and ends in
 
@@ -147,27 +148,44 @@ class Trading:
     # ---- where the season ends at this rate ----
 
     def at_rate(self, category: str, a: int, b: int) -> dict | None:
-        """The season from week ``a`` to week ``b`` at the rate of its last four whole weeks; None where it is over, or has no whole week yet."""
+        """The season from week ``a`` to week ``b`` at the pace of its last four whole weeks; None where it is over, or has no whole week yet. **Each week to come sells what the same week sold last year, moved
+        as the last four weeks moved on theirs** (``by`` "last year"): after Christmas the weeks before it say nothing of January. With no last year to go by, or where it sold next to nothing in those four, each week sells
+        what the four did on average (``by`` "rate")."""
         whole = range(max(a, -BACK), 0)
         if b < 0 or not whole:
             return None
-        rate = whole[-RATE:]
-        sells, costs, left = self.sum(category, rate, NET) / len(rate), self.sum(category, rate, COST) / len(rate), b + 1
+        rate, ahead = whole[-RATE:], range(b + 1)
+        net, cost = (self.sum(category, rate, f) / len(rate) for f in (NET, COST))
+        was, then = self.sum(category, [k - YEAR for k in rate], NET) / len(rate), lambda k: max(0.0, self.of(category, k - YEAR, NET))
+        known = self.has_last(rate[0]) and was > 0 and net > 0 and was * LEAST_OF_LAST >= sum(map(then, ahead)) / len(ahead) > 0
+        part = (lambda k: then(k) / was) if known else lambda k: 1.0      # a week to come beside the average of the four, at selling price and at cost alike
+        costs = [cost * part(k) for k in ahead]
         stock = here = self.stock(category, -1) + self.arrived(category, 0)[0]
         out = None
-        for k in range(left):
-            here += self.to_come(category, k)[0] - costs
+        for k in ahead:
+            here += self.to_come(category, k)[0] - costs[k]
             stock += self.to_come(category, k)[0]
             out = k if here < 0 and out is None else out
-        ends = stock - costs * left
+        ends = stock - sum(costs)
+
+        def lasts(held: float) -> float | None:              # how many of the weeks after the season it covers; more than a year of them, None
+            if not known:
+                return held / cost if cost > 0 else None
+            k, n = b + 1, 0.0
+            while held > 0 and n < YEAR:
+                c = cost * part(k % YEAR)                    # past a year from now the same weeks come round again
+                if c >= held:
+                    return n + held / c
+                held, k, n = held - c, k + 1, n + 1
+            return None if held > 0 else n
         months, m = [], self.open.now
         while otb.last_day(m) <= self.last(b):
             months.append(m)
             m = otb.plus(m, 1)
         bare = [m for m in months if (category, m) not in self.open.budgets]
         more = sum(max(0.0, self.open.at(category, m).open) for m in months if m not in bare)
-        return {"weeks": len(rate), "sells": self.sum(category, whole, NET) + sells * left, "ends": ends, "worth": ends / costs if costs > 0 else None, "out": self.first(out) if out is not None else None,
-                "more": ends + more if len(bare) < len(months) else None, "more_worth": (ends + more) / costs if costs > 0 and len(bare) < len(months) else None, "bare": bare}
+        return {"weeks": len(rate), "by": "last year" if known else "rate", "moved": round((net / was - 1) * 100, 1) if known else None, "sells": self.sum(category, whole, NET) + sum(net * part(k) for k in ahead), "ends": ends, "worth": lasts(ends),
+                "out": self.first(out) if out is not None else None, "more": ends + more if len(bare) < len(months) else None, "more_worth": lasts(ends + more) if len(bare) < len(months) else None, "bare": bare}
 
     # ---- stock turn ----
 
@@ -187,8 +205,13 @@ def rate_said(r: dict | None, category: str) -> list:
     """The two sentences under a category's weeks."""
     if not r:
         return []
-    worth = lambda v: f", {_one(v)} weeks' worth" if v is not None else ""      # noqa: E731
-    rate = "At last week's rate" if r["weeks"] == 1 else f"At the rate of the last {many(r['weeks'], 'week')}"
+    worth = lambda v: f", {_one(v)} weeks' worth" if v is not None else ", more than a year's worth" if r["by"] == "last year" else ""      # noqa: E731
+    several = r["weeks"] > 1
+    if r["by"] == "last year":                               # the last four weeks beside the same four of last year, carried over last year's weeks to come
+        beside = f"{abs(r['moved']):g}% {'above' if r['moved'] > 0 else 'below'}" if r["moved"] else "level with"
+        rate = f"At the pace of {'the last ' + many(r['weeks'], 'week') if several else 'last week'}, {beside} the same week{'s' * several} last year"
+    else:
+        rate = f"At the rate of the last {many(r['weeks'], 'week')}" if several else "At last week's rate"
     out = [f"{rate}, {category} sells {otb.money(r['sells'])} this season at selling price, and "
            + (f"runs out in the week of {said(r['out'])}: it is {otb.money(-r['ends'])} short at cost by the end." if r["out"] and r["ends"] < 0 else f"ends it with {otb.money(r['ends'])} of stock at cost{worth(r['worth'])}.")]
     if r["out"] and r["ends"] >= 0:

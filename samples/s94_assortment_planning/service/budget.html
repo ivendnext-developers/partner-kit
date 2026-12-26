@@ -11,7 +11,7 @@
 </head>
 <body class="ivn rng">
 <main class="rng-main">
-  <h1 class="ivn-sr-only">Open to buy</h1>
+  <h1 id="page-h" class="ivn-sr-only">Open to buy</h1>
   <p id="note" class="rng-info rng-note" role="status" dir="auto" hidden></p>
 
   <div id="views" class="rng-seg" role="group" aria-label="View" hidden>
@@ -41,7 +41,7 @@
       <ul class="rng-otb-how">
         <li><b>Open</b> is your budget, less what has arrived, less what is ordered and still to come, less what is late.</li>
         <li>It counts before tax, in the company's own money: what is still to come at the price on the order, what arrived at the price on the receipt or invoice. Freight and duty added later are not in it, and neither are services such as a delivery charge.</li>
-        <li>An order counts once it is submitted, not while it is a draft, and in the month its goods are due. If they have not come when that month ends, they are <b>late</b>, and count in the running month until they arrive or the order is closed. Orders due before the first month that has a budget are not counted: the page says how many there are. An order on hold still counts.</li>
+        <li>An order counts once it is submitted, not while it is a draft, and in the month its goods are due. Once their day is gone they are <b>late</b>, and count in the running month until they arrive or the order is closed. Orders due before the first month that has a budget are not counted: the page says how many there are. An order on hold still counts.</li>
         <li>Goods sent back to a supplier are taken off what arrived. While their order is open they read as still to come again: close the order if no more is coming.</li>
         <li><b>Planned</b> is a buy drafted in Assortment planning that is not on an order yet: first orders waiting to be submitted or ordered, and changes waiting for approval. It is shown beside, and not taken off Open.</li>
         <li>A category counts everything under it. The total adds the highest category with a budget in each branch, so nothing is counted twice.</li>
@@ -90,7 +90,7 @@
       <div class="rng-pick"><label class="ivn-label" for="week-span">Sales of</label><select id="week-span" class="ivn-select"></select></div>
       <div class="rng-seg" role="group" aria-label="Listed by"><button id="by-categories" type="button" class="ivn-chip" aria-pressed="true">Categories</button><button id="by-stores" type="button" class="ivn-chip" aria-pressed="false">Stores</button></div>
     </div>
-    <div class="rng-bar"><h2 id="week-h" class="ivn-section-title rng-out-h" dir="auto"></h2><button id="week-back" type="button" class="ivn-btn ivn-btn-sm" hidden>Back</button></div>
+    <div class="rng-bar"><h2 id="week-h" class="ivn-section-title rng-out-h" dir="auto"></h2><button id="week-back" type="button" class="ivn-btn ivn-btn-sm" hidden>Back</button><span class="ivn-spacer"></span><button id="week-copy" type="button" class="ivn-btn ivn-btn-sm">Copy this table</button></div>
     <p id="week-how" class="rng-foot ivn-muted" dir="auto"></p>
     <div class="rng-by-box rng-otb-box"><table class="rng-by rng-otb"><thead><tr id="week-heads"></tr></thead><tbody id="week-rows"></tbody><tfoot><tr id="week-total"></tr></tfoot></table></div>
   </section>
@@ -109,7 +109,7 @@
         <li><b>What the plan asks of one store</b> is that store's own last year, moved as the plan moves the category: planned to sell 5% more than last year, every store is asked for 5% more than its own. The part of a store that opened since is not asked of the others. It can be worked out for the last five weeks. It is no target of the store's: those are in Daily flash report, if you use it.</li>
         <li><b>Cost of sales</b> is what left your stock for a sale, by the day it left. Goods delivered on another day than they were invoiced stand in two weeks. A till day that is not closed yet is in <b>Sales</b>, and in neither <b>Cost of sales</b> nor <b>Against the plan</b>: once it is closed, press <b>Read again</b>.</li>
         <li><b>Stock at its end</b> is on the last day of the week, in every warehouse. <b>Still to come</b> is on orders, by the day the goods are due; this week has what is late as well: every order due since your first month with a budget, and those up to two months overdue without one.</li>
-        <li><b>At the rate of the last four weeks</b> is arithmetic and no forecast: the weeks left sell what those four did on average, and cost what they cost. It takes in what has arrived, and what is ordered to come by the season's last day.</li>
+        <li><b>At the pace of the last 4 weeks</b> is arithmetic and no forecast: each week left sells what the same week sold last year, moved as those four weeks moved on theirs. Where last year has nothing to go by, or sold next to nothing in those four weeks, each week left sells what the four did on average, and the sentence says <b>At the rate of</b>. Both take in what has arrived, and what is ordered to come by the season's last day.</li>
         <li>Sales and stock are read once a day; <b>Read again</b> reads them now. Which stores sold is read as you open the page.</li>
       </ul></details>
     <p class="rng-foot ivn-muted">Each week of the first two levels of categories, and of those with a budget, is a record under Trading week, in the menu, with these figures as they were last read, each night at least. Export them there.</p>

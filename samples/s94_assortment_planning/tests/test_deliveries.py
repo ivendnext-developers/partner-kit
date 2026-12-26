@@ -134,6 +134,21 @@ class PickTest(Out):
 
 
 class WorkTest(Out):
+    def test_a_truck_of_two_categories_shares_each_by_its_own(self):
+        """The walk of 26 December 2026: oxfords, loafers and canvas shoes came on one truck, and each was shared by what a store sells of everything. Airport sells no boots: it gets shoes, and no boots."""
+        self.d.item("BOOT", group="Boots", warehouse="Depot")
+        self.range("BOOT", "Flagship")
+        self.d.sold("BOOT", "Harbour Mall", 90)
+        for s in FLAGSHIP:
+            s == "Harbour Mall" or self.d.sold("BOOT", s, 0, stock=0)
+        self.d.brought("PR-5", "Depot", (self.ten, 42), ("BOOT", 20))
+        name = self.begin(receipt="PR-5", items=[self.ten, "BOOT"])
+        self.work(name)
+        week = lambda i: {s["store"]: round(s["a_week"], 2) for s in self.item_of(name, i)["stores"]}      # noqa: E731
+        self.assertEqual({s: w for s, w in week("BOOT").items() if w}, {"Harbour Mall": 7.0})      # 90 in 90 days; its 62 pairs of shoes are not in it
+        self.assertAlmostEqual(week(self.ten)["Harbour Mall"], 4.82, 2)
+        self.assertEqual({s: g for s, g in self.gets(name, "BOOT").items() if g}, {"Harbour Mall": 20})
+
     def test_the_designs_example(self):
         name = self.example()
         self.assertEqual(self.gets(name), {s: v[2] for s, v in FLAGSHIP.items()})
@@ -559,6 +574,12 @@ class FollowTest(Out):
 
     def state(self):
         return {r["store"]: r["state"] for r in self.a(self.name)["transfers"]}
+
+    def test_the_list_says_what_became_of_a_delivery_as_the_page_opens(self):
+        """The walk of 26 December 2026: six of nine transfers had gone, and the list still said *9 drafts* until she opened it."""
+        self.d.move(self.e["Riverside"])
+        a = self.open(page="deliver")
+        self.assertEqual(next(o[4] for o in a["open"] if o[0] == self.name), "7 transfers: 6 drafts, 1 submitted or received")
 
     def test_what_became_of_each(self):
         self.d.move(self.e["Riverside"])

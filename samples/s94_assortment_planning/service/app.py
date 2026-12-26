@@ -12,6 +12,7 @@ approved (standard library only).
     POST /rng/open      *Open the range plan* on a cluster or a change: Desk opens the page.
     /rng/plan/ · /rng/look/ · /rng/api/…    the page *Range plan* and its calls (page.py)
     /rng/deliver/       the page *Send to stores*: a delivery split among the stores, and its draft transfers (deliveries.py)
+    /rng/week/                    the page *Last week*: how each category and store did, beside last year and the plan (trading.py)
     /rng/otb/ · /rng/otb-look/    the page *Open to buy*: a budget for each category and month, and what is left of it (budgets.py)
     a schedule ``pass`` (every 5 minutes): works out what was sent; an approved change is written into the range; each level
                         starts and each ordering stops on its day, through the report's own writer (``set_reorder_levels``),
@@ -25,9 +26,9 @@ Every read and write is made as the app's own integration user. It works out no 
 nothing between passes: what is still to do is read from the retailer's records each time.
 
 ONE RETAILER (env or an env file):
-    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the eleven secrets handed back at
+    IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), and the twelve secrets handed back at
     install: IVN_SEND_SECRET, IVN_SALES_SECRET, IVN_ORDER_SECRET, IVN_OPEN_SECRET, IVN_START_SECRET, IVN_SIZES_SECRET,
-    IVN_PLAN_SECRET, IVN_LOOK_SECRET, IVN_DELIVER_SECRET, IVN_OTB_SECRET, IVN_OTB_LOOK_SECRET
+    IVN_PLAN_SECRET, IVN_LOOK_SECRET, IVN_DELIVER_SECRET, IVN_OTB_SECRET, IVN_OTB_LOOK_SECRET, IVN_WEEK_SECRET
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_rng), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 RNG_PREFIX (default PP RNG; IVENDNEXT RNG for the library's app)
@@ -106,7 +107,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET", "IVN_DELIVER_SECRET", "IVN_OTB_SECRET", "IVN_OTB_LOOK_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_SEND_SECRET", "IVN_SALES_SECRET", "IVN_ORDER_SECRET", "IVN_OPEN_SECRET", "IVN_START_SECRET", "IVN_SIZES_SECRET", "IVN_PLAN_SECRET", "IVN_LOOK_SECRET", "IVN_DELIVER_SECRET", "IVN_OTB_SECRET", "IVN_OTB_LOOK_SECRET", "IVN_WEEK_SECRET"])
             self.site = (urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc or "").lower()
             self.secrets = {k: one[f"IVN_{k.upper()}_SECRET"] for k in (*ROUTES.values(), *PAGES.values())}
             self.tenant = tenant or tenant_of(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
@@ -279,7 +280,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
             "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters, options),
             "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "follows": self.follows(site, lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
             **drafts, **budget, "first_look": "",
-            "needs_look": rng.first_of(look), "what_it_does": rng.change_words(plan, lines) if plan else "",
+            "needs_look": rng.first_of(rng.worst_first(look)), "what_it_does": rng.change_words(plan, lines) if plan else "",
             "how_ordered": "The starting range: no level starts, none stops, and no store gets a notice." if start else rng.how_ordered(site.submits, site.drafts)})
         if {(x["name"], x["item"], x["does"]) for x in self.lines(door, name)} != {(x["name"], x["item"], x["does"]) for x in lines}:
             raise Changed                                    # one was added or taken out while the notices were written
@@ -307,12 +308,12 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
     def write_notices(door, site: Site, doc: dict, plan: rng.Plan, items: rng.Items, held: dict) -> None:
         """One after the other: a site makes two of one record type at once wait for each other (measured: a deadlock)."""
         for store, pairs in sorted(plan.pairs.items()):
-            words, cut = rng.notice_words(pairs, items, held, store), rng.parts(pairs)
+            words, cut = rng.notice_words(pairs, items, held, store), rng.parts(pairs, items)
             for i, part in enumerate(cut, start=1):
                 door.insert(rng.NOTICE, {"store": store, "range_change": doc["name"], "change_title": doc.get("change_title"), "status": rng.PROPOSED, "part": i, "parts": len(cut),
                              "store_email": (site.stores.get(store) or {}).get("email_id") or "", **(words if i == 1 else {"summary": "", "joins": 0, "leaves": 0}),
                              "lines": [{"item": p["item"], "ranged_item": p["ranged_item"], "does": p["does"], "day": p["day"], "range_from": p.get("range_from"),
-                                        **{k: p[k] or None if k in ("first_by", "first_submit", "first_from") else p[k] for k in ("color", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "style", "already", *rng.NO_FIRST)}} for p in part]})
+                                        **{k: p[k] or None if k in ("first_by", "first_submit", "first_from") else p[k] for k in ("color", "size", "level", "qty", "most", "has_most", "request_type", "starts_like", "result", "why", "had_row", "was_level", "was_qty", "was_most", "style", "already", *rng.NO_FIRST)}} for p in part]})
 
     # ---- the pass --------------------------------------------------------------------------------------------------------
 

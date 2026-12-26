@@ -139,6 +139,7 @@ window.rngBuy = function (P) {
     if (v === SHARED) {      /* what is held back, by the line or by the rule it takes now, comes on top of what the stores get */
       var set = total_(r, 0), rule = (S.buy.rules || []).filter(function (x) { return x[0] === set.share_rule; })[0], held = rule ? rule[4] : r.held_back;
       set.share_total = Math.round(r.a_store_gets * stores / (held < 100 ? 1 - held / 100 : 1)); save(r, set);
+      ivnKit.toast(n(r.a_store_gets) + " a store is " + n(set.share_total) + " in all. If " + n(r.a_store_gets) + " was the total, type it again.");      /* typed first and turned after: 96 became 576 without a word */
     } else save(r, { first_order: SAME, a_store_gets: Math.max(1, Math.round(f.a_store || r.share_total / stores)) });
   }
   function next(r, box) {      /* Enter goes to the next line's box, as in a spreadsheet */
@@ -165,16 +166,16 @@ window.rngBuy = function (P) {
   }
   function worth(value, cost) { return [value ? P.money(value) + " at list price" : "", cost ? P.money(cost, B.costMoney) + " at cost" : ""].filter(Boolean).join(", "); }      /* the budget is kept at cost */
   function total(rows) {
-    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value), a[6] + (f.cost || 0), a[7] || (!!f.made && !f.cost)]; }, [0, 0, 0, 0, 0, false, 0, false]);
+    return rows.reduce(function (a, f) { return [a[0] + f.sent, a[1] + f.value, a[2] + f.made - f.sent, a[3] + f.bought, a[4] + (f.units ? 1 : 0), a[5] || (!!f.made && !f.value), a[6] + (f.cost || 0), a[7] || (!!f.made && !f.cost), a[8] + (f.buys == null ? f.made : f.buys) + f.bought, a[9] + (f.buys_cost || 0) + (f.bought_cost || 0)]; }, [0, 0, 0, 0, 0, false, 0, false, 0, 0]);
   }
-  function told(t) { return n(t[0]) + " units on " + many(t[4], "line") + (worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) ? ", " + worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (t[3] ? "; " + n(t[3]) + " bought for warehouses" : ""); }
+  function told(t, whole) { return n(t[0]) + " units on " + many(t[4], "line") + (worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) ? ", " + worth(t[5] ? 0 : t[1], t[7] ? 0 : t[6]) : "") + (t[2] > 0 ? ", with " + n(t[2]) + " more to make whole cases or a least order" : "") + (!whole || !t[3] && t[8] === t[0] + t[2] ? "" : (t[3] ? "; " + n(t[3]) + " bought for warehouses" : "") + (t[8] ? ". To buy in all: " + n(t[8]) + " units" + (t[7] || !t[9] ? "" : ", " + worth(0, t[9])) : ". Nothing is to be bought: the warehouses have it")); }
   function foot() {
     var here = B.rows.map(fig).filter(Boolean), every = Object.keys(B.figs).map(function (k) { return B.figs[k]; }), others = every.length > here.length, words = [];
     if (B.wider) words.push("This change holds items of more than one item group. Pick " + B.wider + " under Item group to see how they split: what you type here is kept either way.");
     else if (S.buy.unread) words.push("Reading the sales first.");
     else if (B.asking) words.push("Working out " + many(B.asking, "more item") + ".");
-    if (here.length) words.push(S.buy.cluster + ": " + told(total(here)) + ".");
-    if (others && !B.asking) words.push("The whole change, all its clusters: " + told(total(every)) + ".");
+    if (here.length) words.push(S.buy.cluster + ": " + told(total(here), !others) + ".");
+    if (others && !B.asking) words.push("The whole change, all its clusters: " + told(total(every), true) + ".");
     if ((S.buy.options || {})[S.buy.cluster]) words.push(S.buy.cluster + ": " + S.buy.options[S.buy.cluster] + ".");
     if (S.buy.elsewhere) words.push(many(S.buy.elsewhere, "more item") + " of this change " + (S.buy.elsewhere === 1 ? "is" : "are") + " in another item group.");
     $("buy-foot").textContent = words.join(" ");
