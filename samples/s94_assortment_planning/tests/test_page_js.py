@@ -361,7 +361,7 @@ class PageTest(unittest.TestCase):
         fig = {**self.FIG, "line": {**self.LINE, "a_store_gets": 17, "modified": "12"}}      # typed over what stood: the box then holds what they came to
         out = self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["type", 0, "6"]], first={"state": "ok", "figs": {"L1": fig}, "currency": "USD", "clash": [], "gone": []})
         self.assertEqual(out["typed"], [["17", "The same for each store"]])
-        self.assertIn("6 weeks of 2.9 a week, as sold 3 Aug 2026 to 31 Jan 2027Sizes", out["rows"][0][0])      # her 6 did not vanish: what it became says so, under its box
+        self.assertIn("6 weeks of 2.9 a weekSizes", out["rows"][0][0])      # her 6 did not vanish: what it became says so, under its box
         self.assertNotIn("6 weeks of 2.9 a week", self.buy([typed], {"L1": self.FIG}, [["way", 0, "weeks"], ["type", 0, "6"], ["type", 0, "9"]], first=[{"state": "ok", "figs": {"L1": f}, "currency": "USD", "clash": [], "gone": []} for f in (fig, {**fig, "line": {**fig["line"], "a_store_gets": 9, "modified": "13"}})])["rows"][0][0])
 
     def test_weeks_of_another_season_say_so_and_the_old_order_says_it_stands(self):
@@ -408,7 +408,7 @@ class PageTest(unittest.TestCase):
 
     def test_a_clearance_left_out_of_the_rate_is_said_beside_it(self):
         out = self.buy([self.ROW], {"L1": {**self.EMPTY, "week": 2.3, "cut": "1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more"}})
-        self.assertEqual((out["like"], out["rows"][0][0].endswith("Left out of the weekly sales: 1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more")), (["2.3 a week a store: Runner"], True))
+        self.assertEqual((out["like"], out["rows"][0][0].endswith("Left out: 1 Aug 2026 to 31 Aug 2026, sold mostly at 30% off or more")), (["2.3 a week a store: Runner"], True))
 
     def test_the_change_stands_beside_its_budget_and_the_order_is_one_table(self):
         """The walk of 26 December 2026: the cost stood on one page and the budget on another, and the order went into her sheet by hand."""

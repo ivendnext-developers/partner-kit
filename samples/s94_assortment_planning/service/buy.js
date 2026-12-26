@@ -125,7 +125,7 @@ window.rngBuy = function (P) {
     box.placeholder = way(r) === WEEKS ? "weeks" : ""; if (document.activeElement !== box) box.value = value;
     box.disabled = !S.plans || !!typed; box.title = typed ? "Its sizes are typed one by one: open Sizes, packs and more to change them." : "Leave it empty for no first order: its starting reorder level orders it."; box.parentNode && (box.parentNode.lastChild.textContent = unit);
   }
-  function leftOut(f) { return make("div", "rng-sub rng-out-sub", f && f.cut ? "Left out of the weekly sales: " + f.cut : ""); }      /* the days of a clearance, where the weeks are typed */
+  function leftOut(f) { return make("div", "rng-sub rng-out-sub", f && f.cut ? "Left out: " + f.cut : ""); }      /* the days of a clearance, where the weeks are typed */
   function way(r) { return r.byWeeks ? WEEKS : r.first ? (r.shared ? SHARED : SAME) : B.way; }
   function mates(r) {      /* the colors of one style that start like one item share the customers it had: six weeks of the style is six weeks of them all together */
     return !r.color || !r.similar_item || r.similar_color ? 1 : B.rows.filter(function (x) { return x.item === r.item && x.color && x.similar_item === r.similar_item && !x.similar_color; }).length;
@@ -134,7 +134,7 @@ window.rngBuy = function (P) {
     var f = fig(r), w = Math.max(0, Number(v) || 0), m = mates(r), stores = f && f.stores || S.buy.of; if (!w) return;
     if (!f || f.wrong) { ivnKit.toast(B.wider ? "Pick " + B.wider + " under Item group first: the weeks are counted from its sales." : f ? plain(r, f.wrong) : "Its sales are still being read. Type the weeks again in a moment."); paint(r); return; }
     if (!f.rate) { ivnKit.toast("Nothing like it was sold here in these days, so weeks cannot be turned into units. Pick a similar item, or other days."); r.byWeeks = 0; paint(r); return; }
-    var each = w * f.rate / m, q = Math.max(1, Math.round(each)), words = n(w) + (w === 1 ? " week of " : " weeks of ") + n2(f.week) + " a week" + (m > 1 ? ", shared by its " + m + " colors" : ""), off = offSeason(r) ? "As sold " + said(S.buy.from) + " to " + said(S.buy.to) + ", another season: pick its days under Sales compared with" : "", sum = off || words + ", as sold " + said(S.buy.from) + " to " + said(S.buy.to); words += m > 1 ? ", is " : " is ";
+    var each = w * f.rate / m, q = Math.max(1, Math.round(each)), words = n(w) + (w === 1 ? " week of " : " weeks of ") + n2(f.week) + " a week" + (m > 1 ? ", shared by its " + m + " colors" : ""), off = offSeason(r) ? "As sold " + said(S.buy.from) + " to " + said(S.buy.to) + ", another season: pick its days under Sales compared with" : "", sum = off || words; words += m > 1 ? ", is " : " is ";
     if (r.first && r.shared) { var set = total_(r, 0), held = heldOf(r, set); set.share_total = Math.max(1, Math.round(each * stores / (held < 100 ? 1 - held / 100 : 1))); r.inWeeks = [set.share_total, sum]; save(r, set); ivnKit.toast(words + n(set.share_total) + " in all" + (held ? ", with what is held back." : ".") + (off ? " " + off + "." : "")); }
     else { r.inWeeks = [q, sum]; save(r, { first_order: SAME, a_store_gets: q });      /* what her 6 became stands under its box while it is that */
       ivnKit.toast(words + n(q) + " a store." + (off ? " " + off + "." : "")); }

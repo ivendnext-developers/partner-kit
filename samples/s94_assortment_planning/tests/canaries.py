@@ -502,7 +502,7 @@ CANARIES = [
     ("what a store has on order is coming", H, 'for f in ("ordered_qty", "indented_qty")', 'for f in ("ordered_qty",)', XW + "test_what_stores_have_asked_for_is_taken_off_and_counted_as_coming"),
     ("deleted drafts give the receipt back", DV, "[a for a, drafted in gone.items() if not drafted]", "gone", "test_deliveries.PromisedTest.test_a_receipt_whose_drafts_were_deleted_can_be_sent_again"),
     ("a receipts other warehouse", H, '[["name", "=", receipt], ["docstatus", "=", 1], [t, "warehouse", "=", warehouse]]', '[["name", "=", receipt], ["docstatus", "=", 1]]', "test_deliveries.PromisedTest.test_only_what_came_to_this_warehouse"),
-    ("nothing left is not offered", DV, "return {i: q for i, q in out.items() if q > 0}", "return out", "test_deliveries.PromisedTest.test_a_receipt_sent_out_whole_has_nothing_to_offer"),
+    ("nothing left is not offered", DV, "return {i: q for i, q in out.items() if q > 0 and i in goods}", "return out", "test_deliveries.PromisedTest.test_a_receipt_sent_out_whole_has_nothing_to_offer"),
     ("the stores are read again too", DS, 's["has"], s["coming"] = has.get(s["store"], (0.0, 0.0))', "pass", XS + "test_a_store_that_asked_for_some_since_gets_what_it_has_room_for"),
     ("a maximum by now", DS, 'if (most := room(s)) is not None and num(s["gets"]) > most:', "if False:", XS + "test_a_store_that_asked_for_some_since_gets_what_it_has_room_for"),
     ("a nought typed stays", DS, 's["typed"] = int(bool(num(s["typed"])) and not num(s["gets"]))', 's["typed"] = 0', XS + "test_a_nought_typed_stays_when_the_other_typed_figures_do_not_fit"),
