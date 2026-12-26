@@ -185,7 +185,7 @@ A merchandise planner walked a week of her work through 0.10.0, cold, on a chain
 - **Send to stores** shares each item by its own category, where a truck brings several. One box sends a part of the whole delivery, and a store can be left out of all of it at once.
 - **An order is late the day after it was due,** not when its month is over: on the 26th an order due on the 15th stood under *Still to come*. *What to do about them today* names every draft request a buyer has yet to submit, with its day, and *Send to stores* says what became of the last deliveries as it opens.
 - **A quantity a store turned into a total says so:** 96 typed first and *in all, shared* chosen after became 576 without a word. A store's box opens on the season the change is for, and a store's notice no longer lists what joins for a season under *Leaves your range*.
-- **Make the budget** fills each category of a department in one press. A store's notice shows color and size in its list. *Stock turn* has two decimals.
+- **Make the budget** fills each category of a department in one press. A store's notice shows color and size in its list, the sizes in their own order. *Stock turn* has two decimals, and says which department a category is part of.
 - One more page, so one more secret at the install (`week`). No new right.
 
 ### 0.10.0

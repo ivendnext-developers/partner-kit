@@ -99,6 +99,11 @@ class WeekTest(Page):
         first = self.sent(self.run_(["click", "see-week"], otb_week=WEEK, season='["2027-01-31","2027-02-20"]'), "otb_week")[0]
         self.assertEqual((first["from_day"], first["to_day"], first.get("from_week")), ("2027-01-31", "2027-02-20", None))
 
+    def test_a_plus_stands_only_where_something_opens(self):
+        """The second walk of 26 December 2026: she pressed it twice, and it turned into a minus over what stood open already."""
+        mark = lambda rows: [r[0][:1] for r in self.see(otb_week={**WEEK, "rows": rows})["week"]["rows"] if "Shoes" in r[0]]      # noqa: E731
+        self.assertEqual((mark(WEEK["rows"]), mark([r for r in WEEK["rows"] if r[0] != "Court"])), (["+"], ["S"]))      # Court has no plan and is hidden; Trail has one
+
     def test_a_press_on_another_category_shows_its_weeks_too(self):
         out = self.see(["press", "Show the stores of Boots"])
         self.assertEqual(self.sent(out, "otb_week")[1:], [{"company": "Ace", "span": "-1", "category": "Boots", "from_week": -1, "to_week": 2, "again": 1}])

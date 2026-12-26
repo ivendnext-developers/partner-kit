@@ -1818,6 +1818,13 @@
      "read_only": 1
     },
     {
+     "fieldname": "part_of",
+     "fieldtype": "Data",
+     "label": "Part of",
+     "description": "The department it is in. Blank for a department.",
+     "read_only": 1
+    },
+    {
      "fieldname": "week",
      "fieldtype": "Date",
      "label": "Week from",
@@ -3863,6 +3870,7 @@
    "report_type": "Report Builder",
    "columns": [
     "item_group",
+    "part_of",
     "company",
     "week",
     "last_day",

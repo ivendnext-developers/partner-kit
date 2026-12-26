@@ -75,6 +75,8 @@ CANARIES = [
     ("a style's colors stand where it stood", BV, "        here.sort(key=", "        sorted(here, key=", VC + "test_its_colors_stand_where_the_style_stood"),
     ("a store's worst department stands first", WJ, "if (c && asks) return", "if (false) return", KW + "test_a_press_on_a_store_lists_its_categories"),
     ("a notice has its sizes in their own order", R, "not p[\"style\"], items.place(p[\"item\"]), p[\"item\"]", "not p[\"style\"], p[\"item\"]", OD + "test_a_first_order_is_split_by_what_the_similar_item_sold_and_drafted_a_store"),
+    ("a category says its department", TR, "t.tree.above[g][1:-1][:1]", "[]", TK + "test_a_category_says_which_department_it_is_in"),
+    ("a plus stands only where something opens", BJ, "if (r.kids && r.more && r[1] > 0)", "if (r.kids && r[1] > 0)", KW + "test_a_plus_stands_only_where_something_opens"),
     ("after Christmas a season goes on as last year did", WE, "known = self.has_last(rate[0]) and was > 0", "known = False and was > 0", WR + "test_after_a_busy_month_each_week_to_come_sells_what_it_sold_last_year_moved_as_the_last_four_weeks_moved"),
     ("last year's next to nothing is no shape", WE, "LEAST_OF_LAST = 4 ", "LEAST_OF_LAST = 400 ", WR + "test_where_last_year_sold_next_to_nothing_in_those_weeks_the_rate_itself_is_carried"),
     ("what is left lasts as the weeks after the season sell", WE, "                c = cost * part(k % YEAR) ", "                c = cost ", WR + "test_after_a_busy_month_each_week_to_come_sells_what_it_sold_last_year_moved_as_the_last_four_weeks_moved"),

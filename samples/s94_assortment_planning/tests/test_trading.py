@@ -245,6 +245,15 @@ class KeptTest(Trading):
         self.run_pass()
         self.assertEqual([x for x in self.d.calls if x[1] in ("Stock Ledger Entry", rng.WEEK)], [])
 
+    def test_a_category_says_which_department_it_is_in(self):
+        """Both planners of 26 December 2026 picked the departments out of *Stock turn by category* by hand."""
+        self.d.put("Item Group", "Trail", lft=2.2, rgt=2.8)
+        self.d.item("PEAK", group="Trail")
+        self.d.rang("PEAK", 100, 1, LAST, cost=40)
+        self.put(("Trail", FEB, "100"))
+        self.run_pass()
+        self.assertEqual({r["item_group"]: r["part_of"] for r in self.d.all(rng.WEEK)}, {"Shoes": "", "Boots": "", "Trail": "Shoes"})
+
     def test_the_turn_stands_on_the_last_whole_week_and_can_be_worked_out_again(self):
         self.run_pass()
         w = self.weeks()["2027-01-31"]

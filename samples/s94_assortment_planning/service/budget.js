@@ -45,17 +45,19 @@
 
   /* ── which categories stand on the screen: the first level; what a person opened; what has a budget, with the categories it is in; what is searched for ── */
   function listed(rows, has_) {      /* rows, has_: another view's own, and which of them it has something for */
-    var make = S.view === "make", q = $("q").value.trim().toLowerCase(), up = [], out = [], keep = {}; rows = rows || shown().rows;
+    var make = S.view === "make", q = $("q").value.trim().toLowerCase(), up = [], out = [], keep = {}, alive = {}; rows = rows || shown().rows;
     rows.forEach(function (r, i) {
       up.length = r[1]; r.up = up.slice(); up[r[1]] = i; r.kids = i + 1 < rows.length && rows[i + 1][1] > r[1];
       var has = has_ ? has_(r) : r[2].some(function (c) { return c && (make ? c[P.SALES] != null || c[P.BUDGET] != null : c[BUDGET] != null); }), parent = r.up[r.up.length - 1];
       r.found = !q || r[0].toLowerCase().indexOf(q) >= 0; if (q ? r.found : has || r[1] === 1 || r[1] > 1 && S.shown[rows[parent][0]] && keep[parent]) { keep[i] = 1; if (has || q) r.up.forEach(function (p) { if (rows[p][1] > 0) keep[p] = 1; }); }
+      if (has) [i].concat(r.up).forEach(function (p) { alive[p] = 1; });
     });
+    rows.forEach(function (r, i) { r.more = 0; var parent = r.up[r.up.length - 1]; if (parent != null && !alive[i]) rows[parent].more = 1; });      /* one that stands open by itself has nothing to open */
     rows.forEach(function (r, i) { if (keep[i]) out.push(r); }); return out;
   }
   function name(r, press, label) {
     var td = make("td", "rng-otb-name rng-in-" + Math.min(4, Math.max(0, r[1] - 1))), t = S.shown[r[0]];
-    if (r.kids && r[1] > 0) { var b = link(t ? "−" : "+", function () { S.shown[r[0]] = !t; draw(); }, (t ? "Close " : "Open ") + r[0]); b.className += " rng-otb-tick"; b.setAttribute("aria-expanded", t ? "true" : "false"); td.appendChild(b); }
+    if (r.kids && r.more && r[1] > 0) { var b = link(t ? "−" : "+", function () { S.shown[r[0]] = !t; draw(); }, (t ? "Close " : "Open ") + r[0]); b.className += " rng-otb-tick"; b.setAttribute("aria-expanded", t ? "true" : "false"); td.appendChild(b); }
     if (press) { var w = link(r[0], press, label); w.dir = "auto"; td.appendChild(w); return td; }
     if (S.view === "make") { var c = link(r[0], function () { S.cat = r[0]; draw(); }, "Show " + r[0] + " month by month"); c.dir = "auto"; c.setAttribute("aria-pressed", r[0] === S.cat ? "true" : "false"); td.appendChild(c); return td; }
     var s = make("span", "", r[0]); s.dir = "auto"; td.appendChild(s); return td;
