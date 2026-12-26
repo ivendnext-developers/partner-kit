@@ -105,7 +105,8 @@ class PageTest(unittest.TestCase):
 
     def test_the_heads_count_what_is_in_and_what_is_coming(self):
         # Main street: runner, road and tempo are in; aero joins on 1 March and kids waits; tempo leaves. Small: runner and kids are in; road is being added
-        self.assertEqual([h.split("stores. ")[1] for h in self.run_("heads", grid=GRID, lines=[line("road", cluster="Small")])["heads"][1:]], ["3 items in range, 2 joining, 1 leaving", "2 items in range, 1 joining"])
+        for more in ({}, {"color": "Sand"}):                  # a style planned color by color joins as well
+            self.assertEqual([h.split("stores. ")[1] for h in self.run_("heads", grid=GRID, lines=[line("road", cluster="Small", **more)])["heads"][1:]], ["3 items in range, 2 joining, 1 leaving", "2 items in range, 1 joining"])
 
     def test_a_similar_item_answers_the_missing_level(self):
         self.assertEqual(self.run_("tally", grid=GRID, lines=[line("runner 2", similar_item="runner")])["tally"]["nolevel"]["items"], 1)      # kids alone
@@ -265,6 +266,20 @@ class PageTest(unittest.TestCase):
         out = self.run_("store", one={"rows": rows, "member": ["Main street"], "drafts": [["C1", "Oak Street's", "dana@ace.example", 0, 0, ""]]}, state={"change": "C1"}, lines=[line("runner", "Take out", cluster="", store="Oak Street")])
         self.assertEqual(out["bar"], [False, "Your change Oak Street's has 1 line, not sent yet."])
 
+    def test_a_store_gets_the_season_the_change_is_for(self):
+        """The second walk of 26 December 2026: 18 lines ran from 1 March to 31 August, and each store's box opened on today."""
+        r = ["aero", "Aero", "", 0, 0, 0, [], [], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0, 1, 1]
+        days = lambda *lines: self.run_("storecell", one={"rows": [r], "member": ["Main street"]}, lines=list(lines), press="Cancel")["days"]      # noqa: E731
+        spring = {"from_date": "2027-03-01", "last_day": "2027-08-31"}
+        self.assertEqual(days(line("road", **spring), line("runner", name="L2", **spring), line("tempo", "Take out", name="L3")), ["2027-03-01", "2027-08-31"])
+        self.assertEqual(days(line("road", **spring), line("runner", name="L2")), ["2027-02-12", ""])      # two seasons in one change: hers to say
+        self.assertEqual(days(), ["2027-02-12", ""])
+
+    def test_a_store_whose_sales_are_being_read_is_not_said_to_have_sold_none(self):
+        r = ["runner", "Runner", "", 1, 8, 1, [], ["Main street"], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 0, 1, 1]
+        out = self.run_("store", one={"rows": [r], "member": ["Main street"], "unread": 1})
+        self.assertEqual((out["know"][0][1], "0Sold in these days" in out["cards"]), ("Its sales are being read.", False))
+
     def test_new_sizes_of_an_item_the_stores_own_line_brings(self):
         def of(by, all_):
             r = ["runner", "Runner", "", 1, 3, 1, [], [by], [26, 0.143, 7, 0, 1, 0, 1, 1, 4, 4], 0, 1, 1, ["Black 13"]]
@@ -365,6 +380,7 @@ class PageTest(unittest.TestCase):
     def test_a_stores_quantity_becomes_the_clusters_total_and_back(self):
         out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["way", 0, "By share"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "By share", "share_total": 132})      # 6 in each of 22 stores
+        self.assertIn("6 a store is 132 in all. If 6 was the total, type it again.", out["toasts"])
         out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "a_store": 36, "line": {**self.LINE, **self.SHARED}}}, [["way", 0, "The same for each store"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "The same for each store", "a_store_gets": 36})
         out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}}, [["type", 0, ""]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})

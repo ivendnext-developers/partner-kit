@@ -802,6 +802,10 @@ def notice_words(pairs: list, items: Items, held: dict, store: str) -> dict:
                      else "ordered here already" if any(p["already"] for p in ps) else "none: a one-off buy" if any(p["result"] == NEVER for p in ps) else "no level: nothing is ordered by itself", *([said(ps[0]["last_day"])] if off else [])])
     if rows:
         body += "<h4>Joins your range</h4>" + _table(["Item", "In range from", *(["First order"] if sent else []), "Reorder levels", *(["Off the shelf by"] if off else [])], rows)
+    comes = {i for _d, _w, i in joins}                       # what joins for a season and stops at its end does not leave the range today
+    if ends := sorted((stop, what) for stop, what, i in leaves if i in comes):
+        body += "<h4>Ordering stops at the end of the season</h4>" + _table(["Item", "Ordering stops on"], [[what, said(stop)] for stop, what in ends])
+    leaves = {k: ps for k, ps in leaves.items() if k[2] not in comes}
     rows = [[what, said(stop), *(n(sum(num((held.get((p["item"], store)) or {}).get(k)) for p in ps)) for k in ("in_stock", "on_order")), *([said(ps[0]["last_day"])] if off else [])] for (stop, what, _i), ps in sorted(leaves.items())]
     if rows:
         body += "<h4>Leaves your range</h4>" + _table(["Item", "Ordering stops on", "In stock today", "On order", *(["Off the shelf by"] if off else [])], rows)

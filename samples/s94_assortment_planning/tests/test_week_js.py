@@ -107,6 +107,9 @@ class WeekTest(Page):
         out = self.see(["click", "by-stores"], ["press", "Show the categories of Oak Street"], otb_where=CATEGORIES)
         self.assertEqual([self.sent(out, "otb_where")[0][k] for k in ("store", "category")], ["Oak Street", ""])      # and not the category whose weeks stand below
         self.assertEqual((out["week"]["title"], out["week"]["rows"]), ("Oak Street, category by category", [["+ Shoes", "900 9", "1,000 10", "-10%", "350 behind 900 of 1,250 asked", "2,000 40"], ["Boots", "300 2", "200 2", "+50%", "–", "300 6"]]))
+        behind = copy.deepcopy(CATEGORIES)
+        behind["rows"][3][2][5:7] = [900, 300]               # Boots 600 behind, Shoes 350: Boots first, as on every other table of the page
+        self.assertEqual([r[0].lstrip("+ ") for r in self.see(["click", "by-stores"], ["press", "Show the categories of Oak Street"], otb_where=behind)["week"]["rows"]], ["Boots", "Shoes"])
         rows = self.see(["click", "by-stores"])["week"]["rows"]
         self.assertEqual([r[0] for r in rows], ["Oak Street", "Mill Road No sales here in these weeks last year: not compared", "No store named on the invoice No sales here in these weeks last year: not compared"])
         self.assertEqual([r[0] for r in self.see(["click", "by-stores"], ["find", "mill"])["week"]["rows"]], ["Mill Road No sales here in these weeks last year: not compared"])

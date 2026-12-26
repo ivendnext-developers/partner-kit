@@ -454,6 +454,8 @@ class ChangeTest(Case):
         self.d.sold("OLD", "Oak Street", 90)
         c = self.d.change("Christmas", ("Add", "XMAS", "Oak Street", {"similar_item": "OLD", "from_date": ahead(20), "stop_on": ahead(40), "last_day": ahead(60)}))
         self.approve(c)
+        (said,) = self.d.all(rng.NOTICE)                     # it joins, and stops at its season's end: it does not leave the range on the day it is approved
+        self.assertEqual((said["joins"], said["leaves"], "Leaves your range" in said["summary"], "Ordering stops at the end of the season" in said["summary"]), (1, 0, False, True))
         self.run_pass(11)
         self.assertEqual(self.d.row("XMAS", "Oak Street"), (7, 28, 0, None))
         self.assertEqual(self.c(c)["how_far"], "Not yet: ordering stops on 24 Mar 2027.")
