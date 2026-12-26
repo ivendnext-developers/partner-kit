@@ -172,6 +172,12 @@ class Open:
         cells = [self.at(g, month) for g in self.tree.tops(g for g, m in self.budgets if m == month)]
         return self._cell(*(sum(getattr(c, k) for c in cells) for k in ("budget", "arrived", "to_come", "late", "planned"))) if cells else None
 
+    def still(self, month: str) -> float | None:
+        """What can still be bought: the same categories, what is open in each once the buys that are planned are ordered; those that have something open alone, so that one bought over takes nothing from the
+        others. None for a month that is over, or has no budget."""
+        cells = [self.at(g, month).after for g in self.tree.tops(g for g, m in self.budgets if m == month)]
+        return sum(max(0.0, v) for v in cells) if cells and month >= self.now else None
+
     def inside(self, category: str, month: str) -> float | None:
         """What the budgets of the categories under this one add to; None where none has one."""
         mine = self.tree.tops(g for g, m in self.budgets if m == month and g != category and category in self.tree.above.get(g, ()))
@@ -222,6 +228,16 @@ def against(open_: Open, change: str, currency: str, called) -> list:
         units = sum(max(q for (_g, m), q in at.items() if m == month) for month in {m for _g, m in at})      # once, whichever levels have a budget
         out.append(f"{called(item)} has no buying price: the {'one' if units == 1 else n(units)} it would buy {'is' if units == 1 else 'are'} not counted. Put a price on the site's buying price list.")
     return out
+
+
+def unbudgeted(open_: Open, change: str, currency: str) -> list:
+    """The months in which a change buys a category that has no budget, nor any category above it: a sentence each."""
+    bare: dict = {}
+    for b in open_.basis.planned:
+        m = open_.month_planned(b)
+        if b.change == change and b.value and not any((g, m) in open_.budgets for g in open_.tree.above.get(b.group, ())):
+            bare[m, b.group] = bare.get((m, b.group), 0.0) + b.value
+    return [f"{g}, {said(m)}: this change buys {money(v)} {currency}, and there is no budget yet. Make one under Open to buy, in the menu." for (m, g), v in sorted(bare.items())]
 
 
 def price(rows: list, last: float, factors: dict, unit: str, today: datetime.date) -> float | None:

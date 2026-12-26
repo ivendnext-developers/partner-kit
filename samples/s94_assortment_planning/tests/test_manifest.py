@@ -64,7 +64,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([r["filters"] for r in self.m["reports"]], [[["last_whole_week", "=", 1], ["turn_weeks", ">", 0]], [["class_here", "is", "set"], ["in_range", "=", 1]]])
         self.assertNotIn("sold", self.m["reports"][1]["columns"])      # it is of the day the line was planned, and the value of the days last read
         words = self.m["translations"][0]["words"]
-        self.assertEqual([words[n] for n in (rng.WEEK, *(r["name"] for r in self.m["reports"]))], ["Trading week", "Stock turn by category", "ABC classes"])
+        self.assertEqual([words[n] for n in (rng.WEEK, *(r["name"] for r in self.m["reports"]))], ["Trading week", "Stock turn by category", "ABC classes, as read on Range plan"])
 
     def test_the_plan_is_written_by_approved_changes_alone(self):
         self.assertEqual({r for r, p in self.may(rng.RANGE).items() if p & {"write", "create", "delete"}}, {APP})

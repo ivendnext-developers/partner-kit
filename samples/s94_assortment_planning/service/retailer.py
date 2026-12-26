@@ -162,14 +162,14 @@ def together(calls: list, most: int = 8) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
-def batches(names) -> list:
-    """The names in lists of at most BATCH, each no longer in an address than NAMES_BYTES."""
+def batches(names, most: int = NAMES_BYTES) -> list:
+    """The names in lists of at most BATCH, each no longer in an address than ``most`` bytes."""
     out, room = [], 0
     for name in sorted({x for x in names if x}):
         size = len(urllib.parse.quote_plus(json.dumps(name))) + 4
         if not out or len(out[-1]) == BATCH or size > room:
             out.append([])
-            room = NAMES_BYTES
+            room = most
         out[-1].append(name)
         room -= size
     return out
@@ -364,13 +364,17 @@ class Site:
         return {r["name"]: (r["uom"], rng.num(r["factor"])) for r in by_names(lambda b: self.door.rows("Item", ["name", f"{child(t, 'uom')} as uom", f"{child(t, 'conversion_factor')} as factor"], [["name", "in", b]]), buys)
                 if r.get("uom") == buys[r["name"]] and rng.num(r.get("factor"))}
 
-    def supplied(self, items: rng.Items, codes) -> set:
-        """The items with a usual supplier: their own, their group's or their brand's, as *PO Builder* looks for one. No name is read."""
-        t = "Item Default"
-        read = lambda kind, names: {r["name"] for r in by_names(lambda b: self.door.rows(kind, ["name"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names)}      # noqa: E731
-        row = {c: items.row.get(c) or {} for c in codes}
+    def supplied(self, items: rng.Items, codes) -> dict:
+        """{item: {company: its usual supplier there}}: its own, else its group's or its brand's, as *PO Builder* looks for one."""
+        t, row = "Item Default", {c: items.row.get(c) or {} for c in codes}
+
+        def read(kind, names) -> dict:
+            out: dict = {}
+            for r in by_names(lambda b: self.door.rows(kind, ["name", f"{child(t, 'company')} as company", f"{child(t, 'default_supplier')} as supplier"], [["name", "in", b], [t, "default_supplier", "is", "set"]]), names):
+                out.setdefault(r["name"], {})[r.get("company") or ""] = r["supplier"]
+            return out
         own, groups, brands = together([lambda: read("Item", codes), lambda: read("Item Group", {r.get("item_group") for r in row.values()}), lambda: read("Brand", {r.get("brand") for r in row.values()})])
-        return {c for c, r in row.items() if c in own or r.get("item_group") in groups or r.get("brand") in brands}
+        return {c: s for c, r in row.items() if (s := {**brands.get(r.get("brand"), {}), **groups.get(r.get("item_group"), {}), **own.get(c, {})})}
 
     def requested(self, codes) -> tuple[dict, dict]:
         """({(item, warehouse): what open transfer requests still take from it, and the goods sent out on *Send to stores* that nobody has submitted}, {(item, warehouse): what purchase requests nobody has
@@ -446,12 +450,13 @@ class Site:
         rows = by_names(lambda b: self.door.rows(rng.ALLOCATION_ITEM, ["item", "allocation", f"{child(s, 'store')} as store", f"{child(s, 'gets')} as gets"], [["item", "in", b], [s, "gets", ">", 0]]), codes)
         return [(r["item"], r["store"], open_[r["allocation"]][0], rng.num(r["gets"])) for r in rows if r["allocation"] in open_ and r["store"] not in open_[r["allocation"]][1]]
 
-    def receipts(self, warehouse: str) -> list:
-        """The receipts at a warehouse in the last days, the newest first: [number, day, how many items, how many units were accepted]."""
+    def receipts(self, warehouse: str, also=()) -> list:
+        """The receipts at a warehouse in the last days, and these however old, the newest first: [number, day, how many items, how many units were accepted, whose they were]."""
         t = "Purchase Receipt Item"
-        rows = self.door.rows("Purchase Receipt", ["name", "posting_date", f"count({child(t, 'name')}) as items", f"sum({child(t, 'stock_qty')}) as units"], [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", (self.today - datetime.timedelta(days=send.RECEIPT_DAYS)).isoformat()], [t, "warehouse", "=", warehouse], [t, "stock_qty", ">", 0]],
-                              group_by="name, posting_date")
-        return sorted(([r["name"], str(r["posting_date"])[:10], int(rng.num(r["items"])), rng.num(r["units"])] for r in rows), key=lambda r: (r[1], r[0]), reverse=True)
+        read = lambda *which: self.door.rows("Purchase Receipt", ["name", "posting_date", "supplier_name", f"count({child(t, 'name')}) as items", f"sum({child(t, 'stock_qty')}) as units"], [["docstatus", "=", 1], ["is_return", "=", 0], *which, [t, "warehouse", "=", warehouse], [t, "stock_qty", ">", 0]],
+                              group_by="name, posting_date, supplier_name")      # noqa: E731
+        rows = {r["name"]: r for r in [*read(["posting_date", ">=", (self.today - datetime.timedelta(days=send.RECEIPT_DAYS)).isoformat()]), *by_names(lambda b: read(["name", "in", b]), also)]}.values()
+        return sorted(([r["name"], str(r["posting_date"])[:10], int(rng.num(r["items"])), rng.num(r["units"]), r.get("supplier_name") or ""] for r in rows), key=lambda r: (r[1], r[0]), reverse=True)
 
     def received(self, receipt: str, warehouse: str) -> dict:
         """{item: the units a receipt brought to a warehouse, those rejected left out}, in stock units."""

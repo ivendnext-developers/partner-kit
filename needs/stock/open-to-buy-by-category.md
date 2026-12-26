@@ -25,4 +25,4 @@ A page in Desk with categories down and months across. A planner types a budget 
 - It stops no order.
 
 ## Tell the customer
-You work out each category's budget for each month from last year's sales, or type it. Every morning you see what has arrived, what is still to come, what is late and what you can still buy, and you can open the orders behind each figure. Before a new buy is approved, it says whether it fits. The figures come from the orders and receipts you already keep.
+You work out each category's budget for each month from last year's sales, or type it. Every morning you see what has arrived, what is still to come, what is late and what you can still buy, and you can open the orders behind each figure. Before a new buy is sent for approval, it says whether it fits. You copy the whole budget into a spreadsheet as one table. The figures come from the orders and receipts you already keep.

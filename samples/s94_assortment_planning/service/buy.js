@@ -4,12 +4,13 @@
 window.rngBuy = function (P) {
   "use strict";
   var S = P.S, $ = P.$, make = P.make, put = P.put, n = P.n, many = P.many, said = P.said, button = P.button, option = P.option, note = P.note;
-  var SAME = "The same for each store", SHARED = "By share", AT_ONCE = 40;      /* items whose figures are asked for in one call */
-  var B = { rows: [], figs: {}, parts: {}, open: null, at: "", job: 0, asking: 0, packing: null, q: "", curves: null, way: SAME, rule: "" }, table;      /* way, rule: what she picked last, which the next empty lines open on */
+  var SAME = "The same for each store", SHARED = "By share", WEEKS = "weeks", AT_ONCE = 40;      /* items whose figures are asked for in one call */
+  var B = { rows: [], figs: {}, parts: {}, open: null, at: "", job: 0, asking: 0, packing: null, q: "", curves: null, way: SAME, rule: "", buys: {}, orders: {}, beside: 0 }, table;      /* way, rule: what she picked last, which the next empty lines open on; buys: what each item would buy, by month */
 
   function tell(words, bad) {      /* said where she looks: in the open dialog, which stands over the page, else as the page says things */
     if (B.open) { B.told = words; B.bad = !!bad; dialog(); } else ivnKit.toast(words, bad ? { kind: "error" } : undefined);
   }
+  function n2(v) { return Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }); }      /* a slow one sells 0.14 a week */
   function byName(name) { return B.rows.filter(function (r) { return r.name === name; })[0]; }
   function fig(r) { return B.figs[r.name] || null; }
   function title(r) { return r.item_name + (r.color ? ", " + r.color : ""); }
@@ -17,7 +18,7 @@ window.rngBuy = function (P) {
 
   /* ── the figures, some lines at a time: the ones of this cluster first ── */
   function load(a, top) {
-    B.rows = a.rows; B.figs = {}; B.parts = {}; B.job += 1; B.asking = 0; B.wider = ""; draw(top);
+    B.rows = a.rows; B.figs = {}; B.buys = {}; B.orders = {}; B.parts = {}; B.job += 1; B.asking = 0; B.wider = ""; draw(top); B.fresh = 1; beside();
     if (a.unread) return;                                    /* once the sales are read, the page loads it again */
     var here = {}, job = B.job; a.rows.forEach(function (r) { here[r.item] = 1; });
     var items = Object.keys(here).concat(a.items.filter(function (i) { return !here[i]; })), at = 0;
@@ -38,16 +39,23 @@ window.rngBuy = function (P) {
   }
   function took(x) {      /* figures that came: into what the page holds, and into the rows in sight */
     if (x.wider) { wider(x.wider); return; }
-    if (x.currency) S.currency = x.currency; if (x.cost_money) B.costMoney = x.cost_money;
+    if (x.currency) S.currency = x.currency; if (x.cost_money) B.costMoney = x.cost_money; for (var i in x.buys || {}) { B.buys[i] = x.buys[i]; B.orders[i] = (x.orders || {})[i] || []; }
     for (var name in x.figs) {
       var r = byName(name), f = x.figs[name], l = f.line; if (r && l.modified < r.modified) continue;      /* asked for before what she typed was saved */
       if (!f.full && B.open === name && B.figs[name]) f.full = B.figs[name].full;
       B.figs[name] = f;
-      if (r) { for (var k in l) r[k] = l[k]; r.in_packs = l.in_packs ? 1 : 0; paint(r); }
+      if (r) { if (l.modified !== r.modified) r.byWeeks = 0; for (var k in l) r[k] = l[k]; r.in_packs = l.in_packs ? 1 : 0; paint(r); }
     }
-    foot(); if (B.open && x.figs[B.open]) dialog();
+    foot(); if (!B.asking) beside(); if (B.open && x.figs[B.open]) dialog();
   }
-  function inTurn(press) { B.saving = (B.saving || Promise.resolve()).then(press); }      /* one press after the other: each is on what the last one left */
+  function beside() {      /* what the whole change buys, beside what is open to buy for its months: said here as the change will say it once it is sent */
+    var all = Object.keys(B.buys).reduce(function (a, i) { return a.concat(B.buys[i]); }, []), job = ++B.beside, box = $("buy-budget"); B.said = null; if (!all.length || B.wider) { put(box); B.said = []; P.show("buy-budget", false); return; }
+    P.post("beside", ask({ buys: all, fresh: B.fresh })).then(function (x) {
+      if (job !== B.beside) return; B.fresh = 0; B.said = x.state === "ok" ? x.said : [x.why || "What is open to buy could not be read."]; put(box); P.show("buy-budget", B.said.length > 0);
+      B.said.forEach(function (w) { var p = make("p", / passes the budget by | over already|no budget yet/.test(w) ? "rng-otb-over" : "", w); p.dir = "auto"; box.appendChild(p); });
+    });
+  }
+  function inTurn(press) { B.typing = (B.typing || 0) + 1; B.saving = (B.saving || Promise.resolve()).then(press).then(function () { B.typing -= 1; }); }      /* one press after the other: each is on what the last one left */
   function save(r, set, after) {      /* one thing typed on one line */
     B.told = "";
     inTurn(function () {
@@ -96,28 +104,45 @@ window.rngBuy = function (P) {
   }
   function paint(r) {      /* a line's cells, in place: the box the planner types in stays hers */
     var p = B.parts[r.name], f = fig(r); if (!p) return;
-    p.like.textContent = !f ? "" : f.week ? f.whose + ": " + n(f.week) + " a week a store" : r.similar_item ? f.whose + " sold none here" : "No similar item";
+    p.like.textContent = !f ? "" : f.week ? n2(f.week) + " a week a store: " + f.whose : r.similar_item ? f.whose + " sold none here" : "No similar item";
     p.like.title = p.like.textContent; first(r, p.first, f); sizes(r, p.sizes, f); sum(r, p.sum, f);
   }
   function first(r, td, f) {
     var box = td.firstChild && td.firstChild.rngQty, colors = f && f.colors.length > 1;
     if (starting()) { put(td, make("div", "rng-sub", "A starting range has no first orders")); return; }
-    if (colors) { put(td, make("div", "rng-sub", "Made in " + f.colors.length + " colors: a first order is given color by color."), S.plans ? button("Plan it by color", "ivn-btn-sm", function () { byColor(r, f.colors, r.item_name, S.buy.cluster); }) : null); return; }
-    var typed = r.by_size && !r.in_packs && !r.shared, unit = typed ? "a store, sizes typed" : r.in_packs && !r.shared ? "packs a store" : "", value = r.first && now(r) ? String(now(r)) : "";
+    if (colors) { put(td, make("div", "rng-sub", "Made in " + f.colors.length + " colors: a first order is given color by color."), S.plans ? button("Plan it by color", "ivn-btn-sm", function () { byColor(r, f.colors, r.item_name, S.buy.cluster); }) : null, leftOut(f)); return; }
+    var typed = r.by_size && !r.in_packs && !r.shared, unit = typed ? "a store, sizes typed" : r.in_packs && !r.shared ? "packs a store" : "", value = r.first && now(r) && !r.byWeeks ? String(now(r)) : "";
     if (!box) {
-      put(td); var line = make("div", "ivn-row rng-qty"), i = make("input", "ivn-input"); line.rngQty = i; i.type = "number"; i.min = "0"; i.step = "1"; i.setAttribute("inputmode", "numeric"); i.setAttribute("aria-label", "First order of " + title(r));
-      var w = pick([[SAME, "a store"], [SHARED, "in all, shared"]], way(r), function (v) { turn(r, v); }); w.className += " rng-way"; w.setAttribute("aria-label", "How the first order of " + title(r) + " is given"); line.rngWay = w;
+      put(td); var line = make("div", "ivn-row rng-qty"), i = make("input", "ivn-input"); line.rngQty = i; window.rngTyped(i); i.type = "number"; i.min = "0"; i.step = "1"; i.setAttribute("inputmode", "numeric"); i.setAttribute("aria-label", "First order of " + title(r));
+      var w = pick([[SAME, "a store"], [SHARED, "in all, shared"], [WEEKS, "weeks of sales"]], way(r), function (v) { turn(r, v); }); w.className += " rng-way"; w.setAttribute("aria-label", "How the first order of " + title(r) + " is given"); line.rngWay = w;
       i.addEventListener("change", function () { quantity(r, i.value); });
       i.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); next(r, i); } });
-      line.appendChild(i); line.appendChild(w); line.appendChild(make("span", "ivn-muted", "")); td.appendChild(line); line.rngUnder = make("div", "rng-sub"); td.appendChild(line.rngUnder); line.rngMore = button("", "rng-link", function () { openLine(r); }); td.appendChild(line.rngMore); box = i;
+      line.appendChild(i); line.appendChild(w); line.appendChild(make("span", "ivn-muted", "")); td.appendChild(line); line.rngUnder = make("div", "rng-sub rng-out-sub"); td.appendChild(line.rngUnder); line.rngMore = button("", "rng-link", function () { openLine(r); }); td.appendChild(line.rngMore); line.rngCut = td.appendChild(leftOut(null)); box = i;
     }
-    var ways = td.firstChild.rngWay, under = td.firstChild.rngUnder; ways.hidden = !!unit; ways.disabled = !S.plans; if (document.activeElement !== ways) ways.value = way(r);
-    under.textContent = r.first && r.shared ? ruled(r) : ""; under.title = under.textContent; under.hidden = !under.textContent; td.firstChild.rngMore.textContent = way(r) === SHARED ? "Sizes, shares and more" : "Sizes, packs and more";
+    var ways = td.firstChild.rngWay, under = td.firstChild.rngUnder; ways.hidden = !!unit; ways.disabled = !S.plans; if (ways.value !== way(r)) ways.value = way(r); td.firstChild.rngCut.textContent = leftOut(f).textContent;
+    under.textContent = [r.first && r.shared ? ruled(r) : "", r.first && r.byWeeks ? n(now(r)) + (r.shared ? " in all" : " a store") + ", until you type the weeks" : r.first && r.inWeeks && r.inWeeks[0] === now(r) ? r.inWeeks[1] : ""].filter(Boolean).join(". "); under.title = under.textContent; under.hidden = !under.textContent; td.firstChild.rngMore.textContent = way(r) === SHARED ? "Sizes, shares and more" : "Sizes, packs and more";
 
-    if (document.activeElement !== box) box.value = value;
+    box.placeholder = way(r) === WEEKS ? "weeks" : ""; if (document.activeElement !== box) box.value = value;
     box.disabled = !S.plans || !!typed; box.title = typed ? "Its sizes are typed one by one: open Sizes, packs and more to change them." : "Leave it empty for no first order: its starting reorder level orders it."; box.parentNode && (box.parentNode.lastChild.textContent = unit);
   }
-  function way(r) { return r.first ? (r.shared ? SHARED : SAME) : B.way; }
+  function leftOut(f) { return make("div", "rng-sub rng-out-sub", f && f.cut ? "Left out: " + f.cut : ""); }      /* the days of a clearance, where the weeks are typed */
+  function way(r) { return r.byWeeks ? WEEKS : r.first ? (r.shared ? SHARED : SAME) : B.way; }
+  function mates(r) {      /* the colors of one style that start like one item share the customers it had: six weeks of the style is six weeks of them all together */
+    return !r.color || !r.similar_item || r.similar_color ? 1 : B.rows.filter(function (x) { return x.item === r.item && x.color && x.similar_item === r.similar_item && !x.similar_color; }).length;
+  }
+  function inWeeks(r, v) {      /* so many weeks of sales, turned into pieces: what each store gets, or the total where the line is shared */
+    var f = fig(r), w = Math.max(0, Number(v) || 0), m = mates(r), stores = f && f.stores || S.buy.of; if (!w) return;
+    if (!f || f.wrong) { ivnKit.toast(B.wider ? "Pick " + B.wider + " under Item group first: the weeks are counted from its sales." : f ? plain(r, f.wrong) : "Its sales are still being read. Type the weeks again in a moment."); paint(r); return; }
+    if (!f.rate) { ivnKit.toast("Nothing like it was sold here in these days, so weeks cannot be turned into units. Pick a similar item, or other days."); r.byWeeks = 0; paint(r); return; }
+    var each = w * f.rate / m, q = Math.max(1, Math.round(each)), words = n(w) + (w === 1 ? " week of " : " weeks of ") + n2(f.week) + " a week" + (m > 1 ? ", shared by its " + m + " colors" : ""), off = offSeason(r) ? "As sold " + said(S.buy.from) + " to " + said(S.buy.to) + ", another season: pick its days under Sales compared with" : "", sum = off || words; words += m > 1 ? ", is " : " is ";
+    if (r.first && r.shared) { var set = total_(r, 0), held = heldOf(r, set); set.share_total = Math.max(1, Math.round(each * stores / (held < 100 ? 1 - held / 100 : 1))); r.inWeeks = [set.share_total, sum]; save(r, set); ivnKit.toast(words + n(set.share_total) + " in all" + (held ? ", with what is held back." : ".") + (off ? " " + off + "." : "")); }
+    else { r.inWeeks = [q, sum]; save(r, { first_order: SAME, a_store_gets: q });      /* what her 6 became stands under its box while it is that */
+      ivnKit.toast(words + n(q) + " a store." + (off ? " " + off + "." : "")); }
+  }
+  function offSeason(r) {      /* six weeks of a sandal at the pace of October: its first day, a year before, is not in the days compared, and it is not about to join */
+    var d = r.from_date && new Date(r.from_date + "T00:00:00Z"), from = new Date(S.buy.from + "T00:00:00Z"), to = new Date(S.buy.to + "T00:00:00Z"); if (!d || (d - to) / 864e5 < 45) return false; d = new Date(+d - 364 * 864e5); return d < from && (from - d) / 864e5 > 14 || d > to;
+  }
+  function heldOf(r, set) { var rule = (S.buy.rules || []).filter(function (x) { return x[0] === set.share_rule; })[0]; return rule ? rule[4] : r.held_back; }
   function now(r) { return r.shared ? r.share_total : r.a_store_gets; }      /* what its box holds: each store's, or the cluster's total */
   function ruled(r) {      /* the figures a total is shared by, in a few words */
     var least = r.least_a_store, most = r.most_a_store;
@@ -128,16 +153,17 @@ window.rngBuy = function (P) {
   }
   function none_() { return { first_order: "None", a_store_gets: 0, share_total: 0 }; }      /* neither figure stands behind an empty box */
   function quantity(r, v) {
-    var q = Math.max(0, Number(v) || 0), was = r.first ? now(r) : 0; if (q === was) return;
+    if (way(r) === WEEKS) { inWeeks(r, v); return; } var q = Math.max(0, Number(v) || 0), was = r.first ? now(r) : 0; if (q === was) return;
     if (way(r) === SHARED) save(r, q ? total_(r, q) : none_());
     else save(r, q ? { first_order: SAME, a_store_gets: q } : none_());
   }
   function turn(r, v) {      /* a store's quantity becomes the cluster's total, or the other way round; on a line with none yet it is only how the next number is read */
-    var f = fig(r) || {}, stores = f.stores || S.buy.of; B.way = v;
-    if (!r.first) { B.rows.forEach(paint); return; }
+    var f = fig(r) || {}, stores = f.stores || S.buy.of, was = r.byWeeks; B.way = v; r.byWeeks = v === WEEKS && r.first ? 1 : 0; B.rows.forEach(paint);      /* the empty lines open on it too, and say so */
+    if (!r.first) return;
+    if (v === WEEKS || was && v === (r.shared ? SHARED : SAME)) return;      /* only how the next number is read, or back to what stands */
     if (!now(r)) { save(r, { first_order: v }); return; }      /* imported with its way and no number */
     if (v === SHARED) {      /* what is held back, by the line or by the rule it takes now, comes on top of what the stores get */
-      var set = total_(r, 0), rule = (S.buy.rules || []).filter(function (x) { return x[0] === set.share_rule; })[0], held = rule ? rule[4] : r.held_back;
+      var set = total_(r, 0), held = heldOf(r, set);
       set.share_total = Math.round(r.a_store_gets * stores / (held < 100 ? 1 - held / 100 : 1)); save(r, set);
       ivnKit.toast(n(r.a_store_gets) + " a store is " + n(set.share_total) + " in all. If " + n(r.a_store_gets) + " was the total, type it again.");      /* typed first and turned after: 96 became 576 without a word */
     } else save(r, { first_order: SAME, a_store_gets: Math.max(1, Math.round(f.a_store || r.share_total / stores)) });
@@ -156,7 +182,7 @@ window.rngBuy = function (P) {
     f.sizes.forEach(function (s) { var x = make("span", s[3] ? "is-dry" : ""); if (s[3]) x.title = "Out of stock for a part of the time, so its share is too low"; x.appendChild(make("small", "", s[0])); x.appendChild(make("b", "", n(s[1]))); box.appendChild(x); }); td.appendChild(box);
   }
   function sum(r, td, f) {
-    put(td); if (!f || f.wrong || !f.units) return;
+    put(td); if (!f || f.wrong) return; if (!f.units) { if (f.look.length) td.appendChild(button(many(f.look.length, "thing needs", "things need") + " a look", "rng-link", function () { openLine(r); })); return; }      /* one with no first order may never arrive either */
     td.appendChild(make("b", "", (f.sent < f.units ? n(f.sent) + " of " : "") + n(f.units) + " in " + many(f.stores, "store") + (f.held_back ? ", " + n(f.held_back) + " held back" : "")));
     if (f.sent < f.units) td.appendChild(make("div", "rng-sub", "The rest is ordered there already"));      /* a store that orders it, or has a first order on its way, gets no second */
     var apart = S.buy.of - f.stores; if (apart > 0) td.appendChild(make("div", "rng-sub", many(apart, "store has a line of its own", "stores have a line of their own")));
@@ -181,9 +207,24 @@ window.rngBuy = function (P) {
     $("buy-foot").textContent = words.join(" ");
   }
 
+  function copyOrder() {      /* the season's order as one table: every line of the change, its cost, and what it leaves of the budget */
+    var figs = Object.keys(B.figs).map(function (k) { return B.figs[k]; }).filter(function (f) { return f.units; }).sort(function (a, b) { return a.called.localeCompare(b.called) || a.at.localeCompare(b.at); }), t = total(figs), money = B.costMoney ? ", " + B.costMoney : "";
+    if (B.wider) { ivnKit.toast("This change holds items of more than one item group. Pick " + B.wider + " under Item group first."); return; }
+    if (!figs.length) { ivnKit.toast("Type a first order first."); return; }
+    var weeks = function (f) { var w = f.words.filter(function (x) { return / of sales: /.test(x); })[0]; return w ? w.split(" of sales: ")[0].replace(/^.*, /, "") : ""; }, plus = function (a, b) { return a + b; };
+    var names = [], orders = Object.keys(B.orders).sort().reduce(function (a, i) { return a.concat(B.orders[i]); }, []), add = function (s) { if (s && names.indexOf(s) < 0) names.push(s); };      /* a size a column, those of every item */
+    figs.forEach(function (f) { f.sizes.forEach(function (s) { add(s[0]); }); }); orders.forEach(function (o) { add(o[4]); }); if (names.every(function (s) { return !isNaN(s); })) names.sort(function (a, b) { return a - b; });
+    var at = function (by) { return names.map(function (s) { return by[s] || null; }); }, down = function (rows, from) { return names.map(function (_s, i) { return rows.map(function (r) { return r[from + i] || 0; }).reduce(plus, 0) || null; }); };
+    var gets = figs.map(function (f) { var by = {}; f.sizes.forEach(function (s) { by[s[0]] = s[1]; }); return [f.called, f.code, f.at, f.stores].concat(at(by), [f.units, f.units - f.sent || null, f.held_back || null, weeks(f), f.value || null, f.cost || null]); });
+    var lots = {}, buys = []; orders.forEach(function (o) { var head = o.slice(0, 2).concat([o[7] || ""], o.slice(2, 4)), k = JSON.stringify(head), l = lots[k]; if (!l) { l = lots[k] = { head: head, by: {}, units: 0, cost: 0, each: o[6] }; buys.push(l); } l.by[o[4]] = (l.by[o[4]] || 0) + o[5]; l.units += o[5]; l.cost = l.cost == null || o[6] == null ? null : l.cost + o[5] * o[6]; if (l.each !== o[6]) l.each = null; });
+    buys = buys.map(function (l) { return l.head.concat(at(l.by), [l.units, l.each, l.cost]); });
+    window.rngCopy([["What the stores get", "Code", "Where", "Stores"].concat(names, ["In all", "Ordered there already", "Held back", "Lasts", "At list price" + (S.currency ? ", " + S.currency : ""), "At cost" + money])].concat(gets, [["The whole change", "", "", null].concat(down(gets, 4), [figs.reduce(function (a, f) { return a + f.units; }, 0), figs.reduce(function (a, f) { return a + f.units - f.sent; }, 0) || null, figs.reduce(function (a, f) { return a + (f.held_back || 0); }, 0) || null, "", t[5] ? null : t[1], t[7] ? null : t[6]])],
+      buys.length ? [[], ["To buy, with what is held back", "Code", "Supplier", "For", "Needed by"].concat(names, ["In all", "Cost of one" + money, "At cost" + money])].concat(buys, [["To buy in all", "", "", "", ""].concat(down(buys, 5), [t[8], null, t[7] ? null : t[9]])]) : [], [[]], (B.said || []).map(function (w) { return [w]; })));
+  }
+
   /* ── one line: its sizes, packs, warehouse ── */
   function openLine(r) {
-    B.open = r.name; B.at = ""; B.packing = null; B.told = ""; dialog(); ivnKit.openDialog($("d-buy"));
+    r.byWeeks = 0; paint(r); B.open = r.name; B.at = ""; B.packing = null; B.told = ""; dialog(); ivnKit.openDialog($("d-buy"));
     P.post("split", ask({ items: [r.item], full: r.name })).then(function (x) { if (B.open !== r.name) return; if (x.state !== "ok") { tell(x.why || "Its sizes could not be read.", true); return; } took(x); });
   }
   function field(label, control, help) { var d = make("div", "ivn-field"), l = make("label", "ivn-label", label); control.id = "b-" + label.toLowerCase().replace(/[^a-z]+/g, "-"); l.htmlFor = control.id; d.appendChild(l); d.appendChild(control); if (help) d.appendChild(make("span", "ivn-help", help)); return d; }
@@ -201,12 +242,12 @@ window.rngBuy = function (P) {
     if (B.told) { var t = make("p", B.bad ? "rng-warn" : "rng-info", B.told); t.setAttribute("role", "status"); body.appendChild(t); }
     if (f.wrong) body.appendChild(make("p", "rng-warn", f.wrong));
     f.words.forEach(function (w) { var p = make("p", "", w); p.dir = "auto"; body.appendChild(p); });
+    if (f.look.length) { body.appendChild(make("h3", "ivn-label", "Needs a look")); var ul = make("ul", "rng-list"); f.look.forEach(function (w) { var li = make("li", "", plain(r, w)); li.dir = "auto"; ul.appendChild(li); }); body.appendChild(ul); }
     if (!f.units && !f.wrong) body.appendChild(make("p", "ivn-muted", "Type a quantity on its line first: its sizes and warehouse are here then."));
     if (r.first && r.shared) body.appendChild(shareOf(r, full, off));
     if (full && full.rows.length) body.appendChild(sizesTable(r, f, full, off));
     if (r.first && f.sized) body.appendChild(curveOf(r, f, off));
     if (r.first) { if (!r.shared) body.appendChild(packs(r, f, full, off)); body.appendChild(more(r, f, off)); }
-    if (f.look.length) { body.appendChild(make("h3", "ivn-label", "Needs a look")); var ul = make("ul", "rng-list"); f.look.forEach(function (w) { var li = make("li", "", plain(r, w)); li.dir = "auto"; ul.appendChild(li); }); body.appendChild(ul); }
     if (at && $(at) && $(at).focus) { if (half != null) $(at).value = half; $(at).focus(); }
   }
   function sizesTable(r, f, full, off) {
@@ -345,7 +386,7 @@ window.rngBuy = function (P) {
     $("buy-levels").addEventListener("change", function () {
       var on = this.checked; P.post("first", ask({ put: [], levels: on ? 1 : 0 })).then(function (x) { if (x.state !== "ok") { note(x.why || "It was not saved.", null, true); return; } S.buy.start_levels = on ? 1 : 0; ivnKit.toast(on ? "Reorder levels start once the first orders have arrived." : "No reorder level starts for these items, but for a line that says otherwise."); load(S.buy); });
     });
-    $("d-buy").addEventListener("close", function () { B.open = null; });
+    $("buy-copy").addEventListener("click", function () { if (B.typing || B.asking || !B.said) window.rngWait(); else copyOrder(); }); $("d-buy").addEventListener("close", function () { B.open = null; });
   }
   function settled(go) { (B.saving || Promise.resolve()).then(go); }      /* once everything typed is saved */
   return { settled: settled, start: start, load: load, draw: draw, one: one, lines: lines, state: B, openLine: openLine, byColor: byColor, shown: shown };

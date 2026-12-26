@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), opts = JSON.parse(fs.readFileS
 const els = {}, sent = [], toasts = [];
 function El(tag, id) {
   const classes = new Set();
-  return { tag, id, hidden: false, children: [], className: "", dir: "", type: "", value: "", disabled: false, checked: false, style: {}, attrs: {}, handlers: {}, _text: "", scrollTop: 0, clientHeight: 600,
+  return { style: {}, tag, id, hidden: false, children: [], className: "", dir: "", type: "", value: "", disabled: false, checked: false, style: {}, attrs: {}, handlers: {}, _text: "", scrollTop: 0, clientHeight: 600,
     classList: { toggle(c, on) { on ? classes.add(c) : classes.delete(c); } },
     get textContent() { return this._text + this.children.map((c) => c.textContent || "").join(""); }, set textContent(v) { this._text = String(v); this.children = []; },
     get firstChild() { return this.children[0]; }, get lastChild() { return this.children[this.children.length - 1]; },
@@ -13,11 +13,12 @@ function El(tag, id) {
     setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; }, focus() {}, click() { (this.handlers.click || []).forEach((f) => f({ target: this })); } };
 }
 const all = (e, test, out = []) => { (e.children || []).forEach((c) => { if (test(c)) out.push(c); all(c, test, out); }); return out; };
-global.document = { getElementById: (id) => els[id] || (els[id] = El("div", id)), createElement: (t) => El(t), createTextNode: (s) => ({ textContent: s }), querySelectorAll: (q) => (q === "#m-clusters input" ? all(els["m-clusters"] || El("div"), (e) => e.tag === "input") : []) };
+global.document = { body: { appendChild(c) { this.last = c; }, removeChild() {} }, execCommand() { global.clip = this.body.last.value; global.copies = (global.copies || 0) + 1; return true; }, getElementById: (id) => els[id] || (els[id] = El("div", id)), createElement: (t) => El(t), createTextNode: (s) => ({ textContent: s }), querySelectorAll: (q) => (q === "#m-clusters input" ? all(els["m-clusters"] || El("div"), (e) => e.tag === "input") : []) };
 global.window = { location: { hash: "", search: "", pathname: "/rng/plan/" }, history: {}, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
 global.ivnKit = { toast: (t) => toasts.push(t), openDialog: (d) => { d.open = true; }, closeDialog: (d) => { d.open = false; }, linkSearch() {}, applyTheme() {}, applyDir() {} };
 const answers = opts.answers || {}, at_once = { now: 0, most: 0 };
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); if (a && a.wait) { const w = a.wait; at_once.now += 1; return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a) }); }, w)); } at_once.most = Math.max(at_once.most, at_once.now + 1); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); };
+(0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", "copy.js"), "utf8"));
 eval(fs.readFileSync(path.join(__dirname, "..", "service", "buy.js"), "utf8"));
 let src = fs.readFileSync(path.join(__dirname, "..", "service", "page.js"), "utf8"); const tail = "  start();\n})();";
 if (src.indexOf(tail) < 0) throw new Error("page.js's last lines moved: the harness cannot expose it");
@@ -58,6 +59,7 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
       if (what === "way") fire(row(i).first.firstChild.rngWay, v);
       if (what === "made") { fire($("buy-attr"), v); out.kept = P.buy.shown().map((r) => r.name); }
       if (what === "open") P.buy.openLine(P.buy.state.rows[i]);
+      if (what === "typecopy") { fire(row(i).first.firstChild.rngQty, v); $("buy-copy").handlers.click[0](); }
       if (what === "typesend") { fire(row(i).first.firstChild.rngQty, v); P.send(); }
       if (what === "levels") { $("buy-levels").checked = v; $("buy-levels").handlers.change[0].call($("buy-levels")); }
       if (what === "tick") { const t = all($("b-body"), (e) => e.id === i)[0]; t.checked = v; t.handlers.change[0](); }
@@ -66,6 +68,8 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
       for (let k = 0; k < 8; k++) await tick();
       out.seen.push([P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)), $("b-body").textContent]);
     }
+    out.budget = $("buy-budget").hidden ? [] : $("buy-budget").children.map((x) => [x.textContent, x.className]); if (opts.copy) { $("buy-copy").handlers.click[0](); await tick(); } out.clip = global.clip; out.copies = global.copies;
+    out.like = P.buy.state.rows.map((r) => P.buy.state.parts[r.name].like.textContent); out.typed = P.buy.state.rows.map((r) => { const l = P.buy.state.parts[r.name].first.firstChild; return l.rngQty ? [l.rngQty.value, l.rngWay.value] : null; });
     out.rows = P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)); out.off = P.buy.state.rows.map((r) => (P.buy.state.parts[r.name].first.firstChild.rngQty || {}).disabled); out.foot = $("buy-foot").textContent; out.none = [$("buy-none").hidden, $("buy-none").textContent]; out.boxes = P.buy.state.rows.map((r) => { const q = P.buy.state.parts[r.name].first.firstChild.rngQty; return q ? q.value : null; });
   }
   if (c === "made") { P.load(); for (let i = 0; i < 3; i++) await tick(); out.list = $("attr").children.map((g) => (g.children.length ? [g.label, g.children.map((o) => o.textContent)] : g.textContent)); out.rows = {}; for (const v of ["", ...opts.pick]) { $("attr").value = v; $("attr").handlers.change[0].call($("attr")); out.rows[v] = P.rowsShown().map((r) => r[0]); } }

@@ -50,6 +50,63 @@ class DeliverTest(unittest.TestCase):
         self.assertIn("None can be sent", out["goods"][2][1])
         self.assertEqual((out["count"], out["make"]), ("1 item ticked, 58 units", True))
 
+    WHO = {"state": "ok", "rows": [["Pier 9", 54, 0, 2, ""], ["Airport", 4, 5, 0, ""], ["Old Town", 0, 9, 0, "You left it out"]], "said": ["Old Town gets nothing: you left it out."]}
+
+    def test_what_each_store_gets_of_it_all_is_said_before_it_is_sent(self):
+        """The walk of 26 December 2026: nine transfers, not thirteen; four stores got nothing, and nobody said so."""
+        out = self.run_(OPENED, rest=450, out_who=self.WHO)
+        self.assertEqual(self.sent(out, "out_who"), [{"name": "A1"}])
+        self.assertEqual(out["who"], [["2 stores get 58 units.", "Old Town gets nothing: you left it out."], [["Pier 9", "54", "0", "2", ""], ["Airport", "4", "5", "0", ""], ["Old Town", "0", "9", "0", "You left it out"]]])
+        self.assertEqual(len(self.sent(self.run_(OPENED, ["type", "Airport gets, size 10", "3"], rest=450, out_who=self.WHO), "out_who")), 2)      # and again after what she typed
+        self.assertIsNone(self.run_(OPENED, rest=450, out_show={**SHOW, "doc": {**DOC, "worked": 0}}, out_who=self.WHO)["who"])
+
+    def test_the_day_the_rest_goes_out_is_typed_once_and_stands_on_the_delivery(self):
+        held = {**SHOW, "items": [item("I9", "9", may=16, send_now=10, goes_out=10), item("I10", "10", goes_out=22)]}
+        out = self.run_(OPENED, ["choose", "rest", "2027-02-20"], out_show=held, out_set={"state": "ok", "items": [], "stores": {}, "said": ""})
+        self.assertEqual((out["rest"], self.sent(out, "out_set")), (["The 26 that stay go out on", "2027-02-20"], [{"name": "A1", "items": [], "rest_on": "2027-02-20"}]))
+        self.assertIn("What stays at the warehouse goes out on 20 Feb 2027.", out["told"])
+        self.assertIsNone(self.run_(OPENED)["rest"])         # all of it goes: there is no rest
+        self.assertNotIn("goes out on", self.run_(OPENED, out_show={**SHOW, "doc": {**DOC, "rest_on": "2027-02-20"}})["told"])      # she held some back, and then sent it all
+        sent = self.run_(OPENED, out_show={**held, "doc": {**DOC, "draft": 0, "sent": 1, "rest_on": "2027-02-20"}})
+        self.assertEqual(sent["rest"], ["What stays goes out on", "2027-02-20"])      # hers to move after it was sent
+        self.assertEqual(self.run_(out_receipts={**RECEIPTS, "due": ["Northgate: 214 held back were to go out on 12 Feb 2027."]})["due"], "Northgate: 214 held back were to go out on 12 Feb 2027.")
+
+    def test_a_store_left_out_of_it_all_says_so_in_its_row(self):
+        """The walk of 26 December 2026: the same link, still there: she scrolled to the top to see whether it had worked."""
+        off = {**STORES, "stores": {k: [[*r[:1], 0, *r[2:]] if r[0] == "Airport" else r for r in v] for k, v in STORES["stores"].items()}}
+        out = self.run_(OPENED, ["press", "Send Airport nothing of this delivery"], out_show={**SHOW, "items": [*SHOW["items"], item("S1", item="SOCK", item_name="Sock", style="SOCK", color="")]}, out_stores=off, out_set={**SET, "items": [], "stores": {}})
+        self.assertIn("It gets nothing of this delivery", str(out["stores"]))
+
+    def test_what_is_not_carried_out_yet_stands_on_the_page(self):
+        """She opened it for *is anything still to go out?*, and it looked empty."""
+        rows = [["A1", "Spring", "Draft", 0, ""], ["A0", "Boots", "Sent to the warehouse", 1, "9 transfers: 3 drafts, 6 submitted or received"], ["A8", "Truck", "Sent to the warehouse", 1, "9 transfers: 9 submitted or received. Carried out; the rest on 15 Jan 2027"], ["A9", "Old", "Sent to the warehouse", 1, "2 transfers: 2 submitted or received. Carried out"]]
+        self.assertEqual(self.run_(open={**OPEN, "open": rows})["still"], ["Not carried out yet", "Spring: not sent yet", "Boots: 9 transfers: 3 drafts, 6 submitted or received", "Truck: 9 transfers: 9 submitted or received. Carried out; the rest on 15 Jan 2027"])
+
+    def test_a_year_half_typed_is_no_day(self):
+        held = {**SHOW, "items": [item("I10", "10", goes_out=22)]}
+        out = self.run_(OPENED, ["choose", "rest", "0002-02-20"], out_show=held)
+        self.assertEqual((self.sent(out, "out_set"), out["note"]), ([], ""))      # she is still typing it
+        out = self.run_(OPENED, ["choose", "rest", "2026-02-20"], out_show=held)      # last year's: the slip of every January, and nobody would ever have been told
+        self.assertEqual((self.sent(out, "out_set"), out["note"], out["rest"][1]), ([], "20 Feb 2026 has gone by. Pick the day the rest is to go out.", ""))
+
+    def test_the_table_is_copied_once_it_is_worked_out(self):
+        """The walk of 26 December 2026: 88 pairs on the sheet and 42 on the screen, twice: the table was of the split before."""
+        after = {**self.WHO, "rows": [["Pier 9", 38, 0, 2, ""], ["Airport", 4, 5, 0, ""]], "said": []}
+        out = self.run_(OPENED, ["typecopy", "Airport gets, size 10", "3"], rest=450, out_who=[self.WHO, after])
+        self.assertEqual((out.get("clip"), out["toast"]), (None, "Still being worked out. Press Copy again in a moment."))
+        out = self.run_(OPENED, ["typecopy", "Airport gets, size 10", "3"], ["click", "who-copy"], rest=450, out_who=[self.WHO, after])
+        self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Spring", "Gets in all", "Has of these", "Coming", "Why nothing"], ["Pier 9", "38", "0", "2", ""], ["Airport", "4", "5", "0", ""], ["All stores", "42", "5", "2"], ["Stays at the warehouse", "2"]])
+        self.assertEqual(out["copies"], 1)
+
+    def test_what_the_warehouse_has_none_of_is_said(self):
+        out = self.run_(["click", "from-here"], ["choose", "group", "Shoes"], out_goods={**GOODS, "goods": [[*GOODS["goods"][0], "11, 12"]], "none": [["Isla Wedge", 9], ["Sock", 1]]})
+        self.assertEqual(out["none"], "Nothing to send of Isla Wedge (in the range of 9 stores), Sock (in the range of 1 store): none is in stock here, or all of it is asked for.")
+        self.assertIn("None to send of 11, 12", out["goods"][0][1])
+
+    def test_the_receipts_say_whose_they_are_and_when_the_rest_is_due(self):
+        out = self.run_(out_receipts={"state": "ok", "receipts": [["PR-1", "2027-02-12", 2, 58, 1, "Northgate Shoe Works", "20 Feb 2027"]]})
+        self.assertIn("12 Feb 2027, Northgate Shoe Works, PR-1: 2 lines, 58 units, some sent out already, the rest on 20 Feb 2027", str(out["receipts"]))
+
     def test_what_is_there_comes_with_nothing_ticked(self):
         out = self.run_(["click", "from-here"], ["choose", "group", "Shoes"])
         self.assertEqual(([r[0] for r in out["goods"]], out["make"]), ([False, False, False], False))

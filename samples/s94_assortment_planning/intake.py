@@ -6,7 +6,7 @@ is at cost. ``Plan`` works it out month after month from the running one; ``serv
 The rules, each one a buyer can check by hand:
 - *Last year* is what the sales of the same month a year ago took out of stock, at cost. The month the chain began in counts only where it sold from the first week.
 - *Stock to end with* is the planned sales of the weeks that follow the month, day by day: 4 weeks after February are 28 of March's 31 days. A month after it with no planned sales counts as last
-  year's; where there is none, at the rate of the last month there was.
+  year's, moved as the last planned month before it is planned on its own (8% up, where July is planned 8% up); where there is none, at the rate of the last month there was.
 - A month starts with what the one before it ends with: its start, and what comes in, less what it sells. **What comes in is the planned intake, or what is ordered already where that is more.** In the
   running month it is what arrived and is ordered, an overdue order with it (since the first month with a budget, or up to two months without one), and what is still open of its budget; its start is no plan, it is what the shelves held.
 - A category that has more than it needs has a planned intake of 0, and the month after starts with what is over.
@@ -25,10 +25,12 @@ from rng import num, text
 # alone; ``first`` the day of the first sale among those months; ``weeks`` what the same reading says by the week, packed (``service/trading.py``)
 Sales = namedtuple("Sales", "last start sold first read_at weeks", defaults=(None,))
 Typed = namedtuple("Typed", "sales weeks")                    # what a person gave; None where nothing was
-Month = namedtuple("Month", "last sales start weeks ends intake bought sold why")
+Month = namedtuple("Month", "last sales start weeks ends intake bought sold why ahead", defaults=("",))      # ``ahead``: what the months nobody has planned yet count as, where its weeks run into them
 FIRST_WEEK, WEEKS_MOST, PERCENT_MOST = 7, 52, 1000
 OVERDUE = 2                          # months before the running one whose orders are still waited for, budget or none
 YEAR = 12
+GROWTH_MOST = 1.5                    # a month planned at more than half as much again as its last year says nothing of the months after it: a category that has just begun
+IN_SEASON = 0.25                     # nor does one that sold next to nothing last year: less than so much of the category's average month
 
 
 def whole(v: float) -> float:
@@ -80,6 +82,38 @@ class Plan:
     def sales(self, category: str, month: str) -> float | None:
         return (self.typed.get((category, month)) or Typed(None, None)).sales
 
+    def growth(self, category: str, month: str) -> tuple[str, float]:
+        """(the last planned month before one that is not, what it asks for each 1 of its last year); 1 where it has no last year, or is planned at a multiple of it. A month out of season is passed over: sandals
+        planned at nothing for December say nothing of March."""
+        average = sum(v for (g, _m), v in self.last.items() if g == category) / YEAR
+        before = max((m for (g, m), t in self.typed.items() if g == category and t.sales is not None and self.now <= m < month and (self.last_year(g, m) or 0.0) >= IN_SEASON * average), default="")
+        was = self.last_year(category, before) if before else None
+        return before, by if was and (by := (self.sales(category, before) or 0.0) / was) <= GROWTH_MOST else 1.0
+
+    def counted(self, category: str, month: str) -> float | None:
+        """What a month with no planned sales counts as: last year's, moved as the last planned month before it."""
+        was = self.last_year(category, month)
+        return None if was is None else round(was * self.growth(category, month)[1], 6)
+
+    def unplanned(self, category: str, month: str, w: float) -> list:
+        """The months with no planned sales that the ``w`` weeks after a month run into, of those that last year answers for."""
+        left, out = w * 7, []
+        while left > 1e-9:
+            month = otb.plus(month, 1)
+            out += [month] if self.sales(category, month) is None and self.has_last(month) else []
+            left -= otb.last_day(month).day
+        return out
+
+    def ahead(self, category: str, month: str, w: float) -> str:
+        """August 2027 and September 2027 are not planned yet: they count as last year's, 8% up, as July 2027 is planned."""
+        ms = self.unplanned(category, month, w)
+        if not ms:
+            return ""
+        (ref, by), one = self.growth(category, ms[0]), len(ms) == 1
+        p = round((by - 1) * 100, 1)
+        how = f"{num(abs(p)):g}% {'up' if p > 0 else 'down'}" if p else ""
+        return f"{' and '.join(map(otb.said, ms)) if len(ms) < 3 else f'{otb.said(ms[0])} to {otb.said(ms[-1])}'} {'is' if one else 'are'} not planned yet: {'it counts' if one else 'they count'} as last year's{f', {how}, as {otb.said(ref)} is planned' if how else ''}."
+
     def ends_with(self, category: str, month: str, w: float) -> float:
         """The planned sales of the ``w`` weeks after a month."""
         rate = (self.sales(category, month) or 0.0) / otb.last_day(month).day
@@ -88,7 +122,7 @@ class Plan:
             month = otb.plus(month, 1)
             days = otb.last_day(month).day
             v = self.sales(category, month)
-            v = self.last_year(category, month) if v is None else v
+            v = self.counted(category, month) if v is None else v
             rate = rate if v is None else max(0.0, v) / days
             out += rate * min(left, days)
             left -= days
@@ -123,7 +157,7 @@ class Plan:
             why = "Say how many weeks of stock to end with."
         else:
             got = max(0.0, whole(t.sales + ends - start))
-        return Month(last, t.sales, start, t.weeks, ends, got, bought, 0.0, why)
+        return Month(last, t.sales, start, t.weeks, ends, got, bought, 0.0, why, self.ahead(g, m, t.weeks) if ends is not None else "")
 
     def left(self, g: str, m: str) -> float | None:
         """What a month ends with; None where its sales are not planned, or those of one before it."""

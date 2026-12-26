@@ -3,9 +3,9 @@
  "app": "pp_rng",
  "prefix": "PP RNG",
  "title": "Assortment planning",
- "version": "0.11.0",
+ "version": "0.12.0",
  "publisher": "Partner Programme sample",
- "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, and drafts a transfer for each store, for the warehouse to submit. The page Open to buy keeps a buying budget for each category and month, typed, pasted or imported, and shows beside it what has arrived, what is ordered and still to come, what is late, and what is open; a change with first orders says what it buys against the budget before it is approved, and is never refused for it. Its view Make the budget works a budget out as a planner's spreadsheet does: planned sales, from the same month last year at cost and one percentage, or typed; the weeks of stock to end the month with; and the planned intake that follows, taken as the budget with one press, with the first budget kept beside the working one. The page Last week, which is also its view By week, shows each category's week beside the same week last year and its plan, which stores it was and which categories a store was, and one category week by week with where its season ends at the pace of the last four weeks. The grid shows each item's sales value, margin, class, how much of it sold through and its stock at cost, and two reports give stock turn by category and ABC classes. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, whether an item has a usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the items and quantities on a purchase receipt somebody picks, what a warehouse keeps for orders, the transfers on their way, for open to buy the open purchase orders with each line's item group, date, quantity, received quantity and net amount and the supplier's name, what receipts and supplier's invoices that book goods in brought by item group and day, each company's money and the buying prices of items with a first order, for a budget that is made what the sales of each item group took out of stock at cost, day by day over thirteen months and added up by the site, and what each item group's stock is worth, for the weeks what was sold by item group, day, store and item, added up by the site from the tills' sales and the invoices, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer, no cashier and no single sale.",
+ "description": "Decide what each store sells, and the ordering follows. A merchandiser keeps stores in clusters and plans which items each cluster sells, from which day to which day; a store can have lines of its own. The page Range plan shows one category with the clusters across the top and last season's sales beside each choice, says what needs a look, shows one store's range, and takes a buy: how many of each new item a store gets, with the sizes beside it; the first plan is made from what the stores already sell, and a spreadsheet's rows can be pasted in. Every press is a line of a range change. A range change adds items or takes them out and is approved by one person. Send for approval works the change out from the retailer's own report Reorder Levels by Store: a new item starts from what its similar item's sales call for at each store, and the change says how many stores get a level, on which day, and where nothing would be ordered. A line may plan one color of a style, and may carry a first order: how many each store gets, split by size from what the similar item sold there or by the planner's own shares, on a size curve, or in whole packs; or a total for the cluster, shared among its stores by what each sells, with a least, a most and a part held back at the warehouse. Once it is approved, each store gets a notice by e-mail at its own address, each reorder level starts in time for the item's first day, and the ordering of an item that leaves stops on the day the planner gives. First orders are drafted as requests, one for each store and one for each warehouse that fills them, for a buyer to submit; an item with a first order starts its reorder level only once those goods have arrived. The page Send to stores splits a delivery, or what a warehouse holds, among the stores that range each item, by what each sells and what it has or has coming, with a least, a most and a part held back, says which stores get nothing and why, keeps the day the rest goes out, and drafts a transfer for each store, for the warehouse to submit. The page Open to buy keeps a buying budget for each category and month, typed, pasted or imported, and shows beside it what has arrived, what is ordered and still to come, what is late, and what is open; a change with first orders says what it buys against the budget before it is sent and before it is approved, and is never refused for it. Its view Make the budget works a budget out as a planner's spreadsheet does: planned sales, from the same month last year at cost and one percentage, or typed; the weeks of stock to end the month with; and the planned intake that follows, taken as the budget with one press, with the first budget kept beside the working one. The page Last week, which is also its view By week, shows each category's week beside the same week last year and its plan, which stores it was and which categories a store was, which styles and sizes stand behind a category at one store, and one category week by week with where its season ends at the pace of the last four weeks. The grid shows each item's sales value, margin, class, how much of it sold through and its stock at cost, and two reports give stock turn by category and ABC classes. The app works out no reorder quantity and submits no request and no transfer. Its service reads stores, items and their list prices, buying units, least orders and sizes, an item's usual supplier, stock and which stores an item ever came to, reorder rows, the numbers of open orders and requests with what was ordered and received, the purchase receipts of the last 30 days, and those with a part held back, with their supplier's name, the items and quantities on the one somebody picks, what a warehouse keeps for orders, the transfers on their way, for open to buy the open purchase orders with each line's item group, date, quantity, received quantity and net amount and the supplier's name, what receipts and supplier's invoices that book goods in brought by item group and day, each company's money and the buying prices of items with a first order, for a budget that is made what the sales of each item group took out of stock at cost, day by day over thirteen months and added up by the site, and what each item group's stock is worth, for the weeks, the buy and the classes what was sold by item group, day, store, item and price, added up by the site from the tills' sales and the invoices, that report and how the site orders, with the app's own user, and the login and store permissions of whoever opens the page; it writes its own records, the reorder rows of items, draft requests and draft transfers, and it deletes a draft of its own when its change or its allocation is canceled. It reads no customer, no cashier and no single sale.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rng/send",
   "https://host.docker.internal:8125/rng/sales",
@@ -498,7 +498,7 @@
      "fieldname": "class_here",
      "fieldtype": "Data",
      "label": "Class here",
-     "description": "A: with the items before it, the first 80% of the category's sales value in this cluster or store. B: the next 15%. C: the rest.",
+     "description": "A: with the items before it, the first 80% of the category's sales value in this cluster or store. B: the next 15%. C: the rest. Not read yet: pick this item group on Range plan, and its classes are here within ten minutes.",
      "in_standard_filter": 1,
      "read_only": 1
     },
@@ -513,6 +513,21 @@
      "fieldtype": "Link",
      "label": "Classed within",
      "options": "Item Group",
+     "read_only": 1
+    },
+    {
+     "fieldname": "class_place",
+     "fieldtype": "Data",
+     "label": "Place in ABC classes",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sales_in_chain",
+     "fieldtype": "Currency",
+     "label": "Sales in the chain",
+     "options": "currency",
      "read_only": 1
     },
     {
@@ -2429,6 +2444,15 @@
      "read_only": 1
     },
     {
+     "fieldname": "rest_on",
+     "fieldtype": "Date",
+     "label": "What stays goes out on",
+     "depends_on": "rest_on",
+     "in_list_view": 1,
+     "description": "A note of whoever sent it: the page Send to stores says so on that day, and planners and readers get a mail.",
+     "read_only": 1
+    },
+    {
      "fieldname": "sec_look",
      "fieldtype": "Section Break",
      "label": "What to know",
@@ -3901,20 +3925,21 @@
    "ref_doctype": "PP RNG Range Line",
    "report_type": "Report Builder",
    "columns": [
-    "item",
+    "classed_in",
+    "class_here",
+    "worth_from",
+    "worth_to",
     "item_name",
+    "item",
     "item_group",
+    "sales_in_chain",
+    "class_in_chain",
     "cluster",
     "store",
-    "class_here",
-    "class_in_chain",
     "sales_value",
     "margin",
     "sell_through",
     "stock_at_cost",
-    "classed_in",
-    "worth_from",
-    "worth_to",
     "currency"
    ],
    "filters": [
@@ -3929,7 +3954,7 @@
      1
     ]
    ],
-   "order_by": "sales_value desc"
+   "order_by": "class_place asc"
   }
  ],
  "custom_fields": [
@@ -4042,6 +4067,25 @@
   }
  ],
  "notifications": [
+  {
+   "name": "PP RNG Rest of a delivery",
+   "document_type": "PP RNG Store Allocation",
+   "event": "Days After",
+   "date_changed": "rest_on",
+   "days_in_advance": 0,
+   "channel": "Email",
+   "condition": "doc.decided == \"Sent\" and not doc.canceled_on",
+   "subject": "To go out today: the rest of {{ doc.allocation_title }}",
+   "message": "<p>{{ doc.allocation_title }} was sent from {{ doc.warehouse }} with a part held back, to go out on this day.</p><p>A planner opens <b>Send to stores</b>{% if doc.receipt %}, picks receipt {{ doc.receipt }}{% else %}, chooses <b>What is there now</b>{% endif %} and sends the rest. If it has gone out already, there is nothing to do.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP RNG Range Planner"
+    },
+    {
+     "receiver_by_role": "PP RNG Range Reader"
+    }
+   ]
+  },
   {
    "name": "PP RNG Store range notice",
    "document_type": "PP RNG Store Range Notice",
@@ -4765,7 +4809,7 @@
     "PP RNG Category Budget": "Category budget",
     "PP RNG Trading Week": "Trading week",
     "PP RNG Stock turn by category": "Stock turn by category",
-    "PP RNG ABC classes": "ABC classes",
+    "PP RNG ABC classes": "ABC classes, as read on Range plan",
     "PP RNG Store Allocation": "Store allocation",
     "PP RNG Store Allocation Item": "Store allocation item",
     "PP RNG Allocation Store": "Allocation store",
@@ -4793,6 +4837,7 @@
     "PP RNG Range change canceled": "Range change canceled",
     "PP RNG Store range notice": "Store range notice",
     "PP RNG Store range notice canceled": "Store range notice canceled",
+    "PP RNG Rest of a delivery": "Rest of a delivery",
     "PP RNG a line names where": "A line names a cluster or a store",
     "PP RNG lines change in Draft only": "Lines change in Draft only"
    }

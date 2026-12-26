@@ -1,6 +1,6 @@
 {
  "app": "assortment-planning",
- "version": "0.11.0",
+ "version": "0.12.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -35,6 +35,7 @@
   "samples/s94_assortment_planning/service/worth.py",
   "samples/s94_assortment_planning/service/page.html",
   "samples/s94_assortment_planning/service/page.js",
+  "samples/s94_assortment_planning/service/copy.js",
   "samples/s94_assortment_planning/service/buy.js",
   "samples/s94_assortment_planning/service/deliver.html",
   "samples/s94_assortment_planning/service/deliver.js",

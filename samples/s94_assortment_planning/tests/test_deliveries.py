@@ -78,7 +78,7 @@ class PickTest(Out):
         self.d.brought("PR-3", "Oak Street", (self.ten, 5))
         self.d.brought("PR-4", "Depot", (self.ten, 5))
         self.d.t["Purchase Receipt"]["PR-4"]["is_return"] = 1
-        self.assertEqual(self.out("receipts", warehouse="Depot")["receipts"], [["PR-1", TODAY.isoformat(), 2, 58, 0], ["PR-2", ago(3), 1, 5, 0]])
+        self.assertEqual(self.out("receipts", warehouse="Depot")["receipts"], [["PR-1", TODAY.isoformat(), 2, 58, 0, "", ""], ["PR-2", ago(3), 1, 5, 0, "", ""]])
 
     def test_what_a_receipt_brought_is_what_was_accepted(self):
         got = self.out("goods", warehouse="Depot", receipt="PR-1")["goods"]
@@ -591,7 +591,7 @@ class FollowTest(Out):
         self.assertEqual((self.a(self.name)["how_far"], self.a(self.name)["carried_out"], self.a(self.name)["needs_look"]), ("7 transfers: 4 drafts, 1 on its way, 1 submitted or received, 1 deleted or canceled.", 0, ""))
         self.run_pass(3)
         self.assertIn("Still drafts, 3 days on: ", self.a(self.name)["needs_look"])
-        self.assertIn([self.name, "Receipt PR-1", "Sent to the warehouse", 1, "needs a look"], self.svc.out_list(self.d))
+        self.assertIn([self.name, "Receipt PR-1", "Sent to the warehouse", 1, "needs a look"], self.svc.out_list(self.d, TODAY))
         for s in ("Harbour Mall", "Pier Nine", "Union Square", "Station Hall"):
             self.d.move(self.e[s])
         self.d.take_in(self.e["Old Town"])

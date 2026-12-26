@@ -2,7 +2,7 @@
 and the words.
 
     POST /rng/api/otb_week     one company's categories and stores in one week, or the last four; and one category week by week over a season, with where it ends at this rate
-    POST /rng/api/otb_where    the stores of one category, or the categories of one store, in the same weeks: worked out then and never kept
+    POST /rng/api/otb_where    the stores of one category, or the categories of one store, in the same weeks; of the two together, the styles and sizes: worked out then and never kept
     in the pass                ``keep_weeks``: the *Trading weeks* of the categories of the first two levels, and of those with a budget; once a day
 
 **Sales are read as *Sales vs last year* reads them** (S93, ``samples/s93_sales_vs_last_year``): the tills' sales but for orders and quotations, and the invoices no till's day close made and that are
@@ -21,11 +21,12 @@ import otb
 import rng
 import week
 from page import refuse
-from retailer import Late, Site, TenantError, child, together
+from retailer import Late, Site, TenantError, batches, by_names, child, together
 
 TILL, TILL_LINE, INVOICE, INVOICE_LINE = "POS Invoice", "POS Invoice Item", "Sales Invoice", "Sales Invoice Item"
 NOT_SOLD = ["Order", "Delivery", "Quotation"]      # what an order sold is on its Sales Invoice
 PIECES = 13                          # two years of the tills' sales in this many reads, three at once: eight weeks each, so that one ends in its time on a large chain
+LATE_DAYS = 90                       # an order older than that is one nobody closed
 FOUR = 4                             # the weeks looked at together, at most
 SEASON = (-13, 12)                   # what the page opens on: thirteen weeks behind and thirteen ahead, this one the first of them
 ROW = ["name", "item_group", "week", "pair_key", "sales", "last_year", "units", "units_last_year", "cost", "margin", "planned_sales", "stock_at_end", "stock_units", "last_day", "arrived", "arrived_units", "still_to_come", "last_whole_week", "stock_turn", "turn_weeks", "year_cost", "average_stock", "part_of"]
@@ -49,11 +50,11 @@ class TradingWeeks:
         return (TILL_LINE, [*mine, ["transaction_mode", "not in", NOT_SOLD]]) if kind == TILL else (INVOICE_LINE, [*mine, ["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]])
 
     @staticmethod
-    def sales_rows(door, kind: str, company: str, first: datetime.date, last: datetime.date, by: dict, more=()) -> list:
+    def sales_rows(door, kind: str, company: str, first: datetime.date, last: datetime.date, by: dict, more=(), only=()) -> list:
         """The lines sold between two days, added up by the site. ``by`` {what a column is called: the field}."""
         line, sold = TradingWeeks.sales_of_kind(kind, company)
         return door.rows(kind, [*(f"{f} as {k}" for k, f in by.items()), f"sum({child(line, 'base_net_amount')}) as net", f"sum({child(line, 'stock_qty')}) as units"],
-                         [*sold, ["posting_date", "between", [first.isoformat(), last.isoformat()]], *([line, *m] for m in more)], group_by=", ".join(by))
+                         [*sold, ["posting_date", "between", [first.isoformat(), last.isoformat()]], *only, *([line, *m] for m in more)], group_by=", ".join(by))
 
     def sold_by_day(self, door, site: Site, company: str) -> list:
         """Two years of sales by item group and day, and a week more: whether the first of them has a year before it."""
@@ -213,9 +214,16 @@ class TradingWeeks:
         return sorted(out, key=_behind)
 
     def page_otb_where(self, door, seen, body: dict) -> dict:
-        """``category``: its stores; ``store``: its categories, each beside what the plan asks of it."""
+        """``category``: its stores; ``store``: its categories, each beside what the plan asks of it; both: the styles of the one at the other."""
         _company, _t, w = self.week_basis(door, seen, body, False)
         category, store = rng.text(body.get("category")), body.get("store")
+        if category in seen.groups and isinstance(store, str) and store:
+            if store not in seen.site.stores:
+                refuse("This store was not found. Press Back, and pick it again.")
+            rows, under = self.styles_at(door, seen.site, _company, w, seen.under(category), store), set(seen.under(category))
+            late = {k: v for k, v in (w.t.open.basis.due_on or {}).items() if k[0] in under and rng.day(k[1]) < seen.site.today and rng.day(k[1]) >= seen.site.today - datetime.timedelta(days=LATE_DAYS)}      # for the whole chain: an order names no store
+            return {"styles": rows, "said": week.behind_said([(r[1], r[2][0], r[2][2]) for r in rows], category, store) if rows and all(w.t.has_last(k) for k in w.weeks) else "",      # in a first year there is nothing to be less than, and the page says so
+                    "late": f"{rng.n(sum(v[1] for v in late.values()))} units of {category} are late from your suppliers, for the whole chain, since {rng.said(first := min(k[1] for k in late))}" + (": press Late on Open to buy to see which." if w.t.open.counts_late(otb.month_of(first)) or otb.month_of(first) == w.t.open.now else ".") if late else ""}
         if category in seen.groups:
             return {"stores": self.store_rows(w, category), "pace": w.pace(category)}
         if not isinstance(store, str) or store not in w.stores:
@@ -225,6 +233,39 @@ class TradingWeeks:
         for g, f in w.departments(store).items():
             rows.append([g, tree.depth(g), [*_cents([*f[:4], week.change(f[4], f[5]), *(asked.get(g) or (None, None)), *(held.get(g) or (0.0, 0.0))]), len(f[6])]])
         return {"rows": sorted(rows, key=lambda r: tree.place[r[0]])}
+
+    def styles_at(self, door, site: Site, company: str, w: week.Where, groups: list, store: str) -> list:
+        """The styles of some item groups at one store in the weeks looked at, the one that lost most on last year first: [style, its name, [sales, units, last year's two, in stock now], the sizes there are
+        none left of, [[a size, the same five figures]], what to know]. A size nobody sold or holds there is left out."""
+        t, ks, parts = w.t, w.weeks, batches(groups)
+        spans, tills = [(t.first(ks[0] - week.YEAR * y), t.last(ks[-1] - week.YEAR * y)) for y in (0, 1)], [p["name"] for p in door.rows("POS Profile", ["name"], [["warehouse", "=", store], ["company", "=", company]])]
+        own = {k: f for k, f in self.by_store_of(INVOICE).items() if k != "category"}
+        reads = [(y, lambda y=y, b=b, p=p: self.sales_rows(door, TILL, company, *spans[y], {"item": child(TILL_LINE, "item_code")}, [["item_group", "in", b]], [["pos_profile", "in", p]])) for y in (0, 1) for b in parts for p in batches(tills)]
+        reads += [(y, lambda y=y, b=b: [r for r in self.sales_rows(door, INVOICE, company, *spans[y], {"item": child(INVOICE_LINE, "item_code"), **own}, [["item_group", "in", b]]) if (r.get("store") or r.get("against") or r.get("place")) == store]) for y in (0, 1) for b in parts]
+        reads += [(2, lambda b=b: door.rows("Bin", ["item_code as item", "sum(actual_qty) as units"], [["warehouse", "=", store], ["item_code.item_group", "in", b]], group_by="item")) for b in parts]
+        cells: dict = {}
+        for (y, _read), rows in zip(reads, together([r for _y, r in reads], 4)):
+            for r in rows:
+                c = cells.setdefault(r["item"], [0.0] * 5)
+                if y < 2:
+                    c[2 * y] += rng.num(r["net"])
+                    c[2 * y + 1] += rng.num(r["units"])
+                else:
+                    c[4] += rng.num(r["units"])
+        items, by = site.items(cells), {}
+        site.ranks(items)
+        here = {((items.row.get(i) or {}).get("variant_of") or i, items.color_of(i)) for i, c in cells.items() if any(c[:4]) or c[4] > 0}
+        cells = {i: c for i, c in cells.items() if ((items.row.get(i) or {}).get("variant_of") or i, items.color_of(i)) in here}      # a color, or a style, that is long gone from the store has nothing to say of these weeks
+        for i in sorted(cells, key=lambda i: (items.color_of(i).casefold(), items.place(i), i)):
+            by.setdefault((items.row.get(i) or {}).get("variant_of") or i, []).append(i)
+        names, book = {r["name"]: r.get("item_name") for r in by_names(lambda b: door.rows("Item", ["name", "item_name"], [["name", "in", b]]), by)}, site.book(by)
+        ranged = {s for s, ii in by.items() if any(book.first_day(store, s, site.today, c) for c in {items.color_of(i) for i in ii})}
+        out = []
+        for s, ii in by.items():
+            gone, sized = [i for i in ii if cells[i][4] <= 0], [i for i in ii if i != s]
+            out.append([s, names.get(s) or s, _cents([sum(cells[i][k] for i in ii) for k in range(5)]), "" if not gone else "All of it" if len(gone) == len(ii) else rng.named((items.size_words(i) for i in gone), 12),
+                        [[items.size_words(i), _cents(cells[i])] for i in sized], "Not in its range now" if ranged and s not in ranged else ""])
+        return sorted(out, key=lambda r: (r[2][0] - r[2][2], r[1]))
 
     # ---- the pass ----------------------------------------------------------------------------------------------------------------
 

@@ -105,7 +105,7 @@ class MakeBudget:
     @staticmethod
     def plan_told(seen, months: list, p: intake.Plan, firsts: dict) -> dict:
         """The plan as the page draws it: a cell is [last year, planned sales, stock at the start, weeks to end with, stock to end with, planned intake, bought already, sold so far, budget, the first
-        budget where it was another, what the planned sales under it add to, and the planned intakes, what is still to be given]; none where there is nothing to say."""
+        budget where it was another, what the planned sales under it add to, and the planned intakes, what is still to be given, what months nobody has planned yet count as]; none where there is nothing to say."""
         cents = lambda *vs: [None if v is None else round(v, 2) for v in vs]      # noqa: E731
         out, tree = [], p.open.tree
         for g in tree.order:
@@ -113,7 +113,7 @@ class MakeBudget:
             for m in months:
                 x, b, inner = p.at(g, m), p.open.budgets.get((g, m)), p.inside(g, m) or (None, None)
                 first = firsts.get((g, m)) if b is not None else None
-                cells.append([*cents(x.last, x.sales, x.start, x.weeks, x.ends, x.intake, x.bought, x.sold, b, None if first is None or not round(first - b, 2) else first, *inner), x.why]
+                cells.append([*cents(x.last, x.sales, x.start, x.weeks, x.ends, x.intake, x.bought, x.sold, b, None if first is None or not round(first - b, 2) else first, *inner), x.why, x.ahead]
                              if any(v is not None for v in (x.sales, x.weeks, b, inner[0])) or x.last is not None and g in p.sells or any(round(v or 0, 2) for v in (x.start, x.bought)) else 0)
             out.append([g, tree.depth(g), cells])
         totals = [cents(*t) if (t := p.total(m)) else 0 for m in months]
@@ -154,6 +154,8 @@ class MakeBudget:
         if new or plans:
             self.save_budgets(door, site, company, new, plans, self.by_month(rows), plan.open, basis, plan)
             self.say_what_waits(door, site, company, new, budgets)
+        if isinstance(body.get("fill"), dict) and (runs := sorted({r for (g, m), t in plans.items() if m in months and t.weeks for r in plan.unplanned(g, m, t.weeks)})):
+            said.append(f"Weeks that run past {otb.said(otb.plus(runs[0], -1))} count last year's sales, moved as you planned it: press a category to see by how much.")
         return {"set": len(new) + len(plans), "said": said, **self.plan_told(seen, months, plan, self.firsts_of(self.budget_rows(door, company=company)))}
 
     @staticmethod

@@ -136,7 +136,7 @@ class Door:
         for long in [k for d, rows in kinds.items() for r in rows for k, v in r.items() if (d, k) in self.short and len(str(v or "")) > 140]:
             raise self.app.TenantError(f"PUT {doctype} -> HTTP 417", 417, "CharacterLengthExceededError", f"{long} takes 140 characters")
         for n in self.notes:                                 # the manifest's own mails, by its own conditions
-            if n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
+            if n["event"] == "Value Change" and n["document_type"] == doctype and was.get(n["value_changed"]) != doc.get(n["value_changed"]) and eval(n["condition"], {}, {"doc": Row(doc)}):      # noqa: S307
                 to = n["recipients"][0]
                 self.mail.append(("readers" if "receiver_by_role" in to else doc[to["receiver_by_document_field"]], doc.get("status") or ("Canceled" if doc.get("canceled_on") else "Approved"), doc.get("store") or doc["name"]))
         if doctype in (self.rng.RANGE, self.rng.READING) and [d for d in self.all(doctype, pair_key=doc["pair_key"]) if d["name"] != doc["name"]]:
@@ -360,7 +360,7 @@ class Door:
     def rang(self, item, net, units, on, till="Oak 1", cost=None, mode="Sale", company="Ace", store="Oak Street"):
         """A till's sale of one line, before tax; below nought, a return. ``cost``: what it took out of stock that day."""
         n = f"PSINV-{self.count + 1:05}"
-        self.put("POS Invoice", n, docstatus=1, company=company, posting_date=on, transaction_mode=mode, pos_profile=till, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": net, "stock_qty": units}])
+        self.put("POS Invoice", n, docstatus=1, company=company, posting_date=on, transaction_mode=mode, pos_profile=till, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": net, "base_net_rate": net / units if units else 0, "stock_qty": units, "warehouse": store}])
         if cost is not None:
             self.left(item, cost, on, units=units, company=company, store=store)
         return n
@@ -368,7 +368,7 @@ class Door:
     def billed(self, item, net, units, on, store="Oak Street", against=None, closes=0, opening="No", company="Ace", place="Oak Street"):
         """An invoice made beside the tills; ``closes``: one that a till's day close made, which is the till's sales again."""
         n = f"SINV-{self.count + 1:05}"
-        return self.put("Sales Invoice", n, docstatus=1, company=company, posting_date=on, is_consolidated=closes, is_opening=opening, set_warehouse=store, return_against=against, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": net, "stock_qty": units, "warehouse": place}])
+        return self.put("Sales Invoice", n, docstatus=1, company=company, posting_date=on, is_consolidated=closes, is_opening=opening, set_warehouse=store, return_against=against, items=[{"name": f"{n}/0", "item_code": item, "item_group": self.t["Item"][item]["item_group"], "base_net_amount": net, "base_net_rate": net / units if units else 0, "stock_qty": units, "warehouse": place}])
 
     def worth(self, item, value, store="Oak Street", units=1):
         """What a store's stock of an item is worth now."""

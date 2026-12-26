@@ -17,7 +17,7 @@ global.ivnKit = { toast(w) { page.toast = w; }, openDialog: (d) => { d.open = tr
 const answers = opts.answers || {};
 global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""); sent.push([verb, JSON.parse(req.body)]); let a = answers[verb]; if (Array.isArray(a)) a = a.length > 1 ? a.shift() : a[0]; at_once.now += 1; at_once.most = Math.max(at_once.most, at_once.now); return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); }, (a && a.wait) || 0)); };
 const $ = document.getElementById; ["views", "pickers", "company-f", "season-card", "month-card", "older", "make-card", "sheet-card", "since", "make-older", "week-card", "weeks-card", "week-since", "week-back"].forEach((x) => { $(x).hidden = true; });
-["week.js", "budget.js"].forEach((f) => { (0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", f), "utf8")); });
+["copy.js", "week.js", "budget.js"].forEach((f) => { (0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", f), "utf8")); });
 const fire = (e, k, more) => (e.handlers[k] || []).forEach((f) => f.call(e, { target: e, preventDefault() { page.prevented = (page.prevented || 0) + 1; }, ...more })), rest = () => new Promise((r) => setTimeout(r, opts.rest || 30));
 const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] === label)[0], press = (label) => every((e) => e.tag === "button" && (e.attrs["aria-label"] === label || e.textContent === label))[0];
 (async () => {
@@ -28,7 +28,7 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
     if (what === "press") fire(press(a), "click");
     if (what === "click") fire($(a), "click");
     if (what === "fill") { $("percent").value = a; $("weeks").value = b; fire($("fill"), "click"); }
-    if (what === "typed_then") { const i = box(a); i.focus(); i.value = b[0]; fire(i, "change"); fire(press(b[1]), "click"); }      // typed, and the button at once
+    if (what === "typed_then") { const i = box(a); i.focus(); i.value = b[0]; fire(i, "change"); fire(b[1] === "Copy the season" ? $("season-copy") : press(b[1]), "click"); }      // typed, and the button at once
     if (what === "again") fire($("again"), "click");
     if (what === "type") { const i = box(a); i.focus(); i.value = b; fire(i, "change"); fire(i, "blur"); }
     if (what === "quick") for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); }      // typed one after the other, faster than an answer
@@ -36,6 +36,7 @@ const box = (label) => every((e) => e.tag === "input" && e.attrs["aria-label"] =
     if (what === "during") { fire($("again"), "click"); const i = box(a); i.focus(); i.value = b; await rest(); }      // half typed while the page is reading
     if (what === "switch") { for (const [l, v] of a) { const i = box(l); i.focus(); i.value = v; fire(i, "change"); } $("company").value = b; fire($("company"), "change"); }      // and on to the other company at once
     if (what === "key") { const i = box(a); i.focus(); fire(i, "keydown", { key: b }); }
+    if (what === "focused") { const i = box(a); i.selected = false; fire(i, "focus"); const was = page.prevented || 0; fire(i, "mouseup"); page.focused = [i.selected, (page.prevented || 0) - was]; }
     if (what === "copy") { page.copied = {}; fire($("week-card"), "copy", { clipboardData: { setData: (k, v) => { page.copied[k] = v; } } }); }
     if (what === "paste") fire(box(a), "paste", { clipboardData: { getData: () => b } });
     await rest();
