@@ -118,7 +118,7 @@
    "search_fields": "collect_from,collect_until",
    "sort_field": "collect_until",
    "sort_order": "DESC",
-   "description": "A stamp-card campaign: when customers collect, what one stamp takes, and the rewards they swap stamps for.",
+   "description": "A stamp-card campaign: when customers collect, what one stamp takes, and the rewards they swap stamps for. Make a coupon for each reward before you add one.",
    "fields": [
     {
      "fieldname": "title",
@@ -238,7 +238,6 @@
      "fieldtype": "Table",
      "label": "Steps",
      "options": "PP STC Step",
-     "reqd": 1,
      "description": "Each step is a number of stamps and a coupon you made for it. From the moment you save, even as a draft, the tills take that coupon only as this campaign's reward: never name a coupon you give out for something else."
     },
     {
@@ -797,6 +796,22 @@
    "message": "A coupon can be the reward of one step only. Make another coupon for the other step.",
    "child_table": "steps",
    "field": "coupon",
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC a step before it starts",
+   "record_type": "PP STC Campaign",
+   "kind": "required_when",
+   "mode": "refuse",
+   "message": "Add at least one step under Rewards before customers collect: a number of stamps and a coupon you made.",
+   "field": "steps",
+   "conditions": [
+    {
+     "field": "giving",
+     "operator": "=",
+     "value": "1"
+    }
+   ],
    "sequence": 2
   },
   {
