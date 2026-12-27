@@ -41,6 +41,7 @@ TITLE_DOOR = {
     "Remote till key": "till-key",
     "Save rules": "save-rules",
     "Scan source": "scan-source",
+    "Trading calendar — which week, period and season a day is in": "manifest",   # a read, with no door of its own: as above
     "Wallet extension point": "wallet",
 }
 
