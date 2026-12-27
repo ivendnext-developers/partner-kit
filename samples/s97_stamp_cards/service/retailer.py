@@ -15,10 +15,11 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import ssl
 import sys
-import urllib.error
+import threading
+import time
 import urllib.parse
-import urllib.request
 
 import stc
 
@@ -30,6 +31,8 @@ COUPON_ROW = ["name", "custom_coupons.coupon_name as coupon", "custom_coupons.it
 LINE = ["name", "items.name as line", "items.idx as idx", "items.item_code as item_code", "items.item_group as item_group", "items.qty as qty",
         "items.base_amount as base_amount", "items.pos_invoice_item as of_line"]
 CARD = ["name", "card_number", "campaign", "customer", "customer_group", "stamps_held", "page_link", "in_use", "modified"]
+TLS = ssl.create_default_context()      # made once: it reads every certificate authority, which a small function would do again for each connection
+AHEAD = 5                               # opened beside the first: the most reads made side by side is six
 READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {"name", "coupon_code", "active"},
          "POS Profile": {"name", "customer"}, "Warehouse": {"name", "custom_cash_customer"}, "Customer Group": {"name", "lft", "rgt"},
          "Item Group": {"name", "lft", "rgt"}}
@@ -39,11 +42,6 @@ class SiteError(Exception):
     def __init__(self, msg: str, code: int | None = None, kind: str = ""):
         super().__init__(msg)
         self.code, self.kind = code, kind          # the site's HTTP status when it answered one, and its error's type, never its message
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):           # a key never travels to another host
-        return None
 
 
 def chunks(names: list[str], size: int = IN_BYTES) -> list[list[str]]:
@@ -60,28 +58,71 @@ def chunks(names: list[str], size: int = IN_BYTES) -> list[list[str]]:
 
 
 class Site:
-    """``left``: the seconds a call may still take, asked before each one, so one deadline holds for the whole answer."""
+    """``left``: the seconds a call may still take, asked before each one, so one deadline holds for the whole answer.
+
+    One ``Site`` answers one call of the till, and keeps its connections open while it does. A new one costs two or three round trips before the first read, and a
+    check makes a dozen reads in six rounds: from another continent that alone was most of the till's four seconds. So the first read opens the others' beside it."""
 
     def __init__(self, url: str, key: str):
         self.url, self.key = url.rstrip("/"), key
+        at = urllib.parse.urlsplit(self.url)
+        self._host, self._path, self._tls = at.netloc, at.path, at.scheme == "https"
+        self._idle: list[http.client.HTTPConnection] = []               # append and pop are safe between the threads that read side by side
+        self._first = threading.Lock()                                  # taken once, by the first read
+
+    def _new(self, timeout: float) -> http.client.HTTPConnection:
+        return http.client.HTTPSConnection(self._host, timeout=timeout, context=TLS) if self._tls else http.client.HTTPConnection(self._host, timeout=timeout)
+
+    def _open_ahead(self, timeout: float):
+        line = self._new(timeout)
+        try:
+            line.connect()
+        except (OSError, ValueError):                                   # the read that needs one opens its own, and says what went wrong
+            line.close()
+        else:
+            self._idle.append(line)
 
     def _call(self, path: str, timeout: float, query: dict | None = None, body: dict | None = None):
-        url = f"{self.url}{path}" + ("?" + urllib.parse.urlencode(query) if query else "")
-        req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, method="POST" if body is not None else "GET",
-                                     headers={"Authorization": f"token {self.key}", "Accept": "application/json", "Content-Type": "application/json"})
-        what = path.rsplit("/", 1)[-1][:40]
+        """One call, on a kept connection when there is one. When the site has closed it meanwhile, the call is made once more on a new one, in the time that is left.
+        That is safe for this app's saves too: the same figures, a card's number that can be taken once, or a hold with the card's ``modified`` as read.
+        No redirect is followed: a key never travels to another host."""
+        what, end = path.rsplit("/", 1)[-1][:40], time.monotonic() + timeout
+        url = self._path + path + ("?" + urllib.parse.urlencode(query) if query else "")
+        send = ("GET", url) if body is None else ("POST", url, json.dumps(body).encode())
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
-                return json.loads(r.read() or b"{}") or {}
-        except urllib.error.HTTPError as e:
+            line = kept = self._idle.pop()
+            line.sock.settimeout(timeout)
+        except IndexError:
+            line, kept = self._new(timeout), None
+        if self._tls and self._first.acquire(blocking=False):           # an http address is a bench beside the service: nothing to gain
+            for _ in range(AHEAD):
+                threading.Thread(target=self._open_ahead, args=(timeout,), daemon=True).start()
+        while True:
             try:
-                kind = json.loads(e.read(64 * 1024) or b"{}").get("exc_type")
-            except (OSError, ValueError, http.client.HTTPException, AttributeError):
-                kind = ""
-            e.close()
-            raise SiteError(f"{what} -> HTTP {e.code}", e.code, kind if isinstance(kind, str) else "") from None
-        except (OSError, http.client.HTTPException, ValueError) as e:       # OSError holds URLError, timeouts and TLS
-            raise SiteError(f"{what} -> {type(e).__name__}") from None
+                line.request(*send, headers={"Authorization": f"token {self.key}", "Accept": "application/json", "Content-Type": "application/json"})
+                r = line.getresponse()
+                raw, code = r.read(), r.status
+                break
+            except (OSError, ValueError, http.client.HTTPException) as e:       # OSError holds timeouts and TLS
+                line.close()
+                left = end - time.monotonic()
+                if not kept or isinstance(e, TimeoutError) or left <= 0:
+                    raise SiteError(f"{what} -> {type(e).__name__}") from None
+                line, kept = self._new(left), None
+        if r.will_close:
+            line.close()
+        else:
+            self._idle.append(line)
+        try:
+            got = json.loads(raw or b"{}") or {}
+        except ValueError as e:
+            if 200 <= code < 300:
+                raise SiteError(f"{what} -> {type(e).__name__}") from None
+            got = {}
+        if not 200 <= code < 300:
+            kind = got.get("exc_type") if isinstance(got, dict) else ""
+            raise SiteError(f"{what} -> HTTP {code}", code, kind if isinstance(kind, str) else "")
+        return got
 
     def rows(self, doctype: str, fields: list, filters: list, left, order_by: str = "", limit: int = 0) -> list[dict]:
         q = {"fields": json.dumps(fields), "filters": json.dumps(filters), "limit_page_length": limit}

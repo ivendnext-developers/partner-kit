@@ -94,6 +94,10 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ## Versions
 
+### 0.1.1
+
+- A check from another continent fits the till's four seconds: the service keeps its connections to the site open while it answers one call (`service/retailer.py`). The manifest and every answer are as they were.
+
 ### 0.1.0
 
 - First version in the kit: the campaign and its workflow, the check that lets a reward's coupon through, the till's key, the line after payment, the card in Desk and the customer's page.
