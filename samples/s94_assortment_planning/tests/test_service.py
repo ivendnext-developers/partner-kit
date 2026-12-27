@@ -293,7 +293,7 @@ class ChangeTest(Case):
         c, real, late, report = self.d.change("New", ("Add", "PACK", "Oak Street", {"similar_item": "PACK"})), time.monotonic, [0.0], self.d.report
 
         def slow(*about, **more):
-            late[0] += 5
+            late[0] = 5.0                                    # once, however many reports it reads
             return report(*about, **more)
         with unittest.mock.patch.object(self.d, "report", slow), unittest.mock.patch.object(app.time, "monotonic", lambda: real() + late[0]):
             self.assertIn("It goes to its approver by itself", self.send(c)[0])
