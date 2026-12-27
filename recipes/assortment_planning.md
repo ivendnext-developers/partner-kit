@@ -377,6 +377,7 @@ What to know about the call:
 - **To stop an item at a store,** send the level and quantity as 0 with `not_ordered_from`, the day. A row at 0 alone is not enough: the item still sells, so the report proposes a level, and one press brings it back.
 - **Stop the style after its sizes.** Once the style's row is written, a size with no row of its own reads it, and what you last read is no longer true.
 - **Send the store's maximum** with a level that starts again, or 0 to take it away. An old maximum cuts a transfer.
+- **For a season, send `keep_until`,** the day the level is meant for. Without it a new level is left alone for some five weeks, and then the report may propose another. This sample does not send it yet.
 - **Two rows at one store** (one to buy, one to move) are refused. Never call that pair stopped.
 - **The role needs** Read and Write on Item, and Read on Warehouse. Give it Read and Write on *Item Variant Settings* too: on a site that copies a style's levels to its sizes, the first level written on a size takes that copying off. Without the right, the next save of a style wipes the levels of its sizes.
 

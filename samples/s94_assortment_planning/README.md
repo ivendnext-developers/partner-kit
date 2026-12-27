@@ -184,7 +184,7 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 
 - **A level the site keeps as it was set is an ordered item's.** From release 27.1.0 *Reorder Levels by Store* leaves a level alone that was set for a season, or that starts again, until its day (`kept_until`), and gives what its sales call for under the names it uses for an item no longer ordered. The app read such an item as not ordered: *Range plan* counted no store for it, and a change with that item in it wrote a level from its recent sales over the season's. It now keeps the level, and says that the store orders the item already.
 - **A size ordered by its style's level stands on it.** Where the level sits on the style, a change with a style the store orders already ended *Not started* for its sizes, or gave them a level of their own. It now ends *Already ordered*, and nothing is written.
-- The service alone.
+- **What of sales and suppliers' invoices is read is said whole,** in `description` in the manifest and under *What it reads and writes*. Nothing more is read, and no right changed.
 
 ### 0.12.0
 

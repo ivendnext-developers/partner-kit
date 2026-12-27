@@ -222,7 +222,7 @@ class ChangeTest(Case):
         self.d.level("BOOT", "Oak Street", 0, 0, stop=ago(100))
         c = self.d.change("Winter", ("Add", "BOOT", "Oak Street", {"from_date": ahead(30)}), sales_from=ago(360), sales_to=ago(180))
         self.send(c)
-        self.assertIn("1 store still holds some from before. Until it sells there again, Reorder Levels by Store offers to lower its level", self.c(c)["needs_look"])
+        self.assertIn("1 store still holds some from before. Reorder Levels by Store leaves its level alone for the first weeks. If it has not sold there by then, the report offers to lower it", self.c(c)["needs_look"])
 
     def test_a_store_that_never_sold_the_similar_item_takes_the_lowest_of_its_cluster(self):
         self.d.item("OLD")
