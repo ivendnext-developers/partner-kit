@@ -21,9 +21,9 @@ class ContractTest(unittest.TestCase):
         for answer in ({"verdict": "allow"}, stc.too_few(4, ["HALF6"], 6), *(stc.refuse(x, code="C" * 200, title="T" * 200)
                        for x in (stc.ADD_CUSTOMER, stc.NOT_GIVING, stc.NOT_HERE, stc.TWO_RUNNING, stc.IN_USE))):
             self.assertEqual(check.errors("partner_check", "answer", answer), [], answer)
-        for answer in (w.earn(s), w.earn(t, walk_in=True), stc.earn_answer([(c, stc.Card(), False)], "x")):
+        for answer in (w.earn(s), w.earn(t, walk_in=True), stc.earn_answer([(c, stc.Card())], "x")):
             self.assertEqual(check.errors("earn", "answer", answer), [], answer)
-        for answer in (stc.key_answer([], stc.date_of("2026-07-10")), stc.key_answer([(c, stc.Card(), True)] * 2, stc.date_of("2026-07-10")), stc.message(stc.NO_CUSTOMER),
+        for answer in (stc.key_answer([], stc.date_of("2026-07-10")), stc.key_answer([], stc.date_of("2026-07-10"), False), stc.key_answer([(c, stc.Card())] * 2, stc.date_of("2026-07-10")), stc.message(stc.NO_CUSTOMER),
                        stc.message("x" * 400, "warning")):
             self.assertEqual(check.errors("remote_till_key", "answer", answer), [], answer)
 

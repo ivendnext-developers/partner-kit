@@ -98,6 +98,16 @@ class RefuseTest(unittest.TestCase):
         w.campaigns[0]["giving"] = 0                                                                       # and Pause, though the list of campaigns is kept a minute
         self.assertIn("not giving", w.ask("HALF6"))
 
+    def test_a_service_that_rested_reads_the_list_again(self):
+        """A hosted function stands still between two calls, and its running clock with it: the list's minute is a minute of the day."""
+        w = World(campaign(giving=0, steps=[]))
+        w.service()
+        w.svc.clock = lambda: 0.0                                                                          # no running time passes
+        self.assertEqual(w.ask("HALF6"), "allow")                                                          # nobody's coupon yet
+        w.campaigns[0] = campaign()
+        w.at[0] += 1200                                                                                    # twenty minutes later
+        self.assertIn("holds 0 stamps", w.ask("HALF6"))
+
     def test_every_refusal_fits_with_the_longest_names(self):
         long, title = "W" * 130, "Spring and summer stamp campaign of every store " * 2
         for words in (stc.ADD_CUSTOMER, stc.NOT_GIVING, stc.NOT_HERE, stc.TWO_RUNNING, stc.IN_USE):
@@ -117,6 +127,15 @@ class ChangeAndExchangeTest(unittest.TestCase):
         o = w.sale(30, mode="Order", lines=[("RICE", "Grocery", 2, 20.0), CREAM], reward={"HALF6": [2]})
         self.assertIn("holds 3 stamps", w.ask("HALF6"))
         self.assertEqual(w.ask("HALF6", changes_order=o), "allow")
+
+    def test_and_it_is_not_judged_again(self):
+        """The till asks at every change, a new pickup day too, and its change screen has no coupon to remove: paused, over, or short after a return, the order keeps
+        the reward it took. A coupon the order did not take is judged as any."""
+        w = eight()
+        o = w.sale(30, mode="Order", lines=[("RICE", "Grocery", 2, 20.0), CREAM], reward={"HALF6": [2]})
+        w.campaigns[0]["giving"] = 0
+        self.assertEqual(w.ask("HALF6", changes_order=o), "allow")
+        self.assertIn("HALF8 is a reward of Spring stamps, which is not giving", w.ask("HALF6", "HALF8", changes_order=o))
 
     def test_a_faulty_reward_swapped_for_the_same_one(self):
         """The new cream is asked about first, while the old one still stands: its 6 stamps are coming back with it."""
@@ -174,6 +193,12 @@ class TwoTillsTest(unittest.TestCase):
         self.assertEqual(w.ask("HALF6", sale="B", terminal="Counter 2"), self.BUSY)
         w.at[0] += stc.HOLD_S
         self.assertEqual(w.ask("HALF6", sale="B", terminal="Counter 2"), "allow")
+
+    def test_a_basket_sent_from_a_phone_is_the_same_sale_at_the_till(self):
+        w = eight()
+        self.assertEqual(w.ask("HALF6", sale="Ab12", terminal="Phone 4"), "allow")
+        self.assertEqual(w.ask("HALF6", sale="sent:Ab12"), "allow")
+        self.assertEqual(w.ask("HALF6", sale="C", terminal="Counter 2"), self.BUSY)
 
     def test_a_reward_paid_for_is_counted_once_not_twice(self):
         """14 held; one till takes 6 and is paid: 8 are left at once, for the other till's reward of 8."""

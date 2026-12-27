@@ -64,6 +64,14 @@ class SpentTest(unittest.TestCase):
         w.back(s, {1: 5}, fee=25)
         self.assertEqual(figures(w), (0, 0, 0))
 
+    def test_empties_handed_in_on_the_same_sale_are_not_goods_sold(self):
+        """Three things for 115.00 and two empty crates back for 4.00: 111.00 paid, 5 stamps. One thing for 5.00 comes back: 106.00, 5 stamps still."""
+        w = World()
+        s = w.sale(111, lines=[("RICE", "Grocery", 1, 60.0), ("OIL", "Grocery", 1, 50.0), ("SALT", "Grocery", 1, 5.0), ("CRATE", "Grocery", -2, -4.0)])
+        w.back(s, {3: 1})
+        w.press()
+        self.assertEqual(w.card()["stamps_held"], 5)
+
     def test_what_sells_nothing_new_gives_nothing(self):
         w = World()
         for mode in ("Quotation", "AR-SO", "AR / Advance Payment"):
@@ -102,6 +110,13 @@ class GoodsTest(unittest.TestCase):
         w = World(campaign(goods_are=stc.ONLY, goods=[{"item_group": "Skincare"}], for_one=30))
         w.sale(90, base_discount_amount=10, lines=[("CREAM", "Skincare", 1, 33.33), ("RICE", "Grocery", 1, 66.67)])
         self.assertEqual(figures(w)[0], 1)
+
+    def test_a_currency_of_three_places_keeps_them(self):
+        """5.550 less 10% is 4.995, not 5.00: no stamp where one takes 5.000."""
+        w = World(campaign(goods_are=stc.ONLY, goods=[{"item_group": "Beauty"}], for_one=5))
+        w.sale(4.995, lines=[("CREAM", "Skincare", 1, 5.55)], base_discount_amount=0.555)
+        w.press()
+        self.assertEqual(w.card()["stamps_held"], 0)
 
     def test_a_discount_on_the_net_total_with_tax_on_top(self):
         """100.00 before tax, 10.00 off it: the goods stand at nine tenths, 36.00 of 40.00, whatever the tax makes of the total."""

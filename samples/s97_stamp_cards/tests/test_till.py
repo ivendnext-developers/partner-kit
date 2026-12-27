@@ -28,7 +28,7 @@ class KeyTest(unittest.TestCase):
 
     def test_between_the_last_day_to_collect_and_the_last_to_swap(self):
         w = nine(campaign(collect_until="2026-06-30", swap_until="2026-07-14"))
-        self.assertTrue(w.press().endswith("2 more. Collecting has ended. Swap until 14 Jul 2026."))
+        self.assertEqual(w.press(), "This customer holds 9 stamps. Reached: 6 (HALF6), 8 (HALF8). Collecting has ended. Swap until 14 Jul 2026.")
 
     def test_nobody_on_the_sale(self):
         w = nine()
@@ -42,7 +42,8 @@ class KeyTest(unittest.TestCase):
 
     def test_a_customer_who_is_not_part_of_it(self):
         w = nine(campaign(customer_groups=[{"customer_group": "Staff"}]))
-        self.assertEqual(w.press(), "This customer is not part of Spring stamps.")
+        self.assertEqual(w.press(), "This customer is not part of a stamp campaign at this till.")
+        self.assertEqual(w.earn(w.sale(40)), {"verdict": "none"})
 
     def test_seven_steps_and_long_codes_fit(self):
         steps = [{"stamps": n, "coupon": f"SPRING-CAMPAIGN-REWARD-{n}", "reward": "x"} for n in (6, 8, 11, 14, 19, 27, 50)]
@@ -59,6 +60,22 @@ class KeyTest(unittest.TestCase):
         said = w.press()
         self.assertLessEqual(len(said), 280)
         self.assertRegex(said, r"^Coffee club: This customer holds 0 stamps\. .* Spring stamps: This customer holds 9 stamps\. ")
+
+    def test_a_customer_reads_only_the_campaigns_they_are_in(self):
+        """Five campaigns, each for its own customers: the one this customer is in is told, however late it ends, as if it were the only one."""
+        others = [campaign(name=f"Club {i}", title=f"Club {i}", swap_until=f"2026-08-0{i}", customer_groups=[{"customer_group": "Staff"}], steps=[{"stamps": 6, "coupon": f"C{i}", "reward": "x"}])
+                  for i in range(1, 5)]
+        w = nine(*others, campaign(customer_groups=[{"customer_group": "Retail"}]))
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Reached: 6 (HALF6), 8 (HALF8)."), w.press())
+        self.assertEqual(w.earn(w.sale(45)), {"verdict": "earned", "lines": ["+2 stamps. You hold 11."]})
+
+    def test_a_reward_no_longer_given_is_not_offered(self):
+        w = nine()
+        w.inactive.add("HALF6")
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Reached: 8 (HALF8). Next: 11 (TEN11)"))
+        w.sale(10, lines=[CREAM], reward={"HALF6": [1]})
+        self.assertIn("holds 3 stamps", w.press())                                          # one taken before still counts
+        self.assertEqual([s["stamps"] for s in w.open(w.card()["page_link"])[1]["steps"]], [8, 11])
 
     def test_the_site_refuses_the_apps_user(self):
         w = nine()
@@ -179,8 +196,8 @@ class PageTest(unittest.TestCase):
         got = self.w.open(self.link)[1]
         self.assertEqual((got["held"], got["owed"], got["steps"][0]["more"]), (0, 2, 8))
 
-    def test_a_link_opens_for_as_long_as_the_campaign_and_goes_quiet_a_month_after(self):
-        self.w.at[0] = NOW + 65 * 86400                                                     # 13 September: 30 days after 14 August
+    def test_a_link_opens_for_as_long_as_the_till_gives_the_reward(self):
+        self.w.at[0] = NOW + 36 * 86400                                                     # 15 August: the last day, and the one of grace
         self.assertEqual(self.w.open(self.link)[1]["state"], "open")
         self.w.at[0] += 86400
         self.assertEqual(self.w.open(self.link), (200, {"state": "closed", "title": "Spring stamps"}))

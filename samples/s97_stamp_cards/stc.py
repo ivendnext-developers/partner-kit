@@ -33,7 +33,6 @@ NOT_A_SALE = ("Delivery", "Quotation", "AR-SO", "AR / Advance Payment")     # a 
 # copies its order's prices and its coupon rows), a quote, a payment on an order or an account
 PREVIOUS = "custom_pos_recall_reference"            # on an order: the one it replaces (a change books a new one, and both stay)
 SOURCES = 60              # the sales named on a card, the newest
-QUIET_DAYS = 30           # the customer's page shows its figures until this many days after the last day to swap
 HOLD_S = 120              # a reward let through at one till is held this long against another till
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 SIG_LEN = 22              # 22 base64url characters: 132 bits of the HMAC
@@ -122,7 +121,7 @@ def groups_under(tree: list[dict], chosen) -> set[str]:
 
 class Step:
     def __init__(self, need: int, coupon: str, first: str, reward: str):
-        self.need, self.coupon, self.first, self.reward, self.code = need, coupon, first, reward, coupon
+        self.need, self.coupon, self.first, self.reward, self.code, self.on_offer = need, coupon, first, reward, coupon, True
 
 
 class Campaign:
@@ -151,11 +150,12 @@ class Campaign:
         return self.only or bool(self.items or self.item_groups)
 
     def codes(self, coupons: list[dict]):
-        """Each step's code, as the cashier types it, and its coupon's first name only where that coupon was renamed: a coupon that still stands under the
-        first name was another one, taken off the step before the campaign began."""
+        """Each step's code, as the cashier types it, whether its coupon is still active, and its coupon's first name only where that coupon was renamed: a coupon
+        that still stands under the first name was another one, taken off the step before the campaign began."""
         code = {r.get("name"): r.get("coupon_code") for r in coupons if isinstance(r, dict)}
+        off = {r.get("name") for r in coupons if isinstance(r, dict) and not r.get("active")}
         for s in self.steps:
-            s.code = code.get(s.coupon) or s.coupon
+            s.code, s.on_offer = code.get(s.coupon) or s.coupon, s.coupon not in off
             if s.first == s.coupon or s.first in code:
                 s.first = ""
 
@@ -220,9 +220,9 @@ def after_bill_discount(doc: dict) -> Decimal:
     return left / (left + off) if left + off else Decimal(0)
 
 
-def _cents(amount: Decimal, lines: list[dict]) -> Decimal:
-    """A share of a bill's discount is worked out to the currency's own cents (two places, or as many as the lines have), as the receipt shows it."""
-    places = max([2] + [-num(x.get("base_amount")).as_tuple().exponent for x in lines])
+def _cents(amount: Decimal, doc: dict, lines: list[dict]) -> Decimal:
+    """A share of a bill's discount is worked out to the currency's own cents (two places, or as many as the bill and its lines have), as the receipt shows it."""
+    places = max([2, -num(doc.get("base_grand_total")).as_tuple().exponent] + [-num(x.get("base_amount")).as_tuple().exponent for x in lines])
     return amount.quantize(Decimal(1).scaleb(-min(places, 6)), rounding=ROUND_HALF_UP)
 
 
@@ -245,18 +245,20 @@ def figure(c: Campaign, doc: dict, lines: Lines, groups: set[str]) -> Decimal:
             and ((x.get("item_code") in c.items or x.get("item_group") in groups) == c.only)]
     if c.units:
         return sum((num(x.get("qty")) for x in mine), Decimal(0))
-    return _cents(sum((num(x["base_amount"]) for x in mine), Decimal(0)) * after_bill_discount(doc), mine)
+    return _cents(sum((num(x["base_amount"]) for x in mine), Decimal(0)) * after_bill_discount(doc), doc, mine)
 
 
-def came_back(sale: dict, returns: list[dict]) -> bool:
-    """Every unit of the sale is back: it earned nothing, whatever a return fee kept."""
+def came_back(sale: dict, returns: list[dict], lines: Lines) -> bool:
+    """Every unit sold is back: the sale earned nothing, whatever a return fee kept. Its own lines say what was sold: ``total_qty`` is less by what the
+    customer handed in on the same sale, such as empty bottles."""
     back = sum((abs(num(r.get("total_qty"))) for r in returns), Decimal(0))
-    return bool(returns) and back >= num(sale.get("total_qty")) - Decimal("0.0005")
+    sold = sum((max(num(x.get("qty")), Decimal(0)) for x in lines.of.get(sale["name"], [])), Decimal(0)) or num(sale.get("total_qty"))
+    return bool(returns) and back >= sold - Decimal("0.0005")
 
 
 def reward_back(rows: set[int], sale: dict, returns: list[dict], lines: Lines) -> bool:
     """Every unit of the reward's own lines is back on returns against the sale (all of a canceled order's are), so its stamps are the customer's again."""
-    if came_back(sale, returns):
+    if came_back(sale, returns, lines):
         return True
     of = {x["line"]: num(x.get("qty")) for x in lines.of.get(sale["name"], []) if x.get("idx") in rows}
     back: dict[str, Decimal] = {}
@@ -299,17 +301,17 @@ def rewards_on(rows: list[dict]) -> dict[str, dict[str, set[int]]]:
     return out
 
 
-def returned_to_look_at(docs: list[dict], rewards: dict) -> list[str]:
-    """The documents whose lines say whether a reward's own goods came back: each sale with a reward and a return against it, and those returns."""
-    back = [d for d in docs if d.get("is_return") and d.get("return_against") in rewards]
+def returned_to_look_at(docs: list[dict]) -> list[str]:
+    """The documents whose lines say what came back: each sale with a return against it, and those returns."""
+    back = [d for d in docs if d.get("is_return") and d.get("return_against")]
     return sorted({d["return_against"] for d in back} | {d["name"] for d in back})
 
 
 def card(c: Campaign, docs: list[dict], coupons: list[dict], lines: Lines, outside: set[str] = frozenset(), groups: set[str] = frozenset(),
-         takes_part: bool = True, changing: str = "") -> Card:
+         takes_part: bool = True) -> Card:
     """The customer's card. ``docs``: their submitted till documents of the campaign's company from its first day on, returns included; ``coupons``: those documents'
     coupon rows; ``lines``: their lines where the campaign needs them; ``groups``: the goods list's item groups and all below them; ``takes_part``: whether the
-    customer's own group is in the campaign today; ``changing``: the order a change now replaces, whose own reward is left out (it is being asked for again)."""
+    customer's own group is in the campaign today."""
     out, rewards = Card(), rewards_on(coupons)
     back: dict[str, list[dict]] = {}
     for d in docs:
@@ -320,12 +322,12 @@ def card(c: Campaign, docs: list[dict], coupons: list[dict], lines: Lines, outsi
         if not day or day < c.start:
             continue
         n, count = 0, Decimal(0)
-        if takes_part and day <= c.until and c.serves(s.get("pos_profile")) and not came_back(s, returns):
+        if takes_part and day <= c.until and c.serves(s.get("pos_profile")) and not came_back(s, returns, lines):
             count = figure(c, s, lines, groups) + sum((figure(c, r, lines, groups) for r in returns), Decimal(0))
             n = int((count / c.per).to_integral_value(rounding=ROUND_FLOOR)) if count > 0 else 0
             n = min(n, c.most) if c.most > 0 else n
         took = []
-        if day <= c.swap + datetime.timedelta(days=1) and s["name"] != changing:          # the check lets a reward through until then (``open_on``)
+        if day <= c.swap + datetime.timedelta(days=1):          # the check lets a reward through until then (``open_on``)
             on = rewards.get(s["name"], {})
             for step in c.steps:
                 rows = on.get(step.coupon) or (on.get(step.first) if step.first else None)
@@ -427,15 +429,19 @@ def holds_of(text) -> list[dict]:
     return [r for r in rows if isinstance(r, dict) and isinstance(r.get("at"), int) and isinstance(r.get("stamps"), int)] if isinstance(rows, list) else []
 
 
+def sale_id(ref) -> str:
+    """A sale's own id. A basket sent from a phone to a till is rung there as ``sent:`` and the phone's id: it is the same sale."""
+    return str(ref or "").lower().removeprefix("sent:")
+
+
 def held_elsewhere(rows: list[dict], sale: str, place: str, booked: set[str], now: float) -> int:
     """The stamps another till's sale is taking right now: let through less than two minutes ago, not booked yet, and not at this same counter (a sale begun
     again at the counter it was left at is the same customer standing there)."""
-    return sum(r["stamps"] for r in rows if 0 <= now - r["at"] < HOLD_S and r.get("sale") != sale and r.get("place") != place
-               and str(r.get("sale") or "").lower() not in booked)
+    return sum(r["stamps"] for r in rows if 0 <= now - r["at"] < HOLD_S and sale_id(r.get("sale")) not in {sale_id(sale), *booked} and r.get("place") != place)
 
 
 def with_hold(rows: list[dict], sale: str, place: str, taken: int, now: float) -> list[dict]:
-    keep = [r for r in rows if 0 <= now - r["at"] < HOLD_S and r.get("sale") != sale and r.get("place") != place]
+    keep = [r for r in rows if 0 <= now - r["at"] < HOLD_S and sale_id(r.get("sale")) != sale_id(sale) and r.get("place") != place]
     return [*keep[-9:], {"sale": sale, "place": place, "stamps": taken, "at": int(now)}]
 
 
@@ -444,6 +450,7 @@ def with_hold(rows: list[dict], sale: str, place: str, taken: int, now: float) -
 KEY_TITLE = "Stamp card"
 NO_CUSTOMER = "Add the customer to the sale first, then press this key again."
 NOTHING_RUNNING = "No stamp campaign is running at this till today."
+NOT_PART = "This customer is not part of a stamp campaign at this till."
 
 
 def message(body: str, level: str = "info") -> dict:
@@ -455,10 +462,10 @@ def holder(held: int) -> str:
 
 
 def key_text(c: Campaign, held: int, today: datetime.date, most: int) -> str:
-    """One campaign for the cashier: the stamps held, the steps reached with their codes, the next step alone, and the day it ends. The oldest steps go
-    first when they do not all fit."""
-    reached = [s for s in c.steps if s.need <= held]
-    ahead = next((s for s in c.steps if s.need > held), None)
+    """One campaign for the cashier: the stamps held, the steps reached with their codes, the next step while stamps are still given, and the day it ends. The
+    oldest steps go first when they do not all fit."""
+    reached = [s for s in c.steps if s.on_offer and s.need <= held]
+    ahead = next((s for s in c.steps if s.on_offer and s.need > held), None) if today <= c.until else None
     head = f"{holder(held)}."
     tail = f" Next: {ahead.need} ({plain(ahead.code, 20)}), {ahead.need - held} more." if ahead else ""
     tail += (" Stamps of this sale count once it is paid." if today <= c.until else " Collecting has ended.") + f" Swap until {day_text(c.swap)}."
@@ -469,18 +476,16 @@ def key_text(c: Campaign, held: int, today: datetime.date, most: int) -> str:
         reached = reached[1:]
 
 
-def key_answer(cards: list[tuple[Campaign, Card, bool]], today: datetime.date) -> dict:
-    """``cards``: each campaign giving at this till, the customer's card and whether they take part."""
+def key_answer(cards: list[tuple[Campaign, Card]], today: datetime.date, any_running: bool = True) -> dict:
+    """``cards``: each campaign giving at this till that the customer takes part in, with their card."""
     if not cards:
-        return message(NOTHING_RUNNING)
+        return message(NOT_PART if any_running else NOTHING_RUNNING)
     parts, room = [], BODY_MAX
-    for i, (c, k, takes_part) in enumerate(cards[:2]):
+    for i, (c, k) in enumerate(cards[:2]):
         name = f"{plain(c.title, 30)}: " if len(cards) > 1 else ""
-        most = (room if i or len(cards) == 1 else BODY_MAX // 2 - 1) - len(name)
-        said = key_text(c, k.held, today, most) if takes_part else fit("This customer is not part of {title}.", most, title=c.title)
-        parts.append(name + said)
+        parts.append(name + key_text(c, k.held, today, (room if i or len(cards) == 1 else BODY_MAX // 2 - 1) - len(name)))
         room -= len(parts[-1]) + 1
-    return message(" ".join(parts), "success" if any(p and k.held >= c.steps[0].need for c, k, p in cards) else "info")
+    return message(" ".join(parts), "success" if any(s.on_offer and s.need <= k.held for c, k in cards for s in c.steps) else "info")
 
 
 # ---------- after payment and on the receipt ----------
@@ -488,11 +493,9 @@ def key_answer(cards: list[tuple[Campaign, Card, bool]], today: datetime.date) -
 NO_NAME = "No stamps: no customer on this sale."
 
 
-def earn_answer(cards: list[tuple[Campaign, Card, bool]], invoice: str) -> dict:
+def earn_answer(cards: list[tuple[Campaign, Card]], invoice: str) -> dict:
     earned, other = [], []
-    for c, k, takes_part in cards:
-        if not takes_part:
-            continue
+    for c, k in cards:
         n = k.of_sale.get(invoice, 0)
         now = f"{stamps(-k.held)} to make up." if k.held < 0 else f"You hold {k.held:,}."
         words = f"+{stamps(n)}. {now}" if n else f"You hold {stamps(k.held)}." if k.held > 0 else now if k.held < 0 else ""
@@ -538,8 +541,8 @@ def link_holds(link, page: str, site: str, number: str, secrets: list[bytes]) ->
 
 def page_of(c: Campaign, held: int, today: datetime.date) -> dict:
     """What the customer reads: no name, no phone, no purchase and no coupon code."""
-    if not c.swap or today > c.swap + datetime.timedelta(days=QUIET_DAYS):
+    if not c.swap or today > c.swap + datetime.timedelta(days=1):                 # as long as the till lets a reward through (``open_on``)
         return {"state": "closed", "title": plain(c.title, 80)}
     return {"state": "open" if c.giving else "paused", "title": plain(c.title, 80), "held": max(held, 0), "owed": max(-held, 0),
             "collect_until": c.until.isoformat(), "swap_until": c.swap.isoformat(),
-            "steps": [{"stamps": s.need, "reward": plain(s.reward, 40), "more": max(s.need - held, 0)} for s in c.steps]}
+            "steps": [{"stamps": s.need, "reward": plain(s.reward, 40), "more": max(s.need - held, 0)} for s in c.steps if s.on_offer]}

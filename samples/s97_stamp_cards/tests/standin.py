@@ -27,7 +27,7 @@ PAGE = "https://stamps.partner.example"
 
 
 def campaign(**k) -> dict:
-    """Spring stamps: a stamp for each 20.00 spent in one sale from 1 May to 30 June, swapped until 14 July."""
+    """Spring stamps: a stamp for each 20.00 spent in one sale from 1 May to 31 July, swapped until 14 August."""
     return {"name": "Spring stamps", "title": "Spring stamps", "company": CO, "giving": 1, "collect_from": "2026-05-01", "collect_until": "2026-07-31",
             "swap_until": "2026-08-14", "count_by": stc.SPENT, "for_one": 20.0, "most_a_sale": 0, "goods_are": stc.ALL_BUT, "goods": [], "tills": [], "customer_groups": [],
             "steps": [{"stamps": 6, "coupon": "HALF6", "coupon_first": "HALF6", "reward": "Half price on a cream"},
@@ -40,6 +40,7 @@ class World:
         self.campaigns = [copy.deepcopy(c) for c in campaigns] or [campaign()]
         self.docs, self.cards, self.calls, self.down, self.n = [], [], [], None, 0
         self.coupons = {"HALF6": "HALF6", "HALF8": "HALF8", "TEN11": "TEN11", "WELCOME": "WELCOME10"}
+        self.inactive = set()
         self.customers = {"C-1": "Retail", "C-2": "Retail"}
         self.groups = [("All", 1, 8), ("Retail", 2, 5), ("Members", 3, 4), ("Staff", 6, 7)]
         self.item_groups = [("Goods", 1, 12), ("Beauty", 2, 7), ("Skincare", 3, 4), ("Serums", 5, 6), ("Grocery", 8, 9), ("Gift cards", 10, 11)]
@@ -86,7 +87,7 @@ class World:
 
     def _records(self, doctype):
         return {"POS Invoice": self.docs, stc.CAMPAIGN: self.campaigns, stc.CARD: self.cards,
-                "Coupon": [{"name": n, "coupon_code": c} for n, c in self.coupons.items()],
+                "Coupon": [{"name": n, "coupon_code": c, "active": int(n not in self.inactive)} for n, c in self.coupons.items()],
                 "POS Profile": [{"name": TILL, "customer": TILL_CUSTOMER}], "Warehouse": [{"name": "Mall", "custom_cash_customer": STORE_CUSTOMER}],
                 "Customer Group": [dict(zip(("name", "lft", "rgt"), g)) for g in self.groups],
                 "Item Group": [dict(zip(("name", "lft", "rgt"), g)) for g in self.item_groups]}[doctype]

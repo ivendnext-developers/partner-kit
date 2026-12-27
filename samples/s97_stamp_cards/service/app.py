@@ -118,44 +118,45 @@ class Service:
     # ---------- the campaigns, and one customer's card ----------
 
     def campaigns(self, site: str, door, left, older_than: float = KEEP_S) -> list[dict]:
-        """A row for each campaign and coupon, kept a minute for that site and that key."""
+        """A row for each campaign and coupon, kept a minute for that site and that key, by the time of day: the other clock may stand still while a hosted
+        function rests between two calls."""
         with self.lock:
             hit = self.kept.get(site)
-        if hit and hit[1] == door.key and self.clock() - hit[0] < older_than:
+        if hit and hit[1] == door.key and 0 <= self.now() - hit[0] < older_than:
             return hit[2]
         rows = door.campaigns(left)
         with self.lock:
-            self.kept[site] = (self.clock(), door.key, rows)
+            self.kept[site] = (self.now(), door.key, rows)
         return rows
 
     def running(self, site: str, door, company, till, left) -> list[stc.Campaign]:
         """The campaigns giving today at this till, the one that ends first first."""
         rows = {r["name"]: r for r in self.campaigns(site, door, left) if r.get("company") == company and stc.open_on(r, self.today())}
         found = self.together(*(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in sorted(rows)[:10])) if rows else []
-        return sorted((c for c in found if c.giving and not c.wrong and c.serves(till)), key=lambda c: (c.swap, c.name))[:RUNNING_MOST]
+        return sorted((c for c in found if c.giving and not c.wrong and c.serves(till)), key=lambda c: (c.swap, c.name))
 
-    def work_out(self, door, c: stc.Campaign, customer: str, group: str, left, changing: str = "", exchange=None, exponent: int = 2) -> tuple[stc.Card, bool, list]:
-        """(the customer's card, whether they take part, the documents read)."""
+    def work_out(self, door, c: stc.Campaign, customer: str, group: str | None, left, exchange=None, exponent: int = 2) -> tuple[stc.Card, bool, list]:
+        """(the customer's card, whether they take part, the documents read). ``group`` None: they do, and it was looked at."""
         line_by_line = c.lists or c.units
         docs, rows, lines, coupons, goods, groups = self.together(
             lambda: door.docs(c, customer, left), lambda: door.coupon_rows(c, customer, left),
             (lambda: door.lines_of_customer(c, customer, left)) if line_by_line else None,
             lambda: door.coupons(sorted({x for s in c.steps for x in (s.coupon, s.first) if x}), left),
             (lambda: door.tree("Item Group", left)) if c.item_groups else None,
-            (lambda: door.tree("Customer Group", left)) if c.groups else None)
+            (lambda: door.tree("Customer Group", left)) if c.groups and group is not None else None)
         c.codes(coupons)
         back, coming = stc.coming_back(exchange, docs, exponent)
         docs = docs + back
-        look = [n for n in stc.returned_to_look_at(docs, stc.rewards_on(rows)) if not back or n != back[0]["name"]]
+        look = [n for n in stc.returned_to_look_at(docs) if not back or n != back[0]["name"]]
         began = stc.began_outside(docs)
         outside, more = self.together((lambda: door.orders_among(began, left)) if began else None,
                                       (lambda: door.lines_of(look, left)) if look and not line_by_line else None)
         lines = lines or more or []
         if back:
             stc.match_lines(coming, [x for x in lines if x["name"] == back[0]["return_against"]])
-        takes_part = not c.groups or group in stc.groups_under(groups, c.groups)
+        takes_part = group is None or not c.groups or group in stc.groups_under(groups, c.groups)
         card = stc.card(c, docs, rows, stc.Lines(lines + coming), outside or set(), stc.groups_under(goods, c.item_groups) if c.item_groups else set(),
-                        takes_part, changing)
+                        takes_part)
         return card, takes_part, docs
 
     def make_card(self, door, site: str, secret: bytes, c: stc.Campaign, customer: str, body: dict, left) -> dict:
@@ -207,6 +208,9 @@ class Service:
         left, today, company = self.left(CHECK), self.today(), ctx.get("company") or ""
         rows = self.campaigns(site, door, left)
         mine = [x for x in ctx["coupon_codes"] if any(r.get("coupon") == x for r in rows)]
+        if mine and ctx.get("changes_order"):           # a change adds no coupon: the order took its own when it was placed, and keeps them
+            took = door.coupons_on(str(ctx["changes_order"]), left)
+            mine = [x for x in mine if x not in took]
         if not mine:
             return allow
         if any(stc.whose(x, rows, company, today)[0] for x in mine):            # about to say "not now": started a moment ago?
@@ -237,14 +241,14 @@ class Service:
                 return stc.refuse(stc.NOT_GIVING, code=first, title=c.title)
             if not c.serves(ctx.get("pos_profile")):
                 return stc.refuse(stc.NOT_HERE, code=first, title=c.title)
-            card, takes_part, docs = self.work_out(door, c, customer, ctx.get("customer_group") or "", left, str(ctx.get("changes_order") or ""),
+            card, takes_part, docs = self.work_out(door, c, customer, ctx.get("customer_group") or "", left,
                                                    ctx.get("exchange_of"), exponent if isinstance(exponent, int) and 0 <= exponent <= 4 else 2)
             if not takes_part:
                 return stc.refuse(stc.NOT_HERE, code=first, title=c.title)
             need = sum(s.need for s in c.steps if s.coupon in asked)
             if card.held < need:
                 return stc.too_few(card.held, [code.get(x, x) for x in asked], need)
-            found.append((c, card, need, first, {str(d.get("custom_mpos_sale_ref") or "").lower() for d in docs}))
+            found.append((c, card, need, first, {stc.sale_id(d.get("custom_mpos_sale_ref")) for d in docs}))
         for c, card, need, first, booked in found:
             if not self.hold(door, site, page[0], c, customer, card.held, need, sale, place, booked, left):
                 return stc.refuse(stc.IN_USE, code=first)
@@ -284,22 +288,27 @@ class Service:
         try:
             if self.walk_in(door, customer, left):
                 return stc.message(stc.NO_CUSTOMER)
-            cards = self.cards(door, site, page, ctx, customer, None, left)
-            return stc.key_answer(cards, self.today())
+            giving = self.running(site, door, ctx.get("company"), ctx.get("pos_profile"), left)
+            return stc.key_answer(self.cards(door, site, page, giving, customer, None, left), self.today(), bool(giving))
         except SiteError as e:
             if e.code in (401, 403):
                 return stc.message(REFUSED, "warning")
             raise
 
-    def cards(self, door, site: str, secrets, ctx: dict, customer: str, group: str | None, left) -> list[tuple]:
-        """Each campaign giving at this till, with the customer's card worked out and written. ``group``: the customer's own when the call names it."""
+    def cards(self, door, site: str, secrets, giving: list[stc.Campaign], customer: str, group: str | None, left) -> list[tuple]:
+        """Each of these campaigns the customer takes part in, with their card worked out and written. ``group``: the customer's own when the call names it."""
+        named = [c for c in giving if c.groups]
+        if named:
+            if group is None:
+                group = self.group_today(door, site, secrets, named[0], customer, left)
+            tree = door.tree("Customer Group", left)
+            giving = [c for c in giving if not c.groups or group in stc.groups_under(tree, c.groups)]
+
         def one(c):
-            mine = self.group_today(door, site, secrets, c, customer, left) if group is None else group
-            card, takes_part, _docs = self.work_out(door, c, customer, mine, left)
-            if takes_part or card.swapped:
-                self.write(door, site, secrets, c, customer, card, left)
-            return c, card, takes_part
-        return self.together(*(lambda c=c: one(c) for c in self.running(site, door, ctx.get("company"), ctx.get("pos_profile"), left)))
+            card = self.work_out(door, c, customer, None, left)[0]
+            self.write(door, site, secrets, c, customer, card, left)
+            return c, card
+        return self.together(*(lambda c=c: one(c) for c in giving[:RUNNING_MOST]))
 
     # ---------- after payment, from release 27.1.0 ----------
 
@@ -310,10 +319,10 @@ class Service:
         if door is None:
             return {"verdict": "none"}
         left = self.left(EARN)
+        giving = self.running(site, door, ctx.get("company"), ctx.get("pos_profile"), left)
         if ctx.get("walk_in") or not ctx.get("customer"):
-            taking = [c for c in self.running(site, door, ctx.get("company"), ctx.get("pos_profile"), left) if c.start <= self.today() <= c.until]
-            return {"verdict": "none", **({"lines": [stc.NO_NAME]} if taking else {})}
-        return stc.earn_answer(self.cards(door, site, page, ctx, ctx["customer"], ctx.get("customer_group") or "", left), str(ctx.get("invoice") or ""))
+            return {"verdict": "none", **({"lines": [stc.NO_NAME]} if any(c.start <= self.today() <= c.until for c in giving) else {})}
+        return stc.earn_answer(self.cards(door, site, page, giving, ctx["customer"], ctx.get("customer_group") or "", left), str(ctx.get("invoice") or ""))
 
     # ---------- the customer's page ----------
 

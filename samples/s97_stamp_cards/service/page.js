@@ -3,13 +3,13 @@
 (function () {
   "use strict";
   var WORDS = {
-    en: { held: "Stamps held", owed: "Stamps to make up after a return: ", steps: "stamps", ready: "Ready. Ask for it at the till.", more: "Still needed: ",
+    en: { held: "Stamps held", owed: "Stamps to make up after a return: ", one: "stamp", steps: "stamps", ready: "Ready. Ask for it at the till.", more: "Still needed: ",
           collect: "Collect until ", swap: "Swap until ", closed: "This stamp card has ended. Thank you.", paused: "This stamp card is paused for now.",
           unknown: "This link does not work.", unavailable: "Please try again in a few minutes.", wait: "One moment…" },
-    ar: { held: "الأختام لديك", owed: "أختام يجب تعويضها بعد إرجاع: ", steps: "أختام", ready: "جاهزة. اطلبها عند الدفع.", more: "المتبقي: ",
+    ar: { held: "الأختام لديك", owed: "أختام يجب تعويضها بعد إرجاع: ", one: "ختم", steps: "أختام", ready: "جاهزة. اطلبها عند الدفع.", more: "المتبقي: ",
           collect: "اجمع حتى ", swap: "استبدل حتى ", closed: "انتهت بطاقة الأختام هذه. شكرًا لك.", paused: "بطاقة الأختام هذه متوقفة مؤقتًا.",
           unknown: "هذا الرابط لا يعمل.", unavailable: "يرجى المحاولة مرة أخرى بعد دقائق.", wait: "لحظة من فضلك…" },
-    es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", steps: "sellos", ready: "Lista. Pídala en la caja.", more: "Faltan: ",
+    es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", one: "sello", steps: "sellos", ready: "Lista. Pídala en la caja.", more: "Faltan: ",
           collect: "Junte sellos hasta el ", swap: "Canjee hasta el ", closed: "Esta tarjeta de sellos ha terminado. Gracias.",
           paused: "Esta tarjeta de sellos está en pausa por ahora.", unknown: "Este enlace no funciona.",
           unavailable: "Inténtelo de nuevo en unos minutos.", wait: "Un momento…" }
@@ -34,12 +34,12 @@
     return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   }
 
-  function step(s) {
+  function step(s, open) {
     var li = document.createElement("li"), need = document.createElement("div"), reward = document.createElement("div");
     reward.className = "reward";
     own(reward, s.reward);
     need.className = "need";
-    need.textContent = s.stamps + " " + W.steps + " · " + (s.more ? W.more + s.more : W.ready);
+    need.textContent = s.stamps + " " + (s.stamps === 1 ? W.one : W.steps) + (s.more ? " · " + W.more + s.more : open ? " · " + W.ready : "");
     li.className = s.more ? "" : "done";
     li.appendChild(reward);
     li.appendChild(need);
@@ -58,7 +58,7 @@
     $("collect").textContent = W.collect + day(v.collect_until);
     $("swap").textContent = W.swap + day(v.swap_until);
     $("steps").textContent = "";
-    v.steps.forEach(function (s) { $("steps").appendChild(step(s)); });
+    v.steps.forEach(function (s) { $("steps").appendChild(step(s, v.state === "open")); });
   }
 
   var hash = new URLSearchParams(location.hash.slice(1));

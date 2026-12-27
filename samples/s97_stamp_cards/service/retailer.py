@@ -3,11 +3,11 @@ are the whole list, and ``tests/test_manifest.py`` fails when one names a field 
 
     the campaigns     Stamp campaign: its own fields and its steps
     one customer      their submitted POS Invoices of one company from the campaign's first day on (``DOC``), those documents' coupon rows (``COUPON_ROW``) and,
-                      only where the campaign lists goods or counts units, or a reward's sale has a return, their lines (``LINE``)
+                      only where the campaign lists goods or counts units, or a sale has a return, their lines (``LINE``)
     a walk-in         whether a customer is a till's own (POS Profile) or a store's *Cash Customer* (Warehouse), asked by that customer's name
     the trees         Customer Group and Item Group, names and places alone, and only where the campaign lists a group
-    the coupons       Coupon: name and code
-    the card          Stamp card, less its two contact fields; written with ``bulk_update`` and ``insert_many``, which answer without sending a record back
+    the coupons       Coupon: name, code and whether it is active
+    the card          Stamp card, less its contact fields; written with ``bulk_update`` and ``insert_many``, which answer without sending a record back
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ COUPON_ROW = ["name", "custom_coupons.coupon_name as coupon", "custom_coupons.it
 LINE = ["name", "items.name as line", "items.idx as idx", "items.item_code as item_code", "items.item_group as item_group", "items.qty as qty",
         "items.base_amount as base_amount", "items.pos_invoice_item as of_line"]
 CARD = ["name", "card_number", "campaign", "customer", "customer_group", "stamps_held", "page_link", "in_use", "modified"]
-READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {"name", "coupon_code"},
+READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {"name", "coupon_code", "active"},
          "POS Profile": {"name", "customer"}, "Warehouse": {"name", "custom_cash_customer"}, "Customer Group": {"name", "lft", "rgt"},
          "Item Group": {"name", "lft", "rgt"}}
 
@@ -113,6 +113,9 @@ class Site:
     def coupon_rows(self, c: stc.Campaign, customer: str, left) -> list[dict]:
         return self.rows("POS Invoice", COUPON_ROW, [*self._mine(c, customer), ["Transaction Coupon", "coupon_name", "is", "set"]], left)
 
+    def coupons_on(self, invoice: str, left) -> set[str]:
+        return {r["coupon"] for r in self.rows("POS Invoice", COUPON_ROW, [["name", "=", invoice], ["Transaction Coupon", "coupon_name", "is", "set"]], left)}
+
     def lines_of_customer(self, c: stc.Campaign, customer: str, left) -> list[dict]:
         return self.rows("POS Invoice", LINE, self._mine(c, customer), left)
 
@@ -124,7 +127,7 @@ class Site:
                 for r in self.rows("POS Invoice", ["name"], [["name", "in", part], ["transaction_mode", "=", "Order"]], left)}
 
     def coupons(self, names: list[str], left) -> list[dict]:
-        return [r for part in chunks(names) for r in self.rows("Coupon", ["name", "coupon_code"], [["name", "in", part]], left)]
+        return [r for part in chunks(names) for r in self.rows("Coupon", ["name", "coupon_code", "active"], [["name", "in", part]], left)]
 
     def is_till_walk_in(self, customer: str, left) -> bool:
         return bool(self.rows("POS Profile", ["name"], [["customer", "=", customer]], left, limit=1))

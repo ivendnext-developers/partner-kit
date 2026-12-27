@@ -34,7 +34,6 @@ What a partner usually changes:
 - **What a sale gives:** `figure` and `card` in `stc.py`. Double stamps on a weekday, or a stamp for a visit, is a line there.
 - **What a sale counts for:** `NOT_A_SALE` in `stc.py`, the till documents that sell nothing new.
 - **How long a reward is held for one till:** `HOLD_S` in `stc.py`, two minutes.
-- **How long a customer's page shows its figures after the campaign:** `QUIET_DAYS` in `stc.py`, 30 days.
 - **The words:** the refusals, the key and the receipt's line stand together in `stc.py`; the page's in `service/page.js`.
 - **When the service cannot be reached:** `down_answer` in `manifest.json`.
 - **The names:** the record types in `manifest.json`; `STC_PREFIX` names them for the service.
