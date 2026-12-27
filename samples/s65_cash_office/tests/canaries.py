@@ -287,7 +287,7 @@ CANARIES = [
     ("a review with no name is refused, never flagged", J, '"rule_name": "PP COF review names who owes it",\n   "record_type": "PP COF Variance Review",\n   "kind": "required_when",\n   "mode": "refuse"',
      '"rule_name": "PP COF review names who owes it",\n   "record_type": "PP COF Variance Review",\n   "kind": "required_when",\n   "mode": "flag"',
      "test_owed.Manifest.test_m4_whoever_may_write_a_review_notes_a_payment_while_it_is_owed"),
-    ("the list has the amount's currency", J, '    "amount_owed",\n    "currency",\n', '    "amount_owed",\n',
+    ("the list has the amount's currency", J, '    "explanation",\n    "currency",\n    "owed_by"\n', '    "explanation",\n    "owed_by"\n',
      "test_owed.Manifest.test_m5_the_list_is_the_three_roles_that_report_on_a_review"),
     ("a review nobody decided is named too", C, '                        (None, "is for a cancelled close: accept it, do not keep it as owed.")):', "                        ):",
      Z + "test_o15_a_new_count_that_adds_up_says_so_of_a_review_nobody_decided_too"),

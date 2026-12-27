@@ -334,6 +334,7 @@ class Manifest(unittest.TestCase):
 
     def test_m2_the_fields_show_only_where_there_is_something_to_say(self):
         f = {x["fieldname"]: x for d in M["doctypes"] if d["name"] == "PP COF Variance Review" for x in d["fields"]}
+        self.assertFalse([k for k in NEW if f[k].get("in_list_view") or f[k].get("in_standard_filter")])      # the list of a store that never ticks it
         self.assertEqual({k: f[k].get("depends_on") for k in ("sb_owed", "amount_owed", "owed_by", "owed_name", "payments")},
                          {"sb_owed": "why", "amount_owed": "amount_owed", "owed_by": "amount_owed", "owed_name": "owed_by",
                           "payments": "amount_owed"})
@@ -364,8 +365,8 @@ class Manifest(unittest.TestCase):
         (r,) = [r for r in M["reports"] if r["name"] == "PP COF Shortages owed"]
         self.assertEqual((sorted(r["roles"]), r["add_total_row"], r["filters"]),
                          (["Accounts Manager", "Accounts User", "Retail Manager"], 1, [["finished_as", "=", "Owed"]]))
-        self.assertEqual(r["columns"], ["owed_by", "owed_name", "store", "terminal", "close_date", "difference", "amount_owed", "currency",
-                                        "explanation", "payments"])                 # a saved list fetches these alone: no currency, the wrong sign
+        self.assertEqual(r["columns"], ["owed_name", "amount_owed", "store", "close_date", "terminal", "difference", "payments", "explanation",
+                                        "currency", "owed_by"])        # who and how much first; a saved list fetches these alone: no currency, the wrong sign
         self.assertNotIn("planning_screens", M)                   # what happened, never a planning tool
 
 

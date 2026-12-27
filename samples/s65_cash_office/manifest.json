@@ -1328,7 +1328,6 @@
      "fieldtype": "Link",
      "label": "Owed by",
      "options": "User",
-     "in_standard_filter": 1,
      "no_copy": 1,
      "depends_on": "amount_owed",
      "description": "Who owes it, if it is kept as owed. Save before you take the next step from Actions."
@@ -1336,7 +1335,7 @@
     {
      "fieldname": "owed_name",
      "fieldtype": "Data",
-     "label": "Name",
+     "label": "Who owes it",
      "read_only": 1,
      "fetch_from": "owed_by.full_name",
      "no_copy": 1,
@@ -3348,16 +3347,16 @@
    "ref_doctype": "PP COF Variance Review",
    "report_type": "Report Builder",
    "columns": [
-    "owed_by",
     "owed_name",
-    "store",
-    "terminal",
-    "close_date",
-    "difference",
     "amount_owed",
-    "currency",
+    "store",
+    "close_date",
+    "terminal",
+    "difference",
+    "payments",
     "explanation",
-    "payments"
+    "currency",
+    "owed_by"
    ],
    "filters": [
     [
