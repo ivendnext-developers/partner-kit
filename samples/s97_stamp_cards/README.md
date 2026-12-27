@@ -96,7 +96,7 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ### 0.1.1
 
-- A check from another continent fits the till's four seconds: the service keeps its connections to the site open while it answers one call (`service/retailer.py`). The manifest and every answer are as they were.
+- A check from a site on another continent takes about half the time it did, well inside the till's four seconds from Virginia to Germany: the service keeps its connections to the site open while it answers one call (`service/retailer.py`). The manifest and every answer are as they were.
 
 ### 0.1.0
 
