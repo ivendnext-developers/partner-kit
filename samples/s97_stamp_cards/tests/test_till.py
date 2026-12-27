@@ -158,6 +158,14 @@ class CardInDeskTest(unittest.TestCase):
         w.customers["C-1"] = "Retail"
         self.assertIn("holds 9", w.press())
 
+    def test_a_card_another_call_is_saving_costs_no_answer(self):
+        """The line after payment and the cashier's key save the same card at the same moment: the site refuses one of them, and both are answered."""
+        w = nine()
+        w.press()
+        real = w.answer
+        w.answer = lambda path, query, body: {"message": {"failed_docs": [{"exc": "x\nframework.exceptions.TimestampMismatchError: changed"}]}} if path.endswith("bulk_update") else real(path, query, body)
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps."))
+
     def test_a_link_is_written_again_when_the_sites_secret_changes(self):
         w = nine()
         w.press()

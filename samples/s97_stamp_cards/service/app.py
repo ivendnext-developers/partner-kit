@@ -178,7 +178,7 @@ class Service:
             return self.make_card(door, site, secrets[0], c, customer, body, left)
         if not stc.link_holds(found.get("page_link"), self.page, site, found["card_number"], secrets):
             body["page_link"] = stc.link_of(self.page, site, found["card_number"], secrets[0])
-        door.save_card(found["name"], body, left)
+        door.show_on_card(found["name"], body, left)
         return found
 
     def group_today(self, door, site: str, secrets: list[bytes], c: stc.Campaign, customer: str, left) -> str:
@@ -187,7 +187,7 @@ class Service:
             return ""
         found = door.find_card(None, customer, left)
         if found:
-            door.save_card(found["name"], {}, left)
+            door.show_on_card(found["name"], {}, left)
             found = door.find_card(found["campaign"], customer, left)
         else:
             found = self.make_card(door, site, secrets[0], c, customer, {}, left)

@@ -157,6 +157,14 @@ class Site:
             raise
         return True
 
+    def show_on_card(self, name: str, body: dict, left):
+        """A save nothing is decided from: when another call saves the same card at that moment, its figures stand and this answer goes on."""
+        try:
+            self.save_card(name, body, left)
+        except SiteError as e:
+            if e.code != 417:
+                raise
+
     def save_card(self, name: str, body: dict, left):
         """The answer holds only what the site refused, and why: it says 200 to a refusal."""
         got = self._call("/api/method/ivendnext_mpos.api.v1.bulk_update", left(), body={"docs": json.dumps([{**body, "doctype": stc.CARD, "docname": name}])})
@@ -165,4 +173,5 @@ class Site:
             raise SiteError("a card's save -> an answer with no data")
         if failed:
             kinds = re.findall(r"^(?:\w+\.)*(\w+Error)\b", str(failed[0].get("exc") or ""), re.M)
-            raise SiteError("a card's save -> refused", 417, kinds[-1] if kinds else "")
+            kind = kinds[-1] if kinds else ""
+            raise SiteError(f"a card's save -> refused {kind}".strip(), 417, kind)
