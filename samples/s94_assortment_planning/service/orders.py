@@ -85,7 +85,7 @@ class FirstOrders:
     def sold_off(self, door, site: Site, asked: list, first, last) -> list:
         """What ``buy.cleared`` says of each (items, stores) asked: their sales by item, day and price, added up by the site. The items of the same stores are read together, so that a change of two hundred lines
         in five clusters is five readings. Kept in this process for ten minutes: a planner types many quantities."""
-        base, now = getattr(door, "base", ""), time.monotonic()
+        base, now = door.base, time.monotonic()
         key = lambda codes, stores: (base, "sold off", tuple(sorted(codes)), tuple(sorted(stores)), first, last)      # noqa: E731
         have, new = {k: v for k, v in self.looked.items() if now - v[0] <= SOLD_OFF_S}, {}
         for codes, stores in asked:

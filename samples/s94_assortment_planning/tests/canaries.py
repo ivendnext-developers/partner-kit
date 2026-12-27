@@ -57,6 +57,8 @@ CANARIES = [
     ("an item the store orders already keeps its level", R, "if ordered(self.report.get(store, {}).get(item)) and not ends:", "if False:", C + "test_an_item_the_store_orders_already_keeps_its_level"),
     ("a level kept for its season is ordered", R, ' and not line.get("kept_until")', "", C + "test_a_level_kept_for_its_season_is_ordered_and_keeps_its_figures"),
     ("a season the app started again is ordered the day after", R, ' and not line.get("kept_until")', "", C + "test_a_season_the_app_started_again_is_ordered_the_day_after"),
+    ("a size ordered by its style's level stands on it", S, "        for p in stands:\n", "        for p in ():\n", C + "test_a_size_ordered_by_its_styles_level_stands_on_it"),
+    ("a reading kept in memory is one retailer's", BG, "k = (door.base, company)", "k = (company,)", ZR + "test_two_retailers_whose_companies_have_one_name_never_share_a_reading"),
     ("Range plan counts it as ordered", R, ' and not line.get("kept_until")', "", PR + "test_a_store_with_a_level_kept_for_its_season_orders_it"),
     ("the view Buy knows it too", GR, '"days_in_stock", "kept_until")', '"days_in_stock")', VR + "test_a_level_kept_for_its_season_is_ordered_on_the_view_too"),
     ("an old maximum goes with a new level", R, 'num(pair["most"]) if num(pair["has_most"]) else 0', 'num(pair["most"]) if num(pair["has_most"]) else None', C + "test_an_item_that_left_and_returns_starts_from_its_own_sales_without_its_old_maximum"),

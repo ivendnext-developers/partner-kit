@@ -385,7 +385,7 @@ What to know about the call:
 `run_report` on *Reorder Levels by Store*, with `store`, `from_date`, `to_date` and `"show": ["All"]`. The role needs the report, Read and Report on Item, and Read on Warehouse. Three things the columns do not show:
 
 - A line for an item that is no longer ordered (stopped, disabled or past its end of life) has no `level_new`. It has `level_from_sales` and `qty_from_sales`: what its sales would call for.
-- **A line with `kept_until` has the same two names and is ordered.** Its level was set for a season, or started again after a stop, and the report leaves it alone until that day. Read `kept_until` before you call an item *no longer ordered*, or you write a new level over a buyer's.
+- **A line with `kept_until` has the same two names and is not stopped:** it is ordered where its level or quantity is above 0. Its level was set for a season, or started again after a stop, and the report leaves it alone until that day. Read `kept_until` before you call an item *no longer ordered*, or you write a new level over a buyer's.
 - `first_here` is the day an item new to the store came in, and `ran_out` says that its shelf was empty in those dates.
 
 **The time follows the store, not the item group.** At one store with 50,000 items and 700,000 stock movements, 90 days took 8 seconds and 182 days 14. An item group made the answer smaller, and hardly faster (13 seconds for the 182 days). Three stores at once took 17 seconds and six took 40, so read three at a time.

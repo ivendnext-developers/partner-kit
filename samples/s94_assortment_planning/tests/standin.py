@@ -32,7 +32,7 @@ class Row(dict):
 
 class Door:
     def __init__(self, rng, app, workflow=None):
-        self.rng, self.app = rng, app
+        self.rng, self.app, self.base = rng, app, "https://ace.example"
         self.tables = {"Item Reorder": "reorder_levels", "Item Variant Attribute": "attributes", "Item Default": "item_defaults", rng.CLUSTER_STORE: "stores", rng.NOTICE_LINE: "lines", "Purchase Order Item": "items", "Material Request Item": "items", "UOM Conversion Detail": "uoms", "Item Attribute Value": "values", rng.CURVE_SIZE: "sizes", rng.ALLOCATION_STORE: "stores", rng.ALLOCATION_TRANSFER: "transfers", "Stock Entry Detail": "items", "Purchase Receipt Item": "items", "Purchase Invoice Item": "items", "POS Invoice Item": "items", "Sales Invoice Item": "items"}
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
@@ -217,6 +217,9 @@ class Door:
 
     def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
         self._call("rows", doctype, filters)
+        if doctype in ("POS Invoice", "Sales Invoice"):      # what was sold is asked by these alone: never a customer, a cashier, a payment or a sale's number
+            told = {f.split(" as ")[-1] for f in fields} - {"_net", "_units", "net", "units"}
+            assert told <= {"category", "day", "till", "store", "against", "place", "item", "code", "price"}, f"the service asked a sale for {told}"
         if group_by and (sums := [m for f in fields if (m := PLAIN.match(f))]):      # one record type's own rows added up
             keys, groups = [k.strip() for k in group_by.split(",")], {}
             link = {"item_code": "Item", "warehouse": "Warehouse"}      # item_code.item_group: a field of the record a link names
@@ -410,10 +413,10 @@ class Door:
                 r["why"] = "A style: its sizes carry the levels."
             elif it["disabled"] or stop and stop <= NOW[0].isoformat():
                 r.update(why="Not ordered here.", level_from_sales=level, qty_from_sales=qty)
-            elif kept:                                       # a level set for a season, or one that started again: the report leaves it alone and says what its sales call for (train T101)
-                r.update(why="Kept as it was set.", kept_until=kept, level_from_sales=level, qty_from_sales=qty)
             elif len(live) > 1:
                 r["why"] = "It has two levels at this store, so it is left to you."
+            elif kept:                                       # a level set for a season, or one that started again: the report leaves it alone and says what its sales call for (train T101)
+                r.update(why="Kept as it was set.", kept_until=kept, level_from_sales=level, qty_from_sales=qty)
             elif live and new and new <= 28:
                 r["why"] = "Too soon to change its level."
             else:
@@ -442,7 +445,7 @@ class Door:
                 if not row:
                     self.level(r["item_code"], r["store"], 0, 0, kind=r.get("request_type") or "Purchase")
                     row = it["reorder_levels"][-1]
-                elif new[0] > 0 and not new[3] and (row["custom_mpos_not_ordered_from"] or not row["warehouse_reorder_level"]):      # it starts again: the save itself leaves it alone for a new item's days
+                elif new[0] > 0 and not new[3] and ((row["custom_mpos_not_ordered_from"] or "9") <= NOW[0].isoformat() or not row["warehouse_reorder_level"]) and (row["custom_mpos_kept_until"] or "") < NOW[0].isoformat():      # it starts again: the save itself leaves it alone for a new item's days
                     row["custom_mpos_kept_until"] = (NOW[0] + datetime.timedelta(days=(it["lead_time_days"] or 7) + 28)).isoformat()
                 row.update(warehouse_reorder_level=new[0], warehouse_reorder_qty=new[1], custom_mpos_max_stock_level=new[2], custom_mpos_not_ordered_from=new[3])
             out.append({"item_code": r["item_code"], "store": r["store"], "written": not why, "why": why or None})

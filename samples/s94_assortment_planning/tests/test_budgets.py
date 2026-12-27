@@ -2,6 +2,7 @@
 order; what a change says of the budget; and what the pass keeps in step. The day is 12 February 2027, and every figure is worked out by hand."""
 
 import time
+import types
 import unittest
 
 from standin import NOW
@@ -48,6 +49,14 @@ class Money(PageCase):
 
 
 class ReadTest(Money):
+    def test_two_retailers_whose_companies_have_one_name_never_share_a_reading(self):
+        # one copy of the function serves many sites, and keeps a reading for ten minutes
+        read = []
+        self.svc.otb_basis = lambda door, site, company, since: read.append(door.base) or types.SimpleNamespace(since=since, of=door.base)
+        one, two = types.SimpleNamespace(base="https://ace.example"), types.SimpleNamespace(base="https://other.example")
+        self.assertEqual([self.svc.otb_kept(d, None, "Ace", "2027-02").of for d in (one, two, one, two)], [one.base, two.base] * 2)
+        self.assertEqual(read, [one.base, two.base])
+
     def test_what_arrived_what_is_coming_and_what_is_late(self):
         self.put(("Shoes", JAN, "900"), ("Shoes", FEB, "1000"))
         self.d.came("SHOE", 200, "2027-02-03")

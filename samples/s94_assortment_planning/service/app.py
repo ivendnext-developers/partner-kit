@@ -607,14 +607,18 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
     @staticmethod
     def read_back(site: Site, pairs: list) -> tuple[dict, set]:
         """({(item, store): the row there now}, the pairs with two rows). A size with no row at a store its style is stopped at
-        is stopped too."""
+        is stopped too, and one ordered already by its style's row stands on that row."""
         rows, two, leaves = {}, set(), [p for p in pairs if p["does"] == rng.LEAVE]
-        for item, found in site.levels({p["item"] for p in pairs} | {p["ranged_item"] for p in leaves}, {p["store"] for p in pairs}).items():
+        stands = [p for p in pairs if p["does"] == rng.JOIN and rng.num(p.get("already"))]
+        for item, found in site.levels({p["item"] for p in pairs} | {p["ranged_item"] for p in leaves + stands}, {p["store"] for p in pairs}).items():
             for r in found:
                 two |= {(item, r["store"])} if (item, r["store"]) in rows else set()
                 rows[(item, r["store"])] = r
         for p in leaves:
             if (style := rows.get((p["ranged_item"], p["store"]))) and style.get("stop"):
+                rows.setdefault((p["item"], p["store"]), style)
+        for p in stands:
+            if style := rows.get((p["ranged_item"], p["store"])):
                 rows.setdefault((p["item"], p["store"]), style)
         return rows, two
 
