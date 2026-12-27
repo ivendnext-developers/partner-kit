@@ -9,6 +9,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "service"), os.path.dirname(HERE)]
@@ -318,6 +319,31 @@ class LevelTest(Firsts):
         c = self.launch(3, where="Oak Street")               # 1 and 2; the levels are 1 and 2
         self.send(c)
         self.assertIn("TR2, Slate: in 1 store the first quantity is not above the starting level, so the first reorder follows as soon as the goods arrive. 9 at Oak Street: first 1, level 1, reorders 4.", self.c(c)["needs_look"])
+
+    def test_a_press_that_starts_levels_in_many_stores_says_how_many_are_left(self):
+        # four seconds a notice: Desk waits ten, so the first store is done and the press says to press again
+        c = self.launch()
+        self.approve(c)
+        stores = {s for (_k, s) in self.requests(c)}
+        for r in list(self.d.t[MR]):
+            del self.d.t[MR][r]
+        self.run_pass(40)
+        real, late, update = time.monotonic, [0.0], self.d.update
+
+        def slow(doctype, *about):
+            late[0] += 4 * (doctype == rng.NOTICE)
+            return update(doctype, *about)
+        said = []
+        for _ in stores:
+            late[0] = 0.0
+            with unittest.mock.patch.object(self.d, "update", slow), unittest.mock.patch.object(time, "monotonic", lambda: real() + late[0]):
+                said.append(self.svc.start(self.d, c, ""))
+            self.assertLessEqual(late[0], 8)
+        self.assertGreater(len(stores), 1)
+        self.assertIn("more are left: press Start the levels now again.", said[0][0])
+        self.assertEqual((said[0][1], said[-1][1], "left" in said[-1][0]), ("warning", "success", False))
+        self.run_pass()
+        self.assertEqual(self.c(c)["how_far"], "Carried out.")
 
     def test_a_deleted_draft_starts_nothing_until_a_person_says_so(self):
         c = self.launch(where="Oak Street")

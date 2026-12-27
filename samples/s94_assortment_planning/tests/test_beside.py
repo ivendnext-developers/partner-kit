@@ -157,7 +157,7 @@ class BesideTest(Money, Firsts):
         c = self.launch()
         self.assertEqual(self.beside(c), [])
         self.put(("Shoes", FEB, "1000"))
-        self.assertEqual(self.beside(c)[0], "Shoes, March 2027: this change buys 900 USD, and there is no budget yet. Make one under Open to buy, in the menu.")
+        self.assertEqual(self.beside(c)[0], "Shoes, March 2027: this change buys 900 USD, and there is no budget yet. Make one under Open to buy, on Planning.")
         self.put(("All Item Groups", MAR, "5000"))           # one above it is one
         self.assertEqual(self.beside(c)[0], "All Item Groups, March 2027: this change buys 900 USD. 5,000 is open. It fits: 4,100 stays open.")
 

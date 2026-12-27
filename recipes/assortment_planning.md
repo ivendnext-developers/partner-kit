@@ -20,7 +20,7 @@ A chain's range is one list: which store may order which item, and from when to 
 <a id="the-page"></a>
 ## The page
 
-*Range plan* is a page placed on Desk ([A partner page](partner_page.md)). It is a row in the *Retail* menu, and **Open the range plan** on a *Store cluster* or a *Range change* opens it there. Approvers and readers have a page of their own that changes nothing. Two pages, each with its roles, let iVendNext decide who may plan: the service never has to ask which roles a person holds.
+*Range plan* is a page placed on Desk ([A partner page](partner_page.md)). It stands on the *Planning* page (`planning_screens` in the manifest), and **Open the range plan** on a *Store cluster* or a *Range change* opens it there. Approvers and readers have a page of their own that changes nothing. Two pages, each with its roles, let iVendNext decide who may plan: the service never has to ask which roles a person holds.
 
 ![Range plan: a category, three clusters, and a change being made](../samples/s94_assortment_planning/screenshots/03_range_plan.png)
 
@@ -290,7 +290,7 @@ By hand, in December, for bags that will have 2,000 in stock on 1 January with n
 <a id="by-week"></a>
 ### By week
 
-On a Monday a planner is asked why one store is behind, and which department it is. The view *By week* sets each category's last week beside the same week last year and beside its plan; a press on a category lists its stores, and a press on a store lists its categories. The menu has it as a page of its own as well, *Last week*, for all three roles: in a planner's walk nobody looked for last week's sales under *Open to buy*. The code is `week.py` (the sums and the words), `service/trading.py` (the reads, the page's calls and the pass) and `service/week.js`.
+On a Monday a planner is asked why one store is behind, and which department it is. The view *By week* sets each category's last week beside the same week last year and beside its plan; a press on a category lists its stores, and a press on a store lists its categories. It is on *Planning* as a page of its own as well, *Last week*, for all three roles: in a planner's walk nobody looked for last week's sales under *Open to buy*. The code is `week.py` (the sums and the words), `service/trading.py` (the reads, the page's calls and the pass) and `service/week.js`.
 
 ![By week: last week by category, and one category week by week](../samples/s94_assortment_planning/screenshots/15_by_week.png)
 
