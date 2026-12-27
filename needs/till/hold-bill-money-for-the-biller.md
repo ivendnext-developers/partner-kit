@@ -17,7 +17,7 @@ verified: 2026-12-27 · our test bench, v16 (Data Import kept both marks on the 
 Nothing: set an item up for each company. The cashier adds it and types the amount, and the money is booked to a liability account of yours, with no tax, in place of your sales income. You pay the company from that account.
 
 1. Add an account under Liabilities. Its *Account Type* is not *Payable* or *Receivable*.
-2. Create an item with *Maintain Stock* unticked and no price. In *Taxes*, give it a 0% item tax template that names every tax account your stores charge.
+2. Create an item with *Maintain Stock* unticked and no price. In *Taxes*, give it a 0% item tax template that names every tax account your stores charge, with 0 typed in each **Rate**.
 3. Set its *Open Price* to 1, and that account as *Default Income Account* for the company, with **Data Import** (update existing records). The Item form does not keep these two on such an item.
 4. Leave *Income Account* empty on the POS Profile of each till that sells it: a till that names one books the money as sales.
 5. On the cashiers' *Retail Permission*, set **Price Override Lower Limit** or **Price Override Upper Limit** above 0%, or they can type no amount.

@@ -690,7 +690,7 @@ class ManyTest(Quiet):
         w.site.kept[bills.CONNECTION][w.biller].update({"kind": bills.SIMULATOR, "address": None, "service_key": None})
         _, out = self.post(app.SETUP, {"context": {"records": [{"doctype": bills.BILLER, "name": w.biller, "fields": {}}]}}, secret="setup-a.example", svc=self.many, site="a.example")
         self.assertEqual(out["message"]["title"], "Ready to take bills")
-        self.many.run(app.PASS)
+        self.assertEqual(self.many.run(app.PASS)["a.example"], {"ready": 1})                 # the pass ran, and found it as it was
         self.assertEqual(w.site.kept[bills.BILLER][w.biller]["ready"], 1)
 
     def test_a_page_finds_its_retailer_by_the_secret_that_signed_it(self):
