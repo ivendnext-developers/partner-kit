@@ -139,11 +139,14 @@ class Owed(T.Base):
             self.assertFalse([b for _, b in self.s.inserts if NEW & set(b)])
             asked = {f for r in self.s.reads if r[0] == "rows" for f in r[2]}
             self.assertFalse(asked & {"difference", "custom_currency", "custom_is_counted", "custom_team", "amount_owed"})
+            self.assertEqual([len([r for r in self.s.reads if r[:2] == ("rows", dt)]) for dt in ("POS Closing Entry", "Mode of Payment")],
+                             [1, 1])                              # neither the cancelled closes nor the uncounted methods
             bodies.append((said, sorted(self.s.inserts, key=str), self.safe()["summary"], self.safe()["expected"]))
             reads.append(sorted(map(str, self.s.reads)))
         self.assertEqual(bodies[0], bodies[1])
         self.assertEqual(bodies[0], bodies[2])
-        self.assertEqual(reads[0], reads[2])
+        self.assertEqual([r for r in reads[0] if "Warehouse" not in r], [r for r in reads[2] if "Warehouse" not in r])
+        self.assertEqual(sum("Warehouse" in r for r in reads[2]), 2)       # refused by the two new names, asked again without them
 
     def test_o3_no_name_on_a_teams_day_nor_where_the_day_is_not_found(self):
         self.s.openings[0]["custom_team"] = "Morning"
@@ -182,6 +185,8 @@ class Owed(T.Base):
         r["explanation"] = "a note short"
         self.steps.take(n, "Keep as owed", MANAGER)
         self.assertEqual((r[cof.MARK], self.refused(r), self.listed()), ("Owed", [], [n]))
+        self.assertEqual(sorted(self.steps.offered(n, TREASURY)), ["Mark as paid", "Send back"])
+        self.assertEqual(self.steps.offered(n, "Accounts User"), {})
         self.assertEqual(sorted(self.steps.offered(n, MANAGER)), ["Mark as paid", "Send back"])
         self.steps.take(n, "Mark as paid", MANAGER)
         self.assertEqual((r[cof.MARK], self.listed(), self.steps.offered(n, MANAGER)), ("Paid", [], {}))
@@ -201,6 +206,10 @@ class Owed(T.Base):
             self.assertNotIn("Keep as owed", self.steps.offered(over, role))
         old = self.s.record(cof.REV, "VAR-BEFORE", route="Store", workflow_state=cof.R_OPEN)          # made before the update
         self.assertEqual(sorted(self.steps.offered(old["name"], MANAGER)), ["Accept", "Send to treasury"])
+        self.steps.take("VAR-BEFORE", "Accept", MANAGER)            # accepted with nothing owed: no way back, as before
+        self.assertEqual(self.steps.offered("VAR-BEFORE", TREASURY), {})
+        self.steps.take(over, "Send to treasury", MANAGER)
+        self.assertEqual(sorted(self.steps.offered(over, TREASURY)), ["Accept"])
         self.setUp()
         self.s.warehouses[0]["pp_cof_treasury_above"] = 20.0
         self.says()
@@ -242,8 +251,10 @@ class Owed(T.Base):
             first = f"This till day was closed again: review {n} is for the close that was cancelled. {words} " if words else ""
             self.assertEqual((r["amount_owed"], r["why"], r.get("owed_by")),
                              (15.0, first + why, None if words else "cashier-1@shop.example"), step)
-            told = f"Review {n} is owed for a cancelled close: send it back and accept it. "
-            self.assertEqual(said.startswith(told), step == "Keep as owed", said)
+            told = {None: "is for a cancelled close: accept it, do not keep it as owed.", "Accept": None,
+                    "Keep as owed": "is owed for a cancelled close: send it back and accept it.",
+                    "Mark as paid": "was paid for a cancelled close: ask treasury to reopen it."}[step]
+            self.assertTrue(said.startswith(f"Review {n} {told} " if told else "Expected"), said)
 
     def test_o10_a_new_count_that_adds_up_still_says_the_first_is_owed(self):
         self.says()
@@ -256,6 +267,41 @@ class Owed(T.Base):
         self.steps.take(n, "Send back", MANAGER)
         self.steps.take(n, "Accept", MANAGER)
         self.assertNotIn(n, self.says())
+
+    def test_o13_a_close_cancelled_and_counted_again_days_later_still_names_the_first(self):
+        """The 9th's close is cancelled once the 9th and the 10th are closed, and counted again on the 12th."""
+        self.says()
+        n = self.name()
+        self.steps.take(n, "Keep as owed", MANAGER)
+        self.safe().update(workflow_state=cof.S_CLOSED, counted=54350.0)
+        self.s.safe_day("SAFE-2", day="2026-12-10", state=cof.S_CLOSED, counted=54350.0, **{cof.SINCE_0_2: 0, cof.SINCE_0_4: 0, cof.MARK: "Closed"})
+        self.s.safe_day("SAFE-3", day="2026-12-12", **{cof.SINCE_0_2: 0, cof.SINCE_0_4: 0, cof.MARK: None})
+        (c,) = [c for c in self.s.closes if c["name"] == "OPE-1-CL"]
+        for counted, close in ((11950.0, "OPE-1-CL-1"), (12000.0, "OPE-1-CL-2")):          # the same 50 short; then nothing missing
+            c["docstatus"] = 2
+            self.s.shut("OPE-1", close, "Till 1", "2026-12-12", {"Cash": (12000.0, counted)})
+            code, out = self.press(name="SAFE-3")
+            self.assertEqual(code, 200, out)
+            self.assertIn(f"Review {n} is owed for a cancelled close", out["message"]["body"])
+            c = self.s.closes[-1]
+        r = self.review("OPE-1-CL-1")
+        self.assertIn(f"review {n} is for the close that was cancelled", r["why"])
+        self.assertIsNone(r.get("owed_by"))
+
+    def test_o14_the_difference_beside_the_amount_has_its_last_decimal(self):
+        for p in self.s.profiles:
+            p["currency"] = "KWD"
+        for r in self.s.close_rows:
+            r["custom_currency"] = "KWD"
+            if r["parent"] == "OPE-1-CL" and r["mode_of_payment"] == "Cash":
+                r.update(closing_amount=11993.875, difference=-6.125)
+        self.says()
+        self.assertEqual((self.review()["difference"], self.review()["amount_owed"]), (-6.125, 1.125))
+
+    def test_o15_a_new_count_that_adds_up_says_so_of_a_review_nobody_decided_too(self):
+        self.says()
+        self.closed_again(12000.0)
+        self.assertTrue(self.says().startswith(f"Review {self.name()} is for a cancelled close: accept it, do not keep it as owed. "))
 
     def test_o11_who_was_named_what_happened_and_the_payments_are_never_read(self):
         self.says()
@@ -304,6 +350,13 @@ class Manifest(unittest.TestCase):
                          ["Retail Manager", "Accounts Manager", "Accounts Manager", "Desk User", "Accounts Manager"])
         (lock,) = [r for r in M["save_rules"] if r["rule_name"] == "PP COF review locked once accepted"]
         self.assertNotIn("payments", lock["locked_fields"])
+        (d,) = [d for d in M["doctypes"] if d["name"] == "PP COF Variance Review"]
+        self.assertFalse(next(x for x in d["fields"] if x["fieldname"] == "payments").get("read_only"))
+        # who reads, and who writes, a review that names a person: the roles it had
+        self.assertEqual({p["role"]: (p.get("read"), p.get("write")) for p in d["permissions"]},
+                         {"Retail Manager": (1, 1), "Accounts Manager": (1, 1), "Accounts User": (1, 0), "System Manager": (1, 1),
+                          "PP COF Integration": (1, 1)})
+        self.assertEqual({r["mode"] for r in M["save_rules"]}, {"refuse"})          # a flag would keep a shortage with no name
         ids = [t["workflow_builder_id"] for t in w["transitions"]]
         self.assertEqual(len(ids), len(set(ids)))
 
@@ -311,6 +364,8 @@ class Manifest(unittest.TestCase):
         (r,) = [r for r in M["reports"] if r["name"] == "PP COF Shortages owed"]
         self.assertEqual((sorted(r["roles"]), r["add_total_row"], r["filters"]),
                          (["Accounts Manager", "Accounts User", "Retail Manager"], 1, [["finished_as", "=", "Owed"]]))
+        self.assertEqual(r["columns"], ["owed_by", "owed_name", "store", "terminal", "close_date", "difference", "amount_owed", "currency",
+                                        "explanation", "payments"])                 # a saved list fetches these alone: no currency, the wrong sign
         self.assertNotIn("planning_screens", M)                   # what happened, never a planning tool
 
 

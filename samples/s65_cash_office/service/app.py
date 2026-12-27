@@ -293,6 +293,18 @@ class Service:
         out.update(self.side(t0, **calls))
         return out
 
+    def store_settings(self, door, store: str, new: bool, t: float) -> list[dict]:
+        """The store's own settings, by name. A site not yet updated lacks 0.6's two and refuses a read that names one:
+        asked again without them, and a refusal of another cause is raised then."""
+        fields = ["name", "company", cof.FIELD + "treasury_above"] + ([cof.FIELD + "expenses_above"] if new else [])
+        read = lambda more: door.rows("Warehouse", fields + more, [["name", "=", store]], timeout=t)
+        try:
+            return read([cof.FIELD + "keep_owed", cof.FIELD + "forgive_first"])
+        except TenantError as e:
+            if e.code not in (403, 417):
+                raise
+        return read([])
+
     def work_safe(self, door, d: dict, t0: float) -> tuple[dict, list[dict], str, dict]:
         """(what to write on the safe day, the reviews to make, the words when nothing can be worked out, the day)."""
         store, date = d.get("store"), str(d.get("date") or "")[:10]
@@ -315,8 +327,7 @@ class Service:
                                        order_by="date asc", limit=1, timeout=t) if marked else [],
             pickups=lambda t: door.rows("Reason Code Master", ["name"], [[cof.FIELD + "pickup", "=", 1]], timeout=t),
             modes=lambda t: door.rows("Mode of Payment", ["name", "type"], [], timeout=t),
-            # never its settings by name: a site not yet updated lacks the newer ones, and a read naming one answers 417
-            wh=lambda t: door.rows("Warehouse", ["*"], [["name", "=", store]], timeout=t),
+            wh=lambda t: self.store_settings(door, store, new, t),
         )
         unclosed = sorted(first["unclosed"] + first["opened"], key=lambda r: str(r.get("date") or ""))
         if unclosed:                    # its count is this day's opening: the chain is never skipped
@@ -350,10 +361,10 @@ class Service:
             before=lambda t: door.rows(cof.SLINE, ["kind", "source", "source_row"], [["parent", "=", prev["name"]]],
                                        parent=cof.SAFE, timeout=t) if prev else [],
             **({"uncounted": lambda t: door.rows("Mode of Payment", ["name"], [["custom_counted", "=", 0]], timeout=t),
-                "cancelled": lambda t: door.rows("POS Closing Entry", ["name", "pos_opening_entry"],
-                                                 [["pos_profile", "in", sorted(day["currencies"])], ["posting_date", ">=", since],
-                                                  ["posting_date", "<=", date], ["docstatus", "=", 2]], timeout=t)
-                if day["currencies"] else []} if keep else {}),
+                # by till day, never by date: a close may be cancelled and counted again days later, after another safe day closed
+                "cancelled": lambda t: self._in(door, "POS Closing Entry", ["name", "pos_opening_entry"], "pos_opening_entry",
+                                                opening_names + [c.get("pos_opening_entry") for c in day["closes"]], t0,
+                                                filters=[["docstatus", "=", 2]])} if keep else {}),
         )
         cur = day["currency"]
         worked, methods = cof.safe_lines(day["openings"], rows["balance"], rows["moves"],
@@ -384,7 +395,7 @@ class Service:
 
     def owed(self, door, reviews: list[dict], day: dict, rows: dict, forgive, t0: float) -> tuple[list[dict], str]:
         """0.6, a store that keeps shortages as owed: (each new review with what would be owed, why, and a proposed name;
-        what the press says of one kept for a close that was cancelled since). A till day's team is read only when
+        what the press says of one that stands for a close cancelled since). A till day's team is read only when
         something is owed."""
         old = [c["name"] for c in rows["cancelled"] if c.get("name")]
         before = cof.owed_before(self._in(door, cof.REV, ["name", "close", "workflow_state", cof.MARK, "amount_owed"], "close",
@@ -393,15 +404,15 @@ class Service:
         till_day = {c.get("name"): c.get("pos_opening_entry") for c in day["closes"]}
         worked = []
         for r in reviews:
-            cur = day["currencies"].get(r["till"]) or ""
-            worked.append((r, cur, *cof.owed_of([x for x in rows["counted"] if x.get("parent") == r["close"]], cur, forgive,
-                                                uncounted)))
+            cur, own = day["currencies"].get(r["till"]) or "", [x for x in rows["counted"] if x.get("parent") == r["close"]]
+            r["difference"] = sum((cof.exact(x.get("difference")) for x in own), cof.ZERO)     # beside the amount, to its last decimal
+            worked.append((r, cur, *cof.owed_of(own, cur, forgive, uncounted)))
         teams = {o["name"]: o.get("custom_team") or "" for o in self._in(
             door, "POS Opening Entry", ["name", "custom_team"], "name", [till_day[r["close"]] for r, _, owed, _ in worked if owed],
             t0) if o.get("name")}
         out = [cof.owed_review(r, owed, why, cur, r["cashier"], teams.get(till_day[r["close"]]),
                                before.get(till_day[r["close"]]) or []) for r, cur, owed, why in worked]
-        return out, cof.still_owed_words(before)
+        return out, cof.cancelled_words(before)
 
     def make_reviews(self, door, reviews: list[dict], stuck: list[dict], t0: float) -> int:
         """Each new review, side by side, made in *To review*; one above the store's threshold is then moved to *With

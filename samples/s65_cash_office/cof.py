@@ -378,11 +378,16 @@ def owed_before(reviews: list[dict], cancelled: list[dict]) -> dict[str, list[di
     return out
 
 
-def still_owed_words(before: dict[str, list[dict]]) -> str:
-    """What the press says while a shortage is kept as owed for a close that was cancelled since: the new count may add up
-    and make no review, so nothing else would say it."""
-    names = [r["name"] for rows in before.values() for r in rows if r.get(MARK) == REV_OWED]
-    return f"Review {_and(names)} is owed for a cancelled close: send it back and accept it. " if names else ""
+def cancelled_words(before: dict[str, list[dict]]) -> str:
+    """What the press says while a review with an amount stands for a close that was cancelled since: the new count may add
+    up and make no review, so nothing else would say it."""
+    out = ""
+    for mark, words in ((REV_OWED, "is owed for a cancelled close: send it back and accept it."),
+                        (REV_PAID, "was paid for a cancelled close: ask treasury to reopen it."),
+                        (None, "is for a cancelled close: accept it, do not keep it as owed.")):
+        names = [r["name"] for rows in before.values() for r in rows if (r.get(MARK) or None) == mark]
+        out += f"Review {_and(names)} {words} " if names else ""
+    return out
 
 
 def owed_review(review: dict, owed: Decimal, why: str, till_currency: str, opener: str, team, before: list[dict]) -> dict:

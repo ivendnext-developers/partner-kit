@@ -1298,7 +1298,7 @@
     {
      "fieldname": "sb_owed",
      "fieldtype": "Section Break",
-     "label": "Shortage kept as owed",
+     "label": "Shortage, if kept as owed",
      "depends_on": "why"
     },
     {
@@ -1331,7 +1331,7 @@
      "in_standard_filter": 1,
      "no_copy": 1,
      "depends_on": "amount_owed",
-     "description": "Who owes it. Save, then choose Keep as owed from Actions, or Accept when nobody should pay."
+     "description": "Who owes it, if it is kept as owed. Save before you take the next step from Actions."
     },
     {
      "fieldname": "owed_name",
@@ -2373,7 +2373,9 @@
      "next_state": "PP COF To review",
      "allowed": "Accounts Manager",
      "allow_self_approval": 1,
-     "workflow_builder_id": "action-13"
+     "workflow_builder_id": "action-13",
+     "condition": "(doc.amount_owed or 0) > 0",
+     "condition_words": "the review says an amount is owed"
     },
     {
      "state": "PP COF Paid",
@@ -2937,7 +2939,7 @@
     "explanation",
     "owed_by"
    ],
-   "message": "This review was decided: its explanation and who owes it stay as they were. Send it back (Actions) to change them."
+   "message": "This review was decided: its explanation, and who owes it, stay as they were. Where Actions has Send back or Reopen, take it first."
   },
   {
    "rule_name": "PP COF review explained to keep as owed",
@@ -3353,6 +3355,7 @@
     "close_date",
     "difference",
     "amount_owed",
+    "currency",
     "explanation",
     "payments"
    ],
