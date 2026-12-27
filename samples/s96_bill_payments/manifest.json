@@ -645,7 +645,7 @@
      "fieldtype": "Link",
      "label": "Bill payment",
      "options": "PP BIL Bill Payment",
-     "description": "Open it first: if it reads Cancelled, the biller has given it back since. It holds the whole account number.",
+     "description": "It holds the whole account number. If it reads Cancelled, the biller has given it back since, unless you are asked because the biller paid it after it was closed.",
      "permlevel": 1,
      "read_only": 1
     },

@@ -79,6 +79,7 @@ Head office asks the biller and records the answer under **Actions**: *Biller do
 - **The workflow writes a mark** (`finished_as`) on its two ended states and empties it on the first. The service reads the mark and never a state's name, so the retailer can add a step before or after. A state with no **Update Field** keeps the mark it arrived with.
 - **A person who takes a step you gave to another role** also needs *Bill payments manager*, or that role needs Read and Write on *Bill payment query* at level 0 and Read at level 1.
 - **The service makes a query and never moves it.** Its role has no *write* at level 0 there.
+- **Why you are asked** comes first. A payment the biller took after it was closed reads *Cancelled* or *Refused* while the biller still has the money: only *Biller keeps it* counts it as paid.
 - On a query about an unsettled payment, the biller's service is asked once more before the answer counts.
 
 ## Bills by day
