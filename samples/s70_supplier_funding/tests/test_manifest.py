@@ -44,6 +44,14 @@ class ManifestTest(unittest.TestCase):
         self.funding = {f["fieldname"]: f for f in self.types[spf.FUNDING]["fields"]}
         self.claim = {f["fieldname"]: f for f in self.types[spf.CLAIM]["fields"]}
 
+    def test_the_planning_page_lists_the_two_reports_and_the_coming_offers_short_of_stock(self):
+        self.assertEqual(self.m["planning_screens"], [
+            {"kind": "report", "name": "PP SPF Offer checks", "line": {"number_card": "PP SPF Offers short of stock", "text": "Coming offers short of stock: {0}"}},
+            {"kind": "report", "name": "PP SPF Promotion results"}])
+        (c,) = self.m["number_cards"]
+        self.assertEqual((c["document_type"], c["function"], c["filters"]), (spf.FUNDING, "Count", [["check_short", ">", 0], ["start_date", "Timespan", "next 30 days"]]))
+        self.assertEqual((self.funding["check_short"]["fieldtype"], self.funding["start_date"]["fieldtype"]), ("Int", "Date"))
+
     def test_the_kits_checker_passes_it(self):
         self.assertEqual(validate(self.m), [])
 

@@ -32,6 +32,13 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((self.m["app"], self.m["prefix"]), ("pp_btg", btg.PREFIX))
         self.assertEqual(sorted(self.types), sorted([btg.SUGGESTION, btg.TALLY, btg.TALLY_LINE, btg.RUN]))
 
+    def test_the_planning_page_lists_the_suggestions_with_how_many_wait_for_a_decision(self):
+        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": btg.SUGGESTION, "line": {
+            "number_card": "PP BTG Suggestions to decide", "text": "Suggestions to decide: {0}"}}])
+        self.assertTrue(self.types[btg.SUGGESTION].get("description"))          # what its box says while none waits
+        self.assertEqual([(c["name"], c["document_type"], c["function"], c["filters"]) for c in self.m["number_cards"]],
+                         [("PP BTG Suggestions to decide", btg.SUGGESTION, "Count", [["workflow_state", "=", btg.SUGGESTED]])])
+
     def test_the_records_hold_what_the_service_writes(self):
         sugg = set(self.fields[btg.SUGGESTION])
         self.assertTrue({"main_item", "companion", "why_not", *btg.FIGURES} <= sugg)

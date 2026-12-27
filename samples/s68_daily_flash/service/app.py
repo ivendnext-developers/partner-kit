@@ -79,6 +79,7 @@ PERIOD_DAYS = 35                     # a month or season is worked out for this 
 WEEK_KEPT = 7                        # a week, for the seven days after it: eight of them every hour would be three times the reads
 CHUNK_BYTES = 2000                   # an ``in`` list's share of a request line: a customer's site refuses one over 4,094
 ME = "ivendnext_mpos.api.v1.get_logged_user"
+TRADING_DAY = "ivendnext_mpos.api.v1.trading_day"      # from release 27.1.0; an earlier one answers 417
 STALE = "TimestampMismatchError"     # the record was saved after the service read it: the next pass takes it
 BOUGHT_FIELDS = ["name", "pos_profile as till", "posting_date as day", "posting_time as time", "transaction_mode as mode",
                  "custom_pos_recall_reference as before"]       # what an order replaces, or the quotation it came from
@@ -202,6 +203,13 @@ class Tenant:
         """The user this door signs in as."""
         return self._open("GET", f"{self.base}/api/method/{ME}", ME, None, "application/json", timeout).get("message") or ""
 
+    def trading_day(self, day: datetime.date, timeout: float | None = None) -> dict:
+        """The week and the period ``day`` is in, by the retailer's own trading calendar."""
+        got = self._open("GET", f"{self.base}/api/method/{TRADING_DAY}?day={day.isoformat()}", TRADING_DAY, None, "application/json", timeout).get("message")
+        if not isinstance(got, dict) or not {"week", "period"} <= set(got):
+            raise TenantError(f"GET {TRADING_DAY} -> an answer with no data")
+        return got
+
     def report(self, name: str, filters: dict, timeout: float | None = None) -> dict:
         """``run_report``: the report's columns and rows, as the integration user reads them."""
         body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters)}).encode()
@@ -308,11 +316,26 @@ class Service:
         kept = self._zones.get(site)
         if not kept or self.clock() - kept[0] >= ZONE_KEEP_S:
             got = door.doc("System Settings", "System Settings", timeout=t.left()) or {}
-            kept = self._zones[site] = (self.clock(), (zone_of(got.get("time_zone") or SITE_DEFAULT_ZONE), got.get("first_day_of_the_week") or ""))
+            kept = self._zones[site] = (self.clock(), (zone_of(got.get("time_zone") or SITE_DEFAULT_ZONE), got.get("first_day_of_the_week") or ""), {})
         return kept[1]
 
     def zone(self, door, site: str, t: Clock):
         return self.settings(door, site, t)[0]
+
+    def calendar(self, door, site: str, day: datetime.date, t: Clock) -> tuple:
+        """(the day its week starts on, its trading period or None) of ``day``, asked of the site's own trading calendar (0.9) once and
+        kept as the settings are. A site on a release without it, or one that refuses it to the app, has the weeks of its System
+        Settings and calendar months."""
+        starts = self.settings(door, site, t)[1]
+        kept = self._zones[site][2]
+        if day not in kept:
+            try:
+                kept[day] = periods.calendar_of(door.trading_day(day, timeout=t.left()))
+            except TenantError as e:
+                if e.code not in (403, 404, 417):
+                    raise
+                kept[day] = starts, None
+        return kept[day]
 
     def site_now(self, door, site: str, t: Clock) -> datetime.datetime:
         """The site's own date and time."""
@@ -582,31 +605,35 @@ class Service:
     # ---- a week's, a month's and a season's sales against their targets (0.4, weeks 0.6) ---------------------------
 
     def pass_periods(self, door, site: str, today: datetime.date, t: Clock) -> dict:
-        """The month of yesterday, and its week with the seven before it, made for each company with a flash and a target in them, and every period worked out that ended
+        """The month of yesterday (the trading calendar's period, where the retailer keeps one), and its week with the seven before it, made for each company with a flash and a target in them, and every period worked out that ended
         no more than ``PERIOD_DAYS`` days ago (a week ``WEEK_KEPT``), that someone made or changed, that holds a flash saved in the last two days, or that was last
         worked out before the site had the figures of 0.5, 0.6's kind or 0.8's weeks. The weeks first: the others read them."""
         yesterday, out = today - datetime.timedelta(days=1), {"made": 0, "written": 0}
         me = door.me(t.left())
         have = door.rows(fls.PERIOD, ["*"], [], timeout=t.left())       # every field: a site not updated lacks ``at_rate``, and refuses its name
-        name, first, last = periods.month_of(yesterday)
+        starts, now = self.calendar(door, site, yesterday, t)
+        name, first, last = now or periods.month_of(yesterday)
         within = [first.isoformat(), last.isoformat()]
-        weeks = periods.weeks_of(yesterday, self.settings(door, site, t)[1])
+        weeks = periods.weeks_of(yesterday, starts)
         flashes = door.rows(fls.REPORT, ["company", "flash_date", "target"], [
             ["flash_date", "between", [min(first, weeks[-1][1]).isoformat(), within[1]]]], timeout=t.left())
         sold = {r.get("company") for r in flashes if str(r["flash_date"])[:10] >= within[0]}
         there = {r["company"] for r in have if (str(r["from_date"])[:10], str(r["to_date"])[:10]) == tuple(within)}
         for company in sorted(sold - there - {None}):
             if self.targets_of(door, self.warehouses(door, company, t), first, last, t):
-                try:
-                    have.append(door.insert(fls.PERIOD, {"period_name": name, "company": company, "from_date": within[0], "to_date": within[1]},
-                                            timeout=t.left()))
-                    out["made"] += 1
-                except TenantError as e:
-                    if e.code != 409:       # someone's own period has the month's name, with other dates: theirs stands
-                        raise
+                # a trading period keeps its number when the retailer corrects the calendar, with other dates: the second name is for that
+                for called in [name, f"{name}, {periods.short(first)} to {periods.short(last)}"][:2 if now else 1]:
+                    try:
+                        have.append(door.insert(fls.PERIOD, {"period_name": called, "company": company, "from_date": within[0], "to_date": within[1]},
+                                                timeout=t.left()))
+                        out["made"] += 1
+                        break
+                    except TenantError as e:
+                        if e.code != 409:       # someone's own period has the month's name, with other dates: theirs stands
+                            raise
         if any("stores_behind" in r for r in have):         # a site not updated could not tell a week from a month: it gets none
             out["made"] += self.make_weeks(door, weeks, [r for r in flashes if fls._num(r.get("target"))], have, me, t)
-        noted = self.file_notes(door, have, self.settings(door, site, t)[1], me, t)         # before the figures move: as the writer saw them
+        noted = self.file_notes(door, have, starts, me, t)         # before the figures move: as the writer saw them
         seen = {"lines": {}, "stores": set(), "shares": {}, "weeks": None}
         if any("two_weeks" in r for r in have):
             seen["weeks"] = {(r["company"], str(r["from_date"])[:10], str(r["to_date"])[:10]): r["name"] for r in have}
@@ -727,15 +754,15 @@ class Service:
             lambda: door.rows(fls.REPORT, ["name"], so_far, timeout=t.left()),
             by_store(("sales", "target", "last_year"), ("store", "is", "set")), by_store(("sales",), ("target", ">", 0)),
             by_store(("sales", "last_year"), ("like_for_like", "=", 1))])
-        places = self.warehouses(door, company, t)
+        places, (starts, now) = self.warehouses(door, company, t), self.calendar(door, site, yesterday, t)
         whole = self.targets_of(door, places, first, last, t) if last >= first else []
         new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
                               (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
-        new["kind"] = periods.kind_of(first, last, self.settings(door, site, t)[1], doc.get("owner") == me)
+        new["kind"] = periods.kind_of(first, last, starts, doc.get("owner") == me, now, yesterday)
         seen["lines"][name] = new["lines"]
         seen["shares"][name] = periods.shares_of(new)
         if seen["weeks"] is not None:
-            periods.add_weeks(new, self.two_weeks(door, site, company, first, min(last, yesterday), seen, t))
+            periods.add_weeks(new, self.two_weeks(door, starts, company, first, min(last, yesterday), seen, t))
         seen["stores"] |= {x["store"] for x in new["lines"]} & {w["name"] for w in places if not w.get("is_group")}
         if not periods.changed(doc, new) and doc.get("modified_by") == me:
             return 0
@@ -747,11 +774,11 @@ class Service:
             return 0
         return 1
 
-    def two_weeks(self, door, site: str, company: str, first: datetime.date, upto: datetime.date, seen: dict, t: Clock) -> list:
+    def two_weeks(self, door, starts: str, company: str, first: datetime.date, upto: datetime.date, seen: dict, t: Clock) -> list:
         """(its name, ``shares_of`` it) for each of the last two whole weeks ended by ``upto``, from the weeks' own records: those this pass worked
         out are in ``seen``, an older one is read once. None before the period's first day."""
         out = []
-        for name, a, b in periods.last_two(upto, self.settings(door, site, t)[1]) if upto >= first else []:
+        for name, a, b in periods.last_two(upto, starts) if upto >= first else []:
             record = seen["weeks"].get((company, a.isoformat(), b.isoformat()))
             if record and record not in seen["shares"]:
                 seen["shares"][record] = periods.shares_of(door.doc(fls.PERIOD, record, timeout=t.left()))

@@ -24,6 +24,7 @@ C = "test_core."
 O, R = "test_orders.Orders.", "test_retailer_steps.RetailerSteps."
 MF = "test_manifest.ManifestTest."
 V, PE, VP, PP_, WK = "test_visitors.Visitors.", "test_periods.Periods.", "visits.py", "periods.py", "test_weeks.Weeks."
+CL = "test_calendar.Calendar."
 NT, TW = "test_notes.Notes.", "test_two_weeks.TwoWeeks."
 
 CANARIES = [
@@ -257,6 +258,17 @@ CANARIES = [
     ("the same seven days are there already", S, "(x, y) == (first, last) or ours", "ours", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
     ("no target, no week", S, '[r for r in flashes if fls._num(r.get("target"))]', "flashes", WK + "test_w9_each_company_its_own_week_in_its_own_currency_and_none_with_no_target"),
     ("a finished week is let go after seven days", S, "WEEK_KEPT = 7 ", "WEEK_KEPT = 35 ", WK + "test_w4_eight_weeks_the_first_time_and_an_old_one_is_left_alone_after"),
+    ("the month is the trading calendar's", S, "name, first, last = now or periods.month_of(yesterday)", "name, first, last = periods.month_of(yesterday)", CL + "test_c1_the_month_is_the_trading_calendars_period"),
+    ("a calendar month is named by the app, in one language", PP_, 'None if answer.get("pattern") in (None, "", BY_MONTH) else', 'None if answer.get("pattern") in (None, "") else', CL + "test_c2_with_nothing_set_and_on_a_release_without_it_all_is_as_before"),
+    ("one month runs at a time", PP_, "    if now and running:", "    if False:", CL + "test_c3_a_calendar_set_in_the_middle_of_a_month_leaves_one_month_running"),
+    ("a trading period that is over stays a month", PP_, " or (ours and not running and (last - first).days + 1 in TRADING) else", " else", CL + "test_c7_kinds"),
+    ("a period still running is no month once the calendar is gone", PP_, "ours and not running and", "ours and", CL + "test_c9_back_to_calendar_months_while_a_period_runs_leaves_one_month_running"),
+    ("a corrected calendar's period is made", S, "[:2 if now else 1]", "[:1]", CL + "test_c8_a_calendar_corrected_while_its_period_runs_makes_the_period_again_with_its_new_days"),
+    ("the calendar's own address", S, "{TRADING_DAY}?day=", "{TRADING_DAY}?date=", CL + "test_c10_the_door_asks_the_sites_own_address_and_takes_no_half_answer"),
+    ("a release without the calendar goes on as before", S, "if e.code not in (403, 404, 417):", "if e.code not in (403, 404):", CL + "test_c4_a_refusal_is_no_calendar_and_an_outage_is_not"),
+    ("an outage is no calendar month", S, "if e.code not in (403, 404, 417):", "if False:", CL + "test_c4_a_refusal_is_no_calendar_and_an_outage_is_not"),
+    ("the calendar is asked once a pass", S, "        if day not in kept:", "        if True:", CL + "test_c5_the_calendar_is_asked_once_a_pass"),
+    ("the line counts the month that is running", "manifest.json", '     "to_sell",\n     ">",', '     "to_sell",\n     ">=",', MF + "test_0_9_the_planning_page_lists_the_periods_with_their_stores_behind_and_the_targets_as_set_up"),
     ("a sale of seven days stays a season", PP_, 'and (ours or starts_on(first, starts))', "", WK + "test_w8_a_persons_own_week_stands_and_one_on_other_days_is_no_hindrance"),
     ("the app's own week stays one", PP_, "and (ours or starts_on", "and (starts_on", WK + "test_w7_another_first_day_makes_no_week_over_the_ones_there_until_they_are_deleted"),
     ("seven days are a week", PP_, "(last - first).days == 6", "(last - first).days == 7", WK + "test_w10_kinds"),

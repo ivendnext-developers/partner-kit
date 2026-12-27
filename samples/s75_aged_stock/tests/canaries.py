@@ -33,6 +33,13 @@ T6 = "test_since."
 T7 = 'test_split.'
 
 CANARIES = [
+    ("a review with nothing decided is not proposed", "manifest.json",
+     '"next_state": "PP AGS Proposed",\n     "allowed": "PP AGS Reviewer",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1",\n     "condition": "[l for l in doc.lines if l.treatment]"',
+     '"next_state": "PP AGS Proposed",\n     "allowed": "PP AGS Reviewer",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1",\n     "condition": "doc.lines"',
+     M + "ManifestTest.test_a_review_with_nothing_decided_is_not_proposed_and_the_form_says_what_to_do"),
+    ("a half-filled transfer can be saved before Propose", "manifest.json",
+     '"field": "parent.workflow_state",\n     "operator": "=",\n     "value": "PP AGS Proposed"', '"field": "parent.workflow_state",\n     "operator": "=",\n     "value": "PP AGS Draft"',
+     M + "ManifestTest.test_a_transfer_without_a_store_is_refused_in_words_at_propose_and_at_no_save_before"),
     ("the nearest group with a figure", R,
      '            out[g["name"]] = int(num(max(above, key=lambda h: num(h.get("lft")))[field("days")]))',
      '            out[g["name"]] = int(num(min(above, key=lambda h: num(h.get("lft")))[field("days")]))',

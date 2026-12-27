@@ -120,7 +120,7 @@ A note stays when its month ends. Desk refuses to delete a period that has notes
 
 ## Limits
 
-- **Last year** is the same weekday 52 weeks back. A different retail calendar (weeks numbered from a trading year, months of four and five weeks) is a partner's version.
+- **Last year** is the same weekday 52 weeks back. From release 27.1.0 the months are the periods of the retailer's *Retail Trading Calendar*, where one is kept (`calendar` in `service/app.py`); its same day last year is 52 weeks back too.
 - **The day** is the site's: its time zone.
 - **An order delivered by the back office and not billed yet** is not in the flash: it counts on the day of its invoice.
 - **An opening invoice** is no sale, this year or last: it brings over what a customer owed in the old system.
