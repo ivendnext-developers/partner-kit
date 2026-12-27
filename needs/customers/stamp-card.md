@@ -11,7 +11,7 @@ recipe: recipes/stamp_cards.md
 sample: samples/s97_stamp_cards
 request: -
 related: voucher-for-the-next-visit, loyalty-ours, lucky-draw
-verified: 2026-12-27 · laptop tests and canaries
+verified: 2026-12-27 · bench
 ---
 ## What you build
 A campaign record in iVendNext Desk and a service that answers the check before payment, a till key, the line after payment and a page for the customer. The customer's own till sales are the stamps and the retailer's coupon is the reward, so your service stores nothing and never sends an amount.

@@ -9,11 +9,17 @@ A retailer runs a stamp card on its own tills. A customer named on the sale gets
 | Where | What happens |
 |---|---|
 | **Stamp campaign**, in iVendNext Desk | the days to collect and the last day to swap, what one stamp takes, the goods that count, the tills and customer groups that take part, and the steps: a number of stamps, a coupon, the reward in the customer's words. **Start**, **Pause** and **Resume** are under **Actions** |
-| the till's **Stamp card** key | the stamps the customer holds, the rewards reached with their codes, and the next one |
+| the till's **Stamp card** key | the stamps the customer holds, the rewards they are enough for with their codes, and the next one |
 | the coupon box and **Checkout** | a reward's code is taken for a customer who holds its stamps, else refused in words that say what to do |
 | after payment, and on the receipt | *+2 stamps. You hold 9.*, or *No stamps: no customer on this sale.* |
 | **Stamp card**, in iVendNext Desk | one customer's stamps earned, swapped and held, with the sales they came from |
-| the customer's page | stamps held, both last days, and what each reward still needs, in English, Arabic or Spanish. No name, no purchase and no code |
+| the customer's page | stamps held, what earns one, what each reward still needs or leaves, and both last days, in English, Arabic or Spanish. No name, no purchase and no code |
+
+![A campaign's rewards: each a number of stamps, a coupon and the customer's words for it](screenshots/01_rewards.png)
+
+![The Stamp card key at the till: 13 stamps, what they are enough for, and what the next reward still needs](screenshots/02_till_key.png)
+
+![The customer's page on a phone: 14 stamps, what each reward leaves or still needs, and the last days](screenshots/03_customers_page.png)
 
 **Industries:** Grocery, Pharmacy
 
@@ -44,7 +50,7 @@ More: the [recipe](../../recipes/stamp_cards.md).
 
 **The customer sets, in this order:**
 
-1. Make a coupon for each reward, with the campaign's stores and its last day to swap as *End Date*. Give the coupon the same *Name* as its *Coupon Code*, so the campaign's list reads as what the cashier types. Making a coupon starts with the administrator, who can give that right to whoever runs campaigns.
+1. Make a coupon for each reward, with the campaign's stores and its last day to swap as *End Date*. Give the coupon the same *Name* as its *Coupon Code*, so the campaign's list reads as what the cashier types. Making a coupon starts with the administrator, who can give that right to whoever runs campaigns: *Create* and *Write* on **Coupon**, and *Read* on **Warehouse**, **Item Group** and **Item**, which the coupon's form looks up.
 2. A coupon counts in the store's *Cumulative Discount Threshold (%)* in **Retail Setting** (15 as shipped, or the POS Profile's own). A reward that takes more than that off a sale asks for a manager. Raise it if a cashier should give rewards alone.
 3. Give the role *Stamp card manager* to the people who run campaigns. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile.
 4. Make a **Stamp campaign** and choose **Start** under **Actions**.

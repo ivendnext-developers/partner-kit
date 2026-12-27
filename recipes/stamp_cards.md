@@ -40,6 +40,8 @@ One record the retailer makes in Desk, *Stamp campaign*: its days, what one stam
 
 Measured on our test bench, with a coupon on each: a sale of three lines, an order handed over, one changed once and twice, one canceled, a sale paid in full and handed over later, and a return from each.
 
+Say each reward the stamps are *enough for*, joined with *or*. In our walk a cashier read *Reached: 6, 10, 15* as all three at once.
+
 ## The check that lets a reward through
 
 Your service answers the [check before payment](../contracts/pages/partner_check.md). The till asks it when the coupon is entered, when a customer is put on a sale that carries one, and at **Checkout**.
@@ -58,7 +60,7 @@ A reward's code works like any coupon's wherever your check is not asked: a till
 ## Tell the customer
 
 - **At the till** (`earn/1`): *+2 stamps. You hold 9.* after payment and on the receipt. The till asks after a sale, not after an order or a return.
-- **A page of their own.** The link carries the card's number and a signature after `#`, and has no end date. It shows stamps, days and rewards: no name, no purchase and no code, since a code works wherever the check is not asked. It closes when the till stops giving the reward.
+- **A page of their own.** The link carries the card's number and a signature after `#`, and has no end date. It shows the stamps, what earns one, what each reward still needs or leaves, and the last days: no name, no purchase and no code, since a code works wherever the check is not asked. It closes when the till stops giving the reward.
 - **Messages are the retailer's own.** The app ships none. An administrator adds a **Notification** on *Stamp card*, on *Value Change* of *Stamps held*, by e-mail or by the site's SMS settings: *You hold {{ doc.stamps_held }} stamps. Your card: {{ doc.page_link }}*. The card has the customer's phone and e-mail for that, copied by the site; the message's list of recipients offers a field only where its `options` say `Email`, `Phone` or `Mobile`. Save the card with `bulk_update`, which sends no record back, so your service never receives them.
 
 ## Change the steps

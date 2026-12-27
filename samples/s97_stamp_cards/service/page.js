@@ -12,7 +12,7 @@
           collect: "اجمع حتى ", swap: "استبدل حتى ", closed: "انتهت بطاقة الأختام هذه. شكرًا لك.", paused: "بطاقة الأختام هذه متوقفة مؤقتًا.",
           unknown: "هذا الرابط لا يعمل. ربما وصل ناقصًا: افتحه مرة أخرى من رسالتك أو اسأل عند الدفع. أختامك محفوظة.", unavailable: "يرجى المحاولة مرة أخرى بعد دقائق.", wait: "لحظة من فضلك…" },
     es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", one: "sello", steps: "sellos", ready: "Lista. Pídala en la caja. Sellos que le quedan después: ", more: "Faltan: ",
-          spent: "Un sello por cada {n} de compra en una misma compra.", units: "Un sello por cada {n} unidades que compre.", some: " Algunos artículos no cuentan.",
+          spent: "Un sello por cada {n} gastados en una misma compra.", units: "Un sello por cada {n} unidades que compre.", some: " Algunos artículos no cuentan.",
           collect: "Junte sellos hasta el ", swap: "Canjee hasta el ", closed: "Esta tarjeta de sellos ha terminado. Gracias.",
           paused: "Esta tarjeta de sellos está en pausa por ahora.", unknown: "Este enlace no funciona. Puede que haya llegado incompleto: ábralo otra vez desde su mensaje o pregunte en la caja. Sus sellos están a salvo.",
           unavailable: "Inténtelo de nuevo en unos minutos.", wait: "Un momento…" }
