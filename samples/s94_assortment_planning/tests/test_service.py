@@ -222,7 +222,7 @@ class ChangeTest(Case):
         self.d.level("BOOT", "Oak Street", 0, 0, stop=ago(100))
         c = self.d.change("Winter", ("Add", "BOOT", "Oak Street", {"from_date": ahead(30)}), sales_from=ago(360), sales_to=ago(180))
         self.send(c)
-        self.assertIn("1 store still holds some from before. Until it sells there again, Reorder Levels by Store offers to lower its level", self.c(c)["needs_look"])
+        self.assertIn("1 store still holds some from before. Reorder Levels by Store leaves its level alone for the first weeks. If it has not sold there by then, the report offers to lower it", self.c(c)["needs_look"])
 
     def test_a_store_that_never_sold_the_similar_item_takes_the_lowest_of_its_cluster(self):
         self.d.item("OLD")
@@ -284,6 +284,44 @@ class ChangeTest(Case):
         self.assertEqual(self.d.row("HAS", "Oak Street"), (3, 9, 0, None))
         self.assertIn("1 store orders it already, and nothing changes there.", self.line(c)["what_happens"])
         self.assertEqual(self.c(c)["carried_out"], 1)
+
+    def test_a_level_kept_for_its_season_is_ordered_and_keeps_its_figures(self):
+        # train T101: the report leaves such a level alone until a day, and says what its sales alone call for under the names of an item no longer ordered
+        self.d.item("COAT")
+        self.d.sold("COAT", "Oak Street", 90)
+        self.d.level("COAT", "Oak Street", 30, 60, kept=ahead(40))
+        c = self.d.change("Same", ("Add", "COAT", "Oak Street"))
+        self.approve(c)
+        self.assertEqual(self.d.row("COAT", "Oak Street"), (30, 60, 0, None))
+        self.assertIn("1 store orders it already, and nothing changes there.", self.line(c)["what_happens"])
+
+    def test_a_size_ordered_by_its_styles_level_stands_on_it(self):
+        # the level sits on the style, with a maximum and without one, kept for a season and not: nothing is written, and no size gets a row of its own
+        for n, (most, kept) in enumerate(((0, None), (90, None), (0, ahead(40)), (90, ahead(40)))):
+            z = self.d.style(f"BOOT{n}", ("9", "10"))
+            for i in z.values():
+                self.d.sold(i, "Oak Street", 90)
+            self.d.level(f"BOOT{n}", "Oak Street", 30, 60, most, kept=kept)
+            c = self.d.change("Same", ("Add", f"BOOT{n}", "Oak Street"))
+            self.approve(c)
+            self.assertEqual(({p["result"] for p in self.pairs(c) if not p["style"]}, [self.d.row(i, "Oak Street") for i in z.values()]), ({rng.ALREADY}, [None, None]), (most, kept))
+            self.assertEqual((self.d.row(f"BOOT{n}", "Oak Street"), self.c(c)["carried_out"]), ((30, 60, most, None), 1))
+
+    def test_a_season_the_app_started_again_is_ordered_the_day_after(self):
+        # the site keeps a level that starts again for a new item's days: a second change finds it ordered
+        self.d.item("BOOT")
+        self.d.sold("BOOT", "Oak Street", 91)
+        self.d.level("BOOT", "Oak Street", 0, 0, stop=ago(100))
+        self.approve(self.d.change("Winter", ("Add", "BOOT", "Oak Street"), **SEASON))
+        self.run_pass()
+        has = self.d.row("BOOT", "Oak Street")
+        self.assertGreater(has[0], 0)
+        self.d.sold("BOOT", "Oak Street", 900)               # by its sales since, a second start would write another figure
+        c = self.d.change("Again", ("Add", "BOOT", "Oak Street"), **SEASON)
+        self.approve(c)
+        self.run_pass()
+        self.assertEqual(self.d.row("BOOT", "Oak Street"), has)
+        self.assertIn("1 store orders it already, and nothing changes there.", self.line(c)["what_happens"])
 
     def test_a_change_canceled_the_day_before_its_first_day(self):
         self.d.item("OLD")

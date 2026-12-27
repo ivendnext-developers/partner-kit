@@ -116,7 +116,7 @@ class TradingWeeks:
 
     def where_read(self, door, site: Site, company: str, t: week.Trading, weeks: list) -> week.Where:
         """Which stores sold in these weeks and the same weeks a year before, by item group; and what each holds now. Kept in this process for ten minutes, so that the next press answers at once."""
-        k = (getattr(door, "base", ""), company, t.start, tuple(weeks), t.read_at)
+        k = (door.base, company, t.start, tuple(weeks), t.read_at)
         at, got = self.looked.get(k, (0.0, None))
         if not got or time.monotonic() - at > 600:
             tills, stock, *sold = together([

@@ -122,7 +122,7 @@ For open to buy it reads, of each open purchase order, the number, the state and
 
 For the week, and for what an item is worth, it asks the site for sums of what was sold, from the tills' sales (*POS Invoice*) and from the invoices no till made (*Sales Invoice*): the net amount and the units, by item group and day for two years, by item group and store for the weeks on the screen, and by item for the category and the days on *Range plan*.
 
-It opens no customer and no single sale, and reads no cashier and no payment. A store's units on *Range plan* come from the report, and what a budget is made from comes from the stock ledger. It submits nothing. Each store's figures, and each company's sales and stock by item group at cost, are kept in the retailer's own iVendNext (*Range reading*, 14 days), so the page opens at once; the service itself keeps nothing.
+It reads no customer, no cashier, no payment and no sale's number. The sales of a first order's similar item come by item, day and price: where one was sold once that day, that sum is the one sale's. A store's units on *Range plan* come from the report, and what a budget is made from comes from the stock ledger. It submits nothing. Each store's figures, and each company's sales and stock by item group at cost, are kept in the retailer's own iVendNext (*Range reading*, 14 days), so the page opens at once. The service stores none of them: it holds some in memory while it works, and keeps the site's address and keys.
 
 ## Run it
 
@@ -179,6 +179,12 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plan from one app to another, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.12.1
+
+- **A level the site keeps as it was set is an ordered item's.** From release 27.1.0 *Reorder Levels by Store* leaves a level alone that was set for a season, or that starts again, until its day (`kept_until`), and gives what its sales call for under the names it uses for an item no longer ordered. The app read such an item as not ordered: *Range plan* counted no store for it, and a change with that item in it wrote a level from its recent sales over the season's. It now keeps the level, and says that the store orders the item already.
+- **A size ordered by its style's level stands on it.** Where the level sits on the style, a change with a style the store orders already ended *Not started* for its sizes, or gave them a level of their own. It now ends *Already ordered*, and nothing is written.
+- **What of sales and suppliers' invoices is read is said whole,** in `description` in the manifest and under *What it reads and writes*. Nothing more is read, and no right changed.
 
 ### 0.12.0
 

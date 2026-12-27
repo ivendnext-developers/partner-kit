@@ -164,7 +164,9 @@ def has_level(line: dict | None) -> bool:
 
 
 def no_longer_ordered(line: dict | None) -> bool:
-    return bool(line) and line.get("level_from_sales") is not None
+    """The report gives what its sales would call for of an item a store has stopped, and of one whose level it leaves as it was set
+    until a day (``kept_until``: a season's, or one that started again): that one is ordered."""
+    return bool(line) and line.get("level_from_sales") is not None and not line.get("kept_until")
 
 
 def a_day(line: dict, first: datetime.date, last: datetime.date) -> float:
@@ -668,7 +670,7 @@ class Plan:
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
             look += [] if out["first"] else self._from_warehouse(line, start)      # a line with a first order says itself what its warehouse buys
             if self.last < self.today - datetime.timedelta(days=ORDER_LASTS) and (left := {p["store"] for p in start if p.get("returns") and num((self.held.get((p["item"], p["store"])) or {}).get("in_stock")) > 0}):
-                look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Until it sells there again, Reorder Levels by Store offers to lower its level: leave those lines unticked.")
+                look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Reorder Levels by Store leaves its level alone for the first weeks. If it has not sold there by then, the report offers to lower it: leave those lines unticked.")
         if line.get("stop_on"):
             stock, coming = (sum(num((self.held.get((p["item"], p["store"])) or {}).get(k)) for p in leaves) for k in ("in_stock", "on_order"))
             numbers = sorted({x for p in leaves for x in self.orders.get((p["item"], p["store"]), ())})

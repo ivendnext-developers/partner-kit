@@ -599,6 +599,12 @@ class ReadingTest(BuyCase):
         self.run_pass()
         self.assertEqual({(s, self.new["Slate", z]): q for s, got in f["full"]["by"] for (z, *_u), q in zip(f["sizes"], got) if q}, self.first(c))
 
+    def test_a_level_kept_for_its_season_is_ordered_on_the_view_too(self):
+        items, first, last = rng.Items([{"name": "COAT", "item_group": "Shoes"}]), rng.day(DATES["from"]), rng.day(DATES["to"])
+        line = {"sold": 9, "level_now": 30, "qty_now": 60, "level_from_sales": 2, "qty_from_sales": 5}
+        back = lambda r: grid.sized(grid.by_size(items, {"COAT": r}, first, last), {"COAT"}, "Oak Street")["COAT"]      # noqa: E731
+        self.assertEqual((rng.ordered(back({**line, "kept_until": "2027-04-01"})), rng.ordered(back(line))), (True, False))
+
     def test_the_figures_by_size_say_what_the_report_said(self):
         site = app.Site(self.d, self.svc.now())
         seen = self.svc.page_session({"t": self.t["plan"]})[2]
@@ -608,7 +614,7 @@ class ReadingTest(BuyCase):
         back = grid.sized(got, set(want), "Oak Street")
         self.assertIsNotNone(seen)
         # what the plan and the first orders read of a line (``rng.py``, ``buy.py``)
-        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock")
+        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock", "kept_until")
         self.assertEqual({i: {k: r.get(k) for k in keys} for i, r in back.items()}, {i: {k: int(r[k]) if isinstance(r.get(k), bool) else r.get(k) for k in keys} for i, r in want.items()})
         week, mostly = grid.about_store(got, {"Shoes"})
         self.assertEqual((round(week, 6), mostly), (round(site.weeks["Oak Street"], 6), site.mostly["Oak Street"]))

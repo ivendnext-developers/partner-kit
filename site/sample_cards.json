@@ -551,5 +551,13 @@
    "job": "Selling",
    "planning": true
   }
+ ],
+ "s94_assortment_planning": [
+  {
+   "app": "ivendnext_rng",
+   "title": "Assortment planning",
+   "job": "Stock",
+   "planning": true
+  }
  ]
 }

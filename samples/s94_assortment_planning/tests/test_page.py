@@ -156,6 +156,15 @@ class GridTest(PageCase):
         self.assertEqual(self.cell(a, "RUNNER", "Small"), [None, 0])
         self.assertEqual(next(r for r in a["rows"] if r[0] == "RUNNER")[:7], ["RUNNER", "RUNNER", "Northpeak", "", 0, 1, ""])
 
+    def test_a_store_with_a_level_kept_for_its_season_orders_it(self):
+        self.d.item("COAT")
+        self.d.sold("COAT", "Oak Street", 26)
+        self.d.level("COAT", "Oak Street", 30, 60, kept="2027-04-01")
+        self.d.level("COAT", "Pier 9", 0, 0, stop="2027-01-01")
+        self.open()
+        self.read()
+        self.assertEqual(self.cell(self.grid(), "COAT")[1][5], 1)
+
     def test_the_page_and_the_change_say_the_same_figures(self):
         s = self.d.style("RUNNER", ("9", "10"))
         for store, units, new in (("Oak Street", 24, None), ("Mill Road", 6, 42), ("Pier 9", 50, None)):

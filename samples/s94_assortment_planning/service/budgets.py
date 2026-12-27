@@ -143,7 +143,7 @@ class OpenToBuy:
 
     def otb_kept(self, door, site: Site, company: str, since: str, fresh: bool = False) -> otb.Basis:
         """The reading of the last ten minutes, where this process has one that goes back as far; else a new one."""
-        k = (getattr(door, "base", ""), company)
+        k = (door.base, company)
         at, got = self.kept.get(k, (0.0, None))
         if fresh or not got or got.since > since or time.monotonic() - at > KEPT_S:
             got = self.otb_basis(door, site, company, since)
