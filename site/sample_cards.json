@@ -566,5 +566,12 @@
    "title": "Bill payments",
    "job": "Payments"
   }
+ ],
+ "s97_stamp_cards": [
+  {
+   "app": "ivendnext_stc",
+   "title": "Stamp cards",
+   "job": "Customers"
+  }
  ]
 }

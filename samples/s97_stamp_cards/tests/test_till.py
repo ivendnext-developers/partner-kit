@@ -1,0 +1,242 @@
+"""S97's words at the till: the key, the line after payment and on the receipt, and the card each look leaves in Desk."""
+
+import unittest
+
+import standin  # noqa: I001
+import stc
+from standin import NOW, STORE_CUSTOMER, World, campaign
+
+CREAM = ("CREAM", "Skincare", 1, 10.0)
+
+
+def nine(*campaigns) -> World:
+    w = World(*campaigns)
+    w.sale(180)
+    return w
+
+
+class KeyTest(unittest.TestCase):
+    def test_the_stamps_the_rewards_reached_and_the_next(self):
+        self.assertEqual(nine().press(), "This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum). Next: 11 (TEN11), 2 more. Stamps of this sale count once it is paid. "
+                                         "Rewards until 14 Aug 2026.")
+
+    def test_a_customer_with_none_and_one_with_all(self):
+        w = nine()
+        self.assertEqual(w.press("C-2"), "This customer holds 0 stamps. Next: 6 (HALF6), 6 more. Stamps of this sale count once it is paid. Rewards until 14 Aug 2026.")
+        w.sale(400)
+        self.assertEqual(w.press(), "This customer holds 29 stamps. Enough for 6 (HALF6: Half price on a cream), 8 (HALF8: Half price on a serum) or 11 (TEN11: 10 off). Stamps of this sale count once it is paid. Rewards until 14 Aug 2026.")
+
+    def test_between_the_last_day_to_collect_and_the_last_to_swap(self):
+        w = nine(campaign(collect_until="2026-06-30", swap_until="2026-07-14"))
+        self.assertEqual(w.press(), "This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum). Collecting has ended. Rewards until 14 Jul 2026.")
+
+    def test_nobody_on_the_sale(self):
+        w = nine()
+        for who in (None, "", STORE_CUSTOMER):
+            self.assertEqual(w.press(who), "Add the customer to the sale first, then press this key again.")
+        self.assertEqual(w.cards, [])
+
+    def test_no_campaign_at_this_till(self):
+        self.assertEqual(nine(campaign(giving=0)).press(), "No stamp campaign is running at this till today.")
+        self.assertEqual(nine(campaign(tills=[{"pos_profile": "Airport Till"}])).press(), "No stamp campaign is running at this till today.")
+
+    def test_a_customer_who_is_not_part_of_it(self):
+        w = nine(campaign(customer_groups=[{"customer_group": "Staff"}]))
+        self.assertEqual(w.press(), "This customer is not part of a stamp campaign at this till.")
+        self.assertEqual(w.earn(w.sale(40)), {"verdict": "none"})
+
+    def test_seven_steps_and_long_codes_fit(self):
+        steps = [{"stamps": n, "coupon": f"SPRING-CAMPAIGN-REWARD-{n}", "reward": "x"} for n in (6, 8, 11, 14, 19, 27, 50)]
+        w = nine(campaign(steps=steps))
+        w.sale(40 * 20)
+        said = w.press()
+        self.assertLessEqual(len(said), 280)
+        self.assertIn(" or 27 (SPRING-CAMPAIGN-REW…). Next: 50 (", said)                    # the highest it is enough for is kept, the lowest goes first
+        self.assertTrue(said.endswith("Rewards until 14 Aug 2026."))
+
+    def test_two_campaigns(self):
+        w = nine(campaign(), campaign(name="Coffee", title="Coffee club", count_by=stc.UNITS, for_one=5, swap_until="2026-08-01",
+                                      steps=[{"stamps": 10, "coupon": "COFFEE", "reward": "A coffee"}]))
+        said = w.press()
+        self.assertLessEqual(len(said), 280)
+        self.assertRegex(said, r"^Coffee club: This customer holds 0 stamps\. .* Spring stamps: This customer holds 9 stamps\. ")
+
+    def test_a_customer_reads_only_the_campaigns_they_are_in(self):
+        """Five campaigns, each for its own customers: the one this customer is in is told, however late it ends, as if it were the only one."""
+        others = [campaign(name=f"Club {i}", title=f"Club {i}", swap_until=f"2026-08-0{i}", customer_groups=[{"customer_group": "Staff"}], steps=[{"stamps": 6, "coupon": f"C{i}", "reward": "x"}])
+                  for i in range(1, 5)]
+        w = nine(*others, campaign(customer_groups=[{"customer_group": "Retail"}]))
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum)."), w.press())
+        self.assertEqual(w.earn(w.sale(45)), {"verdict": "earned", "lines": ["+2 stamps. You hold 11."]})
+
+    def test_a_press_makes_no_card_in_a_campaign_the_customer_is_not_in(self):
+        w = nine(campaign(name="A", title="A", customer_groups=[{"customer_group": "Staff"}], swap_until="2026-08-01"), campaign(customer_groups=[{"customer_group": "Retail"}]))
+        w.earn("S-001")                                                                     # their first sale made their card
+        w.press()
+        self.assertEqual([c["campaign"] for c in w.cards], ["Spring stamps"])
+
+    def test_a_campaign_for_each_of_many_stores(self):
+        own = [campaign(name=f"A store {i:02d}", title=f"A store {i:02d}", tills=[{"pos_profile": f"Till {i:02d}"}], steps=[{"stamps": 6, "coupon": f"C{i}", "reward": "x"}]) for i in range(30)]
+        w = nine(*own, campaign(tills=[{"pos_profile": standin.TILL}]))
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps."), w.press())
+
+    def test_a_reward_no_longer_given_is_not_offered(self):
+        w = nine()
+        w.inactive.add("HALF6")
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Enough for 8 (HALF8: Half price on a serum). Next: 11 (TEN11)"))
+        w.sale(10, lines=[CREAM], reward={"HALF6": [1]})
+        self.assertIn("holds 3 stamps", w.press())                                          # one taken before still counts
+        self.assertEqual([s["stamps"] for s in w.open(w.card()["page_link"])[1]["steps"]], [8, 11])
+
+    def test_the_site_refuses_the_apps_user(self):
+        w = nine()
+        w.down = (403,)
+        self.assertIn("press Connect again", w.press())
+        w.down = (500,)
+        self.assertEqual(w.press(), 503)
+
+
+class EarnTest(unittest.TestCase):
+    def test_what_the_sale_gave_and_what_the_customer_holds(self):
+        w = nine()
+        s = w.sale(45)
+        self.assertEqual(w.earn(s), {"verdict": "earned", "lines": ["+2 stamps. You hold 11."]})
+        self.assertEqual(w.earn(w.sale(25))["lines"], ["+1 stamp. You hold 12."])
+
+    def test_a_sale_that_gives_none(self):
+        w = nine()
+        self.assertEqual(w.earn(w.sale(19)), {"verdict": "none", "lines": ["You hold 9 stamps."]})
+        self.assertEqual(w.earn(w.sale(19, customer="C-2")), {"verdict": "none"})
+
+    def test_the_sale_that_takes_a_reward(self):
+        w = nine()
+        s = w.sale(20, lines=[CREAM, ("RICE", "Grocery", 1, 10.0)], reward={"HALF6": [1]})
+        self.assertEqual(w.earn(s)["lines"], ["+1, -6 stamps. You hold 4."])
+
+    def test_a_card_to_make_up(self):
+        w = nine()
+        self.assertEqual(w.earn(w.sale(10, lines=[CREAM], reward={"TEN11": [1]}))["lines"], ["-11 stamps. 2 stamps to make up."])
+
+    def test_nobody_named(self):
+        w = nine()
+        s = w.sale(40, customer=STORE_CUSTOMER)
+        self.assertEqual(w.earn(s, walk_in=True), {"verdict": "none", "lines": ["No stamps: no customer on this sale."]})
+        for quiet in (campaign(giving=0), campaign(tills=[{"pos_profile": "Airport Till"}]), campaign(collect_until="2026-06-30", swap_until="2026-07-14")):
+            self.assertEqual(World(quiet).post("earn", {"point": "earn/1", "context": {"walk_in": True, "company": standin.CO, "pos_profile": standin.TILL}}), (200, {"verdict": "none"}))
+
+    def test_a_customer_who_is_not_part_of_it_reads_nothing(self):
+        w = nine(campaign(customer_groups=[{"customer_group": "Staff"}]))
+        self.assertEqual((w.earn(w.sale(40)), w.cards), ({"verdict": "none"}, []))
+
+    def test_two_campaigns_fit_the_receipt(self):
+        w = nine(campaign(title="The long spring and summer campaign"), campaign(name="B", title="Coffee club", for_one=10))
+        lines = w.earn(w.sale(40))["lines"]
+        self.assertEqual(lines[0], "Coffee club: +4 stamps. You hold 22.")
+        self.assertTrue(all(len(x) <= 48 for x in lines))
+
+
+class CardInDeskTest(unittest.TestCase):
+    def test_the_first_sale_makes_a_card_and_the_next_one_writes_on_it(self):
+        w = nine()
+        w.earn("S-001")
+        first = dict(w.card())
+        self.assertEqual({k: first[k] for k in ("customer", "campaign", "stamps_earned", "stamps_swapped", "stamps_held", "worked_out_at", "worked_out_from")},
+                         {"customer": "C-1", "campaign": "Spring stamps", "stamps_earned": 9, "stamps_swapped": 0, "stamps_held": 9, "worked_out_at": "10 Jul 2026 09:30 UTC",
+                          "worked_out_from": "1 Jun 2026  S-001  +9 (180)"})
+        self.assertRegex(first["page_link"], r"^https://stamps\.partner\.example/#s=northgate\.example&t=[A-Z2-7]{10}\.[\w-]{22}$")
+        w.earn(w.sale(20))
+        self.assertEqual((len(w.cards), w.card()["stamps_held"], w.card()["page_link"]), (1, 10, first["page_link"]))
+
+    def test_a_customer_renamed_and_another_who_took_the_old_name(self):
+        w = nine()
+        w.press()
+        w.card()["customer"] = "C-9"                                                       # renamed in Desk
+        w.press()
+        self.assertEqual({(c["customer"], c["stamps_held"]) for c in w.cards}, {("C-9", 9), ("C-1", 9)})
+        self.assertNotEqual(*(c["name"] for c in w.cards))
+
+    def test_the_group_is_read_from_the_card_as_the_site_writes_it(self):
+        w = nine(campaign(customer_groups=[{"customer_group": "Retail"}]))
+        self.assertIn("holds 9", w.press())
+        w.customers["C-1"] = "Staff"
+        self.assertIn("not part of", w.press())
+        w.customers["C-1"] = "Retail"
+        self.assertIn("holds 9", w.press())
+
+    def test_a_card_another_call_is_saving_costs_no_answer(self):
+        """The line after payment and the cashier's key save the same card at the same moment: the site refuses one of them, and both are answered."""
+        w = nine()
+        w.press()
+        real = w.answer
+        w.answer = lambda path, query, body: {"message": {"failed_docs": [{"exc": "x\nframework.exceptions.TimestampMismatchError: changed"}]}} if path.endswith("bulk_update") else real(path, query, body)
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps."))
+
+    def test_a_link_is_written_again_when_the_sites_secret_changes(self):
+        w = nine()
+        w.press()
+        old = w.card()["page_link"]
+        w.svc.one["check"] = "a new secret"
+        self.assertEqual(w.open(old)[0], 404)
+        w.press()
+        self.assertNotEqual(w.card()["page_link"], old)
+        self.assertEqual(w.open(w.card()["page_link"])[1]["held"], 9)
+
+
+    def test_the_link_is_signed_for_one_site(self):
+        link = stc.link_of(standin.PAGE, "a.example", "ABCDEFGHIJ", b"one secret")
+        self.assertNotEqual(link.replace("a.example", "b.example"), stc.link_of(standin.PAGE, "b.example", "ABCDEFGHIJ", b"one secret"))
+
+
+class PageTest(unittest.TestCase):
+    def setUp(self):
+        self.w = nine()
+        self.w.press()
+        self.link = self.w.card()["page_link"]
+
+    def test_what_the_customer_reads(self):
+        self.assertEqual(self.w.open(self.link), (200, {
+            "state": "open", "title": "Spring stamps", "held": 9, "owed": 0, "collect_until": "2026-07-31", "swap_until": "2026-08-14", "one_for": 20.0, "units": False, "some_goods": False,
+            "steps": [{"stamps": 6, "reward": "Half price on a cream", "more": 0}, {"stamps": 8, "reward": "Half price on a serum", "more": 0}, {"stamps": 11, "reward": "10 off", "more": 2}]}))
+
+    def test_no_person_no_purchase_and_no_code(self):
+        said = str(self.w.open(self.link))
+        for private in ("C-1", "HALF6", "TEN11", "S-001", "180", "northgate"):
+            self.assertNotIn(private, said)
+
+    def test_the_figures_are_of_now_and_the_card_follows(self):
+        self.w.sale(60)
+        self.assertEqual((self.w.open(self.link)[1]["held"], self.w.card()["stamps_held"]), (12, 12))
+        n = len(self.w.calls)
+        self.w.open(self.link)
+        self.assertFalse([c for c in self.w.calls[n:] if c[2]], "nothing changed, so nothing is written")
+
+    def test_after_a_return(self):
+        self.w.sale(10, lines=[CREAM], reward={"TEN11": [1]})
+        got = self.w.open(self.link)[1]
+        self.assertEqual((got["held"], got["owed"], got["steps"][0]["more"]), (0, 2, 8))
+
+    def test_a_link_opens_for_as_long_as_the_till_gives_the_reward(self):
+        self.w.at[0] = NOW + 36 * 86400                                                     # 15 August: the last day, and the one of grace
+        self.assertEqual(self.w.open(self.link)[1]["state"], "open")
+        self.w.at[0] += 86400
+        self.assertEqual(self.w.open(self.link), (200, {"state": "closed", "title": "Spring stamps"}))
+
+    def test_a_campaign_that_is_paused(self):
+        self.w.campaigns[0]["giving"] = 0
+        self.assertEqual(self.w.open(self.link)[1]["state"], "paused")
+
+    def test_a_link_that_is_not_ours(self):
+        n = len(self.w.calls)
+        for over in ({"t": "AAAAAAAAAA." + "x" * 22}, {"s": "another.example"}, {"t": ""}):
+            self.assertEqual(self.w.open(self.link, **over), (404, {"state": "unknown"}))
+        self.assertEqual(len(self.w.calls), n)                                              # nothing is read
+
+    def test_the_page_itself(self):
+        for path, kind in (("/", "text/html"), ("/page.js", "text/javascript"), ("/page.css", "text/css")):
+            code, body, headers = self.w.svc.handle("GET", path, {}, b"")
+            self.assertEqual((code, headers["Content-Type"].split(";")[0], headers["Referrer-Policy"]), (200, kind, "no-referrer"))
+            self.assertTrue(body)
+
+
+if __name__ == "__main__":
+    unittest.main()
