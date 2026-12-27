@@ -71,7 +71,7 @@ At night the service compares the last three days' sale lines with the codes giv
 ## Limits
 
 - One code for each line, sold and paid at the till, online.
-- iVendNext exports an app's records before each uninstall, and on release 26.12.0 before each update too, to a private file on the app's package record. Here that file holds every code: have an administrator delete it. An unsold code takes about 500 bytes of it, and a sold one with its *Code sale* about 1,200, so it passes the 25 MB a site allows at about 20,000 sold codes. On release 26.12.0 the next update then stops, until *Max File Size (MB)* in System Settings is raised. From release 27.1.0 that size stops nothing. The records are kept on purpose: a code that was deleted could be loaded and sold again.
+- iVendNext exports an app's records before each uninstall, and on release 26.12.0 before each update too, to a private file on the app's package record. Here that file holds every code: have an administrator delete it. An unsold code takes about 500 bytes of it, and a sold one with its *Code sale* about 1,200, so it passes the 25 MB a site allows at about 20,000 sold codes. On release 26.12.0 the next update or uninstall then stops, until *Max File Size (MB)* in System Settings is raised. From release 27.1.0 that size stops nothing. The records are kept on purpose: a code that was deleted could be loaded and sold again.
 - The till waits 10 seconds. A first ask is seven calls to the site, so keep one connection open for all of them.
 - iVendNext prints a code on its own receipts and gift receipt. A retailer's own print format needs the line `receipt_partner_code(item)` under each item.
 

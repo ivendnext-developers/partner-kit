@@ -83,7 +83,7 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
 | has the *Planning* page | the screens you named are listed on it after the install or the update |
 | is on a release without the page, such as 26.12.0 | the app installs and works as before. The administrator reads one notice under *What it needs from you after installing*: `'planning_screens' is not a kind this product installs`. Nothing is needed from her; say so in your guide's set-up. The site saves `planning_screens` with your app, so your screens are listed when the site moves to a release that has the page, with no reinstall |
 
-A site on release 26.12.0 does not read the entries, so a wrong one is refused only when the app is next installed or updated on a site that has the page. Run the check before you publish.
+A site on release 26.12.0 does not read the entries, so a wrong one is refused only when the app is next installed or updated on a site that has the page. Until then *Planning* leaves out a screen that it cannot find, or its line, and tells nobody. Run the check before you publish.
 
 ## In the App library
 

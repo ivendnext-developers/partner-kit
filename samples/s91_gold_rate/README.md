@@ -85,7 +85,7 @@ python3 service/app.py --pass service/.env.local    # every minute
 - A sale rung on an offline till, or while the service is not answering, is not checked against today's price. iVendNext flags it for review.
 - The module is not asked about a sale that also pays money back: the till asks the cashier *Continue anyway?* there.
 - **To stop using it,** the retailer empties the price lists in *Gold pricing settings* and waits two minutes, then gives each gold item a price that starts tomorrow and has no end date, and uninstalls after the day's last sale. While a list is named, the app ends such a price, and gold would stand at 0 the next day.
-- On release 26.12.0 an app that carries a module can be installed again after an uninstall only with its next version. From release 27.1.0 the same version installs again; its pricing limit is then 0 until the retailer raises it.
+- On release 26.12.0 an app that carries a module can be installed again after an uninstall only with its next version. From release 27.1.0 the same version installs again.
 - It takes no gold from a customer: that is a trade-in ([S89](../s89_trade_in/README.md)).
 
 ## Versions

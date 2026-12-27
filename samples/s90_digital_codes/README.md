@@ -86,7 +86,7 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 - A line is refused after it is paid when no code is left, or when its list price is not the face value. The cashier then refunds the line. The app tells head office of both before that, when it can.
 - Two codes that differ only by capital letters count as one, and the second is refused at the load.
 - A sale that is cancelled and made again in iVendNext Desk draws a new code.
-- An uninstall leaves a private file on the app's package record (*Retail Extension Package*) with every code in it, and on release 26.12.0 so does each update: delete it once you have checked. From release 27.1.0 an update writes none, and the file's size stops nothing. On 26.12.0 every code adds to that file, and it passes the 25 MB a site allows at about 20,000 sold codes: raise *Max File Size (MB)* in System Settings before then, or the next update stops.
+- An uninstall leaves a private file on the app's package record (*Retail Extension Package*) with every code in it, and on release 26.12.0 so does each update: delete it once you have checked. From release 27.1.0 an update writes none, and the file's size stops nothing. On 26.12.0 every code adds to that file, and it passes the 25 MB a site allows at about 20,000 sold codes: raise *Max File Size (MB)* in System Settings before then, or the next update or uninstall stops.
 - A line sold with a discount still gets a code of full value. The nightly check adds up what was given away.
 - After an uninstall the till cannot cancel a code, so it refuses a return of any line whose code is still *Issued*: finish open refunds first.
 - It books nothing, and keeps no cost of a code.

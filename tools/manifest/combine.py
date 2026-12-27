@@ -289,6 +289,9 @@ def app_view(part: Part) -> dict:
         for x in m.get("desk_actions") or []:   # a Desk button names its subscription by key: the same tagged key
             if isinstance(x, dict) and isinstance(x.get("service"), str):
                 x["service"] = part.aliases.get(x["service"], x["service"])
+        for x in m.get("planning_screens") or []:   # a planning tool that is a page is named by its subscription's key too
+            if isinstance(x, dict) and x.get("kind") == "page" and isinstance(x.get("name"), str):
+                x["name"] = part.aliases.get(x["name"], x["name"])
     if part.strip:
         for k in KEYED:
             for x in m.get(k) or []:
