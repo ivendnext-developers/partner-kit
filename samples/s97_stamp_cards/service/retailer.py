@@ -32,7 +32,7 @@ LINE = ["name", "items.name as line", "items.idx as idx", "items.item_code as it
         "items.base_amount as base_amount", "items.pos_invoice_item as of_line"]
 CARD = ["name", "card_number", "campaign", "customer", "customer_group", "stamps_held", "page_link", "in_use", "modified"]
 TLS = ssl.create_default_context()      # made once: it reads every certificate authority, which a small function would do again for each connection
-AHEAD = 5                               # opened beside the first: the most reads made side by side is six
+AHEAD = 5                               # opened beside the first read, once: six reads side by side are the most
 READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {"name", "coupon_code", "active"},
          "POS Profile": {"name", "customer"}, "Warehouse": {"name", "custom_cash_customer"}, "Customer Group": {"name", "lft", "rgt"},
          "Item Group": {"name", "lft", "rgt"}}
@@ -99,7 +99,8 @@ class Site:
                 threading.Thread(target=self._open_ahead, args=(timeout,), daemon=True).start()
         while True:
             try:
-                line.request(*send, headers={"Authorization": f"token {self.key}", "Accept": "application/json", "Content-Type": "application/json"})
+                line.request(*send, headers={"Authorization": f"token {self.key}", "Accept": "application/json", "Content-Type": "application/json",
+                                              "User-Agent": "stamp-cards"})           # some firewalls refuse a call that names none
                 r = line.getresponse()
                 raw, code = r.read(), r.status
                 break

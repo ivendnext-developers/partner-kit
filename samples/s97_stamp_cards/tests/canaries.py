@@ -94,6 +94,10 @@ CANARIES = [
     ("a slow site is not asked again", H, "isinstance(e, TimeoutError) or ", "", L + "test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left"),
     ("in the time that is left", H, "self._new(left)", "self._new(timeout)", L + "test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left"),
     ("the others open beside the first", H, "for _ in range(AHEAD):", "for _ in ():", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
+    ("and are used", H, "        else:\n            self._idle.append(line)\n\n", "        else:\n            line.close()\n\n", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
+    ("a kept connection waits this read's time", H, "            line.sock.settimeout(timeout)\n", "", L + "test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left"),
+    ("half an answer", H, "(OSError, ValueError, http.client.HTTPException) as e", "(OSError, ValueError) as e", L + "test_an_answer_that_is_not_ours_to_read_is_a_site_that_cannot_be_read"),
+    ("a web server's own page", H, "            if 200 <= code < 300:\n", "            if True:\n", L + "test_an_answer_that_is_not_ours_to_read_is_a_site_that_cannot_be_read"),
     ("and once", H, "self._first.acquire(blocking=False)", "True", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
     ("a redirect is a refusal", H, "        if not 200 <= code < 300:\n", "        if code >= 400:\n", L + "test_a_refusal_says_its_kind_and_a_redirect_is_one"),
     # the words and the page

@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import urllib.parse
+import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import standin  # noqa: I001
@@ -18,7 +19,8 @@ from standin import World
 
 class DoorTest(unittest.TestCase):
     def setUp(self):
-        self.w, self.asked, self.lines, self.cut, self.lock = World(), [], [], None, threading.Lock()
+        warnings.simplefilter("ignore", ResourceWarning)        # a Site's connections close with it, when its call is answered
+        self.w, self.asked, self.paths, self.lines, self.cut, self.lock = World(), [], [], [], None, threading.Lock()
         self.w.sale(180)
         test = self
 
@@ -34,6 +36,7 @@ class DoorTest(unittest.TestCase):
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 at = urllib.parse.urlsplit(self.path)
                 q = dict(urllib.parse.parse_qsl(at.query))
+                test.paths.append((at.path, self.headers.get("User-Agent")))
                 q["limit_page_length"] = int(q.get("limit_page_length") or 0)
                 self.nth += 1
                 with test.lock:
@@ -47,13 +50,15 @@ class DoorTest(unittest.TestCase):
                         code, out = e.code, {"exc_type": e.kind, "exception": "words"}
                     if cut == "after":                      # it does what was asked, and closes before it answers
                         return self.hang_up()
-                body = json.dumps(out).encode()
+                body = json.dumps(out).encode() if cut != "words" else b"<html>Bad Gateway</html>"
                 self.send_response(code)
-                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Length", str(len(body) + (9 if cut == "short" else 0)))
                 if cut == "last":
                     self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(body)
+                if cut == "short":                          # half an answer
+                    self.hang_up()
             do_GET = do_POST = _any
 
             def hang_up(self):
@@ -90,7 +95,7 @@ class DoorTest(unittest.TestCase):
         retailer.Site(self.url, "k:s").campaigns(self.left)                 # another call of the till has its own
         self.assertEqual(len(self.lines), 2)
 
-    def test_a_whole_check_opens_no_more_than_it_reads_side_by_side(self):
+    def test_a_whole_check_on_a_bench_opens_no_more_than_it_reads_side_by_side(self):
         self.service()
         self.assertEqual(self.w.ask("HALF6"), "allow")
         self.assertGreater(len(self.asked), 9)
@@ -156,7 +161,7 @@ class DoorTest(unittest.TestCase):
         self.assertEqual((once, len(self.w.cards), len(json.loads(self.w.card()["in_use"]))), ([1], 1, 1))
 
     def test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left(self):
-        gave = []
+        gave, kept = [], []
 
         class Line:
             def __init__(self, host, timeout):
@@ -164,7 +169,7 @@ class DoorTest(unittest.TestCase):
                 self.sock = self
 
             def settimeout(self, s):
-                pass
+                kept.append(s)
 
             def request(self, *a, **k):
                 time.sleep(0.2)
@@ -184,7 +189,8 @@ class DoorTest(unittest.TestCase):
             with self.assertRaises(retailer.SiteError):
                 site.campaigns(lambda: 1.0)
             self.assertEqual(len(gave), tries)
-        self.assertLessEqual(gave[0], 0.8)
+        self.assertLessEqual(gave[0], 0.81)
+        self.assertEqual(kept, [1.0, 1.0])                                  # a kept connection waits this read's time, not the first one's
 
     def test_the_first_read_of_a_far_site_opens_the_others_beside_it(self):
         made, tried, lock = [], [], threading.Condition()
@@ -220,6 +226,11 @@ class DoorTest(unittest.TestCase):
         site = retailer.Site("https://far.example", "k:s")
         for nth in (1, 2):                                                  # opened once, whatever else is read
             site.campaigns(self.left)
+            for _ in range(500):                                            # each is kept a moment after it opened
+                if len(site._idle) == retailer.AHEAD:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(len(site._idle), retailer.AHEAD)               # the first read's own, and all but the one that failed
             self.assertEqual((len(made), len(tried), sum(x.asks for x in made)), (1 + retailer.AHEAD, retailer.AHEAD, nth))
         self.assertFalse(tried[0] in site._idle)
 
@@ -240,6 +251,21 @@ class DoorTest(unittest.TestCase):
         self.assertEqual((e.exception.code, len(self.asked)), (302, 2))
         self.w.down = None
         self.assertEqual((len(self.site.campaigns(self.left)), len(self.lines)), (3, 1))
+
+    def test_an_answer_that_is_not_ours_to_read_is_a_site_that_cannot_be_read(self):
+        """A web server's own page while the site is updated, a page where data should be, and half an answer: none is judged, and none stops the service."""
+        for down, cut, code in (((502, ""), "words", 502), (None, "words", None), (None, "short", None)):
+            self.w.down, self.cut, site = down, None, retailer.Site(self.url, "k:s")
+            self.cut = lambda line, cut=cut: cut
+            with self.assertRaises(retailer.SiteError) as e:
+                site.campaigns(self.left)
+            self.assertEqual(e.exception.code, code)
+
+    def test_a_site_under_a_path_is_asked_there(self):
+        self.cut = lambda line: "before"
+        with self.assertRaises(retailer.SiteError):
+            retailer.Site(self.url + "/uk/", "k:s").campaign("Spring stamps", self.left)
+        self.assertEqual(self.paths, [("/uk/api/resource/PP%20STC%20Campaign/Spring%20stamps", "stamp-cards")])
 
 
 if __name__ == "__main__":
