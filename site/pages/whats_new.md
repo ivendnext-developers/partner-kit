@@ -6,6 +6,22 @@ A build number names the POS app's version: *Build 2.1.0.726* is version 2.1.0.7
 
 Customers get builds in releases. Release 26.12.0 (17 December) carries builds up to 2.1.0.767; builds 2.1.0.769 and later, and every *v16* line in their entries below, come with release 27.1.0 (21 January). A site on 26.12.0 shows its till app as *V3.0.0.791*, a number of the release line that does not compare with these builds: go by the release. Builds from 3.0.0.813 on are newer than 2.1.0.810, and they come with release 27.1.0 too. A site on 26.12.0 does not have them, although its own number also starts with 3.0.0.
 
+## Build 3.0.0.831 · 27 December
+
+- **The check reads your planning screens.** An entry of `planning_screens` that names a screen your app does not bring, or a number card that is not yours, is now refused by the kit's check and by the site, with what to write. The notice *'planning_screens' is not a kind this product installs* is gone from the kit's check. A site on release 26.12.0 still shows it, and nothing is needed. From release 27.1.0 the *Planning* page, at the top of the *Retail* menu, lists these screens ([the recipe](../../recipes/planning_tool.md)).
+- **Ask which week, period and season a day is in.** `trading_day` answers by the chain's own trading calendar, with the same day last year, so *last week* is one week on every screen. A chain that set no calendar gets calendar months ([the trading calendar](../../contracts/pages/trading_calendar.md)).
+- **An update no longer stops at the site's file size limit.** It writes no copy of your app's records, and the copy that an uninstall writes may be of any size. On release 26.12.0 both still stop at *Max File Size* ([what an update does](../../recipes/manifest.md)).
+- **An app with a certified module installs again at the same version** after an uninstall. On release 26.12.0 it needs a higher one.
+- **Two things about an update's fields.** `allow_import` on your record type now reaches the site. A lower `precision` or `length` on a number does not, because it would round the values already stored.
+- **Say how long a reorder level is meant for.** `set_reorder_levels` takes `keep_until`, a day such as the season's last. Until then the report *Reorder Levels by Store* leaves the level as you set it ([the API page](../../api/README.md)).
+- **The reads for the role briefs say more:** people's and items' names beside their codes, each exchange that paid money back, and several stores in one call. **If you read `discount` from `brief_store_day`, stop:** it is gone, because it counted a discount on a whole sale once for each line ([the API page](../../api/README.md)).
+
+## Build 3.0.0.830 · 26 December
+
+- **A package may not bring one of the framework's AI records.** A default record (`records`) of any type named *Flow …* (an agent, what starts it, a tool, a model) is refused by the kit's check and by the site. A trigger acts by itself, as any user it names. For steps that run when a record changes, use `automation_flows`; for AI, use your own service, fed by the events of `registered_applications` ([the manifest recipe](../../recipes/manifest.md)).
+- **An order carries the reference your check was asked with.** The POS Invoice of an order, a changed order and a layaway plan has it in `custom_mpos_sale_ref`, as a sale does. A plan's order also has the plan's number in `custom_mpos_layaway_plan`. An order placed before the site moved to release 27.1.0 has no reference ([how to find what was booked](../../contracts/pages/partner_check.md)).
+- **An exchange offers the first sale's details.** Where your check asks for a sale detail on the new goods, the cashier opens *Sale details* and saves or changes the values of the original sale. A sale made at another store offers none.
+
 ## Build 3.0.0.828 · 25 December
 
 - **Your page on Desk is a row in the Retail menu,** under your app's name, and on *Installed Apps*. It reads the page's `label` and opens the page with no record. **Open your page that way before 21 January:** it must show something, or say what to do next ([the page recipe](../../recipes/partner_page.md)). S17 and S28 now do.

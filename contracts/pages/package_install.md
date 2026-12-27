@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ 290d06ee4064, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -309,8 +309,12 @@ Allowed on any record type an administrator creates in Desk. **Refused, with wha
 (Sales Invoice, Stock Entry, any submittable type: *A document that posts is the retailer's to make.*); one of the
 till's own records (*⟨type⟩ is one of the till's own records, which the till writes as it sells; the retailer makes
 these.*; a master such as Customer Group is fine); the engine's own settings records, which stay the shop's; and the framework's own records (a user, a permission
-row, a field, a display change, a share), which are their own kinds or the retailer's. A value names a field the record
-type has (a key it lacks is refused, named), and an Item's `opening_stock` is refused: it books a stock entry at the
+row, a field, a display change, a share, a page of its page builder), which are their own kinds (your app's page is a
+`workspaces` entry) or the retailer's. **The framework's AI records**
+(every *Flow …* type: an agent, what starts it, a tool, a model, a skill) are the retailer's to make too: a trigger acts
+by itself, as any user it names, Administrator included. For steps that run when a record changes, use
+`automation_flows`, which act as your app's own user; for AI, use your own service, fed by the events of
+`registered_applications`. A value names a field the record type has (a key it lacks is refused, named), and an Item's `opening_stock` is refused: it books a stock entry at the
 insert. Rows inside a record (a table field) are written at install and named on the consent, and never compared
 afterwards. A
 record is never written over: one the shop edited is left alone by a second install and by an update (an update
@@ -735,7 +739,15 @@ elements, and every new outside address), consent, update. An update:
 - removes nothing else, but switches off a dropped webhook, notification, workflow, sale detail or service at once; it
   stays listed and goes at uninstall. A dropped display change (a help address included) has no switch: it stays
   as it was until uninstall;
-- writes the export first (a private File on the new package).
+- leaves the app's records where they are, however many, and writes no copy of them, so the site's *Max File Size*
+  does not stop it (before 27.1.0 it wrote the export first);
+- keeps a number's decimals: a `Float`, `Currency` or `Percent` field whose new version names a lower `precision`
+  (or `length`) keeps the one it has on the site, since the lower one would round every value already stored. A site
+  that installs the app afresh takes the lower one; a higher one is taken by both;
+- changes these properties of a record type of yours, and no other: `title_field`, `sort_field`, `sort_order`,
+  `search_fields`, `track_changes`, `description`, `quick_entry`, `show_title_field_in_link` and, from 27.1.0,
+  `allow_import` (before, an update that added it with an *import* right stopped). Any other one a new version changes
+  reaches a site that installs it afresh only.
 
 Refused, with the reason: a lower or equal version, a dropped or renamed record type or field, a field changing
 type, a removed option, a link, table or multi-select field pointing somewhere else, a record type becoming (or no
@@ -775,9 +787,11 @@ multi-select field on a shop's record, of a table field the shop added that poin
 retry after a first attempt already removed the field (before 2.0.0.654 those rows were deleted with no copy). A settings
 record is written as its one record, with its table rows inside it and its version history beside it; its values
 leave the site with it. The export holds every child table whole, in one file, so a multi-select on a large catalogue
-makes a large file. Two paths outside the uninstall remove child rows without a fresh export: **Finish** on a failed
-install, and the undo of a failed update (rows typed into the update's new field before the undo); the update's own
-export was written before those rows existed. The uninstall deletes those comments and that history with the
+makes a large file. The file may be larger than the site's *Max File Size*, which is for what people upload: it never
+stops an uninstall (before 27.1.0 it did). The site's background worker holds the records while it writes them, about
+1.4 GB for 720,000 small ones. Two paths outside the uninstall remove child rows without an
+export: **Finish** on a failed install, and the undo of a failed update (rows typed into the update's new field before
+the undo). The uninstall deletes those comments and that history with the
 records, so the export is where they are kept; a file attached to one of the records is kept, as private or public as it was, among the
 package record's attachments (the export's `files` names the record each one was on), and the to-dos, bell
 notifications and shares that pointed at the app's records go with them. The schema is left as it was found, except four kept on purpose: a sale detail that booked sales point at (kept,
@@ -1100,23 +1114,28 @@ A package can carry a partner module our certify service signed, for an extensio
   needs the module record's own create permission (a System Manager's by default), beside the package permission;
   switching its service off is the System Manager's, on the service's own record.
 - **A version is used once.** A module's record is never deleted: its SHA-256 and the time it was in use stay, so a
-  sale drained later is checked against the version its till ran. So the check refuses, before anything is made, a
-  version this site already had (even one an uninstall withdrew), a module whose bytes were added before, and a module
-  of the same partner and extension point that this app did not add (a package never replaces one). The words say the
-  partner owes a higher version.
+  sale drained later is checked against the version its till ran. So the check refuses, before anything is made, other
+  bytes under a version this site already had, a module whose bytes came under another version, partner or app, and a
+  module of the same partner and extension point that this app did not add (a package never replaces one). The words
+  say the partner owes a higher version. The app's own module that an uninstall or a failed job withdrew is no second
+  use: the same version puts it back (below).
 - **Uninstall** withdraws the module and keeps its record (its file goes 30 days later), deletes its service as it
   deletes any service, and says on the package what it kept. A sale a till made offline with the module before the
   uninstall goes to review when it drains. An uninstall, a Finish or an update of an app holding a module needs the
-  module record's write permission too. Installing the app again needs a higher version of the
-  module.
+  module record's write permission too. **Installing the app again at the same version puts the module back** (from
+  27.1.0; before, it needed a higher version): the same record, admitted anew, so one iVendNext has recalled since is
+  refused, with its file attached again where it had gone. Only the newest version the site had comes back. One the
+  administrator withdrew by hand before the removal comes back too: the install's consent names it. Its service is made
+  new, a pricing limit at 0.
 - **Update.** A higher version with a new build is added beside the old one, which it replaces: every service that
   ran the old version now runs the new one. One the shop had on stays on under the update's consent, one it stopped
   stays stopped, and a pricing service keeps the limit the shop set. The same version, a lower one, the same bytes, another extension
   point or another partner name is refused. A failed update puts the old version and its services back; the new
-  version it added is spent (withdrawn, listed), and the package's error says so.
+  version it added is withdrawn, its record kept, and the package's error says so; pressing **Update** again puts it
+  back.
 - **A failed install** removes what it made. A module refused at the install leaves nothing. With two modules, one
-  refused after the other was admitted spends the admitted one (withdrawn, its record kept), and the package's error
-  says so.
+  refused after the other was admitted withdraws the admitted one, its record kept, and the package's error says so;
+  the next install puts it back.
 - **Size.** A module rides inside the manifest. The install screen takes a module up to the till's 256 KB, but the App
   library serves a manifest of at most 256 KB, so a library app keeps its whole manifest, the module's base64 included,
   under that (a module of about 190 KB).

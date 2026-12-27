@@ -40,7 +40,7 @@ More: the [recipe](../../recipes/sales_vs_last_year.md).
 
 **The customer sets, in this order:**
 
-1. In System Settings, set **Max File Size (MB)** to 500, and add 600 for every million rows you load. Before every update iVendNext writes all the app's records to one file, and past this limit (25 MB unless it is set) the update stops: at about 48,000 old rows, or 19 comparisons of 1,000 lines.
+1. On release 26.12.0, set **Max File Size (MB)** in System Settings to 500, and add 600 for every million rows you load. From release 27.1.0, leave this step out. On 26.12.0 iVendNext writes, before every update, all the app's records to one file, and past this limit (25 MB unless it is set) the update stops: at about 48,000 old rows, or 19 comparisons of 1,000 lines.
 2. After the old system's last sale, make a CSV or Excel file with the columns *Store code*, *Item code*, *Month* (`2026-07`), *Quantity sold* and *Net sales*, added up to one row a store, item and month: a second row is refused, not added. Where an item has a new code in iVendNext, use the new one. Include the month you changed over, up to the old system's last sale, and keep the items that are no longer sold.
 3. As a System Manager who also has *Stock User*, or another role that reads the stores, load it into *Old system sales* with Data Import, outside store hours: 100,000 rows took 6 minutes on our test bench.
 4. Check each month's total by store against the old system's own report, before that system is switched off.

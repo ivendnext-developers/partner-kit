@@ -63,7 +63,7 @@ Measured on a test bench, 2,000 items on three lists: the first morning, 6,007 n
 - It is written from the [Wasm kit](../tools/wasm_kit/README.md)'s template: one file, `module/src/point.rs`. It is sent no item name.
 - **We certify it.** The manifest then carries it in `extension_modules`, and a service of transport `wasm` runs it ([installing a manifest](../contracts/pages/package_install.md#11-a-certified-module-in-a-package)).
 - **Give the module a `partner_name` of your app's own.** iVendNext takes one module for each partner name at an extension point.
-- **A module's version is used once on a site.** After an uninstall the app installs again only with a higher version and a new build. Tell the retailer.
+- **A module's version is used once on a site.** On release 26.12.0 the app installs again after an uninstall only with a higher version and a new build: tell the retailer. From release 27.1.0 the same version comes back, with its pricing limit at 0 until the retailer raises it again.
 - **It is not asked about a sale that also pays money back.** Its down answer applies there: *ask*, or every exchange would have to be rung as two sales.
 - Its step limit is enough for about 300 lines. Beyond that the down answer applies.
 - **Give the check at the address the lower `sequence`,** so that a connected till shows its sentence and not the module's.

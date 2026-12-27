@@ -57,6 +57,29 @@
             "minLength": 1
           }
         },
+        "planning_screens": {
+          "description": "Which of the package's own screens the chain's Planning home lists: a tool, with an optional line (one of the package's number cards, and up to 40 characters with {0} once), or a screen where set-up is kept. A mark changes where a screen is listed and nothing a person may do.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {"enum": ["doctype", "report", "workspace", "page"]},
+              "name": {"type": "string", "minLength": 1},
+              "set_up": {"type": "boolean"},
+              "line": {
+                "type": "object",
+                "required": ["number_card", "text"],
+                "additionalProperties": false,
+                "properties": {
+                  "number_card": {"type": "string", "minLength": 1},
+                  "text": {"type": "string", "maxLength": 40}
+                }
+              }
+            }
+          }
+        },
         "allowed_urls": {
           "type": "array",
           "items": {
@@ -128,7 +151,7 @@
           }
         },
         "workspaces": {
-          "description": "The workspaces the manifest installs: each element is checked by the installer's checker inside the site (business_logic/manifest_check.py). A workspace is the app's page, opened from the App library; it is never added to the menu: it installs out of the Desk's menu, limited to the app's roles and System Manager. A workspace may carry number_cards, rows of number_card_name for the cards its blocks show (Desk finds a card by its name, so a label is not needed).",
+          "description": "The workspaces the manifest installs: each element is checked by the installer's checker inside the site (business_logic/manifest_check.py). A workspace is the app's page, opened from the App library, the search bar or, on version 16, the app's group in the Retail menu. It takes no place of its own in the shop's menu (it installs with Hide from Menu ticked) and is limited to the app's roles and System Manager. A workspace may carry number_cards, rows of number_card_name for the cards its blocks show (Desk finds a card by its name, so a label is not needed).",
           "type": "array",
           "items": {
             "type": "object"
@@ -530,7 +553,7 @@
           }
         },
         "records": {
-          "description": "Default records made at install if missing, as the administrator would in Desk (since 2.1.0): by name, else by the plain values given; never written over, never a document that posts (the retailer's to make) nor one of the till's own records (the till writes them as it sells); on the app's own settings record, values are set where the field is empty. An update rewrites the values unless the retailer changed them; the uninstall removes a row that is unchanged and unlinked, and names what it kept. Page: docs/extending/package_install.md.",
+          "description": "Default records made at install if missing, as the administrator would in Desk (since 2.1.0): by name, else by the plain values given; never written over, never a document that posts (the retailer's to make) nor one of the till's own records (the till writes them as it sells) nor one of the framework's AI records (every type named Flow …: use automation_flows, or your own service); on the app's own settings record, values are set where the field is empty. An update rewrites the values unless the retailer changed them; the uninstall removes a row that is unchanged and unlinked, and names what it kept. Page: docs/extending/package_install.md.",
           "type": "array",
           "items": {
             "type": "object",

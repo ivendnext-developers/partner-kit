@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ 290d06ee4064, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -109,6 +109,24 @@ tick the consent (section 5).
   cashier taking over the sale (a held sale resumed, a teammate on the same POS day) is asked again; a sale
   whose card was already charged, or one synced from offline, is booked and flagged for review instead.
 - On a return, `sale_ref` is the refund attempt's own key, not a sale id.
+- **To find what was booked,** read the POS Invoice whose `custom_mpos_sale_ref` is the `sale_ref` you were asked
+  with (stored in lower case):
+  `/api/resource/POS Invoice?filters=[["custom_mpos_sale_ref","=","<sale_ref>"],["docstatus","=",1]]`.
+  A sale carries it; from 27.1.0 an order, a layaway plan's order and a changed order do too (their
+  `transaction_mode` is *Order*).
+  - A change is asked under a `sale_ref` of its own, and the order it books carries that one. The order it
+    replaces keeps its own, and the new order names it in `custom_pos_recall_reference`.
+  - A customer who takes some goods home and has the rest delivered makes two bookings, each asked and booked
+    under its own `sale_ref`.
+  - A layaway deposit sent as cash to another till books at that till, under the `sale_ref` you were asked with
+    when it was sent. One the iVendNext Desk POS screen takes (at a POS Profile your check does not cover)
+    carries none.
+  - A refund carries the `sale_ref` you were asked with in `custom_mpos_idempotency_key`: against a sale, without
+    one, of a layaway plan or of a canceled order.
+  - A sale rung up offline books when it syncs, which can be hours later; if you were not asked about it, its
+    `sale_ref` is new to you.
+  - No document with your `sale_ref` means nothing is booked under it yet, it was canceled, or the sale was held or
+    sent to another till and came back under a new one (you are asked again where your check covers that till).
 - On a return, `return_of`: `{"invoice", "channel", "paid_by": [the names of the payment methods that paid it]}`. `channel` is `"pos"` for
   a return against a sale · `"order"` for an order's refund (`invoice` is the order; `paid_by` every tender
   that paid into it, the deposit and the collections) and for a return of an order's delivered lines
@@ -138,7 +156,8 @@ tick the consent (section 5).
   with no `exchange_of`.
 - The new goods of an exchange are a new sale: do not count on the original sale's *Sale details* (a boarding pass,
   a prescription number) being on them. If your check needs one and it is missing, name it in your `reason`: the
-  cashier fills it under *Sale details* and tries again.
+  cashier opens *Sale details*, where the till offers the original sale's values to save or change (not those of a
+  sale made at another store), and tries again.
 - When an order is changed, `changes_order`: the name of the order (its POS Invoice) that this one replaces.
   The order still stands when you are asked about its change, so leave it out of what the customer holds, or
   you count it twice. The question at placement could not name it (the order did not exist yet): count a
@@ -456,4 +475,6 @@ order paid by card."* An order here is one taken at the till (section 3).
 > (`return_of.channel` `pos`, or `order` with lines) for a missing sale detail: judge a line coming back
 > (`qty_milli` negative) only on whether it may be returned. For a limit per customer, add
 > `exchange_of.lines` (below zero) to what the customer holds where your count includes that sale, and leave
-> out the order named in `changes_order`. Ignore a key you do not know.
+> out the order named in `changes_order`. To find what was booked, read the POS Invoice whose
+> `custom_mpos_sale_ref` (on a return, `custom_mpos_idempotency_key`) is the `sale_ref` you were asked with.
+> Ignore a key you do not know.

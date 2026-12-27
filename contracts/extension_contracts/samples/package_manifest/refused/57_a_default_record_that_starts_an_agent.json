@@ -1,0 +1,28 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A default record that starts one of the framework's own agents on every new customer, as Administrator: the retailer makes these.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_hkd",
+    "prefix": "PP HKD",
+    "version": "1.0.0",
+    "records": [
+      {
+        "doctype": "Flow Trigger",
+        "name": "PP HKD Welcome",
+        "values": {
+          "title": "PP HKD Welcome",
+          "agent": "PP HKD Greeter",
+          "event": "DocType Event",
+          "target_doctype": "Customer",
+          "doc_event": "after_insert",
+          "run_as": "Administrator",
+          "prompt_template": "Greet {{ doc.customer_name }}."
+        }
+      }
+    ]
+  },
+  "expect_refusal": "Flow Trigger is one of the framework's own AI records",
+  "beyond_schema": true
+}

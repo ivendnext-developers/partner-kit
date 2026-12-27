@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development 290d06ee40640a5af391489c0687a20dea3fffd6. The shop's own checker (the install screen runs it) is the source;
+# at development dafc994b67f0925d1f81dc402bdfc06857de7ecd. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -32,6 +32,7 @@ Shape (every key optional except ``manifest_version``, ``app``, ``prefix`` and `
      # v2: "extension_modules" (a module our certify service signed, and the "wasm" service that runs it)
      # v2: "register_books" (the books of a regulated-stock register, installed as Retail Register Book)
      # v2: "app_user_rights" (X100: what the app's own user may do at the till, by Retail Permission field)
+     # v2: "planning_screens" (growthpage: which of its screens the chain's Planning home lists)
     }
 
 The rules, in plain words, are in ``recipes/manifest.md``.
@@ -114,7 +115,7 @@ KINDS_V2 = (
 KINDS = KINDS_V1 + KINDS_V2
 # the manifest's own keys beside its kinds
 TOP_KEYS = {"manifest_version", "app", "prefix", "title", "version", "publisher", "description"}
-TOP_KEYS |= {"allowed_urls", "app_user_rights"}
+TOP_KEYS |= {"allowed_urls", "app_user_rights", "planning_screens"}
 STD_FIELDS = {"name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"}
 # The field names the framework keeps for every record. A record type's own field so
 # named refuses its save (*Fieldname owner is restricted*, ``core/doctype/doctype/doctype.py``);
@@ -590,7 +591,7 @@ PRINT_SERVED_TYPES = frozenset(
             "Reprint Transaction Log|Request for Quotation|Retail Badge Credential|Retail Coupon Draw",
             "Retail Desk Action|Retail Device Trust|Retail Drawer Spot Count|Retail Extension Install",
             "Retail Extension Module|Retail Fiscal Reader|Retail Fiscal Regime Config",
-            "Retail Floor Place|Retail Floor Section",
+            "Retail Floor Place|Retail Floor Section|Retail Growth Month|Retail Growth Proposal",
             "Retail Item Availability|Retail Kitchen Order|Retail Kitchen Station",
             "Retail Kitchen Ticket",
             "Retail Label Layout|Retail Layaway Plan|Retail List Mark",
@@ -600,7 +601,8 @@ PRINT_SERVED_TYPES = frozenset(
             "Retail Register Count|Retail Register Erasure|Retail Register Line",
             "Retail Register Period|Retail Register Sequence|Retail Register State",
             "Retail Save Rule",
-            "Retail Save Rule Count|Retail Scan Source|Retail Time Clock Entry|Retail UX Metric",
+            "Retail Save Rule Count|Retail Scan Source|Retail System Check|Retail Time Clock Entry",
+            "Retail UX Metric",
             "Routing",
             "Sale Attribute|Sales Invoice|Sales Order|Sales Partner|Sales Partner Type",
             "Sales Person|Sales Stage|Sales Taxes and Charges Template|Serial No",
@@ -1027,8 +1029,9 @@ def _notifications(v: _V):
                 v.refuse(
                     f"{w}.recipients[{j}]",
                     name,
-                    "a notification goes to the shop's own people, by role or by a field of the record "
-                    "(the consent names both), never to an address the manifest names",
+                    "a notification goes to the holders of a role or to a field of the record (by "
+                    "e-mail a field reaches whatever address it holds), never to an address written in "
+                    "the manifest: the consent could not show it",
                 )
             elif rcp.get("receiver_by_document_field") in defaults:
                 v.refuse(
@@ -1546,6 +1549,59 @@ def _app_user_rights(v: _V):
         )
 
 
+def _planning_screens(v: _V):
+    """growthpage: which of the package's own screens the chain's *Planning* home lists
+    (``business_logic/planning.py``; the contract is the partner programme's *An app says which of
+    its screens are planning tools*). A mark changes where a screen is listed and nothing a person
+    may do, so it asks for no consent."""
+    marked = v.list_of("planning_screens")
+    if not marked:
+        return
+    held = {
+        "doctype": {d.get("name"): d for d in v.list_of("doctypes")},
+        "report": {r.get("name"): r for r in v.list_of("reports")},
+        "workspace": {w.get("name"): w for w in v.list_of("workspaces")},
+        "page": {
+            s.get("key"): s
+            for s in v.list_of("extension_subscriptions")
+            if s.get("page_placement") in ("Desk page", "Till key and Desk page")
+        },
+    }
+    cards, seen = {c.get("name") for c in v.list_of("number_cards")}, set()
+    for i, s in enumerate(marked):
+        w, kind, name, line = f"planning_screens[{i}]", s.get("kind"), s.get("name"), s.get("line")
+        plain = isinstance(kind, str) and isinstance(name, str)
+        screen = held.get(kind, {}).get(name) if plain else None
+        if screen is None:
+            v.refuse(
+                w,
+                name,
+                "name one screen this package brings: kind doctype, report, workspace or page, and "
+                "its name (a page by its key in extension_subscriptions, placed on Desk)",
+            )
+        elif screen.get("istable"):
+            v.refuse(w, name, "a child table has no screen: name the record type that holds it")
+        elif (kind, name) in seen:
+            v.refuse(w, name, "this screen is named twice: keep one entry")
+        seen.add((kind, name) if plain else i)
+        if line is None:
+            continue
+        text = line.get("text") if isinstance(line, dict) else None
+        if s.get("set_up"):
+            v.refuse(
+                w, name, "a set-up screen is listed behind Set-up, with no line: take line off"
+            )
+        elif not isinstance(line, dict) or line.get("number_card") not in cards:
+            v.refuse(w, name, "line names one of this package's own number_cards")
+        elif not isinstance(text, str) or len(text) > 40 or text.count("{0}") != 1:
+            v.refuse(
+                w,
+                name,
+                "line has a text of up to 40 characters with {0} once, where the card's figure "
+                "goes: '{0} stores to range'",
+            )
+
+
 def _role_rights(v: _V):
     """X109 (b): rights for the app's OWN roles (named with its prefix) on any record type, the
     retailer's included — an app may do what an administrator does in Desk (2026-11-03). A
@@ -1609,8 +1665,9 @@ def _plain_value(x) -> bool:
 
 def _records(v: _V):
     """X109 (c): default records made at install if missing, as the administrator would in Desk. Never
-    a document that posts (the retailer's to make) and never one of the till's own records (the till
-    writes them as it sells); a master (Customer Group) is allowed. No allow-list of types
+    a document that posts (the retailer's to make), never one of the till's own records (the till
+    writes them as it sells) and never one of the framework's AI records (a trigger runs as the user
+    it names); a master (Customer Group) is allowed. No allow-list of types
     (2026-11-05): the site refuses a submittable type by its own meta (``_site_refusals_v2``)."""
     submittable = {
         d.get("name")
@@ -1634,6 +1691,16 @@ def _records(v: _V):
                 w,
                 name if isinstance(name, str) else None,
                 "A document that posts is the retailer's to make.",
+            )
+        elif dt.startswith("Flow "):  # so is every type of the framework's agents named
+            v.refuse(
+                w,
+                name if isinstance(name, str) else None,
+                f"{dt} is one of the framework's own AI records (its agents, triggers, tools and "
+                "models), which the retailer makes: a trigger acts by itself, as any user it names. "
+                "For steps that run when a record changes, use automation_flows, which act as the "
+                "app's own user; for AI, use your own service, fed by the events of "
+                "registered_applications",
             )
         if name is not None and (not isinstance(name, str) or not name):
             v.refuse(w, None, "name, when given, is the record's name (its id in Desk)")
@@ -2514,6 +2581,7 @@ def validate(m) -> list[dict]:
         _fiscal_readers,
         _translations,
         _app_user_rights,
+        _planning_screens,
         _role_rights,
         _records,
         _automation_flows,

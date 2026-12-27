@@ -157,8 +157,9 @@ the state, so the service that answers presses keeps nothing.
 6. **Read back what iVendNext says.** Never use a timer. At the next decision for that patient:
    - **a reservation becomes *Dispensed*** when a booked POS Invoice carries its `sale_ref` (`custom_mpos_sale_ref`,
      stripped and lower-cased), or, for a changed order, its change's key (`custom_mpos_idempotency_key`);
-   - **an order carries no `sale_ref`** when it was placed on the till's order screen or as a layaway. Read the patient's POS
-     Invoices of mode *Order* (not returns), and give each one with no reference the reservation of its POS day
+   - **an order carries no `sale_ref` on release 26.12.0** when it was placed on the till's order screen or as a layaway. From
+     release 27.1.0 it carries the one your check was asked with, as a sale does; an order placed before the site moved still
+     has none. Read the patient's POS Invoices of mode *Order* (not returns), and give each one with no reference the reservation of its POS day
      (`custom_pos_opening_entry`) that was made before it and holds its own quantities (`rxrules.matched`). An order that finds none looks at the
      patient's other days: a layaway's cash deposit may be taken at another till. Do this before you read the day as closed;
    - **a changed order is a new document** that names the one it replaced in `custom_pos_recall_reference`, on every release.

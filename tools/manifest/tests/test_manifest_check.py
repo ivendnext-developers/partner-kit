@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/tests/test_manifest_check.py,
-# at development 290d06ee40640a5af391489c0687a20dea3fffd6; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
+# at development dafc994b67f0925d1f81dc402bdfc06857de7ecd; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
 # report it with the Kit defect form (feedback/README.md).
 """Validator tests: stdlib only, no bench. Every fixture passes; each kept gate, planted into a good
 manifest, is refused with its own reason and nothing else; what Desk allows the shop's administrator
@@ -798,3 +798,54 @@ class SchemaNamesEveryKind(unittest.TestCase):
         self.assertEqual(
             set(schema["$defs"]["manifest"]["properties"]), set(TOP_KEYS) | set(KINDS)
         )
+
+
+class PlanningScreens(unittest.TestCase):
+    """growthpage: which of its screens a package marks for the chain's *Planning* home."""
+
+    TOOL = {
+        "kind": "doctype",
+        "name": "PP TSV Claim",
+        "line": {"number_card": "PP TSV Open Claims Count", "text": "{0} claims to decide"},
+    }
+
+    def reasons(self, *marks, base=V2):
+        return [r["reason"] for r in planted(base, lambda m: m.update(planning_screens=marks[0]))]
+
+    def test_a_marked_package_installs_with_no_line_about_the_mark(self):
+        m = copy.deepcopy(V2)
+        m["planning_screens"] = [
+            self.TOOL,
+            {"kind": "report", "name": "PP TSV Open Claims"},
+        ]
+        self.assertEqual(validate(m), [])
+        self.assertNotIn("planning_screens", {w["where"] for w in warnings(m)})
+        page = [{"kind": "page", "name": "bins", "set_up": True}]
+        self.assertEqual(self.reasons(page, base=KINDS), [])
+
+    def test_each_wrong_mark_is_refused_with_what_to_write(self):
+        for marks, words in (
+            ([{"kind": "doctype", "name": "Item"}], "name one screen this package brings"),
+            ([{"kind": "dashboard", "name": "PP TSV Claim"}], "name one screen"),
+            ([{"kind": ["x"], "name": {}}], "name one screen"),
+            ([self.TOOL, self.TOOL], "named twice"),
+            ([{**self.TOOL, "set_up": True}], "take line off"),
+            ([{**self.TOOL, "line": {"number_card": "Sales", "text": "{0}"}}], "number_cards"),
+            ([{**self.TOOL, "line": "3 claims"}], "number_cards"),
+            ([{**self.TOOL, "line": {**self.TOOL["line"], "text": "claims"}}], "{0} once"),
+            ([{**self.TOOL, "line": {**self.TOOL["line"], "text": "{0} " + "x" * 40}}], "40"),
+            ({"kind": "doctype"}, "must be a list"),
+        ):
+            with self.subTest(words=words):
+                got = self.reasons(marks)
+                self.assertEqual(len(got), 1, got)
+                self.assertIn(words, got[0])
+        # a page of the package that is not placed on Desk has no screen there
+        self.assertEqual(len(self.reasons([{"kind": "page", "name": "route"}], base=KINDS)), 1)
+
+    def test_a_child_table_has_no_screen(self):
+        def change(m):
+            m["doctypes"].append({"name": "PP TSV Line", "istable": 1, "fields": []})
+            m["planning_screens"] = [{"kind": "doctype", "name": "PP TSV Line"}]
+
+        self.assertTrue(any("child table" in r["reason"] for r in planted(V2, change)))
