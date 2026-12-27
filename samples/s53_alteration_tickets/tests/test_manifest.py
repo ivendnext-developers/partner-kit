@@ -119,9 +119,18 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(all(t["allowed"] == "Sales User" for t in WF["transitions"]))
 
     def test_the_ticket_opens_its_help(self):
-        (ps,) = MANIFEST["property_setters"]
-        self.assertEqual((ps["doc_type"], ps["property"]), (TICKET, "documentation"))
-        self.assertTrue(ps["value"].endswith("#tickets"))
+        ps = {x["property"]: x for x in MANIFEST["property_setters"]}
+        self.assertEqual(set(ps), {"documentation", "default_print_format"})
+        self.assertTrue(all(x["doc_type"] == TICKET for x in ps.values()))
+        self.assertTrue(ps["documentation"]["value"].endswith("#tickets"))
+
+    def test_print_opens_the_slip_and_tag(self):
+        (pf,) = MANIFEST["print_formats"]
+        ps = next(x for x in MANIFEST["property_setters"] if x["property"] == "default_print_format")
+        self.assertEqual((ps["value"], pf["doc_type"]), (pf["name"], TICKET))   # else Desk opens its own plain sheet
+
+    def test_the_description_names_no_code(self):
+        self.assertNotIn(P, MANIFEST["description"] + MANIFEST["title"])
 
     def test_the_english_words_cover_every_name_the_store_sees(self):
         (en,) = [t for t in MANIFEST["translations"] if t["language"] == "en"]

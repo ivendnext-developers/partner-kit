@@ -1,4 +1,4 @@
-# Alterations and made-to-measure tickets
+# Alterations
 
 A fashion store takes a garment for alteration, or a customer's measurements for a made-to-measure piece, at the counter, and hands it back days later. This recipe gives the retailer a **ticket**, a separate record in iVendNext Desk, and the tools around it:
 
@@ -15,12 +15,12 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who wan
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. No address is called: the app is a manifest of records, a workflow, a print format and a report. It reads and writes no money. Its only message to a customer is the retailer's Notification, which sends through the retailer's mail server or SMS gateway.
 
-**Who needs a licence** for *Alterations and made-to-measure tickets*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Alterations*: the app itself needs none. Its people: a Desk user for each person who uses it. Customers: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the store sees
 
 1. **At the counter.** The cashier rings the alteration at the till as before. Store staff open **PP ALT Ticket** in Desk and press **+ Add**: the **Customer** by name and number, never the store's walk-in (its phone and e-mail come from the customer), **Collect at** (the store), **Ready by**, and one row per garment under **Garments and the work** (the garment, its item if it was sold here, **What to do**). A made-to-measure piece is **Made to measure**, with its **Measurements** (a measure, a value, cm or in, a note). **Sale** and **Order** name what it was paid on. When staff save it, the ticket gets the number `ALT-00001` and the state **Taken**.
-2. **The slip and the tag.** **Print**, format *PP ALT Ticket*: the customer's slip and, under a cut line, the garment's tag with the number large.
+2. **The slip and the tag.** **Print** opens the customer's slip and, under a cut line, the garment's tag with the number large.
 3. **In the workroom**, by the ticket's buttons: **Send to tailor**, **Book a fitting** (and **Next fitting**), **Back to tailor**, **Ready**. **Ready** ticks **Ready to collect**; **Back to tailor** from there unticks it.
 4. **The hand-over.** For a made-to-measure piece, take the balance at the till first. Write **Collected by** and press **Hand over**: iVendNext ticks **Closed**. **Cancel** closes a ticket that the customer gave up.
 5. **What is due.** The report **PP ALT Tickets Due** lists every open ticket, the earliest **Ready by** first.
@@ -69,7 +69,7 @@ The actions, each allowed to Sales User: **Send to tailor** (Taken to With the t
 
 1. **Add the record types above** to your manifest (`doctypes`, the two child tables with `"istable": 1`), with no money field: the charge and the deposit belong to the till's sale and order. Never make a child table `reqd`: Desk drops a row whose list fields are all blank, so *none* is a ticket with no rows. A row whose list field has a default (the measure's unit, `cm`) is kept even when the rest is blank, so the print skips a measurement row with no measure (`{% for m in doc.measurements if m.measure %}`).
 2. **Add the workflow** (`workflows`), its states and actions under your prefix, each state's tick in `update_field` and `update_value`. A workflow writes the tick as text, `"0"` or `"1"`.
-3. **Add the print format** (`print_formats`, Jinja) reading only the ticket's fields and its rows (`doc.garments`, `doc.measurements`), the report (`reports`, Report Builder, filtered `closed = 0`, ordered by `due_date`), the Connections (`links`) and a `documentation` property setter that points at your help.
+3. **Add the print format** (`print_formats`, Jinja) reading only the ticket's fields and its rows (`doc.garments`, `doc.measurements`), the report (`reports`, Report Builder, filtered `closed = 0`, ordered by `due_date`), the Connections (`links`) and two property setters on the ticket: `documentation`, which points at your help, and `default_print_format`, which names the print format. Without the second, **Print** opens Desk's own plain sheet.
 4. Tell the customer with the retailer's **Notification**. In Desk, **Notification**, **+ Add**: Document Type *PP ALT Ticket*, Send Alert On **Value Change**, Value Changed **Ready to collect**, Condition `doc.ready_to_collect in (1, "1")` (a bare `doc.ready_to_collect` would also fire on the untick, which is the text `"0"`), the channel **Email** to the document field **Customer's e-mail**, or **SMS** to **Customer's phone** through the retailer's SMS gateway. An SMS Notification **adds the phone** to its condition, `doc.ready_to_collect in (1, "1") and doc.customer_phone`. iVendNext refuses an SMS with no number. The Notification catches that refusal and writes *Failed to send Notification* to the Error Log. The ticket still moves on, but each ticket of a customer with no phone leaves an error (measured on the bench). A fitting reminder is a second Notification: **Days Before**, **Next fitting**, 1 day, condition `not doc.closed` (by SMS, `not doc.closed and doc.customer_phone`).
 5. **Check it before it reaches a retailer:** `python3 tools/check/check.py samples/s53_alteration_tickets`.
 6. **Plain names in Desk:** the manifest's `translations` block, language `en`, gives each record type, workflow state and action, and report a plain name (*Alteration ticket*), so Desk never shows the app's code. Your prefix stays the record types' real names.
