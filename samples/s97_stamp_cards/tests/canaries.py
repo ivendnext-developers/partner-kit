@@ -108,8 +108,8 @@ CANARIES = [
     ("a link names its own site", C, 'f"stc1|{site}|{number}".encode()', 'f"stc1|{number}".encode()', B + "test_the_link_is_signed_for_one_site"),
     ("a field off the list", H, '"custom_mpos_sale_ref"]\n', '"custom_mpos_sale_ref", "contact_mobile"]\n', M + "test_what_is_asked_of_a_till_sale_is_what_the_card_tells_the_retailer"),
     ("the steps are locked while it runs", MF, '    "goods",\n    "steps"\n', '    "goods"\n', M + "test_the_rule_is_locked_while_it_runs_and_its_days_tills_and_groups_are_not"),
-    ("Duplicate brings no running campaign", MF, '     "label": "Giving stamps",\n     "in_list_view": 1,\n     "description": "Ticked by the steps under Actions: on while the campaign is Running.",\n     "read_only": 1,\n     "no_copy": 1',
-     '     "label": "Giving stamps",\n     "in_list_view": 1,\n     "description": "Ticked by the steps under Actions: on while the campaign is Running.",\n     "read_only": 1', M + "test_each_step_of_the_campaign_writes_the_tick_the_service_reads"),
+    ("Duplicate brings no running campaign", MF, '     "label": "Giving stamps",\n     "in_list_view": 1,\n     "description": "On while the campaign is Running.",\n     "read_only": 1,\n     "no_copy": 1',
+     '     "label": "Giving stamps",\n     "in_list_view": 1,\n     "description": "On while the campaign is Running.",\n     "read_only": 1', M + "test_each_step_of_the_campaign_writes_the_tick_the_service_reads"),
 ]
 
 

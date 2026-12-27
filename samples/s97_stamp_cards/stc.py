@@ -545,4 +545,4 @@ def page_of(c: Campaign, held: int, today: datetime.date) -> dict:
         return {"state": "closed", "title": plain(c.title, 80)}
     return {"state": "open" if c.giving else "paused", "title": plain(c.title, 80), "held": max(held, 0), "owed": max(-held, 0),
             "collect_until": c.until.isoformat(), "swap_until": c.swap.isoformat(),
-            "steps": [{"stamps": s.need, "reward": plain(s.reward, 40), "more": max(s.need - held, 0)} for s in c.steps if s.on_offer]}
+            "steps": [{"stamps": s.need, "reward": plain(s.reward, 60), "more": max(s.need - held, 0)} for s in c.steps if s.on_offer]}

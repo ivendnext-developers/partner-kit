@@ -38,10 +38,10 @@
      "fieldtype": "Data",
      "label": "Reward, in the customer's words",
      "reqd": 1,
-     "length": 40,
+     "length": 60,
      "in_list_view": 1,
      "columns": 5,
-     "description": "Up to 40 letters, such as Half price on a face cream. The customer's page shows it."
+     "description": "Up to 60 letters, such as Half price on a face cream. The customer's page shows it."
     },
     {
      "fieldname": "coupon_first",
@@ -50,6 +50,7 @@
      "fetch_from": "coupon.id",
      "fetch_if_empty": 1,
      "hidden": 1,
+     "print_hide": 1,
      "read_only": 1
     }
    ],
@@ -90,7 +91,9 @@
      "label": "Till",
      "options": "POS Profile",
      "reqd": 1,
-     "in_list_view": 1
+     "in_list_view": 1,
+     "link_filters": "[[\"POS Profile\", \"company\", \"=\", \"eval:parent.company\"]]",
+     "description": "The tills of the campaign's company."
     }
    ],
    "permissions": []
@@ -142,7 +145,7 @@
      "fieldtype": "Check",
      "label": "Giving stamps",
      "in_list_view": 1,
-     "description": "Ticked by the steps under Actions: on while the campaign is Running.",
+     "description": "On while the campaign is Running.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -175,7 +178,7 @@
      "fieldname": "sec_rule",
      "fieldtype": "Section Break",
      "label": "What earns a stamp",
-     "description": "To change it once the campaign is running, choose Pause under Actions, change it, then Resume: every card is then worked out again from the first day."
+     "description": "To change it once the campaign is running, choose Pause under Actions, change it, then Resume. Every card is then worked out again from the first day, so a harder rule takes stamps back. While it is paused, no reward is given."
     },
     {
      "fieldname": "count_by",
@@ -231,7 +234,8 @@
     {
      "fieldname": "sec_steps",
      "fieldtype": "Section Break",
-     "label": "Rewards"
+     "label": "Rewards",
+     "description": "Your stores have a limit on the discounts of one sale, 15% as shipped. A reward that goes past it, such as half price, makes the till ask for a manager until your administrator raises the limit."
     },
     {
      "fieldname": "steps",
@@ -526,6 +530,7 @@
    "label": "Days to collect",
    "insert_after": "swap_until",
    "hidden": 1,
+   "print_hide": 1,
    "read_only": 1,
    "no_copy": 1
   },
@@ -536,6 +541,7 @@
    "label": "Days to swap",
    "insert_after": "swap_until",
    "hidden": 1,
+   "print_hide": 1,
    "read_only": 1,
    "no_copy": 1
   }
@@ -738,7 +744,7 @@
    "record_type": "PP STC Campaign",
    "kind": "locked_in_state",
    "mode": "refuse",
-   "message": "This campaign is running. Choose Pause under Actions before you change what earns a stamp or the rewards.",
+   "message": "This campaign is running. Reload the page, choose Pause under Actions, and then change what earns a stamp or the rewards.",
    "states": [
     "PP STC Running"
    ],
