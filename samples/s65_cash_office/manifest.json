@@ -3,9 +3,9 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.5.0",
+ "version": "0.6.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Since 0.5, every five minutes the service works out each open till's cash as the till does for its own warning (the opening float, the cash payments of the day's sales as one total a till day and their change as another, the cash movements; POS Shift Profile's Warning Level and Lock Out Level) and keeps a Cash limit alert for each time a till is over: the people named on the store (Cash alerts go to) get an e-mail and a Desk notification, once each time. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. Since 0.6, for a store that ticks Keep shortages as owed (a field on Warehouse; off), a new review of a till that closed short also says what is owed: the close's own difference less the store's Forgive the first, never typed and never changed after; a manager names who owes it and keeps it (the workflow's step), and Shortages owed lists it until it is marked paid; for that it reads whether the till day was a team's and the day's cancelled closes. Nothing is taken from pay. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Since 0.5, every five minutes the service works out each open till's cash as the till does for its own warning (the opening float, the cash payments of the day's sales as one total a till day and their change as another, the cash movements; POS Shift Profile's Warning Level and Lock Out Level) and keeps a Cash limit alert for each time a till is over: the people named on the store (Cash alerts go to) get an e-mail and a Desk notification, once each time. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
   "https://host.docker.internal:8125/cof/banking",
@@ -1296,6 +1296,60 @@
      "label": "Explanation"
     },
     {
+     "fieldname": "sb_owed",
+     "fieldtype": "Section Break",
+     "label": "Shortage, if kept as owed",
+     "depends_on": "why"
+    },
+    {
+     "fieldname": "amount_owed",
+     "fieldtype": "Currency",
+     "label": "Amount owed",
+     "options": "currency",
+     "read_only": 1,
+     "set_only_once": 1,
+     "no_copy": 1,
+     "depends_on": "amount_owed"
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Small Text",
+     "label": "Why",
+     "read_only": 1,
+     "set_only_once": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cb_owed",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "owed_by",
+     "fieldtype": "Link",
+     "label": "Owed by",
+     "options": "User",
+     "no_copy": 1,
+     "depends_on": "amount_owed",
+     "description": "Who owes it, if it is kept as owed. Save before you take the next step from Actions."
+    },
+    {
+     "fieldname": "owed_name",
+     "fieldtype": "Data",
+     "label": "Who owes it",
+     "read_only": 1,
+     "fetch_from": "owed_by.full_name",
+     "no_copy": 1,
+     "depends_on": "owed_by"
+    },
+    {
+     "fieldname": "payments",
+     "fieldtype": "Small Text",
+     "label": "Payments and notes",
+     "no_copy": 1,
+     "depends_on": "amount_owed",
+     "description": "A part paid, how it was paid and where the money went."
+    },
+    {
      "fieldname": "finished_as",
      "fieldtype": "Data",
      "label": "Finished as",
@@ -1624,6 +1678,23 @@
    "options": "PP COF Alert Person",
    "insert_after": "pp_cof_expenses_above",
    "description": "Who gets an e-mail and a Desk notification when a till of this store reaches its cash limit (Warning Level or Lock Out Level on the POS Shift Profile). Each needs a Desk login, and the role Accounts User, Retail Manager or Accounts Manager to open the alert. Blank: nobody is told, and Cash limit alerts still lists it."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_cof_keep_owed",
+   "fieldtype": "Check",
+   "label": "Keep shortages as owed",
+   "insert_after": "pp_cof_alerts_to",
+   "description": "On: the review of a till that closes short says what is owed, and a manager may keep it under a person's name until it is paid. It counts for reviews made after you tick it. Check first that your country's law and your staff contracts allow it. Nothing is taken from pay."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_cof_forgive_first",
+   "fieldtype": "Currency",
+   "label": "Forgive the first",
+   "insert_after": "pp_cof_keep_owed",
+   "depends_on": "eval:doc.pp_cof_keep_owed",
+   "description": "This much of a till day's shortage is let go; only what is above it is owed. At 0 every shortage is owed. Variance Allowed on the POS Shift Profile must be higher, or no day short by more than this can close."
   },
   {
    "dt": "POS Opening Entry",
@@ -2180,6 +2251,20 @@
      "workflow_builder_id": "3",
      "update_field": "finished_as",
      "update_value": "Accepted"
+    },
+    {
+     "state": "PP COF Owed",
+     "allow_edit": "Desk User",
+     "workflow_builder_id": "4",
+     "update_field": "finished_as",
+     "update_value": "Owed"
+    },
+    {
+     "state": "PP COF Paid",
+     "allow_edit": "Accounts Manager",
+     "workflow_builder_id": "5",
+     "update_field": "finished_as",
+     "update_value": "Paid"
     }
    ],
    "transitions": [
@@ -2216,6 +2301,88 @@
      "allowed": "Accounts Manager",
      "allow_self_approval": 1,
      "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP COF To review",
+     "action": "PP COF Keep as owed",
+     "next_state": "PP COF Owed",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6",
+     "condition": "(doc.amount_owed or 0) > 0 and doc.route != \"Treasury\"",
+     "condition_words": "the review says an amount is owed and is the store's (within the store's Treasury above)"
+    },
+    {
+     "state": "PP COF To review",
+     "action": "PP COF Keep as owed",
+     "next_state": "PP COF Owed",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7",
+     "condition": "(doc.amount_owed or 0) > 0",
+     "condition_words": "the review says an amount is owed"
+    },
+    {
+     "state": "PP COF With treasury",
+     "action": "PP COF Keep as owed",
+     "next_state": "PP COF Owed",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-8",
+     "condition": "(doc.amount_owed or 0) > 0",
+     "condition_words": "the review says an amount is owed"
+    },
+    {
+     "state": "PP COF Owed",
+     "action": "PP COF Mark as paid",
+     "next_state": "PP COF Paid",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-9"
+    },
+    {
+     "state": "PP COF Owed",
+     "action": "PP COF Mark as paid",
+     "next_state": "PP COF Paid",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-10"
+    },
+    {
+     "state": "PP COF Owed",
+     "action": "PP COF Send back",
+     "next_state": "PP COF To review",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-11",
+     "condition": "doc.route != \"Treasury\"",
+     "condition_words": "the review is the store's: its differences are within the store's Treasury above"
+    },
+    {
+     "state": "PP COF Owed",
+     "action": "PP COF Send back",
+     "next_state": "PP COF To review",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-12"
+    },
+    {
+     "state": "PP COF Accepted",
+     "action": "PP COF Send back",
+     "next_state": "PP COF To review",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-13",
+     "condition": "(doc.amount_owed or 0) > 0",
+     "condition_words": "the review says an amount is owed"
+    },
+    {
+     "state": "PP COF Paid",
+     "action": "PP COF Reopen",
+     "next_state": "PP COF Owed",
+     "allowed": "Accounts Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-14"
     }
    ],
    "workflow_data": [
@@ -2241,6 +2408,22 @@
      "position": {
       "x": 800,
       "y": 480
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1520,
+      "y": 80
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 2240,
+      "y": 80
      }
     },
     {
@@ -2370,6 +2553,294 @@
      "targetHandle": "left",
      "updatable": true,
      "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 440,
+      "y": -60
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-6",
+     "type": "transition",
+     "source": "1",
+     "target": "action-6",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-4",
+     "type": "transition",
+     "source": "action-6",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 440,
+      "y": -160
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-1-action-7",
+     "type": "transition",
+     "source": "1",
+     "target": "action-7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-4",
+     "type": "transition",
+     "source": "action-7",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 1160,
+      "y": 80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-8",
+     "type": "transition",
+     "source": "2",
+     "target": "action-8",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-8-4",
+     "type": "transition",
+     "source": "action-8",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 1880,
+      "y": 40
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-4-action-9",
+     "type": "transition",
+     "source": "4",
+     "target": "action-9",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-9-5",
+     "type": "transition",
+     "source": "action-9",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-10",
+     "type": "action",
+     "position": {
+      "x": 1880,
+      "y": 140
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-4-action-10",
+     "type": "transition",
+     "source": "4",
+     "target": "action-10",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-10-5",
+     "type": "transition",
+     "source": "action-10",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-11",
+     "type": "action",
+     "position": {
+      "x": 1160,
+      "y": -60
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-4-action-11",
+     "type": "transition",
+     "source": "4",
+     "target": "action-11",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-11-1",
+     "type": "transition",
+     "source": "action-11",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-12",
+     "type": "action",
+     "position": {
+      "x": 1160,
+      "y": -160
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-4-action-12",
+     "type": "transition",
+     "source": "4",
+     "target": "action-12",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-12-1",
+     "type": "transition",
+     "source": "action-12",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-13",
+     "type": "action",
+     "position": {
+      "x": 440,
+      "y": 680
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-3-action-13",
+     "type": "transition",
+     "source": "3",
+     "target": "action-13",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-13-1",
+     "type": "transition",
+     "source": "action-13",
+     "target": "1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-14",
+     "type": "action",
+     "position": {
+      "x": 1880,
+      "y": 260
+     },
+     "data": {
+      "from_id": "5",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-5-action-14",
+     "type": "transition",
+     "source": "5",
+     "target": "action-14",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-14-4",
+     "type": "transition",
+     "source": "action-14",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -2459,12 +2930,45 @@
    "kind": "locked_in_state",
    "mode": "refuse",
    "states": [
-    "PP COF Accepted"
+    "PP COF Accepted",
+    "PP COF Owed",
+    "PP COF Paid"
    ],
    "locked_fields": [
-    "explanation"
+    "explanation",
+    "owed_by"
    ],
-   "message": "This review was accepted: its explanation stays as it was."
+   "message": "This review was decided: its explanation, and who owes it, stay as they were. Where Actions has Send back or Reopen, take it first."
+  },
+  {
+   "rule_name": "PP COF review explained to keep as owed",
+   "record_type": "PP COF Variance Review",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "explanation",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Owed"
+    }
+   ],
+   "message": "Say what happened in Explanation, save, then keep it as owed."
+  },
+  {
+   "rule_name": "PP COF review names who owes it",
+   "record_type": "PP COF Variance Review",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "owed_by",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP COF Owed"
+    }
+   ],
+   "message": "Name who owes it in Owed by, save, then keep it as owed."
   },
   {
    "rule_name": "PP COF banking after its safe day closes",
@@ -2764,7 +3268,13 @@
     "PP COF Till over its cash limit (e-mail)": "Till over its cash limit (e-mail)",
     "PP COF Till takes no more cash (e-mail)": "Till takes no more cash (e-mail)",
     "PP COF Till over its cash limit (bell)": "Till over its cash limit (bell)",
-    "PP COF Till takes no more cash (bell)": "Till takes no more cash (bell)"
+    "PP COF Till takes no more cash (bell)": "Till takes no more cash (bell)",
+    "PP COF Owed": "Owed",
+    "PP COF Paid": "Paid",
+    "PP COF Keep as owed": "Keep as owed",
+    "PP COF Mark as paid": "Mark as paid",
+    "PP COF Send back": "Send back",
+    "PP COF Shortages owed": "Shortages owed"
    }
   }
  ],
@@ -2830,6 +3340,37 @@
    "order_by": "close_date asc",
    "roles": [
     "Accounts Manager"
+   ]
+  },
+  {
+   "name": "PP COF Shortages owed",
+   "ref_doctype": "PP COF Variance Review",
+   "report_type": "Report Builder",
+   "columns": [
+    "owed_name",
+    "amount_owed",
+    "store",
+    "close_date",
+    "terminal",
+    "difference",
+    "payments",
+    "explanation",
+    "currency",
+    "owed_by"
+   ],
+   "filters": [
+    [
+     "finished_as",
+     "=",
+     "Owed"
+    ]
+   ],
+   "order_by": "close_date asc",
+   "add_total_row": 1,
+   "roles": [
+    "Retail Manager",
+    "Accounts Manager",
+    "Accounts User"
    ]
   }
  ],

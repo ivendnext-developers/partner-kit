@@ -52,7 +52,8 @@ class ManifestTest(unittest.TestCase):
         cf = {(c["dt"], c["fieldname"]): c for c in self.m["custom_fields"]}
         self.assertEqual(sorted(cf), [("POS Opening Entry", "pp_cof_cashier_profile"), ("POS Opening Entry", "pp_cof_team_profile"),
                                       ("Reason Code Master", "pp_cof_pickup"), ("Warehouse", "pp_cof_alerts_to"),
-                                      ("Warehouse", "pp_cof_expenses_above"), ("Warehouse", "pp_cof_treasury_above")])
+                                      ("Warehouse", "pp_cof_expenses_above"), ("Warehouse", "pp_cof_forgive_first"),
+                                      ("Warehouse", "pp_cof_keep_owed"), ("Warehouse", "pp_cof_treasury_above")])
         self.assertFalse(any(d.get("issingle") for d in self.m["doctypes"]))   # no settings record of its own
 
     def test_0_5_the_alert_is_the_services_to_write_and_the_cash_offices_to_read(self):
@@ -235,7 +236,8 @@ class ManifestTest(unittest.TestCase):
                          safe - {"store", "date", "company", "currency", "finished_as"})    # the mark: a step back clears it
         bank = {f for f in self.fields("Banking") if not f.startswith(("cb_", "sb_"))}
         self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency", "safe_day_state", "close_first", "finished_as"})   # 1.0.1: the save rule's helpers, never typed
-        self.assertEqual(locks[f"{P} Variance Review"]["states"], [f"{P} Accepted"])
+        self.assertEqual(locks[f"{P} Variance Review"]["states"], [f"{P} {x}" for x in ("Accepted", "Owed", "Paid")])   # 0.6
+        self.assertEqual(locks[f"{P} Variance Review"]["locked_fields"], ["explanation", "owed_by"])
 
     def test_three_buttons_each_sending_only_the_name_to_its_own_address(self):
         acts = {a["label"]: a for a in self.m["desk_actions"]}
@@ -265,7 +267,7 @@ class ManifestTest(unittest.TestCase):
         e = self.fields("Expense Line")
         self.assertEqual((e["paid_by_name"]["fetch_from"], e["paid_by_user"]["options"]), ("paid_by_user.full_name", "User"))
         self.assertEqual(sum(x.get("columns", 0) for x in e.values() if x.get("in_list_view")), 10)
-        (r,) = [r for r in self.m["reports"] if r["ref_doctype"] == f"{P} Variance Review"]
+        (r,) = [r for r in self.m["reports"] if r["name"] == f"{P} Reviews for treasury"]
         self.assertNotIn("workflow_state", r["columns"])
         self.assertIn("Work out the safe also makes a Variance review", self.m["description"])
         self.assertNotIn("The same press makes", self.m["description"])
@@ -277,7 +279,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(marks, {("Safe Day", "Open"): None, ("Safe Day", "Closed"): "Closed",
                                  ("Banking", "Prepared"): None, ("Banking", "Handed over"): "Handed over",
                                  ("Banking", "Cancelled"): "Cancelled", ("Variance Review", "To review"): None,
-                                 ("Variance Review", "Accepted"): "Accepted"})
+                                 ("Variance Review", "Accepted"): "Accepted", ("Variance Review", "Owed"): "Owed",
+                                 ("Variance Review", "Paid"): "Paid"})                         # 0.6
         for name in ("Safe Day", "Banking", "Variance Review"):
             f = self.fields(name)["finished_as"]
             self.assertEqual((f["hidden"], f["read_only"], f["no_copy"]), (1, 1, 1))      # a duplicate is not finished
@@ -288,7 +291,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(conds["safe"], [{"field": "workflow_state", "operator": "!=", "value": f"{P} Closed"}, done])
         self.assertEqual(conds["banking"], [{"field": "workflow_state", "operator": "!=", "value": f"{P} {x}"}
                                             for x in ("Handed over", "Cancelled")] + [done])
-        (r,) = [r for r in self.m["reports"] if r["ref_doctype"] == f"{P} Variance Review"]
+        (r,) = [r for r in self.m["reports"] if r["name"] == f"{P} Reviews for treasury"]
         self.assertEqual(r["filters"], [["route", "=", "Treasury"], ["workflow_state", "!=", f"{P} Accepted"],
                                         ["finished_as", "is", "not set"]])
         # the receipt of a cancelled banking says so, in whatever state it was moved on to
