@@ -96,7 +96,7 @@ CANARIES = [
     ("empties handed in are not goods sold", C, 'sum((max(num(x.get("qty")), Decimal(0)) for x', 'sum((num(x.get("qty")) for x', P + "test_empties_handed_in_on_the_same_sale_are_not_goods_sold"),
     ("three places", C, '-num(doc.get("base_grand_total")).as_tuple().exponent', "2", G + "test_a_currency_of_three_places_keeps_them"),
     ("a line fits the receipt", C, 'fit("{title}: ", LINE_MAX - len(words), title=c.title)', 'f"{c.title}: "', E + "test_two_campaigns_fit_the_receipt"),
-    ("a campaign that no longer collects says nothing to nobody", S, " if c.start <= self.today() <= c.until]", "]", E + "test_nobody_named"),
+    ("a campaign that no longer collects says nothing to nobody", S, "any(c.start <= self.today() <= c.until for c in giving)", "giving", E + "test_nobody_named"),
     ("a customer renamed", S, "stc.card_number(site, c.name, customer, nth)", "stc.card_number(site, c.name, customer)", B + "test_a_customer_renamed_and_another_who_took_the_old_name"),
     ("the group as the site has it now", S, '            door.save_card(found["name"], {}, left)\n', "", B + "test_the_group_is_read_from_the_card_as_the_site_writes_it"),
     ("a link written again", S, "if not stc.link_holds(", "if False and not stc.link_holds(", B + "test_a_link_is_written_again_when_the_sites_secret_changes"),
