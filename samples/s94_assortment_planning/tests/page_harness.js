@@ -17,7 +17,7 @@ global.document = { body: { appendChild(c) { this.last = c; }, removeChild() {} 
 global.window = { location: { hash: "", search: "", pathname: "/rng/plan/" }, history: {}, addEventListener() {}, localStorage: { getItem: () => null, setItem() {} } };
 global.ivnKit = { toast: (t) => toasts.push(t), openDialog: (d) => { d.open = true; }, closeDialog: (d) => { d.open = false; }, linkSearch() {}, applyTheme() {}, applyDir() {} };
 const answers = opts.answers || {}, at_once = { now: 0, most: 0 };
-global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); if (a && a.wait) { const w = a.wait; at_once.now += 1; return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a) }); }, w)); } at_once.most = Math.max(at_once.most, at_once.now + 1); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a || { state: "slow", why: "nothing" }) }); };
+global.fetch = (url, req) => { const verb = url.replace("/rng/api/", ""), body = JSON.parse(req.body); sent.push([verb, body]); let a = answers[verb]; if (Array.isArray(a)) a = a.shift(); if (a && a.wait) { const w = a.wait; at_once.now += 1; return new Promise((r) => setTimeout(() => { at_once.now -= 1; r({ json: () => Promise.resolve(a && JSON.parse(JSON.stringify(a))) }); }, w)); } at_once.most = Math.max(at_once.most, at_once.now + 1); return a === "lost" ? Promise.reject(new Error("no answer")) : Promise.resolve({ json: () => Promise.resolve(a ? JSON.parse(JSON.stringify(a)) : { state: "slow", why: "nothing" }) }); };
 (0, eval)(fs.readFileSync(path.join(__dirname, "..", "service", "copy.js"), "utf8"));
 eval(fs.readFileSync(path.join(__dirname, "..", "service", "buy.js"), "utf8"));
 let src = fs.readFileSync(path.join(__dirname, "..", "service", "page.js"), "utf8"); const tail = "  start();\n})();";
@@ -58,6 +58,9 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
       if (what === "type") fire(row(i).first.firstChild.rngQty, v);
       if (what === "dates") { $("compare").value = "pick"; $("from").value = i; $("to").value = v; $("use-dates").handlers.click[0](); }
       if (what === "way") fire(row(i).first.firstChild.rngWay, v);
+      if (what === "away") S.buy = null;                       // another item group picked: its rows are not here yet
+      if (what === "reload") P.load();
+      if (what === "send") P.send();
       if (what === "made") { fire($("buy-attr"), v); out.kept = P.buy.shown().map((r) => r.name); }
       if (what === "open") P.buy.openLine(P.buy.state.rows[i]);
       if (what === "typecopy") { fire(row(i).first.firstChild.rngQty, v); $("buy-copy").handlers.click[0](); }
@@ -67,7 +70,8 @@ const buttons = (id) => $(id).children.filter((c) => c.tag === "button"), tick =
       if (what === "box") fire(all($("b-body"), (e) => e.id === i)[0], v);
       if (what === "both") i.map((x) => all($("b-body"), (e) => e.id === x)[0]).forEach((e) => fire(e, v));
       for (let k = 0; k < 8; k++) await tick();
-      out.seen.push([P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)), $("b-body").textContent]);
+      (out.packs = out.packs || []).push(all($("b-body"), (e) => /^b-pack-/.test(e.id || "")).map((e) => [e.id, e.value]));
+      out.seen.push([P.buy.state.rows.map((r) => ["first", "sizes", "sum"].map((x) => P.buy.state.parts[r.name][x].textContent)), $("b-body").textContent, P.buy.state.rows.map((r) => (P.buy.state.parts[r.name].first.firstChild.rngQty || {}).value)]);
     }
     out.budget = $("buy-budget").hidden ? [] : $("buy-budget").children.map((x) => [x.textContent, x.className]); if (opts.copy) { $("buy-copy").handlers.click[0](); await tick(); } out.clip = global.clip; out.copies = global.copies;
     out.like = P.buy.state.rows.map((r) => P.buy.state.parts[r.name].like.textContent); out.typed = P.buy.state.rows.map((r) => { const l = P.buy.state.parts[r.name].first.firstChild; return l.rngQty ? [l.rngQty.value, l.rngWay.value] : null; });

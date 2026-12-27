@@ -573,6 +573,8 @@ class ReadingTest(BuyCase):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 7}), ("BOOT", "Main street", {"similar_item": None}))
         a = self.call("split", c, items=["TR2"])
         self.assertEqual((a["figs"], a["wider"]), ({}, "All Item Groups"))
+        line = a["lines"][self.names(c)["TR2", "Slate", "Main street"]]      # what it holds is said all the same: the next number typed on it is on that
+        self.assertEqual((line["a_store_gets"], line["first"], line["shared"], bool(line["modified"])), (7, 1, 0, True))
         self.assertIn("Pick All Item Groups under Item group first", self.ask("share", **self.about(change=c, line=self.names(c)["TR2", "Slate", "Main street"], how="category"))["why"])
         self.read(group="All Item Groups")
         x = self.names(c)["TR2", "Slate", "Main street"]

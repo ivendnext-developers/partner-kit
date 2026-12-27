@@ -152,7 +152,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 
 - *Weeks of sales* on **Buy** are weeks at full price: the days on which most of an item went at 30% off or more are left out, and the page names them. It knows a price by what the tills took, not why: a week of a promotion that deep is left out too. The size curve and a store's part of a total still count every sale.
 - The styles behind a store's category are read when somebody asks, for the weeks on the screen, and are not kept. Beside each size stands its stock now, not the stock it had that week.
-- The day the rest of a delivery goes out sends nothing by itself. On that day the site mails the planners and the readers, and the page says so to whoever picks that warehouse. Once the last of a receipt is sent, its day goes.
+- The day the rest of a delivery goes out sends nothing by itself. Early on that day the site mails the planners and the readers, if the delivery was sent by then (so not for a day picked on the day itself), and the page says so to whoever picks that warehouse. Once the last of a receipt is sent, its day goes.
 - It works out no reorder quantity, and submits no request and no transfer.
 - *Make the budget* works by category and month, for the chain, at cost: from last year, one percentage and what a person types. It is no forecast, it plans no markdowns, and it knows no store. It never changes a budget by itself. Last year is as it was: new stores and closed ones are the planner's to put into the percentage. *Open to buy* stops no order. It is at cost, before tax, without freight or duty added later and without services such as a delivery charge, and for the chain, not for one store. It counts what is in iVendNext: an order raised in another system counts once it is there. It is not the budget in the accounts: whether an order has been invoiced changes nothing, unless the invoice itself books the goods in.
 - *By week* shares a month's plan among its weeks as last year's sales fell in them (evenly over its days in a first year), and moves each store's own last year as the plan moves the category, less what falls to stores that opened since: it is no target for a store. *At the pace of the last 4 weeks* is arithmetic and no forecast: each week to come sells what the same week sold last year, moved as those four weeks moved on theirs. Where there is no last year to go by, or it sold next to nothing in those four weeks, each week sells what the four did on average, and the sentence then says *At the rate of*. Which stores a category sold in is worked out when somebody asks, for one week or the last four, and is not kept.
@@ -179,6 +179,16 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer's plan from one app to another, use `tools/deploy/copy_records.py`.
 
 ## Versions
+
+### 0.12.3
+
+From three walks on the hosted service, a planner, an approver and a buyer, where a save takes some ten seconds:
+
+- **A number typed on *Buy* stays that number.** 240 typed for a cluster and then called *in all, shared* came back as 240 a store, 1,440 pairs in six stores, because the choice was made while the 240 was still being saved. What she typed or picked now stands on the screen until the answer to the last of it is there, and what she picks next is read with it: 240 *in all*. A number that is saved by then is turned into the other way as before, 6 a store in 22 stores into 132 in all, and that now stands under its box.
+- **It stays whatever else happens meanwhile:** another line's figures arrive, the page is read again, another item group is picked (this stopped every later save, and the send). *Send for approval* does not send a change when a number still being saved at the press is refused, and says so.
+- While its figures are being worked out, a style's box takes no number: it may be made in several colors, and then the number is typed on them. One typed for a whole style all the same is said not to be used.
+- ***Send to stores* promises no mail for today.** The site sends the mail about goods held back once a night, so a day picked on the day itself never got one. The page now says so.
+- **A delivery is named after its supplier, its day and its part** (*Part 2: Northgate Shoe Works, 27 Dec 2026 (MAT-PRE-2026-00001)*). Two parts of one receipt had one name, and the buyer could not tell which was on the trucks. How far it is, which is read once a day and when a planner opens *Send to stores*, says when it was read.
 
 ### 0.12.2
 

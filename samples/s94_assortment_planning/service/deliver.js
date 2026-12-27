@@ -182,12 +182,13 @@
   /* ── the day what is held back goes out: a note of hers, on the delivery ── */
   function drawRest(back) {
     var d = S.doc, held = heldBack(), on = !d.canceled && (d.rest_on || held > 0 && !!d.worked || d.sent && d.receipt); show("rest-f", !!on); if (!on) return;
+    $("rest-h").textContent = "It stays on this delivery. " + (d.rest_on && d.rest_on <= S.today ? "It is due now. No mail goes for a day picked on the day itself." : "Early on that day planners and readers get a mail, once you have sent this delivery, and this page says so.") + " You may leave it empty.";
     var i = $("rest"); if (back || document.activeElement !== i) i.value = d.rest_on || ""; $("rest-l").textContent = d.draft && held ? "The " + n(held) + " that stay go out on" : "What stays goes out on";
   }
   function setRest(v) {
     var d = S.doc, name = d.name; if (v === (d.rest_on || "") || v && v < "2000") return;      /* a year half typed */
     if (v && v < S.today) { note(said(v) + " has gone by. Pick the day the rest is to go out.", true); drawRest(true); return; }      /* the slip of every January: nobody would ever be told */ note("");
-    inTurn(function () { return post("out_set", { name: name, items: [], rest_on: v }).then(function (a) { if (a.state !== "ok") { note(a.why || "The day was not saved. Pick it again.", true); return; } d.rest_on = v; if (S.doc === d) told(); }); });
+    inTurn(function () { return post("out_set", { name: name, items: [], rest_on: v }).then(function (a) { if (a.state !== "ok") { note(a.why || "The day was not saved. Pick it again.", true); return; } d.rest_on = v; if (S.doc === d) { told(); drawRest(); } }); });
   }
 
   /* ── the stores of the item picked ── */

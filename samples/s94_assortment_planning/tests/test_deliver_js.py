@@ -65,6 +65,11 @@ class DeliverTest(unittest.TestCase):
         out = self.run_(OPENED, ["choose", "rest", "2027-02-20"], out_show=held, out_set={"state": "ok", "items": [], "stores": {}, "said": ""})
         self.assertEqual((out["rest"], self.sent(out, "out_set")), (["The 26 that stay go out on", "2027-02-20"], [{"name": "A1", "items": [], "rest_on": "2027-02-20"}]))
         self.assertIn("What stays at the warehouse goes out on 20 Feb 2027.", out["told"])
+        self.assertIn("Early on that day planners and readers get a mail", out["restSays"])
+        now = self.run_(OPENED, ["choose", "rest", "2027-02-12"], out_show=held, out_set={"state": "ok", "items": [], "stores": {}, "said": ""})["restSays"]      # today: the site mailed this morning, before she picked it
+        self.assertIn("No mail goes for a day picked on the day itself", now)
+        self.assertNotIn("on that day", now)
+        self.assertIn("It is due now.", self.run_(OPENED, out_show={**held, "doc": {**DOC, "rest_on": "2027-02-10"}})["restSays"])
         self.assertIsNone(self.run_(OPENED)["rest"])         # all of it goes: there is no rest
         self.assertNotIn("goes out on", self.run_(OPENED, out_show={**SHOW, "doc": {**DOC, "rest_on": "2027-02-20"}})["told"])      # she held some back, and then sent it all
         sent = self.run_(OPENED, out_show={**held, "doc": {**DOC, "draft": 0, "sent": 1, "rest_on": "2027-02-20"}})
