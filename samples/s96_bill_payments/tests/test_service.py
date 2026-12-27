@@ -685,6 +685,14 @@ class ManyTest(Quiet):
         self.assertEqual(self.post(app.FULFIL, body, "fulfil-a.example", svc=self.many, site="a.example")[1]["verdict"], "issued")
         self.assertEqual(self.keys, [("https://a.example", "key-a.example:s")])
 
+    def test_a_trial_biller_gets_ready_and_stays_ready_on_the_hosted_service(self):
+        w = self.worlds["https://a.example"]
+        w.site.kept[bills.CONNECTION][w.biller].update({"kind": bills.SIMULATOR, "address": None, "service_key": None})
+        _, out = self.post(app.SETUP, {"context": {"records": [{"doctype": bills.BILLER, "name": w.biller, "fields": {}}]}}, secret="setup-a.example", svc=self.many, site="a.example")
+        self.assertEqual(out["message"]["title"], "Ready to take bills")
+        self.many.run(app.PASS)
+        self.assertEqual(w.site.kept[bills.BILLER][w.biller]["ready"], 1)
+
     def test_a_page_finds_its_retailer_by_the_secret_that_signed_it(self):
         ctx = PageTest.ctx(self, "page-b.example")
         code, out = self.many.handle("POST", "/bil/api/open", {}, json.dumps({"ctx": ctx, "at": "a.example"}).encode())

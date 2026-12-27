@@ -271,7 +271,7 @@ def what_is_missing(b: dict, account: dict | None, item: dict | None, own_accoun
         out.append("Ask an administrator to add this biller's Biller connection.")
     elif connection["kind"] == SERVICE and not (connection.get("address") and connection.get("service_key")):
         out.append("Ask an administrator to fill in the address and key on its Biller connection.")
-    elif not reached:
+    elif connection["kind"] == SERVICE and not reached:
         out.append("Ask an administrator to correct the address on its Biller connection: it is not one on the internet.")
     return out
 

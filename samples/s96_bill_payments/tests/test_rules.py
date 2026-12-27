@@ -134,6 +134,7 @@ class ReadyTest(Case):
     def test_ready(self):
         self.assertEqual(self.lacks(), [])
         self.assertEqual(self.lacks(connection={"kind": bills.SERVICE, "address": "https://x.example", "service_key": "k"}), [])
+        self.assertEqual(self.lacks(reached=False), [])                                  # a simulator has no address to reach
 
     def test_each_thing_that_is_missing(self):
         for more, want in (({"account": False}, "Liabilities"), ({"account": {"root_type": "Income"}}, "Liabilities"), ({"account": {"account_type": "Payable"}}, "Liabilities"), ({"account": {"is_group": 1}}, "Liabilities"),
