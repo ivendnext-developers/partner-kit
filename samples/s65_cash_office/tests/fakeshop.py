@@ -43,8 +43,8 @@ class FakeShop:
                            {"name": "Other - QS", "company": "Quick Shop", "pp_cof_treasury_above": 0}]
         self.reasons = [{"name": "PICKUP", "reason_type": "Cash Out", "pp_cof_pickup": 1},
                         {"name": "SUPPLIER", "reason_type": "Cash Out", "pp_cof_pickup": 0}]
-        self.modes = [{"name": "Cash", "type": "Cash"}, {"name": "M-Pesa", "type": "Custom"},
-                      {"name": "Card", "type": "Credit Card"}]
+        self.modes = [{"name": "Cash", "type": "Cash", "custom_counted": 1}, {"name": "M-Pesa", "type": "Custom", "custom_counted": 1},
+                      {"name": "Card", "type": "Credit Card", "custom_counted": 1}]
         self.denoms = [{"parent": "Cash", "code": c, "description": f"KES {v:g}", "value": v}
                        for c, v in (("K1000", 1000.0), ("K500", 500.0), ("K200", 200.0), ("K100", 100.0),
                                     ("K50", 50.0), ("K20", 20.0), ("K10", 10.0), ("K5", 5.0), ("K1", 1.0))]
@@ -61,23 +61,28 @@ class FakeShop:
         self._n = 0
 
     # ── the records a test makes ──
-    def till_day(self, name, profile, day="2026-12-09", float_=5000.0, moves=(), close=None, docstatus=1):
+    def till_day(self, name, profile, day="2026-12-09", float_=5000.0, moves=(), close=None, docstatus=1, team=None):
         """A till day: its opening (float in cash), its cash movements [(type, reason, amount)], and its close
         {method: (expected, counted)} when it closed."""
         self.openings.append({"name": name, "pos_profile": profile, "posting_date": day, "docstatus": docstatus,
-                              "custom_active_pos_terminal": f"{profile}-T"})
+                              "custom_active_pos_terminal": f"{profile}-T", "custom_team": team})
         self.opening_rows.append({"parent": name, "mode_of_payment": "Cash", "opening_amount": float_})
         for i, (typ, reason, amount) in enumerate(moves):
             self.moves.append({"name": f"{name}-m{i}", "parent": name, "transaction_type": typ,
                                "reason_code": reason, "amount": amount})
         if close is not None:
-            c = f"{name}-CL"
-            self.closes.append({"name": c, "pos_profile": profile, "posting_date": day, "docstatus": docstatus,
-                                "custom_pos_terminal": f"{profile}-T", "user": f"cashier-{profile[-1]}@shop.example",
-                                "pos_opening_entry": name})
-            for mode, (exp, got) in close.items():
-                self.close_rows.append({"parent": c, "mode_of_payment": mode, "expected_amount": exp,
-                                        "closing_amount": got})
+            self.shut(name, f"{name}-CL", profile, day, close, docstatus)
+
+    def shut(self, name, c, profile, day, close, docstatus=1):
+        """The close ``c`` of the till day ``name``; a row's third figure says whether it was marked counted, its fourth
+        the row's currency."""
+        self.closes.append({"name": c, "pos_profile": profile, "posting_date": day, "docstatus": docstatus,
+                            "custom_pos_terminal": f"{profile}-T", "user": f"cashier-{profile[-1]}@shop.example",
+                            "pos_opening_entry": name})
+        for mode, (exp, got, *more) in close.items():
+            self.close_rows.append({"parent": c, "mode_of_payment": mode, "expected_amount": exp, "closing_amount": got,
+                                    "difference": round(got - exp, 3), "custom_is_counted": more[0] if more else 1,
+                                    "custom_currency": more[1] if more[1:] else "KES"})
 
     def record(self, doctype, name, **fields):
         rec = dict({"name": name, "modified": f"m-{name}-0"}, **fields)

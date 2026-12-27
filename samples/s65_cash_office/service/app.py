@@ -17,7 +17,8 @@ It reads with the app's own integration user's key (that user's rights, never th
 record; the store's POS Profiles; its submitted till days (POS Opening Entry) with their opening amounts and cash
 movements, and closes (POS Closing Entry) with their counted methods, dated since the last closed safe day; the reasons
 ticked *Cash to or from the safe*; the Mode of Payment types and the cash method's notes and coins; the store's bankings, safe days and *Treasury
-above*; the till's spot counts. It writes only the pressed record and, from *Work out the safe*, a variance review
+above*; the till's spot counts. Since 0.6, for a store that keeps shortages as owed, also the closes' own differences, whether the
+till day was a team's, and the day's cancelled closes with their reviews. It writes only the pressed record and, from *Work out the safe*, a variance review
 for each close with a difference that has none, and (1.1) the till's store expenses of the closes it counts for the first
 time. Since 1.1, *Close the day* and *Hand over* are the workflow's steps for the people's roles, each with a condition;
 on a retailer still on 1.0 the service keeps answering its *Close the safe day* and *Hand over* buttons, which work the
@@ -277,6 +278,7 @@ class Service:
         profiles = door.rows("POS Profile", ["name", "currency"], [["warehouse", "=", store]], timeout=self.left(t0))
         names = [p["name"] for p in profiles if p.get("name")]
         out = {"currency": next((p.get("currency") for p in profiles if p.get("currency")), "") or "",
+               "currencies": {p["name"]: p.get("currency") or "" for p in profiles if p.get("name")},
                "openings": [], "closes": []}
         if not names:
             return out
@@ -297,7 +299,6 @@ class Service:
         new = cof.SINCE_0_2 in d        # 0.2's safe day: its store's limit and its till expenses are read too
         marked = cof.SINCE_0_4 in d    # 0.4's safe day: a finished one carries its mark, whatever state it went on to
         mark = [cof.MARK] if marked else []
-        wh_fields = ["name", "company", cof.FIELD + "treasury_above"] + ([cof.FIELD + "expenses_above"] if new else [])
         first = self.side(
             t0,
             # the last earlier day, in whatever state: used only when no earlier day is unfinished
@@ -314,7 +315,8 @@ class Service:
                                        order_by="date asc", limit=1, timeout=t) if marked else [],
             pickups=lambda t: door.rows("Reason Code Master", ["name"], [[cof.FIELD + "pickup", "=", 1]], timeout=t),
             modes=lambda t: door.rows("Mode of Payment", ["name", "type"], [], timeout=t),
-            wh=lambda t: door.rows("Warehouse", wh_fields, [["name", "=", store]], timeout=t),
+            # never its settings by name: a site not yet updated lacks the newer ones, and a read naming one answers 417
+            wh=lambda t: door.rows("Warehouse", ["*"], [["name", "=", store]], timeout=t),
         )
         unclosed = sorted(first["unclosed"] + first["opened"], key=lambda r: str(r.get("date") or ""))
         if unclosed:                    # its count is this day's opening: the chain is never skipped
@@ -322,6 +324,8 @@ class Service:
             words = EARLIER_OPEN if state == cof.S_OPEN else EARLIER_WAITS
             return {}, [], words.format(u.get("name"), str(u.get("date") or "")[:10], cof.state_words(state)), {}
         prev = first["prev"][0] if first["prev"] else None
+        wh = first["wh"][0] if first["wh"] else {}
+        keep = cof.keeps_owed(wh)       # 0.6: a store that keeps shortages as owed; every other store's reads stay as they were
         since = str(prev.get("date") or "")[:10] if prev else date    # a late close or hand-over lands on the next day
         day = self.store_day(door, store, date, t0, since=since)
         opening_names = [o["name"] for o in day["openings"]]
@@ -333,8 +337,9 @@ class Service:
             moves=lambda t: self._in(door, "Cash In Out", ["name", "parent", "transaction_type", "reason_code",
                                                            "amount"],
                                      "parent", opening_names, t0, parent="POS Opening Entry"),
-            counted=lambda t: self._in(door, "POS Closing Entry Detail", ["parent", "mode_of_payment",
-                                                                          "expected_amount", "closing_amount"],
+            counted=lambda t: self._in(door, "POS Closing Entry Detail",
+                                       ["parent", "mode_of_payment", "expected_amount", "closing_amount"]
+                                       + (["difference", "custom_currency", "custom_is_counted"] if keep else []),
                                        "parent", close_names, t0, parent="POS Closing Entry"),
             reviewed=lambda t: self._in(door, cof.REV, ["name", "close", "route", "workflow_state", "modified"],
                                         "close", close_names, t0),
@@ -344,6 +349,11 @@ class Service:
                 if cof.banking_gone(b)],
             before=lambda t: door.rows(cof.SLINE, ["kind", "source", "source_row"], [["parent", "=", prev["name"]]],
                                        parent=cof.SAFE, timeout=t) if prev else [],
+            **({"uncounted": lambda t: door.rows("Mode of Payment", ["name"], [["custom_counted", "=", 0]], timeout=t),
+                "cancelled": lambda t: door.rows("POS Closing Entry", ["name", "pos_opening_entry"],
+                                                 [["pos_profile", "in", sorted(day["currencies"])], ["posting_date", ">=", since],
+                                                  ["posting_date", "<=", date], ["docstatus", "=", 2]], timeout=t)
+                if day["currencies"] else []} if keep else {}),
         )
         cur = day["currency"]
         worked, methods = cof.safe_lines(day["openings"], rows["balance"], rows["moves"],
@@ -351,9 +361,11 @@ class Service:
                                          rows["counted"], cof.cash_modes(first["modes"]), rows["bankings"], cur,
                                          counted={cof.key_of(r) for r in rows["before"]})
         out = cof.work_safe(d, cof.money(prev.get("counted")) if prev else None, worked, methods)
-        wh = first["wh"][0] if first["wh"] else {}
         reviews = cof.reviews_of(day["closes"], rows["counted"], {r.get("close") for r in rows["reviewed"]},
                                  wh.get(cof.FIELD + "treasury_above"), store, cur)
+        said = ""
+        if keep:
+            reviews, said = self.owed(door, reviews, day, rows, wh.get(cof.FIELD + "forgive_first"), t0)
         # 1.0: the service moves a review for treasury itself; 0.2: the store manager sends it (the workflow's step)
         stuck = [] if new else [r for r in rows["reviewed"]
                                 if r.get("route") == "Treasury" and r.get("workflow_state") == cof.R_OPEN]
@@ -368,7 +380,28 @@ class Service:
             for r in reviews:
                 r["move"] = False
         out.update(company=wh.get("company") or d.get("company") or "", currency=cur or d.get("currency") or "")
-        return out, reviews, "", {"prev": prev, "stuck": stuck}
+        return out, reviews, "", {"prev": prev, "stuck": stuck, "said": said}
+
+    def owed(self, door, reviews: list[dict], day: dict, rows: dict, forgive, t0: float) -> tuple[list[dict], str]:
+        """0.6, a store that keeps shortages as owed: (each new review with what would be owed, why, and a proposed name;
+        what the press says of one kept for a close that was cancelled since). A till day's team is read only when
+        something is owed."""
+        old = [c["name"] for c in rows["cancelled"] if c.get("name")]
+        before = cof.owed_before(self._in(door, cof.REV, ["name", "close", "workflow_state", cof.MARK, "amount_owed"], "close",
+                                          old, t0), rows["cancelled"])
+        uncounted = {m["name"] for m in rows["uncounted"] if m.get("name")}
+        till_day = {c.get("name"): c.get("pos_opening_entry") for c in day["closes"]}
+        worked = []
+        for r in reviews:
+            cur = day["currencies"].get(r["till"]) or ""
+            worked.append((r, cur, *cof.owed_of([x for x in rows["counted"] if x.get("parent") == r["close"]], cur, forgive,
+                                                uncounted)))
+        teams = {o["name"]: o.get("custom_team") or "" for o in self._in(
+            door, "POS Opening Entry", ["name", "custom_team"], "name", [till_day[r["close"]] for r, _, owed, _ in worked if owed],
+            t0) if o.get("name")}
+        out = [cof.owed_review(r, owed, why, cur, r["cashier"], teams.get(till_day[r["close"]]),
+                               before.get(till_day[r["close"]]) or []) for r, cur, owed, why in worked]
+        return out, cof.still_owed_words(before)
 
     def make_reviews(self, door, reviews: list[dict], stuck: list[dict], t0: float) -> int:
         """Each new review, side by side, made in *To review*; one above the store's threshold is then moved to *With
@@ -423,8 +456,8 @@ class Service:
         if close:                          # closed: what came out and the next step, the form refreshed (KITAPPSOWED3)
             return cof.message(cof.worked_words(out, cof.money(d.get("counted")), close=True), "success", refresh=True)
         if out["counted_in"]:              # counted: the figures in one line, the form refreshed (KITAPPSOWED3)
-            return cof.message(cof.worked_words(out, cof.money(d.get("counted")), doc=d), "success", refresh=True)
-        return cof.message(words, "info", refresh=True)     # nothing counted yet: the box says what to do next
+            return cof.message(seen["said"] + cof.worked_words(out, cof.money(d.get("counted")), doc=d), "success", refresh=True)
+        return cof.message(seen["said"] + words, "info", refresh=True)     # nothing counted yet: the box says what to do next
 
     # ── the banking ──
 

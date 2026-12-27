@@ -27,6 +27,10 @@ what went out, read from the store's records dated from that closed day's date t
   - the clerk's own lines (*Petty cash*, *Other in*, *Other out*): kept as typed.
 The cash method is the one whose Mode of Payment type is *Cash*. Every other method of the closes is shown in *Method
 totals* and never counted in the safe. Amounts are rounded to the cent, half up.
+
+**A shortage kept as owed** (0.6), only for a store that ticked *Keep shortages as owed*: a new review also says what would
+be owed, the close's own difference less what the store forgives (``owed_of``), and proposes a name on a day one person
+could sell on (``owed_review``). A manager's step keeps it; the service never reads who was named, and moves no review.
 """
 
 from __future__ import annotations
@@ -56,6 +60,7 @@ MARK = "finished_as"                     # 0.4: what a safe day, a banking or a 
 #                                        Cancelled, Accepted). The workflow's own state writes it as the step is taken, a
 #                                        step back clears it, and a state the retailer adds leaves it as it is
 DAY_DONE, BANK_GONE, BANK_CANC = "Closed", "Handed over", "Cancelled"
+REV_ACC, REV_OWED, REV_PAID = "Accepted", "Owed", "Paid"      # 0.6: a review kept as owed carries the mark too
 SKEW_S = 300                             # a request stamped further than this from our clock is refused (a replay window)
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -312,6 +317,97 @@ def reviews_of(closes: list[dict], close_rows: list[dict], existing: set[str], t
                     "details": " · ".join(f"{m} {'+' if d > 0 else ''}{d}" for m, d in sorted(diffs)),
                     "route": "Treasury" if limit > 0 and size > limit else "Store", "currency": currency})
     return out
+
+
+# ── 0.6: a shortage kept as owed ────────────────────────────────────────────────────────────────────────────────────
+
+SECOND_CURRENCY = "The day differs in a second currency, or a method's currency is not on the close: not worked out."
+NOT_COUNTED = "A payment method was not counted: not worked out."
+CLOSED_AGAIN = "This till day was closed again: review {} is for the close that was cancelled. {}"
+FIRST_THAT = {None: "Accept that one first.", REV_OWED: "Send that one back and accept it first.",
+              REV_PAID: "That one is marked paid: have treasury reopen it, send it back and accept it first."}
+
+
+def keeps_owed(store: dict) -> bool:
+    """Whether the store ticked *Keep shortages as owed*; a site not yet updated has no such field."""
+    return str(store.get(FIELD + "keep_owed") or 0) not in ("0", "")
+
+
+def owed_of(rows: list[dict], till_currency: str, forgive, uncounted: set[str]) -> tuple[Decimal, str]:
+    """(what is owed if kept, the review's *Why*) for one close, from its own rows: each stored ``difference`` (counted
+    less expected), added up as the close's own check does, less what the store forgives. Never worked out where a
+    method that differs is in another currency than the till's, or was not counted (the site's own test: marked counted,
+    or an amount that is not 0). ``uncounted``: the methods the retailer does not count at all, which close at their
+    expected amount and so cannot show a sale rung on the wrong method."""
+    differ = [r for r in rows if exact(r.get("difference"))]
+    if not any(exact(r.get("difference")) < 0 for r in differ):
+        return ZERO, ""                          # nothing is short: an over is never owed, nor taken off an older shortage
+    if any(not till_currency or r.get("custom_currency") != till_currency for r in differ):
+        return ZERO, SECOND_CURRENCY
+    if not all(_marked(r) or exact(r.get("closing_amount")) for r in differ):
+        return ZERO, NOT_COUNTED
+    short = -sum((exact(r.get("difference")) for r in differ), ZERO)
+    if short <= 0:
+        return ZERO, ""
+    first = max(exact(forgive), ZERO)
+    if short <= first:
+        return ZERO, f"Short by {_exact(short)}: within the {_exact(first)} this store forgives."
+    owed = short - first
+    why = f"Short by {_exact(short)}, " + (f"the first {_exact(first)} forgiven: " if first else "nothing forgiven: ")
+    why += f"{_exact(owed)} owed if kept."
+    blind = sorted({r.get("mode_of_payment") for r in rows if r.get("mode_of_payment") in uncounted
+                    and not _marked(r) and exact(r.get("expected_amount"))})
+    if blind:
+        why += (f" {_and(blind)} {'was' if len(blind) == 1 else 'were'} not counted: check for a sale rung on the wrong "
+                "method before you keep this.")
+    return owed, why
+
+
+def _marked(row: dict) -> bool:
+    return str(row.get("custom_is_counted") or 0) not in ("0", "")
+
+
+def owed_before(reviews: list[dict], cancelled: list[dict]) -> dict[str, list[dict]]:
+    """{till day: the reviews of its cancelled closes that say something is owed and are not accepted}. A close the back
+    office cancelled and made again has a review of its own; the first one stays until a person sends it back."""
+    day = {c.get("name"): c.get("pos_opening_entry") for c in cancelled}
+    out: dict[str, list[dict]] = {}
+    for r in sorted(reviews, key=lambda x: str(x.get("name") or "")):
+        if exact(r.get("amount_owed")) > 0 and r.get("workflow_state") != R_ACC and r.get(MARK) != REV_ACC:
+            out.setdefault(day.get(r.get("close")) or "", []).append(r)
+    return out
+
+
+def still_owed_words(before: dict[str, list[dict]]) -> str:
+    """What the press says while a shortage is kept as owed for a close that was cancelled since: the new count may add up
+    and make no review, so nothing else would say it."""
+    names = [r["name"] for rows in before.values() for r in rows if r.get(MARK) == REV_OWED]
+    return f"Review {_and(names)} is owed for a cancelled close: send it back and accept it. " if names else ""
+
+
+def owed_review(review: dict, owed: Decimal, why: str, till_currency: str, opener: str, team, before: list[dict]) -> dict:
+    """What a new review of a store that keeps shortages carries besides: the amount and the words, written once, and a
+    proposed name. ``team``: the till day's team, "" on a day with none, ``None`` when the day was not found: a name is
+    proposed only on a day with no team, which nobody but its opener can sell on. ``before``: this till day's rows of
+    ``owed_before``: the words then name the last one first, and nobody is proposed."""
+    out = dict(review, amount_owed=owed, **({"why": why} if why else {}))      # no empty text: the field is written once
+    if why and till_currency:
+        out["currency"] = till_currency
+    if not owed:
+        return out
+    if before:
+        b = before[-1]
+        out["why"] = CLOSED_AGAIN.format(b.get("name"), FIRST_THAT.get(b.get(MARK) or None, FIRST_THAT[None])) + " " + why
+    elif team == "" and opener:
+        out["owed_by"] = opener
+    return out
+
+
+def _exact(v: Decimal) -> str:
+    """An amount in the words with every decimal it has, two at least: a currency may have three."""
+    text = f"{v:,.6f}".rstrip("0")
+    whole, _, part = text.partition(".")
+    return f"{whole}.{part:0<2}"
 
 
 def notes_of(denominations: list[dict], current: list[dict], currency: str = "") -> list[dict]:

@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, S, C = "test_service.", "test_many_shops.ManyShops.", "test_rules.Core.", "service/app.py", "cof.py"
 W = "test_retailer_steps.Steps."
 L = "test_limit.Limit."
+F, Z, J = "test_owed.Figure.", "test_owed.Owed.", "manifest.json"
 
 CANARIES = [
     ("the signature is checked", S, "        if not secrets or all(cof.verify(ts, sig, raw, s) for s in secrets):",
@@ -93,7 +94,7 @@ CANARIES = [
      '    if out["difference"] and not str(doc.get("difference_reason") or "").strip():\n        return (f"The banking',
      '    if False:\n        return (f"The banking',
      T + "BankingTest.test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt"),
-    ("only the window's till days", S, ' ["posting_date", "<=", date],', "",
+    ("only the window's till days", S, ' ["posting_date", "<=", date],\n                ["docstatus", "=", 1]]', '\n                ["docstatus", "=", 1]]',
      T + "SafeTest.test_s1_work_out_adds_the_stores_day_up_and_keeps_the_clerks_own_line"),
     ("the window starts at the last closed day", S, '        since = str(prev.get("date") or "")[:10] if prev else date',
      "        since = date", T + "SafeTest.test_s6c_a_close_or_hand_over_after_the_last_day_closed_is_counted_the_next_day"),
@@ -239,6 +240,45 @@ CANARIES = [
      "test_manifest.ManifestTest.test_0_5_the_day_keeps_its_shift_profiles_by_name_never_as_a_link"),
     ("the last state writes the mark", "manifest.json", '"update_value": "Closed"', '"update_value": ""',
      W + "test_d0_the_unchanged_workflow"),
+    # 0.6: a shortage kept as owed
+    ("off unless the store ticks it", C, 'return str(store.get(FIELD + "keep_owed") or 0) not in ("0", "")', "return True",
+     Z + "test_o2_a_store_that_never_ticks_it_reads_and_writes_as_before"),
+    ("the settings are never read by name", S, 'door.rows("Warehouse", ["*"],', 'door.rows("Warehouse", ["name", "pp_cof_keep_owed"],',
+     Z + "test_o2_a_store_that_never_ticks_it_reads_and_writes_as_before"),
+    ("the store forgives its first part", C, "    owed = short - first\n", "    owed = short\n",
+     F + "test_f1_the_shortage_less_what_the_store_forgives"),
+    ("a day within what the store forgives owes nothing", C, "    if short <= first:", "    if False:",
+     F + "test_f1_the_shortage_less_what_the_store_forgives"),
+    ("a setting below 0 forgives nothing", C, "first = max(exact(forgive), ZERO)", "first = exact(forgive)",
+     F + "test_f1_the_shortage_less_what_the_store_forgives"),
+    ("the figure is not rounded to the cent", C, '    short = -sum((exact(r.get("difference")) for r in differ), ZERO)',
+     '    short = -sum((money(r.get("difference")) for r in differ), ZERO)', F + "test_f2_a_third_decimal_is_kept_in_the_figure_and_in_the_words"),
+    ("an over is never owed", C, "    if short <= 0:\n", "    if False:\n",
+     F + "test_f4_every_method_is_added_as_the_closes_own_check_does"),
+    ("a second currency is not added up", C, 'if any(not till_currency or r.get("custom_currency") != till_currency for r in differ):', "if False:",
+     F + "test_f5_a_second_currency_or_a_row_with_none_is_not_worked_out"),
+    ("a method left at nothing is not a shortage", C, '    if not all(_marked(r) or exact(r.get("closing_amount")) for r in differ):', "    if False:",
+     F + "test_f6_a_method_left_at_nothing_is_not_a_shortage_and_an_amount_typed_is_a_count"),
+    ("a typed amount is a count", C, "_marked(r) or exact(r.get(\"closing_amount\")) for r in differ", "_marked(r) for r in differ",
+     F + "test_f6_a_method_left_at_nothing_is_not_a_shortage_and_an_amount_typed_is_a_count"),
+    ("a method nobody counts is flagged", C, "    if blind:\n", "    if False:\n",
+     F + "test_f7_a_method_nobody_counts_is_flagged_where_it_took_payments"),
+    ("a name only on a day with no team", C, '    elif team == "" and opener:', "    elif opener:",
+     Z + "test_o3_no_name_on_a_teams_day_nor_where_the_day_is_not_found"),
+    ("a name only where something is owed", C, "    if not owed:\n        return out\n", "",
+     Z + "test_o4_nor_where_nothing_is_owed"),
+    ("a day closed again names its first review", C, "    if before:\n        b = before[-1]", "    if False:\n        b = before[-1]",
+     Z + "test_o9_a_day_closed_again_names_the_first_review_and_nobody"),
+    ("a first review put right is not named", C, ' and r.get("workflow_state") != R_ACC and r.get(MARK) != REV_ACC:', ":",
+     Z + "test_o9_a_day_closed_again_names_the_first_review_and_nobody"),
+    ("a count that adds up still says the first is owed", S, 'cof.message(seen["said"] + words, "info"', 'cof.message(words, "info"',
+     Z + "test_o10_a_new_count_that_adds_up_still_says_the_first_is_owed"),
+    ("only the store's own till currency", S, '            cur = day["currencies"].get(r["till"]) or ""', '            cur = day["currency"]',
+     Z + "test_o12_each_till_in_its_own_currency"),
+    ("the figure is set only once", J, '"label": "Amount owed",\n     "options": "currency",\n     "read_only": 1,\n     "set_only_once": 1,', '"label": "Amount owed",\n     "options": "currency",\n     "read_only": 1,',
+     Z + "test_o5_made_once_and_a_changed_setting_changes_no_review"),
+    ("Keep as owed only where something is owed", J, '"allowed": "Accounts Manager",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-7",\n     "condition": "(doc.amount_owed or 0) > 0"', '"allowed": "Accounts Manager",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-7",\n     "condition": "True"',
+     Z + "test_o7_nothing_owed_offers_no_step_and_treasurys_is_treasurys"),
 ]
 
 

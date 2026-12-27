@@ -286,7 +286,7 @@ class Steps(T.Base):
 
     def test_r2_treasurys_list_shows_a_review_until_it_is_accepted(self):
         with open(os.path.join(ROOT, "manifest.json")) as f:
-            (report,) = [r for r in json.load(f)["reports"] if r["ref_doctype"] == cof.REV]
+            (report,) = [r for r in json.load(f)["reports"] if r["name"] == "PP COF Reviews for treasury"]
         for t in self.revs.steps:                                  # another role accepts, too
             t["allowed"] = AREA if t["allowed"] == TREASURY else t["allowed"]
         self.revs.before(cof.R_ACC).after(cof.R_ACC)
