@@ -74,7 +74,8 @@ class ManifestTest(unittest.TestCase):
         w = self.m["workflows"][0]
         self.assertEqual({s["state"]: (s["update_field"], s["update_value"]) for s in w["states"]},
                          {"PP STC Draft": ("giving", "0"), "PP STC Running": ("giving", "1"), "PP STC Paused": ("giving", "0")})
-        self.assertEqual({(t["state"][7:], t["action"][7:], t["next_state"][7:]) for t in w["transitions"]},
+        n = len(self.m["prefix"]) + 1                       # a copy of the sample has a prefix of its own
+        self.assertEqual({(t["state"][n:], t["action"][n:], t["next_state"][n:]) for t in w["transitions"]},
                          {("Draft", "Start", "Running"), ("Running", "Pause", "Paused"), ("Paused", "Resume", "Running")})
         self.assertEqual((self.f[stc.CAMPAIGN]["giving"]["read_only"], self.f[stc.CAMPAIGN]["giving"]["no_copy"]), (1, 1))      # Duplicate never brings a running campaign
         for name in ("stc.py", "service/app.py", "service/retailer.py"):                    # the service knows no step by its name, so a retailer's own is no riddle to it

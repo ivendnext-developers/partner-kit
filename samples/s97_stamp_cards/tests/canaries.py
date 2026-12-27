@@ -22,7 +22,7 @@ C, S, H, MF = "stc.py", "service/app.py", "service/retailer.py", "manifest.json"
 P, G, W, U = (f"test_card.{x}Test." for x in ("Spent", "Goods", "Reward", "Group"))
 A, R, X, T, D, O = (f"test_check.{x}Test." for x in ("Allow", "Refuse", "ChangeAndExchange", "TwoTills", "Down", "Door"))
 K, E, B, Q = (f"test_till.{x}Test." for x in ("Key", "Earn", "CardInDesk", "Page"))
-M = "test_manifest.ManifestTest."
+M, L = "test_manifest.ManifestTest.", "test_door.DoorTest."
 
 CANARIES = [
     # what a sale gives
@@ -86,6 +86,20 @@ CANARIES = [
     ("one deadline for the whole answer", S, "return min(READ_S, s)", "return READ_S", D + "test_the_whole_answer_is_inside_the_tills_time"),
     ("the signature", S, "if not secrets or all(", "if False and all(", O + "test_a_call_that_is_not_the_retailers"),
     ("a card never received whole", H, 'CARD = ["name", "card_number"', 'CARD = ["name", "mobile_no", "card_number"', O + "test_a_card_is_never_received_with_its_contact_fields"),
+    # the connections to the site
+    ("a connection is kept", H, "        else:\n            self._idle.append(line)\n        try:\n            got", "        else:\n            line.close()\n        try:\n            got", L + "test_reads_and_saves_of_one_call_share_a_connection"),
+    ("one the site ends is not", H, "if r.will_close:", "if False:", L + "test_a_connection_the_site_ends_is_not_kept"),
+    ("one it closed is opened again", H, "if not kept or isinstance", "if True or isinstance", L + "test_a_connection_the_site_closed_is_opened_again_once"),
+    ("once", H, "line, kept = self._new(left), None", "line = self._new(left)", L + "test_a_connection_the_site_closed_is_opened_again_once"),
+    ("a slow site is not asked again", H, "isinstance(e, TimeoutError) or ", "", L + "test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left"),
+    ("in the time that is left", H, "self._new(left)", "self._new(timeout)", L + "test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left"),
+    ("the others open beside the first", H, "for _ in range(AHEAD):", "for _ in ():", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
+    ("and are used", H, "        else:\n            self._idle.append(line)\n\n", "        else:\n            line.close()\n\n", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
+    ("a kept connection waits this read's time", H, "            line.sock.settimeout(timeout)\n", "", L + "test_a_slow_site_is_not_asked_again_and_the_second_try_has_only_the_time_left"),
+    ("half an answer", H, "(OSError, ValueError, http.client.HTTPException) as e", "(OSError, ValueError) as e", L + "test_an_answer_that_is_not_ours_to_read_is_a_site_that_cannot_be_read"),
+    ("a web server's own page", H, "            if 200 <= code < 300:\n", "            if True:\n", L + "test_an_answer_that_is_not_ours_to_read_is_a_site_that_cannot_be_read"),
+    ("and once", H, "self._first.acquire(blocking=False)", "True", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
+    ("a redirect is a refusal", H, "        if not 200 <= code < 300:\n", "        if code >= 400:\n", L + "test_a_refusal_says_its_kind_and_a_redirect_is_one"),
     # the words and the page
     ("the highest reward reached is kept", C, "else reached[1:], False", "else reached[:-1], False", K + "test_seven_steps_and_long_codes_fit"),
     ("nobody on the sale", S, "            if self.walk_in(door, customer, left):", "            if False:", K + "test_nobody_on_the_sale"),
