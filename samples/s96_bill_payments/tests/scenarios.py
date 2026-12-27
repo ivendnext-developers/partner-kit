@@ -172,7 +172,7 @@ def stand_in(at="2026-12-24 10:00:00"):
 
     def book(line, detail, **sale):
         name, row = f"INV/{secrets.token_hex(4)}", secrets.token_hex(5)
-        site.kept["POS Invoice"][name] = {"name": name, "docstatus": 1, "is_return": 0, "currency": "AED", "posting_date": site.at.date().isoformat(), "custom_pos_opening_entry": "DAY-1", "custom_tender_discount_amount": 0,
+        site.kept["POS Invoice"][name] = {"name": name, "docstatus": 1, "is_return": 0, "currency": "AED", "posting_date": site.at.date().isoformat(), "creation": site.now(), "set_warehouse": "Mall - DXB", "pos_profile": "Till 1", "custom_pos_opening_entry": "DAY-1", "custom_tender_discount_amount": 0,
                                           "return_against": "", "items": [{"name": row, **line}], "taxes": [{"account_head": "VAT - DXB", "rate": 0}], "details": [{"sale_attribute": bills.DETAIL, "attribute_value": detail}] if detail else [], **sale}
         return name, row
     w = World(lambda: site.door("service"), boss, "POWER-BILL", "Mall - DXB", "Till 1", "Held for Kingsbury - DXB", lambda: site.at, book)

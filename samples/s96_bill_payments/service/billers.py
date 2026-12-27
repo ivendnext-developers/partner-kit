@@ -8,6 +8,7 @@ None is *no clear answer* (it said *in hand*, it was slow, it was down): never a
 same reference. A BILLER'S SERVICE KEEPS FOUR PROMISES (``tests/test_promises.py`` checks them at an address):
 
   1. The same reference never pays twice: it is noted before the biller is asked, and a second ``pay`` is answered as the first.
+     A reference is one site's own: a service for several retailers notes ``site`` with it.
   2. *Refused* is final: never paid, and never will be under this reference. A passing fault is *in hand*.
   3. A ``cancel`` wins over any later ``pay`` of a reference not yet paid; while a ``pay`` is in hand it answers *in hand*.
   4. A repeated ``cancel`` answers as the first did.
@@ -97,11 +98,12 @@ def outside(address: str) -> bool:
     """An https address of a host out on the internet: never one inside our hosting."""
     at = urllib.parse.urlsplit(address)
     host = (at.hostname or "").lower()
-    try:
-        ipaddress.ip_address(host)
+    if at.scheme != "https" or at.username:
         return False
+    try:
+        return ipaddress.ip_address(host).is_global
     except ValueError:
-        return at.scheme == "https" and "." in host and not host.endswith((".internal", ".local", ".localhost")) and not at.username
+        return "." in host and not host.endswith((".internal", ".local", ".localhost"))
 
 
 class Service:

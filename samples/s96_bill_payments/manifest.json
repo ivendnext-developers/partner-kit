@@ -57,7 +57,7 @@
      "unique": 1,
      "columns": 3,
      "link_filters": "[[\"Item\", \"is_stock_item\", \"=\", 0], [\"Item\", \"has_variants\", \"=\", 0], [\"Item\", \"custom_is_gift_card\", \"=\", 0], [\"Item\", \"disabled\", \"=\", 0]]",
-     "description": "What the cashier adds to the sale. One item for each biller, with Maintain Stock unticked and no price."
+     "description": "What the cashier adds to the sale. One item for each biller, with Maintain Stock unticked and no price. After a change, press Set up and check."
     },
     {
      "fieldname": "account",
@@ -66,7 +66,7 @@
      "options": "Account",
      "reqd": 1,
      "link_filters": "[[\"Account\", \"root_type\", \"=\", \"Liability\"], [\"Account\", \"is_group\", \"=\", 0], [\"Account\", \"account_type\", \"not in\", [\"Payable\", \"Receivable\"]]]",
-     "description": "A Liabilities account of the company that takes the bill. The money is not your sales income."
+     "description": "A Liabilities account of the company that takes the bill. The money is not your sales income. After a change, press Set up and check."
     },
     {
      "fieldname": "typed_as",
@@ -658,7 +658,7 @@
      "fieldname": "biller_reference",
      "fieldtype": "Data",
      "label": "Biller's reference",
-     "description": "What the biller gave you for this payment. Fill it in before you press Actions, Biller keeps it."
+     "description": "What the biller gave you for this payment. Fill it in and save, then press Actions, Biller keeps it."
     },
     {
      "fieldname": "note",
@@ -761,7 +761,7 @@
     {
      "fieldname": "to_pay",
      "fieldtype": "Currency",
-     "label": "To pay the biller",
+     "label": "To pay",
      "in_list_view": 1,
      "options": "currency",
      "columns": 2,
@@ -806,19 +806,20 @@
     {
      "fieldname": "waiting",
      "fieldtype": "Int",
-     "label": "Sold that day, still waiting",
+     "label": "Still waiting",
      "in_list_view": 1,
-     "columns": 2,
+     "columns": 1,
      "read_only": 1,
-     "description": "The biller has not answered yet."
+     "description": "Sold on this day, and the biller has not answered yet."
     },
     {
      "fieldname": "to_look_at",
      "fieldtype": "Int",
-     "label": "Sold that day, need a look",
+     "label": "Need a look",
      "in_list_view": 1,
-     "columns": 2,
-     "read_only": 1
+     "columns": 1,
+     "read_only": 1,
+     "description": "Sold on this day, and something is still to settle."
     }
    ],
    "permissions": [
@@ -1159,7 +1160,7 @@
    "event": "New",
    "channel": "System Notification",
    "subject": "{{ doc.biller }}, sale {{ doc.sale }}: ask the biller about a payment",
-   "message": "<p>{{ doc.why }}. Ask the biller, then record its answer under Actions.</p>",
+   "message": "<p>{{ doc.why }}. Ask the biller, then record its answer under Actions.{% if doc.why == 'A customer asks for the money back' %} Then tell {{ doc.store }} to press Cancel code again.{% endif %}</p>",
    "recipients": [
     {
      "receiver_by_role": "PP BIL Manager"

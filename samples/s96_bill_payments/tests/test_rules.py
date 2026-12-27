@@ -109,15 +109,15 @@ class CheckTest(Case):
                            ({"lookup": {"item": "WATER"}}, "Another account was looked up"), ({"currency": "USD"}, "The sale's currency changed"), ({"currency_exponent": 3}, "The sale's currency changed"),
                            ({"line": {"amount_minor": 0}}, "Type what the customer pays as the price of Kingsbury Power bill."), ({"line": {"discount_minor": 5}}, "A discount can't be taken"),
                            ({"line": {"promo_qty_milli": 1000}}, "A discount can't be taken"), ({"totals": {"discount_minor": 100}}, "A discount can't be taken"), ({"goods": False}, "This till adds tax to Kingsbury Power's bills"),
-                           ({"line": {"amount_minor": 25038}}, "Kingsbury Power takes between 5.00 AED and 250.37 AED. Change the price of"), ({"biller": {"ready": 0}}, "can't be taken on this till"),
-                           ({"biller": {"stop_taking": 1}}, "can't be taken on this till"), ({"till": {"income_account": "Sales - DXB"}}, "can't be taken on this till"), ({"wrong": True}, "Close this till's day before")):
+                           ({"line": {"amount_minor": 25038}}, "Kingsbury Power takes between 5.00 AED and 250.37 AED. Change the price of"), ({"biller": {"ready": 0}}, "can't be taken now"),
+                           ({"biller": {"stop_taking": 1}}, "can't be taken now"), ({"biller": {"company": "Northgate"}, "company": "Southgate"}, "can't be taken at this store"), ({"till": {"income_account": "Sales - DXB"}}, "can't be taken on this till"), ({"wrong": True}, "again once its day is closed")):
             got = self.judge(**more)
             self.assertEqual(got["verdict"], "refuse", more)
             self.assertTrue(want in got["reason"] and len(got["reason"]) <= 140, got)
         self.assertEqual(self.judge(goods=False, totals={"tax_minor": 0})["verdict"], "allow")
 
     def test_long_names_still_fit(self):
-        for more in ({"biller": {"ready": 0}}, {"line": {"item_name": "N" * 140, "amount_minor": 1}}, {"wrong": True}, {}):
+        for more in ({"biller": {"ready": 0}}, {"line": {"item_name": "N" * 140, "amount_minor": 1}}, {"wrong": True, "line": {"item_name": "N" * 140}}, {"wrong": True}, {}):
             got = self.judge(**{**more, "biller": {"name": "B" * 140, **more.get("biller", {})}})
             self.assertLessEqual(len(got["reason"]), 140)
         self.assertTrue(self.judge(line={"item_name": "N" * 140, "amount_minor": 1}, biller={"name": "B" * 140})["reason"].endswith("."))      # what to do is never cut off
@@ -127,9 +127,9 @@ class ReadyTest(Case):
     ACCOUNT = {"root_type": "Liability", "account_type": "", "is_group": 0, "disabled": 0}
     ITEM_ = {"name": ITEM, "disabled": 0, "is_stock_item": 0, "custom_is_gift_card": 0, "custom_change_price": 1, "pp_bil_paid_for_customer": 1}
 
-    def lacks(self, account=None, item=None, own=ACC, connection=None):
+    def lacks(self, account=None, item=None, own=ACC, connection=None, reached=True):
         return bills.what_is_missing(BILLER, None if account is False else {**self.ACCOUNT, **(account or {})}, None if item is False else {**self.ITEM_, **(item or {})}, own,
-                                     None if connection is False else connection or {"kind": bills.SIMULATOR})
+                                     None if connection is False else connection or {"kind": bills.SIMULATOR}, reached)
 
     def test_ready(self):
         self.assertEqual(self.lacks(), [])
@@ -138,7 +138,9 @@ class ReadyTest(Case):
     def test_each_thing_that_is_missing(self):
         for more, want in (({"account": False}, "Liabilities"), ({"account": {"root_type": "Income"}}, "Liabilities"), ({"account": {"account_type": "Payable"}}, "Liabilities"), ({"account": {"is_group": 1}}, "Liabilities"),
                            ({"item": False}, "not disabled"), ({"item": {"is_stock_item": 1}}, "Untick Maintain Stock"), ({"item": {"custom_change_price": 0}}, "Press Set up and check"), ({"own": "Sales - DXB"}, "Press Set up and check"),
-                           ({"item": {"pp_bil_paid_for_customer": 0}}, "Press Set up and check"), ({"connection": False}, "Biller connection"), ({"connection": {"kind": bills.SERVICE, "address": "https://x.example"}}, "address and key")):
+                           ({"item": {"pp_bil_paid_for_customer": 0}}, "Press Set up and check"), ({"connection": False}, "Biller connection"), ({"connection": {"kind": bills.SERVICE, "address": "https://x.example"}}, "address and key"),
+                           ({"own": "Sales - DXB", "item": {"pp_bil_paid_for_customer": 0}}, "Choose an item made for this biller"),
+                           ({"connection": {"kind": bills.SERVICE, "address": "https://biller", "service_key": "k"}, "reached": False}, "correct the address")):
             got = self.lacks(**more)
             self.assertTrue(len(got) == 1 and want in got[0], (more, got))
 

@@ -10,8 +10,9 @@ This is the pattern for any sale that sets something in motion outside the shop:
 
 The bill is a line on the sale, booked to a liability account with no tax. The line's own account decides: an item's *Default Income Account* may be a liability account, and the engine posts the line there. The sale, its payment and the day's close need nothing new.
 
-Three settings can undo that without a word, so the app looks at each:
+Four things can undo that without a word, so the app looks at each:
 
+- ⚠ **A bill rung in another company's store is booked to that company's accounts.** A *Biller* belongs to one company, and the page and the check refuse its bills anywhere else.
 - ⚠ **An *Income Account* on the POS Profile wins over the item's own.** Every line of that till is then booked as income. The check reads the till's profile at each sale with a bill and stops it.
 - ⚠ **A bill beside taxed goods takes their tax** unless its item has a 0% item tax template that names every tax account the store charges. Alone on a sale the check sees the tax. Beside goods it cannot tell whose tax it is, so the service refuses the booked line, stops the biller and tells head office.
 - ⚠ **Lines of one item on one day are added up at the close, into the first line's account.** One bill booked to the wrong account would take the day's others with it. So that till takes no more of the biller's bills until its POS day is closed.
@@ -22,7 +23,7 @@ Three settings can undo that without a word, so the app looks at each:
 
 One *Biller* for each company whose bills you take: the item the cashier adds, the account its money is held in, what the cashier types (*Meter number*), and the payment methods not taken. An item belongs to one biller.
 
-**Set up and check** ticks *Open Price* and *Bill paid for a customer* on the item, sets the item's account for the company, and says in one sentence what is still missing. Nothing else on the item changes. *Ready* is the app's own tick: the till takes the biller's bills while it stands. The pass looks again every 15 minutes, and head office is notified when it goes.
+**Set up and check** ticks *Open Price* and *Bill paid for a customer* on the item, sets the item's account for the company, and says in one sentence what is still missing. Nothing else on the item changes, and an item that already has an account of its own is left as it is. When no *Biller* names an item any more, the pass takes all three off again. *Ready* is the app's own tick: the till takes the biller's bills while it stands. The pass looks again every 15 minutes, and head office is notified when it goes.
 
 **Payment methods not taken:** list every method that gives a discount. The check takes them off for a sale with this biller's bill.
 
@@ -30,7 +31,7 @@ One *Biller* for each company whose bills you take: the item the cashier adds, t
 
 Who answers for the biller. Only an administrator opens it, because it holds a key, and its kind cannot change once it is saved: a real biller left on *Simulator* would print a receipt for a payment nobody made.
 
-- ***Simulator*** pays nobody. Its receipts say *TRIAL: nothing was paid to a biller*, and *Bills by day* leaves its payments out.
+- ***Simulator*** pays nobody. Its receipts say *TRIAL: nothing was paid to a biller*, and *Bills by day* and *Paid bills* leave its payments out.
 - ***Biller service*** is a service of yours at an https address. The app sends it three calls, each a POST of JSON, signed as every call of the kit's (`X-iVendNext-Timestamp`, `X-iVendNext-Signature`) with the connection's key.
 
 | Call | What it is sent | What it answers |
@@ -39,11 +40,11 @@ Who answers for the biller. Only an administrator opens it, because it holds a k
 | `pay` | `reference`, `account`, `amount_minor`, `currency`, `currency_exponent` | `state: "paid"` with your `reference` and up to three `lines`; `"refused"` with a `sentence`; or `"in hand"` |
 | `cancel` | `reference` | `state: "cancelled"` (it was never paid), `"reversed"` (paid, and given back), `"refused"` with your `reference` (you keep it); or `"in hand"` |
 
-Each call also carries `v`, `call`, `biller` (your code for it), `site` and `lang`. Answer in about six seconds. Anything else, a slow answer and a fault included, counts as *in hand*, and the app asks again under the same `reference`.
+Each call also carries `v`, `call`, `biller` (your code for it), `site` and `lang`. `reference` has 1 to 60 characters and no `<` or `>`; `account` has at most 60, `name` 40, `sentence` 100, and each of `lines` 48. A `paid` whose `reference` breaks this counts as *in hand*, and the payment never settles. Answer in about six seconds. Anything else, a slow answer and a fault included, counts as *in hand*, and the app asks again under the same `reference`.
 
 **Your service keeps four promises:**
 
-1. **The same reference never pays twice.** Note it before you ask the biller, and answer a second `pay` as the first.
+1. **The same reference never pays twice.** Note it before you ask the biller, and answer a second `pay` as the first. A reference is one site's own: if you serve several retailers, note `site` with it.
 2. ***Refused* is final.** It was not paid and never will be under this reference. A passing fault is *in hand*.
 3. **A `cancel` wins over any later `pay`** of a reference not yet paid. While a `pay` is in hand, answer *in hand*.
 4. **A repeated `cancel` answers as the first did.**
@@ -62,7 +63,8 @@ One record for each lookup a cashier used, and one for each line that was refuse
 Every save carries the `modified` of the service's last read, so iVendNext refuses it if anything changed in between, and it counts only when the reply shows the values sent. When a save is refused or its reply is lost, read the record again and go on from what it says. When it is still not clear, answer nothing (a 503): the till asks again.
 
 - **A payment closed while the biller was paying it** is asked for back at once. Head office is asked only if the biller keeps it.
-- **A till stops asking after a while.** The pass goes on: it pays what waits, and the receipt prints with **Try again** from **Find a sale**.
+- **A till stops asking after three tries, in about six minutes.** The pass goes on: it pays what waits, takes up a paid sale whose ask never arrived, and the receipt prints from **Find a sale**: the sale, **Finish the receipt**, **Try again**.
+- **A few payments that a biller holds for hours must not stand before the rest.** The pass asks in no fixed order, and stops asking a biller after three silent answers in a row.
 - **The account number sits at permission level 1.** Finance reads its last four characters. The masked name is shown on the page and kept nowhere.
 - **Needs a look** is the night's: a customer whose bill was not paid and who has not had the money back, or a refunded line whose payment the biller still has. *What to do* says which.
 
@@ -70,7 +72,7 @@ Every save carries the `modified` of the service's last read, so iVendNext refus
 
 Made when a person has to ask the biller: the customer wants the money back and the biller's service keeps the payment, the biller has not settled a payment for a day, or it paid one after it was closed.
 
-Head office asks the biller and records the answer under **Actions**: *Biller does not have it* or *Biller keeps it* (with the biller's reference). The next **Cancel code** at the till, or the next pass, acts on it.
+Head office asks the biller and records the answer under **Actions**: *Biller does not have it* or *Biller keeps it* (with the biller's reference). A refund waits for the next **Cancel code** at the till, so head office tells the store. The pass acts on the other two.
 
 - **The workflow writes a mark** (`finished_as`) on its two ended states and empties it on the first. The service reads the mark and never a state's name, so the retailer can add a step before or after. A state with no **Update Field** keeps the mark it arrived with.
 - **A person who takes a step you gave to another role** also needs *Bill payments manager*, or that role needs Read and Write on *Bill payment query* at level 0 and Read at level 1.
@@ -79,9 +81,9 @@ Head office asks the biller and records the answer under **Actions**: *Biller do
 
 ## Bills by day
 
-For each biller and day: how many bills the biller took and how much, how many it gave back, and what is left to pay it. A payment counts on the day the biller took it and a reversal on the day it was given back, as the biller's own statement does. *Paid bills* lists the payments themselves.
+For each biller and day: how many bills the biller took and how much, how many it gave back, and the sum to pay it for that day. A payment counts on the day the biller took it and a reversal on the day it was given back, as the biller's own statement does. *Paid bills* lists the payments themselves, those given back later too (*Given back on*).
 
-What to pay the biller is the balance of its account. The two part only by what is still waiting, and by sales a store rang before midnight that the biller took after it.
+**Pay the biller the figure in *Bills by day*,** not the balance of its account. The balance also holds bills that wait for the biller, and those it refused whose customer has not had the money back yet; and it lacks sales that a till posts only at the close of its day.
 
 It is a record the pass keeps, not a report, because a report that ships in a manifest cannot add up by day.
 

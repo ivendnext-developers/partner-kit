@@ -41,7 +41,7 @@ STAMP = "%Y-%m-%d %H:%M:%S"
 # Why a paid line is refused. The till writes "Biller could not issue <item>: <reason>. Refund this line.": a phrase, no full stop.
 NO_LOOKUP, NO_BILLER, DISCOUNTED, TAXED = "no account was looked up for it", "no biller is set up for it", "a discount was taken on it", "tax was taken on it"
 WRONG_ACCOUNT, NOT_ONE, OTHER_MONEY, OUTSIDE = "this till books it to the wrong account", "it was sold more than once on one line", "its currency is not the lookup's", "the biller does not take this amount"
-USED_UP, WAS_CANCELLED, SALE_CANCELLED = "its account was already paid on another sale", "this payment was cancelled", "its sale was cancelled"
+USED_UP, NOT_NEWEST, WAS_CANCELLED, SALE_CANCELLED = "its account was already paid on another sale", "another account was looked up after this one", "this payment was cancelled", "its sale was cancelled"
 # A cancel's sentence is shown alone, 140 characters at most.
 KEPT_ASK = "The biller has this payment and has not given it back. Head office has been told. Press Cancel code again later."
 KEPT_FOR_GOOD = "No refund: the biller keeps this payment. Tell the customer."
@@ -54,7 +54,7 @@ MONEY_CHANGED = "The sale's currency changed after the lookup. Press Bill accoun
 NO_DISCOUNT = "A discount can't be taken with a bill. Take the discount off, or take the bill on a sale of its own."
 APART = "Take the bill on a sale of its own, not with goods coming back."
 OWED_BACK = "The biller was not paid, and the customer has not had the money back. Find the sale in Returns and refund the bill's line."
-RETURNED = "The bill's line was refunded or its sale cancelled, and the biller still has the payment. Settle it with the biller."
+RETURNED = "The bill's line was refunded or its sale cancelled, and the biller still has the payment. Settle it with the biller. It stays on this list as the record."
 
 
 def num(value) -> float:
@@ -199,10 +199,12 @@ def before_payment(ctx: dict, billers: dict, bill: list, lookup: dict | None, ti
     line = bill[0]
     b, item = billers[line["item_code"]], cut(line.get("item_name") or line["item_code"], 40)
     name = cut(b["name"], 40)
-    if not num(b["ready"]) or num(b["stop_taking"]) or till.get("income_account"):
-        return refuse(f"{name}'s bills can't be taken on this till. Take {item} off and tell head office.")
+    where = ("now" if not num(b["ready"]) or num(b["stop_taking"]) else "at this store" if other_company(b, ctx.get("company")) else
+             "on this till" if till.get("income_account") else "")
+    if where:
+        return refuse(f"{name}'s bills can't be taken {where}. Take {item} off and tell head office.")
     if day_is_wrong:
-        return refuse(f"Close this till's day before taking {name}'s bills here again.")
+        return refuse(f"Take {cut(item, 30)} off. This till takes {cut(name, 30)}'s bills again once its day is closed.")
     named = reference(ctx.get("sale_attributes"))
     if not named:
         return refuse(LOOK_FIRST)
@@ -225,6 +227,11 @@ def before_payment(ctx: dict, billers: dict, bill: list, lookup: dict | None, ti
     return {**ALLOW, "exclude_tenders": off, "reason": f"{name}'s bills can't be paid this way."} if off else ALLOW
 
 
+def other_company(b: dict, company) -> bool:
+    """A biller's account is one company's: at another's store the line would be booked elsewhere."""
+    return bool(company and b.get("company") and company != b["company"])
+
+
 def reference(details) -> str:
     """The *Bill payment* a sale's own detail names: its first word. The rest is for the cashier."""
     for d in details or []:
@@ -242,7 +249,12 @@ def detail(payment: dict) -> str:
 
 # ── is a biller ready ──
 
-def what_is_missing(b: dict, account: dict | None, item: dict | None, own_account: str, connection: dict | None) -> list:
+def has_its_own(b: dict, item: dict, own_account: str) -> bool:
+    """The item is already sold as something else: its account is not this app's to change."""
+    return bool(own_account and own_account != b["account"] and not num(item[TICK]))
+
+
+def what_is_missing(b: dict, account: dict | None, item: dict | None, own_account: str, connection: dict | None, reached: bool = True) -> list:
     """What stops this biller's bills, in the words of what to do."""
     out = []
     if not account or account["root_type"] != "Liability" or num(account["is_group"]) or num(account["disabled"]) or account.get("account_type") in ("Payable", "Receivable"):
@@ -251,12 +263,16 @@ def what_is_missing(b: dict, account: dict | None, item: dict | None, own_accoun
         out.append("Choose an item that is not disabled.")
     elif num(item["is_stock_item"]) or num(item["custom_is_gift_card"]):
         out.append(f"Untick Maintain Stock and Is Gift Card on {item['name']}, or choose another item.")
+    elif has_its_own(b, item, own_account):
+        out.append(f"{item['name']} has a Default Income Account of its own. Choose an item made for this biller.")
     elif not (num(item["custom_change_price"]) and num(item[TICK])) or (account and own_account != b["account"]):
         out.append(f"Press Set up and check, so that {item['name']} is set up for bills.")
     if not connection:
         out.append("Ask an administrator to add this biller's Biller connection.")
     elif connection["kind"] == SERVICE and not (connection.get("address") and connection.get("service_key")):
         out.append("Ask an administrator to fill in the address and key on its Biller connection.")
+    elif not reached:
+        out.append("Ask an administrator to correct the address on its Biller connection: it is not one on the internet.")
     return out
 
 

@@ -96,7 +96,7 @@ class CheckTest(Quiet):
     def test_a_till_that_booked_a_bill_wrongly_waits_for_its_day_to_close(self):
         self.w.ask(self.w.line(income_account="Sales - DXB"))
         self.biller().update(ready=1, booked_wrong="")
-        self.assertIn("Close this till's day", self.ask()["reason"])
+        self.assertIn("again once its day is closed", self.ask()["reason"])
         self.assertEqual(self.ask(pos_opening="DAY-2")["verdict"], "allow")
 
 
@@ -123,6 +123,12 @@ class BookedTest(Quiet):
         self.assertEqual(self.w.ask(line), ("issued", ""))
         held, = self.w.partner.paid().values()
         self.assertEqual((held["account"], held["amount_minor"], held["currency"]), ("55509999", 10000, "AED"))
+
+    def test_an_account_looked_up_before_the_newest_is_not_paid(self):
+        first = self.w.look(sale_ref="AB12")
+        self.site.at += datetime.timedelta(seconds=5)
+        self.w.look(sale_ref="AB12", account="55509999")
+        self.assertEqual((self.w.ask(self.w.line(lookup=first)), self.w.partner.seq), (("refuse", bills.NOT_NEWEST), 0))
 
     def test_the_biller_refuses_and_the_line_is_refunded(self):
         line = self.w.line(99, self.w.look("55500001", owed=99, most=99))
@@ -237,6 +243,63 @@ class PassTest(Quiet):
         self.w.quarter()
         self.assertEqual(len(self.w.partner.calls), app.SILENT)
 
+    def test_a_few_that_wait_long_do_not_hold_up_the_rest(self):
+        stuck, other = [self.waiting(hours=25 * (n == 0)) for n in range(4)], self.waiting()
+        held = {self.w.rec(line)["name"] for line in stuck}
+
+        class Some(scenarios.Side):
+            def pay(self, payment, seconds):
+                return None if payment["name"] in held else super().pay(payment, seconds)
+        self.w.partner.mode = "up"
+        for n in range(200):                                                             # in no order: with four stuck and three asked in a row, one pass in some
+            p = app.Pass(self.w.service(), "standin", self.site.at, sides=lambda *_: Some(self.w.partner))
+            p.finish()
+            if not n:
+                self.assertTrue(self.w.query(stuck[0], bills.UNSETTLED))                 # a day old: told at the first pass, asked of the biller or not
+            if self.w.rec(other)["state"] == bills.PAID:
+                break
+        self.assertEqual((self.w.rec(other)["state"], [self.w.rec(line)["state"] for line in stuck]), (bills.PAID, [bills.POSTING] * 4))
+
+    def test_a_sale_the_till_never_got_through_for_is_taken_up(self):
+        paid, back, early = self.w.line(), self.w.line(100), self.w.line(50)
+        none = self.w.line(20, lookup={"name": "gone", "biller": "K", "last_four": "1", "digits": 2, "currency": "AED", "owed": 0})
+        self.w.cancel(early)                                                             # its cancel came before its first ask
+        self.site.kept["POS Invoice"]["RET-1"] = {**self.site.kept["POS Invoice"][back["sale"]], "name": "RET-1", "is_return": 1, "return_against": back["sale"],
+                                                  "items": [{"name": "r1", "item_code": self.w.item, "qty": -1, "amount": -100, "pos_invoice_item": back["line"]}]}
+        self.w.quarter()
+        self.assertEqual((self.w.rec(paid), self.w.partner.seq), (None, 0))              # the till may still be asking
+        self.site.at += datetime.timedelta(minutes=16)
+        self.w.quarter()
+        self.site.at += datetime.timedelta(minutes=15)
+        self.assertEqual(self.w.quarter().did.get("missed"), None)                       # taken up once
+        self.assertEqual((self.w.rec(paid)["state"], self.w.rec(back), self.w.rec(early)["state"], self.w.rec(none)["reason"], self.w.partner.seq), (bills.PAID, None, bills.CANCELLED, bills.NO_LOOKUP, 1))
+        self.assertEqual(self.w.ask(paid), ("issued", ""))
+
+    def test_a_sale_from_before_its_biller_is_no_bill(self):
+        line = self.w.line()
+        self.biller()["creation"] = "2026-12-24 10:05:00"
+        self.site.at += datetime.timedelta(minutes=16)
+        self.w.quarter()
+        self.assertIsNone(self.w.rec(line))
+
+    def test_an_item_no_biller_names_is_an_ordinary_item_again(self):
+        self.site.kept["Item"]["OLD-BILL"] = {**self.site.kept["Item"]["POWER-BILL"], "name": "OLD-BILL", "item_defaults": [{"company": "Northgate", "income_account": "Held for Kingsbury - DXB"}, {"company": "Southgate", "income_account": "Sales - SG"}]}
+        self.w.quarter()
+        old, own = self.site.kept["Item"]["OLD-BILL"], self.site.kept["Item"]["POWER-BILL"]
+        self.assertEqual((old["custom_change_price"], old[bills.TICK], [d["income_account"] for d in old["item_defaults"]]), (0, 0, [None, "Sales - SG"]))
+        self.assertEqual((own["custom_change_price"], own[bills.TICK]), (1, 1))
+
+    def test_a_late_payment_given_back_after_all_stays_given_back(self):
+        line = self.w.line()
+        self.w.partner.mode = "keeps"
+        self.w.ask(line, scenarios.Tap(self.w.service(), 9, "then", lambda: self.boss.update(bills.PAYMENT, self.w.rec(line)["name"], {"state": bills.CANCELLED})))
+        self.boss.update(bills.QUERY, self.w.query(line, bills.LATE)["name"], {"finished_as": bills.KEEPS, "biller_reference": "KP-000001"})
+        self.w.quarter()
+        self.w.partner.mode = "up"
+        self.assertEqual(self.w.cancel(line), ("voided", ""))
+        self.w.quarter()
+        self.assertEqual((self.w.rec(line)["state"], self.w.rec(line)["back_day"]), (bills.CANCELLED, "2026-12-24"))
+
     def test_a_day_unsettled_asks_head_office_and_its_word_counts_only_while_it_is_unsettled(self):
         line = self.waiting(hours=25)
         self.w.quarter()
@@ -276,9 +339,9 @@ class PassTest(Quiet):
     def test_paid_after_it_was_closed_is_asked_about_only_when_the_biller_keeps_it(self):
         line = self.w.line()
         self.w.partner.mode = "keeps"
-        steps = scenarios.Tap(self.w.service(), 8, "then", lambda: self.boss.update(bills.PAYMENT, self.w.rec(line)["name"], {"state": bills.CANCELLED}))
+        steps = scenarios.Tap(self.w.service(), 9, "then", lambda: self.boss.update(bills.PAYMENT, self.w.rec(line)["name"], {"state": bills.CANCELLED}))
         self.assertIsNone(self.w.ask(line, steps))
-        self.assertEqual(steps.log[8], "pay")
+        self.assertEqual(steps.log[9], "pay")
         q = self.w.query(line, bills.LATE)
         self.assertIn("KP-000001", q["service_said"])
         self.w.quarter()
@@ -354,6 +417,16 @@ class NightTest(Quiet):
         self.assertEqual(self.night(), {"put_right": 2})
         self.assertEqual([self.w.rec(x)["needs_look"] for x in (good, refunded, refused, gone)], [0, 0, 0, 1])
 
+    def test_a_mark_made_just_before_the_night_stays(self):
+        line = self.w.line(lookup=self.w.look(account="55500001"))
+        self.w.ask(line)
+        self.boss.update(bills.PAYMENT, self.w.rec(line)["name"], {"needs_look": 1, "what_differs": bills.OWED_BACK})
+        fresh = self.w.line(lookup=self.w.look(account="55500001"))
+        self.w.ask(fresh)                                                                # refused a moment ago: the cashier may be giving the money back
+        self.site.at += datetime.timedelta(minutes=20)
+        app.Pass(self.w.service(), "standin", self.site.at).night()
+        self.assertEqual((self.w.rec(line)["needs_look"], self.w.rec(fresh)["needs_look"]), (1, 0))
+
     def test_one_that_still_needs_a_look_is_looked_at_however_old(self):
         line = self.w.line(net_amount=1)
         self.w.ask(line)
@@ -388,6 +461,12 @@ class SetUpTest(Quiet):
         self.site.kept["Item"]["POWER-BILL"]["item_defaults"] = []
         self.press()
         self.assertEqual(self.site.kept["Item"]["POWER-BILL"]["item_defaults"], [{"company": "Northgate", "income_account": "Held for Kingsbury - DXB"}])
+
+    def test_an_item_sold_as_something_else_is_left_as_it_is(self):
+        item = self.site.kept["Item"]["POWER-BILL"]
+        item.update({"custom_change_price": 0, bills.TICK: 0, "item_defaults": [{"company": "Northgate", "income_account": "Services - DXB"}]})
+        self.assertIn("Choose an item made for this biller", self.press()["body"])
+        self.assertEqual((item["custom_change_price"], item[bills.TICK], item["item_defaults"][0]["income_account"]), (0, 0, "Services - DXB"))
 
     def test_a_wrong_account_touches_no_item(self):
         self.site.kept["Account"]["Held for Kingsbury - DXB"]["root_type"] = "Income"
@@ -445,7 +524,7 @@ class PageTest(Quiet):
         self.assertIn("did not answer", self.api("lookup", account="55501234")["why"])
         self.assertIn("Do not take the money", self.api("lookup", account="55501234")["why"])
         self.biller()["stop_taking"] = 1
-        self.assertIn("can't be taken yet", self.api("open")["why"])
+        self.assertIn("can't be taken here now", self.api("open")["why"])
 
     def test_an_offer_that_was_changed_or_is_another_pages_is_not_taken(self):
         offer = self.api("lookup", account="55501234")["offer"]
@@ -455,6 +534,22 @@ class PageTest(Quiet):
             self.assertEqual(self.api("use", offer=bad)["state"], "told")
         self.assertEqual(self.api("use", offer=offer, ctx=self.ctx(nonce="1" * 32))["state"], "told")
         self.assertEqual((self.site.kept[bills.PAYMENT], self.site.answers), ({}, []))
+
+    def test_a_second_press_whose_first_had_reached_the_till(self):
+        got = self.api("lookup", account="55501234")
+        self.api("use", offer=got["offer"])
+        self.site.says = 409
+        self.assertEqual(self.api("use", offer=got["offer"])["done"], True)
+        self.assertIn(app.CLOSE_AGAIN, self.api("use", offer=self.api("lookup", account="55509999")["offer"])["why"])     # the till holds the first account
+        self.assertEqual([r["account"] for r in self.site.kept[bills.PAYMENT].values()], ["55501234"])
+
+    def test_a_basket_of_five_hundred_lines(self):
+        lines = [{"item_code": f"ITEM-{n:05d}-WITH-A-LONG-CODE", "qty_milli": 1000, "uom": "Nos", "rate_minor": 1999, "amount_minor": 1999} for n in range(499)]
+        self.assertEqual(self.api("open", ctx=self.ctx(lines=[{"item_code": self.w.item}, *lines]))["biller"], "Kingsbury Power")
+
+    def test_another_companys_store(self):
+        sale = {"sale_ref": "AB12", "currency": "AED", "company": "Southgate", "lines": [{"item_code": self.w.item}]}
+        self.assertIn("can't be taken here now", self.api("open", ctx=self.ctx(sale=sale))["why"])
 
     def test_an_answer_the_till_did_not_take(self):
         offer = self.api("lookup", account="55501234")["offer"]

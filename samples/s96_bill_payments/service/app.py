@@ -55,6 +55,7 @@ import hmac
 import http.client
 import json
 import os
+import random
 import signal
 import sys
 import threading
@@ -81,6 +82,7 @@ SECRETS = {"page": "IVN_PAGE_SECRET", "check": "IVN_CHECK_SECRET", "fulfil": "IV
 SUBMIT = "/api/method/ivendnext_mpos.api.page.submit"
 STATIC = {"": ("page.html", "text/html"), "page.js": ("page.js", "text/javascript"), "page.css": ("page.css", "text/css"),
           "ivn-kit.js": ("ivn-kit.js", "text/javascript"), "ivn-kit.css": ("ivn-kit.css", "text/css")}
+CTX_MAX = 131072                     # the page's signed context: the till sends up to 500 lines of a sale
 SKEW_S = 300                         # a signed call older than this is refused
 FULFIL_S, CHECK_S, PAGE_S = 9.0, 4.2, 8.0       # one call of the till's: it waits 10 seconds for a payment, 5 for the check
 READ_S = 60.0                        # one read or write of a pass, where nobody waits
@@ -91,8 +93,9 @@ ZONE_S = 3600                        # how long a site's time zone is kept
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the clock a site keeps when its setup never set one
 NAMES_BYTES = 2000                   # names in one read's filter: a site refuses an address over 4,094 bytes
 STILL_S = 120                        # a payment a till may still be asking for is left to it
+MISSED_S = 900                       # a paid sale the till asked nothing for in this time is taken up by the pass
 DAY_S = 86400
-SILENT = 3                           # payments in a row a biller does not answer before a pass leaves the rest for the next one
+SILENT = 3                           # payments in a row a biller does not answer before a pass asks it no more
 DAYS_BACK, NIGHT_DAYS = 35, 7
 PASS, NIGHT, NIGHT_HOUR = "pass", "night", 2
 
@@ -237,7 +240,7 @@ def signature(secret: bytes, signed: bytes) -> str:
 
 PAYMENT_FIELDS = ["name", "modified", "creation", "state", "biller", "item", "store", "sale_ref", "account", "last_four", "owed", "least", "most", "currency", "digits", "trial",
                   "line_key", "sale", "line", "amount", "biller_reference", "more_lines", "reason", "claimed_on", "sale_day", "paid_day", "back_day", "needs_look", "what_differs"]
-BILLER_FIELDS = ["name", "modified", "item", "account", "company", "typed_as", "stop_taking", "ready", "missing", "booked_wrong", "checked_on"]
+BILLER_FIELDS = ["name", "modified", "creation", "item", "account", "company", "typed_as", "stop_taking", "ready", "missing", "booked_wrong", "checked_on"]
 CONNECTION_FIELDS = ["name", "biller", "kind", "biller_code", "address", "service_key"]
 
 
@@ -311,6 +314,9 @@ class Payment:
         biller = next(iter(found.values()), None)
         lookup = next(iter(payments(self.door, ["name", "=", named])), None) if named else None
         why = bills.booked_as_agreed(call, biller, sale, line, taxes, lookup)
+        if not why and lookup.get("sale_ref"):                              # the check says so before payment, when it is up
+            newest = payments(self.door, ["sale_ref", "=", lookup["sale_ref"]], ["state", "=", bills.LOOKED], order="creation desc", limit=1)
+            why = "" if not newest or newest[0]["name"] == lookup["name"] else bills.NOT_NEWEST
         put = {"line_key": call["key"], "sale": call["sale"], "line": call["line"], "amount": bills.major(call["amount_minor"], call["digits"]), "sale_day": str(sale["posting_date"])[:10],
                "claimed_on": self.now.strftime(bills.STAMP)}
         if not why:
@@ -460,7 +466,7 @@ def named(door, doctype: str, fields: list, key: str, names, *filters) -> list:
     return [r for part in chunks(names) for r in door.rows(doctype, fields, [*filters, [key, "in", part]], "name asc")]
 
 
-def look_at(door, found: dict, now: datetime.datetime, afresh: bool = False) -> dict:
+def look_at(door, found: dict, now: datetime.datetime, afresh: bool = False, anywhere: bool = False) -> dict:
     """What each biller is missing, written on it: {name: the words, "" when it is ready}. ``afresh``: a person pressed the
     button, so an earlier wrong booking is taken as put right."""
     accounts = {a["name"]: a for a in named(door, "Account", ["name", "root_type", "account_type", "is_group", "disabled", "company"], "name", {b["account"] for b in found.values()})}
@@ -472,7 +478,8 @@ def look_at(door, found: dict, now: datetime.datetime, afresh: bool = False) -> 
         account = accounts.get(b["account"])
         company = (account or {}).get("company") or ""
         wrong = "" if afresh else b.get("booked_wrong") or ""
-        lacks = "\n".join(bills.what_is_missing(b, account, items.get(b["item"]), own.get((b["item"], company)) or "", sides.get(name)))
+        lacks = "\n".join(bills.what_is_missing(b, account, items.get(b["item"]), own.get((b["item"], company)) or "", sides.get(name),
+                                                 anywhere or billers.outside(str((sides.get(name) or {}).get("address") or ""))))
         body = {"company": company, "missing": lacks, "ready": int(not (lacks or wrong)), "booked_wrong": wrong}
         if afresh:
             body["checked_on"] = now.strftime(bills.STAMP)
@@ -499,22 +506,68 @@ class Pass:
         self.did[what] = self.did.get(what, 0) + 1
 
     def quarter(self) -> None:
+        self.finish()
+        self.missed()
+        self.late()
+        ticked = [i["name"] for i in self.door.rows("Item", ["name"], [[bills.TICK, "=", 1]], "name asc")]      # before the billers: one added since has its item
+        found = billers_of(self.door)
+        for item in sorted(set(ticked) - {b["item"] for b in found.values()}):
+            self.let_go(item)
+        for name, says in look_at(self.door, {n: b for n, b in found.items() if b.get("checked_on")}, self.now, anywhere=self.bill.anywhere).items():
+            self.count("not_ready" if says else "ready")
+        self.days()
         for r in payments(self.door, ["state", "=", bills.LOOKED], ["creation", "<", self.ago(DAY_S)], limit=500):
             self.door.delete(bills.PAYMENT, r["name"])              # a lookup nobody paid on
             self.count("lookups_dropped")
-        self.finish()
-        self.late()
-        for name, says in look_at(self.door, {n: b for n, b in billers_of(self.door).items() if b.get("checked_on")}, self.now).items():
-            self.count("not_ready" if says else "ready")
-        self.days()
+
+    def missed(self) -> None:
+        """Paid sales the till's call never reached us for (it asks three times, in about six minutes): each is taken up as the till's
+        ask would be. The next pass pays it."""
+        since = {b["item"]: str(b["creation"]) for b in billers_of(self.door).values()}
+        there: set | None = None
+        for part in chunks(since):
+            sold = self.door.rows("POS Invoice", ["name", "creation", "currency", "set_warehouse", "pos_profile", "items.name as line", "items.item_code as item", "items.amount as amount"],
+                                  [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", ">=", self.day(1)], ["creation", "<", self.ago(MISSED_S)], ["POS Invoice Item", "item_code", "in", part]], "name asc")
+            if sold and there is None:
+                there = {p["line_key"] for p in self.door.rows(bills.PAYMENT, ["line_key"], [["sale_day", ">=", self.day(1)]], "name asc")}
+            left = [s for s in sold if str(s["creation"]) > since[s["item"]] and f"{s['name']}:{s['line']}" not in there]
+            back = {r["line"] for r in named(self.door, "POS Invoice", ["name", "items.pos_invoice_item as line"], "return_against", {s["name"] for s in left}, ["docstatus", "=", 1])}
+            for s in left:
+                key, d = f"{s['name']}:{s['line']}", bills.digits(s["currency"])
+                if s["line"] in back or self.bill.by_key(key):
+                    continue
+                try:
+                    self.bill.open({"call": "issue", "key": key, "sale": s["name"], "line": s["line"], "store": s["set_warehouse"], "till": s["pos_profile"], "item": s["item"],
+                                    "currency": s["currency"], "digits": d, "amount_minor": bills.minor(s["amount"], d)})
+                    self.count("missed")
+                except (Unclear, TenantError) as e:
+                    log(missed=str(e))
+
+    def let_go(self, name: str) -> None:
+        """An item no biller names any more is an ordinary item again: at the till it would take money that nobody is paid."""
+        item = self.door.doc("Item", name)
+        own = [dict(d) for d in item.get("item_defaults") or []]
+        held = {a["name"] for a in named(self.door, "Account", ["name"], "name", {d.get("income_account") for d in own}, ["root_type", "=", "Liability"])}
+        for d in own:
+            if d.get("income_account") in held:
+                d["income_account"] = None
+        try:
+            self.door.update("Item", name, {"custom_change_price": 0, bills.TICK: 0, "item_defaults": own, "modified": item["modified"]})
+            self.count("items_let_go")
+        except TenantError as e:                                    # the next pass tries again
+            log(item_kept=e.kind or str(e))
 
     def finish(self) -> None:
-        """The payments a till stopped asking for: paid, or given back, as soon as the biller answers."""
+        """The payments a till stopped asking for: paid, or given back, as soon as the biller answers. In no order: a few that wait
+        long must not stand before the rest at every pass."""
         waiting = payments(self.door, ["state", "in", [bills.POSTING, bills.CANCEL_ASKED]], ["modified", "<", self.ago(STILL_S)])
         gone = {s["name"] for s in named(self.door, "POS Invoice", ["name"], "name", {r["sale"] for r in waiting}, ["docstatus", "=", 2])}
         silent: dict = {}
+        random.shuffle(waiting)
         for rec in waiting:
-            if silent.get(rec["biller"], 0) >= SILENT:
+            if silent.get(rec["biller"], 0) >= SILENT:              # not asked in this pass; a day without an answer is still told
+                if str(rec["claimed_on"]) < self.ago(DAY_S):
+                    self.unsettled(rec["name"], rec["sale"] in gone, asked=False)
                 continue
             try:
                 got = self.one(rec, rec["sale"] in gone)
@@ -535,15 +588,17 @@ class Pass:
             rec = save(self.door, bills.PAYMENT, rec, {"state": bills.CANCEL_ASKED})
         return rec and self.bill.give_back(rec)
 
-    def unsettled(self, name: str, gone: bool) -> None:
-        """A day without a clear answer: head office is asked, and its answer decides once the biller was asked again."""
+    def unsettled(self, name: str, gone: bool, asked: bool = True) -> None:
+        """A day without a clear answer: head office is asked, and its answer decides once the biller was asked again (``asked``)."""
         rec = self.bill.again(name)
         if rec["state"] not in (bills.POSTING, bills.CANCEL_ASKED):
             return
-        asked = self.bill.query(rec, bills.UNSETTLED)
-        if asked.get("finished_as") == bills.KEEPS and asked.get("biller_reference"):
-            save(self.door, bills.PAYMENT, rec, {"state": bills.PAID, "biller_reference": asked["biller_reference"], "paid_day": self.bill.today})
-        elif asked.get("finished_as") == bills.MONEY_BACK:
+        word = self.bill.query(rec, bills.UNSETTLED)
+        if not asked:
+            return
+        if word.get("finished_as") == bills.KEEPS and word.get("biller_reference"):
+            save(self.door, bills.PAYMENT, rec, {"state": bills.PAID, "biller_reference": word["biller_reference"], "paid_day": self.bill.today})
+        elif word.get("finished_as") == bills.MONEY_BACK:
             if rec["state"] == bills.POSTING:                       # no later try pays it now; the biller is asked for it first
                 rec = save(self.door, bills.PAYMENT, rec, {"state": bills.CANCEL_ASKED})
                 if rec:
@@ -558,8 +613,8 @@ class Pass:
         """A payment the biller took after it was closed, and head office says it keeps: it counts as paid."""
         kept = {q["payment"]: q for q in self.door.rows(bills.QUERY, ["payment", "biller_reference"], [["why", "=", bills.WHY[bills.LATE]], ["finished_as", "=", bills.KEEPS]], "name asc")}
         for part in chunks(kept):
-            for rec in payments(self.door, ["name", "in", part], ["state", "in", list(bills.CLOSED)]):
-                save(self.door, bills.PAYMENT, rec, {"state": bills.PAID, "biller_reference": kept[rec["name"]]["biller_reference"], "paid_day": rec.get("paid_day") or self.bill.today, "back_day": None})
+            for rec in payments(self.door, ["name", "in", part], ["state", "in", list(bills.CLOSED)], ["back_day", "is", "not set"]):
+                save(self.door, bills.PAYMENT, rec, {"state": bills.PAID, "biller_reference": kept[rec["name"]]["biller_reference"], "paid_day": rec.get("paid_day") or self.bill.today})
 
     def days(self) -> None:
         """*Bills by day*, worked out again for the days that can still change."""
@@ -589,8 +644,9 @@ class Pass:
         back = {r["line"] for r in named(self.door, "POS Invoice", ["name", "items.pos_invoice_item as line"], "return_against", sales, ["docstatus", "=", 1], ["is_return", "=", 1])}
         for r in rows.values():
             returned = r["sale"] in gone or r["line"] in back
-            says = (bills.RETURNED if returned and r["state"] == bills.PAID else
-                    bills.OWED_BACK if not returned and r["state"] in bills.CLOSED and str(r["modified"]) < old else "")
+            if not returned and r["state"] in bills.CLOSED and str(r["modified"]) >= old:
+                continue                                            # closed just now: the cashier may be giving the money back
+            says = bills.RETURNED if returned and r["state"] == bills.PAID else bills.OWED_BACK if not returned and r["state"] in bills.CLOSED else ""
             if says != (r.get("what_differs") or ""):
                 save(self.door, bills.PAYMENT, r, {"needs_look": int(bool(says)), "what_differs": says})
                 self.count("to_look_at" if says else "put_right")
@@ -613,7 +669,7 @@ def sealed(value: dict, secret: bytes) -> str:
 
 def unsealed(text, secret: bytes, tag: bytes = b"") -> dict | None:
     """The value signed with ``secret``, else None. The signature is checked before anything is parsed, over the bytes as they came."""
-    if not isinstance(text, str) or text.count(".") != 1 or len(text) > 16384:
+    if not isinstance(text, str) or text.count(".") != 1 or len(text) > CTX_MAX:
         return None
     try:
         raw, got = (_unb64(p) for p in text.split("."))
@@ -763,20 +819,22 @@ class Service:
                 body = {k: 1 for k in ("custom_change_price", bills.TICK) if not bills.num(item.get(k))}
                 own = [dict(d) for d in item.get("item_defaults") or []]
                 mine = next((d for d in own if d.get("company") == account["company"]), None)
-                if not mine or mine.get("income_account") != b["account"]:
+                if bills.has_its_own(b, {bills.TICK: item.get(bills.TICK)}, (mine or {}).get("income_account") or ""):
+                    body = {}                                               # sold as something else: a wrong pick changes nothing on it
+                elif not mine or mine.get("income_account") != b["account"]:
                     if not mine:
                         own.append(mine := {"company": account["company"]})
                     mine["income_account"] = b["account"]
                     body["item_defaults"] = own
                 if body:
                     door.update("Item", b["item"], {**body, "modified": item["modified"]})
-        says = look_at(door, {name: b}, self.local(door, site), afresh=True)[name]
+        says = look_at(door, {name: b}, self.local(door, site), afresh=True, anywhere=not self.app)[name]
         self.kept.pop(site, None)
         tills = [p["name"] for p in door.rows("POS Profile", ["name"], [["company", "=", account["company"]], ["income_account", "is", "set"], ["disabled", "=", 0]], "name asc", 4)] if account else []
         more = [f"These tills can't take bills until Income Account is empty on their POS Profile: {', '.join(tills[:3])}{' and more' if len(tills) > 3 else ''}."] if tills else []
         more += ["If your stores charge tax, give the item a 0% item tax template first."] if no_tax and not says else []
         return {"message": {"title": "Not ready yet" if says else "Ready to take bills", "level": "warning" if says or more else "success",
-                            "body": bills.cut(" ".join([says.replace("\n", " ") or "Take one trial bill on each till.", *more]), 280)}, "refresh": True}
+                            "body": bills.cut(" ".join([says.replace("\n", " ") or "The tills can take its bills now.", *more]), 280)}, "refresh": True}
 
     # ── the page ──
 
@@ -810,8 +868,8 @@ class Service:
             raise Told(bills.TWO_BILLS)
         b = items[mine[0]["item_code"]]
         item = bills.cut((named(door, "Item", ["name", "item_name"], "name", [b["item"]]) or [{}])[0].get("item_name") or b["item"], 60)     # as the basket shows it
-        if not bills.num(b["ready"]) or bills.num(b["stop_taking"]):
-            raise Told(f"{b['name']}'s bills can't be taken yet. {TAKE_OFF.format(item=item)} Tell head office.")
+        if not bills.num(b["ready"]) or bills.num(b["stop_taking"]) or bills.other_company(b, ctx["sale"].get("company")):
+            raise Told(f"{b['name']}'s bills can't be taken here now. {TAKE_OFF.format(item=item)} Tell head office.")
         return b, item
 
     def page_open(self, site, door, secret, ctx, body) -> dict:
@@ -850,7 +908,12 @@ class Service:
         sent = door.answer(ctx["nonce"], {
             "message": {"title": "Bill account", "body": bills.cut(f"Ask the customer how much. Press Apply, then tap {item}, Open price, and type it.", 280), "level": "info"},
             "sale_attributes": [{"sale_attribute": bills.DETAIL, "attribute_value": bills.detail(made)}]}, secret.decode(), self.now())
-        if sent not in (200, 409):              # 409: this page's first answer had reached the till; the page had not heard
+        if sent == 409:                         # this page's first answer had reached the till; the page had not heard
+            these = payments(door, ["sale_ref", "=", made["sale_ref"]], ["state", "=", bills.LOOKED], order="creation desc", limit=2)
+            door.delete(bills.PAYMENT, made["name"])
+            if any(p["name"] != made["name"] and p["account"] == made["account"] for p in these):
+                return {"done": True}
+        if sent != 200:
             raise Told(f"Not added to the sale. {CLOSE_AGAIN}")
         return {"done": True}
 

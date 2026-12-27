@@ -11,7 +11,7 @@ recipe: recipes/bill_payments.md
 sample: none
 request: -
 related: pay-a-bill-at-the-till, cash-in-cash-out-and-expenses
-verified: BENCHLINE
+verified: 2026-12-27 · our test bench, v16 (Data Import kept both marks on the item; 120.00 beside taxed goods: in the liability account after the close, with no tax on it; a till whose POS Profile names an income account booked the money as sales)
 ---
 ## What you build
 Nothing: set an item up for each company. The cashier adds it and types the amount, and the money is booked to a liability account of yours, with no tax, in place of your sales income. You pay the company from that account.
@@ -24,9 +24,9 @@ Nothing: set an item up for each company. The cashier adds it and types the amou
 
 ## Limits
 - Nobody tells the other company: you do, from your own list of the item's sales. To look an account up at the till and pay the company at once, see *Customers pay their power, water or phone bill at the till*.
-- The account number goes in the line's note, and nothing checks it.
+- The cashier types the account number under **Description** on the *Open price* sheet, and nothing checks it.
 - A discount on the sale is taken off this money too, and a loyalty plan rewards it unless you exclude the item's group.
 - Reports that total sales count these lines; the ledger does not.
 
 ## Tell the customer
-The money you take for others sits in its own account, never in your sales income, so what you owe each company is that account's balance.
+The money you take for others sits in its own account, never in your sales income, so what you owe each company is plain to see.

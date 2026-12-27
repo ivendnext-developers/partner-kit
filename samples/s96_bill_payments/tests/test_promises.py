@@ -102,7 +102,13 @@ class AnswerTest(unittest.TestCase):
     def test_an_address_inside_our_hosting_is_never_called(self):
         for address in ("http://biller.example/x", "https://127.0.0.1/x", "https://169.254.169.254/x", "https://localhost/x", "https://db.internal/x", "https://[::1]/x", "https://u:p@biller.example", ""):
             self.assertFalse(billers.outside(address), address)
-        self.assertTrue(billers.outside("https://pay.biller.example/v1"))
+        for address in ("https://pay.biller.example/v1", "https://8.8.8.8/v1"):
+            self.assertTrue(billers.outside(address), address)
+
+    def test_the_stand_in_tells_two_retailers_with_one_reference_apart(self):
+        partner = biller_service.Biller()
+        said = [partner.answer("pay", {"site": s, "reference": "a1", "account": "55501234", "amount_minor": 100, "currency": "AED"})[1]["reference"] for s in ("one", "two", "one")]
+        self.assertEqual((said[0], len(set(said))), (said[2], 2))
 
 
 class SimulatorTest(unittest.TestCase):

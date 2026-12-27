@@ -41,6 +41,8 @@ class Biller:
         return hmac.compare_digest(want, headers.get("X-iVendNext-Signature") or "")
 
     def answer(self, call: str, body: dict) -> tuple[int, dict]:
+        if "reference" in body:                                             # a reference is one site's own: another retailer may have the same
+            body = {**body, "reference": f"{body.get('site') or ''}/{body['reference']}"}
         self.calls.append((call, body.get("reference") or body.get("account")))
         if self.mode == "down":
             return 503, {}
@@ -86,9 +88,10 @@ class Biller:
         return said
 
     def paid(self) -> dict:
-        return {k: v for k, v in self.held.items() if v["state"] == "paid"}
+        return {k.rpartition("/")[2]: v for k, v in self.held.items() if v["state"] == "paid"}
 
 
+# /standin/mode and /standin/paid are for the tests: they are not signed. Leave both out of a service of your own.
 def make_server(biller: Biller, port: int, host: str = "127.0.0.1"):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body):
