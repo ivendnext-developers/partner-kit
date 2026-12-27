@@ -6,6 +6,8 @@ This app runs the cash office in iVendNext Desk: the safe, the banking, cash aud
 
 ![The same safe day's till expenses against the store's limit, over by 5.00, with its reason](screenshots/04_till_expenses.png)
 
+![A review of a till that closed 8.00 short, in a store that forgives the first 5.00: 3.00 owed if kept, with the person named](screenshots/07_shortage_owed.png)
+
 **Industries:** every industry
 
 **When to use it:** a retailer that takes cash at many tills and keeps a safe in each store: supermarkets, pharmacies, restaurants, any chain with a cash office and a cash-in-transit service.

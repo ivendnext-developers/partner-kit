@@ -94,6 +94,8 @@ Some chains ask a cashier to make up a shortage above a small amount the store f
 - **The end.** **Mark as paid**, by hand: a part paid goes in *Payments and notes*. To let one go, or to correct a name, **Send back**, then accept it or keep it again. **Shortages owed** lists what is still owed, with its total.
 - **A close cancelled and counted again** gets a review of its own. Its words name the first one, and *Work out the safe* says what to do with the first, also where the new count adds up and makes no review.
 
+![A review of a till that closed 8.00 short on a demo site (release 26.12.0): 3.00 owed after the first 5.00, and the person named](../samples/s65_cash_office/screenshots/07_shortage_owed.png)
+
 **Three things to copy.** An update inserts the rules it adds before it rewrites a changed workflow: a new lock on a new state stops the update, so change a lock you have. Give a state an *Only Allow Edit For* of *Desk User* where two roles write in it: whoever has *Write* on the record may, and nobody else. And one service serves the sites that have not updated yet: a read that names a field they lack is refused, so ask again without it (`service/app.py` `store_settings`).
 
 ## The banking
