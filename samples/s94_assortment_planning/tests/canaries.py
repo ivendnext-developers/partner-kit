@@ -164,7 +164,7 @@ CANARIES = [
     ("a level set meanwhile is kept", S, 'and (rng.num(now.get("level")) or rng.num(now.get("qty"))):', "and False:", W + "test_a_level_somebody_set_meanwhile_is_kept"),
     ("what was there last is written down", S, 'was_level=rng.num(now.get("level"))', "was_level=p['was_level']", W + "test_a_level_changed_before_the_stop_is_stopped_and_written_down"),
     ("a late approval has its fourteen days", S, "[] if approved and approved >= floor else", "[] if False else", W + "test_a_change_approved_late_is_tried_again_from_its_approval"),
-    ("a size with no row is stopped with its style", S, "                rows.setdefault((p[\"item\"], p[\"store\"]), style)\n", "                pass\n", W + "test_a_size_that_failed_once_is_stopped_with_its_style"),
+    ("a size with no row is stopped with its style", S, 'style.get("stop"):\n                rows.setdefault((p["item"], p["store"]), style)\n', 'style.get("stop"):\n                pass\n', W + "test_a_size_that_failed_once_is_stopped_with_its_style"),
     ("the writer's word to a person is kept", S, 'notes |= {answer["note"]} if rng.text(answer.get("note")) else set()', "pass", C + "test_what_the_writer_says_to_a_person_stands_on_the_change"),
     ("a cancel gives back what stood before, one after the other", S, '"was": json.dumps(was["was"]) if was.get("was") else ""}', '"was": ""}', C + "test_two_changes_canceled_one_after_the_other"),
     ("two hundred items a call", S, "ITEMS = 200 ", "ITEMS = 500 ", W + "test_a_season_of_many_items_goes_two_hundred_at_a_time"),
