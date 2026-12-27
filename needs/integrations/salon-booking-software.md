@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/connected_app.md
 sample: none
 request: -
-verified: carried 2026-11-09 · not re-run
+verified: read 2026-12-27 · the connected app and event feed recipes and the cards this one names; not run with a booking system
 ---
 ## What you build
 Your outside app, on the API and the event feed, between the chain's booking software and iVendNext. The service is an item sold at the till, with the advisor named on the sale and a tip taken at Pay; your app reads the sale after it is saved and marks the booking paid in the booking software, and can read the chain's customers and items to keep the two lists alike.
@@ -22,4 +22,4 @@ Your outside app, on the API and the event feed, between the chain's booking sof
 - A salon software vendor's own partner programme may have terms for connecting.
 
 ## Tell the customer
-The service is sold at the till as usual; the booking software marks the appointment paid within minutes of the sale.
+The service is sold at the till as usual; the booking software marks the appointment paid within minutes of the sale, or once the till is back online if it was sold offline.

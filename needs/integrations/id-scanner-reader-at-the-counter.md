@@ -12,7 +12,7 @@ sample: samples/s17_partner_page, samples/s37_age_check
 request: -
 app: none
 related: age-check-at-scan-and-pay, id-at-customer-add
-verified: carried 2026-11-09 from the door's page and S37 · not run with a vendor's reader
+verified: read 2026-12-27 · the partner page's recipe and contract, the age check recipe, the READMEs of S17 and S37, and the till's licence read in release 26.12.0; not run with a vendor's reader
 ---
 ## What you build
 Your page as a key on the till (a sheet over the sale), beside the age check S37. The page shows the vendor's result, read through the vendor's own service or from a field the reader types into. When the reader passes the licence for the age the basket needs, your server answers once with the sale detail S37's check at Pay reads, such as *21 or over*, and the cashier confirms it on the till's sheet. Your server keeps the vendor's account and keys; iVendNext holds none.

@@ -17,7 +17,7 @@ From release 26.12.0 the customer's administrator adds an **Automation Flow** in
 
 ## Limits
 - Sites on 26.12.0 or later only. On a site not yet moved, a plain Notification sends the note but assigns nothing.
-- Keep a flow to the close, a goods receipt or an order, never every sale: it is matched inside the till's save.
+- On release 26.12.0 keep a flow to the close, a goods receipt or an order, never every sale: it is matched inside the till's save. From release 27.1.0 a flow can start on a booked sale, a return or a day's close after it is saved, so it never holds the till (read, not run).
 - A partner's flow writes only its own app's fields and records, never the till's sales, the ledgers or the customer's own records, and never calls an outside address.
 - No schedule, date, wait or branch: a nightly job is the card *nightly-job*.
 - A flow that fails ten times in a row is switched off, and the administrator who set it up is told.

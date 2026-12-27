@@ -10,15 +10,16 @@ blocked-by: -
 recipe: recipes/price_checker.md
 sample: samples/s24_price_checker
 request: -
-verified: read 2026-12-13 · the App library's Price-checker kiosk card; not run on a site
+verified: read 2026-12-27 · S24's README and recipe, and the price call in release 26.12.0's code; the App library's Price-checker kiosk card read on 2026-12-13; not run on a site
 ---
 ## What you build
 Our Price-checker kiosk app, from the App library (free): a tablet on the floor where a shopper scans an item and sees its name, picture and price. To build your own, it is a page your app serves on a screen in the store, reading items and prices over the API (the recipe).
 
 ## Limits
+- On a site at release 26.12.0 the kiosk shows no price: it says *This store is not set up for price checks*. It prices from the next update of 26.12 or release 27.1.0, with no change to the app, so set it up then.
 - It shows the list price of one unit; promotions are worked out at the till.
 - It reads only, needs no sign-in on the tablet, and shows nothing a shopper could not see.
 - It needs a connection (not run).
 
 ## Tell the customer
-Shoppers scan an item at the checker and see its name, picture and price.
+Shoppers scan an item at the checker and see its name, picture and price; on a site at release 26.12.0, from its next update.

@@ -71,7 +71,7 @@ MAX_LINES = 40
 # The two upstream names are never written in a card. The pattern is written so that this file does not contain either word.
 UPSTREAM = re.compile(r"fr[a]ppe|erp[n]ext", re.I)
 # "extension point" is never shortened: a bare point or points is refused, except in these phrases.
-POINT_OK = re.compile(r"extension[ -]points?|loyalty points?|points? of sale", re.I)
+POINT_OK = re.compile(r"extension[ -]points?|loyalty points?|points? of sale|\*Affects Tipple Point\*", re.I)   # the last: a setting's own label
 HANDLE = re.compile(r"^P-[A-Z0-9]+$")
 APP_CODE = re.compile(r"^[a-z][a-z0-9_]*$")          # an App library app code, as in library.ivendnext.app/apps/<code>
 MAX_RELATED = 4                                   # an optional `related:` line names at most four other cards, by id

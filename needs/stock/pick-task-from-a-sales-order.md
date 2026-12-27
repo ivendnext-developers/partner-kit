@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/desk_action.md
 sample: samples/s16_pick_route
 request: -
-verified: carried 2026-12-12 from sample S16's README · not re-run
+verified: read 2026-12-27 · sample S16's README (version 1.0.3), its route and service, and the Desk action's recipe and contract; not run again
 ---
 ## What you build
 A Desk action on the submitted Sales Order, *Warehouse, Assign pick route*, hands the order to your service. The service makes a pick task, lines ordered by warehouse and then item, listed under the order. Start from sample S16.

@@ -11,7 +11,8 @@ recipe: none
 sample: none
 request: -
 related: mid-shift-x-report, blind-counts
-verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791) through the till's own calls: a cashier's count of their own drawer, 150.00 against 100.00 expected, was kept with who counted it and when, and the day closed as usual; a manager's count from the board was read in the code and the help site's *Cash and the drawer*, not run
+answer: standard
+verified: run on a sandbox 2026-12-27 · release 26.12.0 (POS 3.0.0.791) through the till's own calls: a store manager counted an open till's drawer from the X-read board, 230.00 against 228.25 expected; the board then showed the count, its time and 1.75 over, and the day closed as usual. A cashier's count of their own drawer was run on 2026-12-22
 ---
 ## What you build
 Works as shipped, given to the people you choose: a manager opens the *X-read*, picks a till with a drawer, selects *Count this drawer* and enters the cash. The board then shows the amount counted, the time, and how far over or under it was against what the till expected at that moment.
