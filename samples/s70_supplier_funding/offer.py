@@ -109,6 +109,13 @@ def left_out(offer: dict, item: str, group: str) -> bool:
     return item in offer["out"]["Item"] or group in offer["out"]["Item Group"]
 
 
+def goods_of(offer: dict, items: list, group_items: dict) -> list:
+    """The goods the results count (0.10.1): ``items`` without those the offer leaves out, which sell at their full price beside it. An offer
+    that now leaves out every one of a funding's items keeps them all: it was on them, or nobody would have listed them. The claim never
+    asks: it counts what the till gave, on goods left out since too."""
+    return [i for i in items if not left_out(offer, i, _t(group_items.get(i)))] or items
+
+
 def _must(r: dict) -> bool:
     return _n(r.get("is_mandatory")) == 1
 

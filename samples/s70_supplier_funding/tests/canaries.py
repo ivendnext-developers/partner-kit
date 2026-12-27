@@ -27,6 +27,7 @@ MJ = "manifest.json"
 W = "test_retailer_steps.Steps."
 CP, K = "coupons.py", "test_coupons.CouponTest."
 A9, X, Y, Z = "result.py", "test_result.ByStore.", "test_result.Uses.", "test_result.Press."
+L = "test_left_out.LeftOut.test_"
 O, P, Q, N, B = "offer.py", "test_offer.Price.", "test_offer.Sums.", "test_offer.Check.", "test_offer.Press."
 
 CANARIES = [
@@ -143,7 +144,7 @@ CANARIES = [
      'SOLD = [["docstatus", "=", 1]]', T + "test_s10_the_promotions_rows_are_the_tills_in_its_dates_returns_left_out"),
     ("the invoice of a till's delivery is not a third", S, 'out[k] = [r for r in out[k] if not r.get("sales_order") or r["sales_order"] not in tills]', "out[k] = [r for r in out[k] if True]",
      T + "test_s17_the_invoice_of_a_tills_delivery_is_not_a_second_sale"),
-    ("a replaced order is taken out", S, '        gone_or_replaced = gone | set(moved["out"])', '        gone_or_replaced = gone',
+    ("a replaced order is taken out", S, 'spf.put_right(detail, rows, gone | set(moved["out"]),', 'spf.put_right(detail, rows, gone,',
      T + "test_s18_a_changed_order_counts_once_as_it_was_last_changed"),
     ("what is taken out is taken off", D, "            sign = -1\n", "            sign = 1\n",
      T + "test_s18_a_changed_order_counts_once_as_it_was_last_changed"),
@@ -383,6 +384,22 @@ CANARIES = [
     ("a store's count that moved is written", S, "(result.TABLES if more else ())", "()", Z + "test_r1b_a_field_or_a_stores_count_alone_that_moved_is_written"),
     ("last year has as many days", S, '        window = offer.last_year(promo["start"], min(promo["end"], upto))', '        window = offer.last_year(promo["start"], promo["end"])', Z + "test_r7_while_it_runs_last_year_has_as_many_days"),
     ("a list in the body is JSON text", S, "{k: json.dumps(v) if isinstance(v, list) else v for k, v in query.items()}} if in_body", "dict(query)} if in_body", Z + "test_r10_a_long_question_goes_in_the_requests_body"),
+    # 0.10.1: an offer that leaves goods out
+    ("the results count the offer's own goods", S, "sold(door, promo, items, goods, stores", "sold(door, promo, items, items, stores", L + "goods_left_out_by_item_or_by_group_are_not_in_the_results"),
+    ("the claim counts what the till gave", S, "        claim = spf.claim_of(terms, sold[\"rows\"], sold[\"back\"], items)", "        claim = spf.claim_of(terms, sold[\"rows\"], sold[\"back\"], goods)", L + "goods_left_out_after_some_sold_on_the_offer_stay_in_the_claim"),
+    ("the promotion's rows are read for the claim's items", S, "for chunk in chunks(items, SHAPE_BYTES)]", "for chunk in chunks(goods, SHAPE_BYTES)]", L + "leaving_goods_out_moves_no_claim_whatever_the_terms"),
+    ("last year's units of the offer's own goods", S, "self.a_year_ago(door, promo, goods,", "self.a_year_ago(door, promo, items,", L + "goods_left_out_by_item_or_by_group_are_not_in_the_results"),
+    ("the margin has the money on its own goods", S, 'goods)["claim_amount"] if out else None', 'goods)["claim_amount"] if False else None', L + "the_margin_has_what_the_supplier_pays_on_its_own_goods"),
+    ("the units it gave on goods left out since are said", S, "is None) if more and not early else None, gave)", "is None) if more and not early else None)", L + "goods_left_out_after_some_sold_on_the_offer_stay_in_the_claim"),
+    ("an order counts by the offer's own goods", S, "settle(items), settle(goods)", "settle(items), (0, spf.put_right(detail, rows, settle(items)[0] | set(moved[\"out\"]), {k: set(moved[k]) for k in (\"during\", \"before\")}, during, before, goods, stores))", L + "an_order_whose_own_goods_were_all_canceled_drops_out"),
+    ("what came back is read for the claim's items", S, "        for chunk in chunks(items, beside=near):\n            # the till's returns", "        for chunk in chunks(goods, beside=near):\n            # the till's returns", L + "a_claim_follows_every_return_and_order_of_goods_left_out_since"),
+    ("the claim's rows are put right for its items", S, 'out["shapes"] += claimed["shapes"]', 'out["shapes"] += right["shapes"]', L + "a_claim_follows_every_return_and_order_of_goods_left_out_since"),
+    ("the claim's canceled orders by its items", S, "(gone, claimed), (_gone, right) = settle(items), settle(goods)", "(_gone, claimed), (gone, right) = settle(items), settle(goods)", L + "a_claim_follows_every_return_and_order_of_goods_left_out_since"),
+    ("the check reads the offer's own goods", S, "got, item_rows, goods, stores,", "got, item_rows, items, stores,", B + "test_c6b_goods_left_out_are_not_read"),
+    ("the last like promotion's own goods", S, "items = offer.goods_of(offer.offer_of(got[\"master\"]), spf.promoted_items(got[\"rows\"], group_items, own), group_items)", "items = spf.promoted_items(got[\"rows\"], group_items, own)", L + "the_last_like_promotions_units_are_its_own_goods"),
+    ("goods left out clash with nothing", S, "spf.clashes_of(promo, goods,", "spf.clashes_of(promo, items,", L + "goods_left_out_clash_with_nothing"),
+    ("a funding of goods left out alone", O, "_t(group_items.get(i)))] or items", "_t(group_items.get(i)))]", L + "the_rule_is_the_checks"),
+    ("left out by its group", O, "if not left_out(offer, i, _t(group_items.get(i)))]", "if not left_out(offer, i, \"\")]", L + "goods_left_out_by_item_or_by_group_are_not_in_the_results"),
 ]
 
 

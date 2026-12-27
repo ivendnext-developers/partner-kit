@@ -449,15 +449,16 @@ def cost_of(rows: list, costs: dict) -> tuple[float, bool]:
     return cost, priced
 
 
-def results_of(during: list, before: list, transactions: int, costs: dict, claim: dict, like: dict | None) -> dict:
+def results_of(during: list, before: list, transactions: int, costs: dict, claim: dict, like: dict | None, paid: float | None = None) -> dict:
     """The promotion's results for the funded items at its stores.
 
     ``during``: the funded items' sale lines added up by item and store (``item``, ``store``, ``units``, ``sales``:
     before tax), returns taken off, till and online together; ``before``: the same in as many days before (``units``);
     ``transactions``: the sales with a funded item; ``costs``: ``costs_of``'s answer (the cost of a unit is the
     store's valuation rate, else the item's, at the time of the press); ``claim``: ``claim_of``'s answer; ``like``: the
-    last like promotion's funding (its ``units`` and ``funding``), or None. The margin is left blank when a unit sold
-    has no cost."""
+    last like promotion's funding (its ``units`` and ``funding``), or None; ``paid`` (0.10.1): what the supplier pays on
+    these items alone, where the claim holds goods the offer has left out since (None: the claim). The margin is left blank
+    when a unit sold has no cost."""
     rows = [r for r in during if isinstance(r, dict)]
     sales = sum(_num(r.get("sales")) for r in rows)
     units = sum(_num(r.get("units")) for r in rows)
@@ -468,7 +469,7 @@ def results_of(during: list, before: list, transactions: int, costs: dict, claim
             "promo_units": claim["units"],
             "discount": claim["discount"], "funding": funding, "net_cost": _r(claim["discount"] - funding),
             "cost": _r(cost) if priced and rows else None,
-            "margin": _r(sales - cost + funding) if priced and rows else None,
+            "margin": _r(sales - cost + (funding if paid is None else paid)) if priced and rows else None,
             "units_before": _r(units_before), "lift": _pct(units, units_before),
             "lift_words": lift_words(_pct(units, units_before)),
             "forecast_units": _r(_num((like or {}).get("units"))) if like else None,
@@ -522,14 +523,17 @@ def _units(x: float) -> str:
     return _money(x).rstrip("0").rstrip(".")
 
 
-def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency: str, days_before: int, after: dict | None = None) -> str:
+def summary_of(promotion: dict, res: dict, claim: dict, clashes: list, currency: str, days_before: int, after: dict | None = None,
+               gave: float = 0.0) -> str:
     """The results and the claim in one paragraph: the funding's and the list's words. ``days_before``: the days the
     lift is measured on (the days the promotion has run, up to its end); ``after`` (0.9, ``result.words_of``): ``year``, the change on last
     year's same days (``new``: the stores that had none), and ``used``, who used it. With it what cannot be read elsewhere in the answer comes first, which is cut at 280 characters: on
-    our own promotion the net cost only repeats the discount."""
+    our own promotion the net cost only repeats the discount. ``gave`` (0.10.1): the units on the promotion of goods it has left out since,
+    which the units sold do not hold."""
     units = _units if after else _money
+    left = f", {units(gave)} of them goods it now leaves out" if gave > 0.0005 else ""
     cur = f" {currency}" if currency else ""
-    s = (f"{units(res['units'])} units sold ({units(res['promo_units'])} on the promotion), {_money(res['sales'])}{cur} before tax, "
+    s = (f"{units(res['units'])} units sold ({units(res['promo_units'])} on the promotion{left}), {_money(res['sales'])}{cur} before tax, "
          f"{_money(res['discount'])}{cur} discount given")
     if res["lift"] is not None:
         s += f", {lift_words(res['lift'])} units on the " + ("day before" if days_before == 1 else f"{days_before} days before")
