@@ -383,10 +383,11 @@ class Service:
         *to*, so a week of a year ago read every sale since (12 s a read among a million sales; so, under one)."""
         return [["posting_date", "between", [window[0].isoformat(), window[1].isoformat()]]]
 
-    def sold(self, door, promo: dict, items: list, stores: list, t: Clock, upto: datetime.date, changes: list) -> dict:
+    def sold(self, door, promo: dict, items: list, goods: list, stores: list, t: Clock, upto: datetime.date, changes: list) -> dict:
         """Every answer the work-out needs about the sales: one round of reads side by side, each sale by its day, then
         the few sales that round names, read line by line: the replaced and cancelled orders, which are taken out, the
-        orders changed after the end, which are put in (``spf.put_right``), and the sales returned."""
+        orders changed after the end, which are put in (``spf.put_right``), and the sales returned. The promotion's rows and what
+        came back are read for ``items``, the claim's; the sales for ``goods``, the results' (``offer.goods_of``)."""
         during = (promo["start"], min(promo["end"], upto))
         before = spf.window_before(*during)
         near, days = self.near(stores), self.days
@@ -404,10 +405,14 @@ class Service:
             return self.lines(door, doctype, line, base, chunk, window, near, stores, t, count)
 
         calls = [("shapes", shapes(chunk)) for chunk in chunks(items, SHAPE_BYTES)]
-        for chunk in chunks(items, beside=near):
+        for chunk in chunks(goods, beside=near):
             for dt, line, base in ((TILL, TILL_LINE, SOLD), (ONLINE, ONLINE_LINE, INVOICED)):
                 calls += [("during", lines(dt, line, base, chunk, during)), ("before", lines(dt, line, base, chunk, before)),
                           ("transactions", lines(dt, line, base, chunk, during, count=True))]
+            f = [["item_code", "in", chunk]] + ([["warehouse", "in", near]] if near else [])
+            calls.append(("bins", lambda f=f: door.rows(      # the cost of a unit: each store's own valuation rate
+                "Bin", ["item_code", "warehouse", "valuation_rate"], f, timeout=t.left())))
+        for chunk in chunks(items, beside=near):
             # the till's returns since the promotion began, line by line (a few); its cancelled orders are returns too
             calls.append(("returns", lambda c=chunk: door.rows(
                 TILL, ["name", "return_against", f"{_c(TILL_LINE, 'pos_invoice_item')} as source_line",
@@ -415,9 +420,6 @@ class Service:
                 [["docstatus", "=", 1], ["is_return", "=", 1], ["posting_date", ">=", promo["start"].isoformat()],
                  ["return_against", "is", "set"], [TILL_LINE, "item_code", "in", c]], timeout=t.left())))
             calls.append(("cancels", self.cancels(door, chunk, before[0], t)))
-            f = [["item_code", "in", chunk]] + ([["warehouse", "in", near]] if near else [])
-            calls.append(("bins", lambda f=f: door.rows(      # the cost of a unit: each store's own valuation rate
-                "Bin", ["item_code", "warehouse", "valuation_rate"], f, timeout=t.left())))
         calls += [("placed", f) for f in self.placed(door, changes, during, t)]
         out: dict = {k: [] for k in ("shapes", "during", "before", "returns", "cancels", "bins", "placed", "transactions")}
         for (kind, _f), answer in zip(calls, self.together([f for _kind, f in calls])):
@@ -434,12 +436,16 @@ class Service:
         # the Sales Invoice a till's delivery made is the order again, whenever the order was placed
         for k in ("during", "before", "transactions"):
             out[k] = [r for r in out[k] if not r.get("sales_order") or r["sales_order"] not in tills]
-        gone = spf.cancelled_orders(out["cancels"], [{"name": x.get("parent"), "item": x.get("item"), "units": x.get("qty")}
-                                                     for x in detail if x.get("item") in items and not spf._num(x.get("is_return"))])
+
+        def settle(mine):                   # the canceled orders as far as these items go, and what they and the changed ones put right
+            gone = spf.cancelled_orders(out["cancels"], [{"name": x.get("parent"), "item": x.get("item"), "units": x.get("qty")}
+                                                         for x in detail if x.get("item") in mine and not spf._num(x.get("is_return"))])
+            return gone, spf.put_right(detail, rows, gone | set(moved["out"]), {k: set(moved[k]) - gone for k in ("during", "before")},
+                                       during, before, mine, stores)
+        (gone, claimed), (_gone, right) = settle(items), settle(goods)
         gone_or_replaced = gone | set(moved["out"])
-        right = spf.put_right(detail, rows, gone_or_replaced, {k: set(moved[k]) - gone for k in ("during", "before")},
-                              during, before, items, stores)
-        for k in ("shapes", "during", "before"):
+        out["shapes"] += claimed["shapes"]
+        for k in ("during", "before"):
             out[k] += right[k]
         # a list of more than about a hundred items is read in parts: a sale with items in two parts is counted in each
         out["transactions"] = sum(int(spf._num(r.get("transactions"))) for r in out["transactions"]) + right["transactions"]
@@ -595,7 +601,8 @@ class Service:
         named, groups = spf.sides(got["rows"])
         own = [r.get("item") for r in doc.get("items") or [] if isinstance(r, dict) and r.get("item")]
         rows = self.groups(door, sorted(groups), sorted(named | set(own)), t)
-        items = spf.promoted_items(got["rows"], {k: r.get("item_group") or "" for k, r in rows.items()}, own)
+        group_items = {k: r.get("item_group") or "" for k, r in rows.items()}
+        items = offer.goods_of(offer.offer_of(got["master"]), spf.promoted_items(got["rows"], group_items, own), group_items)
         window = (promo["start"], min(promo["end"], today))
         days = (window[1] - window[0]).days + 1
         return {"units": self.units_in(door, items, spf.stores_of(got["stores"]), window, t) if items else {},
@@ -737,16 +744,17 @@ class Service:
         if not items:
             return (f"{name}: none of the funding's items is on the promotion {promo['name']}. Check the items, then "
                     "press again.", "warning")
+        goods = offer.goods_of(offer.offer_of(got["master"]), items, group_items)      # the results' items; the claim keeps them all
         stores = spf.stores_of(got["stores"])
         early = promo["start"] > today          # its first day is still to come: nothing sold on it, and (0.8) the check instead
         more = "units_last_year" in doc         # 0.9: a site not yet updated has no place for the rest, so nothing of it is asked for
         spare = t.sooner(KEEP_S)
         sold, others, like, companies, year = self.together([
-            lambda: dict(NONE_SOLD) if early else self.sold(door, promo, items, stores, t, today, changes),
+            lambda: dict(NONE_SOLD) if early else self.sold(door, promo, items, goods, stores, t, today, changes),
             lambda: self.others(door, t),
             lambda: door.doc(spf.FUNDING, doc["like_funding"], timeout=t.left()) if doc.get("like_funding") else None,
             lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
-            lambda: self.tried(lambda: self.a_year_ago(door, promo, items, stores, today, spare)) if more and not early else None,
+            lambda: self.tried(lambda: self.a_year_ago(door, promo, goods, stores, today, spare)) if more and not early else None,
         ])
         claim = spf.claim_of(terms, sold["rows"], sold["back"], items)
         kept = set(self.currencies(door, companies, stores, t).values())
@@ -755,8 +763,11 @@ class Service:
                     "up. Give each currency's stores a promotion of their own, then press again.", "warning")
         currency = kept.pop()
         costs = spf.costs_of(sold["bins"], [item_rows[i] for i in items if i in item_rows])
-        res = spf.results_of(sold["during"], sold["before"], sold["transactions"], costs, claim, like)
-        clashes = spf.clashes_of(promo, items, group_items, stores, others)
+        out = set(items) - set(goods)          # what the offer left out: units of it that the claim holds sold on the offer before that
+        paid = spf.claim_of(terms, sold["rows"], sold["back"], goods)["claim_amount"] if out else None
+        res = spf.results_of(sold["during"], sold["before"], sold["transactions"], costs, claim, like, paid)
+        gave = sum(x["units"] for x in claim["lines"] if x["item"] in out)
+        clashes = spf.clashes_of(promo, goods, group_items, stores, others)
         after = result.not_yet(offer.NOT_STARTED) if more and early else {}
         if more and not early:
             uses = self.tried(lambda: self.used_by(door, promo, items if terms["items"] else [], stores, today, sold["not_counted"], spare))
@@ -766,7 +777,7 @@ class Service:
         days_before = (min(promo["end"], today) - promo["start"]).days + 1
         new = {**res, "currency": currency, "start_date": promo["start"].isoformat(),
                "end_date": promo["end"].isoformat(), "promotion_title": promo["title"][:140],
-               "summary": spf.summary_of(promo, res, claim, clashes, currency, days_before, result.words_of(after, year is None, uses is None) if more and not early else None),
+               "summary": spf.summary_of(promo, res, claim, clashes, currency, days_before, result.words_of(after, year is None, uses is None) if more and not early else None, gave),
                "clashes": clashes, **after}
         check = None
         if early and "check_units" in doc and not send:      # a site not yet updated has no place for it, and no right on the prices
