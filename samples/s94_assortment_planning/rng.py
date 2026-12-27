@@ -164,7 +164,9 @@ def has_level(line: dict | None) -> bool:
 
 
 def no_longer_ordered(line: dict | None) -> bool:
-    return bool(line) and line.get("level_from_sales") is not None
+    """The report gives what its sales would call for of an item a store has stopped, and of one whose level it leaves as it was set
+    until a day (``kept_until``: a season's, or one that started again): that one is ordered."""
+    return bool(line) and line.get("level_from_sales") is not None and not line.get("kept_until")
 
 
 def a_day(line: dict, first: datetime.date, last: datetime.date) -> float:

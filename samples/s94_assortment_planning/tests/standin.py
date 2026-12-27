@@ -75,9 +75,9 @@ class Door:
     def cluster(self, name, *stores, **more):
         return self.put(self.rng.CLUSTER, name, stores=[{"name": f"{name}{i}", "store": s} for i, s in enumerate(stores)], known_stores=json.dumps(sorted(stores)), **more)
 
-    def level(self, item, store, level, qty, most=0, stop=None, kind="Purchase"):
+    def level(self, item, store, level, qty, most=0, stop=None, kind="Purchase", kept=None):
         self.t["Item"][item]["reorder_levels"].append({"warehouse": store, "warehouse_reorder_level": level, "warehouse_reorder_qty": qty, "custom_mpos_max_stock_level": most,
-                                                       "custom_mpos_not_ordered_from": stop, "material_request_type": kind})
+                                                       "custom_mpos_not_ordered_from": stop, "custom_mpos_kept_until": kept, "material_request_type": kind})
 
     def row(self, item, store):
         got = [(r["warehouse_reorder_level"], r["warehouse_reorder_qty"], r["custom_mpos_max_stock_level"], r["custom_mpos_not_ordered_from"]) for r in self.t["Item"][item]["reorder_levels"] if r["warehouse"] == store]
@@ -398,6 +398,7 @@ class Door:
                 continue
             style = it["has_variants"]
             stop = next((r["custom_mpos_not_ordered_from"] for r in (own or live) if r["custom_mpos_not_ordered_from"]), None)
+            kept = next((r["custom_mpos_kept_until"] for r in (own or live) if r["custom_mpos_kept_until"] and r["custom_mpos_kept_until"] > last.isoformat()), None)
             a_day, lead = units / (new or days), it["lead_time_days"] or 7
             level, qty = float(math.ceil(round(a_day * lead, 6))), float(math.ceil(round(a_day * 28, 6)))
             r = {"store": store, "item_code": code, "in_stock": stock, "sold": units, "request_type": live[0]["material_request_type"] if live else "Purchase", "level_now": live[0]["warehouse_reorder_level"] if live else None,
@@ -409,6 +410,8 @@ class Door:
                 r["why"] = "A style: its sizes carry the levels."
             elif it["disabled"] or stop and stop <= NOW[0].isoformat():
                 r.update(why="Not ordered here.", level_from_sales=level, qty_from_sales=qty)
+            elif kept:                                       # a level set for a season, or one that started again: the report leaves it alone and says what its sales call for (train T101)
+                r.update(why="Kept as it was set.", kept_until=kept, level_from_sales=level, qty_from_sales=qty)
             elif len(live) > 1:
                 r["why"] = "It has two levels at this store, so it is left to you."
             elif live and new and new <= 28:
@@ -439,6 +442,8 @@ class Door:
                 if not row:
                     self.level(r["item_code"], r["store"], 0, 0, kind=r.get("request_type") or "Purchase")
                     row = it["reorder_levels"][-1]
+                elif new[0] > 0 and not new[3] and (row["custom_mpos_not_ordered_from"] or not row["warehouse_reorder_level"]):      # it starts again: the save itself leaves it alone for a new item's days
+                    row["custom_mpos_kept_until"] = (NOW[0] + datetime.timedelta(days=(it["lead_time_days"] or 7) + 28)).isoformat()
                 row.update(warehouse_reorder_level=new[0], warehouse_reorder_qty=new[1], custom_mpos_max_stock_level=new[2], custom_mpos_not_ordered_from=new[3])
             out.append({"item_code": r["item_code"], "store": r["store"], "written": not why, "why": why or None})
         return {"rows": out, "note": self.note}
