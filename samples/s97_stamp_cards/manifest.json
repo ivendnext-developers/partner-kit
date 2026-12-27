@@ -1,0 +1,1027 @@
+{
+ "manifest_version": 2,
+ "app": "pp_stc",
+ "prefix": "PP STC",
+ "title": "Stamp cards",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A stamp-card campaign on the retailer's own tills. A customer named on the sale gets a stamp for each amount spent in one sale, or for each number of units of chosen goods, and at the steps the retailer sets swaps stamps for a reward. The reward is a coupon the retailer makes: iVendNext works out every amount, and the app lets the coupon through, when it is entered and again at Checkout, only for a customer who holds the stamps. The app keeps no stamps: a card is worked out from the customer's own till sales and returns each time somebody looks, so a return takes its stamps back. It adds the Stamp campaign and Stamp card records, a workflow on the campaign (Start, Pause, Resume), a key at the till, a line after payment and on the receipt, and a page for the customer. Till sales only. The app's user reads submitted till sales, the coupons, each till's and store's walk-in customer and the item and customer groups, and writes only its own Stamp cards. The site copies the customer's name, group, phone and e-mail onto the card for the retailer's own messages; the service never asks for the name, the phone or the e-mail.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/stc/check",
+  "https://host.docker.internal:8125/stc/card",
+  "https://host.docker.internal:8125/stc/earn"
+ ],
+ "doctypes": [
+  {
+   "name": "PP STC Step",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "stamps",
+     "fieldtype": "Int",
+     "label": "Stamps",
+     "reqd": 1,
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "coupon",
+     "fieldtype": "Link",
+     "label": "Coupon",
+     "options": "Coupon",
+     "reqd": 1,
+     "in_list_view": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "reward",
+     "fieldtype": "Data",
+     "label": "Reward, in the customer's words",
+     "reqd": 1,
+     "length": 40,
+     "in_list_view": 1,
+     "columns": 5,
+     "description": "Up to 40 letters, such as Half price on a face cream. The customer's page shows it."
+    },
+    {
+     "fieldname": "coupon_first",
+     "fieldtype": "Data",
+     "label": "The coupon's first name",
+     "fetch_from": "coupon.id",
+     "fetch_if_empty": 1,
+     "hidden": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": []
+  },
+  {
+   "name": "PP STC Goods",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item_group",
+     "fieldtype": "Link",
+     "label": "Item group",
+     "options": "Item Group",
+     "in_list_view": 1,
+     "columns": 5,
+     "description": "With every group under it."
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "in_list_view": 1,
+     "columns": 5,
+     "description": "One item. Leave the item group blank on its row."
+    }
+   ],
+   "permissions": []
+  },
+  {
+   "name": "PP STC Till",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "pos_profile",
+     "fieldtype": "Link",
+     "label": "Till",
+     "options": "POS Profile",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ],
+   "permissions": []
+  },
+  {
+   "name": "PP STC Customer Group",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "customer_group",
+     "fieldtype": "Link",
+     "label": "Customer group",
+     "options": "Customer Group",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ],
+   "permissions": []
+  },
+  {
+   "name": "PP STC Campaign",
+   "autoname": "field:title",
+   "title_field": "title",
+   "track_changes": 1,
+   "search_fields": "collect_from,collect_until",
+   "sort_field": "collect_until",
+   "sort_order": "DESC",
+   "description": "A stamp-card campaign: when customers collect, what one stamp takes, and the rewards they swap stamps for.",
+   "fields": [
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Campaign name",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "description": "Your customers read it on their page, such as Spring stamps."
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "reqd": 1,
+     "description": "Only this company's till sales count."
+    },
+    {
+     "fieldname": "giving",
+     "fieldtype": "Check",
+     "label": "Giving stamps",
+     "in_list_view": 1,
+     "description": "Ticked by the steps under Actions: on while the campaign is Running.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_days",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "collect_from",
+     "fieldtype": "Date",
+     "label": "Collect from",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "collect_until",
+     "fieldtype": "Date",
+     "label": "Collect until",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "swap_until",
+     "fieldtype": "Date",
+     "label": "Swap until",
+     "in_list_view": 1,
+     "description": "The last day for a reward. Blank: the same day as Collect until. Give each reward's coupon this day as its End Date."
+    },
+    {
+     "fieldname": "sec_rule",
+     "fieldtype": "Section Break",
+     "label": "What earns a stamp",
+     "description": "To change it once the campaign is running, choose Pause under Actions, change it, then Resume: every card is then worked out again from the first day."
+    },
+    {
+     "fieldname": "count_by",
+     "fieldtype": "Select",
+     "label": "Count",
+     "options": "Amount spent\nUnits bought",
+     "default": "Amount spent",
+     "reqd": 1
+    },
+    {
+     "fieldname": "for_one",
+     "fieldtype": "Float",
+     "label": "For one stamp",
+     "reqd": 1,
+     "precision": "2",
+     "description": "With Amount spent, 20 gives one stamp for each 20.00 spent in one sale. With Units bought, 5 gives one stamp for each 5 units. Each sale is counted alone: two sales of 19.00 give none."
+    },
+    {
+     "fieldname": "col_rule",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "most_a_sale",
+     "fieldtype": "Int",
+     "label": "Most stamps a sale",
+     "default": "0",
+     "description": "0: no limit."
+    },
+    {
+     "fieldname": "sec_goods",
+     "fieldtype": "Section Break",
+     "label": "Which goods count"
+    },
+    {
+     "fieldname": "goods_are",
+     "fieldtype": "Select",
+     "label": "Goods that count",
+     "options": "All goods except those listed\nOnly the goods listed",
+     "default": "All goods except those listed",
+     "reqd": 1,
+     "description": "List gift cards and top-ups as left out, or a gift card earns when it is sold and again when it is spent. With goods listed, tax added on top of prices is not counted."
+    },
+    {
+     "fieldname": "col_goods",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "goods",
+     "fieldtype": "Table",
+     "label": "Goods",
+     "options": "PP STC Goods"
+    },
+    {
+     "fieldname": "sec_steps",
+     "fieldtype": "Section Break",
+     "label": "Rewards"
+    },
+    {
+     "fieldname": "steps",
+     "fieldtype": "Table",
+     "label": "Steps",
+     "options": "PP STC Step",
+     "reqd": 1,
+     "description": "Each step is a number of stamps and a coupon you made. Once a campaign names a coupon, the tills take it only from a customer who holds the stamps, while the campaign is Running. Use new coupons for each campaign that runs at the same time as another."
+    },
+    {
+     "fieldname": "sec_who",
+     "fieldtype": "Section Break",
+     "label": "Tills and customers"
+    },
+    {
+     "fieldname": "tills",
+     "fieldtype": "Table",
+     "label": "Tills",
+     "options": "PP STC Till",
+     "description": "The POS Profiles that take part. None listed: every till. Leave a closed till listed: taking it off takes back the stamps earned there."
+    },
+    {
+     "fieldname": "col_who",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "customer_groups",
+     "fieldtype": "Table",
+     "label": "Customer groups",
+     "options": "PP STC Customer Group",
+     "description": "With every group under each. None listed: every customer named on a sale."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP STC Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP STC Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP STC Card",
+   "autoname": "field:card_number",
+   "title_field": "customer_name",
+   "show_title_field_in_link": 0,
+   "search_fields": "customer,campaign",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "description": "One customer's stamps in one campaign, as they stood when somebody last looked, with the sales they came from.",
+   "fields": [
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "search_index": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "campaign",
+     "fieldtype": "Link",
+     "label": "Campaign",
+     "options": "PP STC Campaign",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "search_index": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "card_number",
+     "fieldtype": "Data",
+     "label": "Card number",
+     "unique": 1,
+     "reqd": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_card",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "stamps_held",
+     "fieldtype": "Int",
+     "label": "Stamps held",
+     "in_list_view": 1,
+     "bold": 1,
+     "description": "Earned, less swapped. Below zero after a return: the next reward waits until the card is back.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "stamps_earned",
+     "fieldtype": "Int",
+     "label": "Stamps earned",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "stamps_swapped",
+     "fieldtype": "Int",
+     "label": "Stamps swapped",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "worked_out_at",
+     "fieldtype": "Data",
+     "label": "Worked out at",
+     "in_list_view": 1,
+     "description": "The figures are as of this time. A return, or an order changed later, shows at the next look: the till's key, the customer's page or their next sale.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_from",
+     "fieldtype": "Section Break",
+     "label": "Worked out from"
+    },
+    {
+     "fieldname": "worked_out_from",
+     "fieldtype": "Long Text",
+     "label": "Sales",
+     "description": "Each sale that gave or took stamps, the newest first: its day, its number, the stamps it gave with what was counted, and the stamps a reward took.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sec_customer",
+     "fieldtype": "Section Break",
+     "label": "For your own messages"
+    },
+    {
+     "fieldname": "page_link",
+     "fieldtype": "Data",
+     "label": "Page link",
+     "options": "URL",
+     "length": 500,
+     "description": "The customer's own page, with the stamps held and what each reward still needs. Whoever has the link can open it. It shows no name.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "customer_group",
+     "fieldtype": "Link",
+     "label": "Customer group",
+     "options": "Customer Group",
+     "fetch_from": "customer.customer_group",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "col_customer",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "mobile_no",
+     "fieldtype": "Data",
+     "label": "Mobile",
+     "fetch_from": "customer.mobile_no",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "email_id",
+     "fieldtype": "Data",
+     "label": "E-mail",
+     "fetch_from": "customer.email_id",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "till_phone",
+     "fieldtype": "Data",
+     "label": "Phone taken at the till",
+     "fetch_from": "customer.custom_phone_no",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "till_email",
+     "fieldtype": "Data",
+     "label": "E-mail taken at the till",
+     "fetch_from": "customer.custom_email",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "in_use",
+     "fieldtype": "Small Text",
+     "label": "Rewards being used at a till",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP STC Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP STC Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "PP STC Campaign",
+   "fieldname": "pp_stc_days_to_collect",
+   "fieldtype": "Int",
+   "label": "Days to collect",
+   "insert_after": "swap_until",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "dt": "PP STC Campaign",
+   "fieldname": "pp_stc_days_to_swap",
+   "fieldtype": "Int",
+   "label": "Days to swap",
+   "insert_after": "swap_until",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP STC Campaign",
+   "document_type": "PP STC Campaign",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP STC Draft",
+     "allow_edit": "PP STC Manager",
+     "workflow_builder_id": "1",
+     "update_field": "giving",
+     "update_value": "0"
+    },
+    {
+     "state": "PP STC Running",
+     "allow_edit": "PP STC Manager",
+     "workflow_builder_id": "2",
+     "update_field": "giving",
+     "update_value": "1"
+    },
+    {
+     "state": "PP STC Paused",
+     "allow_edit": "PP STC Manager",
+     "workflow_builder_id": "3",
+     "update_field": "giving",
+     "update_value": "0"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP STC Draft",
+     "action": "PP STC Start",
+     "next_state": "PP STC Running",
+     "allowed": "PP STC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP STC Running",
+     "action": "PP STC Pause",
+     "next_state": "PP STC Paused",
+     "allowed": "PP STC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP STC Paused",
+     "action": "PP STC Resume",
+     "next_state": "PP STC Running",
+     "allowed": "PP STC Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 80
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 60
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 150
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-2",
+     "type": "transition",
+     "source": "2",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 240
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-3-action-3",
+     "type": "transition",
+     "source": "3",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-2",
+     "type": "transition",
+     "source": "action-3",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP STC Campaign",
+   "link_doctype": "PP STC Card",
+   "link_fieldname": "campaign",
+   "group": "Customers' cards"
+  },
+  {
+   "doctype": "Customer",
+   "link_doctype": "PP STC Card",
+   "link_fieldname": "customer",
+   "group": "Stamp cards"
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP STC rule fixed while running",
+   "record_type": "PP STC Campaign",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "message": "This campaign is running. Choose Pause under Actions before you change what earns a stamp or the rewards.",
+   "states": [
+    "PP STC Running"
+   ],
+   "locked_fields": [
+    "company",
+    "collect_from",
+    "count_by",
+    "for_one",
+    "most_a_sale",
+    "goods_are",
+    "goods",
+    "steps"
+   ],
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC something for one stamp",
+   "record_type": "PP STC Campaign",
+   "kind": "threshold",
+   "mode": "refuse",
+   "message": "For one stamp must be more than 0, such as 20.",
+   "field": "for_one",
+   "operator": ">",
+   "value": 0,
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC no limit below zero",
+   "record_type": "PP STC Campaign",
+   "kind": "threshold",
+   "mode": "refuse",
+   "message": "Most stamps a sale is 0 for no limit, or a whole number.",
+   "field": "most_a_sale",
+   "operator": ">=",
+   "value": 0,
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC stamps on every step",
+   "record_type": "PP STC Campaign",
+   "kind": "threshold",
+   "mode": "refuse",
+   "message": "Each step needs at least 1 stamp.",
+   "child_table": "steps",
+   "field": "stamps",
+   "operator": ">=",
+   "value": 1,
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC a coupon on one step",
+   "record_type": "PP STC Campaign",
+   "kind": "unique_in_rows",
+   "mode": "refuse",
+   "message": "A coupon can be the reward of one step only. Make another coupon for the other step.",
+   "child_table": "steps",
+   "field": "coupon",
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC goods listed",
+   "record_type": "PP STC Campaign",
+   "kind": "required_when",
+   "mode": "refuse",
+   "message": "List the goods that count, or choose All goods except those listed.",
+   "field": "goods",
+   "conditions": [
+    {
+     "field": "goods_are",
+     "operator": "=",
+     "value": "Only the goods listed"
+    }
+   ],
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC days to collect",
+   "record_type": "PP STC Campaign",
+   "kind": "derived",
+   "mode": "refuse",
+   "field": "pp_stc_days_to_collect",
+   "formula": "days_between",
+   "source": "collect_from",
+   "source_b": "collect_until",
+   "sequence": 1
+  },
+  {
+   "rule_name": "PP STC days to swap",
+   "record_type": "PP STC Campaign",
+   "kind": "derived",
+   "mode": "refuse",
+   "field": "pp_stc_days_to_swap",
+   "formula": "days_between",
+   "source": "collect_until",
+   "source_b": "swap_until",
+   "sequence": 1
+  },
+  {
+   "rule_name": "PP STC collects forwards",
+   "record_type": "PP STC Campaign",
+   "kind": "threshold",
+   "mode": "refuse",
+   "message": "Collect until is before Collect from.",
+   "field": "pp_stc_days_to_collect",
+   "operator": ">=",
+   "value": 0,
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC swaps after collecting",
+   "record_type": "PP STC Campaign",
+   "kind": "threshold",
+   "mode": "refuse",
+   "message": "Swap until is before Collect until. Leave it blank for the same day.",
+   "field": "pp_stc_days_to_swap",
+   "operator": ">=",
+   "value": 0,
+   "sequence": 2
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP STC Campaign",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/stamp_cards.html#the-campaign"
+  },
+  {
+   "doc_type": "PP STC Card",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/stamp_cards.html#how-a-card-is-worked-out"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP STC Stamp cards feed",
+   "description": "the service reads till sales to work out stamps, and writes stamp cards, as this user",
+   "events": [
+    "PP STC Campaign"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "check",
+   "point": "check",
+   "label": "Stamp cards",
+   "endpoint_url": "https://host.docker.internal:8125/stc/check",
+   "timeout_seconds": 4,
+   "down_answer": "allow_and_flag"
+  },
+  {
+   "key": "earn",
+   "point": "earn",
+   "label": "Stamp cards",
+   "endpoint_url": "https://host.docker.internal:8125/stc/earn",
+   "timeout_seconds": 5
+  }
+ ],
+ "remote_keys": [
+  {
+   "key": "pp_stc_card",
+   "label": "Stamp card",
+   "partner_name": "Partner Programme sample",
+   "endpoint_url": "https://host.docker.internal:8125/stc/card",
+   "returns_message": 1,
+   "returns_sale_attributes": 0,
+   "timeout_seconds": 5
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP STC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Coupon",
+   "role": "PP STC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP STC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP STC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Customer Group",
+   "role": "PP STC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP STC Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Coupon",
+   "role": "PP STC Manager",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Company",
+   "role": "PP STC Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Customer",
+   "role": "PP STC Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Customer Group",
+   "role": "PP STC Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item Group",
+   "role": "PP STC Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP STC Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP STC Manager",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP STC": "Stamp cards",
+    "PP STC Campaign": "Stamp campaign",
+    "PP STC Card": "Stamp card",
+    "PP STC Step": "Stamp campaign step",
+    "PP STC Goods": "Stamp campaign goods",
+    "PP STC Till": "Stamp campaign till",
+    "PP STC Customer Group": "Stamp campaign customer group",
+    "PP STC Manager": "Stamp card manager",
+    "PP STC Integration": "Stamp cards service",
+    "PP STC Stamp cards feed": "Stamp cards feed",
+    "PP STC Draft": "Draft",
+    "PP STC Running": "Running",
+    "PP STC Paused": "Paused",
+    "PP STC Start": "Start",
+    "PP STC Pause": "Pause",
+    "PP STC Resume": "Resume"
+   }
+  }
+ ]
+}

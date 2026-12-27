@@ -1,0 +1,88 @@
+# S97: Stamp cards (`pp_stc`)
+
+A retailer runs a stamp card on its own tills. A customer named on the sale gets a stamp for each 20.00 spent in one sale, or for each number of units of the goods the retailer chose. At the steps the retailer sets, the customer swaps stamps for a reward: half price on a cream, 10 off.
+
+**The reward is a coupon the retailer makes itself,** so iVendNext works out every amount, taxes it and books it. The app only lets that coupon through, when the cashier enters it and again at **Checkout**, for a customer who holds the stamps.
+
+**The app keeps no stamps.** It works a card out from the customer's own till sales and returns, each time somebody looks. So a return takes its stamps back by itself, a sale is never counted twice, and there is no figure that can drift.
+
+| Where | What happens |
+|---|---|
+| **Stamp campaign**, in iVendNext Desk | the days to collect and the last day to swap, what one stamp takes, the goods that count, the tills and customer groups that take part, and the steps: a number of stamps, a coupon, the reward in the customer's words. **Start**, **Pause** and **Resume** are under **Actions** |
+| the till's **Stamp card** key | the stamps the customer holds, the rewards reached with their codes, and the next one |
+| the coupon box and **Checkout** | a reward's code is taken for a customer who holds its stamps, else refused in words that say what to do |
+| after payment, and on the receipt | *+2 stamps. You hold 9.*, or *No stamps: no customer on this sale.* |
+| **Stamp card**, in iVendNext Desk | one customer's stamps earned, swapped and held, with the sales they came from |
+| the customer's page | stamps held, both last days, and what each reward still needs, in English, Arabic or Spanish. No name, no purchase and no code |
+
+**Industries:** Grocery, Pharmacy
+
+**When to use it:** a campaign counts what one customer buys over weeks, and the reward is a price the retailer can already give with a coupon. For entries in a draw see S44; for a gift card after one big sale see S25; for a balance that is spent as money see S22.
+
+**It needs release 27.1.0.** The manifest names the extension point `earn`, and a site on 26.12.0 refuses the whole install and keeps nothing of it.
+
+## Start from it
+
+```bash
+ivn new acme_stamps --from s97
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **What a sale gives:** `figure` and `card` in `stc.py`. Double stamps on a weekday, or a stamp for a visit, is a line there.
+- **What a sale counts for:** `NOT_A_SALE` in `stc.py`, the till documents that sell nothing new.
+- **How long a reward is held for one till:** `HOLD_S` in `stc.py`, two minutes.
+- **How long a customer's page shows its figures after the campaign:** `QUIET_DAYS` in `stc.py`, 30 days.
+- **The words:** the refusals, the key and the receipt's line stand together in `stc.py`; the page's in `service/page.js`.
+- **When the service cannot be reached:** `down_answer` in `manifest.json`.
+- **The names:** the record types in `manifest.json`; `STC_PREFIX` names them for the service.
+
+More: the [recipe](../../recipes/stamp_cards.md).
+
+**Who needs a licence:** a Desk user for whoever makes campaigns or opens a customer's card. Cashiers need nothing beyond their till. Customers need none.
+
+**The customer sets, in this order:**
+
+1. Make a coupon for each reward, with the campaign's stores and its last day to swap as *End Date*. Give the coupon the same *Name* as its *Coupon Code*, so the campaign's list reads as what the cashier types. Making a coupon starts with the administrator, who can give that right to whoever runs campaigns.
+2. A coupon counts in the store's *Cumulative Discount Threshold (%)* in **Retail Setting** (15 as shipped, or the POS Profile's own). A reward that takes more than that off a sale asks for a manager. Raise it if a cashier should give rewards alone.
+3. Give the role *Stamp card manager* to the people who run campaigns. A person with a role profile loses a role ticked by hand at the next save: give it in a second role profile.
+4. Make a **Stamp campaign** and choose **Start** under **Actions**.
+
+What the app's role may do, and no more:
+
+- on the record types the app adds, read a campaign, and read, make and write a card (`permissions` in `manifest.json`);
+- from `role_rights`, read POS Invoice, Coupon, POS Profile, Warehouse, Customer Group and Item Group.
+
+The service asks for named fields only (`service/retailer.py` holds the whole list, and a test fails when a read names another). The site copies the customer's name, group, phone and e-mail onto the card for the retailer's own messages; the service never asks for the name, the phone or the e-mail, and saves a card with calls that send no record back.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s97_stamp_cards/tests -p 'test_*.py'` (laptop tests, against a stand-in site) and `python3 samples/s97_stamp_cards/tests/canaries.py` (each rule that can fail, taken out one at a time).
+
+## Try it at the till
+
+- Make a coupon, 50% off one item group, and a campaign that starts today: 20 for one stamp, 2 stamps for the coupon. Choose **Start**.
+- Sell 40.00 to a named customer. The screen after payment says *+2 stamps. You hold 2.*, and so does the receipt.
+- Press **Stamp card**. Then enter the coupon's code on a new sale for the same customer: it is taken. On a sale for another customer it is refused at once.
+- Return the first sale, and press **Stamp card** again: *This customer has 2 stamps to make up.*
+- Open the customer's **Stamp card** in Desk, read *Worked out from*, and open *Page link* on your phone.
+- Close the till day when you are done.
+
+## What it does not do
+
+- It counts till sales only, and only for a customer named on the sale. Goods brought back without their sale, or credited in Desk, keep their stamps.
+- A reward's code is like any coupon's. A till the check does not serve takes it with no stamps, and so does a till while the service cannot be reached: those sales are listed on *Sales to review*, and the card then reads below zero.
+- Offline the till takes a coupon only when *Take Coupons Offline* is on in **Retail Setting**, and then a percentage alone.
+- An order or a layaway plan earns, but the till says nothing after it: the key, the page and the card do.
+- It sends no message. The retailer's administrator adds a notification on *Stamp card* with the site's own e-mail or SMS settings.
+
+## Make it your own
+
+Copy it with `ivn new`, give it your prefix, change what the section *What to change* names, and host it: [Copy one of our apps and adapt it](../../recipes/make_it_your_own.md). `STC_PREFIX` carries the prefix to the service and `STC_PAGE_URL` is where customers reach its page. A card holds nothing that cannot be worked out again, so a move to your copy moves the campaigns alone.

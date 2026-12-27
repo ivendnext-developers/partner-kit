@@ -1,0 +1,71 @@
+// S97 — a customer's stamp card. Its address carries #s=<the retailer's site>&t=<the card>.<signature>; the part after # is never sent to a server in the
+// address, only in the body of the one call below. It shows stamps, days and rewards: no name, no phone, no purchase and no coupon code.
+(function () {
+  "use strict";
+  var WORDS = {
+    en: { held: "Stamps held", owed: "Stamps to make up after a return: ", steps: "stamps", ready: "Ready. Ask for it at the till.", more: "Still needed: ",
+          collect: "Collect until ", swap: "Swap until ", closed: "This stamp card has ended. Thank you.", paused: "This stamp card is paused for now.",
+          unknown: "This link does not work.", unavailable: "Please try again in a few minutes.", wait: "One moment…" },
+    ar: { held: "الأختام لديك", owed: "أختام يجب تعويضها بعد إرجاع: ", steps: "أختام", ready: "جاهزة. اطلبها عند الدفع.", more: "المتبقي: ",
+          collect: "اجمع حتى ", swap: "استبدل حتى ", closed: "انتهت بطاقة الأختام هذه. شكرًا لك.", paused: "بطاقة الأختام هذه متوقفة مؤقتًا.",
+          unknown: "هذا الرابط لا يعمل.", unavailable: "يرجى المحاولة مرة أخرى بعد دقائق.", wait: "لحظة من فضلك…" },
+    es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", steps: "sellos", ready: "Lista. Pídala en la caja.", more: "Faltan: ",
+          collect: "Junte sellos hasta el ", swap: "Canjee hasta el ", closed: "Esta tarjeta de sellos ha terminado. Gracias.",
+          paused: "Esta tarjeta de sellos está en pausa por ahora.", unknown: "Este enlace no funciona.",
+          unavailable: "Inténtelo de nuevo en unos minutos.", wait: "Un momento…" }
+  };
+  var lang = (navigator.language || "en").slice(0, 2).toLowerCase();
+  var W = WORDS[lang] || WORDS.en;
+  if (lang === "ar") { document.documentElement.dir = "rtl"; }
+  if (WORDS[lang]) { document.documentElement.lang = lang; }
+  var $ = function (id) { return document.getElementById(id); };
+
+  // The retailer's own words keep their own direction on an Arabic page.
+  function own(el, text) {
+    var b = document.createElement("bdi");
+    b.textContent = text || "";
+    el.textContent = "";
+    el.appendChild(b);
+  }
+
+  function day(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) { return ""; }
+    return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  }
+
+  function step(s) {
+    var li = document.createElement("li"), need = document.createElement("div"), reward = document.createElement("div");
+    reward.className = "reward";
+    own(reward, s.reward);
+    need.className = "need";
+    need.textContent = s.stamps + " " + W.steps + " · " + (s.more ? W.more + s.more : W.ready);
+    li.className = s.more ? "" : "done";
+    li.appendChild(reward);
+    li.appendChild(need);
+    return li;
+  }
+
+  function show(v) {
+    var full = v.state === "open" || v.state === "paused";
+    $("card").classList.toggle("empty", !full);
+    own($("title"), v.title);
+    $("note").textContent = full ? (v.state === "paused" ? W.paused : "") : (W[v.state] || W.unavailable);
+    if (!full) { return; }
+    $("held").textContent = v.held;
+    $("label").textContent = W.held;
+    $("owed").textContent = v.owed ? W.owed + v.owed : "";
+    $("collect").textContent = W.collect + day(v.collect_until);
+    $("swap").textContent = W.swap + day(v.swap_until);
+    $("steps").textContent = "";
+    v.steps.forEach(function (s) { $("steps").appendChild(step(s)); });
+  }
+
+  var hash = new URLSearchParams(location.hash.slice(1));
+  $("card").classList.add("empty");
+  $("note").textContent = W.wait;
+  if (!hash.get("s") || !hash.get("t")) { show({ state: "unknown" }); return; }
+  fetch("stc/open", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", cache: "no-store",
+                      body: JSON.stringify({ s: hash.get("s"), t: hash.get("t") }) })
+    .then(function (r) { return r.json(); }).then(show).catch(function () { show({ state: "unavailable" }); });
+})();

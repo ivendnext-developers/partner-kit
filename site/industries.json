@@ -68,7 +68,8 @@
       "s87_missing_prices",
       "s88_returned_goods",
       "s94_assortment_planning",
-      "s95_season_markdown_plan"
+      "s95_season_markdown_plan",
+      "s97_stamp_cards"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -122,7 +123,8 @@
       "s41_regulated_register",
       "s43_third_party_payer",
       "s72_shelf_labels",
-      "s78_repeat_reminders"
+      "s78_repeat_reminders",
+      "s97_stamp_cards"
     ],
     "Thrift and resale": [
       "s3_price_audit",

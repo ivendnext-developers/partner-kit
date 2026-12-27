@@ -1,0 +1,18 @@
+:root { --ink: #1d2433; --muted: #5b6475; --line: #d7dce5; --accent: #1f5fbf; --done: #1c6b3a; --bg: #f5f7fa; --card: #ffffff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+main { max-width: 440px; margin: 0 auto; padding: 28px 18px 40px; background: var(--card); min-height: 100vh; }
+p { margin: 0; }
+.title { font-weight: 600; }
+.held { margin-top: 14px; font-size: 64px; line-height: 1; font-weight: 700; color: var(--accent); }
+.label { color: var(--muted); }
+.owed { margin-top: 8px; }
+.steps { list-style: none; margin: 22px 0; padding: 0; display: grid; gap: 10px; }
+.steps li { padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; }
+.steps .need { color: var(--muted); font-size: 15px; }
+.steps .reward { font-weight: 600; overflow-wrap: anywhere; }
+.steps .done { border-color: var(--done); }
+.steps .done .need { color: var(--done); font-weight: 600; }
+.day { margin-top: 6px; }
+.note { margin-top: 18px; color: var(--muted); }
+.empty .held, .empty .label, .empty .steps, .empty .day, .empty .owed { display: none; }
