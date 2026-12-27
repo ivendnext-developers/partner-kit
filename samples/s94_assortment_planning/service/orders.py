@@ -18,7 +18,7 @@ import time
 
 import buy
 import rng
-from retailer import REQUESTS, Late, Site, TenantError, batches, by_names, child, together
+from retailer import PRESS_S, REQUESTS, Late, Site, TenantError, batches, by_names, child, together
 from trading import INVOICE, TILL
 
 FIRST = ["item", "ranged_item", "color", "does", "result", "waits", *(k for k in rng.NO_FIRST if k != "waits"), "request", "arrived"]
@@ -182,6 +182,7 @@ class FirstOrders:
 
     def sizes(self, door, name: str, user: str) -> tuple[str, str]:
         """The press *Read the sizes*: what each size sold; the shares a person typed stand, and the others share what is left."""
+        end = time.monotonic() + PRESS_S
         site, doc = Site(door, self.now()), door.doc(rng.CURVE, name)
         if not doc.get("item") and not doc.get("item_group"):
             return "Name what to read it from first: an item, or a whole category. Save, and press again.", "warning"
@@ -190,7 +191,7 @@ class FirstOrders:
             return "Name a cluster, or one store. Save, and press again.", "warning"
         if len(stores) <= FEW_STORES:
             try:
-                curve = self.read_curve(door, site, doc, time.monotonic() + 7.5)
+                curve = self.read_curve(door, site, doc, end)
                 return f"Read: {rng.n(curve.sold)} sold in {rng.many(len(stores), 'store')}." + (f" {curve.words()}" if curve.words() else ""), "warning" if curve.words() else "success"
             except Late:
                 pass
@@ -229,16 +230,21 @@ class FirstOrders:
                          [["status", "=", rng.ON], [t, "first_qty", ">", 0], *where])
 
     @staticmethod
-    def put_lines(door, rows: list) -> None:
-        """What changed on the lines of notices, a notice saved whole as it was read. ``rows`` [(notice, line, {field: value})]."""
+    def put_lines(door, rows: list, end: float | None = None) -> set:
+        """What changed on the lines of notices, a notice saved whole as it was read. ``rows`` [(notice, line, {field: value})]. ``end``: none is begun after it, but for the first. The notices saved."""
         by: dict = {}
+        saved = set()
         for notice, line, new in rows:
             by.setdefault(notice, {}).setdefault(line, {}).update(new)
         for notice, mine in by.items():
+            if end and saved and time.monotonic() >= end:
+                break
             doc = door.doc(rng.NOTICE, notice)
             for ln in doc.get("lines") or []:
                 ln.update(mine.get(ln["name"], {}))
             door.update(rng.NOTICE, notice, {"lines": doc["lines"], "modified": doc["modified"]})
+            saved.add(notice)
+        return saved
 
     def draft_first(self, door, site: Site, end: float) -> int:
         """The approved first orders as draft requests, a store at a time, and after them what the warehouses buy to fill the stores. One
@@ -402,7 +408,9 @@ class FirstOrders:
     # ---- a person's press ----------------------------------------------------------------------------------------------------------
 
     def start(self, door, name: str, user: str, notice: bool = False) -> tuple[str, str]:
-        """The press *Start the levels now*: the levels whose first order is not coming, handed over to the reorder levels."""
+        """The press *Start the levels now*: the levels whose first order is not coming, handed over to the reorder levels: a store at a time,
+        as many as the first half of the press takes. Desk waits ten seconds."""
+        half = time.monotonic() + PRESS_S / 2
         site = Site(door, self.now())
         waits = lambda: self.first_rows(door, ["name" if notice else "range_change", "=", name], [rng.NOTICE_LINE, "waits", "=", 1])      # noqa: E731
         found = waits()
@@ -414,11 +422,12 @@ class FirstOrders:
         if not mine:
             return (f"{rng.many(len(waits), 'level')} here {'waits' if len(waits) == 1 else 'wait'} for {'its' if len(waits) == 1 else 'their'} first order to arrive, and start{'s' if len(waits) == 1 else ''} then. "
                     "This press is for a first order that was deleted, closed with none delivered, or submitted with nothing arrived a week after the day it was needed." if waits else "No level here waits for a first order."), "info"
-        self.put_lines(door, [(p["notice"], p["line"], {"waits": 0, "day": site.today.isoformat()}) for p in mine])
+        saved = self.put_lines(door, [(p["notice"], p["line"], {"waits": 0, "day": site.today.isoformat()}) for p in mine], half)
+        mine, left = [p for p in mine if p["notice"] in saved], len(mine) - sum(p["notice"] in saved for p in mine)
         for change in {p["range_change"] for p in mine}:
             door.update(rng.CHANGE, change, {"carried_out": 0})
             self.look_again(door, site, change)
-        return f"{rng.many(len(mine), 'level')} {'starts' if len(mine) == 1 else 'start'} within five minutes, and {'orders its item' if len(mine) == 1 else 'order their items'} from then on.", "success"
+        return f"{rng.many(len(mine), 'level')} {'starts' if len(mine) == 1 else 'start'} within five minutes, and {'orders its item' if len(mine) == 1 else 'order their items'} from then on.{f' {left:,} more are left: press Start the levels now again.' if left else ''}", "warning" if left else "success"
 
     # ---- a change canceled ------------------------------------------------------------------------------------------------------------
 

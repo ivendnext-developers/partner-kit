@@ -180,6 +180,11 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.12.2
+
+- **A press stops before Desk does.** Desk waits ten seconds. On a site that answers slowly, *Send for approval* on the form could take 14: Desk said that nothing had answered, while the change went to its approver. What is not read in the first half of the press, or not written near its end, is now left to the next pass, and the answer says so.
+- **Start the levels now** in many stores starts those it can in one press, and says how many are left.
+
 ### 0.12.1
 
 - **A level the site keeps as it was set is an ordered item's.** From release 27.1.0 *Reorder Levels by Store* leaves a level alone that was set for a season, or that starts again, until its day (`kept_until`), and gives what its sales call for under the names it uses for an item no longer ordered. The app read such an item as not ordered: *Range plan* counted no store for it, and a change with that item in it wrote a level from its recent sales over the season's. It now keeps the level, and says that the store orders the item already.

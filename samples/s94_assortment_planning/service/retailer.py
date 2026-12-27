@@ -41,6 +41,9 @@ class TenantError(Exception):
         self.words = words          # what the retailer's site says to a person, shown to that person and never logged
 
 
+PRESS_S = 7.5                        # what a press may take: Desk waits 10 seconds
+
+
 class Late(Exception):
     """The time this piece of work had is used up."""
 

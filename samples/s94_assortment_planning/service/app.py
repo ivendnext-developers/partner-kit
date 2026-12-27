@@ -5,7 +5,7 @@ approved (standard library only).
     POST /rng/send      *Send for approval* on a range change: its lines are checked, and the change is worked out from the
                         retailer's own report *Reorder Levels by Store* (one run for each store, READERS at once). What each
                         store will get is written on its *Store range notice*, and the change goes to its approver. A change
-                        for more than a few stores is worked out by the next pass.
+                        for more than a few stores, or one the site is slow to read for, is worked out by the next pass.
     POST /rng/sales     *Read sales* on a store cluster: each store's sales of the category, as a week's sales.
     POST /rng/order     *Draft the order* on a notice: iVendNext's own draft of what the store's levels call for.
     POST /rng/start · /rng/sizes    *Start the levels now* on a change or a notice, *Read the sizes* on a size curve (orders.py)
@@ -76,9 +76,8 @@ from budgets import OpenToBuy  # noqa: E402
 from making import MakeBudget  # noqa: E402
 from trading import TradingWeeks  # noqa: E402
 from worth import Worth  # noqa: E402
-from retailer import DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
+from retailer import PRESS_S, DRAFTER, ITEM_FIELDS, REPORT_S, WRITER, Changed, Late, Site, Tenant, TenantError, by_names, child, tenant_of, together  # noqa: E402, F401
 
-PRESS_S = 7.5                        # a press: Desk waits 10 seconds
 FEW, SMALL = 6, 5_000                # a change for this many stores, and pairs of a store and a size, is worked out while the planner waits
 ITEMS = 200                          # items in one call to the report's writer: its own limit
 SPARE_S = 60                         # kept at the end of a pass, for what was read to be written
@@ -273,7 +272,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         if lost := door.update_many(rng.LINE, body):
             raise TenantError(f"{len(lost)} lines of {name} could not be saved", 417)
         if plan:
-            self.write_notices(door, site, doc, plan, items, held)
+            self.write_notices(door, site, doc, plan, items, held, end - 2 if read_by else None)
         drafts = first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}
         budget = self.against_budget(door, site, name, end) if drafts["to_draft"] else {"against_budget": "", "budget_on": ""}      # its notices say what it buys
         days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
@@ -306,11 +305,13 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
             door.delete(rng.NOTICE, r["name"])
 
     @staticmethod
-    def write_notices(door, site: Site, doc: dict, plan: rng.Plan, items: rng.Items, held: dict) -> None:
-        """One after the other: a site makes two of one record type at once wait for each other (measured: a deadlock)."""
+    def write_notices(door, site: Site, doc: dict, plan: rng.Plan, items: rng.Items, held: dict, write_by: float | None = None) -> None:
+        """One after the other: a site makes two of one record type at once wait for each other (measured: a deadlock). ``write_by``: those of a press not written by then are left to the pass, which writes them all again."""
         for store, pairs in sorted(plan.pairs.items()):
             words, cut = rng.notice_words(pairs, items, held, store), rng.parts(pairs, items)
             for i, part in enumerate(cut, start=1):
+                if write_by and time.monotonic() >= write_by:
+                    raise Late
                 door.insert(rng.NOTICE, {"store": store, "range_change": doc["name"], "change_title": doc.get("change_title"), "status": rng.PROPOSED, "part": i, "parts": len(cut),
                              "store_email": (site.stores.get(store) or {}).get("email_id") or "", **(words if i == 1 else {"summary": "", "joins": 0, "leaves": 0}),
                              "lines": [{"item": p["item"], "ranged_item": p["ranged_item"], "does": p["does"], "day": p["day"], "range_from": p.get("range_from"),
