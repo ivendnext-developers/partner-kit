@@ -314,6 +314,11 @@ class PassTest(Quiet):
         days = self.site.kept[bills.DAY]
         self.assertEqual((days["Kingsbury Power 2026-12-24 AED"]["to_pay"], days["Kingsbury Power 2026-12-25 AED"]["to_pay"]), (350.37, 150.37))        # 250.37 taken late, 100 given back
 
+    def test_a_trial_bill_is_nothing_to_pay_a_biller(self):
+        self.w.ask(self.w.line(lookup=self.w.look(trial=1)))
+        self.w.quarter()
+        self.assertEqual(self.site.kept[bills.DAY], {})
+
     def test_a_biller_that_is_no_longer_right_is_stopped_and_one_not_yet_checked_is_left(self):
         self.boss.insert(bills.BILLER, {"biller_name": "Half made", "item": "X", "account": "Y"})
         self.site.kept["Item"]["POWER-BILL"]["disabled"] = 1

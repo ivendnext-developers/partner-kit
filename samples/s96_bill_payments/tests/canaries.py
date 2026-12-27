@@ -73,6 +73,7 @@ CANARIES = [
     ("a line the till would not print is left out", V, "[x for x in (bills.plain(m) for m in more) if x]", "more", A + "what_the_till_would_not_print_is_left_out"),
     ("no address inside our hosting", V, '        return at.scheme == "https" and "." in host', '        return "." in host', A + "an_address_inside_our_hosting_is_never_called"),
     # the button, the pass, the night
+    ("a trial bill is not owed to anybody", S, ', ["trial", "=", 0], *filters]', ", *filters]", P + "a_trial_bill_is_nothing_to_pay_a_biller"),
     ("the item's other defaults are kept", S, '                own = [dict(d) for d in item.get("item_defaults") or []]', "                own = []", U + "the_item_a_person_cannot_set_up_is_set_up"),
     ("a wrong account touches no item", S, 'if account and account["root_type"] == "Liability" and not', "if account and not", U + "a_wrong_account_touches_no_item"),
     ("a till may still be asking", S, "[\"modified\", \"<\", self.ago(STILL_S)]", "[\"modified\", \"<\", self.ago(-9)]", P + "a_payment_a_till_may_still_ask_for_is_left_to_it"),

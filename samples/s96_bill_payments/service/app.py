@@ -566,7 +566,7 @@ class Pass:
         first = self.day(DAYS_BACK)
 
         def grouped(day: str, *filters):
-            return self.door.rows(bills.PAYMENT, ["biller", "currency", f"{day} as day", "count(name) as n", "sum(amount) as total"], [[day, ">=", first], ["biller", "is", "set"], *filters], "biller asc",
+            return self.door.rows(bills.PAYMENT, ["biller", "currency", f"{day} as day", "count(name) as n", "sum(amount) as total"], [[day, ">=", first], ["biller", "is", "set"], ["trial", "=", 0], *filters], "biller asc",
                                   group_by=f"biller, currency, {day}")
         want = bills.by_day(grouped("paid_day", ["paid_day", "is", "set"]), grouped("back_day", ["back_day", "is", "set"]),
                             grouped("sale_day", ["state", "in", [bills.POSTING, bills.CANCEL_ASKED]]), grouped("sale_day", ["needs_look", "=", 1]))
