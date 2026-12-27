@@ -1685,7 +1685,7 @@
    "fieldtype": "Check",
    "label": "Keep shortages as owed",
    "insert_after": "pp_cof_alerts_to",
-   "description": "On: the review of a till that closes short says what is owed, and a manager may keep it under a person's name until it is paid. Check first that your country's law and your staff contracts allow it. Nothing is taken from pay."
+   "description": "On: the review of a till that closes short says what is owed, and a manager may keep it under a person's name until it is paid. It counts for reviews made after you tick it. Check first that your country's law and your staff contracts allow it. Nothing is taken from pay."
   },
   {
    "dt": "Warehouse",
