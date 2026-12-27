@@ -14,6 +14,7 @@ Customers get builds in releases. Release 26.12.0 (17 December) carries builds u
 - **An app with a certified module installs again at the same version** after an uninstall. On release 26.12.0 it needs a higher one.
 - **Two things about an update's fields.** `allow_import` on your record type now reaches the site. A lower `precision` or `length` on a number does not, because it would round the values already stored.
 - **Say how long a reorder level is meant for.** `set_reorder_levels` takes `keep_until`, a day such as the season's last. Until then the report *Reorder Levels by Store* leaves the level as you set it ([the API page](../../api/README.md)).
+- **A save rule on *Item Price* also speaks while a price file is looked at,** on a price that is not saved yet. The person sees your rule's words beside that row of the file.
 - **The reads for the role briefs say more:** people's and items' names beside their codes, each exchange that paid money back, and several stores in one call. **If you read `discount` from `brief_store_day`, stop:** it is gone, because it counted a discount on a whole sale once for each line ([the API page](../../api/README.md)).
 
 ## Build 3.0.0.830 · 26 December
