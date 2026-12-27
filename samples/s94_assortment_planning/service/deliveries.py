@@ -76,7 +76,7 @@ class SendToStores:
         """The allocations not sent yet and those not carried out, then the last few that are: [name, title, state, sent, how far, or that it needs a look]."""
         rest = lambda r: f"the rest on {rng.said(r['rest_on'])}" if r.get("rest_on") and (not rng.num(r["carried_out"]) or rng.day(r["rest_on"]) >= today) else ""      # noqa: E731 — a day passed is not said of a delivery that is carried out
         rows = door.rows(rng.ALLOCATION, ["name", "allocation_title", "workflow_state", "decided", "how_far", "carried_out", "needs_look", "rest_on"], [["canceled_on", "is", "not set"], ["decided", "!=", rng.NO]], order_by="modified desc", limit=60)
-        return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "; ".join(filter(None, ["needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).rstrip("."), rest(r)]))] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
+        return [[r["name"], r["allocation_title"], rng.text(r["workflow_state"]).replace(f"{rng.PREFIX} ", ""), int(bool(r.get("decided"))), "; ".join(filter(None, ["needs a look" if r.get("needs_look") else rng.text(r.get("how_far")).split(" Read at ")[0].rstrip("."), rest(r)]))] for r in sorted(rows, key=lambda r: bool(rng.num(r["carried_out"])))][:30]
 
     def due_out(self, door, seen, place: str) -> list:
         """What was held back at a warehouse until a day that has come: a sentence each, until it is sent out. Of a receipt the last day somebody gave counts, whichever delivery it stands on; one of goods that were
@@ -195,6 +195,15 @@ class SendToStores:
                 mine[s] = (rng.num((rows.get(s) or {}).get("most")), not late and home in ("", warehouse), f"Joins on {rng.said(first)}" if late else f"Filled from {home}" if home not in ("", warehouse) else "")
         return out
 
+    @staticmethod
+    def called_after(door, receipt: str) -> str:
+        """A delivery's first name: whose goods, of which day, and which part of them. Two parts of one receipt had one name, and the buyer could not tell which was on the trucks."""
+        r = next(iter(door.rows("Purchase Receipt", ["supplier_name", "supplier", "posting_date"], [["name", "=", receipt]])), {})
+        before = len(door.rows(rng.ALLOCATION, ["name"], [["receipt", "=", receipt]]))      # canceled ones too: no name twice
+        whose = rng.text(r.get("supplier_name") or r.get("supplier"))
+        part = f"Part {before + 1}: " if before else ""          # first: a list shows some sixteen letters of a name
+        return part + (f"{whose[:80]}, {rng.said(r['posting_date'])} ({receipt})" if whose else f"Receipt {receipt}")
+
     def page_out_new(self, door, seen, body: dict) -> dict:
         """The allocation and its items, as they are ticked; nothing is worked out yet."""
         self.may_send(seen)
@@ -209,7 +218,7 @@ class SendToStores:
         brought, units = self.brought(door, site, receipt, warehouse) if receipt else {}, site.units(items, codes)
         codes = sorted((c for c in codes if c in items.row and (not receipt or c in brought)), key=lambda c: (items.row[c].get("variant_of") or c, items.color_of(c), items.place(c)))
         called = {r["name"]: r.get("item_name") for r in by_names(lambda b: door.rows("Item", ["name", "item_name"], [["name", "in", b]]), {items.row[c].get("variant_of") for c in codes})}
-        title = rng.text(body.get("title")) or (f"Receipt {receipt}" if receipt else f"{rng.text(body.get('group')) or 'Goods'}, {rng.said(site.today)}")
+        title = rng.text(body.get("title")) or (self.called_after(door, receipt) if receipt else f"{rng.text(body.get('group')) or 'Goods'}, {rng.said(site.today)}")
         doc = door.insert(rng.ALLOCATION, {"allocation_title": title[:140], "warehouse": warehouse, "receipt": receipt, "share_by": send.BY_ITEM if body.get("share_by") == send.BY_ITEM else send.BY_CATEGORY, "asked_by": seen.user})
         door.insert_many([{"doctype": rng.ALLOCATION_ITEM, "allocation": doc["name"], "item": c, "style": items.row[c].get("variant_of") or c, "style_name": called.get(items.row[c].get("variant_of")) or "", "color": items.color_of(c), "size": items.size_of(c), "place": n, "from_receipt": int(bool(receipt)), "received": brought.get(c, 0.0),
                            "send_percent": 100, "in_cases": int(c in units), "case_size": units[c][1] if c in units else 0, "case_unit": units[c][0] if c in units else ""} for n, c in enumerate(codes)])
@@ -450,7 +459,7 @@ class SendToStores:
             print(json.dumps({"draft_out": str(e)[:200]}), flush=True)      # the pass goes on with it
         doc = self.head(door, doc["name"])
         look = [w for w in rng.text(doc.get("shared_again")).split("\n") + rng.text(doc.get("needs_look")).split("\n") if w]
-        return {"sent": 1, "said": doc["how_far"] if doc.get("drafted_on") else "The transfers are being drafted, usually within five minutes. You can close this.", "look": look}
+        return {"sent": 1, "said": doc["how_far"].split(" Read at ")[0] if doc.get("drafted_on") else "The transfers are being drafted, usually within five minutes. You can close this.", "look": look}
 
     def send_out(self, door, site: Site, end: float) -> int:
         """The allocations that stand sent and are not drafted yet."""
@@ -507,7 +516,7 @@ class SendToStores:
                         row.update(transfer="", state=f"{send.REFUSED}{e.words or 'iVendNext gave no reason.'}"[:140], still=1)
             if doc.get("receipt") and not self.brought(door, site, doc["receipt"], doc["warehouse"]):      # the last of the receipt: no day stands for a rest there is not
                 door.update_many(rng.ALLOCATION, [{"name": r["name"], "rest_on": None} for r in door.rows(rng.ALLOCATION, ["name"], [["receipt", "=", doc["receipt"]], ["warehouse", "=", doc["warehouse"]], ["rest_on", "is", "set"]])])
-            put(drafting="", drafted_on=str(doc.get("drafted_on") or "")[:10] or site.today.isoformat(), followed_on=site.today.isoformat(), how_far=send.how_far(rows), needs_look=send.to_look_at(rows, None, site.today), carried_out=int(not any(rng.num(r["still"]) for r in rows)))
+            put(drafting="", drafted_on=str(doc.get("drafted_on") or "")[:10] or site.today.isoformat(), followed_on=site.today.isoformat(), how_far=self.far(rows, site), needs_look=send.to_look_at(rows, None, site.today), carried_out=int(not any(rng.num(r["still"]) for r in rows)))
         except (Late, TenantError):
             put(drafting="")
             raise
@@ -546,6 +555,14 @@ class SendToStores:
             self.follow_one(door, site, doc)
         return len(todo)
 
+    def as_read(self, site: Site) -> str:
+        """The site is read once a day, and what was read then is said with its time: 10 drafts stood on a delivery whose first five were submitted by then."""
+        now = datetime.datetime.fromtimestamp(self.now(), site.zone)
+        return f"Read at {now:%H:%M} on {rng.said(now.date())}."
+
+    def far(self, rows: list, site: Site) -> str:
+        return (send.how_far(rows) + (f" {self.as_read(site)}" if any(rng.num(r["still"]) for r in rows) else ""))[:140]
+
     def follow_one(self, door, site: Site, doc: dict) -> None:
         now, entries, rows = door.doc(rng.ALLOCATION, doc["name"]), self.entries(door, doc["name"]), []
         after = {e["amended_from"]: n for n, e in entries.items() if e.get("amended_from")}
@@ -556,7 +573,7 @@ class SendToStores:
             if r.get("transfer"):
                 r.update(send.became(entries.get(r["transfer"])))
             rows.append(r)
-        door.update(rng.ALLOCATION, doc["name"], {"transfers": rows, "followed_on": site.today.isoformat(), "how_far": send.how_far(rows), "needs_look": send.to_look_at(rows, rng.day(now.get("drafted_on")), site.today), "carried_out": int(not any(rng.num(r["still"]) for r in rows))})
+        door.update(rng.ALLOCATION, doc["name"], {"transfers": rows, "followed_on": site.today.isoformat(), "how_far": self.far(rows, site), "needs_look": send.to_look_at(rows, rng.day(now.get("drafted_on")), site.today), "carried_out": int(not any(rng.num(r["still"]) for r in rows))})
 
     @staticmethod
     def entries(door, name: str) -> dict:

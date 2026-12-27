@@ -41,6 +41,12 @@ class Firsts(Case):
         change = {k: more.pop(k) for k in ("start_levels", "starting_range") if k in more}
         return self.d.change(title, ("Add", item, where, {**SAME, "similar_item": "RUNNER", "a_store_gets": gets, "from_date": ahead(days), **more}), **SEASON, **change)
 
+    def look(self, change):
+        """What to do today, without the line that says when it was read."""
+        look, _, read = (self.c(change)["first_look"] or "").partition("\nRead at ")
+        self.assertEqual(bool(look), bool(read))
+        return look
+
     def requests(self, change=None):
         return {(r["material_request_type"], r["items"][0]["warehouse"]): r for r in self.d.t.get(MR, {}).values() if change in (None, r[rng.FIELD])}
 
@@ -241,10 +247,10 @@ class DraftTest(Firsts):
         self.run_pass()
         (p, _q), today = self.pairs(c), ahead(40)
         self.assertEqual((p["first_by"], p["first_submit"]), (today, today))
-        self.assertIn("The change was approved 27 days after the first was to be submitted, so goods may come after their first day.", self.c(c)["first_look"])
+        self.assertIn("The change was approved 27 days after the first was to be submitted, so goods may come after their first day.", self.look(c))
         self.d.submit(*(r["name"] for r in self.requests(c).values()))
         self.run_pass(41)
-        self.assertNotIn("nothing arrived a week after", self.c(c)["first_look"] or "")
+        self.assertNotIn("nothing arrived a week after", self.look(c) or "")
         self.assertIn("This press is for", self.svc.start(self.d, c, "")[0])
 
     def test_a_pass_cut_off_after_a_draft_makes_no_second_one(self):
@@ -275,14 +281,14 @@ class DraftTest(Firsts):
         self.d.t["Item"][z]["refused"] = 1
         self.approve(c)
         self.assertEqual((len(self.d.t.get(MR, {})), {p["first_state"] for p in self.pairs(c)}), (0, {f"iVendNext refused the request: Item {z} is not active or end of life has been reached"}))
-        self.assertIn(f"Not drafted for Mill Road, Oak Street, Pier 9: iVendNext refused the request: Item {z}", self.c(c)["first_look"])
+        self.assertIn(f"Not drafted for Mill Road, Oak Street, Pier 9: iVendNext refused the request: Item {z}", self.look(c))
         self.d.t["Item"][z]["refused"] = 0
         self.run_pass()
         self.assertFalse(self.d.t.get(MR))                   # not every five minutes
         self.run_pass(1)
         # and the buyer reads which to submit, for whom and by when, weeks before the day (the walk of 26 December 2026: the number stood only in the window of one size)
         by = {r["items"][0]["warehouse"]: r["name"] for r in self.d.t[MR].values()}
-        self.assertEqual((len(self.d.t[MR]), self.c(c)["first_look"]), (3, "Drafted, to buy: " + ", ".join(f"{by[s]} for {s} by 7 Mar 2027" for s in sorted(by, key=by.get)) + "."))
+        self.assertEqual((len(self.d.t[MR]), self.look(c)), (3, "Drafted, to buy: " + ", ".join(f"{by[s]} for {s} by 7 Mar 2027" for s in sorted(by, key=by.get)) + "."))
 
 
 class LevelTest(Firsts):
@@ -351,11 +357,11 @@ class LevelTest(Firsts):
         del self.d.t[MR][self.requests(c)["Purchase", "Oak Street"]["name"]]
         self.run_pass(40)
         self.assertEqual([self.d.row(z, "Oak Street") for z in self.new.values()], [None] * 4)
-        self.assertIn("TR2, Slate at Oak Street: its first order was deleted, and none arrived. Press Start the levels now, or leave it.", self.c(c)["first_look"])
+        self.assertIn("TR2, Slate at Oak Street: its first order was deleted, and none arrived. Press Start the levels now, or leave it.", self.look(c))
         self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Not yet: 2 levels wait for their first order."))
         self.assertEqual(self.svc.start(self.d, c, "")[0], "2 levels start within five minutes, and order their items from then on.")
         self.run_pass()
-        self.assertEqual((self.d.row(self.new["Slate", "9"], "Oak Street"), self.c(c)["how_far"], self.c(c)["first_look"]), ((1, 4, 0, None), "Carried out.", ""))
+        self.assertEqual((self.d.row(self.new["Slate", "9"], "Oak Street"), self.c(c)["how_far"], self.look(c)), ((1, 4, 0, None), "Carried out.", ""))
 
     def test_a_press_leaves_the_levels_whose_goods_are_coming(self):
         c = self.launch()
@@ -374,7 +380,7 @@ class LevelTest(Firsts):
         self.run_pass(16)                                    # six days after its day
         self.assertIn("wait for their first order", self.svc.start(self.d, c, "")[0])
         self.run_pass(17)
-        self.assertEqual(self.c(c)["first_look"], f"Submitted, and nothing arrived a week after its day: {r} for Oak Street.")
+        self.assertEqual(self.look(c), f"Submitted, and nothing arrived a week after its day: {r} for Oak Street.")
         self.assertIn("2 levels start", self.svc.start(self.d, c, "")[0])
 
     def test_an_order_closed_with_none_delivered_and_one_with_some(self):
@@ -389,7 +395,7 @@ class LevelTest(Firsts):
         got = self.lines(c)
         self.assertEqual((got["Oak Street", z10]["first_state"], got["Oak Street", z9]["first_state"]), ("Closed with 1 not delivered", "Closed with 2 not delivered"))
         self.assertEqual((self.d.row(z10, "Oak Street"), self.d.row(z9, "Oak Street")), ((2, 8, 0, None), None))
-        self.assertEqual(self.c(c)["first_look"].split("\n"), ["TR2, Slate at Oak Street: its first order was closed, and none arrived. Press Start the levels now, or leave it.", "TR2, Slate at Oak Street: closed with some not delivered."])
+        self.assertEqual(self.look(c).split("\n"), ["TR2, Slate at Oak Street: its first order was closed, and none arrived. Press Start the levels now, or leave it.", "TR2, Slate at Oak Street: closed with some not delivered."])
 
     def test_a_request_canceled_and_amended_is_followed_under_its_new_number(self):
         c = self.launch(where="Oak Street")
@@ -490,7 +496,7 @@ class LevelTest(Firsts):
         r = self.sent(c)["Purchase", "Oak Street"]["name"]
         self.arrive(r, self.new["Slate", "9"])
         self.run_pass(40)
-        self.assertEqual(self.c(c)["first_look"], f"Only some arrived, a week after its day: {r} for Oak Street. Stop it if no more is coming.")
+        self.assertEqual(self.look(c), f"Only some arrived, a week after its day: {r} for Oak Street. Stop it if no more is coming.")
 
     def test_draft_the_order_says_what_waits_for_a_first_order(self):
         c = self.launch(where="Oak Street")
@@ -560,19 +566,19 @@ class LevelTest(Firsts):
         self.run_pass()
         (r,) = self.d.all(MR)
         self.assertEqual({x["item_code"] for x in r["items"]}, {self.new["Slate", z] for z in ("9", "10")})
-        self.assertIn("TR2, Sand at Oak Street: not drafted. It is not in this store's range.", self.c(c)["first_look"])
+        self.assertIn("TR2, Sand at Oak Street: not drafted. It is not in this store's range.", self.look(c))
         self.approve(self.d.change("Dropped", ("Take out", "TR2/Slate", "Oak Street"), **SEASON))
         self.run_pass(20)
-        self.assertIn(f"TR2, Slate is not in the range any more. Take its lines off {r['name']} if the goods are not wanted.", self.c(c)["first_look"])
+        self.assertIn(f"TR2, Slate is not in the range any more. Take its lines off {r['name']} if the goods are not wanted.", self.look(c))
 
     def test_a_one_off_buy_that_will_not_come_is_named(self):
         c = self.launch(where="Oak Street", start_levels=0)
         self.approve(c)
         self.d.t[MR].clear()
         self.run_pass(1)
-        self.assertEqual((self.c(c)["carried_out"], self.c(c)["first_look"]), (1, "TR2, Slate at Oak Street: its first order was deleted, and none arrived."))
+        self.assertEqual((self.c(c)["carried_out"], self.look(c)), (1, "TR2, Slate at Oak Street: its first order was deleted, and none arrived."))
         self.run_pass(30)
-        self.assertFalse(self.c(c)["first_look"])            # what to do today, of a change long done
+        self.assertFalse(self.look(c))            # what to do today, of a change long done
 
 
 class MoveTest(Firsts):
@@ -694,9 +700,9 @@ class MoveTest(Firsts):
         short = r[buy.TO_MOVE, "Oak Street"]["name"]
         self.d.send_on(short, "HONEY", 28)
         self.run_pass(1)
-        self.assertIn("Central: its buy of HONEY was deleted, and none arrived. The stores it fills still wait for it.", self.c(c)["first_look"])
+        self.assertIn("Central: its buy of HONEY was deleted, and none arrived. The stores it fills still wait for it.", self.look(c))
         self.run_pass(30)
-        self.assertIn(f"Only some arrived, a week after its day: {short} for Oak Street. Stop it if no more is coming.", self.c(c)["first_look"])
+        self.assertIn(f"Only some arrived, a week after its day: {short} for Oak Street. Stop it if no more is coming.", self.look(c))
 
     def test_a_change_is_not_carried_out_before_its_warehouses_buy_has_arrived(self):
         c = self.honey(for_warehouse=30)

@@ -362,7 +362,7 @@ class SentTest(Out):
         self.assertEqual((len(self.d.all(SE)), self.a(name)["drafting"]), (3, ""))
         self.d.fail = None
         self.run_pass()
-        self.assertEqual((sorted(self.drafts(name)), len(self.d.all(SE)), self.a(name)["how_far"]), (sorted(s for s, v in FLAGSHIP.items() if v[2]), 7, "7 transfers: 7 drafts."))
+        self.assertEqual((sorted(self.drafts(name)), len(self.d.all(SE)), self.a(name)["how_far"]), (sorted(s for s, v in FLAGSHIP.items() if v[2]), 7, "7 transfers: 7 drafts. Read at 06:00 on 12 Feb 2027."))
 
     def test_a_draft_whose_answer_was_lost_is_found_and_not_made_again(self):
         name, insert = self.example(), self.d.insert
@@ -421,7 +421,7 @@ class SentTest(Out):
         self.run_pass()
         self.assertEqual(self.d.all(SE), [])
         self.run_pass(1)
-        self.assertEqual((len(self.d.all(SE)), self.a(name)["how_far"], self.a(name)["needs_look"]), (7, "7 transfers: 7 drafts.", ""))
+        self.assertEqual((len(self.d.all(SE)), self.a(name)["how_far"], self.a(name)["needs_look"]), (7, "7 transfers: 7 drafts. Read at 06:00 on 13 Feb 2027.", ""))
 
     def test_a_style_of_501_sizes_is_two_transfers(self):
         import deliveries
@@ -486,6 +486,15 @@ class PromisedTest(Out):
         r = self.ask("out_send", "deliver", name=b)
         self.assertEqual(self.units(), 42)
         self.assertIn("0 can be sent now, not 42", r["look"][0])
+
+    def test_two_parts_of_one_receipt_have_two_names(self):
+        """The hosted walk of 27 December 2026: both read *Receipt MAT-PRE-2026-00001*, and the buyer could not tell which one was on the trucks."""
+        self.d.t["Purchase Receipt"]["PR-1"]["supplier_name"] = "Northgate Shoe Works"
+        a = self.example()
+        self.assertEqual(self.a(a)["allocation_title"], f"Northgate Shoe Works, {rng.said(TODAY)} (PR-1)")
+        self.out("send", name=a)
+        self.assertEqual(self.a(self.begin(items=["T10"]))["allocation_title"], f"Part 2: Northgate Shoe Works, {rng.said(TODAY)} (PR-1)")
+        self.assertEqual(self.a(self.begin(items=["T10"]))["allocation_title"], f"Part 3: Northgate Shoe Works, {rng.said(TODAY)} (PR-1)")
 
     def test_a_receipt_whose_drafts_were_deleted_can_be_sent_again(self):
         a = self.example()
@@ -588,7 +597,7 @@ class FollowTest(Out):
         self.run_pass(1)
         got = self.state()
         self.assertEqual([got[s] for s in ("Riverside", "Old Town", "Northgate", "Pier Nine")], ["Submitted on 12 Feb 2027", "On its way", "Deleted", "Drafted"])
-        self.assertEqual((self.a(self.name)["how_far"], self.a(self.name)["carried_out"], self.a(self.name)["needs_look"]), ("7 transfers: 4 drafts, 1 on its way, 1 submitted or received, 1 deleted or canceled.", 0, ""))
+        self.assertEqual((self.a(self.name)["how_far"], self.a(self.name)["carried_out"], self.a(self.name)["needs_look"]), ("7 transfers: 4 drafts, 1 on its way, 1 submitted or received, 1 deleted or canceled. Read at 06:00 on 13 Feb 2027.", 0, ""))
         self.run_pass(3)
         self.assertIn("Still drafts, 3 days on: ", self.a(self.name)["needs_look"])
         self.assertIn([self.name, "Receipt PR-1", "Sent to the warehouse", 1, "needs a look"], self.svc.out_list(self.d, TODAY))

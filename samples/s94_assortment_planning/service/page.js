@@ -428,9 +428,11 @@
     if (S.sending) return; S.sending = true; ["send", "store-send"].forEach(function (b) { $(b).disabled = true; $(b).textContent = "Working it out from the sales…"; });
     buyView.settled(sendNow);      /* a quantity typed just now is saved first */
   }
-  function sendNow() {
+  function unsent() { S.sending = false; ["send", "store-send"].forEach(function (b) { $(b).disabled = false; $(b).textContent = "Send for approval"; }); }
+  function sendNow(lost) {
+    if (lost) { unsent(); note("Not sent. " + lost, null, true); return; }      /* it would go with the number before */
     post("send", about({ title: S.view === "store" ? "" : $("title").value.trim() })).then(function (a) {
-      S.sending = false; ["send", "store-send"].forEach(function (b) { $(b).disabled = false; $(b).textContent = "Send for approval"; });
+      unsent();
       if (a.state !== "ok") { note(a.why || "It was not sent. Try again.", null, true); draw(); return; }
       if (a.sent) { S.change = ""; S.last = []; S.title = ""; }
       load();

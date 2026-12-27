@@ -66,12 +66,17 @@ class BuyView:
         doc = seen.may_change(rng.text(body.get("change")))
         return self.split(door, seen, body, doc, {rng.text(i) for i in (body.get("items") or [])[:ITEMS_AT_ONCE]}, rng.text(body.get("full")))
 
+    @staticmethod
+    def line_holds(x: dict) -> dict:
+        """What a line holds, for a page that has it already."""
+        return {k: x.get(k) or (0 if k in (*NUMBERS, "in_packs") else "") for k in (*SET, "modified")} | {"first": int(buy.asks(x)), "shared": int(buy.by_share(x))}
+
     def split(self, door, seen, body: dict, doc: dict, wanted: set, full: str = "") -> dict:
         """The lines of these items worked out as the send works them out. ``full``: the line whose sizes are open on the screen."""
         site, every = seen.site, self.lines(door, doc["name"])
         lines, (top, under) = [x for x in every if x["item"] in wanted], self.whole(door, seen, site, every)
         if not lines or top and top not in seen.under(seen.group(body)):
-            return {"figs": {}, "currency": "", "left": 0, "wider": top if lines else ""}
+            return {"figs": {}, "currency": "", "left": 0, "wider": top if lines else "", "lines": {x["name"]: self.line_holds(x) for x in lines}}
         items = site.items({x["item"] for x in lines} | {x["similar_item"] for x in lines if x.get("similar_item")})
         typed_ = {x["name"]: dict(x) for x in lines}
         wrong = dict(w.split(": ", 1) for w in rng.problems(lines, items, site.clusters, site.stores, site.today))
@@ -97,7 +102,7 @@ class BuyView:
         for name, why in wrong.items():
             out[name] = {**out.get(name, {}), "wrong": why[:1].upper() + why[1:]}
         for name, f in out.items():                          # what the line holds, so a page that was open shows it as it is
-            f["line"] = {k: typed_[name].get(k) or (0 if k in (*NUMBERS, "in_packs") else "") for k in (*SET, "modified")} | {"first": int(buy.asks(typed_[name])), "shared": int(buy.by_share(typed_[name]))}
+            f["line"] = self.line_holds(typed_[name])
         buys, orders = self.bought_by(plan, first_, site, items, wanted)
         return {"figs": out, "buys": buys, "orders": orders, "currency": first_.currency if first_ else "", "cost_money": first_.cost_money if first_ else "", "left": len(stores - set(report))}
 

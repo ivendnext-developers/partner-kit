@@ -403,7 +403,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(out["typed"], [["", "weeks"], ["", "weeks"]])
         first = [{**self.ROW, "first": 1, "a_store_gets": 6}, {**self.ROW, "name": "L2", "item": "TR3"}]
         out = self.buy(first, {"L1": self.FIG, "L2": self.EMPTY}, [["way", 0, "weeks"], ["type", 1, "6"]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
-        self.assertEqual((out["typed"][1][1], sent(out, "first")["put"][0]["set"]["a_store_gets"]), ("weeks", 17))
+        self.assertEqual((out["typed"][1][1], sent(out, "first")["put"][0]["set"]["a_store_gets"]), ("The same for each store", 17))      # 17 pieces for its 6 weeks, and the list says so at once
         self.assertEqual(self.buy(first, {"L1": self.FIG, "L2": self.EMPTY}, [["way", 0, "weeks"], ["open", 0]])["typed"][0], ["6", "The same for each store"])      # in its dialog a number is a number
 
     def test_a_slow_seller_and_figures_still_on_their_way(self):
@@ -483,6 +483,118 @@ class PageTest(unittest.TestCase):
         out = self.buy([{**self.ROW, **self.SHARED}], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}}, [["type", 0, ""]], first={"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []})
         self.assertEqual(sent(out, "first")["put"][0]["set"], {"first_order": "None", "a_store_gets": 0, "share_total": 0})
 
+    # ---- a slow site: what she typed or picked stands until the answer to the last of it is here ----
+    WAIT = [["none", 0, ""]] * 6
+
+    def slow(self, row, todo, *lines, figs=None, **more):
+        """A line, what she does on it while each save takes a while, and what the site holds after each."""
+        said = [{"state": "ok", "figs": {"L1": {**self.FIG, "line": {**self.LINE, "modified": str(12 + i), "first": 1, "shared": 0, "a_store_gets": 0, "share_total": 0, **x}}}, "currency": "", "clash": [], "gone": [], "wait": 300} for i, x in enumerate(lines)]
+        out = self.buy([{**self.ROW, **row}], {"L1": figs or (self.FIG if row.get("first") else self.EMPTY)}, [*todo, *self.WAIT], first=said, **more)
+        return out, [b["put"][0]["set"] for v, b in out["sent"] if v == "first"]
+
+    def test_a_number_typed_and_then_called_a_total_stays_that_number(self):
+        """The hosted walk of 27 December 2026: 240, then *in all, shared* while the 240 was still being saved, came back as 240 a store: 1,440 pairs."""
+        out, sets = self.slow({}, [["type", 0, "240"], ["way", 0, "By share"]], {"a_store_gets": 240}, {"shared": 1, "share_total": 240})
+        self.assertEqual(sets, [{"first_order": "The same for each store", "a_store_gets": 240}, {"first_order": "By share", "share_total": 240}])
+        self.assertEqual([b["put"][0]["seen"] for v, b in out["sent"] if v == "first"], ["10", "12"])
+        self.assertEqual(out["typed"], [["240", "By share"]])
+        self.assertIn("240 in all, shared by 22 stores.", out["toasts"])
+        self.assertTrue(all(x[0][0][1] == "Working it out" for x in out["seen"][:3]), out["seen"][:3])      # never the sizes of 240 a store
+
+    def test_a_total_typed_over_a_turned_number_is_a_total(self):
+        """The page says *type it again*: typed before the turn was saved, it was read as a quantity for each store."""
+        out, sets = self.slow({"first": 1, "a_store_gets": 6}, [["way", 0, "By share"], ["type", 0, "240"]], {"shared": 1, "share_total": 132}, {"shared": 1, "share_total": 240})
+        self.assertEqual(sets, [{"first_order": "By share", "share_total": 132}, {"first_order": "By share", "share_total": 240}])
+        self.assertEqual(out["typed"], [["240", "By share"]])
+
+    def test_a_number_turned_and_turned_back_is_what_it_was(self):
+        _out, sets = self.slow({"first": 1, "shared": 1, "share_total": 490}, [["way", 0, "The same for each store"], ["way", 0, "By share"]], {"a_store_gets": 22}, {"shared": 1, "share_total": 490})
+        self.assertEqual([x.get("a_store_gets") or x["share_total"] for x in sets], [6, 490])      # not 6 in each of 22 stores, 132
+        _out, sets = self.slow({"first": 1, "a_store_gets": 6}, [["type", 0, "240"], ["way", 0, "By share"], ["way", 0, "The same for each store"]], {"a_store_gets": 240}, {"shared": 1, "share_total": 240}, {"a_store_gets": 240})
+        self.assertEqual(sets[-1], {"first_order": "The same for each store", "a_store_gets": 240})      # what the box and the list beside it say
+
+    def test_a_quantity_whose_figures_she_saw_is_turned_into_the_total(self):
+        _out, sets = self.slow({}, [["type", 0, "12"], *self.WAIT, ["way", 0, "By share"]], {"a_store_gets": 12}, {"shared": 1, "share_total": 264})
+        self.assertEqual(sets[-1], {"first_order": "By share", "share_total": 264})
+
+    def test_weeks_picked_right_after_the_number_are_weeks(self):
+        out, sets = self.slow({"similar_item": "RUNNER"}, [["type", 0, "6"], ["way", 0, "weeks"]], {"a_store_gets": 6}, {"a_store_gets": 17}, figs={**self.EMPTY, "rate": 2.8, "week": 2.8, "stores": 22})
+        self.assertEqual(sets[-1], {"first_order": "The same for each store", "a_store_gets": 17})
+        self.assertEqual(out["typed"], [["17", "The same for each store"]])
+
+    def test_a_number_stays_in_its_box_while_another_is_saved(self):
+        """The same walk: the second color's number went away when the first one's sizes came, and was back half a minute later."""
+        fig = lambda k, m, q: {"state": "ok", "figs": {k: {**self.FIG, "line": {**self.LINE, "modified": m, "a_store_gets": q}}, **({"L2": self.EMPTY} if k == "L1" else {})}, "currency": "", "clash": [], "gone": []}      # noqa: E731
+        out = self.buy([self.ROW, {**self.ROW, "name": "L2", "color": "Sand"}], {"L1": self.EMPTY, "L2": self.EMPTY}, [["type", 0, "40"], ["type", 1, "41"], ["none", 0, ""]], first=[{**fig("L1", "12", 40), "wait": 200}, {**fig("L2", "13", 41), "wait": 1500}])
+        self.assertEqual(out["boxes"], ["40", "41"])
+
+    def test_the_page_read_again_during_a_save_keeps_what_is_being_saved(self):
+        out, sets = self.slow({}, [["type", 0, "240"], ["reload", 0, ""], ["way", 0, "By share"]], {"a_store_gets": 240}, {"shared": 1, "share_total": 240}, split=[{"state": "ok", "figs": {"L1": self.EMPTY}, "currency": ""}, {"state": "ok", "figs": {}, "currency": "", "wait": 900}])
+        self.assertEqual((sets[-1], out["typed"], [x[2] for x in out["seen"][:3]]), ({"first_order": "By share", "share_total": 240}, [["240", "By share"]], [["240"]] * 3))
+
+    def test_another_item_group_picked_during_a_save_stops_nothing(self):
+        """The answer found no rows and broke the line of saves: nothing typed after it was sent, and *Send for approval* never came back."""
+        out, sets = self.slow({}, [["type", 0, "9"], ["away", 0, ""], *self.WAIT, ["reload", 0, ""], ["type", 0, "12"]], {"a_store_gets": 9}, {"a_store_gets": 12})
+        self.assertEqual(([x["a_store_gets"] for x in sets], out["boxes"]), ([9, 12], ["12"]))
+
+    def test_a_change_is_not_sent_with_the_number_before(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["typesend", 0, "240"]], first={"state": "refused", "why": "No answer."})
+        self.assertNotIn("send", [v for v, _b in out["sent"]])
+        self.assertIn("Not sent. TR2, Slate: No answer. The page shows what is saved: look, and type it again.", out["note"])
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 6}], {"L1": self.FIG}, [["type", 0, "240"], ["send", 0, ""]], first={"state": "refused", "why": "No answer."}, send={"state": "ok", "sent": 0, "said": "", "look": []})
+        self.assertIn("send", [v for v, _b in out["sent"]])      # she has read it, and presses again
+
+    def test_what_she_typed_after_somebody_elses_change_is_not_written_over_it(self):
+        out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "9"], ["way", 0, "By share"], *self.WAIT], first={"state": "ok", "figs": {"L1": {**self.FIG, "line": {**self.LINE, "shared": 0, "share_total": 0}}}, "currency": "", "clash": ["L1"], "gone": [], "wait": 300})
+        self.assertEqual((sum(v == "first" for v, _b in out["sent"]), out["boxes"]), (1, ["6"]))
+
+    def test_a_change_of_two_item_groups_keeps_its_numbers_without_figures(self):
+        line = lambda m, **x: {"state": "ok", "figs": {}, "currency": "", "left": 0, "wider": "All Item Groups", "lines": {"L1": {**self.LINE, "modified": m, **x}}, "clash": [], "gone": [], "wait": 200}      # noqa: E731
+        out = self.buy([self.ROW], {}, [["type", 0, "240"], ["way", 0, "By share"], *self.WAIT], split={"state": "ok", "figs": {}, "currency": "", "wider": "All Item Groups"}, first=[line("12", a_store_gets=240), line("13", shared=1, share_total=240)])
+        self.assertEqual(([b["put"][0]["seen"] for v, b in out["sent"] if v == "first"], out["typed"]), (["10", "12"], [["240", "By share"]]))
+
+    def test_the_figures_of_a_save_answered_from_another_cluster_are_kept(self):
+        """Four lines typed, the next cluster opened: *Copy the order* gave one of the four."""
+        other = {**self.ROW, "name": "L9", "cluster": "Small"}
+        b = lambda rows, c: {"state": "ok", "rows": rows, "elsewhere": 0, "items": ["TR2"], "cluster": c, "clusters": ["Main street", "Small"], "of": 22, "start_levels": 1, "warehouses": [], "stores": 32, "from": "2026-08-03", "to": "2027-01-31", "read_at": "2027-02-12 08:10:00", "left": 0, "unread": 0, "days": 0, "change": "C1", "drafts": [["C1", "Spring", "dana@ace.example", 0, 0, ""]], "lines": [], "moved": []}      # noqa: E731
+        first = {"state": "ok", "figs": {"L1": {**self.FIG, "line": {**self.LINE, "modified": "12", "a_store_gets": 6}}}, "currency": "", "clash": [], "gone": [], "wait": 400}
+        out = self.run_("buy", grid=GRID, state={"change": "C1", "plans": True, "all": [["Main street", 22, ""]]}, do=[["type", 0, "6"], ["reload", 0, ""], *self.WAIT], answers={"buy": [b([self.ROW], "Main street"), b([other], "Small")], "split": {"state": "ok", "figs": {"L1": self.EMPTY, "L9": self.EMPTY}, "currency": ""}, "first": first})
+        self.assertIn("132 units on 1 line", out["foot"])
+
+    def test_weeks_picked_again_while_the_last_weeks_are_saved_stay_weeks(self):
+        out, sets = self.slow({"similar_item": "RUNNER"}, [["way", 0, "weeks"], ["type", 0, "3"], ["way", 0, "weeks"], ["none", 0, ""], ["none", 0, ""], ["none", 0, ""], ["type", 0, "4"]], {"a_store_gets": 8}, {"a_store_gets": 11}, figs={**self.EMPTY, "rate": 2.8, "week": 2.8, "stores": 22})
+        self.assertEqual([x["a_store_gets"] for x in sets], [8, 12])      # four weeks at 2.9 a week, not 4 pieces
+
+    def test_a_refused_save_is_said_with_its_line_until_that_line_is_saved(self):
+        ok = lambda k, m: {"state": "ok", "figs": {k: {**self.FIG, "line": {**self.LINE, "modified": m}}}, "currency": "", "clash": [], "gone": []}      # noqa: E731
+        two = [self.ROW, {**self.ROW, "name": "L2", "color": "Sand"}]
+        out = self.buy(two, {"L1": self.EMPTY, "L2": self.EMPTY}, [["type", 0, "5"], ["type", 1, "6"], ["none", 0, ""]], first=[{"state": "refused", "why": "No answer."}, ok("L2", "12")])
+        self.assertIn("TR2, Slate: No answer.", out["note"])
+        out = self.buy(two, {"L1": self.EMPTY, "L2": self.EMPTY}, [["type", 0, "5"], ["type", 0, "6"], ["none", 0, ""]], first=[{"state": "refused", "why": "No answer."}, ok("L1", "12")])
+        self.assertNotIn("No answer.", out["note"])
+
+    def test_the_boxes_of_a_pack_keep_what_she_typed_while_they_are_saved(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 24}], self.full("11", a_store_gets=24)["figs"], [["open", 0], ["tick", "b-in-packs", True], ["box", "b-pack-9", "4"], ["box", "b-pack-10", "8"], ["none", 0, ""], ["none", 0, ""], ["none", 0, ""], ["box", "b-pack-9", "5"]],
+                       first=[{**self.full("13", (4, 0), in_packs=1, by_size="9: 4", a_store_gets=6), "wait": 200}, {**self.full("14", (4, 8), in_packs=1, by_size="9: 4, 10: 8", a_store_gets=2), "wait": 1500}, self.full("15", (5, 8), in_packs=1, by_size="9: 5, 10: 8", a_store_gets=2)])
+        self.assertEqual([b["put"][0]["set"]["by_size"] for v, b in out["sent"] if v == "first"][:2], ["9: 4", "9: 4, 10: 8"])
+        self.assertIn('"8"', json.dumps(out["packs"][5]))      # the first answer, of one box, came between
+
+    def test_packs_are_not_unticked_from_the_figures_before(self):
+        out = self.buy([{**self.ROW, "first": 1, "a_store_gets": 30}], self.full("11", a_store_gets=30)["figs"], [["open", 0], ["tick", "b-in-packs", True], ["box", "b-units-in-a-pack", "12"], ["tick", "b-in-packs", False]], first={**self.full("12", (4, 8), in_packs=1, pack_size=12, a_store_gets=3), "wait": 700})
+        self.assertEqual(len([v for v, _b in out["sent"] if v == "first"]), 1)
+        self.assertIn("Its packs are still being saved.", out["seen"][-1][1])
+
+    def test_nothing_is_typed_on_a_style_before_its_colors_are_known(self):
+        out = self.buy([{**self.ROW, "color": "", "style": 1}, {**self.ROW, "name": "L2", "color": "", "style": 0}], {}, [], split={"state": "ok", "figs": {}, "currency": "", "wait": 900})
+        self.assertEqual(out["off"], [True, False])
+        self.assertEqual(self.buy([{**self.ROW, "color": "", "style": 1}], {"L1": {**self.EMPTY, "colors": []}})["off"], [False])
+        style = {**self.ROW, "color": "", "style": 1}
+        self.assertEqual(self.buy([style], {}, [], split={"state": "refused", "why": "x"})["off"], [False])      # no figures will come: it is hers to type
+        self.assertEqual(self.buy([style], {}, [], buy={"unread": 1})["off"], [False])
+        out = self.buy([style, {**style, "name": "L2", "item": "TR3"}], {}, [], buy={"items": ["TR2", "TR3", *(f"A{i:02}" for i in range(45))]}, split=[{"state": "ok", "figs": {"L1": {**self.EMPTY, "colors": []}}, "currency": ""}, {"state": "ok", "figs": {}, "currency": "", "wait": 900}])
+        self.assertEqual(out["off"], [False, True])      # its own are here, the next ones' are not
+        self.assertIn("The 9 typed for the whole style is not used.", self.buy([{**self.ROW, "color": "", "first": 1, "a_store_gets": 9}], {"L1": {**self.EMPTY, "colors": ["Sand", "Slate"], "line": {**self.LINE, "first": 1, "a_store_gets": 9}}})["rows"][0][0])
+
     def test_a_way_with_no_number_yet_is_saved_and_the_part_held_back_survives_the_round_trip(self):
         ok = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}
         out = self.buy([{**self.ROW, "first": 1}], {"L1": {**self.EMPTY, "line": {**self.EMPTY["line"], "first": 1}}}, [["way", 0, "By share"]], first=ok)      # imported: the same for each store, and no number
@@ -559,7 +671,7 @@ class PageTest(unittest.TestCase):
 
     def test_a_save_that_is_refused_says_why_and_it_stays(self):
         out = self.buy([self.ROW], {"L1": self.EMPTY}, [["type", 0, "6"]], first={"state": "refused", "why": "This change was sent meanwhile."})
-        self.assertTrue(out["note"].startswith("This change was sent meanwhile. The page shows what is saved"), out["note"])
+        self.assertTrue(out["note"].startswith("TR2, Slate: This change was sent meanwhile. The page shows what is saved"), out["note"])
         self.assertEqual(sum(v == "buy" for v, _b in out["sent"]), 2)
 
     def test_send_waits_for_what_was_typed_just_now(self):

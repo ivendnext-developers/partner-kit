@@ -402,7 +402,8 @@ class FirstOrders:
         rows, book, today = (p for some in self.notices(door, change) for p in self.first_rows(door, ["name", "in", some])), site.book(set(names)), site.today
         (c,) = door.rows(rng.CHANGE, ["approved_on", "submit_by"], [["name", "=", change]])
         late = (rng.day(c["approved_on"]) - by).days if (by := rng.day(c.get("submit_by"))) and c.get("approved_on") else 0
-        door.update(rng.CHANGE, change, {"first_look": buy.to_look_at(rows, called, today, lambda p: book.first_day(p["store"], p["ranged_item"], today, p.get("color") or ""), late)})
+        look = buy.to_look_at(rows, called, today, lambda p: book.first_day(p["store"], p["ranged_item"], today, p.get("color") or ""), late)
+        door.update(rng.CHANGE, change, {"first_look": look and f"{look}\n{self.as_read(site)}"})      # read once a day: what was submitted since still stands in it
         self.how_far(door, change)
 
     # ---- a person's press ----------------------------------------------------------------------------------------------------------
