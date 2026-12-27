@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_rgd",
  "prefix": "PP RGD",
- "title": "Members-only rule guard",
- "version": "0.3.2",
+ "title": "Members-only items",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "A check before payment: when the cashier presses Pay, the partner's service receives the priced basket and refuses a sale that holds a members-only item for a customer who is not a member, in its own words, or asks the cashier a yes/no question when the sale is at or above the shop's ID limit. The shop keeps its own rule in PP RGD Rule records (members-only items and item groups, member customer groups, the ID limit); the service reads the switched-on ones with the app's integration user, within a minute of a change, and writes nothing. It is on from the install; the install makes the role PP RGD Integration and gives it to the app's own user, with read on the PP RGD Rule records its feed follows. When the service is down the sale goes on and is flagged; the shop may choose to refuse it instead (When the service is down). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A check before payment: when the cashier presses Checkout, the partner's service receives the priced sale and refuses one that holds a members-only item for a customer who is not a member, in its own words, or asks the cashier a yes/no question when the sale is at or above the retailer's ID limit. The retailer keeps its own rules in Members-only and ID rule records (members-only items and item groups, member customer groups, the ID limit); the service reads the switched-on ones with the app's own user, within a minute of a change, and writes nothing. It is on from the install. The install makes that user, with read on those rules alone, and names it on the feed registration Members-only and ID rule feed. When the service is down, or the app is not connected yet, the sale goes on and is flagged; the retailer may choose to refuse it instead (When the service is down). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rgd/check"
  ],
@@ -13,7 +13,7 @@
   {
    "key": "guard",
    "point": "check",
-   "label": "Member rule guard",
+   "label": "Members-only items",
    "endpoint_url": "https://host.docker.internal:8125/rgd/check",
    "timeout_seconds": 3
   }

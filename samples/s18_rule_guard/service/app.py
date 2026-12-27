@@ -1,4 +1,4 @@
-"""S18 — *Members-only rule guard*: the partner's service behind the shop's check before payment (standard library only).
+"""S18 — *Members-only items*: the partner's service behind the shop's check before payment (standard library only).
 
     POST /rgd/check            the shop's signed check (``check/1``)  →  200 {"verdict": "allow" | "refuse" | "ask", ...}
     GET  /health               200 {"ok": 1}
@@ -10,8 +10,10 @@ records (``rule.rules_of``), read back with the shop's integration user's key on
 one minute (``RULES_TTL``), so a changed rule applies within a minute. It writes nothing. A bad signature is a 401, a body
 it cannot read a 400, and a shop it cannot read a 503: the shop then applies the down answer the subscription declares
 (this manifest declares none, so the sale goes on and is flagged; a shop may choose ``refuse``). A shop that has not handed over its
-user's key yet, or that refuses it, is answered *refuse*, in words that say so. A return is judged only for the items it
-sells (an exchange); one that sells nothing reads nothing.
+user's key yet, or that refuses it, is a 403: nothing was judged, so the shop's down answer applies there too, never a
+refusal of ours. The administrator reads what to do where they look for it: the site's *Test connection* gets the same 403
+and says to press *Connect again*. A return is judged only for the items it sells (an exchange); one that sells nothing
+reads nothing.
 
 It runs in one of two ways:
   ONE SHOP — you hold its secret:   python3 service/app.py service/.env.local
@@ -51,8 +53,7 @@ import testcall  # noqa: E402
 
 KEY, ROUTE = "guard", "/rgd/check"     # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
 RULES_TTL, READ_TIMEOUT = 60, 2.0      # a shop's rule is kept a minute; one read must leave time inside the check's 3 s
-NOT_SET_UP = "Member rule guard is not set up yet: its key has not arrived. Ask your administrator to press Connect again."
-KEY_REFUSED = "Member rule guard cannot read your rules: your shop refused its key. Ask your administrator to press Connect again."
+NOT_CONNECTED = "not connected: the app has no key that this site takes; an administrator presses Connect again on its package"
 
 
 class ShopUnreadable(Exception):
@@ -141,24 +142,25 @@ class Service:
                 for s in secrets] or ["the signature does not match"]
         if "" not in whys:
             return 401, {"error": whys[0]}
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
-        try:
-            ctx = rule.context_of(json.loads(raw))
-        except ValueError as e:      # json's own errors are ValueErrors too
-            return 400, {"error": str(e)}
-        if not rule.sold_lines(ctx):   # a return that sells nothing: nothing to judge, nothing to read
-            return 200, {"verdict": "allow"}
+        test = testcall.is_test(headers)            # checked as a real call; no sale is judged, only whether one could be
+        if not test:
+            try:
+                ctx = rule.context_of(json.loads(raw))
+            except ValueError as e:      # json's own errors are ValueErrors too
+                return 400, {"error": str(e)}
+            if not rule.sold_lines(ctx):   # a return that sells nothing: nothing to judge, nothing to read
+                return 200, {"verdict": "allow"}
         try:
             rules = self.rules_for(site, record)
         except KeyRefused:
-            return 200, {"verdict": "refuse", "reason": KEY_REFUSED}
+            rules = None
         except (ShopUnreadable, ValueError) as e:     # the shop did not answer, or not with records: nothing was judged
             print(json.dumps({"error": type(e).__name__}), file=sys.stderr, flush=True)
             return 503, {"error": "unavailable"}
-        if rules is None:
-            return 200, {"verdict": "refuse", "reason": NOT_SET_UP}
-        return 200, rule.decide(ctx, rules)
+        if rules is None:            # never a verdict: any answer but a 2xx is "down" to the shop, and its own setting decides
+            print(json.dumps({"error": "not connected"}), file=sys.stderr, flush=True)
+            return 403, {"error": NOT_CONNECTED}
+        return testcall.answer(KEY) if test else (200, rule.decide(ctx, rules))
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
         """One call: (status, answer). The web server below and the function entry both call this."""

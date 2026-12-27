@@ -1,4 +1,4 @@
-# S18: Members-only rule guard
+# S18: Members-only items
 
 This sample is a check before payment. When the cashier presses **Checkout**, the retailer's server prices the sale and asks this service. The service **refuses** a sale that has a members-only item when the customer is not a member, and says why in a sentence that the app writes. It **asks** the cashier for ID when the sale is at or above the retailer's limit. The service allows everything else. A refused sale books nothing.
 
@@ -19,7 +19,7 @@ What a partner usually changes:
 - **The rules:** one `PP RGD Rule` record for each rule, which the customer writes in Desk: a members-only item, a members-only item group, a member customer group, or *Ask for ID at or above* an amount. The service reads the records that are switched on, and keeps them for a minute.
 - **The service's address:** every `host.docker.internal` in `allowed_urls` and the check's `endpoint_url` (`manifest.json`) is a test address; put your service's address there.
 - **The answers:** `decide` in `rule.py`, and the sentences it returns.
-- **If the service is down:** the sale goes on, and *Sales to review* lists it. A customer who must never sell a members-only item during an outage sets *When the service is down* to refuse on the record.
+- **If the service is down:** the sale goes on, and *Sales to review* lists it. A customer who must never sell a members-only item during an outage sets *When the service is down* to refuse on the record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. **Test connection** on the check's record then tells the administrator to press **Connect again**.
 
 More: the [recipe](../../recipes/rule_guard.md).
 
@@ -41,6 +41,11 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+- **Without a key, the customer's own setting decides.** Before its key arrived, or when the site refused the key, the service refused every sale itself, so *When the service is down* could not let one go on. It now answers 403, and the site treats that as the service being down. **Test connection** gets the same answer and says to press **Connect again**.
+- The name is *Members-only items*, on the check the cashier reads too. Manifest 0.4.0.
 
 ### 1.2.2
 
