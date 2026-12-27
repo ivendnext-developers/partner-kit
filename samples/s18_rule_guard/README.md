@@ -19,7 +19,7 @@ What a partner usually changes:
 - **The rules:** one `PP RGD Rule` record for each rule, which the customer writes in Desk: a members-only item, a members-only item group, a member customer group, or *Ask for ID at or above* an amount. The service reads the records that are switched on, and keeps them for a minute.
 - **The service's address:** every `host.docker.internal` in `allowed_urls` and the check's `endpoint_url` (`manifest.json`) is a test address; put your service's address there.
 - **The answers:** `decide` in `rule.py`, and the sentences it returns.
-- **If the service is down:** the sale goes on, and *Sales to review* lists it. A customer who must never sell a members-only item during an outage sets *When the service is down* to refuse on the record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. **Test connection** on the check's record then tells the administrator to press **Connect again**.
+- **If the service is down:** the sale goes on, and *Sales to review* lists it. A customer who must never sell a members-only item during an outage sets *When the service is down* to refuse on the record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. For an app that CitiXsys hosts, **Test connection** on the check's record then tells the administrator to press **Connect again**. On your own server, correct `IVN_SHOP_KEY`.
 
 More: the [recipe](../../recipes/rule_guard.md).
 
@@ -44,7 +44,7 @@ ivn try
 
 ### 1.3.0
 
-- **Without a key, the customer's own setting decides.** Before its key arrived, or when the site refused the key, the service refused every sale itself, so *When the service is down* could not let one go on. It now answers 403, and the site treats that as the service being down. **Test connection** gets the same answer and says to press **Connect again**.
+- **Without a key, the customer's own setting decides.** Before its key arrived, or when the site refused the key, the service refused every sale itself, so *When the service is down* could not let one go on. It now answers 403, and the site treats that as the service being down. **Test connection** no longer passes there: for an app that CitiXsys hosts, it says to press **Connect again**.
 - The name is *Members-only items*, on the check the cashier reads too. Manifest 0.4.0.
 
 ### 1.2.2

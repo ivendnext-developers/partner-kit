@@ -11,9 +11,9 @@ one minute (``RULES_TTL``), so a changed rule applies within a minute. It writes
 it cannot read a 400, and a shop it cannot read a 503: the shop then applies the down answer the subscription declares
 (this manifest declares none, so the sale goes on and is flagged; a shop may choose ``refuse``). A shop that has not handed over its
 user's key yet, or that refuses it, is a 403: nothing was judged, so the shop's down answer applies there too, never a
-refusal of ours. The administrator reads what to do where they look for it: the site's *Test connection* gets the same 403
-and says to press *Connect again*. A return is judged only for the items it sells (an exchange); one that sells nothing
-reads nothing.
+refusal of ours. The site's *Test connection* gets the same 403 (so here a test call may read the rules, kept a minute): for
+an app CitiXsys hosts it then says to press *Connect again*. A return is judged only for the items it sells (an exchange);
+one that sells nothing reads nothing.
 
 It runs in one of two ways:
   ONE SHOP — you hold its secret:   python3 service/app.py service/.env.local
