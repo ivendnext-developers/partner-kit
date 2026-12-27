@@ -241,7 +241,7 @@
   }
 
   function opened(a) {
-    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open it again from the menu." : "Open this page from the menu in iVendNext Desk."), a.state !== "late"); return; }
+    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open it again." : "Open this page in iVendNext Desk."), a.state !== "late"); return; }
     if (a.theme) ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); if (a.elsewhere) { note(a.elsewhere); return; }
     S.t = a.t; S.plans = a.plans; S.month = a.month; a.companies.forEach(function (c) { S.money[c[0]] = c[1]; $("company").appendChild(option(c[0], c[0])); }); show("company-f", a.companies.length > 1);
     var kept = ""; try { kept = window.localStorage.getItem("rng:company") || ""; } catch (e) { kept = ""; } $("company").value = a.companies.some(function (c) { return c[0] === kept; }) ? kept : a.companies[0][0];
@@ -259,7 +259,7 @@
     $("company").addEventListener("change", function () { try { window.localStorage.setItem("rng:company", this.value); } catch (e) { /* a private window keeps nothing */ } S.data = null; S.plan = null; week.clear(); CARDS.forEach(function (c) { show(c, false); }); read(); });
     $("from").addEventListener("change", function () { read(); }); $("count").addEventListener("change", function () { read(); }); $("again").addEventListener("click", function () { read(true); }); $("see-open").addEventListener("click", function () { see("open"); }); $("see-make").addEventListener("click", function () { see("make"); }); $("see-week").addEventListener("click", function () { see("week"); });
     $("scope").addEventListener("change", function () { S.scope = this.value; if (S.scope) { S.cat = S.scope.indexOf(UNDER) === 0 ? S.scope.slice(UNDER.length) : S.scope; draw(); } }); $("fill").addEventListener("click", fill); [["season-copy", copySeason], ["month-copy", copyMonth]].forEach(function (x) { $(x[0]).addEventListener("click", function () { if (S.waits) window.rngWait(); else x[1](); }); }); ["percent", "weeks"].forEach(function (x) { window.rngTyped($(x)); }); $("take").addEventListener("click", function () { take(scoped()); }); $("take-yes").addEventListener("click", function () { var cells = S.taking; S.taking = null; if (cells) save(cells); }); $("q").addEventListener("input", draw);
-    if (!ctx) { note("Open this page from the menu in iVendNext Desk."); return; }
+    if (!ctx) { note("Open this page in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });
   }
   wire();

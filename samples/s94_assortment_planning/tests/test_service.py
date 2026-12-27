@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "service")]
@@ -284,6 +285,52 @@ class ChangeTest(Case):
         self.assertEqual(self.d.row("HAS", "Oak Street"), (3, 9, 0, None))
         self.assertIn("1 store orders it already, and nothing changes there.", self.line(c)["what_happens"])
         self.assertEqual(self.c(c)["carried_out"], 1)
+
+    def test_a_press_on_a_site_that_reads_slowly_is_left_to_the_pass(self):
+        # Desk waits ten seconds. Five of them went on reading one store: writing would pass the rest, and Desk would say that nothing answered
+        self.d.item("PACK")
+        self.d.sold("PACK", "Oak Street", 90)
+        c, real, late, report = self.d.change("New", ("Add", "PACK", "Oak Street", {"similar_item": "PACK"})), time.monotonic, [0.0], self.d.report
+
+        def slow(*about, **more):
+            late[0] = 5.0                                    # once, however many reports it reads
+            return report(*about, **more)
+        with unittest.mock.patch.object(self.d, "report", slow), unittest.mock.patch.object(app.time, "monotonic", lambda: real() + late[0]):
+            self.assertIn("It goes to its approver by itself", self.send(c)[0])
+        self.assertEqual((self.c(c)["workflow_state"], self.pairs(c)), (rng.DRAFT, []))
+        self.run_pass()
+        self.assertEqual(self.c(c)["workflow_state"], rng.WAITING)
+
+    def test_a_press_on_a_site_that_saves_slowly_is_left_to_the_pass(self):
+        # read in a moment, then two seconds a notice: five of them would pass Desk's ten seconds; the pass writes each store's one notice
+        for s in ("Quay", "Harbor"):
+            self.d.store(s)
+        self.d.cluster("Five", "Oak Street", "Mill Road", "Pier 9", "Quay", "Harbor")
+        self.d.item("PACK")
+        self.d.sold("PACK", "Oak Street", 90)
+        c, real, late, insert = self.d.change("New", ("Add", "PACK", "Five", {"similar_item": "PACK"})), time.monotonic, [0.0], self.d.insert
+
+        def slow(doctype, body):
+            late[0] += 2 * (doctype == rng.NOTICE)
+            return insert(doctype, body)
+        with unittest.mock.patch.object(self.d, "insert", slow), unittest.mock.patch.object(app.time, "monotonic", lambda: real() + late[0]):
+            self.assertIn("It goes to its approver by itself", self.send(c)[0])
+        self.assertLessEqual(late[0], 6)
+        self.run_pass()
+        self.assertEqual((self.c(c)["workflow_state"], sorted(n["store"] for n in self.d.all(rng.NOTICE, range_change=c))), (rng.WAITING, ["Harbor", "Mill Road", "Oak Street", "Pier 9", "Quay"]))
+
+    def test_the_pages_own_send_has_the_time_it_had(self):
+        # the page waits longer than Desk: a site that reads for ten seconds is still worked out while she looks
+        self.d.item("PACK")
+        self.d.sold("PACK", "Oak Street", 90)
+        c, real, late, report = self.d.change("New", ("Add", "PACK", "Oak Street", {"similar_item": "PACK"})), time.monotonic, [0.0], self.d.report
+
+        def slow(*about, **more):
+            late[0] = 14.0
+            return report(*about, **more)
+        with unittest.mock.patch.object(self.d, "report", slow), unittest.mock.patch.object(app.time, "monotonic", lambda: real() + late[0]):
+            self.svc.send(self.d, c, "dana@ace.example", 25)
+        self.assertEqual(self.c(c)["workflow_state"], rng.WAITING)
 
     def test_a_level_kept_for_its_season_is_ordered_and_keeps_its_figures(self):
         # train T101: the report leaves such a level alone until a day, and says what its sales alone call for under the names of an item no longer ordered
