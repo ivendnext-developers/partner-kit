@@ -22,9 +22,9 @@ M = "manifest.json"
 T = "test_manifest.ManifestTest."
 
 CANARIES = [
-    ("the retailer's install refuses nothing (a report on a missing field)", M,
+    ("Tickets Due reads only fields the ticket has", M,
      '"tailor",\n    "ready_to_collect"\n   ],', '"tailor",\n    "ready_to_collect",\n    "pp_alt_nowhere"\n   ],',
-     T + "test_the_manifest_passes_the_kits_checker_with_no_warning"),
+     T + "test_tickets_due_lists_open_tickets_by_ready_by"),
     ("the app calls no outside address", M, '"allowed_urls": [],', '"allowed_urls": ["https://partner.example/alt"],',
      T + "test_no_outside_address_and_no_money_is_held"),
     ("no money is held on the ticket", M,
@@ -55,6 +55,12 @@ CANARIES = [
      '"fieldname": "closed",\n     "fieldtype": "Check",\n     "label": "Closed",\n     "read_only": 1,',
      '"fieldname": "closed",\n     "fieldtype": "Check",\n     "label": "Closed",\n     "read_only": 1,\n     "in_standard_filter": 1,',
      T + "test_tickets_due_lists_open_tickets_by_ready_by"),
+    ("Print opens the slip and tag", M,
+     '"property": "default_print_format",\n   "property_type": "Data",\n   "value": "PP ALT Ticket"',
+     '"property": "default_print_format",\n   "property_type": "Data",\n   "value": "Standard"',
+     T + "test_print_opens_the_slip_and_tag"),
+    ("the description names no code", M, "Each ticket holds the kind", "Each PP ALT Ticket holds the kind",
+     T + "test_the_description_names_no_code"),
     ("a child table is never required", M,
      '"fieldname": "garments",\n     "fieldtype": "Table",', '"fieldname": "garments",\n     "reqd": 1,\n     "fieldtype": "Table",',
      T + "test_child_tables_are_never_required"),

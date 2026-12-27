@@ -1,4 +1,4 @@
-# S53: Alterations and made-to-measure tickets (`pp_alt`)
+# S53: Alterations (`pp_alt`)
 
 This app keeps a fashion store's ticket for each alteration and each made-to-measure piece, in iVendNext Desk. A ticket has what to do to which garment, the measurements, the fitting, the date the piece is ready and the tailor's progress. The app prints a slip for the customer with a tag for the garment, lists the tickets due, and records who collected each piece. Staff ring the charge and any deposit at the till as before. The app calls nothing outside: no service, no outside address.
 
@@ -44,6 +44,11 @@ ivn try
 ```
 
 ## Versions
+
+### 0.1.5
+
+- **Print** opens the slip and the garment tag. The manifest named no default print format, so Desk opened its own plain sheet and staff had to choose *PP ALT Ticket* under **Print Format** (since 0.1.0). It is one `property_setters` entry, `default_print_format`.
+- The app is now called *Alterations*. Its id, prefix and record types stay.
 
 ### 0.1.4
 
