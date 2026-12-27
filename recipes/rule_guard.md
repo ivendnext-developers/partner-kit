@@ -17,11 +17,11 @@ A check before payment is the last decision on a sale before the till takes mone
 1. **Declare it in your manifest** (`recipes/manifest.md`, `guide/07_manifests.md`):
 
    ```json
-   "extension_subscriptions": [{"key": "guard", "point": "check", "label": "Members-only items",
+   "extension_subscriptions": [{"key": "guard", "point": "check", "label": "Member rule guard",
                                 "endpoint_url": "https://your.server/rgd/check", "timeout_seconds": 3}]
    ```
 
-   - `label` is what the cashier reads when your service is down (*"Members-only items did not answer. …"*).
+   - `label` is what the cashier reads when your service is down (*"Member rule guard did not answer. …"*).
    - `down_answer`: what the till does when your service is down, slow, or sends an answer the till cannot use. One of:
      - `allow_and_flag` (the default): the sale goes on, and iVendNext flags it on the *Sales to review* report;
      - `refuse`: no sale until you answer;

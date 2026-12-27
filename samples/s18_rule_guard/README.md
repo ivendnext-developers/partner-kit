@@ -45,7 +45,7 @@ ivn try
 ### 1.3.0
 
 - **Without a key, the customer's own setting decides.** Before its key arrived, or when the site refused the key, the service refused every sale itself, so *When the service is down* could not let one go on. It now answers 403, and the site treats that as the service being down. **Test connection** no longer passes there: for an app that CitiXsys hosts, it says to press **Connect again**.
-- The name is *Members-only items*, on the check the cashier reads too. Manifest 0.4.0.
+- The app's name is *Members-only items*. The check keeps its own, *Member rule guard*. Manifest 0.4.0.
 
 ### 1.2.2
 

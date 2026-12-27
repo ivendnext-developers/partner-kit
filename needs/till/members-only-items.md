@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/rule_guard.md
 sample: samples/s18_rule_guard
 request: -
-verified: run 2026-12-27 · the App library's Members-only items (1.2.0), on a test site
+verified: run 2026-12-27 · sample S18 1.3.0, on a test bench
 ---
 ## What you build
 A check before payment: at Pay, the retailer's server asks your service, which refuses a sale holding a members-only item for a customer who is not a member, in its own words. The retailer writes the rules in Desk: a members-only item, a members-only item group, a member customer group, or *Ask for ID at or above* an amount. Start from sample S18.

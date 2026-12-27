@@ -13,7 +13,7 @@
   {
    "key": "guard",
    "point": "check",
-   "label": "Members-only items",
+   "label": "Member rule guard",
    "endpoint_url": "https://host.docker.internal:8125/rgd/check",
    "timeout_seconds": 3
   }
