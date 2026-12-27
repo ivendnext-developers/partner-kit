@@ -135,11 +135,13 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 ## Versions
 
-### 0.10.0
+### 0.9.0
+
+**Manifest 0.10.0** (27 December; the service stays at 0.9.0):
 
 - *Offer checks* and *Promotion results* are on Desk's *Planning* page (from release 27.1.0). *Offer checks* has one line, *Coming offers short of stock: 2*: the offers that start in the next 30 days with a store short of an item when they were last checked. Once each short store has the stock on hand or on a purchase order, press **Work out** again and the offer leaves the count. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing. The manifest only: the service, the rights and every step are as they were.
 
-### 0.9.0
+**0.9.0:**
 
 - **The result by store,** a table on the funding: each store's units, the days before, the same days last year, sales, discount, margin, the sales that used the promotion and the customers on them.
 - **The same days last year** beside the days before. Until now a seasonal offer was compared with the days just before it alone, so the season read as the offer's doing: on the test bench, an offer that sold 25% less than a year ago read *+200%*.

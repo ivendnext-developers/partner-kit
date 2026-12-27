@@ -140,7 +140,9 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 ## Versions
 
-### 0.7.0
+### 0.6.0
+
+**Manifest 0.7.0** (27 December; the service stays at 0.6.0):
 
 - ***Aged stock in all stores* is on Desk's *Planning* page** (from release 27.1.0), with one line: *Reviews waiting for approval: 3*. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing.
 - **An empty review can't be proposed.** *Propose* is offered once one item has a treatment. The words over the items say so, and that the review then waits for head office, who approve it or send it back.
@@ -148,7 +150,7 @@ Both workflows are the retailer's to change, and the service stays right when th
 - **What a *Qty* of 0 means** stands over the items too: all of the aged units, or as many as the suggested store has room for when the transfer goes there.
 - **To update a copy:** take `manifest.json`; the service does not change. No new right. The review's workflow changes (the condition on both *Propose* steps), so on release 26.12.0 steps the retailer added to it are written over: add them again. From 27.1.0 the retailer's own workflow stays: put the new condition on its *Propose* steps by hand, `[l for l in doc.lines if l.treatment]`, or a transfer with no store hides *Propose* as before.
 
-### 0.6.0
+**0.6.0:**
 
 - A new report, *Aged stock, decided*: what was decided over the reviews already made, with its worth. (For some hours on December 25 it was filtered on *Treatment*, and its exported file could have an undecided line in place of a decided one: take `manifest.json` again if you copied it then.)
 - A notice to the owner of a transfer whose draft still waits the day after it was made.
