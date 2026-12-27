@@ -19,7 +19,7 @@ A retailer runs a stamp card on its own tills. A customer named on the sale gets
 
 ![The Stamp card key at the till: 13 stamps, what they are enough for, and what the next reward still needs](screenshots/02_till_key.png)
 
-![The customer's page on a phone: 14 stamps, what each reward leaves or still needs, and the last days](screenshots/03_customers_page.png)
+![The customer's page on a phone: 13 stamps, what each reward leaves or still needs, and the last days](screenshots/03_customers_page.png)
 
 **Industries:** Grocery, Pharmacy
 
