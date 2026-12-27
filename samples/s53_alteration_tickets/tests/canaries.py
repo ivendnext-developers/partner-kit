@@ -61,6 +61,7 @@ CANARIES = [
      T + "test_print_opens_the_slip_and_tag"),
     ("the description names no code", M, "Each ticket holds the kind", "Each PP ALT Ticket holds the kind",
      T + "test_the_description_names_no_code"),
+    ("the app's heading is its name", M, '"PP ALT": "Alterations",', '', T + "test_the_english_words_cover_every_name_the_store_sees"),
     ("a child table is never required", M,
      '"fieldname": "garments",\n     "fieldtype": "Table",', '"fieldname": "garments",\n     "reqd": 1,\n     "fieldtype": "Table",',
      T + "test_child_tables_are_never_required"),
