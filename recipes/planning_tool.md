@@ -48,19 +48,21 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    - A number card cannot change in place: to change one later, ship it under a new name and point the line at it.
 5. **Use what the site already keeps.** Read the calendar that exists on the site, and keep no copy of your own.
    - **Stores.** Let the planner pick the stores on your plan (a table with a link to *Warehouse*), and add no named list of store groups of your own. Do not read the groups of the App library's [*Store groups*](store_groups.md): they belong to promotions, and moving a store in one changes the prices its tills charge.
-   - **The calendar.** Weeks start on *First Day of the Week* in System Settings, and the year is the company's *Fiscal Year*. Give your app's role read on both in `role_rights`.
-   - **With nothing set,** work anyway: every store, and calendar weeks.
+   - **The calendar.** From release 27.1.0, ask `/api/method/ivendnext_mpos.api.v1.trading_day` which week, period and season a day is in, and which day is the same day last year ([the trading calendar](../contracts/pages/trading_calendar.md)). It reads the chain's own *Retail Trading Calendar*, so *last week* is the same week on your screen as on every other. Your app's user needs no right for it from your manifest. Do not store the answer: the chain may change its calendar.
+   - **A site on release 26.12.0** does not have that call and answers `417`. Use calendar months there, and start the week on *First Day of the Week* in System Settings: give your app's role read on it in `role_rights`.
+   - **With nothing set,** work anyway: every store, and what `trading_day` answers.
 6. **Where your tool decides what a store orders, write it to the item's reorder levels.** iVendNext's requests for stock follow those levels, so nobody types your plan again. From release 27.1.0, send your rows to `/api/method/ivendnext_mpos.api.v1.set_reorder_levels`:
 
    ```json
    {"rows": [
-     {"item_code": "TEE-RED", "store": "New York - AF", "level_new": 12, "qty_new": 24, "level_now": 8, "qty_now": 24, "max_now": 0},
+     {"item_code": "TEE-RED", "store": "New York - AF", "level_new": 12, "qty_new": 24, "keep_until": "2027-03-31", "level_now": 8, "qty_now": 24, "max_now": 0},
      {"item_code": "TEE-OLD", "store": "New York - AF", "level_new": 0, "qty_new": 0, "not_ordered_from": "2027-01-25"}
    ]}
    ```
 
    - Write when the planner approves, not while she plans.
    - **0 and 0 stop the store's orders as soon as you send them,** even with a later day in `not_ordered_from`. Send such a row on the day that the store stops ordering the item.
+   - **Say how long the level is meant for** with `keep_until`, such as the season's last day. Until then the report *Reorder Levels by Store* leaves it as you set it. Without it, the report soon proposes another level, from the last 90 days' sales, and a buyer may accept it.
    - The app's user needs *Read* and *Write* on *Item*, and *Read* on *Warehouse* (`role_rights`).
    - Read `written` for each row, and show her the `why` of each row that is not written, and the `note` when there is one. The call answers 200 either way.
    - Sent with `level_now`, `qty_now` and `max_now`, a level that a buyer changed since you read it is left alone.
@@ -68,7 +70,11 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    - All the fields are on [the API page](../api/README.md).
 
    A site on release 26.12.0 does not have this call: show the plan there, and let a buyer type the levels on the item.
-7. **Check your entries yourself,** then run `python3 tools/check/check.py <project folder>` for the rest. The kit's check does not read inside `planning_screens`: it stays green when a name is wrong. Compare each `name` and `number_card` with your manifest, and list each screen once.
+7. **Check it:** `python3 tools/check/check.py <project folder>`. The check reads each entry of `planning_screens`, as the site does at the install, and refuses:
+   - a screen that your manifest does not bring, or a page that is not placed on Desk;
+   - a child table, or the same screen twice;
+   - a `line` whose `number_card` is not one of your manifest's own, or whose `text` is longer than 40 characters or lacks `{0}`;
+   - a `line` on a `set_up` screen.
 
 ## What a site does with `planning_screens`
 
@@ -77,7 +83,7 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
 | has the *Planning* page | the screens you named are listed on it after the install or the update |
 | is on a release without the page, such as 26.12.0 | the app installs and works as before. The administrator reads one notice under *What it needs from you after installing*: `'planning_screens' is not a kind this product installs`. Nothing is needed from her; say so in your guide's set-up. The site saves `planning_screens` with your app, so your screens are listed when the site moves to a release that has the page, with no reinstall |
 
-The kit's checker is a copy of the product's. Until the copy knows `planning_screens`, the check prints that same notice as a `NOTE` and its verdict stays green.
+A site on release 26.12.0 does not read the entries, so a wrong one is refused only when the app is next installed or updated on a site that has the page. Until then *Planning* leaves out a screen that it cannot find, or its line, and tells nobody. Run the check before you publish.
 
 ## In the App library
 

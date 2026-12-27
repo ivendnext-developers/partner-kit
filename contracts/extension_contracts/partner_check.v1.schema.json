@@ -64,6 +64,7 @@
           "maximum": 4
         },
         "sale_ref": {
+          "description": "The till's own id for the sale. The POS Invoice booked for it carries it in custom_mpos_sale_ref (an order, a change and a layaway plan's order too); on a return it is the refund's own key, which the return carries in custom_mpos_idempotency_key.",
           "type": "string",
           "maxLength": 140
         },

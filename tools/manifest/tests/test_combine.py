@@ -311,6 +311,21 @@ class DeskButtons(Base):
         self.assertEqual(combine.kit_check(app)[0], 0, combine.kit_check(app)[1])
 
 
+class PlanningPages(unittest.TestCase):
+    """A sample's planning screen that is a page keeps pointing at its page once the combine tags the page's key: the check
+    refuses a name that is no screen of the app."""
+
+    def test_a_planning_page_follows_its_tagged_key(self):
+        import validate
+        part = combine.make_part("s94_assortment_planning", PREFIX, "acme_app", True, KIT / "samples")
+        m = combine.app_view(part)
+        named = [x["name"] for x in m["planning_screens"] if x["kind"] == "page"]
+        self.assertTrue(named)
+        self.assertLessEqual(set(named), {s["key"] for s in m["extension_subscriptions"]})
+        self.assertNotEqual(named, [x["name"] for x in part.manifest["planning_screens"] if x["kind"] == "page"])   # tagged
+        self.assertEqual([r for r in validate.validate(m) if r["where"].startswith("planning_screens")], [])
+
+
 class NewerTitle(Base):
     """The notice names a sample by its number and its own title (J6-08), as the published index gives it (`short`)."""
 

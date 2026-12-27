@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ 290d06ee4064, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Payer — your service pays part of a sale for someone else
 
 **Contract:** [`payer.v1.schema.json`](../extension_contracts/payer.v1.schema.json)
@@ -22,7 +22,7 @@ company paying for its staff. With extension point **`payer`** your service is t
 - **Your share is owed by you, never taken.** The sale stays one invoice, to the customer, for the whole sale; your
   share is moved onto your own customer record on the retailer's books, so the retailer collects it from you. The
   receipt prints *Billed to ⟨you⟩* and *Paid by you*, never *paid* for your share.
-- **One payer service per POS Profile**, and it takes **none** of the profile's three check slots.
+- **One payer service per POS Profile.**
 
 Nothing here names insurance, a market or a trade: the words are *payer*, *cover* and *claim*.
 

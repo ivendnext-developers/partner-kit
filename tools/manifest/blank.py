@@ -89,6 +89,7 @@ KINDS = (
     ("desk_actions", "a button on a Desk record, answered by your service", "s44", "recipes/desk_action.html"),
     ("app_user_rights", "the till rights your app's own user needs (an open check, a station ticket)", "s55",
      "contracts/pages/package_install.md"),
+    ("planning_screens", "which of your screens Desk's *Planning* page lists (release 27.1.0)", "s95", "recipes/planning_tool.html"),
     ("scan_sources", "a table of your customer's own unit codes the till's scan reads", "s19", "recipes/unit_codes.html"),
     ("register_books", "the books of a regulated-stock register", "s41", "recipes/regulated_register.html"),
     ("automation_flows", "a flow (v16) that sets your app's own fields or makes your own record when a record changes, as your "

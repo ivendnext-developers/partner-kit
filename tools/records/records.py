@@ -330,6 +330,8 @@ SKIP = {
     "Item Tax Template Detail": "the rows of an Item Tax Template, one rate for each account; S95 reads them through the template's own list",
     "Retail AI Agents": "the settings of the AI agents a retailer turns on, set up once in Desk (S94 reads whether *Replenishment* is on "
                         "and its two figures); a setting, not a business record",
+    "Retail Trading Calendar": "the chain's own weeks and seasons, one record a site, from release 27.1.0; an app asks the call "
+                               "`trading_day` and does not read it",
     "Retail Drawer Spot Count": "the till's own record of a manager's count of a drawer during its day (S65 reads it for a cash "
                                 "audit); it joins the list above at the kit's next catch-up fetch against the pinned release",
     "Store Expense": "the engine's record of a store expense a till paid out of its drawer, posted at once (S65 reads its "

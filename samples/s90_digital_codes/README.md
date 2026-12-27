@@ -45,7 +45,7 @@ More: the [recipe](../../recipes/digital_codes.md).
 2. **The right to load a file.** In *Role Permissions Manager*, give *Digital codes manager* Create, Read, Write and Delete on *Data Import*, with **Only If Creator** ticked. Without this step an administrator loads each file.
 3. **The items.** For each code item: **Maintain Stock** unticked, *Sold from code stock* ticked, and an *Item Price* at the code's face value on every price list that the tills sell from. Make one item for each face value and currency. Leave these items out of promotions and coupons.
 4. **A code batch for each file:** the item, the face value and its currency, the use-by date, how many characters a code has, and up to three lines for the customer.
-5. **The codes.** For a retailer that will sell more than 20,000 codes, raise *Max File Size (MB)* in System Settings first (see below). Load the file into *Digital code* with Data Import, with the columns *Batch*, *Code* and *Serial*, read as text. Then delete the import: its file holds every code.
+5. **The codes.** On release 26.12.0, for a retailer that will sell more than 20,000 codes, raise *Max File Size (MB)* in System Settings first (see below). Load the file into *Digital code* with Data Import, with the columns *Batch*, *Code* and *Serial*, read as text. Then delete the import: its file holds every code.
 
 What the app's role may do, and no more: read POS Invoice, Item, POS Profile and System Settings, and keep its own records. A right covers the whole record; the service asks only for named fields, and never for a customer or a cashier. The till sends the customer's id with each call, and the service does not read it.
 
@@ -86,7 +86,7 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 - A line is refused after it is paid when no code is left, or when its list price is not the face value. The cashier then refunds the line. The app tells head office of both before that, when it can.
 - Two codes that differ only by capital letters count as one, and the second is refused at the load.
 - A sale that is cancelled and made again in iVendNext Desk draws a new code.
-- An update and an uninstall each leave a private file on the app's package record (*Retail Extension Package*) with every code in it: delete it once the update is checked. Every code adds to that file, and it passes the 25 MB a site allows at about 20,000 sold codes: raise *Max File Size (MB)* in System Settings before then, or the next update stops.
+- An uninstall leaves a private file on the app's package record (*Retail Extension Package*) with every code in it, and on release 26.12.0 so does each update: delete it once you have checked. From release 27.1.0 an update writes none, and the file's size stops nothing. On 26.12.0 every code adds to that file, and it passes the 25 MB a site allows at about 20,000 sold codes: raise *Max File Size (MB)* in System Settings before then, or the next update or uninstall stops.
 - A line sold with a discount still gets a code of full value. The nightly check adds up what was given away.
 - After an uninstall the till cannot cancel a code, so it refuses a return of any line whose code is still *Issued*: finish open refunds first.
 - It books nothing, and keeps no cost of a code.

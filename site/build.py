@@ -1253,7 +1253,8 @@ WORD_LIMIT = 3000                                         # a page of prose over
 # {a kit file: [(the part's address after the page's own, its title, the id of the heading it starts at)]}. A part runs up to the
 # next part's heading; what comes before the first part stays on the overview. A heading that is gone fails the build.
 SPLIT = {
-    "site/pages/whats_new.md": [("mid-december", "Mid December 2026: builds 2.1.0.780 to 2.1.0.801", "build-210801--14-december"),
+    "site/pages/whats_new.md": [("late-december", "Late December 2026, to the 23rd: builds 2.1.0.809 to 3.0.0.824", "build-300824--23-december"),
+                                ("mid-december", "Mid December 2026: builds 2.1.0.780 to 2.1.0.801", "build-210801--14-december"),
                                 ("early-december", "Early December 2026: builds 2.1.0.748 to 2.1.0.779", "build-210779--7-december"),
                                 ("november", "November 2026: builds 2.1.0.697 to 2.1.0.742", "build-210742--30-november")],
     "recipes/manifest.md": [("steps", "Steps: write, check and install a manifest", "steps"),

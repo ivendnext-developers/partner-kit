@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ 290d06ee4064, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Event feed
 
 **Contract:** [`event_feed.v1.schema.json`](../extension_contracts/event_feed.v1.schema.json)
@@ -118,7 +118,10 @@ One event:
 - **One till order is several documents,** a layaway plan too, each submitted and each naming the same goods: the order
   (a POS Invoice whose `transaction_mode` is *Order*) and its Sales Order; then, for each hand-over, a POS Invoice in
   mode *Delivery* and a Sales Invoice of its own (`is_consolidated = 0`), both with what was handed over that time. An
-  order the customer changed stays submitted too, and the new order names it in `custom_pos_recall_reference`. To count
+  order the customer changed stays submitted too, and the new order names it in `custom_pos_recall_reference`. From
+  27.1.0 a layaway plan's order carries the plan's number in `custom_mpos_layaway_plan`, empty on any other order, so a
+  list of orders to deliver tells them apart (where the iVendNext Desk POS screen took the plan's deposit, it is written
+  when a till next opens the plan). To count
   each item line once, on the day it sold, add up the lines of the POS Invoices whose mode is not *Order*, *Delivery*
   or *Quotation*, and of the Sales Invoices with `is_consolidated = 0`. An order then counts when it is handed over, as
   it was last changed; one still waiting, or canceled, does not. Those Sales Invoices include the ones made in Desk and
