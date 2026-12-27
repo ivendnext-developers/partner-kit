@@ -1,0 +1,16 @@
+/* S96 — the till's Bill account page: a sheet at most 560 pixels wide, drawn with the kit's tokens. */
+body.bil { margin: 0; background: var(--ivn-bg); color: var(--ivn-text); font-family: var(--ivn-font); }
+.bil-main { padding: var(--ivn-s4); max-inline-size: 560px; margin-inline: auto; }
+.bil-biller { font-size: 1.25rem; font-weight: 700; margin: 0 0 var(--ivn-s3); overflow-wrap: anywhere; }
+.bil-note { margin: 0 0 var(--ivn-s4); }
+.bil-note.is-calm { background: var(--ivn-surface); border: 1px solid var(--ivn-border); color: var(--ivn-text); }
+.bil-ask { margin: 0 0 var(--ivn-s4); }
+.bil-row { display: flex; gap: var(--ivn-s2); margin-block-start: var(--ivn-s2); }
+.bil-row .ivn-input { flex: 1; min-block-size: 3.25rem; font-size: 1.15rem; min-inline-size: 0; }
+.bil-row .ivn-btn { min-block-size: 3.25rem; flex: none; }
+.bil-found { padding: var(--ivn-s4); }
+.bil-found dl { display: grid; grid-template-columns: auto 1fr; gap: var(--ivn-s2) var(--ivn-s4); margin: 0 0 var(--ivn-s4); font-size: 1.1rem; }
+.bil-found dt { color: var(--ivn-text-muted); }
+.bil-found dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.bil-found .ivn-btn { min-block-size: 3.25rem; font-size: 1.05rem; }
+[hidden] { display: none !important; }

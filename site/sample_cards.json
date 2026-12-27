@@ -559,5 +559,12 @@
    "job": "Stock",
    "planning": true
   }
+ ],
+ "s96_bill_payments": [
+  {
+   "app": "ivendnext_bil",
+   "title": "Bill payments",
+   "job": "Payments"
+  }
  ]
 }

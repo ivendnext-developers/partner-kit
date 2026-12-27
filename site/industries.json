@@ -29,7 +29,8 @@
       "s86_compare_items",
       "s88_returned_goods",
       "s89_trade_in",
-      "s90_digital_codes"
+      "s90_digital_codes",
+      "s96_bill_payments"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -68,7 +69,8 @@
       "s87_missing_prices",
       "s88_returned_goods",
       "s94_assortment_planning",
-      "s95_season_markdown_plan"
+      "s95_season_markdown_plan",
+      "s96_bill_payments"
     ],
     "Hardware and DIY": [
       "s1_warranty",

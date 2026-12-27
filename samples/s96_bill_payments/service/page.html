@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Bill account</title>
+<link rel="stylesheet" href="ivn-kit.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body class="ivn bil">
+<main class="bil-main">
+  <h1 id="biller" class="bil-biller" dir="auto"></h1>
+  <p id="note" class="ivn-banner bil-note" role="status" dir="auto">Loading…</p>
+  <form id="ask" class="bil-ask" hidden>
+    <label id="typed-as" class="ivn-label" for="account" dir="auto"></label>
+    <div class="bil-row">
+      <input id="account" class="ivn-input" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" dir="ltr">
+      <button id="look" type="submit" class="ivn-btn">Look up</button>
+    </div>
+  </form>
+  <section id="found" class="ivn-card bil-found" hidden>
+    <dl>
+      <dt>Account</dt><dd id="f-account" dir="ltr"></dd>
+      <dt>Name</dt><dd id="f-name" dir="auto"></dd>
+      <dt>Owed</dt><dd id="f-owed" dir="auto"></dd>
+      <dt>The biller takes</dt><dd id="f-takes" dir="auto"></dd>
+    </dl>
+    <button id="use" type="button" class="ivn-btn ivn-btn-primary ivn-btn-block">Use this account</button>
+  </section>
+</main>
+<script src="ivn-kit.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
