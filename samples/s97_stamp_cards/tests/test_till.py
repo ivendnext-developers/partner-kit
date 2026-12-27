@@ -17,18 +17,18 @@ def nine(*campaigns) -> World:
 
 class KeyTest(unittest.TestCase):
     def test_the_stamps_the_rewards_reached_and_the_next(self):
-        self.assertEqual(nine().press(), "This customer holds 9 stamps. Reached: 6 (HALF6), 8 (HALF8). Next: 11 (TEN11), 2 more. Stamps of this sale count once it is paid. "
-                                         "Swap until 14 Aug 2026.")
+        self.assertEqual(nine().press(), "This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum). Next: 11 (TEN11), 2 more. Stamps of this sale count once it is paid. "
+                                         "Rewards until 14 Aug 2026.")
 
     def test_a_customer_with_none_and_one_with_all(self):
         w = nine()
-        self.assertEqual(w.press("C-2"), "This customer holds 0 stamps. Next: 6 (HALF6), 6 more. Stamps of this sale count once it is paid. Swap until 14 Aug 2026.")
+        self.assertEqual(w.press("C-2"), "This customer holds 0 stamps. Next: 6 (HALF6), 6 more. Stamps of this sale count once it is paid. Rewards until 14 Aug 2026.")
         w.sale(400)
-        self.assertEqual(w.press(), "This customer holds 29 stamps. Reached: 6 (HALF6), 8 (HALF8), 11 (TEN11). Stamps of this sale count once it is paid. Swap until 14 Aug 2026.")
+        self.assertEqual(w.press(), "This customer holds 29 stamps. Enough for 6 (HALF6: Half price on a cream), 8 (HALF8: Half price on a serum) or 11 (TEN11: 10 off). Stamps of this sale count once it is paid. Rewards until 14 Aug 2026.")
 
     def test_between_the_last_day_to_collect_and_the_last_to_swap(self):
         w = nine(campaign(collect_until="2026-06-30", swap_until="2026-07-14"))
-        self.assertEqual(w.press(), "This customer holds 9 stamps. Reached: 6 (HALF6), 8 (HALF8). Collecting has ended. Swap until 14 Jul 2026.")
+        self.assertEqual(w.press(), "This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum). Collecting has ended. Rewards until 14 Jul 2026.")
 
     def test_nobody_on_the_sale(self):
         w = nine()
@@ -51,8 +51,8 @@ class KeyTest(unittest.TestCase):
         w.sale(40 * 20)
         said = w.press()
         self.assertLessEqual(len(said), 280)
-        self.assertIn("27 (SPRING-CAMPAIGN-REW…). Next: 50 (", said)                       # the highest reached is kept, the lowest goes first
-        self.assertTrue(said.endswith("Swap until 14 Aug 2026."))
+        self.assertIn(" or 27 (SPRING-CAMPAIGN-REW…). Next: 50 (", said)                    # the highest it is enough for is kept, the lowest goes first
+        self.assertTrue(said.endswith("Rewards until 14 Aug 2026."))
 
     def test_two_campaigns(self):
         w = nine(campaign(), campaign(name="Coffee", title="Coffee club", count_by=stc.UNITS, for_one=5, swap_until="2026-08-01",
@@ -66,7 +66,7 @@ class KeyTest(unittest.TestCase):
         others = [campaign(name=f"Club {i}", title=f"Club {i}", swap_until=f"2026-08-0{i}", customer_groups=[{"customer_group": "Staff"}], steps=[{"stamps": 6, "coupon": f"C{i}", "reward": "x"}])
                   for i in range(1, 5)]
         w = nine(*others, campaign(customer_groups=[{"customer_group": "Retail"}]))
-        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Reached: 6 (HALF6), 8 (HALF8)."), w.press())
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum)."), w.press())
         self.assertEqual(w.earn(w.sale(45)), {"verdict": "earned", "lines": ["+2 stamps. You hold 11."]})
 
     def test_a_press_makes_no_card_in_a_campaign_the_customer_is_not_in(self):
@@ -78,7 +78,7 @@ class KeyTest(unittest.TestCase):
     def test_a_reward_no_longer_given_is_not_offered(self):
         w = nine()
         w.inactive.add("HALF6")
-        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Reached: 8 (HALF8). Next: 11 (TEN11)"))
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Enough for 8 (HALF8: Half price on a serum). Next: 11 (TEN11)"))
         w.sale(10, lines=[CREAM], reward={"HALF6": [1]})
         self.assertIn("holds 3 stamps", w.press())                                          # one taken before still counts
         self.assertEqual([s["stamps"] for s in w.open(w.card()["page_link"])[1]["steps"]], [8, 11])
@@ -106,11 +106,11 @@ class EarnTest(unittest.TestCase):
     def test_the_sale_that_takes_a_reward(self):
         w = nine()
         s = w.sale(20, lines=[CREAM, ("RICE", "Grocery", 1, 10.0)], reward={"HALF6": [1]})
-        self.assertEqual(w.earn(s)["lines"], ["+1 stamp. You hold 4."])
+        self.assertEqual(w.earn(s)["lines"], ["+1, -6 stamps. You hold 4."])
 
     def test_a_card_to_make_up(self):
         w = nine()
-        self.assertEqual(w.earn(w.sale(10, lines=[CREAM], reward={"TEN11": [1]}))["lines"], ["2 stamps to make up."])
+        self.assertEqual(w.earn(w.sale(10, lines=[CREAM], reward={"TEN11": [1]}))["lines"], ["-11 stamps. 2 stamps to make up."])
 
     def test_nobody_named(self):
         w = nine()

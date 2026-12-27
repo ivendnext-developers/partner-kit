@@ -87,10 +87,11 @@ CANARIES = [
     ("the signature", S, "if not secrets or all(", "if False and all(", O + "test_a_call_that_is_not_the_retailers"),
     ("a card never received whole", H, 'CARD = ["name", "card_number"', 'CARD = ["name", "mobile_no", "card_number"', O + "test_a_card_is_never_received_with_its_contact_fields"),
     # the words and the page
-    ("the highest reward reached is kept", C, "reached = reached[1:]", "reached = reached[:-1]", K + "test_seven_steps_and_long_codes_fit"),
+    ("the highest reward reached is kept", C, "else reached[1:], False", "else reached[:-1], False", K + "test_seven_steps_and_long_codes_fit"),
     ("nobody on the sale", S, "            if self.walk_in(door, customer, left):", "            if False:", K + "test_nobody_on_the_sale"),
     ("only the campaigns the customer is in", S, "giving = [c for c in giving if not c.groups or group in stc.groups_under(tree, c.groups)]", "pass", K + "test_a_customer_reads_only_the_campaigns_they_are_in"),
     ("any card the customer has says their group", S, "found = door.find_card(None, customer, left)", "found = door.find_card(c.name, customer, left)", K + "test_a_press_makes_no_card_in_a_campaign_the_customer_is_not_in"),
+    ("what a reward took is on its own receipt", C, "(n, sum(m for m, _code in took))", "(n, 0)", E + "test_the_sale_that_takes_a_reward"),
     ("a reward no longer given", C, "s.coupon not in off", "True", K + "test_a_reward_no_longer_given_is_not_offered"),
     ("the list's minute is a minute of the day", S, "0 <= self.now() - hit[0] < older_than", "True", R + "test_a_service_that_rested_reads_the_list_again"),
     ("a basket sent from a phone", C, '.removeprefix("sent:")', "", T + "test_a_basket_sent_from_a_phone_is_the_same_sale_at_the_till"),

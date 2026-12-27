@@ -273,7 +273,7 @@ class Card:
 
     def __init__(self):
         self.earned = self.swapped = 0
-        self.of_sale: dict[str, int] = {}           # the stamps each sale gives
+        self.of_sale: dict[str, tuple[int, int]] = {}       # the stamps each sale gives, and those its rewards took
         self.sources: list[tuple] = []              # (day, sale, stamps given, the figure, [(stamps taken, code)])
 
     @property
@@ -335,7 +335,7 @@ def card(c: Campaign, docs: list[dict], coupons: list[dict], lines: Lines, outsi
                     took.append((step.need, step.code))
         out.earned += n
         out.swapped += sum(m for m, _code in took)
-        out.of_sale[s["name"]] = n
+        out.of_sale[s["name"]] = (n, sum(m for m, _code in took))
         if n or took:
             out.sources.append((day, s["name"], n, count.normalize() if count == count.to_integral_value() else count, took))
     return out
@@ -462,18 +462,20 @@ def holder(held: int) -> str:
 
 
 def key_text(c: Campaign, held: int, today: datetime.date, most: int) -> str:
-    """One campaign for the cashier: the stamps held, the steps reached with their codes, the next step while stamps are still given, and the day it ends. The
-    oldest steps go first when they do not all fit."""
+    """One campaign for the cashier: the stamps held, the rewards they are enough for (any one of them) with their codes, the next one while stamps are still
+    given, and the last day. What each reward is goes first when it does not all fit, then the lowest rewards."""
     reached = [s for s in c.steps if s.on_offer and s.need <= held]
     ahead = next((s for s in c.steps if s.on_offer and s.need > held), None) if today <= c.until else None
     head = f"{holder(held)}."
     tail = f" Next: {ahead.need} ({plain(ahead.code, 20)}), {ahead.need - held} more." if ahead else ""
-    tail += (" Stamps of this sale count once it is paid." if today <= c.until else " Collecting has ended.") + f" Swap until {day_text(c.swap)}."
+    tail += (" Stamps of this sale count once it is paid." if today <= c.until else " Collecting has ended.") + f" Rewards until {day_text(c.swap)}."
+    full = True
     while True:
-        got = " Reached: " + ", ".join(f"{s.need} ({plain(s.code, 20)})" for s in reached) + "." if reached else ""
+        each = [f"{s.need} ({plain(s.code, 20)}{': ' + plain(s.reward, 60) if full and s.reward else ''})" for s in reached]
+        got = f" Enough for {' or '.join([', '.join(each[:-1]), each[-1]] if each[1:] else each)}." if reached else ""
         if len(head + got + tail) <= most or not reached:
             return head + got + tail
-        reached = reached[1:]
+        reached, full = reached if full else reached[1:], False
 
 
 def key_answer(cards: list[tuple[Campaign, Card]], today: datetime.date, any_running: bool = True) -> dict:
@@ -496,9 +498,9 @@ NO_NAME = "No stamps: no customer on this sale."
 def earn_answer(cards: list[tuple[Campaign, Card]], invoice: str) -> dict:
     earned, other = [], []
     for c, k in cards:
-        n = k.of_sale.get(invoice, 0)
+        n, took = k.of_sale.get(invoice, (0, 0))
         now = f"{stamps(-k.held)} to make up." if k.held < 0 else f"You hold {k.held:,}."
-        words = f"+{stamps(n)}. {now}" if n else f"You hold {stamps(k.held)}." if k.held > 0 else now if k.held < 0 else ""
+        words = f"{f'+{n}, ' if n else ''}-{stamps(took)}. {now}" if took else f"+{stamps(n)}. {now}" if n else f"You hold {stamps(k.held)}." if k.held > 0 else now if k.held < 0 else ""
         if not words:
             continue
         if len(cards) > 1:
