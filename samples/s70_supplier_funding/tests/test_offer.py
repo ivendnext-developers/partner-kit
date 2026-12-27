@@ -403,6 +403,14 @@ class Press(unittest.TestCase):
         self.press()
         self.assertTrue(self.site.funding["check_summary"].endswith("sold on another promotion: P-XMAS."))
 
+    def test_c6b_goods_left_out_are_not_read(self):
+        # the group's other item had its own offer last year, and this one leaves it out: nothing of it is asked for or said
+        self.site.masters["P-X"].update(table_get_items=[side("Other", kind="Item Group", pct=20, must=0)], table_promotion_exclusion_list=[{"source_type": "Item", "source": "Z"}])
+        self.site.items.append({**self.site.items[0], "name": "Z", "item_name": "Z name"})
+        self.press()
+        self.assertEqual([i["item"] for i in self.site.funding["check_items"]], ["X"])
+        self.assertFalse([c for c in self.site.calls if len(c) == 4 and '"Z"' in c[2]])
+
     def test_c7_the_last_like_promotion_by_store(self):
         self.site.funding["like_funding"] = "SPF-0"
         self.press()

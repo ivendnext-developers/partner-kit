@@ -106,6 +106,30 @@ class LeftOut(unittest.TestCase):
             self.assertEqual({k: v for k, v in out.items() if k != "summary"}, {k: v for k, v in whole.items() if k != "summary"}, terms)
             self.assertEqual(out["summary"], whole["summary"])
 
+    def test_a_claim_follows_every_return_and_order_of_goods_left_out_since(self):
+        # on the offer before the cheese was left out: 3 sold and 1 brought back; an order of 2 changed to 1; an order of 2 canceled; and an order of
+        # 2 milk and 1 cheese whose milk was canceled after the last day
+        def shop(*out):
+            s = self.shop(*out)
+            cheese = lambda n: shape(A, n, 20.0 * n, item=CHEESE, list_rate=200, rate=180)  # noqa: E731
+            s.rows_sold += [cheese(3), cheese(2), cheese(1), cheese(2), cheese(1), shape(A, 2, 20.0)]
+            s.till["during"] += [{"item": MILK, "store": A, "units": 2, "sales": 180}]
+            s.changes = [{"name": "O2", "previous": "O1", "day": "2026-12-04"}]
+            back = lambda n, sale, item, qty, day: [line(n, qty, day=day, item=item)]  # noqa: E731
+            of = lambda sale, qty, name="L1", idx=1: line(sale, qty, rate=180, item=CHEESE, name=f"{sale}-{name}", list_rate=200, idx=idx)  # noqa: E731
+            s.sold_lines = [of("S1", 3), of("O1", 2), of("O2", 1), of("O3", 2), line("O4", 2, name="O4-L1"), of("O4", 1, "L2", 2),
+                            *back("R3", "O3", CHEESE, -2, "2026-12-03"), *back("R4", "O4", MILK, -2, "2026-12-09")]
+            s.sold_rows = [{**promo_row(p, n, 20 * n), "item": CHEESE} for p, n in (("S1", 3), ("O1", 2), ("O2", 1), ("O3", 2))] + [promo_row("O4", 2, 20), {**promo_row("O4", 1, 20, 2), "item": CHEESE}]
+            s.returns = [{"name": "R1", "return_against": "S1", "source_line": "S1-L1", "qty": -1, "item": CHEESE}, {"name": "R3", "return_against": "O3", "source_line": "O3-L1", "qty": -2, "item": CHEESE},
+                         {"name": "R4", "return_against": "O4", "source_line": "O4-L1", "qty": -2, "item": MILK}]
+            s.cancels = [{"name": "R3", "sale": "O3", "item": CHEESE, "units": -2}, {"name": "R4", "sale": "O4", "item": MILK, "units": -2}]
+            return s
+        _says, _f, whole = self.press(shop())
+        _says, f, c = self.press(shop(ITEM))
+        self.assertEqual(({x["item"]: x["units"] for x in c["lines"] if x["store"] == A}, c["returned_units"], c["claim_amount"]), ({MILK: 10, CHEESE: 4}, 3, 38))   # 3 - 1, 1, and 1 of the order part canceled
+        self.assertEqual(c, whole)
+        self.assertEqual((f["units"], f["sales"]), (15, 1350))                                     # the milk canceled is out of the results
+
     def test_the_margin_has_what_the_supplier_pays_on_its_own_goods(self):
         for terms, paid, claimed in (({"basis": spf.SHARE, "share": 50}, 6, 36), ({"basis": spf.FIXED, "fixed_sum": 25}, 25, 25), ({"cap": 32}, 30, 32), ({"cap": 20}, 20, 20)):
             _says, f, c = self.press(self.shop(ITEM, late=True, **terms))

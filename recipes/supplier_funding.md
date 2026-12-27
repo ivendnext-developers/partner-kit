@@ -37,7 +37,7 @@ Its *Status* is *Proposed* until the supplier accepts, then *Agreed*. The press 
 **Work out** writes, in one save (its answer starts with what happened to the claim):
 
 - the promotion's description and dates;
-- the **results** for the funded items at the promotion's stores in its dates, without the goods that the promotion leaves out: units, how many of them were on the promotion, sales before tax, sales, the discount the promotion gave, the funding, the net cost (discount less funding), and the cost and the margin with funding. They also include the units in the same number of days just before, the **lift** on them (*+12.5%*, or *No sales before* when nothing sold in those days, as on a new item: there is nothing to compare), and the last similar promotion's units and funding as the **forecast**;
+- the **results** for the funded items at the promotion's stores in its dates, without the goods that the promotion leaves out: units, the units the promotion priced, sales before tax, sales, the discount the promotion gave, the funding, the net cost (discount less funding), and the cost and the margin with funding. They also include the units in the same number of days just before, the **lift** on them (*+12.5%*, or *No sales before* when nothing sold in those days, as on a new item: there is nothing to compare), and the last similar promotion's units and funding as the **forecast**;
 - **after the offer:** the change on [the same days last year](#after-the-offer), each store's figures, and how many sales and customers used it;
 - the **clashes:** every other active promotion on a funded item, at a shared store, on a shared day;
 - a **summary** in one paragraph.

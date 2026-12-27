@@ -781,7 +781,7 @@ class Service:
                "clashes": clashes, **after}
         check = None
         if early and "check_units" in doc and not send:      # a site not yet updated has no place for it, and no right on the prices
-            check = self.before_start(door, doc, terms, promo, got, item_rows, items, stores, today, currency, t)
+            check = self.before_start(door, doc, terms, promo, got, item_rows, goods, stores, today, currency, t)
             new.update({k: v for k, v in check.items() if k != "_says"}, lift_words=offer.NOT_STARTED, summary=spf.not_started(promo, clashes))
         claim_doc, claim_word = None, ""
         ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)

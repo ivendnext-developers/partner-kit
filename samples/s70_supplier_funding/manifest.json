@@ -1009,14 +1009,14 @@
      "label": "Units sold",
      "read_only": 1,
      "in_list_view": 1,
-     "description": "The funded items at the promotion's stores in its dates, returns taken off, with or without the promotion. An order counts once, when it is placed."
+     "description": "The funded items at the promotion's stores in its dates, returns taken off, with or without the promotion. Goods the promotion leaves out are not in them. An order counts once, when it is placed."
     },
     {
      "fieldname": "promo_units",
      "fieldtype": "Float",
      "label": "Units on the promotion",
      "read_only": 1,
-     "description": "Of the units sold, those the promotion priced: the bought and the discounted units of each deal, returns taken off. A line with a markdown, the staff rate or a coupon on top counts none. A claim per unit sold is worked out on these."
+     "description": "The units the promotion priced: the bought and the discounted units of each deal, returns taken off. A line with a markdown, the staff rate or a coupon on top counts none. A claim per unit sold is worked out on these, so goods left out after some had sold on the promotion stay in."
     },
     {
      "fieldname": "sales",
@@ -1097,7 +1097,7 @@
      "label": "Margin with funding",
      "read_only": 1,
      "options": "currency",
-     "description": "Sales less cost, plus funding."
+     "description": "Sales less cost, plus what the supplier pays on those units."
     },
     {
      "fieldname": "units_before",
