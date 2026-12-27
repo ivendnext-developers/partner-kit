@@ -75,7 +75,7 @@ The tests: `python3 -m unittest discover -s samples/s97_stamp_cards/tests -p 'te
 
 - Make a coupon, 50% off one item group, and a campaign that starts today: 20 for one stamp, 2 stamps for the coupon. Choose **Start**.
 - Sell 40.00 to a named customer. The screen after payment says *+2 stamps. You hold 2.*, and so does the receipt.
-- Press **Stamp card**. Then enter the coupon's code on a new sale for the same customer: it is taken. On a sale for another customer it is refused at once.
+- Press **Stamp card**. Then enter the coupon's code on a new sale for the same customer, under 20.00: it is taken. Pay it. On a sale for another customer it is refused at once.
 - Return the first sale, and press **Stamp card** again: *This customer has 2 stamps to make up.*
 - Open the customer's **Stamp card** in Desk, read *Worked out from*, and open *Page link* on your phone.
 - Close the till day when you are done.

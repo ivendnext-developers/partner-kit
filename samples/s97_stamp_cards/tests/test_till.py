@@ -75,6 +75,11 @@ class KeyTest(unittest.TestCase):
         w.press()
         self.assertEqual([c["campaign"] for c in w.cards], ["Spring stamps"])
 
+    def test_a_campaign_for_each_of_many_stores(self):
+        own = [campaign(name=f"A store {i:02d}", title=f"A store {i:02d}", tills=[{"pos_profile": f"Till {i:02d}"}], steps=[{"stamps": 6, "coupon": f"C{i}", "reward": "x"}]) for i in range(30)]
+        w = nine(*own, campaign(tills=[{"pos_profile": standin.TILL}]))
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps."), w.press())
+
     def test_a_reward_no_longer_given_is_not_offered(self):
         w = nine()
         w.inactive.add("HALF6")

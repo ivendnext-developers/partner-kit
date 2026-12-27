@@ -132,7 +132,7 @@ class Service:
     def running(self, site: str, door, company, till, left) -> list[stc.Campaign]:
         """The campaigns giving today at this till, the one that ends first first."""
         rows = {r["name"]: r for r in self.campaigns(site, door, left) if r.get("company") == company and stc.open_on(r, self.today())}
-        found = self.together(*(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in sorted(rows)[:10])) if rows else []
+        found = self.together(*(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in sorted(rows))) if rows else []
         return sorted((c for c in found if c.giving and not c.wrong and c.serves(till)), key=lambda c: (c.swap, c.name))
 
     def work_out(self, door, c: stc.Campaign, customer: str, group: str | None, left, exchange=None, exponent: int = 2) -> tuple[stc.Card, bool, list]:

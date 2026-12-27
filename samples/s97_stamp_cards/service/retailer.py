@@ -15,6 +15,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -158,12 +159,15 @@ class Site:
         return True
 
     def show_on_card(self, name: str, body: dict, left):
-        """A save nothing is decided from: when another call saves the same card at that moment, its figures stand and this answer goes on."""
+        """A save nothing is decided from, so a refused one costs no answer: when another call saves the same card at that moment its figures stand, and any
+        other refusal goes to the service's log."""
         try:
             self.save_card(name, body, left)
         except SiteError as e:
             if e.code != 417:
                 raise
+            if e.kind != "TimestampMismatchError":
+                print(json.dumps({"error": str(e)[:120]}), file=sys.stderr, flush=True)
 
     def save_card(self, name: str, body: dict, left):
         """The answer holds only what the site refused, and why: it says 200 to a refusal."""
