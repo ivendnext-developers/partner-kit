@@ -118,6 +118,10 @@ class EachShopsOwnRule(unittest.TestCase):
     def check(self, raw, secret, site):
         return self.svc.handle("POST", "/rgd/check", {**signed(raw, secret), "X-iVendNext-Site": site}, raw)
 
+    def try_connection(self, secret, site):
+        raw = b'{"test":1}'          # the site's own Test connection
+        return self.svc.handle("POST", "/rgd/check", {**signed(raw, secret), "X-iVendNext-Site": site, "X-iVendNext-Test": "1"}, raw)
+
     def verdict(self, ctx, secret, site):
         code, out = self.check(body(ctx), secret, site)
         self.assertEqual(code, 200, out)
@@ -155,10 +159,12 @@ class EachShopsOwnRule(unittest.TestCase):
         self.assertEqual(self.verdict(ctx, "secret-of-a", A), "refuse")
         self.assertEqual(len(self.api.reads), 1)
 
-    def test_canary_a_key_the_shop_refuses_is_refused_in_words_that_say_so(self):
+    def test_canary_a_key_the_shop_refuses_is_down_never_a_verdict(self):
         self.api.by_key["key-of-a"] = app.KeyRefused("the shop answered 403")
-        self.assertEqual(self.check(body(), "secret-of-a", A), (200, {"verdict": "refuse", "reason": app.KEY_REFUSED}))
-        self.assertTrue(0 < len(app.KEY_REFUSED) <= rule.TEXT_MAX)
+        self.assertEqual(self.check(body(), "secret-of-a", A), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.try_connection("secret-of-a", A), (403, {"error": app.NOT_CONNECTED}))
+        self.api.by_key["key-of-a"] = RECORDS         # Connect again: the rule holds at once, nothing of the refusal is kept
+        self.assertEqual(self.verdict(context(lines=(("WINE-RESERVE", "Wine"),)), "secret-of-a", A), "refuse")
 
     def test_canary_the_rule_is_kept_a_minute_then_read_again(self):
         self.verdict(context(), "secret-of-a", A)
@@ -177,11 +183,17 @@ class EachShopsOwnRule(unittest.TestCase):
         self.assertEqual(self.verdict(context(lines=(("CIGAR-BOX", "Tobacco"),)), "secret-of-a", A), "refuse")
         self.assertEqual([r[1] for r in self.api.reads], ["key-of-a", "key-of-a2"])
 
-    def test_canary_a_shop_with_no_user_key_yet_is_refused_in_words_that_say_so(self):
+    def test_canary_a_shop_with_no_user_key_yet_is_down_never_a_verdict(self):
         self.connect(A, "secret-of-a", {})
-        self.assertEqual(self.check(body(), "secret-of-a", A), (200, {"verdict": "refuse", "reason": app.NOT_SET_UP}))
+        self.assertEqual(self.check(body(), "secret-of-a", A), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.try_connection("secret-of-a", A), (403, {"error": app.NOT_CONNECTED}))
         self.assertEqual(self.api.reads, [])
-        self.assertTrue(0 < len(app.NOT_SET_UP) <= rule.TEXT_MAX)
+
+    def test_a_test_call_passes_only_where_a_sale_could_be_judged(self):
+        self.assertEqual(self.try_connection("secret-of-a", A), (200, {"test": "ok", "point": app.KEY}))
+        self.assertEqual(self.try_connection("not-the-secret", A)[0], 401)
+        self.api.by_key["key-of-b"] = app.ShopUnreadable("URLError")
+        self.assertEqual(self.try_connection("secret-of-b", B), (503, {"error": "unavailable"}))
 
     def test_canary_a_shop_that_cannot_be_read_is_down_not_allowed(self):
         self.api.by_key["key-of-a"] = app.ShopUnreadable("URLError")
