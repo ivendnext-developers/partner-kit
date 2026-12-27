@@ -63,6 +63,7 @@ CANARIES = [
     ("a sale with no bill reads the kept list", S, "self.clock() - kept[0] > KEEP_S:", "True:", C + "a_sale_with_no_bill_reads_nothing_once_the_list_is_kept"),
     ("a sale that names a bill reads it fresh", S, "items = self.bill_items(door, site, bool(named)) if lines else {}", "items = self.bill_items(door, site, False) if lines else {}", C + "a_biller_added_a_minute_ago_is_known_on_a_sale_that_names_a_bill"),
     # the page
+    ("the page names the item as the basket does", S, '.get("item_name") or b["item"], 60)', '.get("name") or b["item"], 60)', G + "open_look_up_and_use"),
     ("an offer is the service's own", S, "        if not offer or offer.get(\"nonce\") != ctx[\"nonce\"]:", '        offer = offer or json.loads(_unb64((body.get("offer") or "").split(".")[0] or "e30"))\n        if not offer.get("nonce"):', G + "an_offer_that_was_changed_or_is_another_pages_is_not_taken"),
     ("the masked name is never kept", S, '"account": got.account, "owed": got.owed,', '"account": got.account + got.name, "owed": got.owed,', G + "open_look_up_and_use"),
     ("a page that ran out", S, 'or self.now() > ctx["exp"]:', "or False:", G + "what_the_cashier_reads_instead"),

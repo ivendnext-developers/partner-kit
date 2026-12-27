@@ -48,7 +48,7 @@ KEPT_FOR_GOOD = "No refund: the biller keeps this payment. Tell the customer."
 NOT_CLEAR = "The biller has not answered, so this payment may have gone through. Press Cancel code again later."
 # the check before payment: what to do next, 140 characters at most
 TWO_BILLS = "One bill a sale. Take the second bill on a sale of its own."
-LOOK_FIRST = "Look the bill's account up first: press Bill account, on a counter or tablet till."
+LOOK_FIRST = "Look the bill's account up first: press Bill account. If this screen has no such button, take the bill on a new sale at a counter till."
 LOOK_AGAIN = "Another account was looked up after this one. Press Bill account and look it up again."
 MONEY_CHANGED = "The sale's currency changed after the lookup. Press Bill account and look it up again."
 NO_DISCOUNT = "A discount can't be taken with a bill. Take the discount off, or take the bill on a sale of its own."

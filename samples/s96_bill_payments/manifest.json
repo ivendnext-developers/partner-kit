@@ -30,6 +30,7 @@
   {
    "name": "PP BIL Biller",
    "autoname": "field:biller_name",
+   "title_field": "biller_name",
    "search_fields": "item,company",
    "sort_field": "creation",
    "sort_order": "DESC",
@@ -40,11 +41,9 @@
      "fieldname": "biller_name",
      "fieldtype": "Data",
      "label": "Biller",
-     "in_list_view": 1,
      "reqd": 1,
      "unique": 1,
      "set_only_once": 1,
-     "columns": 3,
      "description": "As your customers know it. It prints on the receipt."
     },
     {
@@ -66,7 +65,7 @@
      "label": "Account the money is held in",
      "options": "Account",
      "reqd": 1,
-     "link_filters": "[[\"Account\", \"root_type\", \"=\", \"Liability\"], [\"Account\", \"is_group\", \"=\", 0], [\"Account\", \"account_type\", \"!=\", \"Payable\"], [\"Account\", \"account_type\", \"!=\", \"Receivable\"]]",
+     "link_filters": "[[\"Account\", \"root_type\", \"=\", \"Liability\"], [\"Account\", \"is_group\", \"=\", 0], [\"Account\", \"account_type\", \"not in\", [\"Payable\", \"Receivable\"]]]",
      "description": "A Liabilities account of the company that takes the bill. The money is not your sales income."
     },
     {
@@ -96,7 +95,7 @@
      "columns": 1,
      "permlevel": 1,
      "read_only": 1,
-     "description": "The till takes this biller's bills. Press Set up and check."
+     "description": "Set up and check ticks it. While it is ticked, your tills take this biller's bills."
     },
     {
      "fieldname": "stop_taking",
@@ -646,7 +645,7 @@
      "fieldtype": "Link",
      "label": "Bill payment",
      "options": "PP BIL Bill Payment",
-     "description": "Open it for the whole account number.",
+     "description": "Open it first: if it reads Cancelled, the biller has given it back since. It holds the whole account number.",
      "permlevel": 1,
      "read_only": 1
     },

@@ -808,7 +808,8 @@ class Service:
             raise Told("Add the bill's item to the sale first, then press Bill account.")
         if len(mine) > 1:
             raise Told(bills.TWO_BILLS)
-        b, item = items[mine[0]["item_code"]], bills.cut(mine[0].get("item_name") or mine[0]["item_code"], 60)
+        b = items[mine[0]["item_code"]]
+        item = bills.cut((named(door, "Item", ["name", "item_name"], "name", [b["item"]]) or [{}])[0].get("item_name") or b["item"], 60)     # as the basket shows it
         if not bills.num(b["ready"]) or bills.num(b["stop_taking"]):
             raise Told(f"{b['name']}'s bills can't be taken yet. {TAKE_OFF.format(item=item)} Tell head office.")
         return b, item

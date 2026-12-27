@@ -417,7 +417,7 @@ class PageTest(Quiet):
         return out
 
     def test_open_look_up_and_use(self):
-        self.assertEqual({k: self.api("open")[k] for k in ("biller", "typed_as", "item")}, {"biller": "Kingsbury Power", "typed_as": "Account number", "item": self.w.item})
+        self.assertEqual({k: self.api("open")[k] for k in ("biller", "typed_as", "item")}, {"biller": "Kingsbury Power", "typed_as": "Account number", "item": "Electricity bill"})
         got = self.api("lookup", account=" 5550 1234 ")
         self.assertEqual((got["account"], got["name"], got["owed"], got["takes"]), ("55501234", "T*** Moyo", "250.37 AED", "between 5.00 AED and 250.37 AED"))
         self.assertEqual(self.site.kept[bills.PAYMENT], {})                              # a lookup alone leaves nothing
@@ -428,6 +428,7 @@ class PageTest(Quiet):
         (nonce, result), = self.site.answers
         self.assertEqual((nonce, result["sale_attributes"]), ("0" * 32, [{"sale_attribute": "Bill reference", "attribute_value": f"{rec['name']} · Kingsbury Power ending 1234 · 250.37 AED owed"}]))
         self.assertLessEqual(len(result["message"]["body"]), 280)
+        self.assertIn("tap Electricity bill, Open price", result["message"]["body"])          # the name the basket shows, not the item's code
 
     def test_what_the_cashier_reads_instead(self):
         for body, want in (({"ctx": self.ctx(lines=[])}, "Add the bill's item"), ({"ctx": self.ctx(lines=[{"item_code": self.w.item}] * 2)}, "One bill a sale"), ({"ctx": self.ctx("other")}, app.CLOSE_AGAIN), ({"ctx": "x"}, app.CLOSE_AGAIN),

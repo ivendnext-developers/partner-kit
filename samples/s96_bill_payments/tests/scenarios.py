@@ -166,7 +166,7 @@ def stand_in(at="2026-12-24 10:00:00"):
     site = standin.Site(at)
     boss = site.door("boss")
     site.kept["Account"]["Held for Kingsbury - DXB"] = {"name": "Held for Kingsbury - DXB", "root_type": "Liability", "account_type": "", "is_group": 0, "disabled": 0, "company": "Northgate"}
-    site.kept["Item"]["POWER-BILL"] = {"name": "POWER-BILL", "disabled": 0, "is_stock_item": 0, "custom_is_gift_card": 0, "custom_change_price": 1, bills.TICK: 1, "modified": site.now(),
+    site.kept["Item"]["POWER-BILL"] = {"name": "POWER-BILL", "item_name": "Electricity bill", "disabled": 0, "is_stock_item": 0, "custom_is_gift_card": 0, "custom_change_price": 1, bills.TICK: 1, "modified": site.now(),
                                       "item_defaults": [{"name": "d1", "company": "Northgate", "income_account": "Held for Kingsbury - DXB"}], "taxes": [{"item_tax_template": "Zero"}]}
     site.kept["POS Profile"]["Till 1"] = {"name": "Till 1", "company": "Northgate", "income_account": None, "disabled": 0}
 
