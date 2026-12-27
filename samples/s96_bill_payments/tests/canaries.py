@@ -76,6 +76,7 @@ CANARIES = [
     ("a trial bill is not owed to anybody", S, ', ["trial", "=", 0], *filters]', ", *filters]", P + "a_trial_bill_is_nothing_to_pay_a_biller"),
     # from the reviews
     ("another company's store takes no bill of this biller", R, ' or num(b["stop_taking"]) else "at this store" if other_company(b, ctx.get("company")) else', ' or num(b["stop_taking"]) else', H + "each_slip_is_stopped_in_words_that_say_what_to_do"),
+    ("a simulator has no address to reach", R, 'elif connection["kind"] == SERVICE and not reached:', "elif not reached:", Y + "a_trial_biller_gets_ready_and_stays_ready_on_the_hosted_service"),
     ("nor does its page", S, ' or bills.other_company(b, ctx["sale"].get("company")):', ":", G + "another_companys_store"),
     ("only the newest lookup is paid, the check up or down", S, 'why = "" if not newest or newest[0]["name"] == lookup["name"] else bills.NOT_NEWEST', 'why = ""', B + "an_account_looked_up_before_the_newest_is_not_paid"),
     ("a sale the till never got through for is taken up", S, "        self.missed({b[\"item\"]: str(b[\"creation\"]) for b in found.values() if b[\"item\"] in ticked})\n", "", P + "a_sale_the_till_never_got_through_for_is_taken_up"),

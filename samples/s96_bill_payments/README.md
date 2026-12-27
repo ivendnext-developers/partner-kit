@@ -47,7 +47,7 @@ More: the [recipe](../../recipes/bill_payments.md).
 
 1. **The roles.** *Bill payments manager* for head office, *Bill payments reader* for finance. A reader sees the payments and *Bills by day*, and of an account number only its last four characters.
 2. **An account** for each biller, under Liabilities. A *Biller* serves one company: a second company needs its own item and *Biller*, with a name of its own. Its *Account Type* is not *Payable* or *Receivable*.
-3. **An item** made for each biller, never one already sold as something else, with **Maintain Stock** unticked, no price, and in *Taxes* a 0% item tax template that names every tax account the stores charge.
+3. **An item** made for each biller, never one already sold as something else, with **Maintain Stock** unticked, no price, and in *Taxes* a 0% item tax template that names every tax account the stores charge, with 0 typed in each **Rate** (a blank Rate is not 0). Put all bill items in one item group of their own. Where a POS Profile lists the item groups it sells, add that group to it, or the till says *not sold at this till*.
 4. **A *Biller*:** its name, that item and that account, and under *Payment methods not taken* every method that gives a discount.
 5. **A *Biller connection*,** by an administrator: *Simulator* for a trial biller of its own, or *Biller service* with the partner's address and key.
 6. **Set up and check** on the *Biller*. It ticks *Open Price* on the item and sets the item's account, two things the Item form does not let a person do for such an item, and says what is still missing.
@@ -105,6 +105,10 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 The app's prefix is a setting (`BIL_PREFIX`); `tools/manifest/rename.py` makes your copy in one step.
 
 ## Versions
+
+### 0.1.1
+
+- **A trial biller gets *Ready* on a hosted service.** **Set up and check** told a *Simulator* connection that its address is not one on the internet, so a trial could not start. A copy run for one retailer was not affected. In a copy of 0.1.0, take `bills.py` again.
 
 ### 0.1.0
 
