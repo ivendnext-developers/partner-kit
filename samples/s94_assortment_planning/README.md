@@ -184,6 +184,8 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 
 - **A press stops before Desk does.** Desk waits ten seconds. On a site that answers slowly, *Send for approval* on the form could take 14: Desk said that nothing had answered, while the change went to its approver. What is not read in the first half of the press, or not written near its end, is now left to the next pass, and the answer says so.
 - **Start the levels now** in many stores starts those it can in one press, and says how many are left.
+- **A similar item chosen after *Plan it by color*** reaches the colors that have none. It stayed on the style, so the colors started no reorder level.
+- The pages name *Planning*, where a planner finds them, and a window that says what was sent opens at its top.
 
 ### 0.12.1
 

@@ -44,6 +44,7 @@ class ManifestTest(unittest.TestCase):
                 if f.endswith((".py", ".js", ".html")):
                     with open(os.path.join(folder, f), encoding="utf-8") as h:
                         text = h.read()
+                    self.assertNotIn("from the menu", text, f)
                     for name in ("Range change", "Store cluster", "Share rule", "Open to buy", "Send to stores", "Range plan"):
                         self.assertNotIn(f"{name}, in the menu", text, f)
 

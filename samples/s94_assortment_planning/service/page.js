@@ -370,7 +370,7 @@
     if (!all.length) list.appendChild(make("li", "ivn-muted", "No lines yet. Press a cell in the grid, or tick rows and choose Add to or Take out of."));
     $("undo-last").textContent = S.last.length > 1 ? "Undo the last " + n(S.last.length) + " lines" : "Undo the last line";
     if (now && now[3]) warns.appendChild(make("div", "rng-info", "A starting range: no reorder level starts, none stops, and no store gets a notice."));
-    var none = {}; all.forEach(function (x) { var r = S.index && S.index[x.item]; var k = S.grid && S.view === "cluster" && !x.store ? S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster) : -1; if (x.does === "Add" && !x.color && r && k >= 0 && !S.grid.unread && quietAt(r, k) && !x.similar_item && !x.first && !(now && now[3])) none[r[1] + " in " + x.cluster] = 1; });
+    var none = {}; all.forEach(function (x) { var r = S.index && S.index[x.item]; var k = S.grid && S.view === "cluster" && !x.store ? S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster) : -1; if (x.does === "Add" && r && k >= 0 && !S.grid.unread && quietAt(r, k) && !x.similar_item && !x.first && !(now && now[3])) none[r[1] + (x.color ? ", " + x.color : "") + " in " + x.cluster] = 1; });
     none = Object.keys(none); if (none.length) warns.appendChild(make("div", "rng-warn", none.slice(0, 5).join(", ") + (none.length > 5 ? " and " + (none.length - 5) + " more" : "") + (none.length === 1 ? " has" : " have") + " no sales and no similar item, so no reorder level to start from: nothing will be ordered there. Press the cell and pick a similar item."));
     being.forEach(function (d) { warns.appendChild(make("div", "rng-info", d[1] + ": " + (d[5] || "being worked out") + ". It goes to its approver by itself.")); });
     $("send").disabled = !all.length || !!S.sending;
@@ -518,7 +518,7 @@
     $("c-foot").appendChild(button("Use this item", "ivn-btn-primary", function () {
       if (S.box.like === row[0]) { ivnKit.toast("Pick another item than itself."); return; }
       S.like[row[0]] = S.box.like; ivnKit.closeDialog($("d-cell"));
-      var lines = []; for (var k in S.mine) { var x = S.mine[k]; if (x.item === row[0] && !x.color && x.does === "Add" && !x.store) { var at = S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster); if (at >= 0) lines.push({ item: x.item, cluster: x.cluster, store: "", does: "Add", from_date: x.from_date, stop_on: x.stop_on, last_day: x.last_day, similar_item: S.box.like, seen: seen(row[8][at]) }); } }
+      var lines = []; for (var k in S.mine) { var x = S.mine[k]; if (x.item === row[0] && (!x.color || !x.similar_item) && x.does === "Add" && !x.store) { var at = S.grid.clusters.map(function (c) { return c[0]; }).indexOf(x.cluster); if (at >= 0) lines.push({ item: x.item, color: x.color || "", cluster: x.cluster, store: "", does: "Add", from_date: x.from_date, stop_on: x.stop_on, last_day: x.last_day, similar_item: S.box.like, seen: seen(row[8][at]) }); } }
       if (lines.length) save(lines, []); else { draw(); if (S.box.like) ivnKit.toast("It is kept with the item once you add it to a cluster."); }
     }));
   }
@@ -695,7 +695,7 @@
   function view(v) { S.view = v; $("see-buy").setAttribute("aria-pressed", v === "buy" ? "true" : "false"); show("buy-pick", v === "buy"); $("see-clusters").setAttribute("aria-pressed", v === "cluster" ? "true" : "false"); $("see-store").setAttribute("aria-pressed", v === "store" ? "true" : "false"); show("store-pick", v === "store"); show("cluster-pick", v === "cluster"); ["plan", "one", "first", "strip", "banner"].forEach(function (x) { show(x, false); }); load(true); }
 
   function opened(a, q) {
-    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open Range plan again." : "Open Range plan from the menu in iVendNext Desk.")); return; }
+    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open Range plan again." : "Open Range plan in iVendNext Desk.")); return; }
     ["t", "plans", "user", "home", "usual", "lasts", "ahead", "days", "most", "elsewhere"].forEach(function (k) { S[k] = a[k]; }); S.day = a.today; S.all = a.clusters; S.change = q.get("change") || "";
     if (a.theme) ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang);
     S.tree = {}; var stack = [], at = 0; a.groups.forEach(function (g) { while (stack.length > g[1]) S.tree[stack.pop()][1] = at; S.tree[g[0]] = [++at, 0]; stack.push(g[0]); }); while (stack.length) S.tree[stack.pop()][1] = at;
@@ -729,7 +729,7 @@
     $("title").addEventListener("change", function () { S.title = this.value.trim(); });
     $("undo-last").addEventListener("click", function () { var l = S.last; S.last = []; save([], l); }); $("send").addEventListener("click", send); $("store-send").addEventListener("click", send);
     search($("c-like"), function (code) { S.box.like = code; });
-    if (!ctx) { note("Open Range plan from the menu in iVendNext Desk."); return; }
+    if (!ctx) { note("Open Range plan in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx, cluster: q.get("cluster") || "", change: q.get("change") || "" }).then(function (a) { note(""); opened(a, q); });
   }
 

@@ -111,6 +111,13 @@ class PageTest(unittest.TestCase):
     def test_a_similar_item_answers_the_missing_level(self):
         self.assertEqual(self.run_("tally", grid=GRID, lines=[line("runner 2", similar_item="runner")])["tally"]["nolevel"]["items"], 1)      # kids alone
 
+    def test_a_similar_item_chosen_after_the_colors_reaches_them(self):
+        # planned color by color first: the style has no line of its own, and each color starts from what is chosen now; one that has its own keeps it
+        mine = [{**line("runner 2", name=f"L{i}", color=c), "similar_item": own} for i, (c, own) in enumerate((("Blue", ""), ("Black", ""), ("Sand", "kids")))]
+        at = next(i for i, r in enumerate(GRID["rows"]) if r[0] == "runner 2")
+        out = self.run_("like", grid=GRID, lines=mine, row=at, like="runner", answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        self.assertEqual(sorted((x["color"], x["similar_item"], x["cluster"]) for x in sent(out, "lines")["put"]), [("Black", "runner", "Main street"), ("Blue", "runner", "Main street")])
+
     def test_a_similar_item_in_somebody_elses_change_counts_too(self):
         rows = [row("runner 2", [None, NONE, {"w": [["sam@ace.example", 1, "2027-03-01", "", "", 1, "Spring", like]]}], [None, NONE], new=1) for like in ("runner", "")]
         self.assertEqual([self.run_("tally", grid={**GRID, "rows": [r]})["tally"]["nolevel"]["items"] for r in rows], [0, 1])

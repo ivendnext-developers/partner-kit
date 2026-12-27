@@ -28,7 +28,7 @@
   function tell(title, parts) {
     $("s-title").textContent = title; var b = put($("s-body"));
     parts.filter(Boolean).forEach(function (p) { if (Array.isArray(p)) { var ul = make("ul", "rng-list"); p.forEach(function (x) { var li = make("li", "", x); li.dir = "auto"; ul.appendChild(li); }); b.appendChild(ul); } else { var x = make("p", "", p); x.dir = "auto"; b.appendChild(x); } });
-    ivnKit.openDialog($("d-said"));
+    ivnKit.openDialog($("d-said")); $("d-said").scrollTop = 0; b.scrollTop = 0;
   }
 
   /* ── cases: an item sent in whole cases is shown and typed in cases ── */
@@ -280,7 +280,7 @@
   }
 
   function opened(a) {
-    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open Send to stores again." : "Open Send to stores from the menu in iVendNext Desk."), a.state !== "late"); return; }
+    if (a.state !== "ok") { note(a.why || (a.state === "late" ? "This page was open for a long time. Open Send to stores again." : "Open Send to stores in iVendNext Desk, on Planning."), a.state !== "late"); return; }
     if (a.theme) ivnKit.applyTheme(a.theme); ivnKit.applyDir(a.lang); if (a.elsewhere) { note(a.elsewhere); return; }
     S.t = a.t; S.today = a.today; S.open = a.open; a.warehouses.forEach(function (w) { $("place").appendChild(option(w[0], w[0] + (w[1] ? " (a store)" : ""))); });
     var kept = ""; try { kept = window.localStorage.getItem("rng:place") || ""; } catch (e) { kept = ""; } if (a.warehouses.some(function (w) { return w[0] === kept; })) $("place").value = kept;
@@ -295,7 +295,7 @@
     $("receipt").addEventListener("change", goods); $("group").addEventListener("change", goods); $("goods-q").addEventListener("input", drawGoods); $("make").addEventListener("click", begin);
     $("title").addEventListener("change", function () { var name = S.doc.name, t = this.value.trim(); if (t) inTurn(function () { return post("out_set", { name: name, items: [], title: t }).then(function (a) { if (a.state !== "ok") note(a.why || "The name was not saved. Type it again.", true); else if (S.doc && S.doc.name === name) { S.doc.allocation_title = t; S.open.forEach(function (o) { if (o[0] === name) o[1] = t; }); list(); } }); }); });
     $("rest").addEventListener("change", function () { setRest(this.value); }); $("who-copy").addEventListener("click", copyWho); $("by").addEventListener("change", function () { if (S.doc) again(); }); $("again").addEventListener("click", again); $("send").addEventListener("click", send); $("size").addEventListener("change", function () { S.size = this.value; drawStores(); });
-    if (!ctx) { note("Open Send to stores from the menu in iVendNext Desk."); return; }
+    if (!ctx) { note("Open Send to stores in iVendNext Desk, on Planning."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });
   }
   function again() { var by = $("by").value; S.saving.then(function () { work(S.doc.name, by); }); }

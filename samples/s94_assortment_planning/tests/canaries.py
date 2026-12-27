@@ -324,6 +324,7 @@ CANARIES = [
     ("a line changed in Desk has its own sales read", S, '.get("noted") == rng.key_of(x["item"], x.get("cluster"), x.get("store")) for x in lines)', '.get("noted") for x in lines)', PS + "test_a_line_changed_in_desk_has_its_own_sales_read"),
     ("a size made after a store's own line is named there", PG, "(got := fresh.get((i, store), {})).get(\"fresh\", []), cells", "[(got := {})][:0], cells", "test_page.StoreTest.test_a_size_made_after_the_stores_own_line_is_named_there"),
     ("a new color starts like its own style's best", R, "if same and (same != item or any(figure(", "if same or (same != item or any(figure(", PR + "test_a_color_made_after_the_plan_starts_like_its_own_styles_best"),
+    ("page: a similar item chosen after the colors reaches them", PJ, "(!x.color || !x.similar_item) && x.does", "!x.color && x.does", J + "test_a_similar_item_chosen_after_the_colors_reaches_them"),
     ("page: an item needs a similar one where it never sold", PJ, "&& quietAt(row, k) && !likeOf(row)) out.nolevel", "&& quiet(row) && !likeOf(row)) out.nolevel", J + "test_an_item_that_sells_elsewhere_still_needs_a_similar_one_where_it_never_sold"),
     ("page: nothing is said of sales not read", PJ, "if (S.grid.unread && !c[1]) return [", "if (false) return [", J + "test_nothing_is_said_of_sales_that_were_not_read"),
     ("page: one save after the other", PJ, "if (S.saves.length === 1) saveNext(); }", "saveOne(lines, drop, done); }", J + "test_two_quick_presses_are_one_change"),
