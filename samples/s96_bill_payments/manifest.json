@@ -1,0 +1,1433 @@
+{
+ "manifest_version": 2,
+ "app": "pp_bil",
+ "prefix": "PP BIL",
+ "title": "Bill payments",
+ "version": "0.1.0",
+ "publisher": "Partner Programme sample",
+ "description": "A customer pays a bill they owe somebody else (power, water, a phone account) at iVendNext POS. The cashier adds the biller's bill item, looks the account up on the app's page, types what the customer pays and takes payment with the rest of the sale. Once the sale is paid, the app's service pays the biller, and the receipt prints the biller's reference under the line. The money is a line booked to the biller's own liability account with no tax, not the store's sale. One bill is paid once, for the amount on the receipt, to the account looked up on that sale; where any of these would differ, nothing is paid and the line is refunded. A paid bill is refunded only when the biller gives it back, or head office records that it did, on a query with a workflow whose steps are the retailer's to change. Bills by day says what to pay each biller.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/bil/account/",
+  "https://host.docker.internal:8125/bil/check",
+  "https://host.docker.internal:8125/bil/fulfil",
+  "https://host.docker.internal:8125/bil/setup"
+ ],
+ "doctypes": [
+  {
+   "name": "PP BIL Biller Method",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "mode_of_payment",
+     "fieldtype": "Link",
+     "label": "Payment method",
+     "options": "Mode of Payment",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Biller",
+   "autoname": "field:biller_name",
+   "title_field": "biller_name",
+   "search_fields": "item,company",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "A company whose bills your customers pay at the till: the item it is rung as, and the account its money is held in.",
+   "fields": [
+    {
+     "fieldname": "biller_name",
+     "fieldtype": "Data",
+     "label": "Biller",
+     "reqd": 1,
+     "unique": 1,
+     "set_only_once": 1,
+     "description": "As your customers know it. It prints on the receipt."
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Bill item",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "Item",
+     "reqd": 1,
+     "unique": 1,
+     "columns": 3,
+     "link_filters": "[[\"Item\", \"is_stock_item\", \"=\", 0], [\"Item\", \"has_variants\", \"=\", 0], [\"Item\", \"custom_is_gift_card\", \"=\", 0], [\"Item\", \"disabled\", \"=\", 0]]",
+     "description": "What the cashier adds to the sale. One item for each biller, with Maintain Stock unticked and no price. After a change, press Set up and check."
+    },
+    {
+     "fieldname": "account",
+     "fieldtype": "Link",
+     "label": "Account the money is held in",
+     "options": "Account",
+     "reqd": 1,
+     "link_filters": "[[\"Account\", \"root_type\", \"=\", \"Liability\"], [\"Account\", \"is_group\", \"=\", 0], [\"Account\", \"account_type\", \"not in\", [\"Payable\", \"Receivable\"]]]",
+     "description": "A Liabilities account of the company that takes the bill. The money is not your sales income. Change it once the tills' day is closed, then press Set up and check."
+    },
+    {
+     "fieldname": "typed_as",
+     "fieldtype": "Data",
+     "label": "What the cashier types",
+     "default": "Account number",
+     "description": "For example: Meter number."
+    },
+    {
+     "fieldname": "methods_not_taken",
+     "fieldtype": "Table MultiSelect",
+     "label": "Payment methods not taken",
+     "options": "PP BIL Biller Method",
+     "description": "A sale with this biller's bill can't be paid by these. List every method that gives a discount."
+    },
+    {
+     "fieldname": "col_state",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "ready",
+     "fieldtype": "Check",
+     "label": "Ready",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 1,
+     "permlevel": 1,
+     "read_only": 1,
+     "description": "Set up and check ticks it. While it is ticked, your tills take this biller's bills."
+    },
+    {
+     "fieldname": "stop_taking",
+     "fieldtype": "Check",
+     "label": "Stop taking its bills",
+     "in_list_view": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "missing",
+     "fieldtype": "Small Text",
+     "label": "What is missing",
+     "depends_on": "missing",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "booked_wrong",
+     "fieldtype": "Small Text",
+     "label": "What went wrong",
+     "depends_on": "booked_wrong",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "Company",
+     "columns": 2,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "checked_on",
+     "fieldtype": "Datetime",
+     "label": "Checked on",
+     "permlevel": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Reader",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "read": 1,
+     "write": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Biller Connection",
+   "autoname": "format:{biller}",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "description": "How a biller is reached: the address and key of the service that looks its accounts up and takes the payments.",
+   "fields": [
+    {
+     "fieldname": "biller",
+     "fieldtype": "Link",
+     "label": "Biller",
+     "in_list_view": 1,
+     "options": "PP BIL Biller",
+     "reqd": 1,
+     "unique": 1,
+     "set_only_once": 1
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Kind",
+     "in_list_view": 1,
+     "options": "Simulator\nBiller service",
+     "reqd": 1,
+     "set_only_once": 1,
+     "description": "Simulator pays nobody: it is for a trial biller of its own. The kind cannot change once it is saved."
+    },
+    {
+     "fieldname": "biller_code",
+     "fieldtype": "Data",
+     "label": "Biller's code",
+     "depends_on": "eval:doc.kind=='Biller service'",
+     "description": "How the service names this biller, if it serves more than one."
+    },
+    {
+     "fieldname": "address",
+     "fieldtype": "Data",
+     "label": "Address",
+     "depends_on": "eval:doc.kind=='Biller service'",
+     "description": "From the partner who runs the service, starting with https://"
+    },
+    {
+     "fieldname": "service_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "depends_on": "eval:doc.kind=='Biller service'",
+     "description": "From the same partner. Only an administrator and this app can read it."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "read": 1
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Bill Payment",
+   "autoname": "hash",
+   "title_field": "biller",
+   "search_fields": "sale,last_four,biller",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "description": "One bill a customer paid at the till: which account, how much, and what the biller said. Its number is the reference the biller gets.",
+   "fields": [
+    {
+     "fieldname": "biller",
+     "fieldtype": "Link",
+     "label": "Biller",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "PP BIL Biller",
+     "columns": 2,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "state",
+     "fieldtype": "Select",
+     "label": "State",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "Looked up\nPosting\nPaid\nRefused\nCancel asked\nCancelled",
+     "default": "Looked up",
+     "reqd": 1,
+     "columns": 2,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Data",
+     "label": "Why it was refused",
+     "depends_on": "reason",
+     "read_only": 1
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "in_list_view": 1,
+     "options": "currency",
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "biller_reference",
+     "fieldtype": "Data",
+     "label": "Biller's reference",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_sale",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 2,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "in_standard_filter": 1,
+     "options": "Warehouse",
+     "read_only": 1
+    },
+    {
+     "fieldname": "pos_profile",
+     "fieldtype": "Link",
+     "label": "POS Profile",
+     "options": "POS Profile",
+     "read_only": 1
+    },
+    {
+     "fieldname": "last_four",
+     "fieldtype": "Data",
+     "label": "Account ends",
+     "in_standard_filter": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "account",
+     "fieldtype": "Data",
+     "label": "Account",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "needs_look",
+     "fieldtype": "Check",
+     "label": "Needs a look",
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "what_differs",
+     "fieldtype": "Small Text",
+     "label": "What to do",
+     "depends_on": "what_differs",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_days",
+     "fieldtype": "Section Break",
+     "label": "Days"
+    },
+    {
+     "fieldname": "sale_day",
+     "fieldtype": "Date",
+     "label": "Sold on",
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "paid_day",
+     "fieldtype": "Date",
+     "label": "Taken by the biller on",
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "back_day",
+     "fieldtype": "Date",
+     "label": "Given back on",
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_lookup",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "owed",
+     "fieldtype": "Currency",
+     "label": "Owed at the lookup",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "least",
+     "fieldtype": "Currency",
+     "label": "Least the biller takes",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "most",
+     "fieldtype": "Currency",
+     "label": "Most the biller takes",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "trial",
+     "fieldtype": "Check",
+     "label": "Trial: nothing was paid",
+     "depends_on": "trial",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_app",
+     "fieldtype": "Section Break",
+     "label": "For the app"
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Bill item",
+     "options": "Item",
+     "read_only": 1
+    },
+    {
+     "fieldname": "line_key",
+     "fieldtype": "Data",
+     "label": "Sale line",
+     "unique": 1,
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "line",
+     "fieldtype": "Data",
+     "label": "Line",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale_ref",
+     "fieldtype": "Data",
+     "label": "Till's own number for the sale",
+     "hidden": 1,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "pos_day",
+     "fieldtype": "Data",
+     "label": "POS day",
+     "hidden": 1,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "booked_wrong",
+     "fieldtype": "Check",
+     "label": "Booked wrongly",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "digits",
+     "fieldtype": "Int",
+     "label": "Digits of the currency",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "claimed_on",
+     "fieldtype": "Datetime",
+     "label": "First asked on",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "more_lines",
+     "fieldtype": "Small Text",
+     "label": "The biller's own lines",
+     "permlevel": 1,
+     "hidden": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Bill Payment Query",
+   "autoname": "format:{asked_about}",
+   "title_field": "biller",
+   "search_fields": "sale,biller,store",
+   "sort_field": "finished_as",
+   "sort_order": "ASC",
+   "track_changes": 1,
+   "description": "A question about one bill payment that only you can settle with the biller. When you have answered a customer's request, tell the store to press Cancel code again.",
+   "fields": [
+    {
+     "fieldname": "why",
+     "fieldtype": "Data",
+     "label": "Why you are asked",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "columns": 3,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "biller",
+     "fieldtype": "Link",
+     "label": "Biller",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "PP BIL Biller",
+     "columns": 2,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "in_list_view": 1,
+     "options": "currency",
+     "columns": 2,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "last_four",
+     "fieldtype": "Data",
+     "label": "Account ends",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "service_said",
+     "fieldtype": "Small Text",
+     "label": "What the biller's service said",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_sale",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "Warehouse",
+     "columns": 2,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "in_standard_filter": 1,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked_on",
+     "fieldtype": "Datetime",
+     "label": "Asked on",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "payment",
+     "fieldtype": "Link",
+     "label": "Bill payment",
+     "options": "PP BIL Bill Payment",
+     "description": "It holds the whole account number. If it reads Cancelled, the biller has given it back since, unless you are asked because the biller paid it after it was closed.",
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sec_answer",
+     "fieldtype": "Section Break",
+     "label": "Your answer"
+    },
+    {
+     "fieldname": "biller_reference",
+     "fieldtype": "Data",
+     "label": "Biller's reference",
+     "description": "What the biller gave you for this payment. Fill it in and save, then press Actions, Biller keeps it."
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note"
+    },
+    {
+     "fieldname": "asked_about",
+     "fieldtype": "Data",
+     "label": "Asked about",
+     "hidden": 1,
+     "unique": 1,
+     "permlevel": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "no_copy": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "report": 1
+    },
+    {
+     "role": "System Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "read": 1,
+     "write": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "permlevel": 1,
+     "read": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "read": 1,
+     "create": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "permlevel": 1,
+     "read": 1,
+     "write": 1
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Bills by Day",
+   "autoname": "format:{biller} {day} {currency}",
+   "title_field": "biller",
+   "search_fields": "biller,day",
+   "sort_field": "day",
+   "sort_order": "DESC",
+   "description": "What to pay each biller for a day, to set beside its statement: the bills it took that day, less those it gave back that day.",
+   "fields": [
+    {
+     "fieldname": "day",
+     "fieldtype": "Date",
+     "label": "Day",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "reqd": 1,
+     "columns": 2,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "biller",
+     "fieldtype": "Link",
+     "label": "Biller",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "options": "PP BIL Biller",
+     "reqd": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "reqd": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "to_pay",
+     "fieldtype": "Currency",
+     "label": "To pay",
+     "in_list_view": 1,
+     "options": "currency",
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_paid",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "bills_paid",
+     "fieldtype": "Int",
+     "label": "Bills paid",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "amount_paid",
+     "fieldtype": "Currency",
+     "label": "Amount paid",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "bills_back",
+     "fieldtype": "Int",
+     "label": "Bills given back",
+     "read_only": 1
+    },
+    {
+     "fieldname": "amount_back",
+     "fieldtype": "Currency",
+     "label": "Amount given back",
+     "options": "currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "col_open",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "waiting",
+     "fieldtype": "Int",
+     "label": "Still waiting",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1,
+     "description": "Sold on this day, and the biller has not answered yet."
+    },
+    {
+     "fieldname": "to_look_at",
+     "fieldtype": "Int",
+     "label": "Need a look",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1,
+     "description": "Sold on this day, and something is still to settle."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Manager",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Reader",
+     "read": 1,
+     "report": 1
+    },
+    {
+     "role": "PP BIL Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Item",
+   "fieldname": "pp_bil_paid_for_customer",
+   "fieldtype": "Check",
+   "label": "Bill paid for a customer",
+   "insert_after": "is_stock_item",
+   "read_only": 1,
+   "depends_on": "pp_bil_paid_for_customer",
+   "description": "Ticked by Set up and check on its Biller. When this item is paid at the till, the amount is paid to that biller."
+  }
+ ],
+ "sale_attributes": [
+  {
+   "name": "Bill reference"
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP BIL Bill Payment Query",
+   "document_type": "PP BIL Bill Payment Query",
+   "is_active": 1,
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP BIL Asked",
+     "allow_edit": "PP BIL Manager",
+     "update_field": "finished_as",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP BIL Not with the biller",
+     "allow_edit": "PP BIL Manager",
+     "update_field": "finished_as",
+     "update_value": "Money can go back",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP BIL Kept by the biller",
+     "allow_edit": "PP BIL Manager",
+     "update_field": "finished_as",
+     "update_value": "Biller keeps it",
+     "workflow_builder_id": "3"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP BIL Asked",
+     "action": "PP BIL Biller does not have it",
+     "next_state": "PP BIL Not with the biller",
+     "allowed": "PP BIL Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP BIL Asked",
+     "action": "PP BIL Biller keeps it",
+     "next_state": "PP BIL Kept by the biller",
+     "allowed": "PP BIL Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP BIL Not with the biller",
+     "action": "PP BIL Put it back",
+     "next_state": "PP BIL Asked",
+     "allowed": "PP BIL Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP BIL Kept by the biller",
+     "action": "PP BIL Ask again",
+     "next_state": "PP BIL Asked",
+     "allowed": "PP BIL Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 240
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 860,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 860,
+      "y": 400
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 140
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-1",
+     "type": "transition",
+     "source": "action-3",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 340
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 460,
+      "y": 440
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "1"
+     }
+    },
+    {
+     "id": "edge-3-action-4",
+     "type": "transition",
+     "source": "3",
+     "target": "action-4",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-1",
+     "type": "transition",
+     "source": "action-4",
+     "target": "1",
+     "sourceHandle": "left",
+     "targetHandle": "right",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP BIL connection's address",
+   "record_type": "PP BIL Biller Connection",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "address",
+   "message": "Fill in the Address the partner gave you.",
+   "conditions": [
+    {
+     "field": "kind",
+     "operator": "=",
+     "value": "Biller service"
+    }
+   ]
+  },
+  {
+   "rule_name": "PP BIL connection's key",
+   "record_type": "PP BIL Biller Connection",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "service_key",
+   "message": "Fill in the Key the partner gave you.",
+   "conditions": [
+    {
+     "field": "kind",
+     "operator": "=",
+     "value": "Biller service"
+    }
+   ]
+  },
+  {
+   "rule_name": "PP BIL address is https",
+   "record_type": "PP BIL Biller Connection",
+   "kind": "pattern",
+   "mode": "refuse",
+   "field": "address",
+   "message": "The Address starts with https:// and has no spaces.",
+   "pattern": "^https://[^ <>]+$"
+  },
+  {
+   "rule_name": "PP BIL biller's reference",
+   "record_type": "PP BIL Bill Payment Query",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "biller_reference",
+   "message": "Fill in Biller's reference and save, then press Biller keeps it.",
+   "conditions": [
+    {
+     "field": "finished_as",
+     "operator": "=",
+     "value": "Biller keeps it"
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP BIL Biller needs attention",
+   "document_type": "PP BIL Biller",
+   "event": "Value Change",
+   "value_changed": "ready",
+   "channel": "System Notification",
+   "condition": "not doc.ready",
+   "subject": "{{ doc.name }}: its bills are stopped at the tills",
+   "message": "<p>{{ doc.booked_wrong or '' }} {{ doc.missing or '' }}</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP BIL Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Bill payment needs an answer",
+   "document_type": "PP BIL Bill Payment Query",
+   "event": "New",
+   "channel": "System Notification",
+   "subject": "{{ doc.biller }}, sale {{ doc.sale }}: ask the biller about a payment",
+   "message": "<p>{{ doc.why }}. Ask the biller, then record its answer under Actions.{% if doc.why == 'A customer asks for the money back' %} Then tell {{ doc.store }} to press Cancel code again.{% endif %}</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP BIL Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP BIL Bill payment needs a look",
+   "document_type": "PP BIL Bill Payment",
+   "event": "Value Change",
+   "value_changed": "needs_look",
+   "channel": "System Notification",
+   "condition": "doc.needs_look",
+   "subject": "{{ doc.biller }}, sale {{ doc.sale }}: look at a bill payment",
+   "message": "<p>{{ doc.what_differs }}</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP BIL Manager"
+    },
+    {
+     "receiver_by_role": "PP BIL Reader"
+    }
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP BIL Paid bills",
+   "ref_doctype": "PP BIL Bill Payment",
+   "report_type": "Report Builder",
+   "columns": [
+    "paid_day",
+    "biller",
+    "store",
+    "sale",
+    "last_four",
+    "amount",
+    "currency",
+    "biller_reference",
+    "back_day"
+   ],
+   "filters": [
+    [
+     "paid_day",
+     "is",
+     "set"
+    ],
+    [
+     "trial",
+     "=",
+     0
+    ]
+   ],
+   "order_by": "paid_day desc",
+   "add_total_row": 1,
+   "roles": [
+    "PP BIL Manager",
+    "PP BIL Reader",
+    "System Manager"
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP BIL Biller",
+   "link_doctype": "PP BIL Biller Connection",
+   "link_fieldname": "biller"
+  },
+  {
+   "doctype": "PP BIL Biller",
+   "link_doctype": "PP BIL Bill Payment",
+   "link_fieldname": "biller"
+  },
+  {
+   "doctype": "PP BIL Biller",
+   "link_doctype": "PP BIL Bills by Day",
+   "link_fieldname": "biller"
+  },
+  {
+   "doctype": "PP BIL Bill Payment",
+   "link_doctype": "PP BIL Bill Payment Query",
+   "link_fieldname": "payment"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP BIL Biller",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bill_payments.html#a-biller"
+  },
+  {
+   "doc_type": "PP BIL Biller Connection",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bill_payments.html#a-biller-connection"
+  },
+  {
+   "doc_type": "PP BIL Bill Payment",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bill_payments.html#a-bill-payment"
+  },
+  {
+   "doc_type": "PP BIL Bill Payment Query",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bill_payments.html#a-bill-payment-query"
+  },
+  {
+   "doc_type": "PP BIL Bills by Day",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/bill_payments.html#bills-by-day"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP BIL Bill payments feed",
+   "description": "the bill payments service pays the billers and keeps the payment records as this user",
+   "events": [
+    "PP BIL Bill Payment"
+   ],
+   "reads_events": false
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "page",
+   "point": "page",
+   "label": "Bill account",
+   "endpoint_url": "https://host.docker.internal:8125/bil/account/",
+   "page_placement": "Till key",
+   "page_height": 80,
+   "page_send_user": 0,
+   "page_send_sale": 1,
+   "page_returns_message": 1,
+   "page_returns_sale_attributes": 1
+  },
+  {
+   "key": "check",
+   "point": "check",
+   "label": "Bill check",
+   "endpoint_url": "https://host.docker.internal:8125/bil/check",
+   "timeout_seconds": 5,
+   "down_answer": "allow_and_flag"
+  },
+  {
+   "key": "fulfil",
+   "point": "fulfil",
+   "label": "Biller",
+   "endpoint_url": "https://host.docker.internal:8125/bil/fulfil",
+   "timeout_seconds": 10,
+   "down_answer": "wait",
+   "settings": {
+    "item_field": "pp_bil_paid_for_customer"
+   }
+  },
+  {
+   "key": "setup",
+   "point": "desk_action",
+   "label": "Bill payments: set up and check",
+   "endpoint_url": "https://host.docker.internal:8125/bil/setup",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP BIL Biller",
+   "label": "Set up and check",
+   "placement": "form",
+   "service": "setup",
+   "roles": [
+    "PP BIL Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP BIL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP BIL Integration",
+   "rights": [
+    "read",
+    "write"
+   ]
+  },
+  {
+   "doctype": "Account",
+   "role": "PP BIL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Profile",
+   "role": "PP BIL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP BIL Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP BIL Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Account",
+   "role": "PP BIL Manager",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Mode of Payment",
+   "role": "PP BIL Manager",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP BIL": "Bill payments",
+    "PP BIL Biller Method": "Payment method not taken",
+    "PP BIL Biller": "Biller",
+    "PP BIL Biller Connection": "Biller connection",
+    "PP BIL Bill Payment": "Bill payment",
+    "PP BIL Bill Payment Query": "Bill payment query",
+    "PP BIL Bills by Day": "Bills by day",
+    "PP BIL Manager": "Bill payments manager",
+    "PP BIL Reader": "Bill payments reader",
+    "PP BIL Integration": "Bill payments app",
+    "PP BIL Paid bills": "Paid bills",
+    "PP BIL Bill payments feed": "Bill payments feed",
+    "PP BIL Asked": "Asked",
+    "PP BIL Not with the biller": "Not with the biller",
+    "PP BIL Kept by the biller": "Kept by the biller",
+    "PP BIL Biller does not have it": "Biller does not have it",
+    "PP BIL Biller keeps it": "Biller keeps it",
+    "PP BIL Put it back": "Put it back",
+    "PP BIL Ask again": "Ask again",
+    "PP BIL Biller needs attention": "Biller needs attention",
+    "PP BIL Bill payment needs an answer": "Bill payment needs an answer",
+    "PP BIL Bill payment needs a look": "Bill payment needs a look"
+   }
+  }
+ ]
+}
