@@ -3,15 +3,18 @@
 (function () {
   "use strict";
   var WORDS = {
-    en: { held: "Stamps held", owed: "Stamps to make up after a return: ", one: "stamp", steps: "stamps", ready: "Ready. Ask for it at the till.", more: "Still needed: ",
-          collect: "Collect until ", swap: "Swap until ", closed: "This stamp card has ended. Thank you.", paused: "This stamp card is paused for now.",
-          unknown: "This link does not work.", unavailable: "Please try again in a few minutes.", wait: "One moment…" },
-    ar: { held: "الأختام لديك", owed: "أختام يجب تعويضها بعد إرجاع: ", one: "ختم", steps: "أختام", ready: "جاهزة. اطلبها عند الدفع.", more: "المتبقي: ",
+    en: { held: "Stamps you have", owed: "Stamps to make up after a return: ", one: "stamp", steps: "stamps", ready: "Ready. Ask for it at the till. Stamps left after it: ", more: "Still needed: ",
+          spent: "One stamp for each {n} spent in one purchase.", units: "One stamp for each {n} units you buy.", some: " Some goods do not count.",
+          collect: "Collect until ", swap: "Rewards until ", closed: "This stamp card has ended. Thank you.", paused: "This stamp card is paused for now.",
+          unknown: "This link does not work. It may have been cut short: open it again from your message, or ask at the till. Your stamps are safe.", unavailable: "Please try again in a few minutes.", wait: "One moment…" },
+    ar: { held: "الأختام لديك", owed: "أختام يجب تعويضها بعد إرجاع: ", one: "ختم", steps: "أختام", ready: "جاهزة. اطلبها عند الدفع. الأختام المتبقية بعدها: ", more: "ما زلت تحتاج: ",
+          spent: "ختم واحد لكل {n} تنفقها في عملية شراء واحدة.", units: "ختم واحد لكل {n} وحدات تشتريها.", some: " بعض السلع لا تُحتسب.",
           collect: "اجمع حتى ", swap: "استبدل حتى ", closed: "انتهت بطاقة الأختام هذه. شكرًا لك.", paused: "بطاقة الأختام هذه متوقفة مؤقتًا.",
-          unknown: "هذا الرابط لا يعمل.", unavailable: "يرجى المحاولة مرة أخرى بعد دقائق.", wait: "لحظة من فضلك…" },
-    es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", one: "sello", steps: "sellos", ready: "Lista. Pídala en la caja.", more: "Faltan: ",
+          unknown: "هذا الرابط لا يعمل. ربما وصل ناقصًا: افتحه مرة أخرى من رسالتك أو اسأل عند الدفع. أختامك محفوظة.", unavailable: "يرجى المحاولة مرة أخرى بعد دقائق.", wait: "لحظة من فضلك…" },
+    es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", one: "sello", steps: "sellos", ready: "Lista. Pídala en la caja. Sellos que le quedan después: ", more: "Faltan: ",
+          spent: "Un sello por cada {n} de compra en una misma compra.", units: "Un sello por cada {n} unidades que compre.", some: " Algunos artículos no cuentan.",
           collect: "Junte sellos hasta el ", swap: "Canjee hasta el ", closed: "Esta tarjeta de sellos ha terminado. Gracias.",
-          paused: "Esta tarjeta de sellos está en pausa por ahora.", unknown: "Este enlace no funciona.",
+          paused: "Esta tarjeta de sellos está en pausa por ahora.", unknown: "Este enlace no funciona. Puede que haya llegado incompleto: ábralo otra vez desde su mensaje o pregunte en la caja. Sus sellos están a salvo.",
           unavailable: "Inténtelo de nuevo en unos minutos.", wait: "Un momento…" }
   };
   var lang = (navigator.language || "en").slice(0, 2).toLowerCase();
@@ -34,12 +37,12 @@
     return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   }
 
-  function step(s, open) {
+  function step(s, open, held) {
     var li = document.createElement("li"), need = document.createElement("div"), reward = document.createElement("div");
     reward.className = "reward";
     own(reward, s.reward);
     need.className = "need";
-    need.textContent = s.stamps + " " + (s.stamps === 1 ? W.one : W.steps) + (s.more ? " · " + W.more + s.more : open ? " · " + W.ready : "");
+    need.textContent = s.stamps + " " + (s.stamps === 1 ? W.one : W.steps) + (s.more ? " · " + W.more + s.more : open ? " · " + W.ready + (held - s.stamps) : "");
     li.className = s.more ? "" : "done";
     li.appendChild(reward);
     li.appendChild(need);
@@ -55,12 +58,14 @@
     $("held").textContent = v.held;
     $("label").textContent = W.held;
     $("owed").textContent = v.owed ? W.owed + v.owed : "";
+    $("earn").textContent = v.one_for ? (v.units ? W.units : W.spent).replace("{n}", v.one_for.toLocaleString(document.documentElement.lang)) + (v.some_goods ? W.some : "") : "";
     $("collect").textContent = W.collect + day(v.collect_until);
     $("swap").textContent = W.swap + day(v.swap_until);
     $("steps").textContent = "";
-    v.steps.forEach(function (s) { $("steps").appendChild(step(s, v.state === "open")); });
+    v.steps.forEach(function (s) { $("steps").appendChild(step(s, v.state === "open", v.held)); });
   }
 
+  window.addEventListener("hashchange", function () { location.reload(); });     // the whole link opened over a cut one
   var hash = new URLSearchParams(location.hash.slice(1));
   $("card").classList.add("empty");
   $("note").textContent = W.wait;

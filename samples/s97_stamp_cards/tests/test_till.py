@@ -182,7 +182,7 @@ class PageTest(unittest.TestCase):
 
     def test_what_the_customer_reads(self):
         self.assertEqual(self.w.open(self.link), (200, {
-            "state": "open", "title": "Spring stamps", "held": 9, "owed": 0, "collect_until": "2026-07-31", "swap_until": "2026-08-14",
+            "state": "open", "title": "Spring stamps", "held": 9, "owed": 0, "collect_until": "2026-07-31", "swap_until": "2026-08-14", "one_for": 20.0, "units": False, "some_goods": False,
             "steps": [{"stamps": 6, "reward": "Half price on a cream", "more": 0}, {"stamps": 8, "reward": "Half price on a serum", "more": 0}, {"stamps": 11, "reward": "10 off", "more": 2}]}))
 
     def test_no_person_no_purchase_and_no_code(self):

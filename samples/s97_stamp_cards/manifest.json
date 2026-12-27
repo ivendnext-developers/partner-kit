@@ -130,7 +130,7 @@
      "reqd": 1,
      "unique": 1,
      "in_list_view": 1,
-     "description": "Your customers read it on their page, such as Spring stamps."
+     "description": "Your customers read it on their page. Put your store's name in it, such as Northgate spring stamps."
     },
     {
      "fieldname": "company",
