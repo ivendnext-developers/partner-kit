@@ -138,8 +138,9 @@ class Site:
     def tree(self, doctype: str, left) -> list[dict]:
         return self.rows(doctype, ["name", "lft", "rgt"], [], left)
 
-    def find_card(self, campaign: str, customer: str, left) -> dict | None:
-        got = self.rows(stc.CARD, CARD, [["campaign", "=", campaign], ["customer", "=", customer]], left, order_by="creation asc", limit=1)
+    def find_card(self, campaign: str | None, customer: str, left) -> dict | None:
+        """The customer's card in the campaign, or with None any of theirs."""
+        got = self.rows(stc.CARD, CARD, [*([["campaign", "=", campaign]] if campaign else []), ["customer", "=", customer]], left, order_by="creation asc", limit=1)
         return got[0] if got else None
 
     def card(self, number: str, left) -> dict | None:

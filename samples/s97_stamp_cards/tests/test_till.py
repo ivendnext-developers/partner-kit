@@ -69,6 +69,12 @@ class KeyTest(unittest.TestCase):
         self.assertTrue(w.press().startswith("This customer holds 9 stamps. Reached: 6 (HALF6), 8 (HALF8)."), w.press())
         self.assertEqual(w.earn(w.sale(45)), {"verdict": "earned", "lines": ["+2 stamps. You hold 11."]})
 
+    def test_a_press_makes_no_card_in_a_campaign_the_customer_is_not_in(self):
+        w = nine(campaign(name="A", title="A", customer_groups=[{"customer_group": "Staff"}], swap_until="2026-08-01"), campaign(customer_groups=[{"customer_group": "Retail"}]))
+        w.earn("S-001")                                                                     # their first sale made their card
+        w.press()
+        self.assertEqual([c["campaign"] for c in w.cards], ["Spring stamps"])
+
     def test_a_reward_no_longer_given_is_not_offered(self):
         w = nine()
         w.inactive.add("HALF6")

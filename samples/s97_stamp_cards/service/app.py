@@ -182,13 +182,13 @@ class Service:
         return found
 
     def group_today(self, door, site: str, secrets: list[bytes], c: stc.Campaign, customer: str, left) -> str:
-        """The customer's own group, as the site writes it on the card at each save: asked only where a campaign names groups."""
+        """The customer's own group, as the site writes it on a card at each save, on any card they have: asked only where a campaign names groups."""
         if not c.groups:
             return ""
-        found = door.find_card(c.name, customer, left)
+        found = door.find_card(None, customer, left)
         if found:
             door.save_card(found["name"], {}, left)
-            found = door.find_card(c.name, customer, left)
+            found = door.find_card(found["campaign"], customer, left)
         else:
             found = self.make_card(door, site, secrets[0], c, customer, {}, left)
         return (found or {}).get("customer_group") or ""
