@@ -91,3 +91,9 @@ The tests: `python3 -m unittest discover -s samples/s97_stamp_cards/tests -p 'te
 ## Make it your own
 
 Copy it with `ivn new`, give it your prefix, change what the section *What to change* names, and host it: [Copy one of our apps and adapt it](../../recipes/make_it_your_own.md). `STC_PREFIX` carries the prefix to the service and `STC_PAGE_URL` is where customers reach its page. A card holds nothing that cannot be worked out again, so a move to your copy moves the campaigns alone.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: the campaign and its workflow, the check that lets a reward's coupon through, the till's key, the line after payment, the card in Desk and the customer's page.

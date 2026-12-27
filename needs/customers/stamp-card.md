@@ -22,7 +22,7 @@ A campaign record in iVendNext Desk and a service that answers the check before 
 - A till the check does not serve takes a reward's code as a plain coupon, and so does one while your service is down: the sale is listed for review.
 - The reward is taken on a sale. A voucher to carry away is the retailer's own promotion (card *voucher-for-the-next-visit*).
 - For paper stickers with numbers, use the voucher that iVendNext issues for a spend and keeps by its serial number.
-- With no other loyalty program, iVendNext Loyalty does part of this by set-up: points until a date, spent as money until a later one.
+- With no other loyalty program, iVendNext Loyalty does part of this by set-up: customers earn until a date, and spend what they earned as money until a later one.
 
 ## Tell the customer
 You choose what a stamp takes, the days, the goods and the rewards. The till says what each sale gave and lets a reward through only for a customer who holds the stamps. A return takes its stamps back by itself.
