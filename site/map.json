@@ -190,6 +190,10 @@
    "Default rows",
    "Rows the install makes if they are missing, as the administrator would in Desk: a customer group, a plan, a value on your settings."
   ],
+  "planning_screens": [
+   "Your planning tools",
+   "Which of your screens the retailer's *Planning* page lists, each with an optional figure from one of your number cards (release 27.1.0)."
+  ],
   "app_user_rights": [
    "The app's own user at the till",
    "The Retail Permission rights your app's own user needs to work the till through a door, such as an open check or a kitchen screen."
