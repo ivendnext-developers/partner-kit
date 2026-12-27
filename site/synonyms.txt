@@ -76,7 +76,7 @@ phone, telephone, mobile number, cell
 price checker, price check, kiosk, self-service
 colour, color, highlight, coloured, colored
 merge, combine, consolidate
-duplicate, twice, unique, repeated
+duplicate, twice, unique, repeated, dedupe
 redeem, redemption, spend, burn
 docker, container, containerised, containerized, kubernetes, k8s
 tenant, multi-tenant, multitenant, instance, customer environment
@@ -100,3 +100,4 @@ write-off, write off, shrinkage, damaged stock, wastage, stock loss
 open check, bar tab, table service, floor plan
 tax exempt, exemption, resale certificate, tax-free customer
 final sale, non-returnable, no returns
+delivery platform, aggregator, food delivery

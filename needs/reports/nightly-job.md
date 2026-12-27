@@ -13,7 +13,7 @@ request: -
 verified: read 2026-12-18 · the recipe at the kit's main (an outside app on a schedule over the record API, unchanged in 26.12.0); not run on a site
 ---
 ## What you build
-An outside app on a schedule, over the record API.
+An outside app on a schedule, over the record API. To mail a report every morning no app is needed: the card *report-mailed-on-a-schedule*.
 
 ## Limits
 - It runs at the time you choose, not at the moment the till closes.

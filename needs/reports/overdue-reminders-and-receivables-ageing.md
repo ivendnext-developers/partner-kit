@@ -12,7 +12,7 @@ sample: none
 request: -
 related: debtors-statement, invoices-on-payment-terms, finance-stays-in-your-erp
 answer: standard
-verified: run on a sandbox 2026-12-13 · POS 2.1.0.749 · a dunning letter made from an invoice 15 days overdue, saved with and without a Dunning Type, submitted; the Accounts Receivable report put the invoice in its first ageing range (e-mailing a letter and a fee: see Limits)
+verified: run on a sandbox 2026-12-27 · release 26.12.0 (POS 3.0.0.791): a reminder letter made from an invoice 41 days overdue, saved without a Dunning Type and submitted; the Accounts Receivable report, aged by due date, put the invoice in its 31 to 60 day range
 ---
 ## What you build
 In iVendNext Desk: a Dunning (a reminder letter) made from an overdue sales invoice with *Create*, *Dunning*, listing the customer's overdue amounts, and the standard Accounts Receivable report, aged by due date in ranges you set. A Dunning Type (first notice, second notice) fills in the letter's text, a fee and interest.

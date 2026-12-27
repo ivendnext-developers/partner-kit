@@ -18,7 +18,7 @@ Nothing to build: a saved report for the stock team. In the Stock Entry list, fi
 
 ## Limits
 - The list names the sending store and the stock request, not the store the goods go to: a shipment goes to the transit warehouse, and the requesting store is on the request's line. Open the request to see it.
-- The receiving store's own list, receiving by scan, and closing what never arrived are iVendNext Handheld's (the card *transfers-on-handheld*).
+- The receiving store's own list and receiving by scan are iVendNext Handheld's (the card *transfers-on-handheld*). Nothing closes a shipment that never arrived: it stays on this list until the stock team receives what is owed (*End Transit*), for example into a warehouse kept for losses, and writes it off there (read in release 26.12.0's code on 2026-12-27, not run).
 - No reminder is sent to the receiving store.
 - Whoever opens it needs a role that reads Stock Entry (Stock User does).
 

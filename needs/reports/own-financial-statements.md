@@ -11,7 +11,8 @@ recipe: none
 sample: none
 request: -
 related: head-office-bi, finance-stays-in-your-erp
-verified: run on a sandbox 2026-12-22 · release 26.12.0 (POS 3.0.0.791): the profit and loss template that ships filled its 23 lines from the ledger, in *Custom Financial Statement* and in *Profit and Loss Statement*; changing a copy of a template was not tried
+answer: standard
+verified: run on a sandbox 2026-12-27 · release 26.12.0 (POS 3.0.0.791): a copy of the profit and loss template with one row renamed ran in *Custom Financial Statement* and in *Profit and Loss Statement*, the renamed row first. The shipped template was run on 2026-12-22
 ---
 ## What you build
 A record in iVendNext Desk, the *Financial Report Template*: each row takes balances from accounts by category, works out a figure from other rows, or is a heading or a blank line. Six come with it: profit and loss, balance sheet and cash flow, the first two also side by side, and a set of financial ratios. Your finance person copies one and changes its rows, then picks it as the *Report Template* when running the *Profit and Loss Statement*, the balance sheet or the *Custom Financial Statement*.

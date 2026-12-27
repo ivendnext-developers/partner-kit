@@ -21,7 +21,7 @@ Nothing to build: the till's own returns. With the receipt, the cashier scans or
 - A return opens with nothing ticked, and *Pick every item* returns the whole sale; a sale can be found by its serial or lot (release 26.12.0).
 - A no-receipt refund is always paid at a register with a drawer, never on a phone.
 - A blocked refund says who can fix it, and a card-machine payment is turned away on the refund chooser with what to do instead.
-- Lines the till will not take back say why: a gift card or coupon line, an item not *Returnable*, a return window passed, already returned.
+- Lines the till will not take back say why: a gift card or coupon line, an item not *Returnable*, a return window passed, already returned, an item sold on a promotion unless Retail Setting's *Refund for promotional Items* is ticked (the card *returnable-days-and-final-sale*).
 - A reason is asked where the store asks for one, from its own return reasons.
 - A return needs a connection. Not run on a site.
 

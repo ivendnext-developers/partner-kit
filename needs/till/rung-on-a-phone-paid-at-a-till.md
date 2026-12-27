@@ -11,7 +11,7 @@ recipe: none
 sample: none
 request: -
 related: hold-and-recall-a-sale, till-on-phone-tablet-counter
-verified: read 2026-12-22 · release 26.12.0's code (POS 3.0.0.791) and the help site's *Cash and Card*; run on a sandbox: a sale sent to a till at another store was refused; the whole journey was not run on a site
+verified: run on a sandbox 2026-12-27 · release 26.12.0 (POS 3.0.0.791) through the till's own calls: a sale rung on a device with no drawer was refused for a till at another store (*Pick a till here*), sent to the till in its own store, listed there as a held sale and opened in that till's basket with its items and prices. Not run: the payment at the till, and the slip
 ---
 ## What you build
 A setting: *Enable Suspend / Recall Transactions* on in Retail Setting. Then on a phone or tablet with no cash drawer the cashier sends the sale to a till. It waits there as a held sale, and the person at that till opens it and takes the payment. A slip prints if the store has set one up.

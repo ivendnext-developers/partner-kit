@@ -20,7 +20,7 @@ A promotion is *Bonus Buys* or *Fixed Price*. Its buy and get rows name items or
 ## Limits
 - Combined discounts follow the promotion rules.
 - Offline, the till prices promotions from a copy up to 7 days old, and takes coupons only with Retail Setting *Take Coupons Offline* on. Promotions with a birthday or anniversary, once per customer, or a cap per store are not given offline.
-- A birthday or anniversary offer needs a named customer with that date on their record.
+- A birthday or anniversary offer needs a named customer with that date on their record, which iVendNext Loyalty brings (the card *birthday-offer*).
 - A new selling Pricing Rule cannot be saved: offers are set up as promotions.
 - A coupon or promotion row naming a parent item group matches only items placed directly in it. An outside app can write a coupon's get rows and a promotion's exclusion rows out as the child groups: the card *coupon-on-parent-group*.
 - Not run on a site.

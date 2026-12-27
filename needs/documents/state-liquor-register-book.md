@@ -12,13 +12,13 @@ sample: samples/s41_regulated_register, contracts/extension_contracts/samples/re
 request: -
 app: none
 related: controlled-drug-register, liquor-excise-returns
-verified: carried 2026-11-09 from the door's page and S41 · not run for a liquor book
+verified: read 2026-12-27 · the regulated register recipe, the register books contract, its liquor sample and S41's README; not run for a liquor book
 ---
 ## What you build
 The liquor case of the card *controlled-drug-register*: a liquor data set of your own for S41, the books as data in your manifest, taking the items by your liquor item groups (the contract's liquor sample takes every group: name yours). Its columns, numbering and layout come from the state's own rule. Every receipt, transfer and sale of those items then writes one line per book as it is saved, with no gap, never edited; a cancel writes a correction line. The steps are in the regulated register recipe.
 
 ## Limits
-- No liquor book ships. S41's eight data sets are pharmacy books, and every layout is a first draft, not certified: you read the state's rule and certify yours. The card names no state.
+- No liquor book ships. S41's nine data sets, for eight markets, are pharmacy books, and every layout is a first draft, not certified: you read the state's rule and certify yours. The card names no state.
 - S41's books read the pharmacy counter app's drug schedules. Build a liquor set without them (`build.py --sets`); that it installs alone is not run.
 - A book that keeps a balance stops a till sale that would take an item below zero, once its opening is counted. A chain whose counts are loose counts first, or keeps a book of dealings with no balance.
 - A delivery that is not yet a Delivery Note or invoice, such as a marketplace order, enters no book: the book reads stock movements.
