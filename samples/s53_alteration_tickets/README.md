@@ -45,6 +45,10 @@ ivn try
 
 ## Versions
 
+### 0.1.6
+
+- On release 26.12.0 the heading of the app's own left menu read *PP ALT*. The prefix now has its plain name in `translations`, as every other name has.
+
 ### 0.1.5
 
 - **Print** opens the slip and the garment tag. The manifest named no default print format, so Desk opened its own plain sheet and staff had to choose *PP ALT Ticket* under **Print Format** (since 0.1.0). It is one `property_setters` entry, `default_print_format`.
