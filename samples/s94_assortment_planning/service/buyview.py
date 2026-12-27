@@ -161,7 +161,7 @@ class BuyView:
         """The planner's change, still hers to change."""
         doc = seen.may_change(rng.text(body.get("change")))
         if doc.get("workflow_state") != rng.DRAFT or num(doc.get("asked")):
-            seen.refuse("This change was sent meanwhile. Take it back under Range change, in the menu, or pick another under This change.")
+            seen.refuse("This change was sent meanwhile. Take it back under Range change, on Planning, or pick another under This change.")
         return doc
 
     @staticmethod

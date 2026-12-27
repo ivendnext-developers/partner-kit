@@ -36,6 +36,17 @@ class ManifestTest(unittest.TestCase):
     def may(self, name):
         return {p["role"]: {k for k, v in p.items() if v == 1} for p in self.d[name]["permissions"]}
 
+    def test_the_pages_send_nobody_to_the_menu_for_a_planning_screen(self):
+        # a screen marked as a planning tool is on the Planning page and leaves the app's group in the menu
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for folder in (root, os.path.join(root, "service")):
+            for f in sorted(os.listdir(folder)):
+                if f.endswith((".py", ".js", ".html")):
+                    with open(os.path.join(folder, f), encoding="utf-8") as h:
+                        text = h.read()
+                    for name in ("Range change", "Store cluster", "Share rule", "Open to buy", "Send to stores", "Range plan"):
+                        self.assertNotIn(f"{name}, in the menu", text, f)
+
     def test_the_kits_copy_of_the_sites_checker_and_the_install_rules_take_it(self):
         self.assertEqual((validate(self.m), refusals(self.m)), ([], []))
         self.assertEqual((self.m["app"], self.m["prefix"], self.m["title"]), ("pp_rng", rng.PREFIX, "Assortment planning"))

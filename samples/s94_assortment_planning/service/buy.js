@@ -289,7 +289,7 @@ window.rngBuy = function (P) {
     line.appendChild(field("Share rule", pick(names, r.share_rule, function (v) { B.rule = v; save(r, { share_rule: v }); }, off)));
     line.appendChild(field("Share by", pick([["", "This category's weekly sales"], ["The similar item's weekly sales", "The similar item's weekly sales"]], r.share_by === "The similar item's weekly sales" ? r.share_by : "", set("share_by"), off)));
     [["Least a store", "least_a_store"], ["Most a store", "most_a_store"], ["Held back, %", "held_back"]].forEach(function (x) { line.appendChild(field(x[0], number(r[x[1]], set(x[1]), off))); });
-    box.appendChild(line); box.appendChild(make("p", "ivn-help", rules.length ? "A rule fills in the four figures beside it. Type over them for this line alone. The next totals you type take the rule you picked last." : "To use the same figures again, make a rule under Share rule, in the menu."));
+    box.appendChild(line); box.appendChild(make("p", "ivn-help", rules.length ? "A rule fills in the four figures beside it. Type over them for this line alone. The next totals you type take the rule you picked last." : "To use the same figures again, make a rule under Share rule: open Planning and press Set-up."));
     if (full && full.share.length) {
       var t = make("table", "rng-by"), h = make("tr"), scroll = make("div", "rng-by-box"); ["Store", "Sells a week", "Gets"].forEach(function (x, i) { h.appendChild(make("th", i ? "is-num" : "", x)); }); t.appendChild(h);
       full.share.forEach(function (s) { var tr = make("tr"), td = make("td", "", s[0]); td.dir = "auto"; tr.appendChild(td); [s[1], s[2]].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); t.appendChild(tr); });

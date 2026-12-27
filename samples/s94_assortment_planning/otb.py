@@ -237,7 +237,7 @@ def unbudgeted(open_: Open, change: str, currency: str) -> list:
         m = open_.month_planned(b)
         if b.change == change and b.value and not any((g, m) in open_.budgets for g in open_.tree.above.get(b.group, ())):
             bare[m, b.group] = bare.get((m, b.group), 0.0) + b.value
-    return [f"{g}, {said(m)}: this change buys {money(v)} {currency}, and there is no budget yet. Make one under Open to buy, in the menu." for (m, g), v in sorted(bare.items())]
+    return [f"{g}, {said(m)}: this change buys {money(v)} {currency}, and there is no budget yet. Make one under Open to buy, on Planning." for (m, g), v in sorted(bare.items())]
 
 
 def price(rows: list, last: float, factors: dict, unit: str, today: datetime.date) -> float | None:
