@@ -403,6 +403,14 @@ class Press(unittest.TestCase):
         self.press()
         self.assertTrue(self.site.funding["check_summary"].endswith("sold on another promotion: P-XMAS."))
 
+    def test_c6b_goods_left_out_are_not_read(self):
+        # the group's other item had its own offer last year, and this one leaves it out: nothing of it is asked for or said
+        self.site.masters["P-X"].update(table_get_items=[side("Other", kind="Item Group", pct=20, must=0)], table_promotion_exclusion_list=[{"source_type": "Item", "source": "Z"}])
+        self.site.items.append({**self.site.items[0], "name": "Z", "item_name": "Z name"})
+        self.press()
+        self.assertEqual([i["item"] for i in self.site.funding["check_items"]], ["X"])
+        self.assertFalse([c for c in self.site.calls if len(c) == 4 and '"Z"' in c[2]])
+
     def test_c7_the_last_like_promotion_by_store(self):
         self.site.funding["like_funding"] = "SPF-0"
         self.press()
@@ -524,7 +532,7 @@ class Press(unittest.TestCase):
                 fake = self.site.rows
                 self.site.rows = lambda dt, fields, filters, timeout=None, group_by="", most=0: real.rows(dt, fields, filters, group_by=group_by, most=most) and None or fake(dt, fields, filters, group_by=group_by, most=most)
                 self.press()                                            # before its first day
-                self.svc.sold(real, {"name": "P-X", "start": D(2026, 12, 1), "end": D(2026, 12, 24)}, [r["name"] for r in self.site.items],
+                self.svc.sold(real, {"name": "P-X", "start": D(2026, 12, 1), "end": D(2026, 12, 24)}, *[[r["name"] for r in self.site.items]] * 2,
                               [f"Store {i:02d} Main Street - ABC" for i in range(n)], app.Clock(None, 6), D(2026, 12, 10), [])          # while it runs
                 self.assertGreater(len(sent), 20)
                 self.assertLess(max(len("GET  HTTP/1.1\r\n") + len(u.split(".com", 1)[1]) for u in sent), 4094, (code, n))
