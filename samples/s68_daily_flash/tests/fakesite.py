@@ -1,10 +1,12 @@
 """A small site for 0.4's tests: it keeps documents, answers a list read by its own filters, joins and sums, refuses a second
 record of one name, and stamps who saved last and when, as iVendNext does."""
 
+import datetime
 import json
 import re
 
 import app
+import periods
 
 ME = "app@integration.example"
 OPS = {"=": lambda a, b: a == b, "!=": lambda a, b: ("" if a is None else a) != b, ">": lambda a, b: (a or 0) > b, ">=": lambda a, b: a is not None and a >= b,
@@ -20,6 +22,7 @@ class Site:
         self.t, self.named_by, self.n, self.saves, self.reads = {}, named_by, 0, [], []
         self.numbers = {}                   # {record type: {number field: 0}}: a site holds a number as 0 from the first save, a text field it leaves out
         self.absent = set()                 # record types a site on an earlier version does not have: it refuses them (403)
+        self.pattern = None                 # the trading calendar's: None on a release without one, "" where the retailer set none, or 4-5-4
         self.unknown = set()                # fields a site on an earlier version of the app does not have: it drops them on a save
 
     def _stamp(self, d, who):
@@ -60,6 +63,27 @@ class Site:
     # what the service calls
     def me(self, timeout=None):
         return ME
+
+    def trading_day(self, day, timeout=None):
+        """As the site answers it: with nothing set calendar months, on 4-5-4 the year that starts on 1 February 2026. Weeks from the site's own first day."""
+        if self.pattern is None:
+            raise app.TenantError(f"GET {app.TRADING_DAY} -> HTTP 417", 417)
+        d, one = datetime.date, datetime.timedelta(days=1)
+        starts = self.t["System Settings"]["System Settings"].get("first_day_of_the_week") or "Sunday"
+        week = day - (day.weekday() - periods.DAYS.index(starts)) % 7 * one
+        if self.pattern:
+            n, start = 1, d(2026, 2, 1)
+            for n, weeks in enumerate([int(x) for x in self.pattern.split("-")] * 4, 1):
+                end = start + weeks * 7 * one - one
+                if day <= end:
+                    break
+                start = end + one
+            period = {"number": n, "label": f"Period {n} 2026-2027", "start": start, "end": end}
+        else:
+            _, start, end = periods.month_of(day)
+            period = {"number": day.month, "label": "Dezember 2026", "start": start, "end": end}          # in the language of whoever calls
+        return json.loads(json.dumps({"pattern": self.pattern or "Calendar months", "week": {"start": week, "end": week + 6 * one}, "period": period,
+                                      "same_day_last_year": day - 364 * one}, default=str))
 
     def doc(self, doctype, name, timeout=None):
         if name not in self.t.get(doctype, {}):

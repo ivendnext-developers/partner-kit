@@ -39,6 +39,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(validate(self.m), [])
         self.assertEqual((self.m["manifest_version"], self.m["app"], self.m["prefix"]), (2, "pp_pst", "PP PST"))
 
+    def test_the_planning_page_lists_the_production_day_and_the_settings_as_set_up(self):
+        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": "PP PST Production Day"}, {"kind": "doctype", "name": "PP PST Settings", "set_up": True}])
+        self.assertTrue(all(self.types[s["name"]].get("description") for s in self.m["planning_screens"]))          # its box has no figure: it says what the screen is
+
     def test_the_settings_hold_what_the_service_reads(self):
         s = self.fields["PP PST Settings"]
         self.assertEqual(self.types["PP PST Settings"]["autoname"], "field:company")

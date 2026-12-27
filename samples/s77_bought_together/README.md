@@ -95,6 +95,10 @@ The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.3.0
+
+- *Bought-together suggestion* is on Desk's *Planning* page (from release 27.1.0), with one line: *Suggestions to decide: 5*. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing. The manifest only: the service, the rights and every step are as they were.
+
 ### 0.2.2
 
 Manifest 0.2.2 (the description only).

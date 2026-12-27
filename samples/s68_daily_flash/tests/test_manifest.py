@@ -207,6 +207,15 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((f["period"].get("reqd"), f["period"]["mandatory_depends_on"], f["period"]["read_only_depends_on"], f["store"]["set_only_once"]), (None, "eval:doc.filed==0", "eval:doc.filed==1", 1))      # the app empties it when a week is let go of
         self.assertEqual([(x["doctype"], x["link_doctype"], x["link_fieldname"]) for x in self.m["links"]], [(fls.PERIOD, fls.NOTE, "period"), (fls.STORE, fls.NOTE, "store")])
 
+    def test_0_9_the_planning_page_lists_the_periods_with_their_stores_behind_and_the_targets_as_set_up(self):
+        self.assertEqual(self.m["planning_screens"], [
+            {"kind": "doctype", "name": fls.PERIOD, "line": {"number_card": "PP FLS Stores behind", "text": "Stores behind this month: {0}"}},
+            {"kind": "doctype", "name": fls.TARGET, "set_up": True}])
+        self.assertTrue(all(self.types[s["name"]].get("description") for s in self.m["planning_screens"]))          # what its box says while no store is behind
+        (c,) = self.m["number_cards"]
+        self.assertEqual((c["document_type"], c["function"], c["aggregate_function_based_on"]), (fls.PERIOD, "Sum", "stores_behind"))
+        self.assertEqual(c["filters"], [["kind", "=", periods.MONTH], ["to_sell", ">", 0]])         # a month that is over has nothing left to sell
+
     def test_0_8_a_note_not_filled_in_shows_no_figure_on_the_form_nor_in_the_list(self):
         f = {x["fieldname"]: x for x in self.types[fls.NOTE]["fields"]}
         money = [k for k, x in f.items() if x["fieldtype"] == "Currency"]

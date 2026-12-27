@@ -1,7 +1,7 @@
 """S68 — *Sales against target*: a week's, a month's or a season's sales of each store against its targets and last year (the pure core).
 
 One record a company and period, *PP FLS Period*. The app makes each week's and each month's by itself, a week from the day the
-site's own setting starts one; a season is a record someone makes with a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
+site's own setting starts one, a month as the retailer's trading calendar has it where the site keeps one (0.9: ``calendar_of``); a season is a record someone makes with a name and two dates. The figures are the daily flashes' own (their store lines), added up as they stand, approved or
 not yet: nothing is read from the sales again. ``figures`` compares only what can be compared: the sales of the days that had a
 target with those targets (*Of target*, and *Behind or ahead* in money), and the stores are written furthest behind first. *At this
 rate* is the whole period's target times the share so far: arithmetic, not a forecast. *Last two weeks* (0.8) is each store's share in the
@@ -20,6 +20,8 @@ SINCE_0_5 = {"area", "against", "at_rate", "last_year", "vs_last_year", "same_sa
 #                                                                  updated has none of these fields, and drops them on a save
 SINCE_0_6 = {"kind", "stores_behind"}
 WEEK, MONTH, SEASON = "Week", "Month", "Season"
+TRADING = (28, 35, 42)      # the days of a trading period: four weeks or five, and a year's 53rd week joins its last
+BY_MONTH = "Calendar months"         # the trading calendar's pattern where the retailer set none
 WEEKS = 8                 # the week of yesterday and the seven before it: a store's trend is there on the day of the update
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
@@ -52,12 +54,25 @@ def month_of(day: datetime.date) -> tuple:
     return f"{MONTHS[day.month - 1]} {day.year}", first, last
 
 
+def calendar_of(answer: dict) -> tuple:
+    """(the day its weeks start on, its period as ``month_of`` gives a month, or None) from the site's answer to *trading_day*. None on
+    calendar months, which this app names itself, in one language whoever asks."""
+    day = lambda x: datetime.date.fromisoformat(str(x)[:10])        # noqa: E731
+    p = answer.get("period") or {}
+    return DAYS[day(answer["week"]["start"]).weekday()], (
+        None if answer.get("pattern") in (None, "", BY_MONTH) else (p["label"], day(p["start"]), day(p["end"])))
+
+
 def weeks_of(day: datetime.date, starts: str) -> list:
     """The week ``day`` is in and the ones before it, newest first, each as (*Week of 21 Dec 2026*, its first day, its last).
     ``starts``: the day a week starts on, as the site's System Settings name it (iVendNext's own default is Sunday)."""
     back = (day.weekday() - DAYS.index(starts if starts in DAYS else "Sunday")) % 7
     firsts = [day - datetime.timedelta(days=back + 7 * i) for i in range(WEEKS)]
-    return [(f"Week of {f.day} {MONTHS[f.month - 1][:3]} {f.year}", f, f + datetime.timedelta(days=6)) for f in firsts]
+    return [(f"Week of {short(f)}", f, f + datetime.timedelta(days=6)) for f in firsts]
+
+
+def short(day: datetime.date) -> str:
+    return f"{day.day} {MONTHS[day.month - 1][:3]} {day.year}"
 
 
 def last_two(upto: datetime.date, starts: str) -> list:
@@ -88,10 +103,17 @@ def starts_on(first: datetime.date, starts: str) -> bool:
     return DAYS[first.weekday()] == (starts if starts in DAYS else "Sunday")
 
 
-def kind_of(first: datetime.date, last: datetime.date, starts: str, ours: bool) -> str:
+def kind_of(first: datetime.date, last: datetime.date, starts: str, ours: bool, now: tuple | None = None, yesterday: datetime.date | None = None) -> str:
     """What a period is: seven days that the app made, or that start on the site's own first day; a whole calendar month; or any other
-    dates. So a sale of seven days from a Friday that someone named stays a season."""
-    return WEEK if (last - first).days == 6 and (ours or starts_on(first, starts)) else MONTH if (first, last) == month_of(first)[1:] else SEASON
+    dates. So a sale of seven days from a Friday that someone named stays a season. ``now``: the trading calendar's period of yesterday,
+    where the retailer keeps one. What runs now is the month only if it is that period, or a calendar month where there is none, or a store
+    would be behind in two months at once after the calendar changed. One that is over stays what it was, the app's own trading periods too."""
+    if (last - first).days == 6 and (ours or starts_on(first, starts)):
+        return WEEK
+    running = yesterday is None or last >= yesterday
+    if now and running:
+        return MONTH if (first, last) == now[1:] else SEASON
+    return MONTH if (first, last) == month_of(first)[1:] or (ours and not running and (last - first).days + 1 in TRADING) else SEASON
 
 
 def growth(now: float, before: float) -> str:

@@ -117,6 +117,10 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.4.2
+
+- *Customer segment* is on Desk's *Planning* page (from release 27.1.0), and *Customer segments settings* stands under its *Set-up*. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing. The manifest only: the service, the rights and every step are as they were.
+
 ### 0.4.1
 
 - Loyalty records are read on release 26.12.0 too, which answered HTTP 500. In a copy of 0.4.0, take `service/app.py`.
