@@ -65,7 +65,7 @@
  "s18_rule_guard": [
   {
    "app": "ivendnext_rgd",
-   "title": "Members-only check before payment",
+   "title": "Members-only items",
    "job": "Selling"
   }
  ],

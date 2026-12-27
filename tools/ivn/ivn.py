@@ -198,6 +198,7 @@ WORDS = {
     "package_done": "Wrote package.zip for your own function host.",
     "local_secret": "No test secret: .env.local has no IVN_TEST_SECRET.",
     "local_401": "Failed: the app did not recognise the test secret in .env.local (401).",
+    "local_403": "Passed: the test secret is right. No site is connected on your laptop, so the app has no key to read one.",
     "local_404": "Failed: nothing answered at this address (404). This version of the app does not have this point yet.",
     "local_other": "Failed: the app answered {status}.",
     "local_down": "Failed: the service did not answer on http://localhost:8000. Read what it printed above.",
@@ -1285,8 +1286,10 @@ def local_test(folder: pathlib.Path) -> list[str]:
                 continue
             if status == 200:
                 lines.append(where + f"Passed, answered in {time.monotonic() - t0:.2f} s")
-            elif status in (401, 403):
+            elif status == 401:
                 lines.append(where + WORDS["local_401"])
+            elif status == 403:          # the secret held: a check that reads the site, with no key of one here (S18)
+                lines.append(where + WORDS["local_403"])
             elif status == 404:
                 lines.append(where + WORDS["local_404"])
             else:

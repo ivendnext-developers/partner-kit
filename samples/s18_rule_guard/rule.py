@@ -1,4 +1,4 @@
-"""S18 — *Members-only rule guard*: the pure core (no framework, no network), shared by the service and its tests.
+"""S18 — *Members-only items*: the pure core (no framework, no network), shared by the service and its tests.
 
 The till asks before money is taken (the check before payment extension point, ``check/1``): one signed POST when the
 cashier presses Pay, carrying the server's own priced basket:

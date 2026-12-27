@@ -4,13 +4,13 @@
 
 A check before payment is the last decision on a sale before the till takes money. When the cashier presses **Checkout**, the iVendNext POS server prices the sale itself and asks your HTTPS service what to do. Your service can allow the sale, refuse it in your words, or ask the cashier a yes/no question. Examples: *members-only items*, *a prescription number for pharmacy items*, *ID above a sale amount*. This recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, building one.
 
-**Reference implementation:** `samples/s18_rule_guard/` (*Members-only rule guard*). It refuses a sale that has a members-only item for a customer who is not a member. It asks the cashier for ID above the retailer's limit.
+**Reference implementation:** `samples/s18_rule_guard/` (*Members-only items*). It refuses a sale that has a members-only item for a customer who is not a member. It asks the cashier for ID above the retailer's limit.
 
 **When to use it.** Use it for a rule that must apply **when the sale is booked**, whatever the till did. The till's screens show your sentence, so **you ship no screen**. For a rule about the moment an item is scanned (a beep, a yes/no before the line goes on), use a capture on scan instead (`recipes/capture.md`). A capture shapes the cashier's flow. A check before payment is enforced by the server at every door that moves money.
 
 **The four rules, here.** Your answer **never moves money**: no price, no line, no payment. It changes nothing in the retailer's iVendNext. It is **safe to ask twice**: the same sale gets the same answer. It never decides after the till takes money: once a card is charged, nothing is refused.
 
-**Who needs a licence** for *Members-only rule guard*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Members-only items*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for the managers who set it up. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## Steps
 
@@ -67,7 +67,9 @@ A check before payment is the last decision on a sale before the till takes mone
 
    The site connects the service after the install or an update. (The retailer presses *Connect again* only if the site could not reach the app, or a key was lost or changed.) The service then has that user's key (`user:<email>`). Only after the call's signature **checks out**, it reads the switched-on records with one call (`GET /api/resource/PP RGD Rule`, every switched-on record, no page limit). It keeps them a minute, so a changed rule applies within a minute (`service/app.py`, `rules_for`; `rule.py`, `rules_of`).
 
-   If your service cannot read the site, treat that as your service being down: answer 503, and the retailer's down answer applies. A retailer whose site has not yet handed over the app's key, or who refuses it, gets a refusal that says so. For a return, the members-only rule judges only the items it sells (lines with a positive `qty_milli`: an exchange rung without its sale), with no ID question. It never judges what the return takes back, and a return that sells nothing reads nothing.
+   If your service cannot read the site, treat that as your service being down: answer 503, and the retailer's down answer applies. Do the same when the site has not yet handed over the app's key, or refuses it: answer 403, never a `refuse` of your own. A `refuse` is a real answer, so the retailer who chose to let sales go on when your service is down would sell nothing. Give the test call (`X-iVendNext-Test: 1`) the same 403: **Test connection** on the check's record then no longer passes, and for an app that CitiXsys hosts it tells the administrator to press **Connect again**. On your own server, correct the site's key in your settings. The till cannot say it: under `refuse` the cashier reads only that the check did not answer, so say in your app's set-up words where to look.
+
+   For a return, the members-only rule judges only the items it sells (lines with a positive `qty_milli`: an exchange rung without its sale), with no ID question. It never judges what the return takes back, and a return that sells nothing reads nothing.
 
 5. **What the cashier sees, and what books.**
 
