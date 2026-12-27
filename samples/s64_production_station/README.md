@@ -80,7 +80,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (324 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (325 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -101,6 +101,12 @@ The tests: `python3 -m unittest discover -s samples/s64_production_station/tests
 ## Versions
 
 ### 0.7.0
+
+**Manifest 0.7.1** (27 December; the service stays at 0.7.0):
+
+- *Production day* is on Desk's *Planning* page (from release 27.1.0), and *Production station settings* stands under its *Set-up*. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing. The manifest only: the service, the rights and every step are as they were.
+
+**0.7.0:**
 
 - **Orders due by day.** A counter that ticks **Shows orders** opens its screen on the customers' orders for its items, due at its store today: what is ready, what is still to make, a total by item, and a card an order line. The seven days after are one tap each. The **Orders** button shows how many are still to make, whatever the screen shows.
 - **One right day for each order.** A change at the till moves the till's order and never the Sales Order, and blanks its words; head office's *Update Items* moves the Sales Order and never the till's order. The service reads both and settles it (`service/orders.py`): when only one side moved a line, that side's day; when both did, the earlier, with both on the card.

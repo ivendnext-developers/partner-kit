@@ -125,12 +125,31 @@ class ManifestTest(unittest.TestCase):
         t = next(t for t in self.wf[doctype]["transitions"] if (t["state"], t["action"], t["allowed"]) == (state, f"PP AGS {action}", allowed))
         return bool(eval(t["condition"], {}, {"doc": types.SimpleNamespace(**doc)}))
 
-    def test_a_transfer_may_be_proposed_to_the_suggested_store(self):
-        def line(**k):
-            return types.SimpleNamespace(**dict({"treatment": "Transfer", "to_store": None, "suggested_store": None}, **k))
+    def test_a_review_with_nothing_decided_is_not_proposed_and_the_form_says_what_to_do(self):
+        line = lambda t: types.SimpleNamespace(treatment=t)     # noqa: E731
         for state in (ags.R_DRAFT, ags.R_SENT_BACK):
-            self.assertFalse(self.ask(ags.REVIEW, state, "Propose", ags.REVIEWER, lines=[line()]))
-            self.assertTrue(self.ask(ags.REVIEW, state, "Propose", ags.REVIEWER, lines=[line(suggested_store="B"), line(to_store="C"), line(treatment="Keep")]))
+            self.assertEqual([self.ask(ags.REVIEW, state, "Propose", ags.REVIEWER, lines=x) for x in (
+                [], [line(None), line("")], [line(None), line("Keep")], [line("Transfer")])], [False, False, True, True])
+        said = self.f[ags.REVIEW]["lines"]["description"]                       # over the table, before and after the step
+        for words in ("Pick a treatment", "take Propose under Actions", "waits for head office", "Qty left at 0 means all of the aged units"):
+            self.assertIn(words, said)
+
+    def test_a_transfer_without_a_store_is_refused_in_words_at_propose_and_at_no_save_before(self):
+        r = self.m["save_rules"][1]
+        self.assertEqual((r["record_type"], r["child_table"], r["kind"], r["field"], r["mode"]), (ags.REVIEW, "lines", "required_when", "to_store", "refuse"))
+        self.assertEqual(r["conditions"], [{"field": "treatment", "operator": "=", "value": ags.TRANSFER}, {"field": "suggested_store", "operator": "is not set"},
+                                           {"field": "parent.workflow_state", "operator": "=", "value": ags.R_PROPOSED}])
+        self.assertIn("To store", r["message"])
+        self.assertLessEqual(len(r["message"]), 140)
+
+    def test_the_planning_page_lists_every_stores_aged_stock_with_the_reviews_that_wait(self):
+        self.assertEqual(self.m["planning_screens"], [{"kind": "report", "name": "PP AGS All stores", "line": {
+            "number_card": "PP AGS Reviews to approve", "text": "Reviews waiting for approval: {0}"}}])
+        self.assertEqual([(c["name"], c["document_type"], c["function"], c["filters"]) for c in self.m["number_cards"]],
+                         [("PP AGS Reviews to approve", ags.REVIEW, "Count", [["finished_as", "is", "not set"], ["workflow_state", "not in", [ags.R_DRAFT, ags.R_SENT_BACK]]])])            # one at a check the retailer added waits too
+
+    def test_a_transfer_goes_to_a_place_that_keeps_stock(self):
+        self.assertEqual(json.loads(self.f[ags.LINE]["to_store"]["link_filters"]), [["Warehouse", "is_group", "=", 0], ["Warehouse", "disabled", "=", 0], ["Warehouse", "warehouse_type", "!=", "Transit"]])
 
     def test_a_step_with_a_draft_is_done_by_submitting_it_and_the_apps_own_done_is_offered_to_no_one(self):
         self.assertFalse(self.ask(ags.ACTION, ags.A_OPEN, "Done", ags.REVIEWER, draft="MAT-STE-1"))
@@ -184,7 +203,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([(x["doctype"], x["link_doctype"], x["link_fieldname"]) for x in self.m["links"]], [(ags.REVIEW, ags.ACTION, "review")])
 
     def test_a_reason_is_asked_to_send_back_and_never_at_another_step(self):
-        r, = self.m["save_rules"]
+        r = self.m["save_rules"][0]
+        self.assertEqual(len(self.m["save_rules"]), 2)
         self.assertEqual((r["record_type"], r["kind"], r["field"], r["conditions"]),
                          (ags.REVIEW, "required_when", "head_office_note", [{"field": "workflow_state", "operator": "=", "value": ags.R_SENT_BACK}]))
         self.assertLessEqual(len(r["message"]), 140)

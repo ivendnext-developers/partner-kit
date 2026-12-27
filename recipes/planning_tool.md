@@ -9,7 +9,7 @@ On a release that has the *Planning* page, iVendNext Desk gathers a chain's plan
 | You do | On a site with the page, the planner gets |
 |---|---|
 | name a screen in `planning_screens` | a box for it on *Planning*, once your app is installed, if her roles may open the screen |
-| name a number card for it | one line in that box, such as *14 plans to decide* |
+| name a number card for it | one line in that box, such as *Plans to decide: 14* |
 | nothing: this comes by itself | a *Planning* link at the top of your screen: one press takes her back to the page |
 | name your settings screen with `set_up` | a row for it under the page's *Set-up*, with the other set-up screens, not a box among the tools |
 
@@ -27,7 +27,7 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    ],
    "planning_screens": [
      {"kind": "doctype", "name": "ACME RNG Range Plan",
-      "line": {"number_card": "ACME RNG Plans to decide", "text": "{0} plans to decide"}},
+      "line": {"number_card": "ACME RNG Plans to decide", "text": "Plans to decide: {0}"}},
      {"kind": "report", "name": "ACME RNG Weekly trading"},
      {"kind": "doctype", "name": "ACME RNG Settings", "set_up": true}
    ]
@@ -41,17 +41,20 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    | `line` | on a tool, if you want a line in its box: one of your manifest's own `number_cards`, and up to 40 characters of `text` with `{0}` once, where the figure goes |
 
 3. **Give each screen its plain name** in your manifest's `translations`. The box, the menu and the App library's card show that name, never the code name with your prefix. For your own page, the plain name is its `label`.
-4. **Choose the line with care.** It is one figure in a few words, and it should tell her whether to open the tool today: what waits for a decision, or what is left to spend.
+4. **Say what the screen is.** Give a record type that you name a short `description`: its box shows it when there is no figure. A report has no description, so a report's box with no figure has its name alone.
+5. **Choose the line with care.** It is one figure in a few words, and it should tell her whether to open the tool today: what waits for a decision, or what is left to spend.
    - The card is an ordinary entry in your manifest's `number_cards` ([S63](../samples/s63_room_charge/manifest.json) has three). It counts or adds up one record type with fixed filters. For a money figure use `"function": "Sum"` and name the field in `aggregate_function_based_on`.
    - iVendNext reads the card with the rights of the person who asks. A manager limited to her own stores sees her own stores' figure if the record type has a link to the store. If your service works the figure out, have it write one record of your own for each store, and point the card at that record type.
+   - Put the figure last (*Plans to decide: 1*), and the words are right for one and for many.
+   - Count what is not finished, not one state alone, where a retailer may add a step to your workflow ([S75](../samples/s75_aged_stock/manifest.json)).
    - A box shows no line when the figure is zero, when she may not read that record type, or when you name no line.
    - A number card cannot change in place: to change one later, ship it under a new name and point the line at it.
-5. **Use what the site already keeps.** Read the calendar that exists on the site, and keep no copy of your own.
+6. **Use what the site already keeps.** Read the calendar that exists on the site, and keep no copy of your own.
    - **Stores.** Let the planner pick the stores on your plan (a table with a link to *Warehouse*), and add no named list of store groups of your own. Do not read the groups of the App library's [*Store groups*](store_groups.md): they belong to promotions, and moving a store in one changes the prices its tills charge.
    - **The calendar.** From release 27.1.0, ask `/api/method/ivendnext_mpos.api.v1.trading_day` which week, period and season a day is in, and which day is the same day last year ([the trading calendar](../contracts/pages/trading_calendar.md)). It reads the chain's own *Retail Trading Calendar*, so *last week* is the same week on your screen as on every other. Your app's user needs no right for it from your manifest. Do not store the answer: the chain may change its calendar.
-   - **A site on release 26.12.0** does not have that call and answers `417`. Use calendar months there, and start the week on *First Day of the Week* in System Settings: give your app's role read on it in `role_rights`.
+   - **A site on release 26.12.0** does not have that call and answers `417`. Use calendar months there, and start the week on *First Day of the Week* in System Settings: give your app's role read on it in `role_rights`. [S68](../samples/s68_daily_flash/service/app.py) does both in `calendar`.
    - **With nothing set,** work anyway: every store, and what `trading_day` answers.
-6. **Where your tool decides what a store orders, write it to the item's reorder levels.** iVendNext's requests for stock follow those levels, so nobody types your plan again. From release 27.1.0, send your rows to `/api/method/ivendnext_mpos.api.v1.set_reorder_levels`:
+7. **Where your tool decides what a store orders, write it to the item's reorder levels.** iVendNext's requests for stock follow those levels, so nobody types your plan again. From release 27.1.0, send your rows to `/api/method/ivendnext_mpos.api.v1.set_reorder_levels`:
 
    ```json
    {"rows": [
@@ -70,7 +73,7 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    - All the fields are on [the API page](../api/README.md).
 
    A site on release 26.12.0 does not have this call: show the plan there, and let a buyer type the levels on the item.
-7. **Check it:** `python3 tools/check/check.py <project folder>`. The check reads each entry of `planning_screens`, as the site does at the install, and refuses:
+8. **Check it:** `python3 tools/check/check.py <project folder>`. The check reads each entry of `planning_screens`, as the site does at the install, and refuses:
    - a screen that your manifest does not bring, or a page that is not placed on Desk;
    - a child table, or the same screen twice;
    - a `line` whose `number_card` is not one of your manifest's own, or whose `text` is longer than 40 characters or lacks `{0}`;

@@ -97,6 +97,12 @@ The app's prefix is a setting (`BTG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.2.2
 
+**Manifest 0.3.0** (27 December; the service stays at 0.2.2):
+
+- *Bought-together suggestion* is on Desk's *Planning* page (from release 27.1.0), with one line: *Suggestions to decide: 5*. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing. The manifest only: the service, the rights and every step are as they were.
+
+**0.2.2:**
+
 Manifest 0.2.2 (the description only).
 
 - **A changed order counts once, and a canceled one not at all.** The till books a change as a new order beside the old one, so an order changed twice was three visits, and a canceled order was one. When a count reads the change, the order it replaced comes off the week that holds it; when it reads a cancel, what was canceled comes off (`put_right` in `btg.py`). Visits counted twice, and canceled orders counted, before 0.2.2 stay until their week is 13 weeks old.

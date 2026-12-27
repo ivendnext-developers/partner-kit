@@ -33,6 +33,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.m["links"], [{"doctype": seg.SEGMENT, "link_doctype": seg.MEMBER, "link_fieldname": "segment",
                                             "group": "Members"}])
 
+    def test_the_planning_page_lists_the_segments_and_the_settings_as_set_up(self):
+        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": seg.SEGMENT}, {"kind": "doctype", "name": "PP SEG Settings", "set_up": True}])
+        self.assertTrue(all(self.types[s["name"]].get("description") for s in self.m["planning_screens"]))          # its box has no figure: it says what the screen is
+
     def test_the_activity_holds_what_the_night_writes_all_read_only(self):
         act = self.f[seg.ACTIVITY]
         self.assertTrue(set(seg.ACTIVITY_FIELDS) - {"name"} <= set(act), set(seg.ACTIVITY_FIELDS) - set(act))
