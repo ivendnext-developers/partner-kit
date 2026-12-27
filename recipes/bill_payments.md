@@ -6,6 +6,8 @@ This is the pattern for any sale that sets something in motion outside the shop:
 
 **Who needs a licence** for *Bill payments*: a Desk user for each person who adds billers, answers queries or reads *Bills by day*. The app itself needs none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
+The page's key is not on a till until **Bill account** is ticked in **POS Studio**, under **Apps**, on its theme. Without it the check stops every bill, because no account can be looked up.
+
 ## Money that is not the store's
 
 The bill is a line on the sale, booked to a liability account with no tax. The line's own account decides: an item's *Default Income Account* may be a liability account, and the engine posts the line there. The sale, its payment and the day's close need nothing new.
@@ -81,7 +83,7 @@ Head office asks the biller and records the answer under **Actions**: *Biller do
 
 ## Bills by day
 
-For each biller and day: how many bills the biller took and how much, how many it gave back, and the sum to pay it for that day. A payment counts on the day the biller took it and a reversal on the day it was given back, as the biller's own statement does. *Paid bills* lists the payments themselves, those given back later too (*Given back on*).
+For each biller and day: how many bills the biller took and how much, how many it gave back, and the sum to pay it for that day. A payment counts on the day the biller took it and a reversal on the day it was given back, as the biller's own statement does. A payment that is confirmed later, by a second answer or by head office, counts on the day it was confirmed. *Paid bills* lists the payments themselves, those given back later too (*Given back on*).
 
 **Pay the biller the figure in *Bills by day*,** not the balance of its account. The balance also holds bills that wait for the biller, and those it refused whose customer has not had the money back yet; and it lacks sales that a till posts only at the close of its day.
 

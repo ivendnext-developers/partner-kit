@@ -507,10 +507,10 @@ class Pass:
 
     def quarter(self) -> None:
         self.finish()
-        self.missed()
-        self.late()
         ticked = [i["name"] for i in self.door.rows("Item", ["name"], [[bills.TICK, "=", 1]], "name asc")]      # before the billers: one added since has its item
         found = billers_of(self.door)
+        self.missed({b["item"]: str(b["creation"]) for b in found.values() if b["item"] in ticked})
+        self.late()
         for item in sorted(set(ticked) - {b["item"] for b in found.values()}):
             self.let_go(item)
         for name, says in look_at(self.door, {n: b for n, b in found.items() if b.get("checked_on")}, self.now, anywhere=self.bill.anywhere).items():
@@ -520,10 +520,9 @@ class Pass:
             self.door.delete(bills.PAYMENT, r["name"])              # a lookup nobody paid on
             self.count("lookups_dropped")
 
-    def missed(self) -> None:
+    def missed(self, since: dict) -> None:
         """Paid sales the till's call never reached us for (it asks three times, in about six minutes): each is taken up as the till's
-        ask would be. The next pass pays it."""
-        since = {b["item"]: str(b["creation"]) for b in billers_of(self.door).values()}
+        ask would be. The next pass pays it. ``since``: {a bill item: when its biller was made}; an item not set up yet is no bill."""
         there: set | None = None
         for part in chunks(since):
             sold = self.door.rows("POS Invoice", ["name", "creation", "currency", "set_warehouse", "pos_profile", "items.name as line", "items.item_code as item", "items.amount as amount"],

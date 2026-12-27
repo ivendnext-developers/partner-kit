@@ -66,7 +66,7 @@
      "options": "Account",
      "reqd": 1,
      "link_filters": "[[\"Account\", \"root_type\", \"=\", \"Liability\"], [\"Account\", \"is_group\", \"=\", 0], [\"Account\", \"account_type\", \"not in\", [\"Payable\", \"Receivable\"]]]",
-     "description": "A Liabilities account of the company that takes the bill. The money is not your sales income. After a change, press Set up and check."
+     "description": "A Liabilities account of the company that takes the bill. The money is not your sales income. Change it once the tills' day is closed, then press Set up and check."
     },
     {
      "fieldname": "typed_as",

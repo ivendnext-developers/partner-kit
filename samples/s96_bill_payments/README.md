@@ -21,7 +21,7 @@ The service keeps one rule, whatever is cut short: **one figure, paid once, to t
 
 ![A Biller: its item, the account its money is held in, what the cashier types, and Ready](screenshots/02_biller.png)
 
-**Industries:** Grocery · Electronics and phones
+**Industries:** Electronics and phones, Grocery
 
 **When to use it:** a store that takes payments for other companies' bills. The biller's side is yours to connect: the kit has a simulator and a small contract, and no real biller. To hand out something the retailer bought and owns, such as top-up PINs, start from [S90](../s90_digital_codes/README.md).
 
@@ -51,8 +51,9 @@ More: the [recipe](../../recipes/bill_payments.md).
 4. **A *Biller*:** its name, that item and that account, and under *Payment methods not taken* every method that gives a discount.
 5. **A *Biller connection*,** by an administrator: *Simulator* for a trial biller of its own, or *Biller service* with the partner's address and key.
 6. **Set up and check** on the *Biller*. It ticks *Open Price* on the item and sets the item's account, two things the Item form does not let a person do for such an item, and says what is still missing.
-7. **The tills.** On the check's own record (*Bill check*, a *Retail Extension Subscription*), *POS Profiles* names the tills that take bills: a sale made in iVendNext Desk or through the API for a till it covers is refused, with a bill or without. *Income Account* stays empty on the POS Profile of each till that takes bills. On the cashiers' *Retail Permission*, **Price Override Lower Limit** or **Price Override Upper Limit** is above 0%, or they can type no amount. In *Retail Setting*, **Open Price Ceiling (No-List Items)** is the largest bill to take without a manager.
-8. **Loyalty and promotions.** Leave the bill items' group out of both: an *Exclude* row on the loyalty plan, and the promotions' *Promotion Exclusion List*.
+7. **The key.** In **POS Studio**, **Bill account** ticked under **Apps** on the till themes the stores use. An install does not switch a page's key on, and without it the check stops every bill.
+8. **The tills.** On the check's own record (*Bill check*, a *Retail Extension Subscription*), *POS Profiles* names the tills that take bills: a sale made in iVendNext Desk or through the API for a till it covers is refused, with a bill or without. *Income Account* stays empty on the POS Profile of each till that takes bills. On the cashiers' *Retail Permission*, **Price Override Lower Limit** or **Price Override Upper Limit** is above 0%, or they can type no amount. In *Retail Setting*, **Open Price Ceiling (No-List Items)** is the largest bill to take without a manager.
+9. **Loyalty and promotions.** Leave the bill items' group out of both: an *Exclude* row on the loyalty plan, and the promotions' *Promotion Exclusion List*.
 
 What the app's role may do, and no more: read POS Invoice, Item, Account, POS Profile and System Settings, write Item (the button), and keep its own records. A right covers the whole record; the service asks only for named fields. The till sends the customer's id and the cashier's login with some calls, and the service does not read them.
 
@@ -80,11 +81,11 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 
 **Hosted, for many retailers:** `service/app.py` with `app.json` is the same service as a function with a schedule. Set `IVN_LIBRARY_APP` and `BIL_PREFIX` (your prefix). The App library's *Bill payments* is this sample, hosted.
 
-## Try it
+## Try it at the till
 
 - Try installs the app but does not run its service. Put the service behind an https address the site can reach, and set that address on the extension points' records, *Head office*, and on the button's.
 - Make the item, the account and a *Biller*, add a *Biller connection* of the kind *Simulator*, and press **Set up and check** until it says *Ready to take bills*.
-- At a counter or tablet till, add the item, press **Bill account**, look up 7012345, press **Use this account** and **Apply**. Tap the line, press **Open price**, type an amount and take payment. The receipt says *TRIAL: nothing was paid to a biller*.
+- In **POS Studio**, tick **Bill account** under **Apps** on the till's theme. At a counter or tablet till, add the item, press **Bill account**, look up 7012345, press **Use this account** and **Apply**. Tap the line, press **Open price**, type an amount and take payment. The receipt says *TRIAL: nothing was paid to a biller*.
 - The simulator goes by the account's last two digits: 00 is not found, 01 refuses the payment, 02 works on it for two minutes, 03 keeps a payment you cancel. Any other pays, and gives back.
 - With an account ending 03, open the sale in **Returns** and press **Cancel code**. It is refused, and a *Bill payment query* is waiting. Press **Actions**, *Biller does not have it*, then **Cancel code** again: the line can now be refunded.
 

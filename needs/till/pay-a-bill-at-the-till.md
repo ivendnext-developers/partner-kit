@@ -11,7 +11,7 @@ recipe: recipes/bill_payments.md
 sample: samples/s96_bill_payments
 request: -
 related: hold-bill-money-for-the-biller, codes-from-our-own-stock, voucher-at-payment
-verified: 2026-12-27 · laptop (116 tests, 72 of 72 canaries RED) · our test bench, v16 (bills in full, in part, alone and beside goods, by hand to the cent in the ledger, the day's record and the biller's own list; the biller down, silent and slow, then back; eight asks at once; a paid sale whose ask never arrived; refunds given back, kept and answered by head office; an exchange; the workflow changed three ways; a cashier's walk on the till's own screen)
+verified: 2026-12-27 · laptop (117 tests, 73 of 73 canaries RED) · our test bench, v16 (bills in full, in part, alone and beside goods, by hand to the cent in the ledger, the day's record and the biller's own list; the biller down, silent and slow, then back; eight asks at once; a paid sale whose ask never arrived; refunds given back, kept and answered by head office; an exchange; the workflow changed three ways; a cashier's walk on the till's own screen)
 ---
 ## What you build
 A page on the till that looks the customer's account up with the company they owe, a check that stops a slip before money is taken, and a service that pays the company once the sale is booked. Its reference prints on the receipt under the bill's line. The money is booked to a liability account you name for that company, with no tax, apart from your sales income.

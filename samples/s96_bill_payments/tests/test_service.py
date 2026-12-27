@@ -282,6 +282,13 @@ class PassTest(Quiet):
         self.w.quarter()
         self.assertIsNone(self.w.rec(line))
 
+    def test_a_sale_of_an_item_not_yet_set_up_is_no_bill(self):
+        line = self.w.line(income_account="Sales - DXB")
+        self.site.kept["Item"]["POWER-BILL"][bills.TICK] = 0
+        self.site.at += datetime.timedelta(minutes=16)
+        self.w.quarter()
+        self.assertEqual((self.w.rec(line), self.biller().get("booked_wrong") or ""), (None, ""))
+
     def test_an_item_no_biller_names_is_an_ordinary_item_again(self):
         self.site.kept["Item"]["OLD-BILL"] = {**self.site.kept["Item"]["POWER-BILL"], "name": "OLD-BILL", "item_defaults": [{"company": "Northgate", "income_account": "Held for Kingsbury - DXB"}, {"company": "Southgate", "income_account": "Sales - SG"}]}
         self.w.quarter()
