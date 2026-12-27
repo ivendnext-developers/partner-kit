@@ -165,7 +165,8 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         doc = {**doc, **door.update(rng.CHANGE, name, {"asked_by": user, "needs_look": "", "progress": f"Being worked out from the sales of {rng.many(len(stores), 'store')}"})}
         if (noted or len(stores) <= FEW * within / PRESS_S and size <= SMALL) and time.monotonic() - start < within / 2:
             try:
-                return self.work_out(door, site, doc, lines, items, start + within)
+                # Desk waits ten seconds: a site that takes more than half of the press to read would take the rest and more to write
+                return self.work_out(door, site, doc, lines, items, start + within, start + within / 2 if within <= PRESS_S else None)
             except Late:
                 pass
         door.update(rng.CHANGE, name, {"asked": 1})
@@ -220,8 +221,8 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
             return max((int(rng.num((items.row.get(z) or {}).get("lead_time_days"))) for z in items.opened(item)), default=0) or site.usual
         return [rng.dated(x, site.today, lead(x["item"]), site.lasts) for x in lines], typed
 
-    def work_out(self, door, site: Site, doc: dict, lines: list, items: rng.Items, end: float) -> tuple[str, str]:
-        """The change opened into pairs, each store's notice written, and the change sent to its approver."""
+    def work_out(self, door, site: Site, doc: dict, lines: list, items: rng.Items, end: float, read_by: float | None = None) -> tuple[str, str]:
+        """The change opened into pairs, each store's notice written, and the change sent to its approver. ``read_by``: what is not read by then is left to the pass."""
         name, today = doc["name"], site.today
         last = rng.day(doc.get("sales_to")) or today - datetime.timedelta(days=1)
         first = rng.day(doc.get("sales_from")) or last - datetime.timedelta(days=rng.DAYS - 1)
@@ -240,7 +241,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         leaving = {z for x in lines if x["does"] != rng.ADD for z in items.opened(x["item"])}
         noted = self.noted(doc, lines)
         held, levels, orders = ({}, {}, {}) if start else together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
-        report = {} if noted else site.sold(stores, group, first, last, codes, end, told)
+        report = {} if noted else site.sold(stores, group, first, last, codes, read_by or end, told)
         # a starting range writes down what the stores already sell: nothing starts, nothing stops, so it has no pairs
         try:
             first_ = None if start else self.first_basis(door, site, doc, lines, items, report, first, last)
@@ -249,7 +250,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last, site.mostly, first_)
         if first_ and first_.wrong:                          # a total its least and most do not let it share out
             return self.put_right(door, name, list(first_.wrong.values()))
-        if time.monotonic() >= end:
+        if time.monotonic() >= (read_by or end):
             raise Late
         if {(x["name"], x["modified"]) for x in self.lines(door, name)} != read:
             raise Changed

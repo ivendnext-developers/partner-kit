@@ -55,6 +55,7 @@ CANARIES = [
     ("the color that sold most, not least", R, "min(c, key=lambda v: (-c[v], v))", "min(c, key=lambda v: (c[v], v))", C + "test_a_new_color_starts_from_the_color_that_sold_most_and_the_change_says_so"),
     ("a level is written in time for the goods to arrive", R, "days=lead + AHEAD)", "days=lead)", E + "test_a_supermarkets_new_line"),
     ("an item the store orders already keeps its level", R, "if ordered(self.report.get(store, {}).get(item)) and not ends:", "if False:", C + "test_an_item_the_store_orders_already_keeps_its_level"),
+    ("a press that reads slowly is left to the pass", S, "start + within / 2 if within <= PRESS_S else None", "None", C + "test_a_press_on_a_site_that_reads_slowly_is_left_to_the_pass"),
     ("a level kept for its season is ordered", R, ' and not line.get("kept_until")', "", C + "test_a_level_kept_for_its_season_is_ordered_and_keeps_its_figures"),
     ("a season the app started again is ordered the day after", R, ' and not line.get("kept_until")', "", C + "test_a_season_the_app_started_again_is_ordered_the_day_after"),
     ("a size ordered by its style's level stands on it", S, "        for p in stands:\n", "        for p in ():\n", C + "test_a_size_ordered_by_its_styles_level_stands_on_it"),

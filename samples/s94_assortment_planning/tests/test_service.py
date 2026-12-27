@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "service")]
@@ -284,6 +285,21 @@ class ChangeTest(Case):
         self.assertEqual(self.d.row("HAS", "Oak Street"), (3, 9, 0, None))
         self.assertIn("1 store orders it already, and nothing changes there.", self.line(c)["what_happens"])
         self.assertEqual(self.c(c)["carried_out"], 1)
+
+    def test_a_press_on_a_site_that_reads_slowly_is_left_to_the_pass(self):
+        # Desk waits ten seconds. Five of them went on reading one store: writing would pass the rest, and Desk would say that nothing answered
+        self.d.item("PACK")
+        self.d.sold("PACK", "Oak Street", 90)
+        c, real, late, report = self.d.change("New", ("Add", "PACK", "Oak Street", {"similar_item": "PACK"})), time.monotonic, [0.0], self.d.report
+
+        def slow(*about, **more):
+            late[0] += 5
+            return report(*about, **more)
+        with unittest.mock.patch.object(self.d, "report", slow), unittest.mock.patch.object(app.time, "monotonic", lambda: real() + late[0]):
+            self.assertIn("It goes to its approver by itself", self.send(c)[0])
+        self.assertEqual((self.c(c)["workflow_state"], self.pairs(c)), (rng.DRAFT, []))
+        self.run_pass()
+        self.assertEqual(self.c(c)["workflow_state"], rng.WAITING)
 
     def test_a_level_kept_for_its_season_is_ordered_and_keeps_its_figures(self):
         # train T101: the report leaves such a level alone until a day, and says what its sales alone call for under the names of an item no longer ordered
