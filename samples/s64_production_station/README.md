@@ -2,6 +2,8 @@
 
 This app runs a production station: a screen where workers tag donated goods, or record what a fresh counter makes. A thrift chain's processing room sorts and prices donated goods all day. At a station's screen, a worker taps their name once, then a category and a price point. One tag prints, with the price inside its barcode, in this week's color. The category stays chosen, so the next piece of the same kind takes one tap. **Send cart** puts the cart's pieces into stock at no value in the processing room, and moves them to the store, the outlet or wherever the cart goes, in one tap. The production lead reads who tagged how much, by station, day and hour; the head of retail reads sell-through by tag color.
 
+![A bakery's station: the last post named, Made chosen, Sourdough loaf picked and how many typed, ready to post](screenshots/05_fresh_made.png)
+
 ![A station's screen: Tagged today beside the worker's name, the Printed line, the categories and the chosen category's price points](screenshots/01_station.png)
 
 ![The cart's tags, newest first, each with its own Take back](screenshots/07_cart_tags.png)
@@ -56,8 +58,6 @@ The manifest's `role_rights` give the app's role what its service needs:
 - for sell-through and the day's plan, Read on POS Invoice (the till's sales) and, from 0.6.0, for the plan, on Delivery Note (what the back office or a Handheld delivered of the till's orders: the order, the item, the quantity, the store and the day; from 0.6.1 also the customer's name on a note made from an invoice, to find the till sale it delivers; never an address or a phone), and, from 0.7.0, on Sales Order, for a counter that shows its orders: the order's number and each line's item, quantity, unit, store, day and words, never the customer or an amount. The role still holds *Report* on it and the retailer's *POS Sale Report*, which the service ran until 0.5.0.
 
 From 0.2.0, for a fresh counter, the role also reads BOM, Bin, Item Price, Selling Settings, Stock Entry Type and UOM. It creates and submits Material Request, makes and submits a lot-tracked item's Serial and Batch Bundle (read on Batch), and deletes a draft Stock Entry (a v15 cut the engine refused to submit, never left to be submitted later). It reads no other customer and sends nothing elsewhere. When the app makes a stock entry or a requisition, iVendNext answers with the whole new record, each item's cost included: the service keeps none of it, and uses it only on v15, to share a carcass's cost among its cuts.
-
-![A bakery's station: Made, the walk loaf chosen and how many typed, ready to post](screenshots/05_fresh_made.png)
 
 ![A butchery's station: Cut, a forequarter's weight and each cut's](screenshots/06_fresh_cut.png)
 

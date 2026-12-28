@@ -2,11 +2,11 @@
 
 This app runs the kitchen from screens instead of paper: a screen for each station, an expo screen and a *Now serving* board. When a till presses *Send*, each station's ticket shows on that station's screen, oldest first, with how long it has waited. A cook taps it **Start**, then **Ready**, then **Bump**. At the pass, where finished dishes leave the kitchen, the expo screen shows every station's tickets of one order together and adds up what is still to make. The *Now serving* board shows the call numbers that are ready. A cook can mark any dish **sold out**, and can find it by name before anyone orders it. The tills then stop selling it within about a minute. A ticket shows the sale's service mode (*To go*). The app never voids a line, gives a dish free, changes a line or moves money.
 
+![A station screen on a tablet: the grill's tickets, oldest first, each with its timer](screenshots/01_station.png)
+
 **The morning after,** the app writes one *Kitchen day* a store: how many tickets were sent, how many were timed, the average minutes from *Send* to *Ready*, how many were late, the same by station and hour, and the dishes taken off or given free after the kitchen had them. A ticket nobody tapped is counted, never timed, so an idle screen does not read as a fast kitchen.
 
 ![A kitchen day in Desk: six tickets, all timed, 20.2 minutes on average, six late, and the same for the cold station and the hot line](screenshots/04_kitchen_day.png)
-
-![A station screen on a tablet: the grill's tickets, oldest first, each with its timer](screenshots/01_station.png)
 
 **Industries:** Hospitality
 

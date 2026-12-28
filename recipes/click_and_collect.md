@@ -38,11 +38,11 @@ This recipe gives every store two lists of web orders in iVendNext Desk. A store
       "roles": ["Retail Manager", "Stock User", "Stock Manager", "Sales User", "Sales Manager", "System Manager"]}]
    ```
 
-   It names the store's warehouse (`set_warehouse`), so each store filters for its warehouse. ⚠ On today's iVendNext it does not apply a manifest report's `columns`: the report opens with the record type's usual list columns, and the store adds the others from the column settings (asked of the product).
+   It names the store's warehouse (`set_warehouse`), so each store filters for its warehouse. The report opens with the columns the manifest names.
 
-   ![The report Web orders to pick on a demo store, one web order to pick](../samples/s33_click_and_collect/screenshots/02_web_orders_to_pick.png)
+   ![The report Web orders to pick on a demo store, two web orders to pick](../samples/s33_click_and_collect/screenshots/02_web_orders_to_pick.png)
 
-   ⚠ **Not a report for the waiting list.** A report on Delivery Note filtered on `pp_ccb_handed_over` looks right, but iVendNext refuses it: its install checks a report's columns and filters (and a card's or chart's field) against the record type as it is before the install, so a field the same manifest adds is *not a field* yet. `ivn check` refuses it too (`tools/manifest/site_rules.py`). The waiting list is the Delivery Note list itself, where *Handed over* is a list column (`in_list_view`) and a condition added under *+ Add a Filter*.
+   **The waiting list** is the Delivery Note list itself, where *Handed over* is a list column (`in_list_view`) and a condition added under *+ Add a Filter*.
 
 3. **Add the workspace**: a header, a line pointing at the report and naming the waiting list's filter, and shortcuts to the report and to the **Sales Order** and **Delivery Note** lists (iVendNext makes a manifest's workspaces after its reports, so a shortcut may open the app's report). The workspace opens for the roles that the manifest names and for the administrator, so the report's `roles` decide who opens it. Name every role that uses the lists. Naming roles replaces the record type's usual readers on the report, so keep the sales desk's roles in it.
 
