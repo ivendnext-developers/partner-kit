@@ -19,7 +19,7 @@ class Shop(unittest.TestCase):
 
     def stands(self, record, receipts, held=5):
         self.assertEqual((self.s.at(self.n), self.s.receipts(self.n), self.s.held("rake", KEENE)), (record, receipts, held))
-        self.assertEqual(self.s.held("rake", ROAD), 55 - held)
+        self.assertEqual(self.s.held("rake", ROAD), 50 + (0 if held == 10 else 5 - held))
 
     @property
     def why(self):
@@ -47,10 +47,10 @@ class OnceTest(Shop):
         self.s.before[("POST", app.ENTRY)] = standin.broken_off
         self.s.work()
         self.s.later()
-        self.stands(("Not received", "Not received", 0), [], 0)
+        self.stands(("Left to the store", "Left to the store", 0), [], 0)
         self.assertEqual(self.why, atr.SILENT)
         self.s.later()
-        self.stands(("Not received", "Not received", 0), [], 0)
+        self.stands(("Left to the store", "Left to the store", 0), [], 0)
         self.assertEqual([self.s.calls.count(("POST", x)) for x in (app.THE_RECEIPT, atr.RECORD, app.ENTRY)], [1, 1, 1])      # never asked for or sent again
 
     def test_a_receipt_found_later_is_read_back_as_any_other(self):
@@ -58,7 +58,7 @@ class OnceTest(Shop):
         self.s.work()
         hand = self.s.by_hand(self.n, race=True)
         self.s.later()
-        self.stands(("Not received", "Not received", 1), [hand])
+        self.stands(("Left to the store", "Left to the store", 1), [hand])
 
     def test_it_booked_was_never_read_and_somebody_canceled_it(self):
         self.s.after[("POST", app.ENTRY)] = standin.broken_off
@@ -66,7 +66,7 @@ class OnceTest(Shop):
         gone = self.s.receipts(self.n)[0]
         self.s.cancel(gone)
         self.s.later()
-        self.stands(("Not received", "Not received", 0), [], 0)
+        self.stands(("Left to the store", "Left to the store", 0), [], 0)
         self.assertEqual(self.why, atr.CANCELED.format(receipt=gone))
 
     def test_a_record_whose_reason_was_written_and_whose_step_broke_off(self):
@@ -75,7 +75,7 @@ class OnceTest(Shop):
         self.s.work()
         self.assertEqual(self.s.at(self.n)[0], "Receiving")
         self.s.later()
-        self.assertEqual(self.s.at(self.n), ("Not received", "Not received", 0))
+        self.assertEqual(self.s.at(self.n), ("Left to the store", "Left to the store", 0))
         self.assertIn("counted rake", self.why)
 
     def test_a_person_before_the_entry_is_offered(self):
@@ -100,15 +100,15 @@ class OnceTest(Shop):
         self.s.before[("POST", app.ENTRY)] = lambda: self.s.by_hand(self.n)
         self.s.work()
         hand = self.s.receipts(self.n)
-        self.stands(("Not received", "Not received", 1), hand)
+        self.stands(("Left to the store", "Left to the store", 1), hand)
         self.assertEqual(self.why, atr.FIRST_BY_HAND.format(receipt=hand[0]))
 
     def test_both_booked_in_the_same_moment(self):
         self.s.after[("POST", app.ENTRY)] = lambda: self.s.by_hand(self.n, race=True)
         self.s.work()
         hand = [r for r in self.s.receipts(self.n) if self.s.t[app.ENTRY][r]["owner"] == standin.PERSON]
-        self.stands(("Not received", "Not received", 1), hand)
-        self.assertEqual(self.why, atr.BY_HAND.format(receipt=hand[0]))
+        self.stands(("Left to the store", "Left to the store", 1), hand)
+        self.assertEqual(self.why, atr.BY_HAND.format(receipt=self.s.record(self.n)["receipt"], other=hand[0]))
 
     def test_a_second_receipt_that_shows_after_the_manager_answered(self):
         self.s.work()
@@ -117,23 +117,38 @@ class OnceTest(Shop):
         hand = self.s.by_hand(self.n, race=True)
         self.assertEqual(self.s.held("rake", KEENE), 10)
         self.s.later()
-        self.stands(("Undone", "Undone", 1), [hand])
-        self.assertEqual(self.why, atr.CANCELED_AND_RECEIVED.format(receipt=mine, other=hand))
+        self.stands(("Receipt canceled", "Receipt canceled", 1), [hand])
+        self.assertEqual(self.why, atr.BY_HAND.format(receipt=mine, other=hand))
 
-    def test_two_receipts_of_the_apps_own_leave_the_earlier(self):
+    def test_a_count_entered_after_it_was_received_and_dated_before(self):
+        """Counted on paper in the evening with the goods on the shelf, received by the app the next morning, typed in that afternoon."""
         self.s.work()
         mine = self.s.receipts(self.n)[0]
-        self.s._book({**self.s._offer(self.n, race=True), "docstatus": 1}, standin.ME, race=True)
+        self.s.count("rake", hours=-0.1, posted="2027-02-09", clock="20:00:00")
         self.s.later()
-        self.stands(("To check", "", 1), [mine])
+        self.stands(("Receipt canceled", "Receipt canceled", 0), [], 0)
+        self.assertEqual(self.why, atr.COUNTED_AFTER.format(items="rake", store=KEENE, count="CNT-" + self.why.split("CNT-")[1][:5], receipt=mine))
 
-    def test_an_earlier_receipt_is_not_taken_back_for_a_later_one_of_its_own(self):
-        self.s.after[("POST", app.ENTRY)] = lambda: self.s._book({**self.s._offer(self.n, race=True), "docstatus": 1}, standin.ME, race=True)
+    def test_a_count_entered_at_nine(self):
         self.s.work()
-        first = self.s.record(self.n)["receipt"]
-        self.assertEqual(self.s.at(self.n)[0], "To check")
+        self.s.count("rake", hours=-0.1, posted="2027-02-10", clock="9:05:00.250000")
         self.s.later()
-        self.stands(("To check", "", 1), [first])
+        self.stands(("Receipt canceled", "Receipt canceled", 0), [], 0)
+
+    def test_other_receipts_are_not_in_the_way(self):
+        """Another shipment of the same goods to the same store was received by hand, as it should be."""
+        self.s.by_hand(self.s.ship(RAKE, hours=90))
+        self.s.work()
+        self.stands(("To check", "", 1), self.s.receipts(self.n), 10)
+
+    def test_a_count_that_leaves_the_receipt_alone(self):
+        for what, kw in (("dated after it was received", {"posted": "2027-02-10", "clock": "12:05:00"}), ("dated before it was sent", {"posted": "2027-02-05"}), ("of another item", {"item": "bulb"}), ("at another store", {"store": UTICA})):
+            with self.subTest(what):
+                self.setUp()
+                self.s.work()
+                self.s.count(**{"item": "rake", "hours": -0.1, "posted": "2027-02-09", "clock": "9:30:00", **kw})
+                self.s.later()
+                self.stands(("To check", "", 1), self.s.receipts(self.n))
 
 
 class UndoTest(Shop):
@@ -148,7 +163,7 @@ class UndoTest(Shop):
         self.assertEqual((self.s.at(self.n)[2], self.s.record(self.n)["undo_owed"]), (2, 1))
         self.s.no_cancel = ""
         self.s.later()
-        self.stands(("Undone", "Undone", 1), [hand])
+        self.stands(("Receipt canceled", "Receipt canceled", 1), [hand])
         self.assertEqual(self.s.record(self.n)["undo_owed"], 0)
 
     def test_a_wrong_receipt_the_site_will_not_cancel_names_what_is_wrong(self):
@@ -165,17 +180,59 @@ class UndoTest(Shop):
         self.s.no_cancel = "The books are closed."
         self.s.later()
         self.assertEqual((self.s.at(self.n)[0], self.s.record(self.n)["undo_owed"]), ("To check", 1))
-        self.assertIn("It is in your stock twice", self.why)
+        self.assertIn("The shipment is in stock twice", self.why)
         self.s.later()
         self.s.no_cancel = ""
         self.s.later()
-        self.assertEqual(self.s.at(self.n), ("Undone", "Undone", 1))
+        self.assertEqual(self.s.at(self.n), ("Receipt canceled", "Receipt canceled", 1))
+
+    def test_a_cancel_no_longer_owed_is_not_made(self):
+        """Told that the shipment is in stock twice, the store cancels its own receipt: the app's is the only one left."""
+        self.s.work()
+        mine, hand = self.s.receipts(self.n)[0], self.s.by_hand(self.n, race=True)
+        self.s.no_cancel = "The books are closed."
+        self.s.later()
+        self.s.no_cancel = ""
+        self.s.cancel(hand)
+        self.s.later()
+        self.stands(("To check", "", 1), [mine])
+        self.assertEqual((self.s.record(self.n)["undo_owed"], self.why), (0, ""))
+
+    def test_one_the_stock_controller_canceled_while_it_was_owed(self):
+        self.s.work()
+        hand = self.s.by_hand(self.n, race=True)
+        self.s.no_cancel = "The books are closed."
+        self.s.later()
+        self.s.no_cancel = ""
+        self.s.cancel(self.s.record(self.n)["receipt"])
+        self.s.later()
+        self.stands(("Receipt canceled", "Receipt canceled", 1), [hand])
+
+    def test_only_a_receipt_of_its_own_and_of_that_shipment_is_ever_canceled(self):
+        """Asked outright: a person's receipt, one of the app's own for another shipment, and an entry that is not there."""
+        self.s.work()
+        other = self.s.ship([{"item": "bulb", "qty": 1}])
+        self.s.later()
+        hand = self.s.by_hand(self.s.ship([{"item": "seed", "qty": 1}]))
+        door, rec = app.Pass(self.s, self.s.now), self.s.record(self.n)
+        for name in (hand, self.s.receipts(other)[0], self.n, "STE-99999"):
+            self.assertEqual(door.cancel(name, rec), "it is not a receipt of the app's.")
+        self.assertEqual(door.cancel(self.s.receipts(self.n)[0], {**rec, "owner": standin.PERSON}), "it is not a receipt of the app's.")
+        self.assertEqual((self.s.calls.count(("PUT", app.ENTRY)), len(self.s.receipts(self.n)), len(self.s.receipts(other))), (0, 1, 1))
+
+    def test_a_post_that_never_booked_and_a_persons_part_receipt(self):
+        self.s.before[("POST", app.ENTRY)] = standin.broken_off
+        self.s.work()
+        hand = self.s.by_hand(self.n, 2)
+        self.s.later()
+        self.stands(("Left to the store", "Left to the store", 1), [hand], 2)
+        self.assertEqual(self.s.calls.count(("PUT", app.ENTRY)), 0)
 
     def test_a_cancel_that_gave_no_answer_is_judged_by_what_the_site_holds(self):
         self.s.after[("POST", app.ENTRY)] = lambda: self.s.by_hand(self.n, race=True)
         self.s.after[("PUT", app.ENTRY)] = standin.broken_off
         self.s.work()
-        self.assertEqual((self.s.at(self.n)[0], self.s.at(self.n)[2]), ("Not received", 1))
+        self.assertEqual((self.s.at(self.n)[0], self.s.at(self.n)[2]), ("Left to the store", 1))
 
     def test_a_cancel_that_gave_no_answer_and_did_nothing(self):
         self.s.after[("POST", app.ENTRY)] = lambda: self.s.by_hand(self.n, race=True)
@@ -188,11 +245,11 @@ class UndoTest(Shop):
         mine = self.s.receipts(self.n)[0]
         self.s.cancel(mine)
         self.s.later()
-        self.stands(("Undone", "Undone", 0), [], 0)
+        self.stands(("Receipt canceled", "Receipt canceled", 0), [], 0)
         self.assertEqual(self.why, atr.CANCELED.format(receipt=mine))
         saves = self.s.calls.count(("PUT", atr.RECORD))
         self.s.later(hours=100)                                                                 # the site stamped the shipment at the cancel: its hours pass again
-        self.stands(("Undone", "Undone", 0), [], 0)
+        self.stands(("Receipt canceled", "Receipt canceled", 0), [], 0)
         self.assertEqual(self.s.calls.count(("PUT", atr.RECORD)), saves)
 
     def test_a_person_cancels_it_and_receives_it_by_hand(self):
@@ -201,7 +258,7 @@ class UndoTest(Shop):
         self.s.cancel(mine)
         hand = self.s.by_hand(self.n, 4)
         self.s.later()
-        self.assertEqual((self.s.at(self.n), self.why), (("Undone", "Undone", 1), atr.CANCELED_AND_RECEIVED.format(receipt=mine, other=hand)))
+        self.assertEqual((self.s.at(self.n), self.why), (("Receipt canceled", "Receipt canceled", 1), atr.CANCELED_AND_RECEIVED.format(receipt=mine, other=hand)))
 
     def test_it_never_cancels_a_persons_receipt(self):
         hand = self.s.by_hand(self.n)
@@ -229,7 +286,7 @@ class StepsTest(Shop):
         self.s.person_moves(self.n, "Area manager checked")
         self.s.cancel(self.s.receipts(self.n)[0])
         self.assertEqual(self.s.later()["undone"], 1)
-        self.stands(("Area manager checked", "Undone", 0), [], 0)
+        self.stands(("Area manager checked", "Receipt canceled", 0), [], 0)
         self.assertIn("was canceled", self.why)
         self.assertEqual(self.s.later()["undone"], 0)
 

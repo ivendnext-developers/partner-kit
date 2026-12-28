@@ -98,9 +98,21 @@ class Standin:
                                    "additional_costs": [{"amount": costs}] if costs else [], "items": sent}
         return name
 
-    def count(self, item, store=KEENE, hours=1, posted=None, docstatus=1):
+    def count(self, item, store=KEENE, hours=1, posted=None, docstatus=1, clock="9:00:00"):
+        """A count entered ``hours`` ago (before 0: by a clock that has moved on), and dated ``posted``."""
         n = self.number("CNT")
-        self.t[app.COUNT][n] = {"name": n, "docstatus": docstatus, "modified": ago(hours=hours), "posting_date": (posted or ago(hours=hours))[:10], "items": [{"name": n + "-1", "item_code": item, "warehouse": store}]}
+        self.t[app.COUNT][n] = {"name": n, "docstatus": docstatus, "modified": ago(hours=hours), "posting_date": (posted or ago(hours=hours))[:10], "posting_time": clock, "items": [{"name": n + "-1", "item_code": item, "warehouse": store}]}
+
+    def moved(self, item, qty, to=None, hours=1, frm=ROAD):
+        """Stock taken out of the transit warehouse by an entry of its own: a plain transfer, or a write-off."""
+        n = self.number("STE")
+        for b, s, q in self._take(item, frm, None, [], qty):
+            self._move(item, frm, b, s, -q)
+            if to:
+                self._move(item, to, b, s, q)
+        self.t[app.ENTRY][n] = {"name": n, "docstatus": 1, "purpose": "Material Transfer" if to else "Material Issue", "add_to_transit": 0, "per_transferred": 0, "company": "Fernbank", "owner": PERSON, "outgoing_stock_entry": None,
+                                "modified": ago(hours=hours), "creation": ago(hours=hours), "posting_date": ago(hours=hours)[:10], "total_additional_costs": 0, "items": [{"name": n + "-1", "idx": 1, "item_code": item, "s_warehouse": frm, "t_warehouse": to}]}
+        return n
 
     def by_hand(self, shipment, qty=None, submit=True, race=False):
         """A person's receipt, by **End Transit**. ``race``: it began before the app's was booked, so the site's own check passed it."""
@@ -234,7 +246,7 @@ class Standin:
         return self._call("GET", doctype, lambda: self._rows(doctype, fields, filters, order_by, limit, start))
 
     def _rows(self, doctype, fields, filters, order_by, limit, start):
-        child = next((x.split(".")[0] for x in fields if "." in x), None) or ({"Stock Reconciliation Item": "items", "Material Request Item": "items"}.get(next((f[0] for f in filters if len(f) == 4), "")))
+        child = next((x.split(".")[0] for x in fields if "." in x), None) or ({"Stock Reconciliation Item": "items", "Material Request Item": "items", "Stock Entry Detail": "items"}.get(next((f[0] for f in filters if len(f) == 4), "")))
         flat = [(d, c) for d in self.t[doctype].values() for c in ((d.get(child) or [{}]) if child else [{}])]
         kept = [(d, c) for d, c in flat if all(self._holds((c if len(f) == 4 else d).get(f[-3]), f[-2], f[-1]) for f in filters)]
         for key in reversed(order_by.split(", ")):
@@ -258,6 +270,8 @@ class Standin:
             return (v not in (None, "", 0)) == (want == "set")
         if op == "in":
             return v in want
+        if op == "not in":
+            return (v or "") not in want
         if op == "=":
             return (v or 0) == want if isinstance(want, int) else v == want
         a, b = (float(v or 0), want) if isinstance(want, (int, float)) else (str(v or ""), want)

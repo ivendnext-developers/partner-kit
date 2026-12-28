@@ -5,7 +5,7 @@
  "title": "Auto-receive transfers",
  "version": "0.1.0",
  "publisher": "iVendNext Partner Program",
- "description": "A shipment sent into transit against a store's stock request, which nobody there has received or begun to receive, is received automatically once the hours that store has set have passed since it was sent, and the people named for the store are told. The receipt is the one Desk's own End Transit builds: the same items, quantities, batches and serial numbers, out of the transit warehouse and into the store. The app takes a shipment only when it can carry it exactly, once; it reads back what was booked and cancels its own receipt if that is not what was sent. What it can't carry it leaves to the store's people, and says why. Each shipment it acted on leaves an Auto-received transfer, which a manager answers: All arrived, or Something is missing or wrong. It adds three settings to a store (Warehouse): the hours, a start date and who is told; a store left blank is never received for. The app's user reads the stores' settings, shipments in transit and their receipts, the stock requests they were sent against, their batches and serial numbers, the stores' counts of those items and the site's time zone; it makes and submits receiving stock entries, and cancels only its own. It reads no customer and no supplier.",
+ "description": "A shipment sent into transit against a store's stock request, which nobody there has received or begun to receive, is received automatically once the hours that store has set have passed since it was sent, and the people named for the store are told. The receipt is the one Desk's own End Transit builds: the same items, quantities, batches and serial numbers, out of the transit warehouse and into the store. The app takes a shipment only when it can carry it exactly, once; it reads back what was booked and cancels the receipt it made if that is not what was sent, if somebody received the shipment by hand at the same moment, or if a count entered later already has the goods. What it can't carry it leaves to the store's people, and says why. Each shipment it acted on leaves an Auto-received transfer, which a manager answers: All arrived, or Something is missing or wrong. It adds three settings to a store (Warehouse): the hours, a start date and who is told; a store left blank is never received for. The app's user reads the stores' settings, shipments in transit and their receipts, the stock requests they were sent against, their batches and serial numbers, the stores' counts of those items, other entries that took the goods out of transit, and the site's time zone; it makes and submits receiving stock entries, and it can cancel the receipts it made, and no other entry. It reads no customer and no supplier.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -60,7 +60,7 @@
     },
     {
      "fieldname": "batch",
-     "fieldtype": "Data",
+     "fieldtype": "Small Text",
      "label": "Batch",
      "in_list_view": 1,
      "read_only": 1,
@@ -195,7 +195,7 @@
      "label": "Receipt",
      "options": "Stock Entry",
      "depends_on": "eval:doc.receipt",
-     "description": "The stock entry that brought the goods into the store's stock.",
+     "description": "The receiving stock entry the app made.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -211,9 +211,9 @@
     {
      "fieldname": "hours",
      "fieldtype": "Int",
-     "label": "Received after (hours)",
+     "label": "Hours set on the store",
      "set_only_once": 1,
-     "description": "The store's setting when its time was up, counted from Sent on.",
+     "description": "How long the store had to receive it, counted from Sent on.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -372,10 +372,10 @@
      "workflow_builder_id": "2"
     },
     {
-     "state": "PP ATR Not received",
+     "state": "PP ATR Left to the store",
      "allow_edit": "PP ATR Integration",
      "update_field": "finished_as",
-     "update_value": "Not received",
+     "update_value": "Left to the store",
      "workflow_builder_id": "3"
     },
     {
@@ -399,10 +399,10 @@
      "workflow_builder_id": "6"
     },
     {
-     "state": "PP ATR Undone",
+     "state": "PP ATR Receipt canceled",
      "allow_edit": "PP ATR Integration",
      "update_field": "finished_as",
-     "update_value": "Undone",
+     "update_value": "Receipt canceled",
      "workflow_builder_id": "7"
     }
    ],
@@ -419,12 +419,12 @@
     },
     {
      "state": "PP ATR Receiving",
-     "action": "PP ATR Leave to people",
-     "next_state": "PP ATR Not received",
+     "action": "PP ATR Leave to the store",
+     "next_state": "PP ATR Left to the store",
      "allowed": "PP ATR Integration",
      "allow_self_approval": 1,
      "condition": "by_the_app",
-     "condition_words": "the app left the shipment to the store's people",
+     "condition_words": "the app left the shipment to the store",
      "workflow_builder_id": "action-2"
     },
     {
@@ -469,8 +469,8 @@
     },
     {
      "state": "PP ATR To check",
-     "action": "PP ATR Receipt canceled",
-     "next_state": "PP ATR Undone",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
      "allowed": "PP ATR Integration",
      "allow_self_approval": 1,
      "condition": "by_the_app",
@@ -479,8 +479,8 @@
     },
     {
      "state": "PP ATR Checked",
-     "action": "PP ATR Receipt canceled",
-     "next_state": "PP ATR Undone",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
      "allowed": "PP ATR Integration",
      "allow_self_approval": 1,
      "condition": "by_the_app",
@@ -489,8 +489,8 @@
     },
     {
      "state": "PP ATR Missing or wrong",
-     "action": "PP ATR Receipt canceled",
-     "next_state": "PP ATR Undone",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
      "allowed": "PP ATR Integration",
      "allow_self_approval": 1,
      "condition": "by_the_app",
@@ -499,8 +499,8 @@
     },
     {
      "state": "PP ATR Corrected",
-     "action": "PP ATR Receipt canceled",
-     "next_state": "PP ATR Undone",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
      "allowed": "PP ATR Integration",
      "allow_self_approval": 1,
      "condition": "by_the_app",
@@ -927,9 +927,9 @@
    "event": "Value Change",
    "value_changed": "workflow_state",
    "channel": "Email",
-   "condition": "doc.workflow_state == \"PP ATR To check\"",
-   "subject": "Received automatically: {{ doc.shipment }} from {{ doc.sender }}",
-   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }}, was received automatically at {{ doc.store }}. It is off the handheld's list: tell your receiving staff not to bring it in again.</p>{% if doc.why %}<p><b>{{ doc.why }}</b></p>{% endif %}<p>Check the goods against the delivery note, then choose <b>All arrived</b> or <b>Something is missing or wrong</b> under <b>Actions</b>.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "condition": "doc.workflow_state == \"PP ATR To check\" and not doc.undo_owed",
+   "subject": "Received automatically at {{ doc.store }}: {{ doc.shipment }}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }}, was received automatically at {{ doc.store }} and is in its stock: tell your receiving staff not to receive it again.</p><p>Check the goods against the delivery note. The store's manager then chooses <b>All arrived</b> or <b>Something is missing or wrong</b> under <b>Actions</b>.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "user,told"
@@ -942,9 +942,9 @@
    "event": "Value Change",
    "value_changed": "workflow_state",
    "channel": "System Notification",
-   "condition": "doc.workflow_state == \"PP ATR To check\"",
-   "subject": "Received automatically: {{ doc.shipment }} from {{ doc.sender }}",
-   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }}, was received automatically at {{ doc.store }}. It is off the handheld's list: tell your receiving staff not to bring it in again.</p>{% if doc.why %}<p><b>{{ doc.why }}</b></p>{% endif %}<p>Check the goods against the delivery note, then choose <b>All arrived</b> or <b>Something is missing or wrong</b> under <b>Actions</b>.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "condition": "doc.workflow_state == \"PP ATR To check\" and not doc.undo_owed",
+   "subject": "Received automatically at {{ doc.store }}: {{ doc.shipment }}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }}, was received automatically at {{ doc.store }} and is in its stock: tell your receiving staff not to receive it again.</p><p>Check the goods against the delivery note. The store's manager then chooses <b>All arrived</b> or <b>Something is missing or wrong</b> under <b>Actions</b>.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "user,told"
@@ -952,13 +952,13 @@
    ]
   },
   {
-   "name": "PP ATR Transfer to receive by hand (e-mail)",
+   "name": "PP ATR Transfer left to the store (e-mail)",
    "document_type": "PP ATR Transfer",
    "event": "Value Change",
    "value_changed": "workflow_state",
    "channel": "Email",
-   "condition": "doc.workflow_state == \"PP ATR Not received\" or doc.workflow_state == \"PP ATR Undone\"",
-   "subject": "Not received automatically: {{ doc.shipment }} from {{ doc.sender }}",
+   "condition": "doc.workflow_state == \"PP ATR Left to the store\"",
+   "subject": "Not received automatically at {{ doc.store }}: {{ doc.shipment }}",
    "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} to {{ doc.store }}, sent on {{ doc.sent_on }}:</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
@@ -967,17 +967,83 @@
    ]
   },
   {
-   "name": "PP ATR Transfer to receive by hand (bell)",
+   "name": "PP ATR Transfer left to the store (bell)",
    "document_type": "PP ATR Transfer",
    "event": "Value Change",
    "value_changed": "workflow_state",
    "channel": "System Notification",
-   "condition": "doc.workflow_state == \"PP ATR Not received\" or doc.workflow_state == \"PP ATR Undone\"",
-   "subject": "Not received automatically: {{ doc.shipment }} from {{ doc.sender }}",
+   "condition": "doc.workflow_state == \"PP ATR Left to the store\"",
+   "subject": "Not received automatically at {{ doc.store }}: {{ doc.shipment }}",
    "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} to {{ doc.store }}, sent on {{ doc.sent_on }}:</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose receipt was canceled (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP ATR Receipt canceled\"",
+   "subject": "Receipt canceled at {{ doc.store }}: {{ doc.shipment }}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }}, had been received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose receipt was canceled (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
+   "condition": "doc.workflow_state == \"PP ATR Receipt canceled\"",
+   "subject": "Receipt canceled at {{ doc.store }}: {{ doc.shipment }}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }}, had been received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose stock is wrong (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "undo_owed",
+   "channel": "Email",
+   "condition": "doc.undo_owed",
+   "subject": "Stock to put right at {{ doc.store }}: {{ doc.shipment }}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose stock is wrong (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "undo_owed",
+   "channel": "System Notification",
+   "condition": "doc.undo_owed",
+   "subject": "Stock to put right at {{ doc.store }}: {{ doc.shipment }}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
     }
    ]
   },
@@ -989,7 +1055,7 @@
    "channel": "Email",
    "condition": "doc.workflow_state == \"PP ATR Missing or wrong\"",
    "subject": "Missing or wrong at {{ doc.store }}: {{ doc.shipment }}",
-   "message": "<p>{{ doc.store }} says of shipment {{ doc.shipment }} from {{ doc.sender }}, received automatically on {{ doc.received_on }}:</p><p><b>{{ doc.note }}</b></p><p>Put the stock right, then choose <b>Stock corrected</b> under <b>Actions</b>. While nothing of it has been sold, moved or counted, you can cancel its receipt, {{ doc.receipt }}: the shipment is in transit again and the store receives what came.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "message": "<p>{{ doc.store }} says of shipment {{ doc.shipment }} from {{ doc.sender }}, received automatically on {{ doc.received_on }}:</p><p><b>{{ doc.note }}</b></p><p>While nothing of it has been sold, moved or counted, cancel its receipt, {{ doc.receipt }}: the shipment is in transit again, the store receives what came, and this record closes by itself. Otherwise correct the stock with a count or a transfer, then choose <b>Stock corrected</b> under <b>Actions</b>.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_role": "Stock Manager"
@@ -1004,7 +1070,7 @@
    "channel": "System Notification",
    "condition": "doc.workflow_state == \"PP ATR Missing or wrong\"",
    "subject": "Missing or wrong at {{ doc.store }}: {{ doc.shipment }}",
-   "message": "<p>{{ doc.store }} says of shipment {{ doc.shipment }} from {{ doc.sender }}, received automatically on {{ doc.received_on }}:</p><p><b>{{ doc.note }}</b></p><p>Put the stock right, then choose <b>Stock corrected</b> under <b>Actions</b>. While nothing of it has been sold, moved or counted, you can cancel its receipt, {{ doc.receipt }}: the shipment is in transit again and the store receives what came.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "message": "<p>{{ doc.store }} says of shipment {{ doc.shipment }} from {{ doc.sender }}, received automatically on {{ doc.received_on }}:</p><p><b>{{ doc.note }}</b></p><p>While nothing of it has been sold, moved or counted, cancel its receipt, {{ doc.receipt }}: the shipment is in transit again, the store receives what came, and this record closes by itself. Otherwise correct the stock with a count or a transfer, then choose <b>Stock corrected</b> under <b>Actions</b>.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_role": "Stock Manager"
@@ -1020,7 +1086,7 @@
    "channel": "Email",
    "condition": "not doc.finished_as",
    "subject": "Not answered for two days: {{ doc.shipment }} at {{ doc.store }}",
-   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }} two days ago, and it is still open: nobody has said that the goods arrived, or what was put right.</p><p>If the person named on the store has left, change <b>Tell these people</b> on the store.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }} two days ago, and it is still open: nobody has said that the goods arrived, or what was put right.</p><p>If the people named on the store have left, ask your administrator to change <b>Tell these people</b> on the store.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_role": "Stock Manager"
@@ -1036,7 +1102,7 @@
    "channel": "System Notification",
    "condition": "not doc.finished_as",
    "subject": "Not answered for two days: {{ doc.shipment }} at {{ doc.store }}",
-   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }} two days ago, and it is still open: nobody has said that the goods arrived, or what was put right.</p><p>If the person named on the store has left, change <b>Tell these people</b> on the store.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }} two days ago, and it is still open: nobody has said that the goods arrived, or what was put right.</p><p>If the people named on the store have left, ask your administrator to change <b>Tell these people</b> on the store.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
    "recipients": [
     {
      "receiver_by_role": "Stock Manager"
@@ -1066,7 +1132,7 @@
    "doc_type": "PP ATR Transfer",
    "property": "documentation",
    "property_type": "Data",
-   "value": "https://developer.ivendnext.com/recipes/auto_receive_transfers.html#the-record"
+   "value": "https://developer.ivendnext.com/recipes/auto_receive_transfers.html#the-record-and-who-answers"
   }
  ],
  "registered_applications": [
@@ -1142,21 +1208,25 @@
     "PP ATR Auto-receive transfers feed": "Auto-receive transfers feed",
     "PP ATR Receiving": "Receiving",
     "PP ATR To check": "To check",
-    "PP ATR Not received": "Not received",
+    "PP ATR Left to the store": "Left to the store",
     "PP ATR Checked": "Checked",
     "PP ATR Missing or wrong": "Missing or wrong",
     "PP ATR Corrected": "Corrected",
-    "PP ATR Undone": "Undone",
+    "PP ATR Receipt canceled": "Receipt canceled",
     "PP ATR Received": "Received",
-    "PP ATR Leave to people": "Leave to people",
+    "PP ATR Leave to the store": "Leave to the store",
     "PP ATR All arrived": "All arrived",
     "PP ATR Something is missing or wrong": "Something is missing or wrong",
     "PP ATR Stock corrected": "Stock corrected",
-    "PP ATR Receipt canceled": "Receipt canceled",
+    "PP ATR Note the canceled receipt": "Note the canceled receipt",
     "PP ATR Transfer received automatically (e-mail)": "Transfer received automatically (e-mail)",
     "PP ATR Transfer received automatically (bell)": "Transfer received automatically (bell)",
-    "PP ATR Transfer to receive by hand (e-mail)": "Transfer to receive by hand (e-mail)",
-    "PP ATR Transfer to receive by hand (bell)": "Transfer to receive by hand (bell)",
+    "PP ATR Transfer left to the store (e-mail)": "Transfer left to the store (e-mail)",
+    "PP ATR Transfer left to the store (bell)": "Transfer left to the store (bell)",
+    "PP ATR Transfer whose receipt was canceled (e-mail)": "Transfer whose receipt was canceled (e-mail)",
+    "PP ATR Transfer whose receipt was canceled (bell)": "Transfer whose receipt was canceled (bell)",
+    "PP ATR Transfer whose stock is wrong (e-mail)": "Transfer whose stock is wrong (e-mail)",
+    "PP ATR Transfer whose stock is wrong (bell)": "Transfer whose stock is wrong (bell)",
     "PP ATR Transfer with something missing or wrong (e-mail)": "Transfer with something missing or wrong (e-mail)",
     "PP ATR Transfer with something missing or wrong (bell)": "Transfer with something missing or wrong (bell)",
     "PP ATR Transfer nobody has answered (e-mail)": "Transfer nobody has answered (e-mail)",

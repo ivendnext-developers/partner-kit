@@ -71,7 +71,8 @@
       "s94_assortment_planning",
       "s95_season_markdown_plan",
       "s96_bill_payments",
-      "s97_stamp_cards"
+      "s97_stamp_cards",
+      "s98_auto_receive_transfers"
     ],
     "Hardware and DIY": [
       "s1_warranty",
@@ -126,7 +127,8 @@
       "s43_third_party_payer",
       "s72_shelf_labels",
       "s78_repeat_reminders",
-      "s97_stamp_cards"
+      "s97_stamp_cards",
+      "s98_auto_receive_transfers"
     ],
     "Thrift and resale": [
       "s3_price_audit",

@@ -5,7 +5,8 @@ library only).
 
     a schedule ``pass`` (every 15 minutes), for each connected retailer:
         first what earlier passes left: a receipt whose post gave no clear answer is looked for; a wrong receipt the site would not
-        cancel is canceled again; the last day's receipts are looked at for a second one; receipts somebody canceled are written down
+        cancel is canceled again; the last day's receipts are looked at for a second one, and for a count entered since and dated before
+        them; receipts somebody canceled are written down
         then the shipments whose time is up, oldest first, at most 50: ``Pass.take`` for each
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
@@ -19,7 +20,7 @@ THE RULE: what the store receives is exactly what was sent, once. What keeps it,
     pass the same shipment. One try a shipment, for ever.
   * A POST WITH NO CLEAR ANSWER IS NEVER SENT AGAIN. The next pass looks for the receipt and goes on from what it finds.
   * WHAT WAS BOOKED IS READ BACK and compared with what was sent. A receipt that differs, or that is not the shipment's only one, is
-    canceled: the app's own, never a person's.
+    canceled: the app's own, never a person's (``Pass.cancel`` looks whose it is before it sends anything).
   * A CANCEL THE SITE REFUSES IS SAID, on the record and to its people, and tried again at every pass.
 
 There is nothing to press. It keeps nothing between passes. The receipt the site offers and the one it answers carry the items'
@@ -88,7 +89,7 @@ LINES = ["name", "items.name as line", "items.item_code as item_code", "items.it
          "items.batch_no as batch_no", "items.serial_no as serial_no", "items.serial_and_batch_bundle as serial_and_batch_bundle",
          "items.material_request_item as material_request_item", "items.ste_detail as ste_detail"]
 RECEIPT = ["name", "docstatus", "owner", "creation", "outgoing_stock_entry", "total_additional_costs"]
-RECORD = ["name", "owner", "shipment", "store", "receipt", "why", "finished_as"]
+RECORD = ["name", "owner", "shipment", "store", "sent_on", "receipt", "received_on", "why", "finished_as"]
 
 
 class SiteError(Exception):
@@ -205,7 +206,7 @@ class Pass:
 
     def __init__(self, site: Site, now: datetime.datetime):
         self.site, self.now = site, now
-        self.did = {"received": 0, "left_to_people": 0, "undone": 0, "stuck": 0, "later": 0}
+        self.did = {"received": 0, "left_to_the_store": 0, "undone": 0, "stuck": 0, "later": 0}
 
     # ── what the site holds ──
 
@@ -237,7 +238,7 @@ class Pass:
     def move(self, rec: dict, to: str, **put) -> None:
         """One of the app's own steps. Where the retailer's own step stands in the way, the site refuses it: what happened is written
         down all the same, and the record stays where they put it."""
-        ended = {"finished_as": to} if to in (atr.NOT_RECEIVED, atr.UNDONE) else {}
+        ended = {"finished_as": to} if to in (atr.LEFT, atr.CANCELED_STATE) else {}
         try:
             self.site.update(atr.RECORD, rec["name"], {"workflow_state": atr.state(to), **ended, **put})
         except SiteError as e:
@@ -247,8 +248,8 @@ class Pass:
             self.site.update(atr.RECORD, rec["name"], {**ended, **put})
 
     def leave(self, rec: dict, why: str) -> None:
-        self.move(rec, atr.NOT_RECEIVED, why=why)
-        self.did["left_to_people"] += 1
+        self.move(rec, atr.LEFT, why=why)
+        self.did["left_to_the_store"] += 1
 
     # ── a shipment whose time is up ──
 
@@ -290,25 +291,29 @@ class Pass:
         begun = self.receipts([s["name"] for s, *_ in out])
         return [x for x in out if x[0]["name"] not in begun]
 
-    def counted(self, store: str, shipment: dict, sent: list) -> list:
-        """The items of this shipment the store has counted since it was sent."""
-        since = str(shipment["modified"])
+    def in_the_way(self, store: str, shipment: dict, sent: list) -> str:
+        """Why these goods may be in stock already, or gone from the road: a count at the store or in the transit warehouse, or stock taken out of transit by an entry of its
+        own, since the shipment was sent. "" when nothing says so."""
+        since, items, roads = str(shipment["modified"]), sorted({s["item_code"] for s in sent}), sorted({s["t_warehouse"] for s in sent})
+        after = [["docstatus", "=", 1], ["modified", ">=", since], ["posting_date", ">=", since[:10]]]
         line = "Stock Reconciliation Item"
-        got = self.site.rows(COUNT, ["name", "items.item_code as item_code"], [
-            ["docstatus", "=", 1], ["modified", ">=", since], ["posting_date", ">=", since[:10]], [line, "warehouse", "=", store],
-            [line, "item_code", "in", sorted({s["item_code"] for s in sent})]])
-        return [r["item_code"] for r in got if r.get("item_code")]
+        counts = self.site.rows(COUNT, ["name", "items.item_code as item_code", "items.warehouse as warehouse"], [*after, [line, "warehouse", "in", [store, *roads]], [line, "item_code", "in", items]])
+        for place in [store, *roads]:
+            here = atr.named(c["item_code"] for c in counts if c["warehouse"] == place)
+            if here:
+                return atr.COUNTED.format(store=store, items=here) if place == store else atr.COUNTED_ROAD.format(place=place, items=here)
+        line = "Stock Entry Detail"
+        gone, entry = atr.moved_out(self.site.rows(ENTRY, ["name", "items.item_code as item_code", "items.t_warehouse as to"], [
+            *after, ["outgoing_stock_entry", "is", "not set"], [line, "s_warehouse", "in", roads], [line, "item_code", "in", items]]), store, {s["s_warehouse"] for s in sent})
+        return atr.MOVED.format(items=atr.named(gone), place=atr.named(roads), entry=entry) if gone else ""
 
     def take(self, shipment: dict, store: str, of: dict, sent: list) -> None:
         """Receive one shipment, or leave it to the store's people with why."""
         name = shipment["name"]
         if self.receipts([name]):                           # somebody began while this pass was at another one
             return
-        why, draft, bundles = "", None, {}
-        counted = self.counted(store, shipment, sent)
-        if counted:
-            why, bundles = atr.COUNTED.format(store=store, items=atr.named(counted)), self.bundles(sent)
-        else:
+        why, draft = self.in_the_way(store, shipment, sent), None
+        if not why:
             try:
                 draft = self.site.offered(name)
             except SiteError as e:
@@ -317,7 +322,7 @@ class Pass:
                 if THE_RECEIPT in e.words:
                     raise NoSuchCall from None
                 why = atr.REFUSED.format(words=e.words or atr.NO_WORDS)
-            bundles = self.bundles(sent, draft["items"] if draft else [])
+        bundles = self.bundles(sent, draft["items"] if draft else [])
         if draft:
             wrong = atr.differs(sent, draft["items"], store)
             if wrong and self.receipts([name]):
@@ -340,53 +345,80 @@ class Pass:
             made = self.site.insert(ENTRY, atr.to_post(draft, store, of["hours"]), POST_S)
         except SiteError as e:
             if e.said_no:
-                other = next((r["name"] for r in self.receipts([name]).get(name) or [] if r["docstatus"] == 1), "")
+                other = atr.by_hand(self.receipts([name]).get(name) or [], rec["owner"])
                 self.leave(rec, atr.FIRST_BY_HAND.format(receipt=other) if other else atr.REFUSED.format(words=e.words or atr.NO_WORDS))
                 return
             log(no_answer=PASS, error=str(e))               # it may have booked: the next pass looks for it
             return
         self.settle(rec, str(made.get("name") or ""), sent, bundles)
 
-    def settle(self, rec: dict, receipt: str, sent: list | None = None, bundles: dict | None = None) -> None:
-        """What the site booked, read back: it stands only when it is the shipment's one receipt and equals the shipment."""
+    def fault(self, rec: dict, receipt: str, sent: list | None = None, bundles: dict | None = None) -> tuple[str, str, str] | None:
+        """What is wrong with a receipt of the app's, read from the site now: (what to say once it is canceled, what to say while the site refuses that, when it was booked).
+        The first two are "" when it stands: it is the shipment's only one, equals the shipment, and no count entered since has the goods already. None: it is not booked."""
         shipment = rec["shipment"]
-        sent = sent or self.lines([shipment]).get(shipment) or []
         every = self.receipts([shipment]).get(shipment) or []
         mine = next((r for r in every if r["name"] == receipt), None)
         if not mine:
             raise SiteError("the receipt cannot be read back")
+        if mine["docstatus"] != 1:
+            return None
+        at, sent = str(mine["creation"])[:19], sent or self.lines([shipment]).get(shipment) or []
+        named = {"receipt": receipt, "store": rec["store"], "other": atr.by_hand(every, rec["owner"]), "words": "{words}"}
+        if named["other"]:
+            return atr.BY_HAND.format(**named), atr.STUCK_TWICE.format(**named), at
         got = self.lines([receipt]).get(receipt) or []
         wrong = atr.booked_wrong(sent, mine, got, {**(bundles or {}), **self.bundles(sent, got)}, rec["store"])
-        go, stands = atr.mine_to_cancel(every, rec["owner"])
-        body = {"receipt": receipt, "received_on": str(mine["creation"])[:19]}
-        if not wrong and receipt not in {r["name"] for r in go}:
+        if wrong:
+            named["items"] = atr.named(wrong)
+            return atr.DIFFERENT.format(**named), atr.STUCK_DIFFERENT.format(**named), at
+        items = {s["item_code"] for s in sent}
+        late = [c for c in self.counts_since([rec["store"]], at) if c["item_code"] in items and atr.entered_after(c, rec["sent_on"], at)]
+        if late:
+            named.update(items=atr.named(c["item_code"] for c in late), count=late[0]["name"])
+            return atr.COUNTED_AFTER.format(**named), atr.STUCK_COUNTED.format(**named), at
+        return "", "", at
+
+    def counts_since(self, stores: list, since: str) -> list:
+        """The lines of the counts of these stores that were entered since."""
+        line = "Stock Reconciliation Item"
+        return self.site.rows(COUNT, ["name", "modified", "posting_date", "posting_time", "items.item_code as item_code", "items.warehouse as warehouse"],
+                              [["docstatus", "=", 1], ["modified", ">=", since], [line, "warehouse", "in", stores]])
+
+    def settle(self, rec: dict, receipt: str, sent: list | None = None, bundles: dict | None = None) -> None:
+        """What the site booked, read back: the record moves on and its people are told, or the receipt is taken back."""
+        said_ = self.fault(rec, receipt, sent, bundles)
+        if said_ is None:
+            raise SiteError("the receipt was canceled meanwhile")
+        after, while_refused, at = said_
+        body = {"receipt": receipt, "received_on": at}
+        if not after:
             self.move(rec, atr.TO_CHECK, **body)
             self.did["received"] += 1
             return
-        other = stands["name"] if stands and stands["name"] != receipt else ""
-        words = self.cancel(receipt, shipment, rec["owner"])
+        words = self.cancel(receipt, rec)
         if words is None:
-            self.move(rec, atr.NOT_RECEIVED, **body, why=atr.BY_HAND.format(receipt=other) if other else atr.DIFFERENT.format(items=atr.named(wrong)))
-            self.did["left_to_people"] += 1
-            return
-        self.move(rec, atr.TO_CHECK, **body, undo_owed=1, why=self.stuck(receipt, other, wrong, words))
-        self.did["stuck"] += 1
+            self.move(rec, atr.LEFT, **body, why=after)
+            self.did["left_to_the_store"] += 1
+        else:
+            self.move(rec, atr.TO_CHECK, **body, undo_owed=1, why=while_refused.replace("{words}", words))
+            self.did["stuck"] += 1
 
-    @staticmethod
-    def stuck(receipt: str, other: str, wrong: list, words: str) -> str:
-        if other:
-            return atr.STUCK_TWICE.format(receipt=receipt, other=other, words=words)
-        return atr.STUCK_DIFFERENT.format(receipt=receipt, items=atr.named(wrong), words=words)
-
-    def cancel(self, receipt: str, shipment: str, me: str) -> str | None:
-        """Cancel one of the app's own receipts: None once the site says it is canceled, else the site's words."""
+    def cancel(self, receipt: str, rec: dict) -> str | None:
+        """Cancel one of the app's own receipts: None once the site says it is canceled, else the site's words. Nothing is sent unless the entry is a receipt of this
+        record's shipment that the app's own user made."""
+        def mine():
+            return next((r for r in self.receipts([rec["shipment"]]).get(rec["shipment"]) or [] if r["name"] == receipt and r["owner"] == rec["owner"]), None)
+        found = mine()
+        if not found:
+            return "it is not a receipt of the app's."
         words = "it did not say why."
-        try:
-            self.site.update(ENTRY, receipt, {"docstatus": 2}, POST_S)
-        except SiteError as e:
-            words = e.words or words
-        now = next((r for r in self.receipts([shipment]).get(shipment) or [] if r["name"] == receipt and r["owner"] == me), None)
-        return None if now and now["docstatus"] == 2 else words
+        if found["docstatus"] == 1:
+            try:
+                self.site.update(ENTRY, receipt, {"docstatus": 2}, POST_S)
+            except SiteError as e:
+                words = e.words or words
+            found = mine()
+        return None if found and found["docstatus"] == 2 else words
 
     # ── what earlier passes left ──
 
@@ -411,35 +443,45 @@ class Pass:
             mine = [r for r in self.receipts([rec["shipment"]]).get(rec["shipment"]) or [] if r["owner"] == rec["owner"]]
             live = [r for r in mine if r["docstatus"] == 1]
             if live:
-                self.settle(rec, min(live, key=lambda r: (str(r["creation"]), r["name"]))["name"])
+                self.settle(rec, live[0]["name"])
             else:
                 self.leave(rec, atr.CANCELED.format(receipt=mine[0]["name"]) if mine else rec.get("why") or atr.SILENT)
         self.each(self.records(["receipt", "is", "not set"], ["finished_as", "is", "not set"], ["creation", "<=", old]), look)
 
     def owed(self) -> None:
-        """A wrong receipt the site would not cancel: again."""
+        """A receipt the site would not cancel: is that still owed? Then again. A person may have canceled their own meanwhile, and the app's is the only one left."""
         def again(rec):
-            if self.cancel(rec["receipt"], rec["shipment"], rec["owner"]) is None:
-                self.undone(rec, self.receipts([rec["shipment"]]).get(rec["shipment"]) or [])
+            said_ = self.fault(rec, rec["receipt"])
+            if said_ is None:
+                return                                      # canceled in Desk: ``canceled`` writes it down
+            if not said_[0]:
+                self.site.update(atr.RECORD, rec["name"], {"undo_owed": 0, "why": ""})
+            elif self.cancel(rec["receipt"], rec) is None:
+                self.undone(rec, said_[0])
         self.each(self.records(["undo_owed", "=", 1]), again)
 
     def second_look(self) -> None:
-        """The last day's receipts: did somebody receive one of those shipments by hand in the same moment?"""
-        recent = {r["shipment"]: r for r in self.records(["receipt", "is", "set"], ["undo_owed", "=", 0], ["received_on", ">=", (self.now - LOOK_AGAIN).strftime(atr.STAMP)])}
-        every = self.receipts(sorted(recent))
+        """The last day's receipts, answered or not: did somebody receive one of those shipments by hand in the same moment, or enter a count dated before it was received?"""
+        recent = self.records(["receipt", "is", "set"], ["undo_owed", "=", 0], ["finished_as", "not in", [atr.LEFT, atr.CANCELED_STATE]],
+                              ["received_on", ">=", (self.now - LOOK_AGAIN).strftime(atr.STAMP)])
+        if not recent:
+            return
+        every = self.receipts(sorted(r["shipment"] for r in recent))
+        counts = self.counts_since(sorted({r["store"] for r in recent}), min(str(r["received_on"]) for r in recent))
 
         def look(rec):
-            go, stands = atr.mine_to_cancel(every.get(rec["shipment"]) or [], rec["owner"])
-            for r in go:
-                words = self.cancel(r["name"], rec["shipment"], rec["owner"])
-                if r["name"] != rec["receipt"]:
-                    continue
-                if words is None:
-                    self.undone(rec, self.receipts([rec["shipment"]]).get(rec["shipment"]) or [])
-                else:
-                    self.site.update(atr.RECORD, rec["name"], {"undo_owed": 1, "why": self.stuck(rec["receipt"], stands["name"], [], words)})
-                    self.did["stuck"] += 1
-        self.each([recent[s] for s in sorted(recent)], look)
+            if not atr.by_hand(every.get(rec["shipment"]) or [], rec["owner"]) and not any(c["warehouse"] == rec["store"] and atr.entered_after(c, rec["sent_on"], rec["received_on"]) for c in counts):
+                return
+            said_ = self.fault(rec, rec["receipt"])
+            if not said_ or not said_[0]:
+                return
+            words = self.cancel(rec["receipt"], rec)
+            if words is None:
+                self.undone(rec, said_[0])
+            else:
+                self.site.update(atr.RECORD, rec["name"], {"undo_owed": 1, "why": said_[1].replace("{words}", words)})
+                self.did["stuck"] += 1
+        self.each(recent, look)
 
     def canceled(self) -> None:
         """Receipts of the app's that somebody canceled in Desk."""
@@ -448,12 +490,14 @@ class Pass:
             ["owner", "=", one[0]["owner"]], ["docstatus", "=", 2], ["outgoing_stock_entry", "is", "set"], ["modified", ">=", (self.now - CANCELED_SINCE).strftime(atr.STAMP)]])} if one else {}
         if not gone:
             return
-        open_ = [r for r in self.records(["name", "in", sorted(gone)], ["receipt", "is", "set"]) if r["finished_as"] not in (atr.NOT_RECEIVED, atr.UNDONE) and r["receipt"] == gone[r["shipment"]]]
-        self.each(open_, lambda rec: self.undone(rec, self.receipts([rec["shipment"]]).get(rec["shipment"]) or []))
 
-    def undone(self, rec: dict, every: list) -> None:
-        other = next((r["name"] for r in every if r["docstatus"] == 1), "")
-        self.move(rec, atr.UNDONE, undo_owed=0, why=(atr.CANCELED_AND_RECEIVED if other else atr.CANCELED).format(receipt=rec["receipt"], other=other))
+        def write(rec):
+            other = atr.by_hand(self.receipts([rec["shipment"]]).get(rec["shipment"]) or [], rec["owner"])
+            self.undone(rec, (atr.CANCELED_AND_RECEIVED if other else atr.CANCELED).format(receipt=rec["receipt"], other=other))
+        self.each([r for r in self.records(["name", "in", sorted(gone)], ["receipt", "is", "set"]) if r["finished_as"] not in (atr.LEFT, atr.CANCELED_STATE) and r["receipt"] == gone[r["shipment"]]], write)
+
+    def undone(self, rec: dict, why: str) -> None:
+        self.move(rec, atr.CANCELED_STATE, undo_owed=0, why=why)
         self.did["undone"] += 1
 
     # ── the whole of it ──

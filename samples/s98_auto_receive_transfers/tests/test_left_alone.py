@@ -87,8 +87,8 @@ class WhichTest(unittest.TestCase):
         n = self.s.ship([{"item": "rake", "qty": 5}, {"item": "bulb", "qty": 2}])
         self.s.count("bulb", hours=30)
         self.s.work()
-        self.assertEqual(self.s.at(n), ("Not received", "Not received", 0))
-        self.assertEqual(self.s.record(n)["why"], f"{KEENE} counted bulb after this was sent. If the count included these goods, do not receive them again: ask your stock controller.")
+        self.assertEqual(self.s.at(n), ("Left to the store", "Left to the store", 0))
+        self.assertEqual(self.s.record(n)["why"], atr.COUNTED.format(store=KEENE, items="bulb"))
         self.assertEqual(len(self.s.record(n)["goods"]), 2)
         self.assertNotIn(("POST", app.THE_RECEIPT), self.s.calls)
 
@@ -102,6 +102,35 @@ class WhichTest(unittest.TestCase):
                 s.work()
                 self.assertEqual(s.at(n), ("To check", "", 1))
 
+    def test_a_count_of_the_transit_warehouse(self):
+        n = self.s.ship(RAKE)
+        self.s.count("rake", standin.ROAD, hours=30)
+        self.s.work()
+        self.assertEqual((self.s.at(n), self.s.record(n)["why"]), (("Left to the store", "Left to the store", 0), atr.COUNTED_ROAD.format(place=standin.ROAD, items="rake")))
+
+    def test_goods_that_left_transit_by_an_entry_of_their_own(self):
+        """A plain transfer into the store, one back to the sender, a write-off: the shipment still reads as not received, and what is left on the road is another store's."""
+        for what, to, left in (("into the store", KEENE, True), ("back to the sender", standin.DEPOT, True), ("written off", None, True), ("to the store whose goods they were", UTICA, False)):
+            with self.subTest(what):
+                s = Standin()
+                s.on(KEENE)
+                s.ship([{"item": "rake", "qty": 11}], store=UTICA, hours=90)
+                n = s.ship(RAKE)
+                entry = s.moved("rake", 5, to, hours=20)
+                s.work()
+                self.assertEqual(s.at(n), ("Left to the store", "Left to the store", 0) if left else ("To check", "", 1))
+                if left:
+                    self.assertEqual(s.record(n)["why"], atr.MOVED.format(items="rake", place=standin.ROAD, entry=entry))
+                    self.assertEqual(s.held("rake", standin.ROAD), 11)
+
+    def test_goods_moved_before_it_was_sent_or_of_another_item_are_not_in_the_way(self):
+        self.s.ship([{"item": "rake", "qty": 11}, {"item": "bulb", "qty": 4}], store=UTICA, hours=300)
+        self.s.moved("rake", 2, KEENE, hours=101)
+        self.s.moved("bulb", 2, KEENE, hours=5)
+        n = self.s.ship(RAKE)
+        self.s.work()
+        self.assertEqual(self.s.at(n), ("To check", "", 1))
+
     def test_what_the_site_refuses_is_said_in_its_own_words_and_not_tried_again(self):
         n = self.s.ship(RAKE)
 
@@ -109,9 +138,9 @@ class WhichTest(unittest.TestCase):
             raise app.SiteError("POST Stock Entry -> HTTP 417", 417, "ValidationError", "Stock transactions before 2027-02-11 are frozen")
         self.s.before[("POST", app.ENTRY)] = no
         self.s.work()
-        self.assertEqual((self.s.at(n), self.s.record(n)["why"]), (("Not received", "Not received", 0), "Your site refused the receipt: Stock transactions before 2027-02-11 are frozen"))
+        self.assertEqual((self.s.at(n), self.s.record(n)["why"]), (("Left to the store", "Left to the store", 0), atr.REFUSED.format(words="Stock transactions before 2027-02-11 are frozen")))
         self.s.later()
-        self.assertEqual(self.s.at(n), ("Not received", "Not received", 0))
+        self.assertEqual(self.s.at(n), ("Left to the store", "Left to the store", 0))
 
     def test_a_site_that_does_not_offer_the_entry_for_a_moment_is_asked_again(self):
         n = self.s.ship(RAKE)
@@ -128,7 +157,7 @@ class WhichTest(unittest.TestCase):
             raise app.SiteError("POST -> HTTP 417", 417, "ValidationError", "Cannot map because following condition fails: docstatus=1")
         self.s.before[("POST", app.THE_RECEIPT)] = no
         self.s.work()
-        self.assertEqual(self.s.at(n), ("Not received", "Not received", 0))
+        self.assertEqual(self.s.at(n), ("Left to the store", "Left to the store", 0))
 
     def test_on_an_earlier_release_nothing_is_received_and_no_record_is_made(self):
         for _ in range(3):

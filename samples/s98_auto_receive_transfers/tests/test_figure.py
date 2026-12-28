@@ -57,7 +57,7 @@ class FigureTest(unittest.TestCase):
                 s.ship([{"item": "seed", "qty": 9, "batch": "L1"}], store=UTICA, hours=300)
                 n = s.ship([line])
                 s.work()
-                self.assertEqual((s.at(n), s.held(line["item"], KEENE)), (("Not received", "Not received", 0), 0))
+                self.assertEqual((s.at(n), s.held(line["item"], KEENE)), (("Left to the store", "Left to the store", 0), 0))
                 self.assertIn("picked in Desk's Serial and Batch window", s.record(n)["why"])
                 s = shop(False)                                                                       # where the site keeps them in bundles alone, its entry carries them
                 n = s.ship([line])
@@ -85,7 +85,7 @@ class FigureTest(unittest.TestCase):
                 offer = s._offer
                 s._offer = lambda x, race=False: (lambda d: (change(d), d)[1])(offer(x))               # noqa: B023
                 s.work()
-                self.assertEqual((s.at(n), s.held("rake", KEENE)), (("Not received", "Not received", 0), 0))
+                self.assertEqual((s.at(n), s.held("rake", KEENE)), (("Left to the store", "Left to the store", 0), 0))
                 self.assertIn("was not what was sent", s.record(n)["why"])
 
     def test_a_receipt_that_was_booked_otherwise_is_canceled(self):
@@ -97,7 +97,7 @@ class FigureTest(unittest.TestCase):
                 book = s._book
                 s._book = lambda body, owner, race=False: (change(body), book(body, owner, race))[1]   # noqa: B023
                 s.work()
-                self.assertEqual((s.at(n), s.held("rake", KEENE), s.units("seed", KEENE), s.units("seed", ROAD)), (("Not received", "Not received", 0), 0, {}, {"L1": 9, "L2": 5}))
+                self.assertEqual((s.at(n), s.held("rake", KEENE), s.units("seed", KEENE), s.units("seed", ROAD)), (("Left to the store", "Left to the store", 0), 0, {}, {"L1": 9, "L2": 5}))
                 self.assertIn("the app canceled its receipt", s.record(n)["why"])
 
 

@@ -15,29 +15,36 @@ HOURS = START = TELL = ""
 NAME = "Auto-receive transfers"
 
 # the workflow's states and the marks of its endings, without the prefix
-RECEIVING, TO_CHECK, NOT_RECEIVED, UNDONE = "Receiving", "To check", "Not received", "Undone"
+RECEIVING, TO_CHECK, LEFT, CANCELED_STATE = "Receiving", "To check", "Left to the store", "Receipt canceled"
 
 STAMP = "%Y-%m-%d %H:%M:%S"
 SAME = 0.000001                     # two stock quantities the site keeps to at most nine places
 TIMES_TOLD = 3                      # items named in one sentence
 
-# why a shipment was left to people, or its receipt taken back. Each says what to do next
-PICKED = ("The batches or serial numbers of {items} were picked in Desk's Serial and Batch window, or there is more than one batch on a line, so "
-          "the shipment's lines do not show them. Receive it in Desk: open the shipment, choose End Transit, and pick on each line the ones that were sent.")
-COUNTED = "{store} counted {items} after this was sent. If the count included these goods, do not receive them again: ask your stock controller."
-INEXACT = "The receipt your site offered was not what was sent ({items}). Receive it in Desk: open the shipment and choose End Transit."
-SILENT = "Your site did not confirm the receipt in time, and none was booked. Receive it on the handheld, or in Desk."
-REFUSED = "Your site refused the receipt: {words}"
-NO_WORDS = "it gave no reason. Receive it on the handheld, or in Desk."
-BY_HAND = "It was received by hand at the same moment ({receipt}). That receipt stands, and the automatic one was canceled: nothing more to do."
-DIFFERENT = "Your site booked something other than what was sent ({items}), so the app canceled its receipt. Receive it in Desk: open the shipment and choose End Transit."
-FIRST_BY_HAND = "It was received by hand at the same moment ({receipt}): nothing more to do."
+# why a shipment was left to the store, or its receipt taken back. Each says what to do next, and who can do it: a store's manager usually has no right on stock entries
+PICKED = ("The batches or serial numbers of {items} were picked in Desk's Serial and Batch window, or a line has more than one batch, so the shipment's lines do not say "
+          "them. Ask your stock controller to receive it in Desk: open the shipment, choose End Transit, and pick on each line what is listed here under Goods sent.")
+COUNTED = ("{store} counted {items} after this was sent. If the count included these goods, do not receive them: ask your stock controller. If it did not, receive the "
+           "shipment as usual.")
+COUNTED_ROAD = "{items} was counted at {place}, where this shipment waits, after it was sent. Before anybody receives it, ask your stock controller whether its goods are still there."
+MOVED = ("{items} was taken out of {place}, where this shipment waits, by another stock entry ({entry}) after it was sent. These goods may be in stock already: ask your "
+         "stock controller before anybody receives them.")
+INEXACT = "The receipt iVendNext offered was not what was sent ({items}). Ask your stock controller to receive it in Desk, and to check each line against Goods sent before submitting."
+SILENT = "iVendNext did not confirm the receipt in time, and none was booked. Receive the shipment on the handheld or in Desk."
+REFUSED = "iVendNext refused the automatic receipt. Once this is put right, receive the shipment on the handheld or in Desk: {words}"
+NO_WORDS = "it gave no reason."
+FIRST_BY_HAND = "It was received by hand at the same moment ({receipt}). Anything that receipt does not cover is still in transit."
+BY_HAND = "It was also received by hand ({other}). That receipt stands, and the automatic one ({receipt}) was canceled. Anything it does not cover is still in transit."
+DIFFERENT = ("iVendNext booked something other than what was sent ({items}), so the app canceled its receipt {receipt}. Ask your stock controller to receive it in Desk, and to "
+             "check each line against Goods sent before submitting.")
+COUNTED_AFTER = ("A count of {items} at {store} was entered after this was received and dated before it ({count}), so the app canceled its receipt {receipt}. If the count included "
+                 "these goods, do not receive them: ask your stock controller. If it did not, receive the shipment as usual.")
 CANCELED = "The receipt {receipt} was canceled. The shipment is in transit again: receive what came, on the handheld or in Desk."
-CANCELED_AND_RECEIVED = "The receipt {receipt} was canceled, and the shipment was received by hand ({other}): nothing more to do."
-STUCK_TWICE = ("The shipment was also received by hand ({other}), and your site would not cancel the automatic receipt {receipt}: {words} It is in your stock twice until "
-               "that receipt is canceled. The app tries again every 15 minutes; your stock controller can cancel it in Desk.")
-STUCK_DIFFERENT = ("The receipt {receipt} is not what was sent ({items}), and your site would not cancel it: {words} The app tries again every 15 minutes; "
-                   "your stock controller can cancel it in Desk.")
+CANCELED_AND_RECEIVED = "The receipt {receipt} was canceled, and goods of this shipment were received by hand ({other}). Anything that receipt does not cover is still in transit."
+STUCK = " iVendNext would not cancel the automatic receipt {receipt}: {words} Until that is put right the stock is wrong. The app tries again every 15 minutes."
+STUCK_TWICE = "The shipment is in stock twice: it was also received by hand ({other})." + STUCK
+STUCK_DIFFERENT = "What was received is not what was sent ({items})." + STUCK
+STUCK_COUNTED = "The goods may be in stock twice: a count of {items} at {store} was entered after this was received and dated before it ({count})." + STUCK
 
 
 def use_prefix(prefix: str) -> None:
@@ -209,11 +216,27 @@ def goods(sent: list, bundles: dict) -> list:
     return out
 
 
-def mine_to_cancel(receipts: list, me: str) -> tuple[list, dict | None]:
-    """(the app's own receipts of one shipment that must go, the receipt that stands). A person's receipt always stands; of two of the
-    app's, the earlier."""
-    live = sorted((r for r in receipts if r.get("docstatus") == 1), key=lambda r: (str(r.get("creation")), r["name"]))
-    mine, others = [r for r in live if r.get("owner") == me], [r for r in live if r.get("owner") != me]
-    if others:
-        return mine, others[0]
-    return mine[1:], mine[0] if mine else None
+def by_hand(receipts: list, me: str) -> str:
+    """A person's receipt of this shipment that stands beside the app's, or "". A person's always stands."""
+    return next((r["name"] for r in sorted(receipts, key=lambda r: (str(r.get("creation")), r["name"])) if r.get("docstatus") == 1 and r.get("owner") != me), "")
+
+
+# ── counts and moves beside the shipment ──
+
+def moment(day, clock) -> datetime.datetime | None:
+    """A document's own date and time; the site writes nine in the morning as *9:00:00*, or *9:00:00.250000*."""
+    return when(f"{str(day)[:10]} {str(clock or '0:0:0').split('.')[0]}")
+
+
+def entered_after(count: dict, sent_on, received_on) -> bool:
+    """Was this count entered after the receipt, and dated between the sending and it? Its figure is then the store's stock at its own date, with these goods in it if they
+    had come, and the receipt is added on top."""
+    at, sent, received, saved = moment(count.get("posting_date"), count.get("posting_time")), when(sent_on), when(received_on), when(count.get("modified"))
+    return bool(at and sent and received and saved and saved > received and sent <= at <= received)
+
+
+def moved_out(rows: list, store: str, senders: set) -> tuple[list, str]:
+    """(the items, the first entry) of what left the transit warehouse by an entry of its own and may have been these goods: into this store, back where they came from, or
+    written off. What went to another store was that store's."""
+    ours = [r for r in rows if not r.get("to") or r["to"] == store or r["to"] in senders]
+    return [r["item_code"] for r in ours], ours[0]["name"] if ours else ""
