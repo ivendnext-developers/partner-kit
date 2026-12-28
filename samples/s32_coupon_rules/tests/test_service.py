@@ -28,10 +28,12 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
 import app  # noqa: E402
 import coupons  # noqa: E402
 import shops  # noqa: E402
-from test_rules import RECORDS, cancel, context, order, refused, sold  # noqa: E402
+from test_rules import RECORDS, cancel, context, doc, order, refused, sold, swapped  # noqa: E402
 
-CHECK = "check-secret-1"
-ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}
+CHECK, PRESS = "check-secret-1", "list-secret-1"
+HELD = [{"coupon": "SPRING10", "enabled": 1, "segment": "Spring list"}, {"coupon": "ONCE5", "enabled": 1, "once_per_customer": 1},
+        {"coupon": "ALL", "enabled": 1, "segment": "Spring list", "once_per_customer": 1, "first_purchase_only": 1}]
+ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s", "IVN_LIST_SECRET": PRESS}
 
 
 def raw_of(ctx):
@@ -54,6 +56,7 @@ class Api:
         self.rules_by = rules if rules is not None else {"https://shop.example": RECORDS}
         self.sales_by = sales or {}                    # url -> {(doctype, customer): n}
         self.calls, self.down, self.refuse, self.refuse_count = [], False, False, False
+        self.lists, self.refuse_lists, self.docs, self.later = {}, False, {}, []    # segment -> its customers; coupon -> documents
 
     def _gate(self):
         if self.refuse:
@@ -69,6 +72,12 @@ class Api:
     def count(self, url, key, doctype, filters):
         self.calls.append(("count", url, key, doctype, json.dumps(filters)))
         self._gate()
+        if doctype.endswith(" Member"):
+            if self.refuse_lists:
+                raise app.KeyRefused("403")
+            asked = {f[0]: f[2] for f in filters}
+            on = self.lists.get(asked["segment"], [])
+            return len([c for c in on if c == asked["customer"]]) if "customer" in asked else len(on)
         if self.refuse_count:            # the role reads the rules but was never given read on the sales
             raise app.KeyRefused("403")
         customer = next(f[2] for f in filters if f[0] == "customer")
@@ -79,7 +88,15 @@ class Api:
         self._gate()
         if self.refuse_count:
             raise app.KeyRefused("403")
+        used = next((f[3] for f in filters if f[0] == "Transaction Coupon"), None)
+        if used:
+            return self.docs.get(used, [])
+        after = next((f for f in filters if f[1] == "in"), None)
+        if after:
+            return [d for d in self.later if d.get(after[0]) in after[2]]
         orders = ["transaction_mode", "=", "Order"] in filters
+        if fields == app.DOC_FIELDS:
+            return getattr(self, "till_docs", [])
         return getattr(self, "oldest_by", {}).get("Order" if orders else "Sale" if doctype == "POS Invoice" else doctype, [])
 
 
@@ -156,6 +173,82 @@ class OneShop(unittest.TestCase):
             del self.api.oldest_by[ledger]
         refused(self, self.check(dict(ctx, changes_order="INV-9"))[1], coupons.NEW_CUSTOMER, "WELCOME10")
 
+    def test_an_exchanged_first_sale_keeps_its_coupon_and_its_reads_are_side_by_side(self):
+        """1.4.0, from release 27.1.0: the till names the sale that the new goods replace."""
+        ctx = dict(context(["WELCOME10"]), exchange_of={"invoice": "B", "channel": "pos", "paid_by": ["Cash"], "lines": []})
+        self.api.till_docs = [doc("A"), swapped("A", "B"), doc("B", "12")]
+        self.assertEqual(self.check(ctx), (200, {"verdict": "allow"}))
+        reads = sorted(c[3:] for c in self.api.calls if c[0] == "oldest")
+        self.assertEqual(reads, [("POS Invoice", app.DOC_FIELDS, [["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["transaction_mode", "not in", ["Quotation", "AR-SO", "AR / Advance Payment"]]], app.OLDEST),
+                                 ("Sales Invoice", ["name", "creation"], [["customer", "=", "CUST-1"], *app.SALES[1][1]], 1)])
+        self.assertFalse([c for c in self.api.calls if c[0] == "count"])
+        self.api.till_docs.insert(0, doc("Z", "09"))
+        refused(self, self.check(ctx)[1], coupons.NEW_CUSTOMER, "WELCOME10")
+        self.assertEqual(self.check(dict(ctx, exchange_of=None))[0], 200)
+
+    def held(self):
+        self.api.rules_by = {"https://shop.example": HELD}
+        self.api.lists = {"Spring list": ["CUST-1", "CUST-2"]}
+
+    def test_a_lists_code_asks_for_a_number_and_never_for_a_member(self):
+        self.held()
+        self.assertEqual(self.check(context(["SPRING10"])), (200, {"verdict": "allow"}))
+        self.assertEqual([c[0] for c in self.api.calls], ["rules", "count"])
+        self.assertEqual(self.api.calls[1][3:], ("IVENDNEXT SEG Member", json.dumps([["segment", "=", "Spring list"], ["customer", "=", "CUST-1"]])))
+        refused(self, self.check(context(["SPRING10"], customer="CUST-9"))[1], coupons.SENT_TO, "SPRING10", absent=("Spring list",))
+        self.assertFalse([c for c in self.api.calls if c[0] == "oldest"])             # only a count ever names the members
+
+    def test_a_list_with_nobody_or_of_another_name_is_refused_in_the_offices_words(self):
+        self.held()
+        for lists in ({}, {"Spring list": []}):
+            self.api.lists = lists
+            refused(self, self.check(context(["SPRING10"]))[1], coupons.TELL_OFFICE, "SPRING10")
+
+    def test_the_members_refused_is_down_and_the_rest_of_the_app_works(self):
+        """No Read on Segment member, or no Customer segments on the site: iVendNext answers 403 to both."""
+        self.held()
+        self.api.refuse_lists = True
+        self.assertEqual(self.check(context(["SPRING10"])), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.check(context(["ONCE5"])), (200, {"verdict": "allow"}))
+        self.assertEqual(self.try_connection(), (403, {"error": app.NOT_CONNECTED}))
+        self.api.rules_by = {"https://shop.example": RECORDS}
+        self.clock.t += 61
+        self.assertEqual(self.try_connection()[0], 200)                               # no rule names a segment: the right is not needed
+
+    def test_a_first_use_is_one_read_and_a_second_is_refused(self):
+        self.held()
+        self.assertEqual(self.check(context(["ONCE5"])), (200, {"verdict": "allow"}))
+        self.assertEqual([c[3:] for c in self.api.calls if c[0] == "oldest"], [("POS Invoice", app.DOC_FIELDS, [
+            ["customer", "=", "CUST-1"], ["docstatus", "=", 1], ["transaction_mode", "not in", ["Quotation", "AR-SO", "AR / Advance Payment"]], ["is_return", "=", 0],
+            ["Transaction Coupon", "coupon_name", "=", "ONCE5"]], app.OLDEST)])
+        self.api.docs = {"ONCE5": [doc("S")]}
+        refused(self, self.check(context(["ONCE5"]))[1], coupons.USED, "ONCE5")
+
+    def test_an_order_with_the_code_is_judged_with_what_came_after_it(self):
+        self.held()
+        self.api.docs = {"ONCE5": [doc("O1", mode="Order")]}
+        refused(self, self.check(context(["ONCE5"]))[1], coupons.USED, "ONCE5")
+        self.assertEqual([c[5][-1] for c in self.api.calls if c[0] == "oldest"][1:], [["return_against", "in", ["O1"]], ["custom_pos_recall_reference", "in", ["O1"]]])
+        self.api.later = [doc("C", "11", "Order", is_return=1, return_against="O1", total_qty=-2)]
+        self.assertEqual(self.check(context(["ONCE5"])), (200, {"verdict": "allow"}))
+        self.api.later = [doc("O2", "11", "Order", custom_pos_recall_reference="O1")]
+        self.assertEqual(self.check(context(["ONCE5"])), (200, {"verdict": "allow"}))      # changed, and the code taken off
+
+    def test_a_changed_order_and_an_exchange_keep_the_code(self):
+        self.held()
+        self.api.docs = {"ONCE5": [doc("O1", mode="Order")]}
+        self.assertEqual(self.check(dict(context(["ONCE5"]), changes_order="O1")), (200, {"verdict": "allow"}))
+        self.api.docs = {"ONCE5": [doc("A"), doc("B", "12")]}
+        self.api.later = [swapped("A", "B")]
+        self.assertEqual(self.check(dict(context(["ONCE5"]), exchange_of={"invoice": "B"})), (200, {"verdict": "allow"}))
+        self.assertEqual(self.check(context(["ONCE5"]))[1]["verdict"], "refuse")
+
+    def test_a_refusal_of_the_list_stands_when_the_sales_cannot_be_read(self):
+        self.held()
+        self.api.refuse_count = True
+        self.assertEqual(self.check(context(["ALL"], customer="CUST-9"))[1]["verdict"], "refuse")
+        self.assertEqual(self.check(context(["ALL"]))[0], 403)
+
     def test_a_capped_coupon_is_refused_over_the_wire_and_reads_no_count(self):
         self.api.rules_by = {"https://shop.example": RECORDS + [
             {"name": "C100", "coupon": "C100", "enabled": 1, "first_purchase_only": 0, "customer_group": None,
@@ -166,7 +259,7 @@ class OneShop(unittest.TestCase):
         self.assertEqual([c[0] for c in self.api.calls], ["rules"])
 
     def test_a_retailer_on_1_0_1_is_answered_as_before(self):
-        old = [{k: v for k, v in r.items() if k != "spend_per_use"} for r in RECORDS]   # its Rule has no such field
+        old = [{k: v for k, v in r.items() if k not in ("spend_per_use", "segment", "once_per_customer")} for r in RECORDS]   # its Rule has no such field
         self.api.rules_by = {"https://shop.example": old}
         self.assertEqual(self.check(context(["STAFF15"], group="Staff")), (200, {"verdict": "allow"}))
         self.assertEqual(self.check(context(["STAFF15"], group="Retail"))[1]["verdict"], "refuse")
@@ -260,6 +353,53 @@ class OneShop(unittest.TestCase):
         raw = raw_of(context(["STAFF15"], group="Staff"))
         svc.answer("/cpn/check", signed(raw, CHECK), raw)
         self.assertEqual(self.api.calls[-1][3], "IVENDNEXT CPN")
+
+
+class TheButton(unittest.TestCase):
+    """*Check the list* on a rule in Desk: how many can use the code, or the first thing to put right."""
+
+    def setUp(self):
+        self.api = Api()
+        self.api.lists = {"Spring list": ["CUST-1", "CUST-2"]}
+        self.svc = app.Service(ONE, api=self.api, clock=Clock())
+
+    def press(self, segment="Spring list", secret=PRESS, body=None):
+        raw = json.dumps(body or {"point": "desk_action/1", "context": {"v": 1, "records": [{"doctype": "PP CPN Rule", "name": "SPRING10", "fields": {"name": "SPRING10", "segment": segment}}]}}).encode()
+        return self.svc.answer("/cpn/list", signed(raw, secret), raw)
+
+    def says(self, *a):
+        code, out = self.press(*a)
+        self.assertEqual(code, 200)
+        return out["message"]["level"], out["message"]["body"]
+
+    def test_it_says_how_many_and_reads_nothing_else(self):
+        level, body = self.says()
+        self.assertEqual((level, "2 customers are on Spring list" in body), ("success", True))
+        self.assertEqual([c[3:] for c in self.api.calls], [("IVENDNEXT SEG Member", json.dumps([["segment", "=", "Spring list"]]))])
+
+    def test_it_says_the_first_thing_to_put_right(self):
+        self.assertIn("Nobody is on Sprng list", self.says("Sprng list")[1])
+        self.api.refuse_lists = True
+        self.assertEqual(self.says(), ("warning", coupons.NOT_READ))
+        for blank in ("", "  ", None):
+            self.assertEqual(self.says(blank), ("warning", coupons.NO_LIST))
+
+    def test_it_takes_only_its_own_secret_and_a_press_it_can_read(self):
+        self.assertEqual(self.press(secret=CHECK)[0], 401)
+        self.assertEqual(self.press(body={"context": {}})[0], 400)
+        self.assertEqual(self.api.calls, [])
+        self.api.down = True
+        self.assertEqual(self.press()[0], 503)
+
+    def test_with_no_secret_of_its_own_nothing_is_answered(self):
+        self.svc = app.Service({k: v for k, v in ONE.items() if k != "IVN_LIST_SECRET"}, api=self.api)
+        for secret in ("", CHECK, PRESS):
+            self.assertEqual(self.press(secret=secret)[0], 401)
+
+    def test_a_renamed_segments_app_is_read_by_its_prefix(self):
+        self.svc = app.Service(dict(ONE, CPN_SEGMENT_PREFIX="ACME SEG"), api=self.api)
+        self.press()
+        self.assertEqual(self.api.calls[-1][3], "ACME SEG Member")
 
 
 class ManyShops(unittest.TestCase):
@@ -383,8 +523,13 @@ class ShopApi(unittest.TestCase):
         self.assertEqual(api.oldest(self.url, "k:s", "POS Invoice", ["name"], [["customer", "=", "C"]], 50), [{"name": "INV-1"}])
         args = dict(urllib.parse.parse_qsl(self.seen[-1][0].split("?", 1)[1]))
         self.assertEqual((args["order_by"], args["limit_page_length"], json.loads(args["filters"])), ("creation asc", "50", [["customer", "=", "C"]]))
+        self.assertNotIn("group_by", args)
         with self.assertRaises(app.ShopUnreadable):
             api.oldest(self.url, "k:s", "Sales Invoice", ["name"], [], 1)
+
+    def test_a_sale_with_the_coupon_on_three_lines_is_asked_for_once(self):
+        app.ShopApi().oldest(self.url, "k:s", "POS Invoice", ["name"], [["Transaction Coupon", "coupon_name", "=", "X"]], 50)
+        self.assertEqual(dict(urllib.parse.parse_qsl(self.seen[-1][0].split("?", 1)[1]))["group_by"], "name")
 
     def test_reads_every_switched_on_rule_with_the_token(self):
         self.assertEqual(self.api.rules(self.url, "k:s", "PP CPN"), RECORDS)
@@ -497,7 +642,7 @@ class TestCall(unittest.TestCase):
     def setUp(self):
         self.svc = app.Service(ONE, api=Api())       # a test call reads the site as a sale does, and judges nothing
         # route -> (the point's key as the site knows it, its secret)
-        self.routes = {app.ROUTE: (app.KEY, CHECK)}
+        self.routes = {app.ROUTE: (app.KEY, CHECK), app.LIST_ROUTE: (app.LIST, PRESS)}
 
     def call(self, path, raw, secret, test=True):
         import base64, hashlib, hmac, time
