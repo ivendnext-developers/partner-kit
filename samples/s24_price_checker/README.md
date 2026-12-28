@@ -16,7 +16,7 @@ What a partner usually changes:
 
 - **The kiosk record:** the record type `PP PRC Kiosk` in `manifest.json` (one record for each screen, named by its code). The record takes its company, price list, currency, walk-in customer and store from the till profile that you choose on it.
 - **The sentences on the kiosk:** the answers that `price.py` writes, and the page in `service/kiosk.html`, `kiosk.js` and `kiosk.css`.
-- **How a scan is priced:** `price.py`. The service asks iVendNext for one unit on the store's price list and never sends a `rate`. In the same call it asks for the offer's words (`with_offer`).
+- **How a scan is priced:** `price.py`. The service asks iVendNext for one unit on the store's price list and never sends a `rate`. In the same call it asks for the offer's words (`with_offer`), with the kiosk's store in `args`: a kiosk whose till profile has no store shows the price and no offer.
 - **The record type's name:** `PRC_PREFIX` (default `PP PRC`).
 - **Your address:** `allowed_urls` in `manifest.json` names `https://prc.partner.example`; write your address.
 
