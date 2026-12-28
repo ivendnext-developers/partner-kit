@@ -120,6 +120,7 @@ CANARIES = [
    ]""", M + "test_one_feed_follows_all_three_record_types"),
     ("the menu's heading has the app's name", MF, """    "PP GRP": "Store groups",\n""", "", M + "test_no_code_name_is_read_by_a_person"),
     ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", N + "test_sites_that_do_not_answer_hold_up_no_other"),
+    ("no record is begun in a pass's last seconds", S, "p = Pass(door, today, lambda: self.clock() < until)", "p = Pass(door, today, lambda: True)", N + "test_no_record_is_begun_in_a_passs_last_seconds"),
 ]
 
 

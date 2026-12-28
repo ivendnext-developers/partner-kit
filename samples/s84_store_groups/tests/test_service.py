@@ -517,6 +517,18 @@ class ManyTest(unittest.TestCase):
                 self.assertEqual((waited, out["one.example"], out["zoe.example"]["saved"]), ([True, True], {"error": "POST -> TimeoutError"}, 1))
                 self.assertFalse([k for k in json.load(open(store.path)) if "|" in k])
 
+    def test_no_record_is_begun_in_a_passs_last_seconds(self):
+        """The time is nearly up when the events have been read: nothing is saved, no event is marked done, and the next pass does it."""
+        clock, site = [0.0], self.doors["https://one.example"]
+        self.svc.store.delete("two.example")
+        self.svc.clock, before = lambda: clock[0], site.before
+        site.before = lambda what, name: clock.__setitem__(0, 900 - app.SPARE_S + 1)
+        got = self.run_job("feed")["one.example"]
+        self.assertEqual((got["later"], got["saved"], got["done"]), (1, 0, 0))
+        clock[0], site.before = 0.0, before
+        got = self.run_job("feed")["one.example"]
+        self.assertEqual((got["later"], got["saved"]), (0, 1))
+
     def test_a_retailer_with_no_key_yet_is_not_set_up(self):
         self.svc.store.put("one.example", {"url": "https://one.example", "secrets": {}})
         self.assertEqual(self.run_job("feed")["one.example"], {"state": "not_set_up"})

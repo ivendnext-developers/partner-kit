@@ -5,6 +5,7 @@ tills counted.
     python3 -m unittest discover -s samples/s14_approvals_stores/tests -p 'test_*.py'
 """
 
+import contextlib
 import functools
 import json
 import os
@@ -1050,7 +1051,7 @@ class Hosted(unittest.TestCase):
 
             def events(self, limit=100, page=None):
                 got = [n for n in self.door.data[svc.shape.request] if n not in self.marked]
-                return [{"id": n, "event": "saved", "doc_type": svc.shape.request, "doc_name": n} for n in got], None, len(got)
+                return [{"id": n, "event": "saved", "doc_type": svc.shape.request, "doc_name": n} for n in got[:limit]], "more" if len(got) > limit else None, len(got)
 
             def backlog(self):
                 return 0
@@ -1104,6 +1105,40 @@ class Hosted(unittest.TestCase):
         first.join()
         self.assertEqual((waited, sorted(out), out["a.example"]), ([True, True], ["a.example", "b.example", "c.example"], {"error": "FeedError: unreachable: timed out"}))
         self.assertFalse([k for k in json.load(open(self.store.path)) if "|" in k])
+
+    def test_one_retailers_trouble_stops_no_other(self):
+        """A fault nobody foresaw: the table that does not give one retailer's record."""
+        good, get = self.shop(APS), self.store.get
+        r = good.request("Head Office Approved", 104.0)
+        svc = self.many({"a.example": self.shop(APS), "b.example": good})
+        self.store.get = lambda site: get(site) if site != "a.example" else {}["the table did not answer"]
+        self.assertEqual(svc.pass_all(60)["a.example"], {"error": "KeyError"})
+        self.assertEqual(good.req(r)["workflow_state"], APS.applied)
+        self.assertFalse([k for k in json.load(open(self.store.path)) if "|" in k])
+
+    def test_a_pass_stopped_in_a_long_load_keeps_what_it_did(self):
+        """The function's time ends in the middle of fifty new requests, each time after thirty. Another copy, with an empty folder,
+        goes on after the pages that were finished, so the approved price behind them is written."""
+        door = self.shop(APS)
+        for n in range(50):
+            door.request("Requested", 101.0 + n)
+        r, handle, done = door.request("Head Office Approved", 104.0), A.Applier.handle, []
+
+        class Stopped(BaseException):
+            pass
+
+        def until(app, name):
+            if len(done) == 30:
+                raise Stopped
+            done.append(name)
+            return handle(app, name)
+        with mock.patch.object(A.Applier, "handle", until):
+            for copy in range(3):
+                done.clear()
+                svc = self.many({"a.example": door}, dict(self.conf, PP_STATE=os.path.join(self.tmp, f"copy{copy}")))
+                with contextlib.suppress(Stopped):
+                    svc.pass_all(300)
+        self.assertEqual((door.req(r)["workflow_state"], len(door.marked)), (APS.applied, 51))
 
     def test_a_site_that_answers_too_late_gets_its_price_once(self):
         """The site takes too long over the price, and then says nothing more: whether that save landed or not, the next pass leaves one."""

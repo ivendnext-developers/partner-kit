@@ -41,6 +41,7 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 
 AT_ONCE = 16      # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+PAGE = 20         # events read and marked done together: a pass stopped by its time limit keeps the pages it finished
 
 
 class NoUser(Exception):
@@ -133,7 +134,7 @@ class Service:
             what = app.handle(ev["doc_name"])
             done[what] = done.get(what, 0) + 1
 
-        feed = F.poll(F.DoorFeed(api), seen, handler)
+        feed = F.poll(F.DoorFeed(api), seen, handler, limit=PAGE)
         since = str((self.clock() - _dt.timedelta(days=A.ROLLOUT_DAYS + 1)).date())   # a day's margin for the site's zone
         return {"requests": done, "feed_backlog": feed.get("backlog", 0), "rollout": app.rollout(since)}
 
