@@ -15,8 +15,8 @@ WHAT KEEPS IT RIGHT:
   * It writes one field of the retailer's, *Lead Time in days* on the item, and only for a person's press. A save names that field alone, so no reorder level, price or
     other field goes with it, and the site's answer holds nothing of the item (``Site.save``).
   * Each item is read again just before it is saved: one that no longer holds the figure the proposal was made from is left as it is, and named.
-  * A press writes down that it was made before it saves anything (*Being saved for* on the supplier, *To save* on ticked items it has no time for), so a press that
-    breaks off is finished by the next pass. Saving the same figure twice changes nothing.
+  * A press on a supplier writes down that it was made before it saves anything (*Being saved for*), so one that breaks off is finished by the next pass. Ticked items it
+    has no time for are written down as *To save*. Saving the same figure twice changes nothing, so a person may always press again.
   * A record somebody saved while the night's work was going on is not written over (``modified`` goes with each save): the next work-out sees it.
 
 It reads the dates and quantities of purchase orders and receipts, the items' names and lead times, and the supplier named on each order; no price, amount or customer.
@@ -78,7 +78,7 @@ NAMES = 300                          # names in one read's filter
 PAGE = 5000                          # lines in one read
 WEEK = 7                             # days of receipts in one read
 SAVES, OWN_SAVES = 10, 50            # items in one save, which a person may be waiting for; the app's own records in one
-AT_ONCE = 16                         # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+AT_ONCE = 8                          # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn. A chain of 100,000 receipt lines takes 70 MB
 STOP_S = 15                          # a pass stops asking a site this long before its own time is up
 NIGHT = 2                            # the hour of the site's clock from which a night's work-out may begin
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the clock a site keeps when its setup never set one
@@ -87,13 +87,13 @@ STAMP = "%Y-%m-%d %H:%M:%S"
 ORDER, RECEIPT, ITEM = "Purchase Order", "Purchase Receipt", "Item"
 AGENTS = "Retail AI Agents"          # where release 27.1.0 keeps the site's usual lead time
 RECEIPT_LINES = ["name", "posting_date", "items.item_code as item_code", "items.warehouse as store", "items.purchase_order as po", "items.purchase_order_item as line"]
-ORDER_LINES = ["name", "transaction_date", "supplier", "supplier_name", "status", "items.name as line", "items.item_code as item_code", "items.schedule_date as asked",
-               "items.qty as qty", "items.received_qty as received", "items.returned_qty as returned", "items.warehouse as store", "items.delivered_by_supplier as direct"]
+ORDER_LINES = ["name", "transaction_date", "supplier", "supplier_name", "items.name as line", "items.schedule_date as asked"]
+OWING_LINES = [*ORDER_LINES, "status", "items.item_code as item_code", "items.qty as qty", "items.received_qty as received", "items.returned_qty as returned", "items.warehouse as store", "items.delivered_by_supplier as direct"]
 CHANGE = ["name", "item", "item_name", "supplier", "on_record", "proposed", "why", "keep", "state", "note", "saved_by", "saved_on", "modified"]
 
 NOT_SET_UP = "The app has no key to this site yet. Ask your administrator to open Supplier lead times in the App library and press Connect again."
 REFUSED = "iVendNext refused the app's user. Ask your administrator to open Supplier lead times in the App library and press Connect again."
-SLOW = "iVendNext did not answer in time. Whatever is left is saved within five minutes, or press again."
+SLOW = "iVendNext did not answer in time. Press again: nothing is saved twice."
 
 
 class SiteError(Exception):
@@ -236,18 +236,23 @@ class Look:
     def changes(self, *filters) -> list:
         return self.site.rows(slt.CHANGE, CHANGE, list(filters))
 
+    def waiting(self, supplier: str) -> list:
+        return self.changes(["supplier", "=", supplier], ["state", "in", [slt.DECIDE, slt.NOT_SAVED]])
+
     def for_supplier(self, name: str, user: str) -> slt.Tally:
         """Every item of a supplier that waits. That it was asked for is written first: a pass finishes what this call does not."""
         self.site.save(slt.SUPPLIER, {name: {"saving_for": user}})
-        rows = self.changes(["supplier", "=", name], ["state", "in", [slt.DECIDE, slt.NOT_SAVED]])
-        tally = self.use(rows, user)
-        self.count([name], **({} if tally.later else {"saving_for": ""}))
+        who = next((r["supplier"] for r in self.site.rows(slt.SUPPLIER, ["supplier"], [["name", "=", name]])), name)      # its name may have been changed since last night
+        tally = self.use(self.waiting(who), user)
+        self.count([who], **({} if tally.later else {"saving_for": ""}))
         return tally
 
     def for_items(self, names: list, user: str) -> slt.Tally:
-        """The items ticked in the list, whatever their state: ticking one again is a new answer."""
+        """The items ticked in the list. One pressed by itself is a new answer, whatever its state; among several, a figure somebody typed since is left."""
         rows = self.changes(["name", "in", names])
-        tally = self.use(rows, user, mark=True)
+        typed = [r for r in rows if r["state"] == slt.CHANGED and len(rows) > 1]
+        tally = self.use([r for r in rows if r not in typed], user, mark=True)
+        tally.changed += [r["item_name"] or r["item"] for r in typed]
         self.count({r["supplier"] for r in rows})
         return tally
 
@@ -282,7 +287,7 @@ class Look:
                 put[r["item"]] = r
             else:                                # somebody typed another figure since: theirs stands
                 tally.changed.append(r["item_name"] or r["item"])
-                write[r["name"]] = {"state": slt.CHANGED}
+                write[r["name"]] = {"state": slt.CHANGED, "on_record": typed}
         lost = self.site.save(ITEM, {i: {"lead_time_days": r["proposed"]} for i, r in put.items()}, SAVES) if put else {}
         for i, r in put.items():
             if i in lost:
@@ -309,8 +314,8 @@ class Look:
         still = {n: 0 for n in names}
         for r in self.site.named(slt.CHANGE, ["supplier"], names, [["state", "in", list(slt.OPEN)], ["keep", "=", 0]], "supplier"):
             still[r["supplier"]] += 1
-        there = self.site.named(slt.SUPPLIER, ["name"], names)
-        self.site.save(slt.SUPPLIER, {r["name"]: {"to_correct": still[r["name"]], **also} for r in there})
+        there = self.site.named(slt.SUPPLIER, ["name", "supplier"], names, field="supplier")
+        self.site.save(slt.SUPPLIER, {r["name"]: {"to_correct": still[r["supplier"]], **also} for r in there})
 
     # ── a pass ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -323,9 +328,9 @@ class Look:
     def finish(self) -> dict:
         """What presses left to save, and the figures ticked, or no longer ticked, to keep."""
         did, touched = {"saved": 0}, set()
-        for s in self.site.rows(slt.SUPPLIER, ["name", "saving_for"], [["saving_for", "is", "set"]]):
-            tally = self.use(self.changes(["supplier", "=", s["name"]], ["state", "=", slt.DECIDE]), s["saving_for"], whole=True)
-            self.count([s["name"]], saving_for="")
+        for s in self.site.rows(slt.SUPPLIER, ["name", "supplier", "saving_for"], [["saving_for", "is", "set"]]):
+            tally = self.use(self.waiting(s["supplier"]), s["saving_for"], whole=True)
+            self.count([s["supplier"]], saving_for="")
             did["saved"] += tally.saved
         by_user: dict = {}
         for r in self.changes(["state", "=", slt.TO_SAVE]):
@@ -361,56 +366,64 @@ class Look:
                 raise
             return slt.USUAL
 
-    def receipts(self, first: datetime.date) -> list:
-        """[(order, its line, item, store, the day it came)] of the goods that came against an order since ``first``. A return is no delivery."""
-        out, start, today = [], first, self.now.date()
+    def receipts(self, first: datetime.date):
+        """The lines of the goods that came against an order since ``first``, a page at a time. A return is no delivery."""
+        start, today = first, self.now.date()
         while start <= today:
             end, at = min(start + datetime.timedelta(days=WEEK - 1), today), 0
             while True:
                 got = self.site.rows(RECEIPT, RECEIPT_LINES, [["docstatus", "=", 1], ["is_return", "=", 0],
                                                               ["posting_date", "between", [start.isoformat(), end.isoformat()]], ["Purchase Receipt Item", "purchase_order", "is", "set"]],
                                      "name asc, items.idx asc", PAGE, at)
-                out += [(r["po"], r["line"], r["item_code"], r.get("store") or "", day(r["posting_date"])) for r in got]
+                yield got
                 at += PAGE
                 if len(got) < PAGE:
                     break
             start = end + datetime.timedelta(days=1)
-        return out
 
     def work_out(self) -> dict:
         now, today = self.now.strftime(STAMP), self.now.date()
         first = today - datetime.timedelta(days=slt.DAYS)
-        got = self.receipts(first)
         live = [["docstatus", "=", 1], ["is_internal_supplier", "=", 0]]      # goods from another company of the chain are no supplier's
-        lines = {(o["name"], o["line"]): o for o in self.site.named(ORDER, ORDER_LINES, {g[0] for g in got}, live)}
-        owing = [o for o in self.site.rows(ORDER, ORDER_LINES, [*live, ["per_received", "<", 100], ["schedule_date", ">=", first.isoformat()]])
+        owing = [o for o in self.site.rows(ORDER, OWING_LINES, [*live, ["per_received", "<", 100], ["schedule_date", ">=", first.isoformat()]])
                  if o.get("line") and not o.get("direct") and came_in(o) < float(o.get("qty") or 0) - 1e-6
                  and (o["status"] == "Closed" or day(o["asked"]) < today)]
-        rows = {r["item"]: r for r in self.changes()}
-        items = {x["name"]: x for x in self.site.named(ITEM, ["name", "item_name", "lead_time_days", "variant_of", "disabled", "is_stock_item"],
-                                                       {g[2] for g in got} | {o["item_code"] for o in owing} | set(rows))}
-        stocked = {i for i, x in items.items() if x.get("is_stock_item") and not x.get("disabled")}
+        every = self.changes()
+        rows = {r["item"]: r for r in every}
+        items: dict = {}
+
+        def know(codes) -> None:
+            for x in self.site.named(ITEM, ["name", "item_name", "lead_time_days", "variant_of", "disabled", "is_stock_item"], {c for c in codes if c not in items}):
+                items[x["name"]] = {**x, "stocked": x.get("is_stock_item") and not x.get("disabled")}
+        know({o["item_code"] for o in owing} | set(rows))
+
+        names, theirs, own, listed, seen, lines = {}, {}, {}, {}, set(), {}
+        for page in self.receipts(first):         # what a page needs is read with it, and little of it is kept: a large chain has 100,000 lines
+            new = sorted({r["po"] for r in page} - seen)
+            seen |= set(new)
+            for i in range(0, len(new), NAMES):
+                for o in self.site.named(ORDER, ORDER_LINES, new[i:i + NAMES], live):
+                    names[o["supplier"]] = o.get("supplier_name") or o["supplier"]
+                    lines[o["line"]] = sys.intern(o["supplier"]), sys.intern(o["name"]), day(o["transaction_date"]), day(o["asked"])
+            know({r["item_code"] for r in page})
+            for r in page:
+                o, x = lines.get(r["line"]), items.get(r["item_code"])
+                if not o or not x or not x["stocked"]:
+                    continue                      # an order canceled since, a service or a charge, or an item no longer sold
+                (who, po, ordered, asked), came, store = o, day(r["posting_date"]), r.get("store") or ""
+                c = slt.Came(who, po, (came - ordered).days, came <= asked)
+                theirs.setdefault(who, []).append(c)
+                own.setdefault(x["name"], []).append(c)
+                if c.days > 0:
+                    d = listed.setdefault(who, {}).setdefault((po, came, store), {"purchase_order": po, "store": store, "ordered_on": ordered.isoformat(), "asked_by": asked.isoformat(),
+                                                                                  "received_on": came.isoformat(), "days": c.days, "late": 0, "short": 0})
+                    if not c.on_time:
+                        d.update(late=1, asked_by=min(d["asked_by"], asked.isoformat()))
         usual, typed = self.usual(), {i: int(x.get("lead_time_days") or 0) for i, x in items.items()}
         record = {i: n or usual for i, n in typed.items()}
-
-        names, theirs, own, listed = {}, {}, {}, {}
-        for po, line, item, store, came in got:
-            o = lines.get((po, line))
-            if not o or item not in stocked:
-                continue                          # an order cancelled since, a service or a charge, or an item no longer sold
-            who, ordered, asked = o["supplier"], day(o["transaction_date"]), day(o["asked"])
-            c = slt.Came(who, po, (came - ordered).days, came <= asked)
-            names[who] = o.get("supplier_name") or who
-            theirs.setdefault(who, []).append(c)
-            own.setdefault(item, []).append(c)
-            if c.days > 0:
-                d = listed.setdefault(who, {}).setdefault((po, came, store), {"purchase_order": po, "store": store, "ordered_on": ordered.isoformat(), "asked_by": asked.isoformat(),
-                                                                              "received_on": came.isoformat(), "days": c.days, "late": 0, "short": 0})
-                if not c.on_time:
-                    d.update(late=1, asked_by=min(d["asked_by"], asked.isoformat()))
         short: dict = {}
         for o in owing:
-            if o["item_code"] in stocked:
+            if (items.get(o["item_code"]) or {}).get("stocked"):
                 names[o["supplier"]] = o.get("supplier_name") or o["supplier"]
                 short.setdefault(o["supplier"], {}).setdefault(o["name"], o)
 
@@ -425,6 +438,7 @@ class Look:
                 kept[who, rec] = slt.orders(theirs[who], rec)
             return kept[who, rec]
 
+        names = {who: name for who, name in names.items() if who in theirs or who in short}
         did = {"suppliers": len(names), "to_correct": 0, "written": 0}
         want: dict = {}
         for i in set(own) | set(rows):
@@ -439,6 +453,9 @@ class Look:
                 style = int(over[0].get("lead_time_days") or 0) if over else None
             want[i] = slt.settle(row, typed.get(i), p, today.isoformat(), style)
 
+        for r in every:                           # two items made one: one record is enough
+            if rows[r["item"]] is not r:
+                self.site.delete(slt.CHANGE, r["name"])
         still: dict = {}
         put = {}
         for i, new in want.items():
@@ -472,14 +489,14 @@ class Look:
                 if not mine:                      # nothing of it has come
                     here[po, None, None] = {"purchase_order": po, "store": o.get("store") or "", "ordered_on": str(o["transaction_date"])[:10], "asked_by": str(o["asked"])[:10],
                                             "received_on": None, "days": None, "late": 0, "short": 1}
-            latest = sorted(here.values(), key=lambda d: (d["received_on"] or d["asked_by"], d["purchase_order"]), reverse=True)[:slt.SHOWN]
+            latest = sorted(here.values(), key=lambda d: (d["short"], d["received_on"] or d["asked_by"], d["purchase_order"]), reverse=True)[:slt.SHOWN]
             bodies[who] = {"supplier": who, "supplier_name": name, "on_record": rec, "took": s.took, "state": s.state, "late": len({d["purchase_order"] for d in here.values() if d["late"]}),
                            "short": len(short.get(who, {})), "to_correct": still.get(who, 0), "deliveries": latest, "worked_out_on": now}
         there = {r["name"] for r in self.site.rows(slt.SUPPLIER, ["name"], [])}
-        for who in sorted(set(bodies) - there):   # new ones first: the oldest work-out says whether all are done
-            self.site.insert(slt.SUPPLIER, bodies[who])
         for name in sorted(there - set(bodies)):
             self.site.delete(slt.SUPPLIER, name)
+        for who in sorted(set(bodies) - there):   # new ones before the rest: the oldest work-out says whether all are done
+            self.site.insert(slt.SUPPLIER, bodies[who])
         lost = self.site.save(slt.SUPPLIER, {w: b for w, b in bodies.items() if w in there})
         if lost:
             did["suppliers_not_saved"] = len(lost)

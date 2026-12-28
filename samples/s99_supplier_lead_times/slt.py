@@ -139,8 +139,8 @@ def summary(came, record: int) -> Summary:
     """A supplier's line: what its orders took over all its goods, and what that says of the record most of its items hold."""
     took = orders(came, record)
     if not took:
-        return Summary(f"No delivery in the last {DAYS} days", FEW)
-    words = in_words(took)
+        return Summary("Received the day it was ordered: not counted" if came else f"No delivery in the last {DAYS} days", FEW)
+    words = in_words(took, record)
     if len(took) < ENOUGH:
         return Summary(words, FEW)
     if longer(middle(took, record), record):
@@ -199,7 +199,7 @@ def settle(row: dict | None, typed: int | None, p: Proposal | None, today: str, 
         return {**here, **({} if state == row["state"] else {"state": state})}
     if not p:
         return None
-    if (p.days, p.supplier, p.why) != (answered, row.get("supplier"), row.get("why")):
+    if (p.days, p.supplier, p.why) != (answered, row.get("supplier"), str(row.get("why") or "").removesuffix(STYLE_BACK)):
         return again(p, typed)
     return {} if state == row["state"] else {"state": state}
 
@@ -231,12 +231,12 @@ class Tally:
             rest = (f"the other {self.later:,} {'is' if self.later == 1 else 'are'} saved within five minutes" if first
                     else f"{many(self.later, 'item')} {'is' if self.later == 1 else 'are'} saved within five minutes") if self.later else ""
             said.append("; ".join(x for x in (first, rest) if x) + ".")
-        if self.changed:
-            said.append(f"Left: {named(self.changed)}. The lead time was changed after this was worked out.")
         if self.refused:
-            said.append(f"Not saved: {named(self.refused)}. Open it under Lead time to correct to read why.")
+            said.append(f"Not saved (open to read why): {named(self.refused)}.")
+        if self.changed:
+            said.append(f"Left (another typed since): {named(self.changed)}.")
         if self.styles:
-            said.append(f"Set the same on the style to keep it on its sizes: {named(self.styles)}.")
+            said.append(f"Set it on the style too: {named(self.styles)}.")
         if self.stood:
             said.append(f"{self.stood:,} stood there already.")
         if self.kept:
@@ -246,10 +246,11 @@ class Tally:
             if len(body) + len(s) + 1 <= BODY:
                 body = f"{body} {s}".strip()
         level = "warning" if self.refused or self.changed else "success" if done else "info"
-        return {"title": "Lead times saved" if done else "No lead time saved", "body": body, "level": level}
+        title = "Lead times saved" if self.saved or self.stood else "Lead times are being saved" if done else "No lead time saved"
+        return {"title": title, "body": body, "level": level}
 
 
-def named(names, most: int = 3) -> str:
+def named(names, most: int = 1) -> str:
     names = sorted(set(names))
-    short = ", ".join(n if len(n) <= 40 else n[:39] + "…" for n in names[:most])
+    short = ", ".join(n if len(n) <= 28 else n[:27].rstrip() + "…" for n in names[:most])
     return short + (f" and {len(names) - most:,} more" if len(names) > most else "")

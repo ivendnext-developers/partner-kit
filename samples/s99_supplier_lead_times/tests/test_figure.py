@@ -91,6 +91,8 @@ class FigureTest(unittest.TestCase):
         self.assertEqual(slt.summary([], 7), ("No delivery in the last 90 days", slt.FEW))
         self.assertEqual(slt.summary(came("A", (20, 21), (20, 21), (20, 21)), 7), ("3 orders came by the later day you asked for", slt.AS))
         self.assertEqual(slt.summary(came("A", 1), 7).took, "1 order took 1 day")
+        self.assertEqual(slt.summary(came("A", 0, 0), 7).took, "Received the day it was ordered: not counted")
+        self.assertEqual(slt.summary(came("A", 34, 41, (40, 45), (42, 45)), 7).took, "2 orders took 34 to 41 days; 2 more came by the later day you asked for and count as 7")
 
     def test_the_lead_time_most_items_hold(self):
         self.assertEqual([slt.most([7, 7, 14]), slt.most([7, 14]), slt.most([])], [7, 14, 0])
@@ -141,6 +143,7 @@ class AnswerTest(unittest.TestCase):
     def test_a_style_that_put_its_own_figure_back_is_said_and_asked_again(self):
         new = settle(7, P16, style=7, state=slt.SAVED)
         self.assertEqual((new["state"], new["why"]), (slt.DECIDE, "w" + slt.STYLE_BACK))
+        self.assertEqual(settle(7, P16, why="w" + slt.STYLE_BACK), {})             # and still says so the next night
         self.assertEqual(settle(9, P16, style=7, state=slt.SAVED)["state"], slt.CHANGED)     # a person's own
 
     def test_what_waits_to_be_saved_is_left_alone(self):
@@ -151,11 +154,18 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(t.message(), {"title": "No lead time saved", "body": "No item here waits for a lead time.", "level": "info"})
         t.saved, t.later, t.stood = 14, 24, 1
         self.assertEqual(t.message(), {"title": "Lead times saved", "body": "Saved on 14 items; the other 24 are saved within five minutes. 1 stood there already.", "level": "success"})
-        t.changed, t.refused, t.styles, t.kept = ["Olive oil"], [f"An item with quite a long name {i}" for i in range(9)], ["TEE"], 2
+        t.changed, t.refused, t.kept = ["Olive oil"], ["Black tea"], 2
+        self.assertEqual(t.message()["body"], "Saved on 14 items; the other 24 are saved within five minutes. Not saved (open to read why): Black tea. Left (another typed since): Olive oil. 1 stood there already. 2 passed over: you keep your figure.")
+        t.saved, t.later = 370, 130
+        t.changed, t.refused, t.styles = ([f"{w} with quite a long name indeed {i}" for i in range(12)] for w in ("One item", "Another item", "A style"))
         m = t.message()
+        self.assertLessEqual(len(m["body"]), 280)                                  # what needs an answer is never the part left out
+        for words in ("Not saved (open to read why): Another item with quite a l… and 11 more.", "Left (another typed since): One item with quite a long…", "Set it on the style too: A style"):
+            self.assertIn(words, m["body"])
         self.assertEqual(m["level"], "warning")
-        self.assertLessEqual(len(m["body"]), 280)
-        self.assertIn("Left: Olive oil. The lead time was changed after this was worked out.", m["body"])
+        t = slt.Tally()
+        t.later = 3
+        self.assertEqual((t.message()["title"], t.message()["body"]), ("Lead times are being saved", "3 items are saved within five minutes."))
 
 
 if __name__ == "__main__":

@@ -134,7 +134,6 @@
      "label": "Supplier",
      "options": "Supplier",
      "reqd": 1,
-     "unique": 1,
      "read_only": 1,
      "no_copy": 1
     },
@@ -153,7 +152,7 @@
      "options": "Too few orders\nAs on record\nSlower than on record\nQuicker than on record",
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "description": "By more than a fifth. Slower takes three orders, quicker takes six.",
+     "description": "By more than a fifth. Slower takes three orders, quicker takes six. Single items can still be wrong.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -162,7 +161,7 @@
      "fieldtype": "Int",
      "label": "Items to correct",
      "in_list_view": 1,
-     "description": "They are listed under Connections, below.",
+     "description": "How many still wait for you. Its items are under Connections, saved ones too.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -184,7 +183,7 @@
      "fieldtype": "Int",
      "label": "On record, in days",
      "in_list_view": 1,
-     "description": "The lead time most of its items hold.",
+     "description": "The lead time most of its items hold. One with none typed counts as your usual one, 7 days.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -230,9 +229,9 @@
     {
      "fieldname": "deliveries",
      "fieldtype": "Table",
-     "label": "The latest 20",
+     "label": "The latest 20, orders still owed first",
      "options": "PP SLT Supplier Delivery",
-     "description": "Days are counted from the day of the order to the day of the receipt. Receive goods on the day they come, or a supplier looks slower than it is.",
+     "description": "Late and Short count all orders of the last 90 days. Days run from the day of the order to the day of the receipt: receive goods on the day they come, or a supplier looks slower than it is.",
      "read_only": 1,
      "no_copy": 1
     }
@@ -292,7 +291,6 @@
      "label": "Item",
      "options": "Item",
      "reqd": 1,
-     "unique": 1,
      "read_only": 1,
      "no_copy": 1
     },
@@ -322,7 +320,8 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "read_only": 1,
-     "no_copy": 1
+     "no_copy": 1,
+     "description": "Changed since: somebody typed another lead time on the item. To use the proposed one after all, press the button on this item alone."
     },
     {
      "fieldname": "note",
@@ -401,7 +400,7 @@
    "doctype": "PP SLT Supplier Lead Time",
    "link_doctype": "PP SLT Lead Time To Correct",
    "link_fieldname": "supplier",
-   "group": "Items to correct"
+   "group": "Items"
   },
   {
    "doctype": "Supplier",
@@ -425,7 +424,7 @@
    "channel": "Email",
    "condition": "doc.state == \"Slower than on record\"",
    "subject": "{{ doc.supplier_name }} is slower than its items say",
-   "message": "<p>{{ doc.supplier_name }}: {{ doc.took }}. Most of its items say {{ doc.on_record }} {{ 'day' if doc.on_record == 1 else 'days' }}.</p><p>{{ doc.to_correct }} {{ 'item holds' if doc.to_correct == 1 else 'items hold' }} a wrong lead time. Open the supplier in iVendNext Desk, under Supplier lead time, look at its last deliveries, and press <b>Use the proposed lead times</b>.</p>",
+   "message": "<p>{{ doc.supplier_name }}: {{ doc.took }}. Most of its items count on {{ doc.on_record }} {{ 'day' if doc.on_record == 1 else 'days' }}.</p>{% if doc.to_correct %}<p>{{ doc.to_correct }} {{ 'item has' if doc.to_correct == 1 else 'items have' }} a wrong lead time. Open the supplier in iVendNext Desk, under Supplier lead time, look at its last deliveries, and press <b>Use the proposed lead times</b>.</p>{% endif %}",
    "recipients": [
     {
      "receiver_by_role": "PP SLT Buyer"
@@ -440,7 +439,7 @@
    "channel": "System Notification",
    "condition": "doc.state == \"Slower than on record\"",
    "subject": "{{ doc.supplier_name }} is slower than its items say",
-   "message": "<p>{{ doc.supplier_name }}: {{ doc.took }}. Most of its items say {{ doc.on_record }} {{ 'day' if doc.on_record == 1 else 'days' }}.</p><p>{{ doc.to_correct }} {{ 'item holds' if doc.to_correct == 1 else 'items hold' }} a wrong lead time. Open the supplier in iVendNext Desk, under Supplier lead time, look at its last deliveries, and press <b>Use the proposed lead times</b>.</p>",
+   "message": "<p>{{ doc.supplier_name }}: {{ doc.took }}. Most of its items count on {{ doc.on_record }} {{ 'day' if doc.on_record == 1 else 'days' }}.</p>{% if doc.to_correct %}<p>{{ doc.to_correct }} {{ 'item has' if doc.to_correct == 1 else 'items have' }} a wrong lead time. Open the supplier in iVendNext Desk, under Supplier lead time, look at its last deliveries, and press <b>Use the proposed lead times</b>.</p>{% endif %}",
    "recipients": [
     {
      "receiver_by_role": "PP SLT Buyer"

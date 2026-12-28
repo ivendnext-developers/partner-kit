@@ -74,6 +74,21 @@ class NightTest(unittest.TestCase):
         t = s.line("Tarn")
         self.assertEqual([t[k] for k in ("took", "state", "short", "on_record")], ["No delivery in the last 90 days", "Too few orders", 1, 7])
 
+    def test_the_latest_twenty_are_listed_and_those_still_owed_first(self):
+        s = Standin()
+        s.item("milk")
+        part = s.order("Brindle", 60, {"milk": 4})
+        s.receive(part, 14, {"milk": 2}), s.receive(part, 20, {"milk": 2})
+        s.receive(s.order("Brindle", 5, {"milk": 4}), 0)                          # paperwork
+        never = s.order("Brindle", 80, {"milk": 4})
+        s.bought("Brindle", [9] * 30, ["milk"], first=48, step=1)
+        look(s).work()
+        b = s.line("Brindle")
+        self.assertEqual((b["late"], b["short"], len(b["deliveries"])), (31, 1, 20))      # the order in two parts is late once
+        self.assertEqual([d["purchase_order"] for d in b["deliveries"]][0], never)
+        self.assertNotIn(0, [d["days"] for d in b["deliveries"]])
+        self.assertEqual(b["took"], "31 orders took 9 to 17 days, half of them 9 or more")
+
     def test_what_is_left_out(self):
         s = Standin()
         for i in ("a", "b", "c", "d", "e"):
@@ -174,14 +189,53 @@ class PressTest(unittest.TestCase):
         s.t[app.ITEM]["milk"]["lead_time_days"] = 12
         s.t[app.ITEM]["cream"]["lead_time_days"] = 16
         t = look(s).for_supplier("Brindle", BUYER)
-        self.assertEqual(t.message(), {"title": "Lead times saved", "body": "Left: Milk. The lead time was changed after this was worked out. 1 stood there already.", "level": "warning"})
+        self.assertEqual(t.message(), {"title": "Lead times saved", "body": "Left (another typed since): Milk. 1 stood there already.", "level": "warning"})
         self.assertEqual((s.lead("milk"), s.change("milk")["state"], s.change("cream")["state"]), (12, "Changed since", "Saved"))
         look(s).for_supplier("Brindle", BUYER)
         self.assertEqual(s.lead("milk"), 12)                                       # a second press changes nothing
         look(s).work()
         self.assertEqual((s.change("milk")["state"], s.change("milk")["on_record"]), ("Changed since", 12))
-        look(s).for_items(["milk"], BUYER)                                         # ticked by itself in the list: a new answer
+        s.t[slt.CHANGE]["cheese"] = {**s.t[slt.CHANGE]["cream"], "name": "cheese", "item": "cheese"}
+        t = look(s).for_items(["milk", "cheese", "roll"], BUYER)                   # every row ticked: theirs is left, and named
+        self.assertEqual((t.changed, s.lead("milk"), s.lead("roll")), (["Milk"], 12, 5))
+        look(s).for_items(["milk"], BUYER)                                         # pressed by itself: a new answer
         self.assertEqual(s.lead("milk"), 16)
+
+    def test_a_figure_typed_since_can_be_given_up_at_once(self):
+        s = dairy()
+        look(s).work()
+        s.t[app.ITEM]["milk"]["lead_time_days"] = 12
+        self.assertEqual(look(s).for_items(["milk"], BUYER).message()["body"], "Left (another typed since): Milk.")
+        self.assertEqual(s.change("milk")["on_record"], 12)
+        self.assertEqual((look(s).for_items(["milk"], BUYER).saved, s.lead("milk")), (1, 16))
+
+    def test_a_supplier_whose_name_was_changed(self):
+        s = dairy()
+        look(s).work()
+
+        def rename(rec):
+            rec.update({k: "Brindle & Sons" for k in ("supplier",) if rec.get(k) == "Brindle"})
+        for table in s.t.values():
+            for rec in table.values():
+                rename(rec)
+        self.assertEqual(look(s).for_supplier("Brindle", BUYER).saved, 2)          # the record keeps its old name until the night
+        self.assertEqual((s.line("Brindle")["to_correct"], s.line("Brindle")["saving_for"]), (0, ""))
+        s.now += datetime.timedelta(days=1)
+        look(s).work()
+        self.assertEqual(sorted(s.t[slt.SUPPLIER]), ["Brindle & Sons", "Corran"])
+        self.assertEqual(s.line("Brindle & Sons")["worked_out_on"], s.now.strftime(app.STAMP))
+        self.assertFalse(look(s).due())
+
+    def test_two_items_made_one_leave_one_record(self):
+        s = dairy()
+        look(s).work()
+        for g in s.t[app.RECEIPT].values():
+            for x in g["items"]:
+                x["item_code"] = "milk" if x["item_code"] == "cream" else x["item_code"]
+        s.t[slt.CHANGE]["cream"]["item"] = "milk"
+        s.now += datetime.timedelta(days=1)
+        look(s).work()
+        self.assertEqual(len([r for r in s.t[slt.CHANGE].values() if r["item"] == "milk"]), 1)
 
     def test_a_kept_figure_is_passed_over_and_stays(self):
         s = dairy()
@@ -224,6 +278,16 @@ class PressTest(unittest.TestCase):
             self.assertEqual(look(s).finish()["saved"], 2)
             self.assertEqual((s.lead("milk"), s.change("milk")["saved_by"], s.line("Brindle")["saving_for"], s.line("Brindle")["to_correct"]), (16, BUYER, "", 0))
 
+    def test_what_was_refused_before_is_finished_too(self):
+        s = dairy()
+        look(s).work()
+        s.t[slt.CHANGE]["cream"].update(state=slt.NOT_SAVED, note="Tax Category is needed")
+        w = look(s)
+        w.site.until = time.monotonic() + app.REST_S - 0.5
+        self.assertEqual(w.for_supplier("Brindle", BUYER).later, 2)
+        look(s).finish()
+        self.assertEqual((s.lead("cream"), s.line("Brindle")["to_correct"]), (16, 0))
+
     def test_a_press_that_breaks_off_is_finished_by_the_next_pass(self):
         s = dairy()
         look(s).work()
@@ -235,6 +299,10 @@ class PressTest(unittest.TestCase):
             look(s).for_supplier("Brindle", BUYER)
         look(s).finish()
         self.assertEqual((s.lead("milk"), s.lead("cream"), s.line("Brindle")["to_correct"]), (16, 16, 0))
+        s.before[("SAVE", app.ITEM)] = cut                                         # ticked ones: nothing is promised, and a second press does it
+        with self.assertRaises(app.SiteError):
+            look(s).for_items(["roll"], BUYER)
+        self.assertEqual((s.change("roll")["state"], look(s).for_items(["roll"], BUYER).saved), ("To decide", 1))
 
     def test_a_record_saved_during_the_night_is_not_written_over(self):
         s = dairy()
@@ -255,7 +323,7 @@ class PressTest(unittest.TestCase):
         look(s).work()
         self.assertEqual(look(s).for_items(["TEE-S"], BUYER).message()["body"], "Saved on 1 item.")      # this site copies nothing
         s.settings["Item Variant Settings"]["fields"] = [{"field_name": "lead_time_days"}]
-        self.assertEqual(look(s).for_items(["TEE-M"], BUYER).message()["body"], "Saved on 1 item. Set the same on the style to keep it on its sizes: TEE.")
+        self.assertEqual(look(s).for_items(["TEE-M"], BUYER).message()["body"], "Saved on 1 item. Set it on the style too: TEE.")
         s.t[app.ITEM]["TEE-S"]["lead_time_days"] = 7                               # the style was saved
         s.now += datetime.timedelta(days=1)
         look(s).work()

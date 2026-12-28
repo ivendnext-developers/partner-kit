@@ -44,14 +44,14 @@ Two suppliers may bring the same item. Go by the one who brings it most often.
 <a id="a-supplier"></a>
 ## A supplier
 
-One record a supplier, written each night: *On record* (what most of its items hold), *Took*, *Late*, *Short*, *Items to correct* and its last twenty deliveries with their days, so that the buyer can count each figure. A notification rings the buyers when *State* becomes *Slower than on record*. A record's first save fires no *Value Change*, so nobody gets forty bells on the first night.
+One record a supplier, written each night: *On record* (what most of its items hold), *Took*, *Late*, *Short*, *Items to correct* and its latest twenty deliveries with their days, those still owed first, so that the buyer can check the figures. A notification rings the buyers when *State* becomes *Slower than on record*. A record's first save fires no *Value Change*, so nobody gets forty bells on the first night.
 
 <a id="an-item"></a>
 ## An item, and the buyer's answer
 
 One record for each item whose lead time is wrong, with the reason in words. The buyer's answer must last, or the same question comes back every night:
 
-- **Kept** (a tick) and **Changed since** (somebody typed another figure): asked again only when the proposal has moved by more than a fifth from the one they answered.
+- **Kept** (a tick) and **Changed since** (somebody typed another figure): asked again only when the proposal has moved by more than a fifth from the one they answered. A press on many ticked rows leaves *Changed since* alone; a press on that one item is a new answer.
 - **Saved:** remembered for 90 days, and asked again when the deliveries move.
 - **Its style put the old figure back.** Where *Item Variant Settings* copies the lead time, the next save of a style writes the style's own on every size. That is nobody's answer, so ask again and say what to do.
 
@@ -62,7 +62,8 @@ One record for each item whose lead time is wrong, with the reason in words. The
 - **Send the one field.** `bulk_update` with `{"doctype": "Item", "docname": …, "lead_time_days": 16}` changes nothing else, and its answer holds nothing of the item. A `PUT` answers with the whole item, its cost included. Never send an item back whole: its reorder levels go with it.
 - **Read the item again just before.** Save it only when it still holds the figure your proposal was made from. Otherwise leave it, and name it in the answer.
 - **`bulk_update` answers HTTP 200 for a refusal.** Read `failed_docs`. The words are for the last one alone, so save a refused item once more by itself to learn why, and show that to the buyer.
-- **Write down that it was asked for before you save anything.** Desk waits ten seconds at most, and a supplier may have 400 items. The button saves for about six seconds and answers *Saved on 60 items; the other 340 are saved within five minutes*. The next pass finishes, also when the press broke off half way.
+- **Write down that it was asked for before you save anything.** Desk waits ten seconds at most, and a supplier may have 400 items. The button saves for about six seconds and answers *Saved on 60 items; the other 340 are saved within five minutes*. The next pass finishes, also when the press broke off half way. Where you write it down only after the loop, as for ticked rows, promise nothing when a call breaks off: say *Press again*, and make a second press harmless.
+- **Give your records no `unique` field beside their name.** When the retailer renames a supplier, iVendNext changes the link in your record and leaves the record's own name. A new record under the new name is then refused, at every pass.
 - **Send `modified` with what the night writes** on records a person can edit. A buyer who ticked something meanwhile is not written over.
 
 The button's role is *Item Manager*, so only a person who may change items sees it: a Desk button writes with your app's rights, not with theirs.
@@ -77,3 +78,4 @@ It books nothing. A new purchase order line, and iVendNext's own purchase reques
 - On a bench, with real orders and receipts: an order in two parts, one never delivered, one closed while it still owed goods, one booked in on the supplier's invoice, a return, a receipt that was canceled.
 - Type another lead time between the night and the press. It must stand.
 - Press twice. The item's history must show one save.
+- Rename a supplier, and let the next night run.
