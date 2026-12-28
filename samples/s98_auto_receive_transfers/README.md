@@ -4,6 +4,8 @@ A store that forgets to receive a shipment has the goods on its shelf and not in
 
 **The receipt is iVendNext's own.** The service asks the site for the entry Desk's **End Transit** button builds, and posts that: the same items, quantities, batches and serial numbers that were sent, out of the transit warehouse and into the store. It works out no quantity itself.
 
+![The record of a shipment that was received automatically: the goods sent, and what the store's manager chooses under Actions](screenshots/auto-receive-transfers-to-check.png)
+
 **It takes a shipment only when it can carry it exactly, and once.** It checks the entry line by line before it posts it and reads back what was booked. It cancels its own receipt if that is not what was sent, if somebody received the shipment in the same moment, or if a count dated before the receipt is entered within a day after it. What it can't carry it leaves to the store's people, and says why.
 
 | Where | What happens |
@@ -40,6 +42,8 @@ More: the [recipe](../../recipes/auto_receive_transfers.md).
 **Who needs a licence:** a Desk user for each person who sets it up or is named on a store. Staff who receive on the Handheld need nothing more.
 
 **The customer sets, on each receiving store (Warehouse):**
+
+![The three settings on a store: the hours, the first day, and the people to tell](screenshots/auto-receive-transfers-store.png)
 
 1. *Receive automatically this many hours after sending*. Count from the sending, not from the arrival: allow for the journey and for the time the store needs to receive.
 2. *Starting with transfers sent on*. A shipment sent before that day is never received by the app, so that the day a store is switched on does not receive every old shipment that never came.
