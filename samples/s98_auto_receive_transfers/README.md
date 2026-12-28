@@ -13,7 +13,9 @@ A store that forgets to receive a shipment has the goods on its shelf and not in
 | a store, *Warehouse* in iVendNext Desk | three settings: the hours, the first day, and who is told. A store with no hours is never received for |
 | every 15 minutes | the service takes the shipments whose time is up, oldest first |
 | e-mail and the Desk bell | the store's people read what was received, or why it was not and what to do |
-| **Auto-received transfer**, in iVendNext Desk | one record a shipment, with the goods sent. A manager chooses **All arrived** or **Something is missing or wrong** under **Actions**; a stock controller chooses **Stock corrected** |
+| **Auto-received transfer**, in iVendNext Desk | one record a shipment, with the goods sent. A manager chooses **All arrived** or **Something is missing or wrong** under **Actions**; a stock controller chooses **Stock corrected**. Everyone with the role *Stock Manager* is told of what is missing, and of what was left to people |
+
+![A shipment that was left to the store's people: the record says why, and what to do](screenshots/auto-receive-transfers-left.png)
 
 **Industries:** Grocery, Pharmacy
 
@@ -48,6 +50,8 @@ More: the [recipe](../../recipes/auto_receive_transfers.md).
 1. *Receive automatically this many hours after sending*. Count from the sending, not from the arrival: allow for the journey and for the time the store needs to receive.
 2. *Starting with transfers sent on*. A shipment sent before that day is never received by the app, so that the day a store is switched on does not receive every old shipment that never came.
 3. *Tell these people*. Name the store's manager (*Retail Manager*), who answers.
+
+Where the customer's stock entries go through an approval workflow, the app's receipt is submitted past its steps. Where a save rule or a permission says who may submit a stock entry, let the role *Auto-receive transfers service* through.
 
 Changing a Warehouse takes the role *Item Manager*. The site asks for the last two as soon as the first is filled.
 

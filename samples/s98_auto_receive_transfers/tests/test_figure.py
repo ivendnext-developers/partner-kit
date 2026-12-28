@@ -58,7 +58,7 @@ class FigureTest(unittest.TestCase):
                 n = s.ship([line])
                 s.work()
                 self.assertEqual((s.at(n), s.held(line["item"], KEENE)), (("Left to the store", "Left to the store", 0), 0))
-                self.assertIn("picked in Desk's Serial and Batch window", s.record(n)["why"])
+                self.assertIn("do not say which batches or serial numbers", s.record(n)["why"])
                 s = shop(False)                                                                       # where the site keeps them in bundles alone, its entry carries them
                 n = s.ship([line])
                 s.work()

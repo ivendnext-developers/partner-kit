@@ -23,14 +23,15 @@ SAME = 0.000001                     # two stock quantities the site keeps to at 
 TIMES_TOLD = 3                      # items named in one sentence
 
 # why a shipment was left to the store, or its receipt taken back. Each says what to do next, and who can do it: a store's manager usually has no right on stock entries
-PICKED = ("The batches or serial numbers of {items} were picked in Desk's Serial and Batch window, or a line has more than one batch, so the shipment's lines do not say "
-          "them. Do not receive it on the handheld. Your stock controller receives it in Desk: open the shipment, choose End Transit, and pick on each line what is listed here "
-          "under Goods sent.")
-COUNTED = ("{store} counted {items} after this was sent. If the count included these goods, do not receive them: ask your stock controller. If it did not, receive the "
-           "shipment as usual.")
-COUNTED_ROAD = "{items} was counted at {place}, where this shipment waits, after it was sent. Before anybody receives it, ask your stock controller whether its goods are still there."
-MOVED = ("{items} was taken out of {place}, where this shipment waits, by another stock entry ({entry}) after it was sent. These goods may be in stock already: ask your "
-         "stock controller before anybody receives them.")
+PICKED = ("The shipment's lines do not say which batches or serial numbers of {items} were sent. Do not receive it on the handheld. Your stock controller receives it in Desk: open the "
+          "shipment, choose End Transit, and pick on each line what is listed here under Goods sent.")
+COUNTED_ALREADY = (" If the count did not include these goods, receive the shipment as usual. If it did, they are in stock already: do not receive them at the store. Your stock controller chooses "
+                   "End Transit on the shipment, sends them to a warehouse kept for losses, and writes them off there.")
+COUNTED = "{store} counted {items} after this was sent." + COUNTED_ALREADY
+COUNTED_ROAD = ("{items} was counted at {place}, where this shipment waits, after it was sent. Nobody should receive it until your stock controller has checked that its goods are "
+                "still there.")
+MOVED = ("{items} was taken out of {place}, where this shipment waits, by another stock entry ({entry}) after it was sent. These goods may be in stock already: nobody should receive "
+         "them until your stock controller has looked at that entry.")
 INEXACT = "The receipt iVendNext offered was not what was sent ({items}). Ask your stock controller to receive it in Desk, and to check each line against Goods sent before submitting."
 SILENT = "iVendNext did not confirm the receipt in time, and none was booked. Receive the shipment on the handheld or in Desk."
 REFUSED = "iVendNext refused the automatic receipt. Once this is put right, receive the shipment on the handheld or in Desk: {words}"
@@ -39,12 +40,11 @@ FIRST_BY_HAND = "It was received by hand at the same moment ({receipt}). Anythin
 BY_HAND = "It was also received by hand ({other}). That receipt stands, and the automatic one ({receipt}) was canceled. Anything it does not cover is still in transit."
 DIFFERENT = ("iVendNext booked something other than what was sent ({items}), so the app canceled its receipt {receipt}. Ask your stock controller to receive it in Desk, and to "
              "check each line against Goods sent before submitting.")
-COUNTED_AFTER = ("A count of {items} at {store} was entered after this was received and dated before it ({count}), so the app canceled its receipt {receipt}. If the count included "
-                 "these goods, do not receive them: ask your stock controller. If it did not, receive the shipment as usual.")
+COUNTED_AFTER = ("A count of {items} at {store} was entered after this was received and dated before it ({count}), so the app canceled its receipt {receipt}." + COUNTED_ALREADY)
 CANCELED = "The receipt {receipt} was canceled. The shipment is in transit again: receive what came, on the handheld or in Desk."
 CANCELED_AND_RECEIVED = "The receipt {receipt} was canceled, and goods of this shipment were received by hand ({other}). Anything that receipt does not cover is still in transit."
 SINCE = "It has been received by hand since ({receipt}). Nothing is left to do."
-STUCK = " iVendNext would not cancel the automatic receipt {receipt}: {words} Until that is put right the stock is wrong. The app tries again every 15 minutes."
+STUCK = " iVendNext would not cancel the automatic receipt {receipt}: {words} Until then the stock is wrong. Do not write the goods off by hand: the app tries again every 15 minutes, and they would come off twice."
 STUCK_TWICE = "The shipment is in stock twice: it was also received by hand ({other})." + STUCK
 STUCK_DIFFERENT = "What was received is not what was sent ({items})." + STUCK
 STUCK_COUNTED = "The goods may be in stock twice: a count of {items} at {store} was entered after this was received and dated before it ({count})." + STUCK

@@ -27,7 +27,7 @@ A shipment is a submitted **Stock Entry**, *Material Transfer*, with *Add to Tra
 1. **The store is on the stock request,** and nowhere else: each sent line names its request line (`material_request_item`), and that line's `warehouse` is the store. Take the shipment only when every line names the same one.
 2. **Its time.** Use the entry's `modified`, the moment it was submitted; a posting date can be typed. For the first day look at both, or an old shipment somebody edits today becomes a new one.
 3. **Nobody has begun.** Look for any entry whose `outgoing_stock_entry` is the shipment: submitted, saved or canceled. `per_transferred` rounds, so one unit of a hundred thousand reads as none.
-4. **Nobody has counted the goods since.** A **Stock Reconciliation** submitted after the shipment left, for one of its items, may have put the goods in stock at the store already, or taken them out of the transit warehouse. Look at both places.
+4. **Nobody has counted the goods since.** A **Stock Reconciliation** submitted after the shipment left, for one of its items, may have put the goods in stock at the store already, or taken them out of the transit warehouse. Look at both places. When the count had the goods, a person ends the transit into a warehouse kept for losses and writes them off there: the store's stock is right already.
 5. **Nobody has moved them by another way.** A plain *Material Transfer* or *Material Issue* out of the transit warehouse does not name the shipment, so point 3 can't see it. Look for a submitted entry since the sending, with an empty `outgoing_stock_entry`, that took one of these items from there into this store, back to the sender, or out of stock. One that took them to another store was that store's.
 
 Read what somebody began, and what already has a record, before you count the pass's fifty. Shipments nobody will ever finish would otherwise take every turn.
@@ -44,7 +44,7 @@ Then compare it with what was sent, line by line, by `ste_detail`: the item, `tr
 - an item with a batch and no serial numbers: the bundle holds one batch, and the line's `batch_no` is that one;
 - or the line has a bundle of its own, with the same units. The site gives it one where *Use Serial / Batch fields* is off in **Stock Settings**.
 
-A batch picked in Desk's *Serial and Batch* window, or a line over two batches, fails this. Leave the shipment to a person, and say why.
+A batch the sender left empty for iVendNext to pick, one picked in Desk's *Serial and Batch* window, and a line over two batches fail this. Leave the shipment to a person, and say why. iVendNext Handheld writes one line for each batch, with its number on it, so what it sends passes.
 
 **Empty `additional_costs`.** The freight of the sent entry comes back on the answer. It is in the value of the goods already: 5 pieces worth 20 with 10 of freight are 30 on the road, and 40 at the store if you post the freight again.
 
@@ -65,7 +65,7 @@ So look for a second receipt after you post, and again at each pass for a day, w
 
 **Before you cancel, look whose receipt it is:** made by your app's own user, for the shipment your record names. Nothing else is yours to cancel.
 
-A cancel can be refused, for example when the goods were sold meanwhile. Say so on your record, name the entry and give the site's words, keep a mark that the cancel is owed, and try again at each pass. Look again first whether it is still owed: a person may have canceled their own receipt meanwhile, and yours is then the only one left.
+A cancel can be refused, for example when the goods were sold meanwhile. Tell people not to write the goods off by hand while you try again, or they come off twice. Say so on your record, name the entry and give the site's words, keep a mark that the cancel is owed, and try again at each pass. Look again first whether it is still owed: a person may have canceled their own receipt meanwhile, and yours is then the only one left.
 
 Canceling takes *Write* and *Cancel* on *Stock Entry*, and for batch or serial goods *Cancel* on *Serial and Batch Bundle*.
 
@@ -75,7 +75,7 @@ Canceling takes *Write* and *Cancel* on *Stock Entry*, and for batch or serial g
 - **The app's steps are its own:** `"condition": "by_the_app"` ([a step only your app takes](approvals.md#a-step-only-your-app-takes)).
 - **A mark on every ending,** `finished_as`, so a record that the customer moves on after your last state stays finished.
 - **Copy the goods onto the record.** A manager who is held to one store can't open a stock entry whose lines name the transit warehouse.
-- **Close what people did themselves.** Once somebody has received a shipment that was left to them, move its record to *Received by hand*. *Left to the store* then lists what still waits, and nothing else.
+- **Close what people did themselves.** Once somebody has received a shipment that was left to them, move its record to *Received by hand*. *Left to the store* then lists what still waits for somebody.
 - **Let the manager take it back.** A tin that was missing turns up behind the counter an hour later. *All arrived* is there after *Something is missing or wrong* too, and the stock controller is told, who may have corrected the stock already.
 - **Tell people by two notifications, not one.** With *Send System Notification* ticked on an e-mail notification, a site with no outgoing e-mail account sends neither.
 

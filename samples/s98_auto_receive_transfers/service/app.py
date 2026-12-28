@@ -77,7 +77,6 @@ MOST = 50                            # shipments one pass takes at one retailer;
 PAGE = 200                           # shipments read at a time while looking for them
 NEEDS_S = 200                        # a shipment is begun only with this much time left, so none is left half done
 STILL_S = 300                        # a post that gave no answer may still be booking: looked for this long after
-WAITS = datetime.timedelta(days=31)            # how long a shipment left to people is looked at for their own receipt
 LOOK_AGAIN = datetime.timedelta(days=1)        # how long a receipt is looked at for a second one
 CANCELED_SINCE = datetime.timedelta(days=7)    # how far back canceled receipts are read
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the clock a site keeps when its setup never set one
@@ -499,7 +498,7 @@ class Pass:
 
     def handed(self) -> None:
         """Shipments left to people, or in transit again, that people have received whole since: the list then shows what still waits."""
-        left = self.records(["finished_as", "in", [atr.LEFT, atr.CANCELED_STATE]], ["creation", ">=", (self.now - WAITS).strftime(atr.STAMP)])
+        left = self.records(["finished_as", "in", [atr.LEFT, atr.CANCELED_STATE]])
         whole = {r["name"] for r in self.site.rows(ENTRY, ["name"], [["name", "in", [r["shipment"] for r in left]], ["per_transferred", ">=", 100]])} if left else set()
         every = self.receipts(sorted(whole))
 
