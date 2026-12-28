@@ -15,7 +15,7 @@ from what the last pass thought, so a pass that ran twice, or stopped half way, 
 and the plan's place on it) is unique on the site, so no plan has two.
 
 It keeps one thing between passes: how far it has read (``Marks``), in the site's own clock. The log holds counts and the kind of an
-error, never a name. It asks for no price, no payment and no customer's name.
+error, never a name. It asks for no price and no payment.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL        https://erp.your-retailer.com

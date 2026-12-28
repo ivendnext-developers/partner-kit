@@ -579,8 +579,8 @@
    "app": "ivendnext_slt",
    "title": "Supplier lead times",
    "job": "Stock"
-   }
-  ],
+  }
+ ],
  "s100_extended_warranties": [
   {
    "app": "ivendnext_exw",

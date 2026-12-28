@@ -15,7 +15,7 @@ A customer brings a laptop back in its second year. The maker's warranty is over
 | the sale is canceled | **Sale canceled** |
 | the last day goes by | **Expired** |
 
-**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
+**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. So when a search by serial number finds nothing, search the customer's name before you say no. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
 
 **Industries:** Electronics and phones, Hardware and DIY
 
@@ -33,7 +33,7 @@ What a partner usually changes:
 
 - **What moves on an exchange:** `replacement` in `exw.py`. Here, the same item or another variant of it.
 - **How the last day is worked out:** `dates` and `makers_end` in `exw.py`.
-- **What a person may answer:** `Book.unit_of` in `service/app.py`: a unit on the same sale, or one this customer has bought and kept.
+- **What a person may answer:** `Book.unit_of` in `service/app.py` and `chosen` in `exw.py`: any unit your customer's stores have sold and not taken back. One sold to somebody else is accepted, and the record says so: a laptop is often sold with nobody named, and its plan later to the owner.
 - **The words:** they stand together at the top of `exw.py`; the fields and the certificate are in `manifest.json`.
 - **What you do with a new plan:** registering it with an insurer or a maker is yours to add, in `Pass.keep`.
 
@@ -49,7 +49,7 @@ More: the [recipe](../../recipes/extended_warranties.md).
 4. The counter holds *Sales User*. Whoever clears *Plans that need a unit* holds *Sales Manager* or *Retail Manager*.
 5. If staff should open a serial number and see its plans there, give their role *Read* on **Serial No** in Role Permissions Manager. Searching *Extended warranty* needs no such right.
 
-What the app's role may do, and no more: read *POS Invoice*, *Item* and *Serial No* (`role_rights`), and read, make and write its own record. It asks for no price, no payment and no customer's name.
+What the app's role may do, and no more: read *POS Invoice*, *Item* and *Serial No* (`role_rights`), and read, make and write its own record. The service asks for no price and no payment, and knows a customer by the record's ID, which on some sites is the name.
 
 ## Run it
 
@@ -74,7 +74,8 @@ The tests: `python3 -m unittest discover -s samples/s100_extended_warranties/tes
 - A plan on an order has a line of its own, so a manager types its unit once the goods are handed over.
 - On release 26.12.0, an exchange priced at *Today's price* does not say which sale is its new one, so a manager types the new unit. From 27.1.0 the plan moves by itself.
 - It keeps the plans sold from the day it is installed, on items that have their months by then.
-- A plan for a product with no serial numbers is kept against its sale. After an exchange for another product it cannot be moved.
+- A plan for a product with no serial numbers is kept against its sale. Where a person has to say which unit it covers, they type the number of the sale the product is on.
+- A unit the maker swapped outside the till is not one your customer sold, so its serial number is not accepted. The plan stays with the first one.
 - A return without a receipt names no sale, so the plan stays as it was.
 - It works out no refund by the time left on a plan.
 

@@ -25,6 +25,7 @@ The sale can change after you read it: a return, an exchange, a return that is c
 - **The plan came back:** a submitted return whose line names the plan's line in `pos_invoice_item`.
 - **The unit came back:** the same, for the unit's line.
 - **It was exchanged:** the return holds the new sale's key in `custom_mpos_exchange_key`, and the new sale holds it in `custom_mpos_idempotency_key`. From release 27.1.0 the key stands behind `today:` when the new sale was priced as of today. Release 26.12.0 writes no key then, so ask a person.
+- **It was exchanged on a phone and paid at a till:** the till books the new sale under a key of its own, and keeps the exchange's in `custom_mpos_sale_ref`, behind `sent:`.
 - **It was canceled:** nothing to do. A canceled return is no longer among the submitted ones, so the record comes out as it was before.
 
 Follow the unit to the new sale and ask the same questions there: it can be exchanged twice.
@@ -49,7 +50,7 @@ The new sale of an exchange is booked after its return. Between the two the reco
 
 - **One for each plan.** `source` holds the sold line and the plan's place on it, and is unique on the site. Two passes at one moment then make one record.
 - **The serial number twice.** A plain text field, shown and searched: the counter types or scans it into the box above the list, and needs no right on *Serial No*. And a hidden link, so that the serial number lists its plans under Connections.
-- **One field for a person,** *Covers this serial number*. Everything else is read only. The service checks the answer: a unit on the same sale, or one this customer has bought and kept. *Serial No* holds its *Customer* once the stock is booked, which can be at the day's close, so look at the customer's last sales as well.
+- **One field for a person,** *Covers this serial number*. Everything else is read only. The service checks the answer: a unit that was sold and has not come back. Take one sold to another customer too, and say so on the record: a laptop is often sold with nobody named, and its plan later to the owner. *Serial No* holds its *Customer* once the stock is booked, which can be at the day's close, so look for the number on the till's sales first. A product with no serial number has one name only, its sale's number.
 - **The store fence stands.** The record links to its store, so a user who is held to one store sees that store's plans and no others.
 - **Never name a field `item_name` beside two links to *Item*.** Desk shows that field after every item link on the form, and the plan then reads as if it were the laptop.
 - **A certificate** as a print format, and a `default_print_format` that names it. It prints *This is not a certificate of cover* for a plan that has ended or still waits.
@@ -62,6 +63,7 @@ iVendNext writes a serial number's *Warranty Expiry Date* when the stock is book
 
 - Till sales only.
 - A return without a receipt names no sale.
+- A unit the maker swapped outside the till was never sold, so it is not accepted as an answer.
 - The answer a person types is looked at within 5 minutes, not at once.
 - **Removing the app** removes its records and the two fields on *Item*. The uninstall's export file keeps them.
 

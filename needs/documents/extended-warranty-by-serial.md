@@ -20,8 +20,9 @@ Two fields on the plan's item (its months, and whether it counts from the sale d
 - The plan is sold as an item option or a cross-sell offer of the product. One rung up by itself, or on an order, waits for a manager to type its unit.
 - On release 26.12.0, a plan kept on an exchange priced at *Today's price* waits for a manager too. From 27.1.0 it moves by itself.
 - Till sales only, from the day of the install.
+- A product with no serial number is kept by its sale: look it up by the customer.
 - It refunds nothing by the time left. A plan's refund is the till's, at the price paid.
 - Registering the plan with a maker or an insurer is yours to add.
 
 ## Tell the customer
-Sell the plan as you do today. When a customer comes back, type the serial number: iVendNext says whether that unit is covered, by which plan and until when, and prints the certificate.
+Sell the plan as you do today. When a customer comes back, type the serial number: iVendNext says whether that unit is covered, by which plan and until when, and prints the certificate. If nothing shows, look for the customer's name: a plan can still wait for its unit.
