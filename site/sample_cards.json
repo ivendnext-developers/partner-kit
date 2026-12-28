@@ -574,6 +574,13 @@
    "job": "Customers"
   }
  ],
+ "s98_auto_receive_transfers": [
+  {
+   "app": "ivendnext_atr",
+   "title": "Auto-receive transfers",
+   "job": "Stock"
+  }
+ ],
  "s99_supplier_lead_times": [
   {
    "app": "ivendnext_slt",
