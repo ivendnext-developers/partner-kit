@@ -15,6 +15,14 @@ h1 { font-size: 1.4rem; font-weight: 600; color: var(--muted); margin: 0 0 24px;
 .item { font-size: 2rem; font-weight: 700; margin: 0 0 4px; overflow-wrap: anywhere; }
 .unit { color: var(--muted); margin: 0 0 20px; }
 .price { font-size: 3rem; font-weight: 800; color: var(--accent); margin: 0; font-variant-numeric: tabular-nums; }
+.offer { font-size: 1.8rem; margin: 20px 0 0; overflow-wrap: anywhere; }
+.before { font-size: 1.2rem; margin: 8px 0 0; }
 .note { color: var(--muted); font-size: 0.95rem; margin: 20px 0 0; }
 .message { font-size: 1.8rem; font-weight: 600; margin: 48px 0; }
+@media (max-height: 640px) {      /* a small tablet on its side: the offer and its sentence stay on the screen */
+  main { padding-top: 12px; }
+  h1 { display: none; }
+  #picture { max-height: 110px; }
+  .offer { font-size: 1.5rem; }
+}
 [hidden] { display: none !important; }

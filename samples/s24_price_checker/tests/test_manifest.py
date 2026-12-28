@@ -42,7 +42,7 @@ class Manifest(unittest.TestCase):
 
     def test_the_apps_role_carries_its_reads_in_the_manifest(self):
         rights = {(r["doctype"], r["role"]): r["rights"] for r in M["role_rights"]}
-        self.assertEqual(rights, {("Item", "PP PRC Integration"): ["read"], ("Item Price", "PP PRC Integration"): ["read"]})
+        self.assertEqual(rights, {(d, "PP PRC Integration"): ["read"] for d in ("Item", "Item Price", "Promotion Bonus Buys Master")})
 
     def test_the_apps_user_may_only_read_the_kiosks(self):
         perms = {p["role"]: p for p in KIOSK["permissions"]}
@@ -62,7 +62,7 @@ class Manifest(unittest.TestCase):
         self.assertEqual(M["registered_applications"][0]["events"], ["PP PRC Kiosk"])
 
     def test_the_setup_is_in_the_description(self):
-        for words in ("The install makes the role PP PRC Integration", "PP PRC Kiosk feed", "read on Item and Item Price", "writes nothing"):
+        for words in ("The install makes the role PP PRC Integration", "PP PRC Kiosk feed", "read on Item, Item Price and Promotion Bonus Buys Master", "writes nothing"):
             self.assertIn(words, M["description"])
         self.assertNotIn("<", json.dumps(M))
 
