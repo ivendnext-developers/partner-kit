@@ -63,6 +63,13 @@ ivn try
 
 ## Versions
 
+### 1.3.11
+
+- **When the site refuses the app's key, the customer's own setting decides whether goods can be received, moved and counted.** With a key the site refuses, or a *Read* right taken away, the three checks refused every goods receipt, stock entry and stock count in the app's words (since 1.0.0), so *When the service is down* could not let them go on. Now they answer 403, as a service that is down does, and that setting decides. ⚠ The app comes with *the document goes on, flagged*. In that state it does not judge a short-dated receipt, a disposal with no visit, or a count that lowers such stock, where it refused them before. iVendNext itself still refuses to receive an expired or a blocked lot, or to move one to another store. Desk's *Sales to review* lists each document that went on. A customer who wants them stopped sets each check to *Stop until the service answers*.
+- **A receipt is no longer let through unseen when the app's role has lost *Read* on Item.** The site still lists the items' names to every app, so there was no error: each item looked like one with no expiry date, and a short-dated lot went in with no flag. That is now a right lost, like the others, and **Test connection** says so.
+- The answer is not kept: once the key is right, the same document is judged at its next submit. The refusal was kept for 5 minutes.
+- A real refusal stays as it was. The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
+
 ### 1.3.10
 
 - **Test connection says when the site refuses the app's key.** With no key, goods receipts, stock entries and stock counts go on flagged, or stop, as the retailer chose in *When the service is down*. With a key the site refuses, or a *Read* right taken away, the checks refuse them. Each button says that the app is not set up or may not read. The test still said *Passed*. It now reads the record types that a call there reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a *Read* right. The test writes nothing, so a lost right to write does not show. One right does not show: a *Read* on Item taken away, since the site still lets every app list its items' names. Nothing else the service answers has changed.

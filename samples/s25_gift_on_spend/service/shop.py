@@ -30,6 +30,10 @@ class ShopError(Exception):
         self.status, self.message = status, message
 
 
+class KeyRefused(ShopError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class Duplicate(ShopError):
     """409: a record with this name exists already."""
 
@@ -84,7 +88,7 @@ class Shop:
             if e.code in (401, 403, 404):    # the log names what was refused, e.g. "403 on Customer: …"
                 named = e.code == 404 and len(path.split("?", 1)[0].strip("/").split("/")) > 3    # it names the record
                 msg = f"on {_target(path)}" + (f": {msg}" if msg and not named else "")
-            raise (Duplicate if e.code == 409 else ShopError)(e.code, msg) from None
+            raise (Duplicate if e.code == 409 else KeyRefused if e.code in (401, 403) else ShopError)(e.code, msg) from None
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             raise ShopError(0, f"unreachable: {e}") from None
 

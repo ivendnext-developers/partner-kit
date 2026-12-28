@@ -860,6 +860,13 @@ class TestCall(ReadingPoint, unittest.TestCase):
              "/press/worklist": ALL | {"PP RCL Expiry Worklist", "PP RCL Recall Notice", "Item Price"},
              "/check/receipt": ALL, "/check/count": ALL, "/check/disposal": ALL | {"PP RCL Disposal Record", "Stock Entry", "Retail Save Rule"}}
 
+    def test_a_read_of_items_that_brings_names_alone_is_said(self):
+        """*Read* on Item taken away: a site still lists the items' names to every app, with no error."""
+        for row, status in (({"name": "PARA"}, 403), ({"name": "PARA", "has_expiry_date": 0}, 200)):
+            self.site.data = {"Item": [row]}
+            for path, _, secret in self.every_route():
+                self.assertEqual(self.call(path, secret)[0], status, path)
+
     def make(self, url):
         return app.Service({f"PP_SECRET_{k.upper()}": v for k, v in SECRETS.items()}, app.tenant_of(url, "k:s"))
 

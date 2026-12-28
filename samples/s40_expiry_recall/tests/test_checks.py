@@ -5,6 +5,7 @@ Undertaking, the supplier's number, the ERP's own receipts) and the stock entry 
 """
 
 import copy
+import datetime
 import os
 import sys
 import unittest
@@ -180,12 +181,6 @@ class Receipt(unittest.TestCase):
         self.assertLessEqual(len(v), 140)
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-B"}]), user="sap@shop"), {"verdict": "allow"})
 
-    def test_c17_a_shop_that_refuses_the_apps_user_is_refused_in_words_the_erps_receipt_too(self):
-        """The app cannot run, so it cannot tell the ERP's user: it refuses, never lets a receipt through unchecked."""
-        self.shop.refuse = 403
-        for user in ("receiver@shop", "sap@shop"):
-            self.assertEqual(self.check(receipt([{"batch_no": "PARA-B"}]), user=user)["verdict"], "refuse")
-
     def test_c18_no_settings_allows(self):
         self.shop.settings = None
         self.assertEqual(self.check(receipt([{"batch_no": "PARA-A"}])), {"verdict": "allow"})
@@ -196,8 +191,9 @@ class Receipt(unittest.TestCase):
         self.assertEqual(self.check(receipt([{"item_code": "AMOX", "batch_no": "AMOX-E"}], supplier_delivery_note="")),
                          {"verdict": "allow"})
 
-    def test_c20_an_item_the_app_cannot_read_is_refused(self):
-        self.assertIn("could not read item NOPE", self.check(receipt([{"item_code": "NOPE", "batch_no": "PARA-B"}]))["reason"])
+    def test_c20_a_line_whose_item_is_not_known_is_never_let_through(self):
+        out = recall.judge_receipt(receipt([{"item_code": None, "batch_no": "PARA-B"}]), {}, {}, {}, {}, datetime.date(2026, 10, 22))
+        self.assertIn("could not read item", out[0])
 
     def test_c19_a_check_must_be_signed_with_its_own_secret(self):
         raw = check_body("Purchase Receipt", receipt([{"batch_no": "PARA-A"}]))
@@ -424,10 +420,6 @@ class Disposal(unittest.TestCase):
     def test_d16_a_record_that_is_not_there_is_refused(self):
         self.assertIn("no regulator's visit", self.check(entry([{}], pp_rcl_disposal_record="DSP-404"))["reason"])
 
-    def test_d14_a_shop_that_refuses_the_apps_user_refuses_the_disposal(self):
-        self.shop.refuse = 403
-        self.assertEqual(self.check(entry([{}]))["verdict"], "refuse")
-
 
 PRIVATE = {"valuation_rate": 41.5, "supplier_items": [{"supplier": "Dairy Co", "supplier_part_no": "D-9"}],
            "customer_items": [{"customer_name": "Weaverbird Clinic", "ref_code": "WB-77"}]}
@@ -469,7 +461,7 @@ class OnlyTheSchedule(unittest.TestCase):
                 self.assertIn("Row 2", self.both(svc, [plain, {}])[0]["reason"])
 
     def test_s2_nothing_else_of_the_item_leaves_the_site(self):
-        for kind, fields in (("table", {"name", "schedule", "effective_from"}), ("plain", {"name", "pp_rxc_schedules"})):
+        for kind, fields in (("table", {"name", "has_expiry_date", "schedule", "effective_from"}), ("plain", {"name", "has_expiry_date", "pp_rxc_schedules"})):
             with self.subTest(kind):
                 shop, svc = self.shop_with(kind)
                 self.both(svc, [{}, {"item_code": "PARA", "batch_no": "PARA-A"}])
@@ -509,11 +501,6 @@ class OnlyTheSchedule(unittest.TestCase):
                 for out in self.both(svc, [{}]):
                     self.assertIn("cannot read TRAM's schedules (no field pp_rxc_schedules)", out["reason"])
 
-    def test_s5_an_item_the_app_may_not_read_is_refused_in_words(self):
-        shop, svc = self.shop_with("table")
-        for out in self.both(svc, [{}, {"item_code": "GONE", "batch_no": None}]):
-            self.assertEqual(out, {"verdict": "refuse", "reason": app.CHECK_REFUSED})
-
     def test_s6_a_schedule_not_yet_in_force_and_two_on_one_item(self):
         shop, svc = self.shop_with("table")
         shop.items["TRAM"]["pp_rxc_schedules"] = [{"schedule": "POM", "effective_from": None}, {"schedule": "CD", "effective_from": day(9)}]
@@ -542,6 +529,66 @@ class OnlyTheSchedule(unittest.TestCase):
         lines = [{"item_code": c, "batch_no": None, "s_warehouse": DISP} for c in codes] + [{}]
         out = self.ask(svc, "/check/disposal", "Stock Entry", entry(lines))     # the stand-in refuses a line over 4,094 bytes
         self.assertIn("Row 301: TRAM", out["reason"])
+
+
+class NothingJudged(unittest.TestCase):
+    """The site has handed over no key, refuses it, or took a right away: each check is down (403), whatever the document holds and whoever submits it,
+    so the retailer's own *When the service is down* decides. Once it is back, each is judged as before."""
+    BAD = {"receipt": receipt([{"batch_no": "PARA-B"}, {"item_code": "TRAM", "batch_no": "TRAM-X"}, {"serial_and_batch_bundle": "SBB-404"}]),
+           "disposal": entry([{}, {"serial_and_batch_bundle": "SBB-404"}], pp_rcl_disposal_record="DSP-404"),
+           "count": {"name": "SR-1", "posting_date": day(0), "items": [{"item_code": "TRAM", "warehouse": QUAR, "qty": 0, "current_qty": 4000, "batch_no": "TRAM-X",
+                                                                               "current_serial_and_batch_bundle": "SBB-404"}]}}
+    GOOD = {"receipt": receipt([{"batch_no": "PARA-B"}]), "disposal": entry([{"item_code": "PARA", "batch_no": "PARA-A", "s_warehouse": DISP}]),
+            "count": {"name": "SR-2", "posting_date": day(0), "items": [{"item_code": "PARA", "warehouse": DISP, "qty": 0, "current_qty": 4000, "batch_no": "PARA-A"}]}}
+    TYPES = {"receipt": "Purchase Receipt", "disposal": "Stock Entry", "count": "Stock Reconciliation"}
+    ALL = {"PP RCL Settings", "Item", "Batch", "Serial and Batch Bundle"}
+    READS = {"receipt": ALL, "disposal": ALL | {"PP RCL Disposal Record", "Stock Entry", "Retail Save Rule"}, "count": ALL}
+    DOWN = (403, {"error": app.testcall.NOT_CONNECTED})
+
+    def setUp(self):
+        self.shop = FakeTenant()
+        self.svc = service(self.shop)
+
+    def ask(self, sub, fields, user="clerk@shop"):
+        return call(self.svc, f"/check/{sub}", check_body(self.TYPES[sub], fields, user=user))
+
+    def judged(self):
+        for sub in self.TYPES:
+            self.assertEqual(self.ask(sub, self.BAD[sub])[1]["verdict"], "refuse", sub)
+            self.assertEqual(self.ask(sub, self.GOOD[sub]), (200, {"verdict": "allow"}), sub)
+
+    def test_n1_no_key_or_a_refused_one_is_down_for_every_document_and_the_erps_too(self):
+        self.judged()
+        for state in ("none", 401, 403):
+            for sub in self.TYPES:
+                for fields in (self.BAD[sub], self.GOOD[sub]):
+                    for user in ("clerk@shop", "sap@shop"):
+                        with self.subTest(state=state, sub=sub, user=user):
+                            self.svc.tenant, self.shop.refuse = (None, None) if state == "none" else (self.shop, state)
+                            self.assertEqual(self.ask(sub, fields, user), self.DOWN)
+        self.svc.tenant, self.shop.refuse = self.shop, None
+        self.judged()
+
+    def test_n2_a_read_taken_away_is_down_never_a_refusal_and_never_a_pass(self):
+        """*Read* on Item among them: its rows still come, with the name alone, and an expired lot then passed as one of an item with no expiry date."""
+        for sub, types in self.READS.items():
+            for dt in types:
+                with self.subTest(sub=sub, right=dt):
+                    self.shop.no_read = {dt}
+                    self.assertEqual(self.ask(sub, self.BAD[sub]), self.DOWN)
+        self.shop.no_read = set()
+        self.judged()
+
+    def test_n3_one_item_the_app_may_not_read_is_down(self):
+        for sub in self.TYPES:
+            fields = copy.deepcopy(self.GOOD[sub])
+            fields["items"].append(dict(fields["items"][0], item_code="GONE"))
+            self.assertEqual(self.ask(sub, fields), self.DOWN, sub)
+
+    def test_n4_a_site_that_answers_an_error_is_down_too(self):
+        for code in (404, 417, 500, None):
+            self.shop.rows = lambda dt, *a, code=code, **k: (_ for _ in ()).throw(app.TenantError("GET -> no", code))
+            self.assertEqual(self.ask("receipt", self.BAD["receipt"])[0], 502, code)
 
 
 class ARetailersOwnStep(unittest.TestCase):

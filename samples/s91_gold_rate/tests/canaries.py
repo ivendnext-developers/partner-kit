@@ -23,6 +23,9 @@ D, I, O, P, C, R, N = (f"test_service.{c}Test.test_" for c in ("Day", "Item", "O
 F, L, K, W, X, M, Q = "test_rules.Price.test_", "test_rules.Plan.test_", "test_rules.Check.test_", "test_rules.Words.test_", "test_retailer_steps.StepsTest.test_", "test_manifest.ManifestTest.test_", "test_rules.Settings.test_"
 
 CANARIES = [
+    # the test call (X-iVendNext-Test: 1)
+    ("a test call runs nothing", S, "if testcall.is_test(headers):", "if False:", "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a refused key is named", S, "KeyRefused if r.status in (401, 403) else TenantError", "TenantError", "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     # the price
     ("rounded to the step", G, "* terms.step\n", "* terms.unit\n", F + "rounded_once_to_the_step_in_the_direction"),
     ("in the direction set", G, "rounding=ROUNDING[terms.rounding]", "rounding=ROUND_HALF_UP", F + "rounded_once_to_the_step_in_the_direction"),
@@ -111,7 +114,7 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
         kit = os.path.dirname(os.path.dirname(ROOT))
         dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
         shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "screenshots", "target"))
-        for sub in ("tools/manifest", "tools/app_template", "contracts"):
+        for sub in ("tools/manifest", "tools/app_template", "tools/contracts", "contracts"):
             shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
         base = subprocess.run([sys.executable, "-m", "unittest", test], cwd=os.path.join(dest, "tests"),
                               capture_output=True, text=True, timeout=120)

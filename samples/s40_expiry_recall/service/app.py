@@ -24,7 +24,9 @@ and writes the same tables again. **Refresh** rewrites a worklist's two tables, 
 per company, unblocking the lots only around its own transfers. **Prepare the disposal** makes one disposal record per
 quarantine store holding the notice's lots, filled from the ledger, and opens it; **Make stock entry**, once the
 regulator's visit is recorded on it, issues its lines from its store, unblocking the lots only around that one post.
-The three checks read items, lots and bundles and answer; they write nothing.
+The three checks read items, lots and bundles and answer; they write nothing. When the site has handed over no key, refuses it
+(401 or 403: a key withdrawn, a user switched off, a right taken away) or shows the app's user an item's name alone, nothing can
+be judged: a check answers 403, never a refusal of its own, so the retailer's *When the service is down* decides.
 
 ONE SHOP (an env file):
     PP_BASE, PP_KEY, PP_SECRET (the integration user) and the seven subscriptions' secrets handed back at install:
@@ -82,7 +84,6 @@ NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this shop has reached 
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
 REFUSED = f"{APP_NAME} may not read or change what it needs. Ask your manager to check the app's user and its role."
 CONNECT_AGAIN = " Then press Connect again on the app."
-CHECK_REFUSED = f"{APP_NAME} could not read the lots and items. Ask your manager to check the app's user."
 
 
 class TenantError(Exception):
@@ -92,7 +93,8 @@ class TenantError(Exception):
 
 
 class KeyRefused(TenantError):
-    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+    """No key of the app's reached the service yet, the site answered 401 or 403 to it, or shows it less than the app's rights would:
+    nothing was judged, so a check answers 403, and *Test connection* says to press *Connect again*."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -143,8 +145,8 @@ class Tenant:
             raise TenantError(f"GET {doctype} -> an answer with no data")
         return d
 
-    def rows(self, doctype: str, fields: list, filters: list) -> list:
-        d = self._call("GET", doctype, query={"fields": fields, "filters": filters, "limit_page_length": 0})
+    def rows(self, doctype: str, fields: list, filters: list, most: int = 0) -> list:
+        d = self._call("GET", doctype, query={"fields": fields, "filters": filters, "limit_page_length": most})
         if not isinstance(d, list):
             raise TenantError(f"GET {doctype} -> an answer with no data")
         return [r for r in d if isinstance(r, dict)]
@@ -626,15 +628,10 @@ class Service:
         today = recall.today_at(settings.get("hours_from_utc"), self.now)
         fields = ctx["fields"]
         lines = [x for x in fields.get("items") or [] if isinstance(x, dict)]
-        try:
-            items = self.items_for_receipt(door, lines)
-            bl = self.bundle_lots(door, [x.get("serial_and_batch_bundle") for x in lines])
-            names = {x.get("batch_no") for x in lines} | {lot for v in bl.values() for lot in v}
-            got = self.batches(door, names, ["expiry_date"])
-        except TenantError as e:
-            if e.code in (401, 403, 417):
-                return recall.receipt_answer([CHECK_REFUSED], erp)
-            raise
+        items = self.items_for_receipt(door, lines)
+        bl = self.bundle_lots(door, [x.get("serial_and_batch_bundle") for x in lines])
+        names = {x.get("batch_no") for x in lines} | {lot for v in bl.values() for lot in v}
+        got = self.batches(door, names, ["expiry_date"])
         return recall.receipt_answer(recall.judge_receipt(fields, items, got, bl, settings, today), erp)
 
     def _witness_reads(self, door, settings: dict, lines: list):
@@ -650,23 +647,21 @@ class Service:
 
     def schedules(self, door, field: str, codes: set) -> dict:
         """item → its schedule field and nothing else of its record (its costs, suppliers and customers' codes stay on the
-        site); nothing where items have no such field, the app's role may not read it, or it is a table that names no schedule:
-        each is refused in words, never let through. iVendNext leaves a table, and a field the role may not read, out of a
+        site); nothing where items have no such field, the app's role may not read that one field, or it is a table that names no
+        schedule: each is refused in words, never let through. iVendNext leaves a table, and a field the role may not read, out of a
         list read, so a table's rows are asked for by their own columns. It refuses (417, or 404 below a plain field) a
         column that is not there: a table may have no ``effective_from``."""
         if not codes or not field.isidentifier():       # "a_table.its_column" would bring another field's values
             return {}
         for columns in ([field], [f"{field}.schedule", f"{field}.effective_from"], [f"{field}.schedule"]):
             try:
-                rows = _in(door, "Item", ["name", *columns], codes)
+                rows = self.items(door, columns, codes)
             except TenantError as e:
                 if e.code not in (404, 417):
                     raise
                 if columns == [field]:
                     return {}
                 continue
-            if not codes <= {r["name"] for r in rows}:
-                raise TenantError("GET Item -> not every item may be read", 403)
             if columns == [field]:
                 if any(field in r for r in rows):
                     return {r["name"]: {field: r.get(field)} for r in rows}
@@ -726,9 +721,17 @@ class Service:
                                             bl, dict(settings, supplier_note_required=0), today) + problems
         return recall.erp_stock_answer(problems)
 
+    def items(self, door, columns: list, codes: set) -> list:
+        """The items' rows. A site lets every app list its items' names: with *Read* on Item taken away the rows come back with the
+        name alone, and an item then looks like one with no expiry date. That is a right lost, never an answer."""
+        rows = _in(door, "Item", ["name", "has_expiry_date", *columns], codes)
+        if not codes <= {r["name"] for r in rows} or not all("has_expiry_date" in r for r in rows):
+            raise KeyRefused("GET Item -> not every item may be read", 403)
+        return rows
+
     def items_for_receipt(self, door, lines: list) -> dict:
-        return {r["name"]: r for r in _in(door, "Item", ["name", "has_expiry_date", recall.f("min_shelf_days"),
-                                                         recall.f("shelf_life_exempt")], {x.get("item_code") for x in lines})}
+        return {r["name"]: r for r in self.items(door, [recall.f("min_shelf_days"), recall.f("shelf_life_exempt")],
+                                                 {x["item_code"] for x in lines if x.get("item_code")})}
 
     def check_count(self, door, ctx: dict) -> dict:
         settings = self.settings(door)
@@ -749,7 +752,9 @@ class Service:
                  "worklist": (notice, recall.t("Expiry Worklist"), "Item Price"), "disposal": (record, "Stock Entry", "Retail Save Rule")}.get(sub, ())
         with concurrent.futures.ThreadPoolExecutor(max_workers=READERS) as pool:
             list(pool.map(lambda kind: door.rows(kind, ["name"], [["name", "=", "-"]]),
-                          (recall.t("Settings"), "Batch", "Item", "Serial and Batch Bundle", *kinds)))
+                          (recall.t("Settings"), "Batch", "Serial and Batch Bundle", *kinds)))
+        if not all("has_expiry_date" in r for r in door.rows("Item", ["name", "has_expiry_date"], [], 1)):      # any one item: its name comes back without the right too
+            raise KeyRefused("GET Item -> names alone", 403)
 
     def call(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
         try:
@@ -790,7 +795,7 @@ class Service:
         if door is None:
             if sub in PRESSES:
                 return 200, _warning(NOT_SET_UP)
-            return 503, {"error": "not connected"}      # the check's declared down answer applies
+            return 403, {"error": testcall.NOT_CONNECTED}       # the check's declared down answer applies
         try:
             if sub == "block":
                 with self._lock:
@@ -815,8 +820,8 @@ class Service:
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app else ""))
             if sub in PRESSES and e.kind == STALE:
                 return 200, _warning("The record was changed while the app worked. Reload it and press again.")
-            if sub in ("receipt", "disposal", "count") and e.code in (401, 403, 417):     # even the settings: say why, never wait
-                return 200, {"verdict": "refuse", "reason": recall.fit(CHECK_REFUSED)}
+            if e.code in (401, 403):            # nothing was judged: any answer but a 2xx is "down" to the site, and its own setting decides
+                return 403, {"error": testcall.NOT_CONNECTED}
             # Desk says "did not answer in time. Check the record before you try again": true, a repeat is safe;
             # a check's declared down answer applies
             return 502, {"error": str(e)}

@@ -134,6 +134,7 @@ class FakeTenant:
         self.received = []              # the price rows that left the site
         self.item_answers = []          # what left the site of its items
         self.tables, self.columns = set(), {}       # item tables with no row anywhere · a table's own columns
+        self.no_read = set()            # the record types whose *Read* the app's role has lost
         self.hidden = {}                # an item field the app's role may not read -> what a read of its columns does (404, or leaves them out)
         self.issue_check = None         # the shop's disposal check, run on the app's own issue before it books
         self.issue_times_out = False    # the issue books, but its answer never reaches the app
@@ -150,8 +151,8 @@ class FakeTenant:
 
     def _gate(self, what):
         self.reads.append(what)
-        if self.refuse:
-            raise app.TenantError(f"-> HTTP {self.refuse}", self.refuse)
+        if self.refuse or what[1] in self.no_read - {"Item"}:
+            raise app.TenantError(f"-> HTTP {self.refuse or 403}", self.refuse or 403)
 
     def doc(self, doctype, name):
         self._gate(("doc", doctype, name))
@@ -173,7 +174,7 @@ class FakeTenant:
             return {k: copy.deepcopy(v) for k, v in self.own[(doctype, name)].items() if v is not None}
         raise app.TenantError("GET -> HTTP 404", 404)
 
-    def rows(self, doctype, fields, filters):
+    def rows(self, doctype, fields, filters, most=0):
         self._gate(("rows", doctype, json.dumps(filters, sort_keys=True)))
         line = len("GET /api/resource/" + urllib.parse.quote(doctype) + "?" + urllib.parse.urlencode(
             {"fields": json.dumps(fields), "filters": json.dumps(filters), "limit_page_length": 0}) + " HTTP/1.1")
@@ -217,6 +218,8 @@ class FakeTenant:
         """A list read of items as release 26.12.0 answers the app's own user (measured): a field asked for that is a table is left
         out, and one that no item has is refused (417); a table's columns (``table.column``) come one row a table row, blank for an item with none; a column
         the table does not have, and ``x.column`` where ``x`` is no table, are refused (417)."""
+        if "Item" in self.no_read:          # every app may list the items' names: no error, and nothing but the name
+            return [{"name": name} for name in self.items]
         has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", f"{self.p}_min_shelf_days",
                                                              f"{self.p}_shelf_life_exempt"}
         tables = {f for v in self.items.values() for f, x in v.items() if isinstance(x, list)} | self.tables

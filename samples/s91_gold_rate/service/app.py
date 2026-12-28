@@ -86,6 +86,7 @@ NAMES_BYTES = 2000                   # names in one read's filter: a site refuse
 PAGE = 1000                          # rows in one read
 ITEMS = 40                           # items written, read back and settled at a time
 BATCH = 25                           # rows saved in one call
+TEST_S = 1.2                         # one read of a test call: the site waits 3 seconds for it
 HANDS = 4                            # calls side by side: a store is selling meanwhile
 BUCKETS = 16                         # the items' prices are kept in this many parts, so a check reads the few it needs
 MANY = 500                           # more changed items than this: read everything
@@ -99,6 +100,10 @@ class TenantError(Exception):
     def __init__(self, msg: str, code: int | None = None, why: str = ""):
         super().__init__(msg)                   # what goes in the log: never the site's words
         self.code, self.why = code, why         # the HTTP status, and the site's reason for the record
+
+
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
 
 
 class Tenant:
@@ -124,7 +129,7 @@ class Tenant:
             self.close()
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
         if r.status != 200:
-            raise TenantError(f"{method} {what} -> HTTP {r.status}", r.status, _why(out.get("exception")) if isinstance(out, dict) and out.get("exception") else "")
+            raise (KeyRefused if r.status in (401, 403) else TenantError)(f"{method} {what} -> HTTP {r.status}", r.status, _why(out.get("exception")) if isinstance(out, dict) and out.get("exception") else "")
         return out
 
     def close(self) -> None:
@@ -787,6 +792,18 @@ class Service:
             return False
         return any(hmac.compare_digest(base64.b64encode(hmac.new(s, stamp.encode() + b"." + raw, hashlib.sha256).digest()).decode(), given) for s in secrets)
 
+    def readable(self, site) -> None:
+        """Raises unless a pass could read the site now: the check answers from what the last pass kept, so a sale does not show that the site
+        refuses the app's key, and tomorrow's price is never written."""
+        door = self.door(site)
+        if door is None:
+            raise KeyRefused("the site has not handed over its integration user's key")
+        door.timeout = TEST_S
+        reads = [lambda t=t: door.doc(t, t) for t in ("System Settings", gold.SETTINGS)] + [
+            lambda t=t: door.rows(t, ["name"], [["name", "=", "-"]]) for t in (gold.RATE, "Price List", "Item", PRICE)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(reads)) as pool:
+            list(pool.map(lambda read: read(), reads))
+
     def check(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
             site = shops.site_of(headers.get(shops.SITE_HEADER)) if self.app else self.site
@@ -796,8 +813,8 @@ class Service:
         secrets = shops.secrets_for(record, f"{self.app}:sub:{KEY}") if self.app else [self.secret.encode()]
         if not self.signed(headers, raw, secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):                   # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        if testcall.is_test(headers):                   # checked as a real call; nothing is judged, only whether the prices could be kept
+            return testcall.answer(KEY, lambda: self.readable(site), KeyRefused)
         try:
             context = json.loads(raw)["context"]
             codes = [ln["item_code"] for ln in context["lines"]]

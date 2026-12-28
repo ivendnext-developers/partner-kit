@@ -80,6 +80,11 @@ If you run the service yourself, it checks the call with the secret the install 
 
 ## Versions
 
+### 1.3.1
+
+- **The test call says when the site refuses the app's key.** The till's line after payment was missing, and the test of its service still passed. It now reads the record types that the line reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses. On your own server, correct the site's key in your settings. A *Read* on Item taken away does not show. Nothing else the service answers has changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/contracts`. The manifest is unchanged.
+
 ### 1.3.0
 
 - **An order earns a gift card.** Until now no order did, whatever it came to, whoever delivered it (since 1.0.0). It now earns once its goods have left and are paid for, by its invoices (*An order*). The first night after the update looks three days back.
