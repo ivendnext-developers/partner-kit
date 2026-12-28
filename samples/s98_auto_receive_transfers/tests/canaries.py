@@ -95,7 +95,7 @@ CANARIES = [
     ("in the same second", A, "saved >= received", "saved > received", O + "test_a_count_entered_in_the_same_second"),
     ("nine in the morning", A, ".split('.')[0]", "", O + "test_a_count_entered_at_nine"),
     ("a refused cancel is said", S, "        if words is None:\n            self.move(rec, atr.LEFT", "        if True:\n            self.move(rec, atr.LEFT", U + "test_a_cancel_the_site_refuses_is_said_and_tried_again"),
-    ("and tried again", S, "(self.unanswered, self.owed,", "(self.unanswered,", U + "test_a_cancel_the_site_refuses_is_said_and_tried_again"),
+    ("and tried again", S, "self.unanswered, self.owed,", "self.unanswered,", U + "test_a_cancel_the_site_refuses_is_said_and_tried_again"),
     ("is it still owed", S, "            if not said_[0]:\n                self.site", "            if False:\n                self.site", U + "test_a_cancel_no_longer_owed_is_not_made"),
     ("whose receipt it cancels", S, 'if r["name"] == receipt and r["owner"] == rec["owner"]), None)', 'if r["name"] == receipt), None)', U + "test_only_a_receipt_of_its_own_and_of_that_shipment_is_ever_canceled"),
     ("nothing is sent before it looked", S, "        if not found:\n            return \"it is not a receipt of the app's.\"\n", "        found = found or {\"docstatus\": 1}\n", U + "test_only_a_receipt_of_its_own_and_of_that_shipment_is_ever_canceled"),
