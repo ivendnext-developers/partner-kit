@@ -2,9 +2,9 @@
 
 A kiosk is a screen on the shop floor. A customer scans an item; the service asks the shop two questions with the app's
 own key (its barcode lookup and its line pricer, ``service/app.py``) and this file turns the shop's answers into what the
-kiosk shows. Nothing here is a price of ours: the price and the unit are the shop's own figures, the store's price list
-price for one unit. Offers are not shown: on iVendNext a selling offer is a promotion, which the engine works out on a
-whole sale at the till (a selling Pricing Rule is refused by the engine), so the kiosk says offers are worked out there.
+kiosk shows. Nothing here is a price of ours: the price and the unit are the shop's own figures, the store's price for one
+unit before any offer. A selling offer is a promotion, which the engine works out on a whole sale at the till, so the kiosk
+shows the offer's own words, as the shop answers them (from release 27.1.0), and never a price after it.
 
     kiosk_code(text)            the kiosk's code: the framework's random name of its Kiosk record, else None
     scan_text(text)             what was scanned, trimmed, else None
@@ -13,6 +13,7 @@ whole sale at the till (a selling Pricing Rule is refused by the engine), so the
     pricer_args(kiosk, hit, d)  the arguments for the shop's line pricer: one unit, the scanned unit, the store's list,
                                 no price rule
     answer_of(details, kiosk)   what the kiosk shows
+    offer_of(both)              the words of the offer on the item, as the shop's price check says them, else None
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import datetime
 import re
 
 CODE = re.compile(r"[0-9a-z]{10}")          # the framework's random name: 10 characters of base 32 hex, lower case
-SCAN_MAX = 64
+SCAN_MAX, OFFER_MAX = 64, 140
 PUBLIC_FILE = re.compile(r"/files/[^\s\"'<>?#\\]+")   # a public file of the shop; a private one cannot show on a kiosk
 
 TEXT = {
@@ -98,6 +99,13 @@ def answer_of(details: dict, kiosk: dict) -> dict:
     return {"status": "found", "item": str(details.get("item_name") or details.get("item_code") or "")[:140],
             "unit": str(details.get("uom") or "")[:40], "currency": kiosk["currency"], "price": price,
             "image": image if PUBLIC_FILE.fullmatch(image) else None}
+
+
+def offer_of(both: dict) -> str | None:
+    """The retailer's own words for the first offer the store's tills try on this item. None when no offer names it, and
+    when the shop does not say (an earlier release, no right to read promotions): the kiosk then reads the same."""
+    words = both.get("offer")
+    return " ".join(words.split())[:OFFER_MAX] or None if isinstance(words, str) else None
 
 
 def refusal(code: str) -> dict:

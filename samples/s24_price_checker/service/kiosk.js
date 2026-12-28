@@ -36,10 +36,17 @@
     later();
   }
 
+  function offer(words) {      // with every answer, so the last item's offer never stays under this one
+    el("words").textContent = words || "";
+    el("offer").hidden = el("before").hidden = !words;
+    el("note").hidden = !!words;
+  }
+
   function show(a) {
     el("item").textContent = a.item;
     el("unit").textContent = a.unit ? "Per " + a.unit : "";
     el("price").textContent = money(a.price, a.currency);
+    offer(a.offer);
     var pic = el("picture");
     if (a.image) { pic.src = a.image; pic.hidden = false; } else { pic.removeAttribute("src"); pic.hidden = true; }
     el("message").hidden = true;

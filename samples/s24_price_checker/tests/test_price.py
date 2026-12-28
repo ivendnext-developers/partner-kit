@@ -95,6 +95,12 @@ class Answer(unittest.TestCase):
         for bad in ("/private/files/pen.jpg", "https://elsewhere.example/p.jpg", "/files/a b.jpg", "/files/x\"y", "javascript:x"):
             self.assertIsNone(price.answer_of(details(image=bad), KIOSK)["image"], bad)
 
+    def test_the_offer_is_the_shops_own_words_or_none(self):
+        self.assertEqual(price.offer_of({"offer": " Buy 2,\nget 1 free "}), "Buy 2, get 1 free")
+        self.assertEqual(price.offer_of({"offer": "x" * 200}), "x" * 140)
+        for none in ({}, {"offer": None}, {"offer": ""}, {"offer": "  "}, {"offer": 5}, {"offer": ["a"]}):
+            self.assertIsNone(price.offer_of(none), none)
+
     def test_every_refusal_is_a_plain_sentence(self):
         for code, text in price.TEXT.items():
             self.assertEqual(price.refusal(code), {"status": code, "message": text})

@@ -11,6 +11,8 @@ import http.client
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -39,6 +41,7 @@ class Api:
         self.items = {"4006381333931": {"barcode": "4006381333931", "item_code": "PEN-01", "uom": "Nos"}}
         self.prices = {"PEN-01": details(image="/files/pen.jpg")}
         self.calls, self.down, self.refuse = [], False, set()
+        self.offers = {}          # item → the offer's words, or None: the key as a shop on 27.1.0 answers; no item, no key
         self.labels = {}          # a price-and-weight label → the item code it names (the site decodes it as the till does)
 
     def kiosk(self, url, key, prefix, code):
@@ -55,7 +58,8 @@ class Api:
                                             if text in self.labels else {}))
         if hit.get("item_code") in self.refuse:
             raise app.NotPriced("417")
-        return {"scan": hit, "price": dict(self.prices[hit["item_code"]], item_code=hit["item_code"]) if hit else None}
+        out = {"scan": hit, "price": dict(self.prices[hit["item_code"]], item_code=hit["item_code"]) if hit else None}
+        return dict(out, offer=self.offers[hit["item_code"]]) if hit.get("item_code") in self.offers else out
 
 
 class Clock:
@@ -102,6 +106,26 @@ class OneShop(unittest.TestCase):
         self.assertEqual(one(api).price(body(scan="NO-SUCH"))[1]["status"], "not_found")
         api.refuse.add("PEN-01")
         self.assertEqual(one(api).price(body(scan="2011010067113"))[1]["status"], "not_on_sale")
+
+    def test_the_offers_words_are_handed_on_and_the_price_is_never_touched(self):
+        api = Api()
+        plain = one(api).price(body())
+        api.offers = {"PEN-01": "Buy 2, get 1 free"}
+        code, out = one(api).price(body())
+        self.assertEqual((code, out["offer"], out["price"]), (200, "Buy 2, get 1 free", 10.0))
+        self.assertEqual({k: v for k, v in out.items() if k != "offer"}, plain[1])
+
+    def test_no_offer_and_a_shop_that_does_not_say_answer_as_before(self):
+        api = Api()
+        unsaid = one(api).price(body())                              # an earlier release, or no right to read promotions
+        self.assertNotIn("offer", unsaid[1])
+        api.offers = {"PEN-01": None}
+        self.assertEqual(one(api).price(body()), unsaid)
+
+    def test_an_item_with_no_price_names_no_offer(self):
+        api = Api()
+        api.offers, api.prices["PEN-01"] = {"PEN-01": "Half price"}, details(price_list_rate=0)
+        self.assertEqual(one(api).price(body())[1], app.price.refusal("no_price"))
 
     def test_the_prefix_names_the_record_type(self):
         api = Api()
@@ -183,10 +207,27 @@ class Page(unittest.TestCase):
         self.assertNotIn("unsafe", csp)
         self.assertEqual(h["Referrer-Policy"], "no-referrer")
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_no_offer_stays_on_the_page_for_the_next_item(self):
+        pen = {"status": "found", "item": "Blue pen", "unit": "Nos", "currency": "USD", "price": 10.0, "image": None}
+        ink = dict(pen, item="Ink")
+        said = json.loads(subprocess.run(["node", str(HERE / "page_harness.js"), json.dumps(
+            [dict(pen, offer="Buy 2, get 1 free"), dict(ink, offer=None), dict(pen, offer="Half price"), ink,
+             dict(pen, offer="Half price"), app.price.refusal("not_found"), ink])],
+            capture_output=True, text=True, timeout=60, check=True).stdout)
+        self.assertEqual([(s["item"], s["offer"], s["before"], s["note"]) for s in said],
+                         [("Blue pen", "Buy 2, get 1 free", True, False), ("Ink", "", False, True), ("Blue pen", "Half price", True, False),
+                          ("Ink", "", False, True), ("Blue pen", "Half price", True, False), ("", "", False, False), ("Ink", "", False, True)])
+        self.assertEqual([s["kept"] for s in said if s["item"] == "Ink"], ["", "", ""])
+        self.assertIn("could not find", said[5]["message"])
+
     def test_every_price_says_offers_are_worked_out_at_the_till(self):
         html = one().handle("GET", "/", {}, None)[1].decode()
         i = html.index('id="price"')
-        self.assertIn("Any offer is worked out at the till.", html[i:html.index("</section>", i)])
+        under = html[i:html.index("</section>", i)]
+        self.assertIn(">Any offer is worked out at the till.<", under)
+        self.assertIn(">The price above does not include the offer. The till works it out.<", under)
+        self.assertIn('id="words" dir="auto"', under)                # the retailer's words, in their own direction
 
     def test_the_script_draws_with_text_only(self):
         js = (HERE.parent / "service" / "kiosk.js").read_text()
@@ -351,7 +392,7 @@ class ShopApi(unittest.TestCase):
         self.assertEqual((both["scan"]["item_code"], both["price"]["price_list_rate"]), ("PEN-01", 10.0))
         (m, p, a, b), = FakeShop.seen
         self.assertEqual((m, p, a, json.loads(b)), ("POST", app.PRICE_CHECK, "token k:s",
-                                                    {"search_value": "4006381333931", "args": {"qty": 1}}))
+                                                    {"search_value": "4006381333931", "args": {"qty": 1}, "with_offer": 1}))
 
     def test_the_shops_refusals(self):
         FakeShop.script = {app.PRICE_CHECK: (417, {"exc_type": "ValidationError"})}

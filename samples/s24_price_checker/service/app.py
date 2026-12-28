@@ -12,8 +12,8 @@ A kiosk is a browser on a tablet: it holds no secret and signs nothing. Its call
 answers only for a shop that connected (or the one shop it is set up for) and a Kiosk record of that code which the shop
 has switched on, read with the app's own integration key and kept one minute (``KIOSK_TTL``). Then it asks the shop:
 its price check (``ivendnext_mpos.api.v1.price_check``: the barcode lookup, a price-and-weight label decoded as the till
-reads it from POS build 2.1.0.698, then the line pricer for one unit), whitelisted and read-only as called here (never
-a ``rate``).
+reads it from POS build 2.1.0.698, then the line pricer for one unit, and from release 27.1.0 the words of the offer on
+the item), whitelisted and read-only as called here (never a ``rate``).
 The service writes nothing to the shop and keeps nothing but the Kiosk records it read.
 
 ONE SHOP (env or an env file):
@@ -138,12 +138,13 @@ class ShopApi:
             raise _refusal(e.code) from None
 
     def check(self, url: str, key: str, text: str, args: dict) -> dict:
-        """The shop's price check, one call: ``{"scan": …, "price": …}``. ``args`` carry no item (the scan supplies it)
-        and never a rate. ``{}`` when nothing matches."""
+        """The shop's price check, one call: ``{"scan": …, "price": …, "offer": …}``. ``args`` carry no item (the scan
+        supplies it) and never a rate. ``{}`` when nothing matches. ``with_offer`` asks for the offer's words: a shop on an
+        earlier release drops it, and one that may not say leaves ``offer`` out."""
         if "rate" in args:      # an explicit refusal, not an assert (python -O drops asserts)
             raise ValueError("never send a rate: the shop's pricer may then write a price row")
         try:
-            return _call(url, key, PRICE_CHECK, {"search_value": text, "args": args}).get("message") or {}
+            return _call(url, key, PRICE_CHECK, {"search_value": text, "args": args, "with_offer": 1}).get("message") or {}
         except urllib.error.HTTPError as e:
             e.close()
             if e.code == 417:       # the pricer refused the item the shop found (disabled, past its end of life, a template)
@@ -220,13 +221,15 @@ class Service:
             if not isinstance(hit, dict) or not isinstance(hit.get("item_code"), str) or not hit["item_code"] \
                     or not isinstance(both.get("price"), dict):
                 return 200, price.refusal("not_found")
-            answer = price.answer_of(both["price"], kiosk)
+            answer, offer = price.answer_of(both["price"], kiosk), price.offer_of(both)
         except NotPriced:
             return 200, price.refusal("not_on_sale")
         except ShopRefused:             # the store's to put right, never told as the service being down
             return 403, price.refusal("refused")
         except ShopUnreadable:
             return 503, price.refusal("unavailable")
+        if offer and answer["status"] == "found":
+            answer["offer"] = offer
         if answer.get("image"):
             answer["image"] = shop["url"] + answer["image"]
         return 200, answer

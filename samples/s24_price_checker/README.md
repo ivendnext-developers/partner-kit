@@ -1,6 +1,6 @@
 # S24: Price-checker kiosk
 
-This sample is a price-checker page for a tablet or screen in the store. A customer scans an item and reads its name, its picture and its price. The price is the price for one unit on the store's price list, in the scanned unit, and iVendNext works it out. Nobody signs in on the tablet, and the retailer switches each kiosk on and off in Desk. For an item with no price, the kiosk says so and never shows the item as free. The kiosk shows no offers: it says *Any offer is worked out at the till.*
+This sample is a price-checker page for a tablet or screen in the store. A customer scans an item and reads its name, its picture and its price. The price is the store's price for one unit before any offer, in the scanned unit, and iVendNext works it out. From release 27.1.0 the customer also reads the offer on the item at that store. Nobody signs in on the tablet, and the retailer switches each kiosk on and off in Desk. For an item with no price, the kiosk says so and never shows the item as free. The kiosk never shows a price after an offer: the till works that out on the whole sale, and the page says so.
 
 **Industries:** Grocery, Hardware and DIY
 
@@ -16,7 +16,7 @@ What a partner usually changes:
 
 - **The kiosk record:** the record type `PP PRC Kiosk` in `manifest.json` (one record for each screen, named by its code). The record takes its company, price list, currency, walk-in customer and store from the till profile that you choose on it.
 - **The sentences on the kiosk:** the answers that `price.py` writes, and the page in `service/kiosk.html`, `kiosk.js` and `kiosk.css`.
-- **How a scan is priced:** `price.py`. The service asks iVendNext for one unit on the store's price list and never sends a `rate`.
+- **How a scan is priced:** `price.py`. The service asks iVendNext for one unit on the store's price list and never sends a `rate`. In the same call it asks for the offer's words (`with_offer`).
 - **The record type's name:** `PRC_PREFIX` (default `PP PRC`).
 - **Your address:** `allowed_urls` in `manifest.json` names `https://prc.partner.example`; write your address.
 
@@ -25,6 +25,10 @@ More: the [recipe](../../recipes/price_checker.md).
 **Who needs a licence:** none for the kiosk and its shoppers; a Desk user for whoever adds a kiosk.
 
 **The customer sets:** one **Price-checker kiosk** (`PP PRC Kiosk`) record for each screen, with the store's till profile. On the tablet, open the app's address in full screen, with `#shop=` and the site's **key address**, then `&kiosk=` and the record's name. The App library shows the key address at its top: *This site's key address: …*, with **Copy**. A domain that the retailer owns and points at the site is not the key address. A kiosk given another address answers *This kiosk is not set up*. A barcode scanner connected as a keyboard scans into the page. The kiosk also reads a pre-packed label. It reads a label that carries the price or the weight (a scale's label for a meat pack) in the same way as the till, and shows the item's price for one unit. This needs POS build `2.1.0.698` or later; on an earlier build, the kiosk says it could not find the item.
+
+**The offer** needs release 27.1.0 and *Read* on *Promotion Bonus Buys Master*, which the install or the update gives the app's role. The words are the promotion's *Description*, or its *Name* where it has none, so the retailer writes them for customers: how many to buy, the least spend, the days and the hours. With several offers on an item, the kiosk names the first that the store's tills try. **It does not name** an offer on the whole sale, on every item, on another unit or on a parent item group; one on some lots or serial numbers, unless the scanned code carries that lot or number; or one on goods sold by weight. Without an offer, on an earlier release or without the right, the page reads *Any offer is worked out at the till.*, as before.
+
+**The price on release 27.1.0** is the one the till rings for the store's walk-in customer (the *Cash Customer* on its Warehouse). Where that customer, or their customer group, has a price list of its own, the kiosk now shows that list's price. On release 26.12 it shows the price on the till profile's list.
 
 **On a version 16 site at release 26.12.0** of 17 December the kiosk shows no price: iVendNext refuses the price to a user who may not read sales, and the page says *This store is not set up for price checks*. From the next update of 26.12, or release 27.1.0 (POS build 3.0.0.815), it prices, with no change to the app or its rights. No setting fixes it before then, so set up the kiosk on such a site after it moves.
 
@@ -38,6 +42,13 @@ ivn try
 ```
 
 ## Versions
+
+### 1.2.0
+
+- **The offer under the price, from release 27.1.0:** *On offer: Buy 2, get 1 free*, in the promotion's own words, and *The price above does not include the offer. The till works it out.* The service asks for it in the call it already makes. An item with no offer, and a site that does not say, read as before.
+- Manifest 0.3.0 asks for one new right for the app's role: *Read* on *Promotion Bonus Buys Master*.
+- A tablet shows the new page once it is reloaded: a kiosk that stays open keeps the page it has.
+- The page writes the item's offer in its own direction, so an offer in Arabic reads right in an English page.
 
 ### 1.1.7
 
