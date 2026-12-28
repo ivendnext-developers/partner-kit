@@ -154,7 +154,7 @@ class Till:
             one = {}
             for x, k in named:
                 m = re.fullmatch(r"(sum|count)\((.+)\)", x)
-                one[k] = value(rs[0], x) if not m else len(rs) if m.group(1) == "count" else sum(float(value(r, m.group(2))) for r in rs)
+                one[k] = value(rs[0], x) if not m else len(rs) if m.group(1) == "count" else sum(float(value(r, m.group(2)) or 0) for r in rs)
             out.append(one)
         return copy.deepcopy(out[:most] if most else out)
 
@@ -280,6 +280,19 @@ class CouponTest(unittest.TestCase):
         self.assertEqual(self.figures(), (0, 0.0, 0.0))
         self.assertEqual(self.till.results["CPN-1"]["stores"], [])
         self.assertEqual(self.became(ONCE), ("1", "0 (0%)", "0", "1", "0"))                               # its number is spent all the same
+
+    def test_a_voucher_whose_order_was_changed_for_other_goods_after_the_days(self):
+        self.till.sale("2026-11-02", [("G", 1, 0)], gives=[(ONCE, "S1")])
+        o = self.till.sale("2026-12-03", [("S", 1, 10), ("SCARF", 1, 0)], mode="Order", coupon=ONCE, serial="S1")
+        self.till.change(o, "2026-12-04", {"SCARF": 1})                                                   # 26.12.0: the mark is copied
+        self.assertEqual(self.became(ONCE), ("1", "0 (0%)", "0", "1", "0"))
+
+    def test_a_row_with_no_amount_and_a_line_added_of_the_same_item(self):
+        o = self.till.sale("2026-11-03", [("S", 2, 20), ("M", 1, 10)], mode="Order")
+        c = self.till.change_27(o, "2026-11-04", [("S", 1, 10, 100.0), ("M", 1, 0, 100.0), ("S", 1, 15, 150.0)])
+        self.till.sales[c][LINE][2]["pos_invoice_item"] = None
+        self.till.sales[c][USED].append({**self.till.sales[c][USED][0], "name": "BLANK", "item_row_reference": 2, "item_code": "M", "discount_amount": ""})
+        self.assertEqual(self.figures(), (1, 325.0, 25.0))
 
     def test_on_26_12_an_order_whose_goods_were_all_changed_for_others_is_no_use_either(self):
         o = self.till.sale("2026-11-03", [("S", 1, 10), ("SCARF", 1, 0)], mode="Order")

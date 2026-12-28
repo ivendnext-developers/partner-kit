@@ -1012,7 +1012,7 @@ class Service:
                 returns += rows
             else:
                 left |= {r.get("previous") for r in rows}
-        detailed = {r.get("against") for r in returns} | {n for n, s in counted.items() if s["inside"] and len(s["chain"]) > 1}
+        detailed = {r.get("against") for r in returns} | {n for n in ask if len(counted[n]["chain"]) > 1}
         chains = {n for d in detailed for n in counted[d]["chain"]}
         unused = sorted({r["mark"] for r in marks if r.get("serial") in serials} - set(counted)) if follow else []
         lines, cuts, marked = self.coupon_details(door, coupon, sorted(chains | {r.get("name") for r in returns}), sorted(chains), unused, t)

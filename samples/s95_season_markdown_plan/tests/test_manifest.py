@@ -97,8 +97,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_what_a_store_reads_of_goods_brought_back_holds_on_both_releases(self):
         help_ = self.f[mdp.NOTICE]["till_help"]["default"]
-        self.assertNotIn("offers the full ticket price", help_)                                       # untrue from 27.1.0
-        self.assertIn("It is the full ticket price, or what the item sells for today", help_)
+        self.assertNotIn("offers the full ticket price", help_)                                       # untrue from 27.1.0: it can be
+        self.assertIn("it can be the full ticket price, even while the markdown runs", help_)
 
     def test_the_services_and_the_buttons_meet(self):
         self.assertEqual({s["endpoint_url"].split("/", 3)[3]: s["key"] for s in self.m["extension_subscriptions"]}, {k.lstrip("/"): v for k, v in app.ROUTES.items()})

@@ -1377,7 +1377,7 @@
      "read_only": 1,
      "no_copy": 1,
      "in_list_view": 1,
-     "description": "Sales at the till that carry the coupon in these days, each once. An order counts on the day it was first placed. Canceled sales and orders are left out. So is an order whose goods were all changed for others the coupon does not name."
+     "description": "Sales at the till that carry the coupon in these days, each once. An order counts on the day it was first placed. Canceled sales and orders are left out. So is an order the coupon is no longer on. Before release 27.1.0, changing an article for any other, another size too, takes the coupon off."
     },
     {
      "fieldname": "sales",
@@ -1441,7 +1441,7 @@
      "label": "Used on a canceled sale",
      "read_only": 1,
      "no_copy": 1,
-     "description": "Of those given out in these days, spent on a sale or an order that was canceled, or on an order whose goods were then changed for others. The till does not take them again."
+     "description": "Of those given out in these days, spent on a sale or an order that was canceled, or on an order that was then changed so that the coupon came off. The till does not take them again."
     },
     {
      "fieldname": "still_out",

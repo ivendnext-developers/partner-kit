@@ -639,7 +639,7 @@
      "label": "Title",
      "reqd": 1,
      "width": "320",
-     "description": "Cashiers read it at the till, and shoppers on a price checker: \"Winter outerwear: 30% off\".",
+     "description": "Cashiers and shoppers read it with what is off. For example: Winter outerwear.",
      "in_list_view": 1
     },
     {
@@ -1321,7 +1321,7 @@
      "fieldtype": "Small Text",
      "label": "How it works",
      "read_only": 1,
-     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nA sale of more than 30 marked-down units: look at every price before the customer pays. An item can show the ticket price. If one does, ring the goods as two sales.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it, look at the price the till offers before you pay it back. It is the full ticket price, or what the item sells for today with \"Ticket price instead\" beside it. Decide first whether to take the goods."
+     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nA sale of more than 30 marked-down units: look at every price before the customer pays. An item can show the ticket price. If one does, ring the goods as two sales.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it, decide first whether to take the goods. Then look at the price the till offers: it can be the full ticket price, even while the markdown runs. Where the line shows \"Ticket price instead\", the till already offers what the item sells for today."
     },
     {
      "fieldname": "currency",
