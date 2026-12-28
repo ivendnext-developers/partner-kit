@@ -4,7 +4,7 @@ A store that forgets to receive a shipment has the goods on its shelf and not in
 
 **The receipt is iVendNext's own.** The service asks the site for the entry Desk's **End Transit** button builds, and posts that: the same items, quantities, batches and serial numbers that were sent, out of the transit warehouse and into the store. It works out no quantity itself.
 
-**It takes a shipment only when it can carry it exactly, and once.** It checks the entry line by line before it posts it, reads back what was booked, and cancels its own receipt if that is not what was sent or if somebody received the shipment in the same moment. What it can't carry it leaves to the store's people, and says why.
+**It takes a shipment only when it can carry it exactly, and once.** It checks the entry line by line before it posts it and reads back what was booked. It cancels its own receipt if that is not what was sent, if somebody received the shipment in the same moment, or if a count dated before the receipt is entered within a day after it. What it can't carry it leaves to the store's people, and says why.
 
 | Where | What happens |
 |---|---|
@@ -68,12 +68,13 @@ The tests: `python3 -m unittest discover -s samples/s98_auto_receive_transfers/t
 - Set a store to 1 hour, starting today, and name yourself.
 - Make a **Material Request** for that store (*Material Transfer*), submit it, and choose **Create**, then **Material Transfer (In Transit)**. Pick a transit warehouse and submit the entry.
 - After an hour and at most 15 minutes the store has the goods, and your bell says so. Open the record and choose **All arrived**.
-- Send another, and cancel its receipt in Desk once it is received. The next pass writes *Undone* on the record, and the shipment is in transit again.
+- Send another, and cancel its receipt in Desk once it is received. The next pass moves the record to *Receipt canceled*, and the shipment is in transit again.
 
 ## What it does not do
 
 - It can't know whether the goods arrived. It books what was sent, tells the store's people at once, and keeps the record open until somebody answers.
 - It leaves alone a shipment with no stock request, for more than one store, or that somebody has begun to receive: what is left of it stays in transit.
+- It leaves to people, with a record that says why, a shipment whose goods were counted at the store or in the transit warehouse since it was sent, or that another stock entry took out of transit.
 - It does not receive a purchase from a supplier.
 - It tries each shipment once.
 

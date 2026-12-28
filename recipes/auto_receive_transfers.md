@@ -27,7 +27,8 @@ A shipment is a submitted **Stock Entry**, *Material Transfer*, with *Add to Tra
 1. **The store is on the stock request,** and nowhere else: each sent line names its request line (`material_request_item`), and that line's `warehouse` is the store. Take the shipment only when every line names the same one.
 2. **Its time.** Use the entry's `modified`, the moment it was submitted; a posting date can be typed. For the first day look at both, or an old shipment somebody edits today becomes a new one.
 3. **Nobody has begun.** Look for any entry whose `outgoing_stock_entry` is the shipment: submitted, saved or canceled. `per_transferred` rounds, so one unit of a hundred thousand reads as none.
-4. **The store has not counted since.** A **Stock Reconciliation** submitted after the shipment left, for that store and one of its items, may have put the goods in stock already. Receiving them would add them twice.
+4. **Nobody has counted the goods since.** A **Stock Reconciliation** submitted after the shipment left, for one of its items, may have put the goods in stock at the store already, or taken them out of the transit warehouse. Look at both places.
+5. **Nobody has moved them by another way.** A plain *Material Transfer* or *Material Issue* out of the transit warehouse does not name the shipment, so point 3 can't see it. Look for a submitted entry since the sending, with an empty `outgoing_stock_entry`, that took one of these items from there into this store, back to the sender, or out of stock. One that took them to another store was that store's.
 
 Read what somebody began, and what already has a record, before you count the pass's fifty. Shipments nobody will ever finish would otherwise take every turn.
 
@@ -60,13 +61,17 @@ The site refuses a receipt of more than was sent, but its check adds up the rece
 
 So look for a second receipt after you post, and again at each pass for a day, whether or not the manager has answered. A person's receipt always stands; cancel yours.
 
-A cancel can be refused, for example when the goods were sold meanwhile. Say so on your record, name the entry and give the site's words, keep a mark that the cancel is owed, and try again at each pass.
+**A count can arrive late too.** A store counts on paper in the evening, the shipment is received automatically at night, and the count is typed in next morning, dated the evening before. The site then adds the receipt on top of a count that had the goods. At each pass for a day, look for a count of these items at the store that was entered after your receipt and is dated before it, and take the receipt back.
+
+**Before you cancel, look whose receipt it is:** made by your app's own user, for the shipment your record names. Nothing else is yours to cancel.
+
+A cancel can be refused, for example when the goods were sold meanwhile. Say so on your record, name the entry and give the site's words, keep a mark that the cancel is owed, and try again at each pass. Look again first whether it is still owed: a person may have canceled their own receipt meanwhile, and yours is then the only one left.
 
 Canceling takes *Write* and *Cancel* on *Stock Entry*, and for batch or serial goods *Cancel* on *Serial and Batch Bundle*.
 
 ## The record, and who answers
 
-- **A workflow, born in its first state.** A site refuses a new record in any other, so the record is made *Receiving* and moved by the app: *To check*, or *Not received*. The messages go out on the change of state, so nobody is told of a shipment that is still being received.
+- **A workflow, born in its first state.** A site refuses a new record in any other, so the record is made *Receiving* and moved by the app: *To check*, or *Left to the store*. The messages go out on the change of state, so nobody is told of a shipment that is still being received.
 - **The app's steps are its own:** `"condition": "by_the_app"` ([a step only your app takes](approvals.md#a-step-only-your-app-takes)).
 - **A mark on every ending,** `finished_as`, so a record that the customer moves on after your last state stays finished.
 - **Copy the goods onto the record.** A manager who is held to one store can't open a stock entry whose lines name the transit warehouse.
@@ -88,6 +93,7 @@ When a receipt is canceled while its record waits at a step of the customer's ow
 
 - The app can't know whether the goods arrived. It books what was sent; a person checks.
 - Each shipment is tried once. What was refused is a person's to receive.
+- A second receipt or a late count is looked for during the day after the receipt, no longer.
 - A chain that sends its stock entries through an approval workflow: the app's entry is posted submitted, past those steps.
 - A shipment is taken within about 15 minutes of its time, fifty a pass.
 - **Removing the app** removes its records and the stores' settings. The receipts stay.

@@ -232,7 +232,7 @@ def entered_after(count: dict, sent_on, received_on) -> bool:
     """Was this count entered after the receipt, and dated between the sending and it? Its figure is then the store's stock at its own date, with these goods in it if they
     had come, and the receipt is added on top."""
     at, sent, received, saved = moment(count.get("posting_date"), count.get("posting_time")), when(sent_on), when(received_on), when(count.get("modified"))
-    return bool(at and sent and received and saved and saved > received and sent <= at <= received)
+    return bool(at and sent and received and saved and saved >= received and sent <= at <= received)
 
 
 def moved_out(rows: list, store: str, senders: set) -> tuple[list, str]:

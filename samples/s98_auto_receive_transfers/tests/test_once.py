@@ -135,6 +135,12 @@ class OnceTest(Shop):
         self.s.later()
         self.stands(("Receipt canceled", "Receipt canceled", 0), [], 0)
 
+    def test_a_count_entered_in_the_same_second(self):
+        self.s.work()
+        self.s.count("rake", hours=0, posted="2027-02-09", clock="20:00:00")
+        self.s.later()
+        self.stands(("Receipt canceled", "Receipt canceled", 0), [], 0)
+
     def test_other_receipts_are_not_in_the_way(self):
         """Another shipment of the same goods to the same store was received by hand, as it should be."""
         self.s.by_hand(self.s.ship(RAKE, hours=90))

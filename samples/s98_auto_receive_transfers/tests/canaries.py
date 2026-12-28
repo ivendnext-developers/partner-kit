@@ -92,6 +92,7 @@ CANARIES = [
     ("the second look", S, "(self.unanswered, self.owed, self.second_look, self.canceled)", "(self.unanswered, self.owed, self.canceled)", O + "test_a_second_receipt_that_shows_after_the_manager_answered"),
     ("a count entered late", S, "        if late:\n", "        if False:\n", O + "test_a_count_entered_after_it_was_received_and_dated_before"),
     ("and dated before", A, " and sent <= at <= received)", ")", O + "test_a_count_that_leaves_the_receipt_alone"),
+    ("in the same second", A, "saved >= received", "saved > received", O + "test_a_count_entered_in_the_same_second"),
     ("nine in the morning", A, ".split('.')[0]", "", O + "test_a_count_entered_at_nine"),
     ("a refused cancel is said", S, "        if words is None:\n            self.move(rec, atr.LEFT", "        if True:\n            self.move(rec, atr.LEFT", U + "test_a_cancel_the_site_refuses_is_said_and_tried_again"),
     ("and tried again", S, "(self.unanswered, self.owed,", "(self.unanswered,", U + "test_a_cancel_the_site_refuses_is_said_and_tried_again"),
