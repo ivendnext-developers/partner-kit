@@ -573,12 +573,5 @@
    "title": "Stamp cards",
    "job": "Customers"
   }
- ],
- "s98_auto_receive_transfers": [
-  {
-   "app": "ivendnext_atr",
-   "title": "Auto-receive transfers",
-   "job": "Stock"
-  }
  ]
 }
