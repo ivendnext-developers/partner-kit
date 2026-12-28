@@ -41,7 +41,7 @@ More: the [recipe](../../recipes/coupon_rules.md).
 1. Install *Customer segments*. In **Role Permissions Manager**, choose *Segment member* and give the role **PP CPN Integration** (*Coupon rules service*) **Read**. The package cannot give it: a site may not have the record type. Without it **Test connection** fails, in the site's own words about the secret or *Connect again*.
 2. Make the list and activate it. On the day the code goes out, **Pause** it, and only then export its members: while it is Active, customers join and leave it, and one who left is refused the code they were sent.
 3. Make the coupon an amount off. A till that is offline takes a percentage coupon unchecked where *Take Coupons Offline* is on.
-4. On the rule, type the segment's name, tick *Once for each customer* if each may use it once, save, and press **Check the list**: it says how many customers can use the coupon, or what to put right. A *System Manager* and a *Sales Manager* see the button; add another role on its **Retail Desk Action** record.
+4. On the rule, type the segment's name, tick *Once for each customer* if each may use it once, save, and press **Check the list**: it says how many customers can use the coupon, or what to put right. A *System Manager* sees the button, and a *Sales Manager* once the retailer gives that role rights on *Coupon rule*. Another role needs those rights and a row on the button's **Retail Desk Action** record.
 
 `CPN_SEGMENT_PREFIX` names the segments app the retailers installed: `IVENDNEXT SEG`, the App library's, unless you set another (`PP SEG` for the kit's S79). On your own server, set `IVN_LIST_SECRET` for the button (the secret `pp_cpn:sub:list` that the install hands back); without it the button alone does not answer.
 
