@@ -13,6 +13,7 @@ site refused and never the record. The name in *Tell* is never read.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 
@@ -33,22 +34,23 @@ class Files:
         self.out = {"files": 0, "failed": 0, "waiting": 0}
         self.anew: set = set()
         self.labels: list = []
+        self.wanted, self.records, self.zone = set(), {}, app.zone_of(app.SITE_DEFAULT_ZONE)
 
     # ── the stores ──
     def open(self) -> bool:
         """False: no store asks for a file (or the site is on a version that has none)."""
         try:
-            asked, records = self.app.together([
-                lambda: self.door.rows("Warehouse", ["name", "disabled", pf.LABEL_TICK, pf.SCALE_TICK], [["is_group", "=", 0]],
-                                       or_filters=[[pf.LABEL_TICK, "=", 1], [pf.SCALE_TICK, "=", 1]]),
-                lambda: self.door.rows(pf.FILE, HEAD, [])])
+            records = self.door.rows(pf.FILE, HEAD, [])
+            self.records = {(r["store"], r["kind"]): r for r in records}
+            self.wanted = {key for key, r in self.records.items() if r.get("made_at")}      # until the stores say which: those that have a file
+            asked = self.door.rows("Warehouse", ["name", "disabled", pf.LABEL_TICK, pf.SCALE_TICK], [["is_group", "=", 0]],
+                                   or_filters=[[pf.LABEL_TICK, "=", 1], [pf.SCALE_TICK, "=", 1]])
         except self.app.TenantError as e:
-            if e.code in self.app.NO_CHECKS:
-                return False
+            if e.code in self.app.NO_CHECKS and not (self.records and isinstance(e, self.app.KeyRefused)):
+                return False                            # a site that has price files is on a version that has them: its 403 is a right lost
             raise
         ticks = {pf.LABELS: pf.LABEL_TICK, pf.SCALES: pf.SCALE_TICK}
         self.wanted = {(w["name"], kind) for w in asked if not int(w.get("disabled") or 0) for kind, t in ticks.items() if int(w.get(t) or 0)}
-        self.records = {(r["store"], r["kind"]): r for r in records}
         if not self.wanted and not self.records:
             return False
         self.settings, warehouses, self.profiles = self.app.together([
@@ -87,6 +89,9 @@ class Files:
             try:
                 return "files" if work(record) else ""
             except Exception as e:                  # noqa: BLE001 — a store's own fault never stops the others' files
+                if isinstance(e, self.app.KeyRefused) and work != self.say_unread:
+                    with contextlib.suppress(self.app.TenantError):
+                        self.say_unread(record)
                 return self.failed(record["store"], record["kind"], e)
         for did in self.app.together([lambda r=r: one(r) for r in todo], most or self.app.STORES):
             if did:
@@ -122,12 +127,13 @@ class Files:
 
     def unread(self) -> None:
         """The app's role has lost a right: each file stays as it is and *Left out* says so, with its bell, until a pass can make it again."""
-        def one(record):
-            if (record.get("left_out") or "") == pf.NO_RIGHT:
-                return 0
-            state = {k: v for k, v in pf.state_of(record).items() if k != "whole"}       # a label file is then made whole again
-            return self.save(record["name"], {"left_out": pf.NO_RIGHT, "left_out_count": 1, "left_out_at": self.at().strftime(slp.STAMP), "state": json.dumps(state, ensure_ascii=False)})
-        self.each([r for key, r in sorted(self.records.items()) if key in self.wanted], one)
+        self.each([r for key, r in sorted(self.records.items()) if key in self.wanted], self.say_unread)
+
+    def say_unread(self, record: dict) -> int:
+        if (record.get("left_out") or "") == pf.NO_RIGHT:
+            return 0
+        state = {k: v for k, v in pf.state_of(record).items() if k != "whole"}           # a label file is then made whole again
+        return self.save(record["name"], {"left_out": pf.NO_RIGHT, "left_out_count": 1, "left_out_at": self.at().strftime(slp.STAMP), "state": json.dumps(state, ensure_ascii=False)})
 
     # ── the pass ──
     def small(self) -> None:

@@ -32,6 +32,9 @@ SH, PG = "test_shelf.RoundTest.", "test_page.PageTest."
 SC, LB, PS, SR = (f"test_files.{x}Test." for x in ("Scale", "Label", "Pass", "Script"))
 
 CANARIES = [
+    ("a lost right is said on the price file", S, "                files[site].unread()\n", "                pass\n", SC + "test_without_the_items_figures_the_scales_keep_their_file"),
+    ("one store's lost right is said too", FP, "                        self.say_unread(record)\n", "                        pass\n", LB + "test_each_right_taken_away_is_said_on_the_record_and_the_file_stands"),
+    ("a lost right on the stores is no old site", FP, "and not (self.records and isinstance(e, self.app.KeyRefused)):", "and True:", LB + "test_each_right_taken_away_is_said_on_the_record_and_the_file_stands"),
     ("a unit that did not come is a right lost, never no unit", S, "if gone := asked.left_out(got, fields):", "if gone := []:", SC + "test_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the warehouse's own list wins when a profile uses it", R,
      "        chosen = own if own in {p[\"selling_price_list\"] for p in mine} else mine[0][\"selling_price_list\"]",

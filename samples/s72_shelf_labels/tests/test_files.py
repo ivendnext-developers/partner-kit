@@ -396,6 +396,35 @@ class LabelTest(Base):
                          (["store,item,barcode,name,unit,price,currency", "Store 1,A,5000001,Apple juice 1L,Case,13.50,USD"], "2026-12-15 09:00:00.000000"))
         self.assertEqual(self.shop.said(pf.LABELS), ["1 item with a stock record here has no price, so not in the file:", "Candle: no price."])
 
+    def test_each_right_taken_away_is_said_on_the_record_and_the_file_stands(self):
+        """A label file and a scale file: whichever right the app's role has lost, *Left out* says so once and the next pass with it makes the file again."""
+        for kind, tick in ((pf.LABELS, pf.LABEL_TICK), (pf.SCALES, pf.SCALE_TICK)):
+            for right in ("Item", "Item Price", "Bin", "Warehouse", "POS Profile", "System Settings"):
+                if (kind, right) == (pf.SCALES, "Item Price"):
+                    continue                                            # a scale file's prices are the till's own
+                with self.subTest(kind=kind, right=right):
+                    self.setUp()
+                    self.shop.db["Warehouse"]["Store 1"].update({pf.SCALE_TICK: 0, pf.LABEL_TICK: 0, tick: 1})
+                    self.run_at("2026-12-15T09:00:00")
+                    was, real = dict(self.shop.file(kind)), {k: getattr(self.shop, k) for k in ("rows", "doc")}
+                    self.assertTrue(was["made_at"])
+
+                    def gate(verb, real=real, right=right):
+                        def go(doctype, *a, **k):
+                            if doctype == right:
+                                raise app.KeyRefused(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
+                            return real[verb](doctype, *a, **k)
+                        return go
+                    self.shop.rows, self.shop.doc = gate("rows"), gate("doc")
+                    self.run_at("2026-12-16T09:00:00")
+                    now, saves = self.shop.file(kind), len(self.shop.saves)
+                    self.assertEqual((now["price_file"], now["made_at"], now["left_out"]), (was["price_file"], was["made_at"], pf.NO_RIGHT))
+                    self.run_at("2026-12-16T10:00:00")
+                    self.assertEqual(len(self.shop.saves), saves)
+                    self.shop.rows, self.shop.doc = real["rows"], real["doc"]
+                    self.run_at("2026-12-16T11:00:00")
+                    self.assertEqual((self.shop.file(kind)["price_file"], self.shop.file(kind)["left_out"]), (was["price_file"], was["left_out"]))
+
     def test_the_currency_is_written_only_where_the_till_said_it(self):
         self.shop.new_till = False
         self.run_at("2026-12-15T09:00:00")
