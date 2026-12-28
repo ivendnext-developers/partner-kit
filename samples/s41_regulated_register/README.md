@@ -2,6 +2,8 @@
 
 A pharmacy keeps legal books for controlled medicine and poisons, and an inspector can ask for them at any time. This app keeps them. The same code keeps the register of any other regulated stock, such as liquor or tobacco. Each market's books are a **data set**: a file that says which book, which items, which movements, which columns and which printed layout. So a second market is a new data set file, with no code change. The app writes each line in the same save as the sale or the receipt, numbers it without a gap, and never edits it.
 
+![A Poisons Book page as Print book prints it: three numbered sales, each with the buyer's name and address, occupation and purpose](screenshots/02_poisons_book_page.png)
+
 ![The purchaser's slip for a Desk sale, printed from the sale: the Poisons Book's entry number, the item, the quantity and the date](screenshots/01_purchasers_slip.png)
 
 The first market is Kenya's three pharmacy books, in two data sets: the Poisons Book and the Prescription Book (`ke_pharmacy`), and the NPP Ledger Book (`ke_npp`), with the routing Kenya's law asks for. Seven more markets follow as data sets: Jordan, Nigeria, the UAE's Abu Dhabi, Saudi Arabia, Egypt, Ghana and Mexico. Every layout is a starting point, not certified for the country: a partner certifies it for a market, changes it, or adds a market.
