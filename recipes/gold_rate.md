@@ -42,7 +42,7 @@ Also:
 - **Write a row for each unit the item sells in.** On a list ticked *Price Not UOM Dependent*, a box with no price of its own rings at the price of one piece.
 - **Set *Packing Unit* to 0** on a row you take over, or the price holds only for whole packs.
 - **Use yesterday's row again** for today, so that the table does not grow by a row a day.
-- **Save through `bulk_update`,** 25 rows a call: its answer holds none of the retailer's records. ⚠ It answers 200 to a refusal: read `failed_docs`. A new row can only be made by the record API.
+- **Save through `bulk_update`,** 25 rows a call: its answer holds none of the retailer's records. ⚠ It answers 200 to a refusal: read `failed_docs`. On release 26.12.0 a new row can only be made by the record API; from release 27.1.0 [`insert_many`](../contracts/pages/one_figure.md#a-record-made-its-name-back) makes one too, and answers its name alone.
 - **Read only the rows you may change.** Ask for *customer*, *supplier* and *batch* not set, and filter by your own field on the item in the same read (`item_code.<your field>` `is` `set`).
 - ⚠ **iVendNext writes price rows too.** With *Auto insert Item Price if missing* on in Stock Settings, as it is on a new site, an order or a layaway plan for a customer with a price list of their own leaves a row there, with no end date. Show it to the retailer. Do not end it: another store may sell from that list.
 
