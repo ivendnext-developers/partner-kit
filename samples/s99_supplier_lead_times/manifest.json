@@ -20,23 +20,13 @@
      "label": "Order",
      "options": "Purchase Order",
      "in_list_view": 1,
-     "columns": 2,
-     "read_only": 1
-    },
-    {
-     "fieldname": "store",
-     "fieldtype": "Data",
-     "label": "Store",
-     "in_list_view": 1,
-     "columns": 2,
+     "columns": 3,
      "read_only": 1
     },
     {
      "fieldname": "ordered_on",
      "fieldtype": "Date",
      "label": "Ordered",
-     "in_list_view": 1,
-     "columns": 1,
      "read_only": 1
     },
     {
@@ -44,7 +34,7 @@
      "fieldtype": "Date",
      "label": "Required by",
      "in_list_view": 1,
-     "columns": 1,
+     "columns": 2,
      "read_only": 1
     },
     {
@@ -52,7 +42,7 @@
      "fieldtype": "Date",
      "label": "Received",
      "in_list_view": 1,
-     "columns": 1,
+     "columns": 2,
      "read_only": 1
     },
     {
@@ -64,19 +54,17 @@
      "read_only": 1
     },
     {
-     "fieldname": "late",
-     "fieldtype": "Check",
-     "label": "Late",
+     "fieldname": "how",
+     "fieldtype": "Data",
+     "label": "How it came",
      "in_list_view": 1,
-     "columns": 1,
+     "columns": 2,
      "read_only": 1
     },
     {
-     "fieldname": "short",
-     "fieldtype": "Check",
-     "label": "Short",
-     "in_list_view": 1,
-     "columns": 1,
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
      "read_only": 1
     }
    ]
@@ -150,7 +138,6 @@
      "fieldtype": "Select",
      "label": "State",
      "options": "Too few orders\nAs on record\nSlower than on record\nQuicker than on record",
-     "in_list_view": 1,
      "in_standard_filter": 1,
      "description": "By more than a fifth. Slower takes three orders, quicker takes six. Single items can still be wrong.",
      "read_only": 1,
@@ -181,9 +168,18 @@
     {
      "fieldname": "on_record",
      "fieldtype": "Int",
-     "label": "On record, in days",
+     "label": "Days on record",
      "in_list_view": 1,
      "description": "The lead time most of its items hold. One with none typed counts as your usual one, 7 days.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "takes",
+     "fieldtype": "Data",
+     "label": "Days it takes",
+     "in_list_view": 1,
+     "description": "Half of its orders came by then. Compare it with Days on record.",
      "read_only": 1,
      "no_copy": 1
     },
@@ -191,7 +187,6 @@
      "fieldname": "took",
      "fieldtype": "Data",
      "label": "Took",
-     "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1
     },
@@ -242,7 +237,7 @@
    "autoname": "format:{item}",
    "title_field": "item_name",
    "search_fields": "item_name,supplier,state",
-   "sort_field": "modified",
+   "sort_field": "state",
    "sort_order": "DESC",
    "track_changes": 1,
    "description": "Items whose lead time your deliveries say is wrong, with the reason. Save the proposed one, or tick Keep my figure.",
@@ -316,17 +311,16 @@
      "fieldname": "state",
      "fieldtype": "Select",
      "label": "State",
-     "options": "To decide\nTo save\nSaved\nNot saved\nChanged since\nKept",
+     "options": "To decide\nTo save\nTo put right\nSaved\nChanged since\nKept",
      "in_list_view": 1,
      "in_standard_filter": 1,
      "read_only": 1,
-     "no_copy": 1,
-     "description": "Changed since: somebody typed another lead time on the item. To use the proposed one after all, press the button on this item alone."
+     "no_copy": 1
     },
     {
      "fieldname": "note",
      "fieldtype": "Small Text",
-     "label": "What iVendNext said",
+     "label": "Note",
      "depends_on": "eval:doc.note",
      "read_only": 1,
      "no_copy": 1
@@ -338,7 +332,7 @@
     {
      "fieldname": "on_record",
      "fieldtype": "Int",
-     "label": "On record, in days",
+     "label": "Days on record",
      "in_list_view": 1,
      "description": "The item's own lead time. 0: none is typed.",
      "read_only": 1,
@@ -347,7 +341,7 @@
     {
      "fieldname": "proposed",
      "fieldtype": "Int",
-     "label": "Proposed, in days",
+     "label": "Days proposed",
      "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1

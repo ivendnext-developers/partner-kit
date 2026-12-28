@@ -44,7 +44,7 @@ Two suppliers may bring the same item. Go by the one who brings it most often.
 <a id="a-supplier"></a>
 ## A supplier
 
-One record a supplier, written each night: *On record* (what most of its items hold), *Took*, *Late*, *Short*, *Items to correct* and its latest twenty deliveries with their days, those still owed first, so that the buyer can check the figures. A notification rings the buyers when *State* becomes *Slower than on record*. A record's first save fires no *Value Change*, so nobody gets forty bells on the first night.
+One record a supplier, written each night: *Days on record* (what most of its items hold), *Days it takes*, *Took*, *Late*, *Short*, *Items to correct* and its latest twenty deliveries with their days, those still owed first, so that the buyer can check the figures. A notification rings the buyers when *State* becomes *Slower than on record*. A record's first save fires no *Value Change*, so nobody gets forty bells on the first night.
 
 <a id="an-item"></a>
 ## An item, and the buyer's answer
@@ -61,7 +61,7 @@ One record for each item whose lead time is wrong, with the reason in words. The
 
 - **Send the one field.** `bulk_update` with `{"doctype": "Item", "docname": …, "lead_time_days": 16}` changes nothing else, and its answer holds nothing of the item. A `PUT` answers with the whole item, its cost included. Never send an item back whole: its reorder levels go with it.
 - **Read the item again just before.** Save it only when it still holds the figure your proposal was made from. Otherwise leave it, and name it in the answer.
-- **`bulk_update` answers HTTP 200 for a refusal.** Read `failed_docs`. The words are for the last one alone, so save a refused item once more by itself to learn why, and show that to the buyer.
+- **`bulk_update` answers HTTP 200 for a refusal.** Read `failed_docs`. The words are for the last one alone, so save a refused item once more by itself to learn why, and show that to the buyer (*To put right*, with the words as its note).
 - **Write down that it was asked for before you save anything.** Desk waits ten seconds at most, and a supplier may have 400 items. The button saves for about six seconds and answers *Saved on 60 items; the other 340 are saved within five minutes*. The next pass finishes, also when the press broke off half way. Where you write it down only after the loop, as for ticked rows, promise nothing when a call breaks off: say *Press again*, and make a second press harmless.
 - **Give your records no `unique` field beside their name.** When the retailer renames a supplier, iVendNext changes the link in your record and leaves the record's own name. A new record under the new name is then refused, at every pass.
 - **Send `modified` with what the night writes** on records a person can edit. A buyer who ticked something meanwhile is not written over.

@@ -42,8 +42,8 @@ use_prefix("PP SLT")
 
 # a supplier's state
 AS, SLOWER, QUICKER, FEW = "As on record", "Slower than on record", "Quicker than on record", "Too few orders"
-# an item's: the first three still wait for something, the others are answered
-DECIDE, TO_SAVE, NOT_SAVED, SAVED, CHANGED, KEPT = "To decide", "To save", "Not saved", "Saved", "Changed since", "Kept"
+# an item's: the first three still wait for something (they begin with To, so the list, sorted by state, has them first), the others are answered
+DECIDE, TO_SAVE, NOT_SAVED, SAVED, CHANGED, KEPT = "To decide", "To save", "To put right", "Saved", "Changed since", "Kept"
 OPEN = (DECIDE, NOT_SAVED, TO_SAVE)
 
 
@@ -64,6 +64,7 @@ class Proposal(NamedTuple):
 class Summary(NamedTuple):
     took: str
     state: str
+    takes: str = ""                  # the middle, in days: what stands beside the record in the list
 
 
 def many(n: int, what: str) -> str:
@@ -111,7 +112,7 @@ def in_words(took: dict, record: int | None = None) -> str:
 
 def proposal(record: int, came, all_goods, names=None) -> Proposal | None:
     """What an item's lead time should be, and why; None where the record stands. ``came``: the item's own deliveries. ``all_goods``: a supplier's ``orders`` over all
-    its goods, for a record. ``names``: {supplier: the name people know}."""
+    its goods, for a record. ``names``: {supplier: the name people know}. The reason does not name the supplier: it stands beside it."""
     name = lambda who: (names or {}).get(who) or who                                                # noqa: E731
     by = {who: took for who in {c.supplier for c in came} if (took := orders((c for c in came if c.supplier == who), record))}
     if not by:
@@ -125,14 +126,14 @@ def proposal(record: int, came, all_goods, names=None) -> Proposal | None:
             return None
         days = min(days, middle(others, record))
     if longer(days, record):
-        why = f"{name(who)}: {in_words(by[who], record)}." + (f" All its goods: {in_words(others, record)}." if others else "")
+        why = f"{in_words(by[who], record)}." + (f" All its goods: {in_words(others, record)}." if others else "")
         return Proposal(math.ceil(days), who, why)
     slowest, count = max(c.days for c in came), sum(len(took) for took in by.values())
     if count < SURE or not sooner(slowest, record):
         return None
     everyone = {(w, o): x for w, took in by.items() for o, x in took.items()}
-    more = f" and {many(len(by) - 1, 'other supplier')}" if len(by) > 1 else ""
-    return Proposal(slowest, who, f"{name(who)}{more}: {in_words(everyone)}. No delivery took longer than {many(slowest, 'day')}.")
+    more = f", {many(len(by) - 1, 'other supplier')} included" if len(by) > 1 else ""
+    return Proposal(slowest, who, f"{in_words(everyone)}{more}. No delivery took longer than {many(slowest, 'day')}.")
 
 
 def summary(came, record: int) -> Summary:
@@ -142,11 +143,17 @@ def summary(came, record: int) -> Summary:
         return Summary("Received the day it was ordered: not counted" if came else f"No delivery in the last {DAYS} days", FEW)
     words = in_words(took, record)
     if len(took) < ENOUGH:
-        return Summary(words, FEW)
+        return Summary(words, FEW, str(math.ceil(middle(took, record))))
+    takes = str(math.ceil(middle(took, record)))
     if longer(middle(took, record), record):
-        return Summary(words, SLOWER)
+        return Summary(words, SLOWER, takes)
     quick = len(took) >= SURE and sooner(max(c.days for c in came), record)
-    return Summary(words, QUICKER if quick else AS)
+    return Summary(words, QUICKER if quick else AS, takes)
+
+
+def how(received, late, short) -> str:
+    """What became of one delivery, in the words the supplier's two counts have."""
+    return "Never came" if not received else ", ".join(w for w, on in (("late", late), ("short", short)) if on).capitalize() or "On time"
 
 
 def most(records) -> int:
@@ -158,6 +165,7 @@ def most(records) -> int:
 # ── an item's record, from one night to the next ─────────────────────────────────────────────────────────────────────
 
 ANSWERED = (SAVED, CHANGED, KEPT)
+TYPED = "Somebody typed another lead time on the item, and it stands. To use the proposed one after all, press the button on this item alone."
 STYLE_BACK = " Its style was saved since, which put the style's own lead time back on it: set the same on the style to keep it."
 
 
@@ -196,7 +204,7 @@ def settle(row: dict | None, typed: int | None, p: Proposal | None, today: str, 
     if state in (CHANGED, KEPT):
         if p and not stands(p.days, answered):
             return again(p, typed)
-        return {**here, **({} if state == row["state"] else {"state": state})}
+        return {**here, **({} if state == row["state"] else {"state": state, "note": TYPED if state == CHANGED else ""})}
     if not p:
         return None
     if (p.days, p.supplier, p.why) != (answered, row.get("supplier"), str(row.get("why") or "").removesuffix(STYLE_BACK)):

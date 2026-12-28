@@ -31,7 +31,8 @@ class NightTest(unittest.TestCase):
         self.assertEqual([b[k] for k in ("supplier_name", "on_record", "took", "state", "late", "short", "to_correct")],
                          ["Brindle Ltd", 7, "5 orders took 14 to 18 days, half of them 16 or more", "Slower than on record", 5, 0, 2])
         self.assertEqual([c[k] for k in ("on_record", "state", "late", "to_correct")], [14, "Quicker than on record", 0, 1])
-        self.assertEqual([(d["days"], d["late"], d["received_on"]) for d in b["deliveries"]][:2], [(18, 1, on(65, 18)), (17, 1, on(70, 17))])
+        self.assertEqual([(d["days"], d["how"], d["received_on"]) for d in b["deliveries"]][:2], [(18, "Late", on(65, 18)), (17, "Late", on(70, 17))])
+        self.assertEqual((b["takes"], c["takes"]), ("16", "4"))
         self.assertEqual({s.lead(i) for i in ("milk", "cream")}, {7})               # it writes nothing on an item by itself
         self.assertFalse([x for x in s.saves if x[0] == app.ITEM])
 
@@ -69,8 +70,8 @@ class NightTest(unittest.TestCase):
         look(s).work()
         b = s.line("Brindle")
         self.assertEqual((b["short"], b["late"]), (3, 7))
-        short = {d["purchase_order"]: d["received_on"] for d in b["deliveries"] if d["short"]}
-        self.assertEqual(short, {never: None, part: on(40, 16), closed: on(42, 16)})
+        short = {d["purchase_order"]: d["how"] for d in b["deliveries"] if d["how"] not in ("Late", "On time")}
+        self.assertEqual(short, {never: "Never came", part: "Late, short", closed: "Late, short"})
         t = s.line("Tarn")
         self.assertEqual([t[k] for k in ("took", "state", "short", "on_record")], ["No delivery in the last 90 days", "Too few orders", 1, 7])
 
@@ -206,7 +207,7 @@ class PressTest(unittest.TestCase):
         look(s).work()
         s.t[app.ITEM]["milk"]["lead_time_days"] = 12
         self.assertEqual(look(s).for_items(["milk"], BUYER).message()["body"], "Left (another typed since): Milk.")
-        self.assertEqual(s.change("milk")["on_record"], 12)
+        self.assertEqual((s.change("milk")["on_record"], s.change("milk")["note"]), (12, slt.TYPED))
         self.assertEqual((look(s).for_items(["milk"], BUYER).saved, s.lead("milk")), (1, 16))
 
     def test_a_supplier_whose_name_was_changed(self):
@@ -256,7 +257,7 @@ class PressTest(unittest.TestCase):
         s.refuse["cream"] = "Tax Category is needed"
         t = look(s).for_supplier("Brindle", BUYER)
         self.assertEqual((t.saved, t.refused, s.lead("milk"), s.lead("cream")), (1, ["Cream"], 16, 7))
-        self.assertEqual((s.change("cream")["state"], s.change("cream")["note"], s.line("Brindle")["to_correct"]), ("Not saved", "Tax Category is needed", 1))
+        self.assertEqual((s.change("cream")["state"], s.change("cream")["note"], s.line("Brindle")["to_correct"]), ("To put right", "Tax Category is needed", 1))
         s.refuse.clear()
         look(s).for_supplier("Brindle", BUYER)
         self.assertEqual((s.lead("cream"), s.change("cream")["note"]), (16, ""))

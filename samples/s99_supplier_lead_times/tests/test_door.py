@@ -82,11 +82,12 @@ class ManyTest(unittest.TestCase):
     def test_what_a_person_reads_when_the_site_does_not_answer(self):
         self.assertEqual(self.press(site=C)[1]["message"]["body"], app.NOT_SET_UP)
         self.svc.run()
-        for code, words in ((403, app.REFUSED), (None, app.SLOW)):
+        for code, words, title in ((403, app.REFUSED, "No lead time saved"), (None, app.SLOW, "Not finished")):
             def refuse(c=code):
                 raise app.SiteError("GET", c)
             self.worlds[A].before[("GET", slt.CHANGE)] = refuse
-            self.assertEqual(self.press()[1]["message"]["body"], words)
+            m = self.press()[1]
+            self.assertEqual((m["message"]["body"], m["message"]["title"], "refresh" in m), (words, title, code is None))
         self.svc.run()
         self.assertEqual(self.worlds[A].lead("milk"), 16)          # it was asked for: the next pass saves it
 

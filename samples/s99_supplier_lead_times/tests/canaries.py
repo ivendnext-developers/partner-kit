@@ -68,7 +68,7 @@ CANARIES = [
     ("saved meanwhile", S, 'put[row["name"]] = {**new, "modified": row["modified"]}', 'put[row["name"]] = new', P + "test_a_record_saved_during_the_night_is_not_written_over"),
     # a press
     ("among several, typed since", S, "if r[\"state\"] == slt.CHANGED and len(rows) > 1]", "if False]", P + "test_a_figure_typed_since_is_left_and_named"),
-    ("given up at once", S, '{"state": slt.CHANGED, "on_record": typed}', '{"state": slt.CHANGED}', P + "test_a_figure_typed_since_can_be_given_up_at_once"),
+    ("given up at once", S, '{"state": slt.CHANGED, "on_record": typed, "note": slt.TYPED}', '{"state": slt.CHANGED, "note": slt.TYPED}', P + "test_a_figure_typed_since_can_be_given_up_at_once"),
     ("its name now", S, 'next((r["supplier"] for r in self.site.rows(slt.SUPPLIER, ["supplier"], [["name", "=", name]])), name)', "name", P + "test_a_supplier_whose_name_was_changed"),
     ("two made one", S, "            if rows[r[\"item\"]] is not r:", "            if False:", P + "test_two_items_made_one_leave_one_record"),
     ("refused before", S, '["state", "in", [slt.DECIDE, slt.NOT_SAVED]]', '["state", "in", [slt.DECIDE]]', P + "test_what_was_refused_before_is_finished_too"),

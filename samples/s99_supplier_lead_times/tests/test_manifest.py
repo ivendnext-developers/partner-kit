@@ -46,6 +46,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(self.f[slt.SUPPLIER]["state"]["options"].split("\n"), [slt.FEW, slt.AS, slt.SLOWER, slt.QUICKER])
         self.assertEqual(set(self.f[slt.CHANGE]["state"]["options"].split("\n")), {*slt.OPEN, *slt.ANSWERED})
 
+    def test_the_list_of_items_has_those_that_wait_first(self):
+        self.assertEqual((self.d[slt.CHANGE]["sort_field"], self.d[slt.CHANGE]["sort_order"]), ("state", "DESC"))
+        self.assertEqual([n for n, x in self.f[slt.SUPPLIER].items() if x.get("in_list_view")], ["to_correct", "on_record", "takes", "late", "short"])      # a sixth is cut off on a laptop
+
     def test_the_rights_it_asks_for(self):
         rights = {(r["doctype"], r["role"][len(P) + 1:]): r["rights"] for r in M["role_rights"]}
         self.assertEqual(rights, {("Purchase Order", "Integration"): ["read"], ("Purchase Receipt", "Integration"): ["read"], ("Item", "Integration"): ["read", "write"], ("Item Variant Settings", "Integration"): ["read"],

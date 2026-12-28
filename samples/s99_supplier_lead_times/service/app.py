@@ -287,7 +287,7 @@ class Look:
                 put[r["item"]] = r
             else:                                # somebody typed another figure since: theirs stands
                 tally.changed.append(r["item_name"] or r["item"])
-                write[r["name"]] = {"state": slt.CHANGED, "on_record": typed}
+                write[r["name"]] = {"state": slt.CHANGED, "on_record": typed, "note": slt.TYPED}
         lost = self.site.save(ITEM, {i: {"lead_time_days": r["proposed"]} for i, r in put.items()}, SAVES) if put else {}
         for i, r in put.items():
             if i in lost:
@@ -490,8 +490,9 @@ class Look:
                     here[po, None, None] = {"purchase_order": po, "store": o.get("store") or "", "ordered_on": str(o["transaction_date"])[:10], "asked_by": str(o["asked"])[:10],
                                             "received_on": None, "days": None, "late": 0, "short": 1}
             latest = sorted(here.values(), key=lambda d: (d["short"], d["received_on"] or d["asked_by"], d["purchase_order"]), reverse=True)[:slt.SHOWN]
-            bodies[who] = {"supplier": who, "supplier_name": name, "on_record": rec, "took": s.took, "state": s.state, "late": len({d["purchase_order"] for d in here.values() if d["late"]}),
-                           "short": len(short.get(who, {})), "to_correct": still.get(who, 0), "deliveries": latest, "worked_out_on": now}
+            rows_ = [{**{k: v for k, v in d.items() if k not in ("late", "short")}, "how": slt.how(d["received_on"], d["late"], d["short"])} for d in latest]
+            bodies[who] = {"supplier": who, "supplier_name": name, "on_record": rec, "takes": s.takes, "took": s.took, "state": s.state, "late": len({d["purchase_order"] for d in here.values() if d["late"]}),
+                           "short": len(short.get(who, {})), "to_correct": still.get(who, 0), "deliveries": rows_, "worked_out_on": now}
         there = {r["name"] for r in self.site.rows(slt.SUPPLIER, ["name"], [])}
         for name in sorted(there - set(bodies)):
             self.site.delete(slt.SUPPLIER, name)
@@ -572,7 +573,7 @@ class Service:
                 tally = look.for_supplier(names[0], user) if doctype == slt.SUPPLIER else look.for_items(names, user)
             except SiteError as e:
                 log(press_failed=1, error=str(e))
-                return 200, warning(REFUSED if e.code in (401, 403) else SLOW)
+                return 200, warning(REFUSED) if e.code in (401, 403) else {**warning(SLOW, "Not finished"), "refresh": True}
             return 200, {"message": tally.message(), "refresh": True}
         finally:
             if door is not None:
@@ -635,8 +636,8 @@ class Refused(Exception):
     """The site takes no key of the app's, or refuses it a read it needs."""
 
 
-def warning(body: str) -> dict:
-    return {"message": {"title": "No lead time saved", "body": body, "level": "warning"}}
+def warning(body: str, title: str = "No lead time saved") -> dict:
+    return {"message": {"title": title, "body": body, "level": "warning"}}
 
 
 def pressed(body) -> tuple[str, list, str]:
