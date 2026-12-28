@@ -3,11 +3,12 @@
  "app": "pp_rfr",
  "prefix": "PP RFR",
  "title": "Refund rules",
- "version": "0.1.2",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "How the till may pay a refund back. A check before payment that judges refunds only: before the refund choices open, the retailer's server sends the refund, the methods the refund chooser offers and the sale it refunds with the methods that paid it. With Refund by the sale's own methods, the service takes off every offered method that did not pay the sale, other than the store credit method and the Always allowed ones, and refuses the refund when none would stay; and with Without its sale, only these methods, a return without its sale goes back only by those and the store credit method. One record of PP RFR Settings named Default; no record: every rule off. A sale is never judged. The service reads the settings with the app's integration user and writes nothing. The install makes the role PP RFR Integration; the retailer gives it to the app's integration user. The check is on from the install. When the service is down the refund goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "How the till may pay a refund back. Two checks before payment that judge refunds only: before the refund choices open, the retailer's server sends the refund, its lines, the methods the refund chooser offers and the sale it refunds with the methods that paid it. With Refund by the sale's own methods, the service takes off every offered method that did not pay the sale, other than the store credit method and the Always allowed ones, and refuses the refund when none would stay; with Without its sale, only these methods, a return without its sale goes back only by those and the store credit method. With No refund of a line sold at a discount, a return that holds such a line is refused, naming it. From one amount a manager signs in at the till; from another the refund waits for an approved Refund approval, a record with a workflow of its own that the retailer may change. One record of PP RFR Settings named Default; no record: every rule off. A sale is never judged. The service reads the settings, the refunds a sale has had and the approved requests with the app's integration user, and writes nothing. The install makes the role PP RFR Integration; the retailer gives it to the app's integration user. The checks are on from the install. When the service is down the refund goes on and is flagged for review. allowed_urls holds the programme bench's addresses; a partner writes its own.",
  "allowed_urls": [
-  "https://host.docker.internal:8125/rfr/check"
+  "https://host.docker.internal:8125/rfr/check",
+  "https://host.docker.internal:8125/rfr/approve"
  ],
  "doctypes": [
   {
@@ -67,6 +68,47 @@
      "label": "Without its sale, only these methods",
      "options": "PP RFR Method",
      "description": "A return without its sale goes back only by these and the store credit method. None: with Refund by the sale's own methods ticked, the Always allowed methods and store credit; else as today."
+    },
+    {
+     "fieldname": "sb_discounted",
+     "fieldtype": "Section Break",
+     "label": "Discounted lines"
+    },
+    {
+     "fieldname": "no_discounted",
+     "fieldtype": "Check",
+     "label": "No refund of a line sold at a discount",
+     "default": "0",
+     "description": "A return against its sale is refused while it holds a line sold with a line discount, a coupon, a promotion or a share of a discount off the whole sale; an exchange's returned line too. An order or a layaway plan canceled before its goods were handed over is still paid back."
+    },
+    {
+     "fieldname": "sb_amounts",
+     "fieldtype": "Section Break",
+     "label": "Approval by the refund's amount"
+    },
+    {
+     "fieldname": "till_from",
+     "fieldtype": "Currency",
+     "label": "Manager approves at the till from",
+     "options": "limit_currency",
+     "non_negative": 1,
+     "description": "From this amount a manager who is not the cashier signs in at the till. Blank or 0: nobody is asked. For every refund, type the smallest coin. Tick May ask for a manager's approval on Refund approvals in Retail Extension Subscription, or the refund goes on, flagged."
+    },
+    {
+     "fieldname": "desk_from",
+     "fieldtype": "Currency",
+     "label": "Refund approval in Desk from",
+     "options": "limit_currency",
+     "non_negative": 1,
+     "description": "From this amount a refund waits until a Refund approval for its sale is approved in Desk. A return without its sale is approved by a manager at the till instead: that needs the same tick on Refund approvals. Blank or 0: never."
+    },
+    {
+     "fieldname": "limit_currency",
+     "fieldtype": "Link",
+     "label": "The amounts are in",
+     "options": "Currency",
+     "mandatory_depends_on": "eval:doc.till_from || doc.desk_from",
+     "description": "Refunds in another currency are not judged by these amounts. The refunds a sale has had already count with the new one."
     }
    ],
    "permissions": [
@@ -94,6 +136,446 @@
      "print": 0,
      "email": 0
     }
+   ],
+   "description": "How a refund goes back, which lines are not refunded, and from which amount a person approves it."
+  },
+  {
+   "name": "PP RFR Refund Approval",
+   "autoname": "hash",
+   "track_changes": 1,
+   "description": "Raised when a refund is too large for the till alone. Once approved, the sale can be refunded up to its amount.",
+   "fields": [
+    {
+     "fieldname": "sale",
+     "fieldtype": "Link",
+     "label": "Sale",
+     "options": "POS Invoice",
+     "reqd": 1,
+     "in_list_view": 1,
+     "link_filters": "[[\"POS Invoice\", \"docstatus\", \"=\", 1], [\"POS Invoice\", \"is_return\", \"=\", 0]]",
+     "description": "The number the till named."
+    },
+    {
+     "fieldname": "amount",
+     "fieldtype": "Currency",
+     "label": "Amount",
+     "options": "currency",
+     "reqd": 1,
+     "non_negative": 1,
+     "in_list_view": 1,
+     "description": "All that may be refunded on this sale, with what it was refunded before: the amount the till named."
+    },
+    {
+     "fieldname": "reason",
+     "fieldtype": "Small Text",
+     "label": "Reason",
+     "reqd": 1
+    },
+    {
+     "fieldname": "cb_sale",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "fetch_from": "sale.set_warehouse",
+     "read_only": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1
+    },
+    {
+     "fieldname": "sold_on",
+     "fieldtype": "Date",
+     "label": "Sold on",
+     "fetch_from": "sale.posting_date",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale_total",
+     "fieldtype": "Currency",
+     "label": "Sale total",
+     "options": "currency",
+     "fetch_from": "sale.grand_total",
+     "read_only": 1
+    },
+    {
+     "fieldname": "currency",
+     "fieldtype": "Link",
+     "label": "Currency",
+     "options": "Currency",
+     "fetch_from": "sale.currency",
+     "read_only": 1
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "read_only": 1,
+     "hidden": 1,
+     "no_copy": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP RFR Requester",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP RFR Store Approver",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP RFR Head Office",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP RFR Integration",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  }
+ ],
+ "naming_rules": [
+  {
+   "document_type": "PP RFR Refund Approval",
+   "prefix": "PP-RFR-.YYYY.-",
+   "prefix_digits": 5
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP RFR Refund approval steps",
+   "document_type": "PP RFR Refund Approval",
+   "send_email_alert": 1,
+   "states": [
+    {
+     "state": "PP RFR Requested",
+     "allow_edit": "PP RFR Requester",
+     "workflow_builder_id": "1",
+     "update_field": "finished_as"
+    },
+    {
+     "state": "PP RFR Approved",
+     "allow_edit": "System Manager",
+     "workflow_builder_id": "2",
+     "update_field": "finished_as",
+     "update_value": "Approved"
+    },
+    {
+     "state": "PP RFR Rejected",
+     "allow_edit": "System Manager",
+     "workflow_builder_id": "3",
+     "update_field": "finished_as",
+     "update_value": "Rejected"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP RFR Requested",
+     "action": "PP RFR Approve",
+     "next_state": "PP RFR Approved",
+     "allowed": "PP RFR Store Approver",
+     "allow_self_approval": 0,
+     "condition": "doc.amount <= 1000",
+     "condition_words": "the amount is 1,000 or less",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP RFR Requested",
+     "action": "PP RFR Approve",
+     "next_state": "PP RFR Approved",
+     "allowed": "PP RFR Head Office",
+     "allow_self_approval": 0,
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP RFR Requested",
+     "action": "PP RFR Reject",
+     "next_state": "PP RFR Rejected",
+     "allowed": "PP RFR Store Approver",
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP RFR Requested",
+     "action": "PP RFR Reject",
+     "next_state": "PP RFR Rejected",
+     "allowed": "PP RFR Head Office",
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP RFR Approved",
+     "action": "PP RFR Reject",
+     "next_state": "PP RFR Rejected",
+     "allowed": "PP RFR Head Office",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 200
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 320
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 140
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 40
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-2",
+     "type": "transition",
+     "source": "action-2",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 260
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-3",
+     "type": "transition",
+     "source": "1",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-3",
+     "type": "transition",
+     "source": "action-3",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 400,
+      "y": 360
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-4",
+     "type": "transition",
+     "source": "1",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-3",
+     "type": "transition",
+     "source": "action-4",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-5",
+     "type": "transition",
+     "source": "2",
+     "target": "action-5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-3",
+     "type": "transition",
+     "source": "action-5",
+     "target": "3",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP RFR refund approval locked once decided",
+   "record_type": "PP RFR Refund Approval",
+   "kind": "locked_in_state",
+   "mode": "refuse",
+   "states": [
+    "PP RFR Approved",
+    "PP RFR Rejected"
+   ],
+   "locked_fields": [
+    "sale",
+    "amount"
+   ],
+   "message": "This request is decided: its sale and amount stay. Raise a new one."
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP RFR Refund approval decided",
+   "document_type": "PP RFR Refund Approval",
+   "event": "Value Change",
+   "value_changed": "finished_as",
+   "channel": "System Notification",
+   "condition": "doc.finished_as",
+   "subject": "Refund of {{ doc.sale }}: {{ doc.finished_as }}",
+   "message": "<p>{% if doc.finished_as == \"Approved\" %}The refunds of this sale, earlier ones included, may now come to {{ doc.get_formatted(\"amount\") }}. The cashier can try the refund again.{% else %}The sale cannot be refunded for this amount.{% endif %}</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "owner"
+    }
    ]
   }
  ],
@@ -103,6 +585,63 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/refund_rules.html#settings"
+  },
+  {
+   "doc_type": "PP RFR Refund Approval",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/refund_rules.html#approval-by-the-refunds-amount"
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP RFR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP RFR Requester",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP RFR Store Approver",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "POS Invoice",
+   "role": "PP RFR Head Office",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RFR Requester",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RFR Store Approver",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP RFR Head Office",
+   "rights": [
+    "select"
+   ]
   }
  ],
  "registered_applications": [
@@ -123,6 +662,14 @@
    "endpoint_url": "https://host.docker.internal:8125/rfr/check",
    "timeout_seconds": 3,
    "down_answer": "allow_and_flag"
+  },
+  {
+   "key": "approvals",
+   "point": "check",
+   "label": "Refund approvals",
+   "endpoint_url": "https://host.docker.internal:8125/rfr/approve",
+   "timeout_seconds": 3,
+   "down_answer": "allow_and_flag"
   }
  ],
  "translations": [
@@ -131,7 +678,20 @@
    "words": {
     "PP RFR Settings": "Refund rules settings",
     "PP RFR Method": "Refund method",
-    "PP RFR Settings feed": "Refund rules feed"
+    "PP RFR Settings feed": "Refund rules feed",
+    "PP RFR": "Refund rules",
+    "PP RFR Refund Approval": "Refund approval",
+    "PP RFR Refund approval steps": "Refund approval steps",
+    "PP RFR Requested": "Requested",
+    "PP RFR Approved": "Approved",
+    "PP RFR Rejected": "Rejected",
+    "PP RFR Approve": "Approve",
+    "PP RFR Reject": "Reject",
+    "PP RFR Requester": "Refund requester",
+    "PP RFR Store Approver": "Refund approver (store)",
+    "PP RFR Head Office": "Refund approver (head office)",
+    "PP RFR Integration": "Refund rules service",
+    "PP RFR Refund approval decided": "Refund approval decided"
    }
   }
  ]

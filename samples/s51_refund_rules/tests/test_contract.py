@@ -12,7 +12,7 @@ ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE.parent), str(HERE), str(ROOT / "tools" / "contracts"), str(HERE.parent / "service")]
 import check  # noqa: E402
 import refunds  # noqa: E402
-from test_rules import CARD, CASH, VOUCHER, context, line, rows, settings  # noqa: E402
+from test_rules import CARD, CASH, VOUCHER, context, cut, line, off, rows, settings, sold  # noqa: E402
 
 RUN = os.path.join(os.environ.get("BENCH_RUNS", "/nonexistent"), "appf_rfr.json")    # a recorded bench run
 
@@ -34,12 +34,17 @@ class ContractTest(unittest.TestCase):
                  "no sale": refunds.on_check(context(channel="none"), settings(without_sale=rows(CASH))),
                  "no sale none": refunds.on_check(context(channel="none", offered=[CARD]),
                                                   settings(without_sale=rows(VOUCHER), store_credit="")),
+                 "discounted": refunds.on_check(context(lines=[cut(discount_minor=-499)]), off(no_discounted=1)),
+                 "in Desk": refunds.on_check(context(grand=-25000), off(desk_from=250), sold()),
+                 "at the till": refunds.on_approval(context(grand=-25000), off(till_from=100), sold()),
+                 "at the till, no sale": refunds.on_approval(context(channel="none", grand=-25000), off(desk_from=100)),
                  "many": refunds.on_check(context(offered=[f"M{i}" for i in range(25)] + [CARD]), settings())}
         for name, out in cases.items():
             self.assertEqual(check.errors("partner_check", "answer", out), [], name)
         self.assertEqual(cases["allow"], {"verdict": "allow"})
         self.assertEqual(cases["exclude"]["verdict"], "allow")
-        self.assertEqual(cases["none"]["verdict"], "refuse")
+        self.assertEqual([cases[k]["verdict"] for k in ("none", "discounted", "in Desk", "at the till", "at the till, no sale")],
+                         ["refuse", "refuse", "refuse", "approve", "approve"])
 
     def test_a_bad_answer_is_caught_by_the_contract(self):        # the checker is live
         self.assertTrue(check.errors("partner_check", "answer", {"verdict": "allow", "exclude_tenders": ["Cash"]}))
