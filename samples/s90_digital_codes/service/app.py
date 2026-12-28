@@ -59,6 +59,7 @@ import threading
 import time
 import urllib.parse
 import zoneinfo
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -76,6 +77,8 @@ ROUTE, KEY = "/dgc/fulfil", "fulfil"
 SKEW_S = 300                         # a signed call older than this is refused
 CALL_S = 9.0                         # one call of the till's: it waits 10 seconds
 READ_S = 60.0                        # one read or write of a pass, where nobody waits
+AT_ONCE = 16                         # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+STOP_S = 15                          # a pass stops asking a site this long before its own time is up, and frees the site for the next one
 ROUNDS = 5                           # codes tried for one line in one call
 TURNS = 12                           # times one call reads its Code sale again
 CHOICE = 20                          # a batch's codes one is taken from, at random: busy tills reach for different ones
@@ -181,7 +184,7 @@ def tenant_of(url: str, key: str) -> Tenant:
 
 
 def log(**said) -> None:
-    print(json.dumps(said), flush=True)
+    print(json.dumps(said) + "\n", end="", flush=True)     # one write: a pass's threads share the log
 
 
 # ── a write that counts ──
@@ -692,17 +695,18 @@ class Service:
     # ── the schedule ──
 
     def run(self, job: str, seconds: float = 900) -> dict:
-        """One pass over every connected retailer. Each is claimed, so two copies never work one at once. ``hour`` and
-        ``night`` run those parts now, whatever the site's clock says."""
-        out, began = {}, self.now()
+        """One pass over every connected retailer, side by side. Each is claimed, so two copies never work one at once. ``hour``
+        and ``night`` run those parts now, whatever the site's clock says."""
+        out, began, until = {}, self.now(), time.monotonic() + seconds - STOP_S
         claimed = function.Claimed(self.store, seconds, kind=PASS) if self.app else None
-        sites = claimed.sites() if claimed else [self.site]
-        for site in sites:
+
+        def turn(site):
             try:
                 door = self.door(site, claimed)
                 if door is None:
                     out[site] = {"state": "not_set_up"}
-                    continue
+                    return
+                door.until = until
                 now = self.local(door, site, began)             # one clock for the run: a site late in it has its hour and its night too
                 p = Pass(door, now)
                 for part, due in ((PASS, True), (HOUR, job == HOUR or now.minute < 15), (NIGHT, job == NIGHT or (now.minute < 15 and now.hour == NIGHT_HOUR))):
@@ -714,11 +718,13 @@ class Service:
                 out[site] = p.did
             except TenantError as e:
                 out[site] = {"error": str(e)}
-            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass
+            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass
                 out[site] = {"error": type(e).__name__}
             finally:
                 if claimed:
                     claimed.release(site)
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            list(pool.map(turn, claimed.sites() if claimed else [self.site]))
         log(**{job: out})
         return out
 

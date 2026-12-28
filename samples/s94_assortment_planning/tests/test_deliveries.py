@@ -423,6 +423,36 @@ class SentTest(Out):
         self.run_pass(1)
         self.assertEqual((len(self.d.all(SE)), self.a(name)["how_far"], self.a(name)["needs_look"]), (7, "7 transfers: 7 drafts. Read at 06:00 on 13 Feb 2027.", ""))
 
+    def test_a_transfer_that_has_gone_is_read_by_the_next_pass(self):
+        name = self.example()
+        self.out("send", name=name)
+        one = next(iter(self.drafts(name).values()))
+        one["docstatus"] = 1
+        self.d._stamp(one)
+        self.run_pass()
+        self.assertTrue(self.a(name)["how_far"].startswith("7 transfers: 6 drafts, 1 submitted or received."), self.a(name)["how_far"])
+
+    def test_the_warehouses_list_names_the_shoe_the_color_and_the_size(self):
+        """*Charlotte 111*: of what, in which sizes? The warehouse could not pick from it."""
+        name = self.example(items=[self.ten, self.nine], receipt="")
+        got = self.out("picks", name=name)["list"]
+        hand = {(s["store"], x["item"]): s["gets"] for x in self.d.all(rng.ALLOCATION_ITEM) for s in x["stores"] if s["gets"]}
+        self.assertEqual({(s, i): q for s, _n, _c, _z, i, q in got}, hand)
+        about = {i: (self.d.t["Item"][self.d.t["Item"][i]["variant_of"]]["item_name"], *(a["attribute_value"] for a in self.d.t["Item"][i]["attributes"])) for i in (self.ten, self.nine)}
+        self.assertTrue(all((n, c, z) == about[i] for _s, n, c, z, i, _q in got), got[:3])
+        self.assertEqual([r[0] for r in got], sorted(r[0] for r in got))      # a store at a time, 9 before 10
+        both = [z for s in {r[0] for r in got} if len(z := [r[3] for r in got if r[0] == s]) == 2]
+        self.assertTrue(both and all(z == ["9", "10"] for z in both), both)
+        self.out("send", name=name)
+        self.assertEqual(sum(q for *_x, q in got), sum(x["qty"] for e in self.drafts(name).values() for x in e["items"]))
+
+    def test_a_list_too_long_to_copy_says_so(self):
+        import deliveries
+        was, deliveries.PICKS_MAX = deliveries.PICKS_MAX, 3
+        self.addCleanup(setattr, deliveries, "PICKS_MAX", was)
+        a = self.ask("out_picks", "deliver", name=self.example())
+        self.assertIn("too many to copy. Each store's transfer lists its own.", a["why"])
+
     def test_a_style_of_501_sizes_is_two_transfers(self):
         import deliveries
         for i in range(501):

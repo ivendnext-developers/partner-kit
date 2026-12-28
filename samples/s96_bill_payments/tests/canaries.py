@@ -53,6 +53,7 @@ CANARIES = [
     ("a mark answers its own question", S, 'mark = self.query(rec, bills.REFUND).get("finished_as")', 'mark = next((q["finished_as"] for q in self.door.rows(bills.QUERY, ["finished_as"], [["payment", "=", rec["name"]]], "name asc") if q["finished_as"]), None) or self.query(rec, bills.REFUND).get("finished_as")', P + "a_day_unsettled_asks_head_office_and_its_word_counts_only_while_it_is_unsettled"),
     ("an unsettled payment is asked of the biller before a person's word acts", S, "                if rec:\n                    self.bill.give_back(rec)\n                rec = self.bill.again(name)\n            if rec", "                rec = self.bill.again(name)\n            if rec", "test_service.PassTest.test_the_biller_is_asked_before_head_offices_word_acts"),
     ("a given-back payment comes off the day it went back", S, '**({"paid_day": day or self.today, "back_day": self.today} if was_paid or day else {})', '**({"paid_day": None} if was_paid or day else {})', K + "a_biller_that_gives_back"),
+    ("no money back in a pass with no time to ask the biller", S, "if rec[\"state\"] == bills.CANCEL_ASKED and self.bill.time_left() >= 1:", "if rec[\"state\"] == bills.CANCEL_ASKED:", P + "a_pass_with_no_time_left_to_ask_the_biller_gives_no_money_back"),
     # the check before payment
     ("a bill needs its lookup", R, "    if not named:\n        return refuse(LOOK_FIRST)\n", "", H + "each_slip_is_stopped_in_words_that_say_what_to_do"),
     ("only the newest lookup of the sale", S, 'order="creation desc", limit=1) if ref and named', 'order="creation asc", limit=1) if ref and named', C + "the_newest_lookup_of_this_sale_and_no_other"),
@@ -104,6 +105,8 @@ CANARIES = [
     ("an old call is refused", S, "abs(self.now() - int(stamp)) > SKEW_S", "False", X + "only_its_own_secret_and_a_fresh_stamp"),
     ("a test call reads nothing", S, "        if testcall.is_test(headers): ", "        if False: ", X + "only_its_own_secret_and_a_fresh_stamp"),
     ("no clear answer is a 503", S, '            return 503, {"error": "ask again"}', '            return 200, bills.refuse("no answer")', X + "no_clear_answer_is_a_503"),
+    ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", Y + "sites_that_do_not_answer_hold_up_no_other"),
+    ("a pass stops asking before its own time is up", S, "                door.until = until\n", "                door.until = None\n", Y + "sites_that_do_not_answer_hold_up_no_other"),
     ("one retailer's trouble stops no other", S, "            except Exception as e:      # noqa: BLE001 — one retailer's trouble", "            except ZeroDivisionError as e:      # one retailer's trouble", Y + "one_retailers_trouble_stops_no_other"),
     # the manifest
     ("finance reads no account number", MF, """     "role": "PP BIL Reader",

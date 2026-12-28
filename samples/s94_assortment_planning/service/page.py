@@ -18,7 +18,8 @@
     POST /rng/api/lines              lines put into the planner's change, or taken off it
     POST /rng/api/paste              rows of a spreadsheet: each difference from the range becomes a line
     POST /rng/api/start              the starting range of a category, from what its stores sold
-    POST /rng/api/send               *Send for approval*
+    POST /rng/api/check              what a change comes to and what needs a look, read before it is sent; nothing is written
+    POST /rng/api/send               *Send for approval*, with a word for the approver
     and the view *Buy*, in ``buyview.py``
 
 A person's store permissions are read at every call and kept to: the service signs in as the app's own user, so the site's
@@ -47,20 +48,21 @@ import testcall
 import buy
 import grid
 import rng
-from retailer import READERS, REPORT, Late, Site, TenantError, batches, by_names, together
+from retailer import READERS, REPORT, Late, Site, TenantError, Wrong, batches, by_names, together
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGES = {"/rng/plan": "plan", "/rng/look": "look", "/rng/deliver": "deliver", "/rng/otb": "otb", "/rng/otb-look": "otb_look", "/rng/week": "week"}         # extension_subscriptions[].key, by route
 HTML = {"/rng/deliver": "deliver.html", "/rng/otb": "budget.html", "/rng/otb-look": "budget.html", "/rng/week": "budget.html"}      # the others open page.html
 STATIC = {"": ("page.html", "text/html; charset=utf-8"), "page.js": ("page.js", "text/javascript; charset=utf-8"), "buy.js": ("buy.js", "text/javascript; charset=utf-8"), "copy.js": ("copy.js", "text/javascript; charset=utf-8"), "deliver.js": ("deliver.js", "text/javascript; charset=utf-8"), "budget.js": ("budget.js", "text/javascript; charset=utf-8"), "week.js": ("week.js", "text/javascript; charset=utf-8"), "page.css": ("page.css", "text/css; charset=utf-8"),
           "ivn-kit.css": ("ivn-kit.css", "text/css; charset=utf-8"), "ivn-kit.js": ("ivn-kit.js", "text/javascript; charset=utf-8")}      # the kit's own files, copied beside the page and pinned
-API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options", "worth", "beside")
-OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_who", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
+API = ("grid", "store", "item", "read", "prices", "lines", "paste", "start", "check", "send", "buy", "split", "first", "share", "curves", "colors", "own", "attributes", "options", "worth", "beside")
+OUT = ("out_receipts", "out_goods", "out_new", "out_work", "out_show", "out_stores", "out_who", "out_picks", "out_set", "out_send")      # the page *Send to stores* (deliveries.py), its own and nobody else's
 OTB = ("otb_read", "otb_set", "otb_lines", "otb_plan", "otb_plan_set", "otb_week", "otb_where")      # the page *Open to buy* (budgets.py) and its views *Make the budget* (making.py) and *By week* (trading.py)
 VERBS = {**dict.fromkeys(API, ("plan", "look")), **dict.fromkeys(OUT, ("deliver",)), **dict.fromkeys(OTB, ("otb", "otb_look")), **dict.fromkeys(("otb_week", "otb_where"), ("otb", "otb_look", "week"))}      # which pages may make a call
-WRITES = {**dict.fromkeys(("lines", "paste", "start", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), **dict.fromkeys(("otb_set", "otb_plan_set"), ("otb", "Budgets are typed by a range planner or an approver. You can read them."))}      # and the one that may write
+WRITES = {**dict.fromkeys(("lines", "paste", "start", "check", "send", "first", "share", "colors", "own"), ("plan", "Changes are made by a range planner. You can read the plan.")), **dict.fromkeys(("otb_set", "otb_plan_set"), ("otb", "Budgets are typed by a range planner or an approver. You can read them."))}      # and the one that may write
 CONTEXT_SKEW_S, SESSION_S, SESSION_TAG = 60, 12 * 3600, b"rng-session|"
 READ_FOR_S, REPORT_MOST_S = 18.0, 40.0                     # one call starts new stores for this long; the load balancer waits 60 seconds
+WORD_MAX = 1000                                            # letters of a word for the approver
 SEND_S = 25.0                                              # a change is worked out while the planner waits this long, then by the pass
 ROWS_MAX = 6000                                            # items the page shows at once
 CLUSTERS_MAX = 8
@@ -279,7 +281,7 @@ class RangePlan:
             for c, f in zip(clusters, figs):
                 state, others = cells.cluster(i, c)
                 cell = [state, f.get(i, 0)]
-                more = {**({"w": others} if others else {}), **({"own": {s: v for s, v in own[i].items() if s in seen.site.clusters[c]}} if i in own else {}), **fresh.get((i, c), {}), **({"colors": named} if (named := cells.colors(i, c)) else {})}
+                more = {**({"w": others} if others else {}), **({"own": {s: v for s, v in own[i].items() if s in seen.site.clusters[c]}} if i in own else {}), **fresh.get((i, c), {}), **({"colors": named} if (named := cells.colors(i, c)) else {}), **({"coming": sorted(cells.coming[i, c])} if (i, c) in cells.coming else {})}
                 row.append(cell + [{k: v for k, v in more.items() if v}] if any(more.values()) else cell)
                 any_ = any_ or i in f or bool(others)
             if any_ or i in busy or seen.live(r):
@@ -503,7 +505,13 @@ class RangePlan:
         cells = self.cells_of(door, seen, {i["name"] for i in items.values() if i}, change)
         mine = {(x["item"], "" if x.get("store") else x.get("cluster") or "", x.get("store") or ""): x["name"] for x in door.rows(rng.LINE, LINE, [["range_change", "=", change]]) if not x.get("color")} if change else {}
         starting = {"starting_range": 1, "reason": ALREADY_SELL} if body.get("starting") else {}      # her sheet is what the stores sell already
+        hues = {(x["item"], x.get("cluster") or "", x.get("store") or "") for x in door.rows(rng.LINE, LINE, [["range_change", "=", change]]) if x.get("color") and x["does"] == rng.ADD} if change else set()
+        by_color = lambda x: (x["item"], "" if x["store"] else x["cluster"], x["store"]) in hues or bool(not x["store"] and ((x["item"], x["cluster"]) in cells.coming or cells.colors(x["item"], x["cluster"])))      # noqa: E731 — in this change, in a colleague's, or in the range
         got = grid.pasted([[r[0], [r[1][k] if k < len(r[1]) else "" for k in keep], *r[2:]] for r in rows], heads, items, cells, seen.site.today, mine, seen.site.dates)
+        if twice := [x for x in got["put"] if x["does"] == rng.ADD and by_color(x)]:      # the style whole beside its colors is one shoe planned twice
+            names = {i["name"]: i.get("item_name") or i["name"] for i in by_names(lambda b: door.rows("Item", ["name", "item_name"], [["name", "in", b]]), {x["item"] for x in twice})}
+            got["put"] = [x for x in got["put"] if x not in twice]
+            got["wrong"] += [f"{names.get(x['item'], x['item'])} at {x['store'] or x['cluster']} is planned color by color: its colors stand as they are. To add the whole style too, press its cell" for x in twice]
         if got["put"] or got["drop"]:
             doc = self.draft(door, seen, body, f"Starting range: {rng.text(body.get('group'))}" if starting else f"{rng.text(body.get('group')) or 'Range'}, {rng.said(seen.site.today)}", **starting)
             change = doc["name"]
@@ -529,11 +537,49 @@ class RangePlan:
         door.insert_many([{"doctype": rng.LINE, "range_change": doc["name"], "does": rng.ADD, "item": i, "cluster": c, "from_date": seen.site.today.isoformat(), **more[(i, c)]} for i, c in put if (i, c) not in have])
         return {"change": doc["name"], "made": len(put)}
 
+    def page_check(self, door, seen: Seen, body: dict) -> dict:
+        """What the approver will read, for the planner before she sends it: worked out as the send works it out, from the sales her page has read where it has them all. ``ready`` 0: a line must be put right first."""
+        name, site = rng.text(body.get("change")), seen.site
+        doc = seen.may_change(name)
+        if doc.get("workflow_state") != rng.DRAFT or rng.num(doc.get("asked")):
+            refuse("This change was sent meanwhile. It is under Range change, on Planning.")
+        doc, every = {**doc, **seen.dates(body)}, self.lines(door, name)
+        items, out = site.items(self.named(site, every)), {"ready": 1, "look": [], "totals": "", "first": "", "starts_on": None, "stops_on": None, "budget": [], "reason": rng.text(doc.get("reason")), "later": ""}
+        wrong = self.wrong(doc, every, items, site) if every else ["It has no lines yet."]
+        if wrong or (too_many := self.too_many(doc, every, items, site)):
+            return {**out, "ready": 0, "look": wrong[:50] or [too_many]}
+
+        def as_read(stores: set, codes: set, first, last) -> dict | None:
+            period, (top, under) = seen.period(body, doc), self.whole(door, seen, site, every)
+            if period[1:] != (first, last) or top not in seen.under(seen.group(body)):
+                return None                                  # items of more than the group on the screen: the report itself is run
+            if seen.readings(seen.group(body), period, stores, figures=False)["told"]["left"]:
+                return None                                  # read before today: the send reads them anew, and may find another figure
+            got = self.reports(seen, site, seen.group(body), period, stores, codes, under)
+            return got if set(got) == stores else None
+        try:
+            lines, _typed, _first, _last, _report, _held, plan, first_, options = self.reckoned(door, site, doc, every, items, time.monotonic() + SEND_S, page=as_read)
+        except Late:
+            return {**out, "later": "It is too much to work out while you wait. What needs a look will stand on the change once it is sent."}
+        except Wrong as e:
+            return {**out, "ready": 0, "look": e.lines[:50]}
+        drafts = first_.change(plan) if first_ else {"first_orders": "", "to_draft": 0}
+        buys = self.bought_by(plan, first_, site, items, {x["item"] for x in lines})[0] if drafts["to_draft"] else {}
+        days = rng.first_days(plan)
+        try:
+            budget = self.page_beside(door, seen, {"change": name, "buys": [x for xs in buys.values() for x in xs]})["said"] if buys else []
+        except TenantError as e:                             # a budget never holds a change up
+            print(json.dumps({"budget_not_read": e.code or 0}), flush=True)
+            budget = ["What is open to buy could not be read just now. The change says it once it is sent."]
+        look = [re.sub(r"(type a share beside (?:it|them))", r"\1 on Buy", w) for w in rng.worst_first(self.to_look_at(doc, lines, items, plan, options))]
+        return {**out, "look": list(dict.fromkeys(look)), "totals": rng.totals(lines, site.clusters, options), "first": drafts["first_orders"],
+                "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "budget": budget}
+
     def page_send(self, door, seen: Seen, body: dict) -> dict:
         name, title = rng.text(body.get("change")), rng.text(body.get("title"))
         doc = seen.may_change(name)
         if doc.get("workflow_state") == rng.DRAFT and not rng.num(doc.get("asked")):      # compared with the days on the screen: its own, unless she picked others
-            door.update(rng.CHANGE, name, {**({"change_title": title[:140]} if title else {}), **seen.dates(body)})
+            door.update(rng.CHANGE, name, {**({"change_title": title[:140]} if title else {}), **({"reason": rng.text(body["reason"])[:WORD_MAX]} if isinstance(body.get("reason"), str) else {}), **seen.dates(body)})
         said, level = self.send(door, name, seen.user, SEND_S)
         after = door.doc(rng.CHANGE, name)
         return {"said": said, "level": level, "sent": int(after.get("workflow_state") != rng.DRAFT or bool(rng.num(after.get("asked")))), "waits": int(after.get("workflow_state") != rng.DRAFT), "look": rng.text(after.get("needs_look")).split("\n") if after.get("needs_look") else [],

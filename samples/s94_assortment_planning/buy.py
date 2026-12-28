@@ -747,7 +747,7 @@ def body(kind: str, source: str, store: str, company: str, lines: list, title: s
         rows.append({"item_code": p["item"], "qty": round(num(p["first_qty"]) / factor, 3), "warehouse": store, "schedule_date": day(p["first_by"]).isoformat(),
                      **({"uom": p["first_unit"], "conversion_factor": factor} if p.get("first_unit") else {}), **({"from_warehouse": source} if source else {})})
     return {"material_request_type": kind, "company": company, "transaction_date": today.isoformat(), "schedule_date": min(r["schedule_date"] for r in rows), rng.FIELD: change,
-            "title": f"Submit by {said(by)}: {store}, {'to send on, ' if lines[0].get('does') == rng.BUY else ''}{title}"[:140], "items": rows}
+            "title": f"{store}: {'to send on, ' if lines[0].get('does') == rng.BUY else ''}submit by {said(by)}, {title}"[:140], "items": rows}      # the store first: a list shows some twelve letters of it
 
 
 # ---- what became of it -----------------------------------------------------------------------------------------------------

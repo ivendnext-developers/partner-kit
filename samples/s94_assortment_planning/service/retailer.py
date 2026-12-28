@@ -41,6 +41,7 @@ class TenantError(Exception):
         self.words = words          # what the retailer's site says to a person, shown to that person and never logged
 
 
+TOUCHED_S = 15 * 60                  # how far back a pass looks for a request or a transfer somebody has just moved
 PRESS_S = 7.5                        # what a press may take: Desk waits 10 seconds
 
 
@@ -50,6 +51,14 @@ class Late(Exception):
 
 class Changed(Late):
     """A line was changed while the change was worked out: it starts again."""
+
+
+class Wrong(Exception):
+    """What must be put right on the lines before the change can be sent."""
+
+    def __init__(self, lines: list):
+        super().__init__(len(lines))
+        self.lines = lines
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -145,7 +154,8 @@ class Tenant:
         return lost
 
     def report(self, name: str, filters: dict, timeout: float = REPORT_S) -> list:
-        msg = self.call("run_report", timeout, report_name=name, filters=filters)
+        """The report's rows, run now: also once iVendNext has moved it to the background, as it does after one run of over 15 seconds, anyone's (S54's, a defect here is a defect there)."""
+        msg = self.call("run_report", timeout, report_name=name, filters=filters, ignore_prepared_report=1)
         if not isinstance(msg, dict) or msg.get("prepared_report") or not isinstance(msg.get("result"), list):
             raise TenantError(f"POST {name} -> no rows")
         return [r for r in msg["result"] if isinstance(r, dict) and r.get("item_code")]
@@ -214,6 +224,7 @@ class Site:
         self.week_starts = rng.text(system.get("first_day_of_the_week")) or "Sunday"      # iVendNext's own setting; Sunday as it ships
         self.dates = rng.text(system.get("date_format")).lower()      # how the site writes a date: mm-dd-yyyy
         self.weeks, self.mostly = {}, {}                     # filled by ``sold``
+        self.now = now
 
     # ---- reads ----
 
@@ -296,6 +307,12 @@ class Site:
         for r in rows:
             has.setdefault(r["style"], []).append(at[rng.text(r["attribute"]), rng.text(r["value"])])
         return out, has
+
+    def touched(self, doctype: str, field: str, names) -> set:
+        """Those of these of our records that a request or a transfer of the retailer's names in ``field``, saved in the last quarter of an hour: three passes, so that none slips between two. A person
+        who has just submitted one opens our record next. One that was deleted leaves nothing to find: the day's own look sees it."""
+        since = datetime.datetime.fromtimestamp(self.now - TOUCHED_S, self.zone).strftime("%Y-%m-%d %H:%M:%S")
+        return {r["ours"] for r in by_names(lambda b: self.door.rows(doctype, [f"{field} as ours"], [[field, "in", b], ["modified", ">", since]]), names)} if names else set()
 
     def group_of(self, groups: set) -> str:
         """The smallest item group that holds all of these: the report takes one, and reads less with it."""

@@ -68,7 +68,7 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 import buy  # noqa: E402
 import rng  # noqa: E402
-from orders import FirstOrders, Wrong  # noqa: E402
+from orders import MR, FirstOrders, Wrong  # noqa: E402
 from buyview import BuyView  # noqa: E402
 from page import PAGES, VERBS, RangePlan  # noqa: E402
 from deliveries import SendToStores  # noqa: E402
@@ -156,10 +156,9 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         if wrong:
             return self.put_right(door, name, wrong)
         stores = {s for x in lines for s in rng.scope(x, site.clusters)}
-        size = sum(len(rng.scope(x, site.clusters)) * len(items.opened(x["item"], x.get("color") or "")) for x in lines)
-        noted = self.noted(doc, lines)
-        if size > PAIRS_MAX and not noted:
-            return f"It is about {size:,} pairs of a store and a size, too many for one change. Send it for fewer clusters or fewer items at a time.", "warning"
+        size, noted = self.size_of(lines, items, site), self.noted(doc, lines)
+        if too_many := self.too_many(doc, lines, items, site):
+            return too_many, "warning"
         # from here a pass that looks in leaves it alone: its notices are being written
         doc = {**doc, **door.update(rng.CHANGE, name, {"asked_by": user, "needs_look": "", "progress": f"Being worked out from the sales of {rng.many(len(stores), 'store')}"})}
         if (noted or len(stores) <= FEW * within / PRESS_S and size <= SMALL) and time.monotonic() - start < within / 2:
@@ -170,6 +169,14 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
                 pass
         door.update(rng.CHANGE, name, {"asked": 1})
         return LATER.format(rng.many(len(stores), "store")), "info"
+
+    @staticmethod
+    def size_of(lines: list, items: rng.Items, site: Site) -> int:
+        return sum(len(rng.scope(x, site.clusters)) * len(items.opened(x["item"], x.get("color") or "")) for x in lines)
+
+    def too_many(self, doc: dict, lines: list, items: rng.Items, site: Site) -> str:
+        size = self.size_of(lines, items, site)
+        return f"It is about {size:,} pairs of a store and a size, too many for one change. Send it for fewer clusters or fewer items at a time." if size > PAIRS_MAX and not self.noted(doc, lines) else ""
 
     @staticmethod
     def wrong(doc: dict, lines: list, items: rng.Items, site: Site) -> list:
@@ -222,31 +229,13 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
 
     def work_out(self, door, site: Site, doc: dict, lines: list, items: rng.Items, end: float, read_by: float | None = None) -> tuple[str, str]:
         """The change opened into pairs, each store's notice written, and the change sent to its approver. ``read_by``: what is not read by then is left to the pass."""
-        name, today = doc["name"], site.today
-        last = rng.day(doc.get("sales_to")) or today - datetime.timedelta(days=1)
-        first = rng.day(doc.get("sales_from")) or last - datetime.timedelta(days=rng.DAYS - 1)
-        last = max(first, min(last, today - datetime.timedelta(days=1)))
-        read, (lines, typed) = {(x["name"], x["modified"]) for x in lines}, self.prepared(site, doc, lines, items)
-        named = self.named(site, lines)
-        codes = {z for i in named for z in (i, *items.opened(i))}
-        book, start = site.book({x["item"] for x in lines}), bool(rng.num(doc.get("starting_range")))
-        stores = {s for x in lines for s in rng.scope(x, site.clusters)}
-        for x in lines:                                      # a new item may start from the other stores of the group
-            if x["does"] != rng.OUT:
-                stores |= site.clusters.get(x.get("cluster") or "", set()).union(*(site.clusters[c] for c in book.member.get(x.get("store") or "", ())))
-        stores &= set(site.stores)
-        told = (lambda k: door.update(rng.CHANGE, name, {"progress": f"Reading sales: {k} of {rng.many(len(stores), 'store')}"})) if len(stores) > FEW else None
-        group = site.group_of({items.row[i].get("item_group") for i in codes if i in items.row})
-        leaving = {z for x in lines if x["does"] != rng.ADD for z in items.opened(x["item"])}
-        noted = self.noted(doc, lines)
-        held, levels, orders = ({}, {}, {}) if start else together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
-        report = {} if noted else site.sold(stores, group, first, last, codes, read_by or end, told)
-        # a starting range writes down what the stores already sell: nothing starts, nothing stops, so it has no pairs
+        name, read = doc["name"], {(x["name"], x["modified"]) for x in lines}
         try:
-            first_ = None if start else self.first_basis(door, site, doc, lines, items, report, first, last)
+            r = self.reckoned(door, site, doc, lines, items, read_by or end, lambda k, of: door.update(rng.CHANGE, name, {"progress": f"Reading sales: {k} of {rng.many(of, 'store')}"}))
         except Wrong as e:
             return self.put_right(door, name, e.lines)
-        plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last, site.mostly, first_)
+        lines, typed, first, last, report, held, plan, first_, options = r
+        start, noted = plan is None, self.noted(doc, lines)
         if first_ and first_.wrong:                          # a total its least and most do not let it share out
             return self.put_right(door, name, list(first_.wrong.values()))
         if time.monotonic() >= (read_by or end):
@@ -254,8 +243,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         if {(x["name"], x["modified"]) for x in self.lines(door, name)} != read:
             raise Changed
         self.drop_notices(door, name)
-        options = site.options(lines)
-        body, look = [], buy.not_asked(lines, items) + rng.over(options)
+        body, look = [], self.to_look_at(doc, lines, items, plan, options, rng.text(doc.get("asked_by")))
         for x in [] if noted else lines:
             figs, days = rng.shown(x["item"], rng.scope(x, site.clusters), items, report, first, last, x["color"]), {k: x[k].isoformat() if x[k] else None for k in ("from_date", "stop_on", "last_day")}
             auto = {k: days[k] for k in ("from_date", "stop_on") if days[k] and k not in typed[x["name"]]}
@@ -263,8 +251,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
                    **({"a_store_gets": gets} if buy.asks(x) and not buy.by_share(x) and (gets := buy.one_store(x)[0]) != rng.num(x.get("a_store_gets")) else {})}      # sizes typed for a store say its quantity
             if plan:
                 y = plan.of_line[x["name"]]
-                look += y["look"]
-                row.update({k: y[k] for k in ("with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "on_order")}, what_happens="\n".join([y["words"], *y["look"]]),
+                row.update({k: y[k] for k in ("with_level", "without_level", "level_least", "level_most", "qty_least", "qty_most", "on_order")}, what_happens="\n".join([y["words"], *y["look"], *rng.not_bought(plan, [x])]),
                            **({"in_stock": y["in_stock"]} if x["does"] == rng.OUT else {}))
             else:
                 row["what_happens"] = "The starting range: no level starts and none stops."
@@ -275,7 +262,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
             self.write_notices(door, site, doc, plan, items, held, end - 2 if read_by else None)
         drafts = first_.change(plan) if first_ else {"first_orders": "", "submit_by": None, "to_draft": 0}
         budget = self.against_budget(door, site, name, end) if drafts["to_draft"] else {"against_budget": "", "budget_on": ""}      # its notices say what it buys
-        days = {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (rng.JOIN, rng.LEAVE)}
+        days = rng.first_days(plan)
         door.update(rng.CHANGE, name, {
             "sales_from": first.isoformat(), "sales_to": last.isoformat(), "totals": rng.totals(lines, site.clusters, options),
             "starts_on": days[rng.JOIN], "stops_on": days[rng.LEAVE], "clusters_then": json.dumps({"lines": len(lines), "follows": self.follows(site, lines), "stores": {c: sorted(site.clusters[c]) for c in {x["cluster"] for x in lines if x.get("cluster")}}}),
@@ -296,6 +283,39 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
             return NOT_SENT, "warning"
         need = len(dict.fromkeys(look))
         return "Worked out and sent for approval." + (f" {rng.many(need, 'thing')} {'needs' if need == 1 else 'need'} a look: read {'it' if need == 1 else 'them'} on the change." if need else ""), "warning" if need else "success"
+
+    def reckoned(self, door, site: Site, doc: dict, lines: list, items: rng.Items, read_by: float, told=None, page=None) -> tuple:
+        """What a change comes to, with nothing written: (its lines ready, the days a person gave, the first and the last day of the sales, the stores' report, what is held, the plan, its first
+        orders, the clusters' options); no plan for a starting range, which writes down what the stores already sell. ``Wrong``: a line to be put right first. ``page``: for the planner who looks before she
+        sends: ``page(stores, codes)`` gives the sales as her page read them, or None where it has not; a size curve is not made for it."""
+        today = site.today
+        last = rng.day(doc.get("sales_to")) or today - datetime.timedelta(days=1)
+        first = rng.day(doc.get("sales_from")) or last - datetime.timedelta(days=rng.DAYS - 1)
+        last = max(first, min(last, today - datetime.timedelta(days=1)))
+        lines, typed = self.prepared(site, doc, lines, items)
+        codes = {z for i in self.named(site, lines) for z in (i, *items.opened(i))}
+        book, start = site.book({x["item"] for x in lines}), bool(rng.num(doc.get("starting_range")))
+        stores = {s for x in lines for s in rng.scope(x, site.clusters)}
+        for x in lines:                                      # a new item may start from the other stores of the group
+            if x["does"] != rng.OUT:
+                stores |= site.clusters.get(x.get("cluster") or "", set()).union(*(site.clusters[c] for c in book.member.get(x.get("store") or "", ())))
+        stores &= set(site.stores)
+        group = site.group_of({items.row[i].get("item_group") for i in codes if i in items.row})
+        leaving = {z for x in lines if x["does"] != rng.ADD for z in items.opened(x["item"])}
+        held, levels, orders = ({}, {}, {}) if start else together([lambda: site.held(codes), lambda: site.levels(codes), lambda: site.orders(leaving, stores)])
+        report = {} if self.noted(doc, lines) else (page and page(stores, codes, first, last)) or site.sold(stores, group, first, last, codes, read_by, (lambda k: told(k, len(stores))) if told and len(stores) > FEW else None)
+        wrong: dict = {}
+        first_ = None if start else self.first_basis(door, site, doc, lines, items, report, first, last, set(), wrong) if page else self.first_basis(door, site, doc, lines, items, report, first, last)
+        plan = None if start else rng.Plan(lines, items, site.clusters, site.stores, book, report, held, today, site.usual, levels, orders, last, site.mostly, first_)
+        if wrong or page and first_ and first_.wrong:
+            raise Wrong([f"{k}: {w}" for k, w in wrong.items()] + (list(first_.wrong.values()) if first_ else []))
+        return lines, typed, first, last, report, held, plan, first_, site.options(lines)
+
+    @staticmethod
+    def to_look_at(doc: dict, lines: list, items: rng.Items, plan: rng.Plan | None, options: dict, who: str = "") -> list:
+        """What a person should read before the yes: ``who`` planned it, for those who did not."""
+        look = buy.not_asked(lines, items) + rng.over(options)
+        return rng.not_bought(plan, lines, who) + look + [w for x in lines for w in plan.of_line[x["name"]]["look"]] if plan else look
 
     @staticmethod
     def drop_notices(door, change: str) -> None:
@@ -323,7 +343,7 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         """Everything a retailer has waiting, each piece on its own: one that fails is tried again by the next pass."""
         end, out = time.monotonic() + seconds, {}
         site = Site(door, self.now())
-        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.keep_budgets, self.keep_weeks, self.keep_worth, self.old_notices, self.old_readings, self.old_allocations):
+        for job in (self.taken_back, self.canceled, self.approved, self.follow_first, self.draft_first, self.carry_out, self.canceled_out, self.send_out, self.follow_out, self.past, self.moved_stores, self.read_asked, self.read_curves, self.work_asked, self.follow_moved, self.keep_budgets, self.keep_weeks, self.keep_worth, self.old_notices, self.old_readings, self.old_allocations):
             if time.monotonic() > end - SPARE_S:
                 out["later"] = job.__name__
                 break
@@ -646,7 +666,9 @@ class Service(RangePlan, BuyView, SendToStores, OpenToBuy, MakeBudget, TradingWe
         pending = [(rng.KEEP if rng.num(r.get("already")) else r["does"], r["day"]) for r in rows if r.get("does") and not r.get("result") and not rng.num(r.get("waits"))]
         waits, coming = (sum(int(rng.num(r["pairs"])) for r in rows if rng.num(r.get(k))) for k in ("waits", "first_open"))
         trouble = sum(int(rng.num(r["pairs"])) for r in rows if r.get("result") in (rng.NOT_STARTED, rng.NOT_STOPPED))
-        door.update(rng.CHANGE, change, {"how_far": rng.carried(pending, trouble, waits, coming)[:140], "carried_out": int(not pending and not trouble and not waits and not coming)})
+        asked = [rng.num(r["docstatus"]) for r in door.rows(MR, ["name", "docstatus"], [[rng.FIELD, "=", change], ["docstatus", "<", 2]])] if coming else []
+        begun = any(r.get("result") in (rng.STARTED, rng.STOPPED) for r in rows)
+        door.update(rng.CHANGE, change, {"how_far": rng.carried(pending, trouble, waits, coming, (asked.count(0), asked.count(1)), begun)[:140], "carried_out": int(not pending and not trouble and not waits and not coming)})
 
     @staticmethod
     def old_notices(door, site: Site, end: float) -> int:

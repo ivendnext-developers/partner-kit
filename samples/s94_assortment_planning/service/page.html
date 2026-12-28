@@ -152,6 +152,14 @@
   <div class="ivn-dialog-foot"><button class="ivn-btn" type="button" data-ivn-close="cancel">Cancel</button><button class="ivn-btn ivn-btn-primary" type="button" id="o-do">Save for this store</button></div>
 </dialog>
 
+<dialog class="ivn-dialog" id="d-send" aria-labelledby="n-title">
+  <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="n-title">Before it goes to the approver</h2></div>
+  <div class="ivn-dialog-body ivn-stack"><div id="n-body" class="ivn-stack" tabindex="0" role="region" aria-labelledby="n-title"></div>
+    <div class="ivn-field"><label class="ivn-label" for="n-word">A word for the approver</label><textarea id="n-word" class="ivn-textarea" rows="2" maxlength="1000" dir="auto"></textarea><span class="ivn-help">You may leave it empty. It stands on the change, under Reason.</span></div>
+  </div>
+  <div class="ivn-dialog-foot"><button id="n-back" class="ivn-btn" type="button" data-ivn-close="no">Go back</button><button id="n-do" class="ivn-btn ivn-btn-primary" type="button">Send for approval</button></div>
+</dialog>
+
 <dialog class="ivn-dialog" id="d-said" aria-labelledby="s-title">
   <div class="ivn-dialog-head"><h2 class="ivn-dialog-title" id="s-title"></h2></div>
   <div class="ivn-dialog-body ivn-stack" id="s-body"></div>

@@ -148,7 +148,7 @@ class BuyView:
         made = items.colors(x["item"])
         like, color = (x["similar_item"], x.get("similar_color") or "") if x.get("similar_item") else (x["item"], x["color"])
         week, cut = pace
-        out = {"words": f.get("words") or [], "look": y["look"], "week": round(week, 1 if week >= 1 else 2), "rate": week, "cut": buy.cut_words(cut) if cut else "", "called": items.named_as(x), "code": x["item"], "at": x.get("store") or x.get("cluster") or "", "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
+        out = {"words": f.get("words") or [], "look": y["look"] + rng.not_bought(plan, [x]), "week": round(week, 1 if week >= 1 else 2), "rate": week, "cut": buy.cut_words(cut) if cut else "", "called": items.named_as(x), "code": x["item"], "at": x.get("store") or x.get("cluster") or "", "whose": items.called(like) + (f", {color}" if color else ""), "colors": sorted(made.values()) if len(made) > 1 and not x["color"] else [],
                "likes": sorted(items.colors(x["similar_item"]).values()) if x.get("similar_item") else [], "names": list(dict.fromkeys(items.size_of(z) for z in sorted(sized, key=items.place))), "sized": int(bool(sized)), "bought": y.get("bought", 0.0), "bought_cost": y.get("bought_cost", 0.0),
                **{k: f.get(k) or 0 for k in ("a_store", "units", "sent", "made", "value", "cost", "buys", "buys_cost", "stores", "held_back")}, "sizes": [[w, q, round(float(curve.of(w)), 1) if curve else 0, int(bool(curve and w and curve.low(w)))] for w, q in f.get("sizes") or []]}
         if full and (f or curve):                            # also where it cannot be worked out yet: a new style nothing is known of has its shares typed here
@@ -213,7 +213,7 @@ class BuyView:
             was, rule = have[x["name"]], x.get("share_rule") or ""
             if "share_rule" in x:                            # another rule: its four figures, in place of the last one's
                 x["rule_filled"] = ""
-                x.update(buy.of_rule({}, self.rule(door, rule) or seen.refuse("This share rule was deleted meanwhile. Pick another.")) if rule else {})
+                x.update({**(buy.of_rule({}, self.rule(door, rule) or seen.refuse("This share rule was deleted meanwhile. Pick another.")) if rule else {}), **{k: x[k] for k in buy.OF_A_RULE if k in x}})      # sent with figures of its own: as the style's last color has them, typed over the rule's
             elif was.get("share_rule") and not was.get("rule_filled") and set(x) & set(buy.OF_A_RULE):      # named on the form or in a sheet: filled in now, and what was typed over it
                 x.update({**buy.of_rule(was, self.rule(door, was["share_rule"]) or {"name": was["share_rule"]}), **x})
         if new:

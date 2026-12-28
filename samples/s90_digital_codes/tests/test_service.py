@@ -530,6 +530,75 @@ class ManyTest(Quiet):
         store.claims["pass|b.example"] = 1
         self.assertNotIn("b.example", svc.run(app.PASS))
 
+    def many(self, doors: dict):
+        """The hosted service over ``{site: what gives its door}``."""
+        rec = {n: {"url": n, "secrets": {"user:x@y": "k:s", "app_x:sub:fulfil": n}} for n in doors}
+        return app.Service({"IVN_LIBRARY_APP": "app_x", "DGC_PREFIX": "PP DGC"}, store=Table(rec), tenants=lambda url, key: doors[url]())
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take the first call and say nothing until the third retailer's pass is over."""
+        over, waited, doors = threading.Event(), [], []
+
+        class Silent:
+            def __init__(self):
+                doors.append(self)
+
+            def doc(self, *a):
+                waited.append(over.wait(10))
+                raise app.TenantError("GET System Settings -> TimeoutError")
+        svc = self.many({"a.example": Silent, "b.example": Silent, "c.example": lambda: standin.Site().door("service")})
+        delete = svc.store.delete
+
+        def released(name):
+            delete(name)
+            if name == "pass|c.example":
+                over.set()
+        svc.store.delete = released
+        began = time.monotonic()
+        out = svc.run(app.PASS, 100)
+        self.assertEqual((waited, out["c.example"], out["a.example"]), ([True, True], {}, {"error": "GET System Settings -> TimeoutError"}))
+        self.assertEqual(svc.store.claims, {})
+        self.assertTrue(all(80 < d.until - began < 90 for d in doors), "a site's turn ends before the pass's own time is up")
+
+    def test_a_site_that_answers_too_late_puts_a_code_back_once(self):
+        """A canceled line's claimed code goes back on sale, and the site takes too long over it: whether that save landed or not,
+        the code is on sale once, and the next two lines get a code each."""
+        w, late = scenarios.stand_in(2), [None]
+
+        def door():
+            d = w.service()
+            if late[0] is None:
+                return d
+            update, landed = d.update, late[0]
+
+            def gone(*a, **k):
+                raise app.TenantError("GET -> out of time")
+
+            def slow(doctype, *a):
+                if landed or doctype != dc.CODE:
+                    got = update(doctype, *a)
+                if doctype != dc.CODE:
+                    return got
+                d.rows = d.doc = d.update = d.insert = gone
+                raise app.TenantError("PUT -> TimeoutError")
+            d.update = slow
+            return d
+        svc = self.many({"a.example": door})
+        svc.now = lambda: datetime.datetime.fromisoformat("2026-12-24T06:30:00+00:00").timestamp()       # half an hour after the calls, on the site's clock
+        for landed in (True, False):
+            line, code = w.line(), w.codes(status=dc.AVAILABLE)[0]
+            w.boss.insert(dc.SALE, {"line_key": line["key"], "state": dc.CANCELLED, "sale": line["sale"], "digital_code": code["name"]})
+            w.boss.update(dc.CODE, code["name"], {"status": dc.ISSUED, "line_key": line["key"], "sale": line["sale"]})
+            late[0] = landed
+            svc.run(app.PASS)
+            self.assertEqual(len(w.codes(status=dc.AVAILABLE)), 2 if landed else 1)
+            late[0] = None
+            svc.run(app.PASS)
+            self.assertEqual(len(w.codes(status=dc.AVAILABLE)), 2)
+        a, b = (w.ask(w.line()) for _ in "ab")
+        self.assertEqual((a[0], b[0], len(w.codes(status=dc.ISSUED))), ("issued", "issued", 2))
+        self.assertNotEqual(a[1], b[1])
+
     def test_a_call_is_answered_with_its_own_retailers_codes_and_only_under_its_own_secret(self):
         worlds, rec = {}, {}
         for n in ("a.example", "b.example"):

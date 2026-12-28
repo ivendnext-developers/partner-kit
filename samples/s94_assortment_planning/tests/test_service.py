@@ -249,7 +249,7 @@ class ChangeTest(Case):
         self.approve(c)
         self.assertEqual(self.d.row("OLD", "Oak Street"), (0, 0, 0, TODAY.isoformat()))
         self.d.t["Item"]["OLD"]["disabled"] = 1
-        self.assertEqual(self.c(c)["how_far"], "Not yet: reorder levels start on 23 Feb 2027.")
+        self.assertEqual(self.c(c)["how_far"], "Under way: reorder levels start on 23 Feb 2027.")
         self.run_pass(11)
         self.assertEqual(self.d.row("NEW", "Oak Street"), (7, 28, 0, None))
         # and a change sent once it is gone still reads what it sold
@@ -543,7 +543,7 @@ class ChangeTest(Case):
         self.assertEqual((said["joins"], said["leaves"], "Leaves your range" in said["summary"], "Ordering stops at the end of the season" in said["summary"]), (1, 0, False, True))
         self.run_pass(11)
         self.assertEqual(self.d.row("XMAS", "Oak Street"), (7, 28, 0, None))
-        self.assertEqual(self.c(c)["how_far"], "Not yet: ordering stops on 24 Mar 2027.")
+        self.assertEqual(self.c(c)["how_far"], "Under way: ordering stops on 24 Mar 2027.")
         self.run_pass(40)
         self.assertEqual(self.d.row("XMAS", "Oak Street"), (0, 0, 0, ahead(40)))
         (line,) = self.d.all(rng.RANGE)
@@ -802,6 +802,16 @@ class ChangeTest(Case):
         self.assertEqual((self.c(c)["workflow_state"], {p["day"] for p in self.pairs(c)}), (rng.WAITING, {ahead(21)}))
 
 
+class CountTest(Case):
+    def test_a_shoe_in_two_colors_is_one_item_as_its_stores_notices_count_it(self):
+        """*3 items join* was said of one shoe, beside a notice that said one."""
+        self.d.style("TR2", ("9",), ("Sand", "Slate"))
+        c = self.d.change("Two colors", ("Add", "TR2/Sand", "Main street"), ("Add", "TR2/Slate", "Main street"), ("Add", "TR2", "Oak Street"))
+        self.send(c)
+        self.assertEqual(self.c(c)["totals"], "Main street (3 stores): 1 item joins.\nOak Street: 1 item joins.")
+        self.assertEqual({x["joins"] for x in self.d.all(rng.NOTICE)}, {1})
+
+
 class WarehouseTest(Case):
     def setUp(self):
         super().setUp()
@@ -815,11 +825,12 @@ class WarehouseTest(Case):
     def test_stores_filled_from_a_warehouse_nobody_told_to_buy(self):
         c = self.d.change("New", ("Add", "NEW", "Main street", {"similar_item": "OLD"}))
         self.send(c)
-        self.assertIn("3 stores of these are filled from Central, which has no level for NEW and none in stock or on order: buy it for the warehouse first, or it cannot be sent.", self.c(c)["needs_look"])
+        self.assertIn("In the plan, not bought: NEW for 3 stores. Central has none of it in stock or on order and no level for it, and no first order is asked for here. Planned by dana@ace.example. Give it a first order, or buy it for the warehouse.", self.c(c)["needs_look"])
+        self.assertIn("In the plan, not bought: NEW for 3 stores.", self.d.all(rng.LINE, range_change=c)[0]["what_happens"])
         self.d.step(c, "Take back")
         self.d.level("NEW", "Central", 10, 50)
         self.send(c)
-        self.assertNotIn("filled from Central", self.c(c)["needs_look"])
+        self.assertNotIn("not bought", self.c(c)["needs_look"])
         self.d.step(c, "Approve")
         self.run_pass()
         self.assertEqual(self.d.t["Item"]["NEW"]["reorder_levels"][-1]["material_request_type"], "Transfer")
@@ -830,7 +841,20 @@ class WarehouseTest(Case):
         c = self.d.change("New", ("Add", "NEW", "Main street", {"similar_item": "OLD"}))
         self.send(c)
         self.assertEqual({p["store"]: p["request_type"] for p in self.pairs(c)}, {"Oak Street": "Purchase", "Pier 9": "Transfer", "Mill Road": "Purchase"})
-        self.assertIn("1 store of these is filled from Central", self.c(c)["needs_look"])
+        self.assertIn("In the plan, not bought: NEW for 1 store.", self.c(c)["needs_look"])
+
+    def test_all_that_nobody_bought_is_one_sentence_with_its_stores_and_who_planned_it(self):
+        """Four paragraphs said nearly the same thing of one shoe, a cluster each, and none said that it was planned and not bought."""
+        self.d.item("NEWER", warehouse="Central")
+        self.d.item("LOOSE")                                 # it names no warehouse
+        self.d.cluster("Small", "Pier 9")
+        lines = [("Add", "NEW", "Main street"), ("Add", "NEW", "Small"), ("Add", "NEWER", "Small"), ("Add", "LOOSE", "Pier 9")]
+        c = self.d.change("New", *((*x, {"similar_item": "OLD"}) for x in lines))
+        self.send(c)
+        look = self.c(c)["needs_look"].split("\n")
+        self.assertEqual(look[0], "In the plan, not bought: NEW for 3 stores, NEWER for 1 store. Central has none of them in stock or on order and no level for them, and no first order is asked for here. Planned by dana@ace.example. Give each a first order, or buy them for the warehouse.")
+        self.assertEqual([w for w in look[1:] if "bought" in w], [])
+        self.assertIn("1 store of these is filled by transfer, and LOOSE names no usual warehouse: whoever sends it chooses one.", look)
 
     def test_the_last_stores_a_warehouse_fills(self):
         self.d.level("OLD", "Central", 100, 500)

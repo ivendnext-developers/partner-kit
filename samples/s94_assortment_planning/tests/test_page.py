@@ -458,7 +458,7 @@ class ColorTest(PageCase):
 
     def test_somebody_elses_line_for_a_color_does_not_lock_the_style(self):
         self.d.change("Theirs", ("Add", "TR2/Sand", "Main street"))
-        self.assertNotIn("w", self.cell(self.grid(), "TR2")[2])
+        self.assertEqual((self.cell(self.grid(), "TR2")[2].get("w"), self.cell(self.grid(), "TR2")[2]["coming"]), (None, ["Sand"]))      # but the cell says so: the style whole beside it would be one shoe twice
 
 
 class PasteTest(PageCase):
@@ -501,6 +501,22 @@ class PasteTest(PageCase):
         self.assertEqual(len(self.lines()), 2)
         b = self.paste(["Main street"], ["RUNNER", ["No"], "", ""], ["PACK", ["Yes"], "", ""], change=a["change"])
         self.assertEqual((self.lines(), b["taken_off"], b["same"], b["put"]), ([], 2, 0, []))
+
+    def test_a_style_planned_by_color_is_not_pasted_whole_beside_its_colors(self):
+        self.d.style("TR2", ("9",), ("Sand", "Slate"))
+        c = self.d.change("Launch", ("Add", "TR2/Slate", "Main street"), asked_by=self.who)
+        a = self.paste(["Main street", "Small"], ["TR2", ["Yes", "Yes"], "", ""], ["RUNNER", ["Yes", ""], "", ""], change=c)
+        self.assertEqual(sorted((x["item"], x.get("color") or "", x["cluster"]) for x in self.d.all(rng.LINE, range_change=c)), [("RUNNER", "", "Main street"), ("TR2", "", "Small"), ("TR2", "Slate", "Main street")])
+        said = "TR2 at Main street is planned color by color: its colors stand as they are. To add the whole style too, press its cell"
+        self.assertEqual(a["wrong"], [said])
+        self.d.delete(rng.CHANGE, c)
+        for x in list(self.d.t[rng.LINE]):
+            self.d.delete(rng.LINE, x)
+        other = self.d.change("Theirs", ("Add", "TR2/Slate", "Main street"), asked_by="sam@ace.example")      # a colleague's
+        self.assertEqual((self.paste(["Main street"], ["TR2", ["Yes"], "", ""])["wrong"], len(self.d.all(rng.LINE))), ([said], 1))
+        self.approve(other) if hasattr(self, "approve") else None
+        self.range("TR2", color="Slate") if not self.d.all(rng.RANGE, item="TR2") else None      # and one in the range
+        self.assertEqual(self.paste(["Main street"], ["TR2", ["Yes"], "", ""])["wrong"], [said])
 
     def test_an_item_on_two_rows_is_one_line_and_the_later_row_stands(self):
         self.paste(["Main street"], ["RUNNER", ["Yes"], "", "2027-03-01"], ["RUNNER", ["Yes"], "", "2027-03-08"])

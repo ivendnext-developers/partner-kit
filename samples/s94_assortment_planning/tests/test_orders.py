@@ -87,7 +87,7 @@ class SaidTest(Firsts):
     def test_what_will_not_come_is_read_first_and_a_small_thing_many_lines_share_once(self):
         small = [f"TR2, {z}: in 3 stores the first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive. 9 at Oak Street: first 1, level 1, reorders 3." for z in ("Slate", "Sand")]
         look = [small[0], "TR2, Slate: RUNNER was not made in it, so 2 sizes start from Black, the color that sold most in these stores.", small[1], "LARK: no starting level in 2 stores. Nothing will be ordered for it there."]
-        self.assertEqual(rng.worst_first(look), [look[3], look[1], "The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: TR2, Sand, TR2, Slate. Each line says in how many stores."])
+        self.assertEqual(rng.worst_first(look), [look[3], look[1], "The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: TR2, Sand in 3 stores, TR2, Slate in 3 stores."])
         self.assertEqual(rng.worst_first([small[0], look[1]]), [look[1], small[0]])      # one line's stays as it is
         self.assertEqual(len(rng.worst_first([*small, *(x.replace("3 stores", "6 stores") for x in small)])), 1)      # the same colors in a second cluster
 
@@ -107,7 +107,7 @@ class DraftTest(Firsts):
         self.assertEqual({k: sorted((x["item_code"], x["qty"]) for x in v["items"]) for k, v in r.items()}, {("Purchase", s): sorted([(z9, 2), (z10, 4)]) for s in ("Oak Street", "Mill Road", "Pier 9")})
         one = r["Purchase", "Oak Street"]
         # in range from 14 March, a lead time of 7 days: submit by 7 March
-        self.assertEqual((one["title"], one["schedule_date"], one["docstatus"], one[rng.FIELD]), ("Submit by 7 Mar 2027: Oak Street, Launch", "2027-03-14", 0, c))
+        self.assertEqual((one["title"], one["schedule_date"], one["docstatus"], one[rng.FIELD]), ("Oak Street: submit by 7 Mar 2027, Launch", "2027-03-14", 0, c))
         x, d = self.line(c), self.c(c)
         self.assertIn("First order: 6 for each of 3 stores, 18 in all (9: 6, 10: 12). About 3 weeks of sales: RUNNER sells 2.2 a week in a store that has it. 2,160 USD at list price.", x["what_happens"])      # 78 and 39 in 26 weeks: 3 and 1.5; 2.25 on average
         self.assertEqual(d["first_orders"].split("\n"), ["18 units for 3 stores, 2,160 USD at list price.", "3 draft requests: 3 to buy. Your buyer submits them: nothing is ordered before that.", "Submit the first by 7 Mar 2027."])
@@ -237,7 +237,7 @@ class DraftTest(Firsts):
         self.d.step(c, "Approve")
         self.run_pass(9)                                     # 21 February
         r = self.requests(c)["Purchase", "Oak Street"]
-        self.assertEqual((r["title"], r["schedule_date"]), ("Submit by 21 Feb 2027: Oak Street, Launch", "2027-02-21"))
+        self.assertEqual((r["title"], r["schedule_date"]), ("Oak Street: submit by 21 Feb 2027, Launch", "2027-02-21"))
 
     def test_a_change_approved_weeks_late_says_so_and_waits_a_week_from_today(self):
         c = self.launch(where="Oak Street", days=20)         # to be submitted by 25 February
@@ -301,7 +301,7 @@ class LevelTest(Firsts):
         r = self.sent(c)["Purchase", "Oak Street"]["name"]
         self.run_pass(40)                                    # its day has long passed
         self.assertEqual([self.d.row(z, s) for z in (z9, z10) for s in ("Oak Street", "Mill Road", "Pier 9")], [None] * 6)
-        self.assertEqual(self.c(c)["how_far"], "Not yet: 6 lines of first orders not all arrived, 6 levels wait for their first order.")
+        self.assertEqual(self.c(c)["how_far"], "Under way: 3 requests submitted, goods still to come, 6 levels wait for their first order.")
         self.arrive(r, z9)
         self.run_pass(41)
         # Oak Street's own sales of the old size 9: 26 in 182 days, so 1 and 4; its size 10 has not come
@@ -416,14 +416,54 @@ class LevelTest(Firsts):
                 self.run_pass()
 
     def test_how_far_it_is_is_never_cut_inside_a_word(self):
-        said = rng.carried([(rng.JOIN, "2026-12-31"), (rng.LEAVE, "2027-08-16")], 0, 2241, 2283)
-        self.assertEqual((said, len(said) <= 140), ("Not yet: levels start on 31 Dec 2026 and ordering stops on 16 Aug 2027, 2,283 lines of first orders to come, 2,241 levels wait for them.", True))
+        days = [(rng.JOIN, "2026-12-31"), (rng.LEAVE, "2027-08-16")]
+        said = rng.carried(days, 0, 2241, 2283, (122, 104))
+        self.assertEqual((said, len(said) <= 140), ("Under way: 104 requests submitted, 122 still drafts, levels start on 31 Dec 2026 and ordering stops on 16 Aug 2027.", True))
+        self.assertTrue(all(len(rng.carried(days, 0, 2241, 2283, asked, begun)) <= 140 for asked in ((0, 0), (1122, 0), (0, 1122), (1122, 1104)) for begun in (True, False)))
+
+    def test_a_request_submitted_is_read_by_the_next_pass(self):
+        """Ten minutes after the buyer had submitted all ten, the change still told her to."""
+        c = self.launch()
+        self.approve(c)
+        self.assertEqual(self.c(c)["how_far"], "Under way: 3 requests drafted for a buyer to submit, 6 levels wait for their first order.")
+        first = self.requests(c)["Purchase", "Oak Street"]["name"]
+        self.d.submit(first)
+        self.d._stamp(self.d.t[MR][first])
+        self.run_pass()
+        self.assertEqual(self.c(c)["how_far"], "Under way: 1 request submitted, 2 still drafts, 6 levels wait for their first order.")
+        self.assertNotIn(first, self.c(c)["first_look"])
+        self.d.calls.clear()
+        for r in self.d.t[MR].values():                      # nothing has moved for an hour: nothing is read again
+            r["modified"] = "2027-02-12 05:00:00.000001"
+        self.run_pass()
+        self.assertEqual([k for k in self.d.calls if k[0] == "update" and k[1] == rng.CHANGE], [])
+
+    def test_two_changes_whose_requests_moved_take_turns(self):
+        """A pass begins none after a minute: were they read by name, the first would be read at each pass and the second not before tomorrow."""
+        a, b = self.launch(title="A"), self.launch(title="B", item="TR2/Sand")
+        for c in (a, b):
+            self.approve(c)
+            for r in self.requests(c).values():
+                self.d._stamp(self.d.t[MR][r["name"]])
+        from retailer import Site
+        read, was = [], self.svc.follow_change
+        self.svc.follow_change = lambda door, site, name, since, again=False: (read.append(name), was(door, site, name, since, again))
+        for late in (a, b):                                  # the one saved last waits
+            self.d._stamp(self.d.t[rng.CHANGE][late])
+            read.clear()
+            self.svc.follow_moved(self.d, Site(self.d, self.svc.now()), float("inf"))
+            self.assertEqual(read, [c for c in (a, b) if c != late] + [late])
+
+    def test_approved_with_no_request_yet_it_has_not_begun(self):
+        self.assertEqual(rng.carried([], 0, 6, 6), "Not yet: its first orders are still to be drafted, 6 levels wait for their first order.")
+        self.assertEqual(rng.carried([(rng.JOIN, "2027-02-20")], 0), "Not yet: reorder levels start on 20 Feb 2027.")
+        self.assertEqual(rng.carried([(rng.JOIN, "2027-02-20")], 0, begun=True), "Under way: reorder levels start on 20 Feb 2027.")
 
     def test_a_one_off_buy_is_carried_out_once_it_has_arrived(self):
         c = self.launch(where="Oak Street", start_levels=0)
         r = self.sent(c)["Purchase", "Oak Street"]["name"]
         self.run_pass(1)
-        self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Not yet: 2 lines of first orders not all arrived."))
+        self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Under way: 1 request submitted, goods still to come."))
         self.arrive(r)
         self.run_pass(2)
         self.assertEqual((self.c(c)["carried_out"], [self.d.row(z, "Oak Street") for z in self.new.values()]), (1, [None] * 4))
@@ -601,9 +641,9 @@ class MoveTest(Firsts):
         self.approve(c)
         r = self.requests(c)
         self.assertEqual({k: (v["items"][0]["qty"], v["items"][0].get("uom"), v["items"][0]["from_warehouse"], v["title"]) for k, v in r.items()},
-                         {**{(buy.TO_MOVE, s): (30, None, "Central", f"Submit by 23 Feb 2027: {s}, Honey") for s in ("Oak Street", "Mill Road", "Pier 9")},
+                         {**{(buy.TO_MOVE, s): (30, None, "Central", f"{s}: submit by 23 Feb 2027, Honey") for s in ("Oak Street", "Mill Road", "Pier 9")},
                           # 90 to send: 7.5 cases, so 8 of 12. Needed there 7 and 2 days before; its supplier takes 7 more
-                          (buy.TO_BUY, "Central"): (8, "Case", None, "Submit by 14 Feb 2027: Central, to send on, Honey")})
+                          (buy.TO_BUY, "Central"): (8, "Case", None, "Central: to send on, submit by 14 Feb 2027, Honey")})
         self.assertEqual(r[buy.TO_BUY, "Central"]["schedule_date"], "2027-02-21")
         x, look = self.line(c)["what_happens"], self.c(c)["needs_look"]
         self.assertIn("Central buys 96 to send 90. 6 more, to reach what the supplier sells.", x)
@@ -669,7 +709,7 @@ class MoveTest(Firsts):
         c = self.honey()
         self.approve(c)
         r = [x for x in self.d.all(MR) if x["items"][0]["warehouse"] == "Oak Street"]
-        self.assertEqual(sorted((x["title"], x["items"][0]["stock_qty"], len(x["items"])) for x in r), [("Submit by 14 Feb 2027: Oak Street, to send on, Honey", 60, 1), ("Submit by 23 Feb 2027: Oak Street, Honey", 36, 1)])
+        self.assertEqual(sorted((x["title"], x["items"][0]["stock_qty"], len(x["items"])) for x in r), [("Oak Street: submit by 23 Feb 2027, Honey", 36, 1), ("Oak Street: to send on, submit by 14 Feb 2027, Honey", 60, 1)])
         self.assertIn("4 draft requests: 2 to buy and 2 to move.", self.c(c)["first_orders"])
         self.assertEqual({p["request"] for p in self.pairs(c) if p["store"] == "Oak Street"}, {x["name"] for x in r})
 
@@ -711,7 +751,7 @@ class MoveTest(Firsts):
             if k == buy.TO_MOVE:
                 self.d.send_on(x["name"], "HONEY")
         self.run_pass(20)
-        self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Not yet: 1 line of first orders not all arrived."))
+        self.assertEqual((self.c(c)["carried_out"], self.c(c)["how_far"]), (0, "Under way: 4 requests submitted, goods still to come."))
         self.assertIn("120 bought for the warehouses that fill them.", self.c(c)["first_orders"])
 
     def test_a_level_waits_while_some_of_its_goods_are_on_the_road(self):
