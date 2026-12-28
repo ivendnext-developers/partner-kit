@@ -47,7 +47,7 @@ WHICH_NEW = "If the customer has another unit: " + TYPE_IT[0].lower() + TYPE_IT[
 NO_DATES = " The dates show once the unit is known."
 MOVED = "The customer exchanged {old} for {new} on {day} ({note}), and the plan moved to it."
 ENDED_BACK = "The plan came back on {day} ({note}). It covers nothing now."
-NOT_SOLD = ("{pick} is not a unit you have sold, or it has come back since. Check the number on the unit. If its sale is still on its way, wait: "
+NOT_SOLD = ("{pick} is not a unit you have sold, or it has come back since, or it is a sale of more than one product with no serial number. Check the number. If its sale is still on its way, wait: "
             "the app looks again by itself.")
 OTHERS = "This unit was sold to another customer, or to nobody by name. If it is the wrong one, a store manager changes Covers this serial number and saves."
 CHOSEN = "A person said which unit this plan covers. To correct it, a store manager changes Covers this serial number and saves."
