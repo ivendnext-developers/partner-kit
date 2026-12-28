@@ -55,8 +55,17 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(typed - set(lock["locked_fields"]), {"title", "collect_until", "swap_until", "tills", "customer_groups", "steps"})
         self.assertLessEqual(set(lock["locked_fields"]), typed)                             # never a field the site fills itself, or Pause would be refused
         held = {n for n, x in self.f[stc.CAMPAIGN].items() if x.get("read_only_depends_on") == "eval:doc.giving==1"}
-        self.assertEqual(held, {*lock["locked_fields"], "steps"})                           # a step's code is the coupon's own, copied at each save: the form holds the steps, no lock
+        self.assertEqual(held, {*lock["locked_fields"], "steps"} - {"company"})                           # a step's code is the coupon's own, copied at each save: the form holds the steps, no lock
         self.assertTrue(self.f[stc.STEP]["coupon_code"]["read_only"])
+        self.assertNotIn("read_only_depends_on", self.f[stc.CAMPAIGN]["company"])           # with the last till taken off it is asked for, and the rule then says to pause first
+
+    def test_no_company_is_filled_in_and_none_is_asked_for_beside_the_tills(self):
+        c, s = self.f[stc.CAMPAIGN]["company"], self.f[stc.STEP]
+        self.assertTrue(c["default"].startswith(":"))                                       # Desk then fills in nothing: a group's default is often its other company
+        self.assertEqual((c["depends_on"], c["mandatory_depends_on"], c.get("reqd")), ("eval:doc.tills==''", "eval:doc.tills==''", None))
+        self.assertFalse([n for n, x in s.items() if x.get("reqd")])                        # Tab leaves an empty line under Steps: it stops no save
+        for n in ("sec_wait", "sec_start"):
+            self.assertEqual(next(x for x in self.d[stc.CAMPAIGN]["fields"] if x["fieldname"] == n)["depends_on"], "eval:doc.giving==0 && doc.creation")
 
     def test_the_days_between_are_counted_before_they_are_judged(self):
         """Rules of one place run by their names, so *collects forwards* would judge the days of the save before."""

@@ -100,6 +100,16 @@ class RefuseTest(unittest.TestCase):
         both = eight(campaign(company="Other Co", tills=[{"pos_profile": standin.TILL}]), campaign(name="Theirs", title="Theirs", company="Other Co"))
         self.assertEqual(both.ask("HALF6"), "allow")                                                       # theirs runs beside it, at their own tills
 
+    def test_a_campaign_for_each_store_and_one_coupon(self):
+        """8 stamps at the mall, 6 at the airport. HALF6 swapped at the airport takes the airport's 6 and leaves the mall's 8."""
+        w = World(campaign(tills=[{"pos_profile": standin.TILL}]), campaign(name="Airport", title="Airport", tills=[{"pos_profile": "Airport Till"}]))
+        w.sale(160), w.sale(120, pos_profile="Airport Till")
+        self.assertEqual(w.ask("HALF6", till="Airport Till", sale="A"), "allow")
+        w.sale(10, lines=[CREAM], reward={"HALF6": [1]}, pos_profile="Airport Till", custom_mpos_sale_ref="a")
+        self.assertIn("holds 0 stamps", w.ask("HALF6", till="Airport Till", sale="B"))
+        self.assertEqual(w.ask("HALF6", sale="C"), "allow")
+        self.assertIn("holds 8 stamps", w.press())
+
     def test_start_reaches_the_next_customer(self):
         w = eight(campaign(giving=0))
         self.assertIn("not giving", w.ask("HALF6"))

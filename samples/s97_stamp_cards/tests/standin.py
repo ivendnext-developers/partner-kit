@@ -46,6 +46,7 @@ class World:
         self.customers = {"C-1": "Retail", "C-2": "Retail"}
         self.groups = [("All", 1, 8), ("Retail", 2, 5), ("Members", 3, 4), ("Staff", 6, 7)]
         self.item_groups = [("Goods", 1, 12), ("Beauty", 2, 7), ("Skincare", 3, 4), ("Serums", 5, 6), ("Grocery", 8, 9), ("Gift cards", 10, 11)]
+        self.looking = False
         self.meanwhile = None                       # called once, just before a card is saved: another till at the same moment
 
     # ---------- what happened at the tills ----------
@@ -114,9 +115,9 @@ class World:
             return [{"till": n, **{a: sum(r[b] for r in rs) for a, b in (("given", "stamps_given"), ("used", "rewards_used"), ("off", "taken_off"))}} for n, rs in sums.items()]
         if fields == [f"sum(`tab{stc.CARD}`.stamps_earned) as earned"]:
             return [{"earned": sum(d["stamps_earned"] for d in self.cards if all(self._holds(d, f) for f in json.loads(q["filters"]))) or None}]
-        if fields == [f"`tab{stc.CARD_TILL}`.stores_limit as own"]:             # what the site copied onto the card written last
+        if fields[0] == f"`tab{stc.CARD_TILL}`.stores_limit as own":             # what the site copied onto the card written last
             at = (max if q["order_by"] == "modified desc" else min)((d for d in self.cards if d.get("by_till")), key=lambda d: d["modified"], default=None)
-            return [{"own": at["by_till"][0]["stores_limit"]}] if at else []
+            return [{"own": at["by_till"][0]["stores_limit"], "modified": at["modified"]}] if at else []
         asked = {f.split(" as ")[0] for f in fields} | {f[-3] if len(f) == 3 else f"custom_coupons.{f[1]}" for f in json.loads(q["filters"])}
         if doctype in retailer.READS:
             assert asked <= retailer.READS[doctype], f"{doctype}: {asked - retailer.READS[doctype]} is not in READS"
@@ -173,7 +174,7 @@ class World:
 
         class Door(retailer.Site):
             def _call(self, path, timeout, query=None, body=None):
-                assert 0 < timeout <= app.READ_S
+                assert 0 < timeout <= (app.BUDGET["look"] if world.looking else app.READ_S)
                 return world.answer(path, query, body)
         self.at = [NOW]
         self.svc = app.Service({"IVN_SHOP_URL": "https://northgate.example", "IVN_SHOP_KEY": "k:s", "STC_PAGE_URL": PAGE,
@@ -201,7 +202,9 @@ class World:
 
     def look(self, name="Spring stamps"):
         """*Check campaign* pressed in Desk: (its level, its words)."""
+        self.looking = True
         code, out = self.post("look", {"point": "desk_action/1", "context": {"v": 1, "records": [{"doctype": stc.CAMPAIGN, "name": name, "fields": {"name": name}}], "inputs": {}, "user": "ellen@northgate.example"}})
+        self.looking = False
         return (out["message"]["level"], out["message"]["body"]) if code == 200 else code
 
     def earn(self, invoice, walk_in=False, till=TILL):

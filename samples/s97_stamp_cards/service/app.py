@@ -19,7 +19,7 @@ When the site cannot be read, or refuses the app's user, the check answers 503 a
 other coupons are not this app's to stop. The key says in words what to put right.
 
 ONE RETAILER (env or an env file): IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the app's user), IVN_CHECK_SECRET, IVN_KEY_SECRET, IVN_EARN_SECRET,
-              IVN_LOOK_SECRET
+              IVN_LOOK_SECRET (without it the button in Desk alone does not answer)
 MANY RETAILERS: IVN_LIBRARY_APP (the App library's id), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE
 STC_PREFIX (default PP STC) · STC_PAGE_URL (where customers reach this service's page; the links point there) · PORT (default 8080)
 
@@ -79,9 +79,9 @@ class Service:
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
-            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_CHECK_SECRET", "IVN_KEY_SECRET", "IVN_EARN_SECRET", "IVN_LOOK_SECRET"])
+            one = oneshop.settings(conf, ["IVN_SHOP_URL", "IVN_SHOP_KEY", "IVN_CHECK_SECRET", "IVN_KEY_SECRET", "IVN_EARN_SECRET"])
             self.name = urllib.parse.urlsplit(one["IVN_SHOP_URL"]).netloc.lower()
-            self.one = {CHECK: one["IVN_CHECK_SECRET"], KEY: one["IVN_KEY_SECRET"], EARN: one["IVN_EARN_SECRET"], LOOK: one["IVN_LOOK_SECRET"]}
+            self.one = {CHECK: one["IVN_CHECK_SECRET"], KEY: one["IVN_KEY_SECRET"], EARN: one["IVN_EARN_SECRET"], LOOK: oneshop.value(conf, "IVN_LOOK_SECRET")}
             self.door = (one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"])
 
     # ---------- whose call it is ----------
@@ -90,7 +90,7 @@ class Service:
         """(the retailer's site, the secrets ``point`` may be signed with, newest first, its door: None until it handed over a user's key). A site the service does
         not know has no secrets, and nothing of one retailer's is reached by another's name."""
         if not self.app:
-            return self.name, [self.one[point].encode()], self.site(*self.door)
+            return self.name, [self.one[point].encode()] if self.one[point] else [], self.site(*self.door)
         site = shops.site_of(site)
         record = self.store.get(site) if site else None
         secrets = shops.secrets_for(record, f"{self.app}:{self.app}_{KEY}" if point == KEY else f"{self.app}:sub:{point}")
@@ -104,7 +104,7 @@ class Service:
             s = end - self.clock()
             if s <= 0.05:
                 raise SiteError("out of time")
-            return min(READ_S, s)
+            return s if point == LOOK else min(READ_S, s)       # nobody waits at a till: a sum over many cards may take what is left
         return rest
 
     @staticmethod
@@ -113,6 +113,11 @@ class Service:
         with ThreadPoolExecutor(max_workers=READERS) as pool:
             going = [pool.submit(f) if f else None for f in calls]
             return [g.result() if g else None for g in going]
+
+    def tills(self, door, c: stc.Campaign, left, limits: bool = False) -> list[dict]:
+        """The tills that take part, a long list read side by side."""
+        parts = retailer.chunks(sorted(c.tills)) or [[]]
+        return [r for part in self.together(*(lambda p=p: door.tills(c, p, left, limits) for p in parts)) for r in part]
 
     def today(self) -> datetime.date:
         return datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date()
@@ -137,8 +142,8 @@ class Service:
         found = self.together(*(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in sorted(names))) if names else []
         return sorted((c for c in found if c.giving and not c.wrong and c.runs_at(till, company)), key=lambda c: (c.swap, c.name))
 
-    def work_out(self, door, c: stc.Campaign, customer: str, group: str | None, left, exchange=None, exponent: int = 2, company: str = "") -> tuple[stc.Card, bool, list]:
-        """(the customer's card, whether they take part, the documents read). ``group`` None: they do, and it was looked at. ``company``: the till's own that asks."""
+    def work_out(self, door, c: stc.Campaign, customer: str, group: str | None, left, exchange=None, exponent: int = 2) -> tuple[stc.Card, bool, list]:
+        """(the customer's card, whether they take part, the documents read). ``group`` None: they do, and it was looked at."""
         line_by_line = c.lists or c.units
         docs, rows, lines, coupons, goods, groups = self.together(
             lambda: door.docs(c, customer, left), lambda: door.coupon_rows(c, customer, left),
@@ -147,7 +152,6 @@ class Service:
             (lambda: door.tree("Item Group", left)) if c.item_groups else None,
             (lambda: door.tree("Customer Group", left)) if c.groups and group is not None else None)
         c.codes(coupons)
-        docs = c.own(docs, company)
         back, coming = stc.coming_back(exchange, docs, exponent)
         docs = docs + back
         look = [n for n in stc.returned_to_look_at(docs) if not back or n != back[0]["name"]]
@@ -245,7 +249,7 @@ class Service:
         for name, asked in by.items():
             c, first = known[name], code.get(asked[0], asked[0])
             card, takes_part, docs = self.work_out(door, c, customer, ctx.get("customer_group") or "", left,
-                                                   ctx.get("exchange_of"), exponent if isinstance(exponent, int) and 0 <= exponent <= 4 else 2, company)
+                                                   ctx.get("exchange_of"), exponent if isinstance(exponent, int) and 0 <= exponent <= 4 else 2)
             if not takes_part:
                 return stc.refuse(stc.NOT_HERE, code=first, title=c.title)
             need = sum(s.need for s in c.steps if s.coupon in asked)
@@ -292,13 +296,13 @@ class Service:
             if self.walk_in(door, customer, left):
                 return stc.message(stc.NO_CUSTOMER)
             giving = self.running(site, door, ctx.get("company"), ctx.get("pos_profile"), left)
-            return stc.key_answer(self.cards(door, site, page, giving, customer, None, left, str(ctx.get("sale_ref") or ""), ctx.get("company") or ""), self.today(), bool(giving))
+            return stc.key_answer(self.cards(door, site, page, giving, customer, None, left, str(ctx.get("sale_ref") or "")), self.today(), bool(giving))
         except SiteError as e:
             if e.code in (401, 403):
                 return stc.message(REFUSED, "warning")
             raise
 
-    def cards(self, door, site: str, secrets, giving: list[stc.Campaign], customer: str, group: str | None, left, sale: str = "", company: str = "") -> list[tuple]:
+    def cards(self, door, site: str, secrets, giving: list[stc.Campaign], customer: str, group: str | None, left, sale: str = "") -> list[tuple]:
         """Each of these campaigns the customer takes part in, with their card worked out and written, and what the rewards on this sale take. ``group``: the customer's
         own when the call names it."""
         named = [c for c in giving if c.groups]
@@ -309,7 +313,7 @@ class Service:
             giving = [c for c in giving if not c.groups or group in stc.groups_under(tree, c.groups)]
 
         def one(c):
-            card = self.work_out(door, c, customer, None, left, company=company)[0]
+            card = self.work_out(door, c, customer, None, left)[0]
             was = self.write(door, site, secrets, c, customer, card, left)
             return c, card, stc.on_this_sale(was.get("in_use"), sale)
         return self.together(*(lambda c=c: one(c) for c in giving[:RUNNING_MOST]))
@@ -326,8 +330,7 @@ class Service:
         giving = self.running(site, door, ctx.get("company"), ctx.get("pos_profile"), left)
         if ctx.get("walk_in") or not ctx.get("customer"):
             return {"verdict": "none", **({"lines": [stc.NO_NAME]} if any(c.start <= self.today() <= c.until for c in giving) else {})}
-        cards = self.cards(door, site, page, giving, ctx["customer"], ctx.get("customer_group") or "", left, company=ctx.get("company") or "")
-        return stc.earn_answer(cards, str(ctx.get("invoice") or ""))
+        return stc.earn_answer(self.cards(door, site, page, giving, ctx["customer"], ctx.get("customer_group") or "", left), str(ctx.get("invoice") or ""))
 
     # ---------- the button on a campaign, in Desk ----------
 
@@ -343,14 +346,16 @@ class Service:
         left = self.left(LOOK)
         try:
             c, rows = self.together(lambda: stc.campaign_of(door.campaign(name, left)), lambda: self.campaigns(site, door, left, 0))
-            terms, tills = lambda: door.coupons(sorted({s.coupon for s in c.steps}), left), lambda: door.tills(c, left)
+            mine = {s.coupon for s in c.steps}
+            shared = sorted({r["name"] for r in rows if r.get("coupon") in mine and r["name"] != name})
             more = (lambda: door.sums(name, left), lambda: door.earned(name, left), lambda: door.stores_limit(left)) if c.by_till else (None, None, None)
-            terms, tills, sums, earned, limit = self.together(terms, tills, *more)
+            terms, tills, sums, earned, limit, *others = self.together(
+                lambda: door.coupons(sorted(mine), left), lambda: self.tills(door, c, left, True), *more, *(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in shared))
         except SiteError as e:
             if e.code in (401, 403):
                 return stc.message(REFUSED, "warning", stc.LOOK_TITLE)
             raise
-        return stc.look_answer(name, c, rows, terms, tills, sums or [], stc.num(earned), stc.num(limit), self.today())
+        return stc.look_answer(name, c, dict(zip(shared, others)), terms, tills, sums or [], stc.num(earned), limit, self.today())
 
     # ---------- the customer's page ----------
 
@@ -378,8 +383,13 @@ class Service:
             c = stc.campaign_of(door.campaign(found["campaign"], left))
             if c.wrong or stc.page_of(c, 0, self.today())["state"] == "closed":
                 return 200, {"state": "closed", "title": stc.plain(c.title, 80)}
+            def stores():
+                try:
+                    return self.tills(door, c, left)
+                except SiteError:                       # the stamps are what the customer came for
+                    return []
             (card, _part, _docs), tills = self.together(
-                lambda: self.work_out(door, c, found["customer"], self.group_today(door, site, secrets, c, found["customer"], left), left), lambda: door.tills(c, left, one=True))
+                lambda: self.work_out(door, c, found["customer"], self.group_today(door, site, secrets, c, found["customer"], left), left), stores)
             if card.held != found.get("stamps_held"):
                 self.write(door, site, secrets, c, found["customer"], card, left, found)
             return 200, stc.page_of(c, card.held, self.today(), tills)

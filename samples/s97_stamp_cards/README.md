@@ -88,8 +88,10 @@ The tests: `python3 -m unittest discover -s samples/s97_stamp_cards/tests -p 'te
 - Offline the till takes a coupon only when *Take Coupons Offline* is on in **Retail Setting**, and then a percentage alone.
 - An order or a layaway plan earns, but the till says nothing after it: the key, the page and the card do.
 - The till sends its key no price and no coupon, so the key says what a stamp takes, not how many this sale will give, and counts a reward on the sale once the check has let it through.
-- A save cannot refuse another campaign's coupon: a save rule compares fields of one record, or one field across records, never the lines of two. **Check campaign** says it, and the tills refuse the coupon while both campaigns run.
-- *Stamp campaign results* and **Check campaign** add up the customers' cards. A card is worked out after each sale; a return shows at the customer's next look.
+- A save cannot refuse another campaign's coupon: a save rule compares fields of one record, or one field across records, never the lines of two. **Check campaign** says it, and where both campaigns run the tills refuse the coupon. Two campaigns with no till in common may share one: a reward takes stamps in the campaign of the till that gave it.
+- The key counts a reward on the sale from the check's last answer. When the cashier has taken the coupon off again, it says what the stamps are enough for without it.
+- *Stamp campaign results* and **Check campaign** add up the customers' cards. A card is worked out after each sale; a return shows at the customer's next look. A card last worked out before 0.2.0 has no line for a till yet: the button counts its stamps apart, and the report leaves it out.
+- The app has no right on **Retail Setting**. The site copies the stores' discount limit onto each card it saves, so **Check campaign** says of which day the limit is.
 - It sends no message. The retailer's administrator adds a notification on *Stamp card* with the site's own e-mail or SMS settings.
 
 ## Make it your own
@@ -100,12 +102,14 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ### 0.2.0
 
-- For the person who runs a campaign: after **Save** the form says that it is not running and what starts it; **Check campaign**; the coupon's code on the campaign; a sheet to print for the stores; the tills listed decide the company, which is asked for only when none is; an empty line under *Steps* is left out; what is locked while it runs cannot be typed in.
+- For the person who runs a campaign: after **Save** the form says that it is not running and what starts it; **Check campaign**; the coupon's code on the campaign; a sheet to print for the stores; the tills listed decide the company, which is asked for only when none is; an empty line under *Steps* is left out; what is held while it runs cannot be typed in.
 - For the cashier: the key counts a reward already on the sale, names the next one in the customer's words and says what this sale adds.
 - For the customer: the page names the company and the stores, shows amounts in their currency, and says what the stamps are worth now and what is still to spend.
 - Two tills with no POS Terminal are told apart by their POS days, never by the cashier, whom release 27.1.0 sends only to an app that asks.
 - The check reads the campaign side by side with its other first reads: one round of reads fewer.
-- Your copy needs one more secret, `IVN_LOOK_SECRET`, for the button's service. A site that updates is asked to agree to that service; the check, the key and the line after payment are as they were. The service answers sites on 0.1.0 as before.
+- On your own server, set one more secret, `IVN_LOOK_SECRET`, for the button; without it the button alone does not answer. A site that updates is asked to agree to that service; the check, the key and the line after payment keep their entries.
+- The service answers a site still on 0.1.0 too, with the new words on the key and the page: its customers then read the company and the stores there.
+- A reward takes stamps only in a campaign of the till that gave it, so a campaign for each store may share one coupon.
 
 ### 0.1.1
 

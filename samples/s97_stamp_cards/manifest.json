@@ -283,7 +283,7 @@
      "fieldtype": "Table",
      "label": "Tills",
      "options": "PP STC Till",
-     "description": "Pick each till that takes part. Its company is the campaign's. None listed: every till of the company you name below. Leave a closed till listed: taking it off takes back the stamps earned there."
+     "description": "Pick each till that takes part. Its company is the campaign's. None listed: every till of the company you name below. Leave a closed till listed: taking it off takes back the stamps earned there. Delete an empty line."
     },
     {
      "fieldname": "company",
@@ -293,8 +293,7 @@
      "description": "Asked only while no till is listed: every till of this company then takes part.",
      "depends_on": "eval:doc.tills==''",
      "mandatory_depends_on": "eval:doc.tills==''",
-     "default": ":POS Profile",
-     "read_only_depends_on": "eval:doc.giving==1"
+     "default": ":POS Profile"
     },
     {
      "fieldname": "col_who",
@@ -305,7 +304,7 @@
      "fieldtype": "Table",
      "label": "Customer groups",
      "options": "PP STC Customer Group",
-     "description": "With every group under each. None listed: every customer named on a sale."
+     "description": "With every group under each. None listed: every customer named on a sale. Delete an empty line."
     },
     {
      "fieldname": "sec_start",
@@ -315,8 +314,8 @@
     {
      "fieldname": "what_starts_it",
      "fieldtype": "Data",
-     "label": "Saved, and not running yet",
-     "default": "Choose Check campaign, then Start under Actions, at the top of the page.",
+     "label": "Saved, and not running",
+     "default": "At the top of the page, choose Check campaign, then Start under Actions. After a pause it is Resume.",
      "read_only": 1,
      "no_copy": 1,
      "print_hide": 1
@@ -406,7 +405,7 @@
      "in_list_view": 1,
      "read_only": 1,
      "columns": 2,
-     "description": "What the rewards took off, in the currency of that till's sales."
+     "description": "What the rewards took off, in the currency of that till's sales. A reward brought back in part counts whole."
     },
     {
      "fieldname": "limit_from",
@@ -1273,7 +1272,7 @@
    "name": "PP STC Campaign sheet",
    "doc_type": "PP STC Campaign",
    "print_format_type": "Jinja",
-   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ doc.title }}</h2>\n<p style=\"margin: 0 0 10px;\">{{ _(\"Collect\") }} {{ doc.get_formatted(\"collect_from\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"collect_until\") }} · {{ _(\"Rewards until\") }} {{ doc.get_formatted(\"swap_until\") if doc.swap_until else doc.get_formatted(\"collect_until\") }}</p>\n{% if not doc.giving %}<p style=\"margin: 0 0 10px;\"><b>{{ _(\"Not running yet: no till gives stamps for it.\") }}</b></p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"5\">\n<tr><th style=\"text-align: start;\">{{ _(\"Stamps\") }}</th><th style=\"text-align: start;\">{{ _(\"Code to type\") }}</th><th style=\"text-align: start;\">{{ _(\"Reward\") }}</th></tr>\n{% for s in doc.steps if s.coupon %}<tr><td>{{ s.stamps }}</td><td style=\"font-size: 14pt;\"><b>{{ ivn_value(\"Coupon\", name=s.coupon, field=\"coupon_code\") or s.coupon_code or s.coupon }}</b></td><td>{{ s.reward or \"\" }}</td></tr>\n{% endfor %}</table>\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"What earns a stamp\") }}</h4>\n<p style=\"margin: 0;\">{% if doc.count_by == \"Units bought\" %}{{ _(\"One stamp for each {0} units in one sale.\").format(doc.get_formatted(\"for_one\")) }}{% else %}{{ _(\"One stamp for each {0} spent in one sale.\").format(doc.get_formatted(\"for_one\")) }}{% endif %}{% if doc.most_a_sale %} {{ _(\"At most {0} a sale.\").format(doc.most_a_sale) }}{% endif %}</p>\n{% if doc.goods %}<p style=\"margin: 2px 0 0;\">{% if doc.goods_are == \"Only the goods listed\" %}{{ _(\"Only these goods count:\") }}{% else %}{{ _(\"These goods do not count:\") }}{% endif %} {% for g in doc.goods %}{{ g.item or g.item_group or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"At the till\") }}</h4>\n<ol style=\"margin: 0; padding-inline-start: 20px;\">\n<li>{{ _(\"Add the customer to every sale before you take the payment. Without a name a sale gives no stamps, and they cannot be added later.\") }}</li>\n<li>{{ _(\"For a reward, type its code under Discounts. The till takes it only for a customer who holds the stamps.\") }}</li>\n<li>{{ _(\"Stamps of a sale count once it is paid, from the next sale on.\") }}</li>\n<li>{{ _(\"To see what a customer holds, press Stamp card.\") }}</li>\n</ol>\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"Tills\") }}</h4>\n<p style=\"margin: 0;\">{% if doc.tills %}{% for t in doc.tills %}{{ t.pos_profile or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ _(\"Every till of {0}\").format(doc.company or \"\") }}{% endif %}</p>\n</div>"
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ doc.title }}</h2>\n<p style=\"margin: 0 0 10px;\">{{ _(\"Collect\") }} {{ doc.get_formatted(\"collect_from\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"collect_until\") }} · {{ _(\"Rewards until\") }} {{ doc.get_formatted(\"swap_until\") if doc.swap_until else doc.get_formatted(\"collect_until\") }}</p>\n{% if not doc.giving %}<p style=\"margin: 0 0 10px;\"><b>{{ _(\"Not running: no till gives stamps for it now.\") }}</b></p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"5\">\n<tr><th style=\"text-align: start;\">{{ _(\"Stamps\") }}</th><th style=\"text-align: start;\">{{ _(\"Code to type\") }}</th><th style=\"text-align: start;\">{{ _(\"Reward\") }}</th></tr>\n{% for s in doc.steps if s.coupon %}<tr><td>{{ s.stamps }}</td><td style=\"font-size: 14pt;\"><b>{{ ivn_value(\"Coupon\", name=s.coupon, field=\"coupon_code\") or s.coupon_code or s.coupon }}</b></td><td>{{ s.reward or \"\" }}</td></tr>\n{% endfor %}</table>\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"What earns a stamp\") }}</h4>\n<p style=\"margin: 0;\">{% if doc.count_by == \"Units bought\" %}{% if doc.for_one == 1 %}{{ _(\"One stamp for each unit in one sale.\") }}{% else %}{{ _(\"One stamp for each {0} units in one sale.\").format(\"%g\"|format(doc.for_one)) }}{% endif %}{% else %}{{ _(\"One stamp for each {0} spent in one sale.\").format(doc.get_formatted(\"for_one\")) }}{% endif %}{% if doc.most_a_sale %} {{ _(\"At most {0} a sale.\").format(doc.most_a_sale) }}{% endif %}</p>\n{% if doc.goods %}<p style=\"margin: 2px 0 0;\">{% if doc.goods_are == \"Only the goods listed\" %}{{ _(\"Only these goods count:\") }}{% else %}{{ _(\"These goods do not count:\") }}{% endif %} {% for g in doc.goods %}{{ g.item or g.item_group or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}\n{% if doc.customer_groups %}<p style=\"margin: 2px 0 0;\">{{ _(\"Only for these customer groups:\") }} {% for g in doc.customer_groups %}{{ g.customer_group or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"At the till\") }}</h4>\n<ol style=\"margin: 0; padding-inline-start: 20px;\">\n<li>{{ _(\"Add the customer to every sale before you take the payment. Without a name a sale gives no stamps, and they cannot be added later.\") }}</li>\n<li>{{ _(\"For a reward, type its code under Discounts. The till takes it only for a customer who holds the stamps.\") }}</li>\n<li>{{ _(\"Stamps of a sale count once it is paid, from the next sale on.\") }}</li>\n<li>{{ _(\"To see what a customer holds, press Stamp card.\") }}</li>\n</ol>\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"Tills\") }}</h4>\n<p style=\"margin: 0;\">{% if doc.tills %}{% for t in doc.tills %}{{ t.pos_profile or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ _(\"Every till of {0}\").format(doc.company or \"\") }}{% endif %}</p>\n</div>"
   }
  ],
  "reports": [

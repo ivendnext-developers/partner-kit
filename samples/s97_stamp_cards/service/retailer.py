@@ -30,14 +30,15 @@ DOC = ["name", "company", "pos_profile", "posting_date", "posting_time", "base_g
        "apply_discount_on", "total_qty", "is_return", "return_against", "transaction_mode", stc.PREVIOUS, "custom_deliver_against", "custom_mpos_sale_ref"]
 COUPON_ROW = ["name", "custom_coupons.coupon_name as coupon", "custom_coupons.item_row_reference as on_line", "custom_coupons.discount_amount as off"]
 TERMS = ["name", "coupon_code", "active", "discount_type", "discount_percent"]
-TILL_ROW = ["name", "company", "currency", "warehouse.warehouse_name as store", "custom_mpos_aggregate_discount_threshold as own_limit"]
+TILL_ROW = ["name", "company", "currency", "disabled", "warehouse.warehouse_name as store"]
+OWN_LIMIT = "custom_mpos_aggregate_discount_threshold as own_limit"
 LINE = ["name", "items.name as line", "items.idx as idx", "items.item_code as item_code", "items.item_group as item_group", "items.qty as qty",
         "items.base_amount as base_amount", "items.pos_invoice_item as of_line"]
 CARD = ["name", "card_number", "campaign", "customer", "customer_group", "stamps_held", "page_link", "in_use", "modified"]
 TLS = ssl.create_default_context()      # made once: it reads every certificate authority, which a small function would do again for each connection
 AHEAD = 5                               # opened beside the first read, once: six reads side by side are the most
 READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {*TERMS},
-         "POS Profile": {"customer", "disabled", *(x.split(" as ")[0] for x in TILL_ROW)}, "Warehouse": {"name", "custom_cash_customer"}, "Customer Group": {"name", "lft", "rgt"},
+         "POS Profile": {"customer", *(x.split(" as ")[0] for x in (*TILL_ROW, OWN_LIMIT))}, "Warehouse": {"name", "custom_cash_customer"}, "Customer Group": {"name", "lft", "rgt"},
          "Item Group": {"name", "lft", "rgt"}}
 
 
@@ -153,7 +154,7 @@ class Site:
         return got["data"]
 
     def _mine(self, c: stc.Campaign, customer: str) -> list:
-        """With tills listed the company is theirs (``Campaign.own`` keeps to it), so it is not asked by the one that stands on the campaign."""
+        """With tills listed they alone say what counts, whatever company stands on the campaign."""
         return [["customer", "=", customer], *([] if c.tills else [["company", "=", c.company]]), ["docstatus", "=", 1], ["posting_date", ">=", c.start.isoformat()]]
 
     def docs(self, c: stc.Campaign, customer: str, left) -> list[dict]:
@@ -178,11 +179,11 @@ class Site:
     def coupons(self, names: list[str], left) -> list[dict]:
         return [r for part in chunks(names) for r in self.rows("Coupon", TERMS, [["name", "in", part]], left)]
 
-    def tills(self, c: stc.Campaign, left, one: bool = False) -> list[dict]:
-        """The tills that take part, each with its store, its company, its currency and its own discount limit. ``one``: any one of them will do when none is listed."""
-        if c.tills:
-            return [r for part in chunks(sorted(c.tills)) for r in self.rows("POS Profile", TILL_ROW, [["name", "in", part]], left)]
-        return self.rows("POS Profile", TILL_ROW, [["company", "=", c.company], ["disabled", "=", 0]], left, limit=int(one))
+    def tills(self, c: stc.Campaign, names: list[str], left, limits: bool = False) -> list[dict]:
+        """Tills that take part, each with its store, its company and its currency: ``names`` of the ones listed; with none listed, one of the company's, or for their own
+        discount ``limits`` all of them."""
+        at = [["name", "in", names]] if names else [["company", "=", c.company], ["disabled", "=", 0]]
+        return self.rows("POS Profile", [*TILL_ROW, *([OWN_LIMIT] if limits else [])], at, left, limit=0 if names or limits else 1)
 
     def sums(self, campaign: str, left) -> list[dict]:
         """What each till gave and took in a campaign, added up by the site from the customers' cards. A sum over a table's rows names the table whole."""
@@ -201,10 +202,11 @@ class Site:
         got = self.rows(stc.CARD, [f"sum(`tab{stc.CARD}`.stamps_earned) as earned"], [["campaign", "=", campaign]], left)
         return got[0].get("earned") or 0 if got else 0
 
-    def stores_limit(self, left) -> float:
-        """The stores' limit on a sale's discounts, as the site copied it onto the card written last; 0 before the first card. The app has no right on the setting itself."""
-        got = self.rows(stc.CARD, [f"`tab{stc.CARD_TILL}`.stores_limit as own"], [[stc.CARD_TILL, "till", "is", "set"]], left, order_by="modified desc", limit=1)
-        return got[0].get("own") or 0 if got else 0
+    def stores_limit(self, left) -> tuple | None:
+        """The stores' limit on a sale's discounts, and the day the site copied it onto the card written last; None before the first card. The app has no right on the
+        setting itself."""
+        got = self.rows(stc.CARD, [f"`tab{stc.CARD_TILL}`.stores_limit as own", "modified"], [[stc.CARD_TILL, "till", "is", "set"]], left, order_by="modified desc", limit=1)
+        return (got[0].get("own") or 0, stc.date_of(got[0]["modified"])) if got else None
 
     def tree(self, doctype: str, left) -> list[dict]:
         return self.rows(doctype, ["name", "lft", "rgt"], [], left)

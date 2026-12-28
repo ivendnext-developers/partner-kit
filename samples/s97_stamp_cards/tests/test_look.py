@@ -7,7 +7,7 @@ import stc
 from standin import World, campaign
 
 CREAM = ("CREAM", "Skincare", 1, 10.0)
-LIMIT = "Past the 15% discount limit, the till asks for a manager: HALF6 (50% off) and HALF8 (50% off), unless enough else is on the sale; TEN11 on a sale under 66.67."
+LIMIT = "Past the 15% discount limit as of 10 Jul 2026, the till asks for a manager: HALF6 (50% off) and HALF8 (50% off), unless enough else is on the sale; TEN11 on a sale under 66.67."
 
 
 def known(limit, *campaigns) -> World:
@@ -34,7 +34,7 @@ class BeforeStartTest(unittest.TestCase):
     def test_a_coupon_of_another_campaign(self):
         w = World(campaign(giving=0), campaign(name="Winter", title="Winter stamps"))
         level, said = w.look()
-        self.assertEqual((level, said), ("warning", "HALF6, HALF8 and TEN11 also belong to Winter stamps, which is running. Make other coupons for this campaign, or the tills refuse them while both run."))
+        self.assertEqual((level, said), ("warning", "HALF6, HALF8 and TEN11 also belong to Winter stamps, which is running. Make other coupons for this campaign: where both run, the tills refuse them."))
         w.campaigns[1]["giving"] = 0
         self.assertIn("which is not running.", w.look()[1])
         w.campaigns[0]["giving"] = 1                                                                       # this one runs: the draft beside it says so, and is the one to put right
@@ -45,7 +45,7 @@ class BeforeStartTest(unittest.TestCase):
 
     def test_every_reward_a_cashier_can_give(self):
         w = known(100.0, ten(giving=0))
-        self.assertEqual(w.look(), ("success", "Every reward can be given by the cashier alone. Choose Start or Resume under Actions."))
+        self.assertEqual(w.look(), ("success", "No reward goes past the discount limit. Choose Start or Resume under Actions."))
         w.inactive.add("TEN11")
         self.assertEqual(w.look(), ("warning", "TEN11 is switched off, so no till takes it. Tick Active on the coupon."))
 
@@ -54,7 +54,7 @@ class BeforeStartTest(unittest.TestCase):
 
     def test_the_stores_limit(self):
         self.assertEqual(known(15.0, campaign(giving=0)).look(), ("info", f"{LIMIT} Choose Start or Resume under Actions."))
-        self.assertEqual(known(15.0, ten(giving=0)).look()[1], "Past the 15% discount limit, the till asks for a manager: TEN11 on a sale under 66.67. Choose Start or Resume under Actions.")
+        self.assertEqual(known(15.0, ten(giving=0)).look()[1], "Past the 15% discount limit as of 10 Jul 2026, the till asks for a manager: TEN11 on a sale under 66.67. Choose Start or Resume under Actions.")
 
     def test_the_stores_limit_as_it_is_now(self):
         """Raised to 40% since the first card: the card written last says so."""
@@ -63,7 +63,7 @@ class BeforeStartTest(unittest.TestCase):
         w.limit = 40.0
         w.sale(20, customer="C-2")
         w.press("C-2")
-        self.assertIn("Past the 40% discount limit, the till asks for a manager: TEN11 on a sale under 25.00.", w.look()[1])
+        self.assertIn("Past the 40% discount limit as of 10 Jul 2026, the till asks for a manager: TEN11 on a sale under 25.00.", w.look()[1])
 
     def test_before_the_first_card_the_limit_is_not_known(self):
         self.assertEqual(World(ten(giving=0)).look()[1], "Past the 15% discount limit iVendNext ships with (your stores may have another), the till asks for a manager: TEN11 on a sale under 66.67. "
@@ -78,11 +78,37 @@ class BeforeStartTest(unittest.TestCase):
         w.campaigns[0]["tills"] = [{"pos_profile": standin.TILL}]
         self.assertEqual(w.look()[1], "Past the 50% discount limit, the till asks for a manager: TEN11 on a sale under 20.00. Choose Start or Resume under Actions.")
 
+    def test_a_limit_of_nothing(self):
+        """The stores' limit set to 0: every discount asks for a manager."""
+        self.assertEqual(known(0.0, ten(giving=0)).look()[1], "Past the 0% discount limit as of 10 Jul 2026, the till asks for a manager: TEN11. Choose Start or Resume under Actions.")
+
+    def test_two_stores_with_no_till_in_common_may_share_a_coupon(self):
+        w = known(100.0, ten(giving=0, tills=[{"pos_profile": standin.TILL}]), ten(name="Airport", title="Airport", tills=[{"pos_profile": "Airport Till"}]))
+        self.assertEqual(w.look()[0], "success")
+        w.campaigns[-1]["tills"].append({"pos_profile": standin.TILL})
+        self.assertEqual(w.look()[0], "warning")
+
+    def test_tills_of_two_currencies(self):
+        w = known(100.0, ten(giving=0, tills=[{"pos_profile": standin.TILL}, {"pos_profile": "Muscat"}]))
+        w.tills.append({**w.tills[0], "name": "Muscat", "currency": "OMR"})
+        self.assertEqual(w.look(), ("warning", "These tills sell in OMR and USD: one stamp takes 20.00 in each."))
+
+    def test_one_that_is_over_is_not_to_be_started(self):
+        self.assertEqual(known(15.0, ten(giving=0, collect_until="2026-06-01", swap_until="2026-06-10")).look(), ("success", "It is over."))
+
+    def test_many_rewards_are_counted_and_the_advice_is_kept(self):
+        w = known(15.0, campaign(giving=0, steps=[{"stamps": n, "coupon": f"SPRING-REWARD-{n:02d}", "reward": "x"} for n in range(1, 13)]))
+        for n in range(1, 13):
+            w.coupons[f"SPRING-REWARD-{n:02d}"] = f"SPRING-REWARD-{n:02d}"
+            w.terms[f"SPRING-REWARD-{n:02d}"] = ("Percent", 50)
+        said = w.look()[1]
+        self.assertRegex(said, r"SPRING-REWARD-01 \(50% off\), SPRING-REWARD-02 \(50% off\), SPRING-REWARD-03 \(50% off\) and 9 others, unless enough else is on the sale\. Choose Start")
+
     def test_a_long_answer_is_cut_between_sentences(self):
         w = World(campaign(giving=0), campaign(name="W", title="W" * 90), campaign(name="V", title="V" * 90, giving=0))
         said = w.look()[1]
         self.assertLessEqual(len(said), 280)
-        self.assertTrue(said.endswith("while both run."), said)
+        self.assertTrue(said.endswith("the tills refuse them."), said)
 
 
 class HowItGoesTest(unittest.TestCase):
@@ -96,7 +122,14 @@ class HowItGoesTest(unittest.TestCase):
         w.sale(180), w.sale(50, lines=[("RICE", "Grocery", 1, 40.0), CREAM], reward={"HALF6": [2]}, pos_profile="Airport Till")
         w.press()
         self.assertEqual(tills_of(w), [{"till": "Airport Till", "stamps_given": 2, "rewards_used": 1, "taken_off": 10.0}, {"till": standin.TILL, "stamps_given": 9, "rewards_used": 0, "taken_off": 0.0}])
-        self.assertTrue(w.look()[1].startswith("So far 11 stamps given, 1 reward used, 10.00 off; most at Airport Till: 2 stamps given, 1 reward used, 10.00 off. Past the 15%"), w.look())
+        self.assertTrue(w.look()[1].startswith("So far 11 stamps given, 1 reward used, 10.00 off. Past the 15%"), w.look())
+
+    def test_a_busy_campaign_still_says_which_rewards_need_a_manager(self):
+        w = World()
+        w.tills.append({**w.tills[0], "name": "Airport Till"})
+        w.sale(2_000_000), w.sale(3_000_000, pos_profile="Airport Till"), w.sale(15000, lines=[("SOFA", "Beauty", 1, 15000.0)], reward={"HALF6": [1]})
+        w.press()
+        self.assertRegex(w.look()[1], r"^So far 250,750 stamps given, 1 reward used, 15,000\.00 off\. Past the 15% discount limit .* HALF6 .* TEN11 on a sale under 66\.67\.$")
 
     def test_cards_from_before_the_update_are_named(self):
         """9 stamps on a card the version before worked out, with no line for a till; 2 on one worked out since."""
@@ -104,9 +137,9 @@ class HowItGoesTest(unittest.TestCase):
         w.sale(180), w.sale(40, customer="C-2")
         w.press(), w.press("C-2")
         w.card()["by_till"] = []
-        self.assertTrue(w.look()[1].startswith("So far 2 stamps given, 0 rewards used, 0.00 off. Not in it yet: 9 stamps on cards from before the app's update."), w.look())
+        self.assertTrue(w.look()[1].startswith("So far 2 stamps given, 0 rewards used, 0.00 off. Past the 15%") and w.look()[1].endswith("Not in it yet: 9 stamps on cards from before the app's update."), w.look())
         w.card("C-2")["by_till"] = []
-        self.assertTrue(w.look()[1].startswith("So far 0 stamps given, 0 rewards used, 0.00 off. Not in it yet: 11 stamps"), w.look())
+        self.assertTrue(w.look()[1].startswith("So far 0 stamps given, 0 rewards used, 0.00 off. ") and "Not in it yet: 11 stamps on cards" in w.look()[1], w.look())
 
     def test_a_reward_brought_back_costs_nothing(self):
         w = World()
@@ -142,6 +175,12 @@ class PressTest(unittest.TestCase):
         w.down = (500,)
         self.assertEqual(w.look(), 503)
 
+    def test_a_service_with_no_secret_for_the_button(self):
+        """A partner's own server set up for the version before: it starts, and the button alone does not answer."""
+        w = World()
+        w.service(IVN_LOOK_SECRET="")
+        self.assertEqual((w.look(), w.ask("WELCOME")), (401, "allow"))
+
     def test_a_press_that_names_no_campaign(self):
         w = World()
         for body in ({}, {"point": "desk_action/1"}, {"point": "desk_action/1", "context": {"records": []}}, {"point": "desk_action/1", "context": {"records": [{"name": 3}]}}):
@@ -150,7 +189,7 @@ class PressTest(unittest.TestCase):
     def test_a_campaign_named_too_long(self):
         w = World(ten(), ten(name="T" * 90, title="T" * 90))
         w.coupons["TEN11"] = "C" * 90
-        self.assertRegex(w.look()[1], r"^C+… also belongs to T+…, which is running\. Make another coupon for this campaign, or the tills refuse it while both run\.")
+        self.assertRegex(w.look()[1], r"^C+… also belongs to T+…, which is running\. Make another coupon for this campaign: where both run, the tills refuse it\.")
 
 
 if __name__ == "__main__":

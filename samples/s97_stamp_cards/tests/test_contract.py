@@ -30,6 +30,7 @@ class ContractTest(unittest.TestCase):
     def test_the_button_in_desk(self):
         w = World(campaign(), campaign(name="B", title="B" * 80))
         w.earn(w.sale(180))
+        w.looking = True
         for name in ("Spring stamps", "B"):
             code, out = w.post("look", {"point": "desk_action/1", "context": {"records": [{"name": name}]}})
             self.assertEqual((code, check.errors("desk_action", "answer", out)), (200, []))
