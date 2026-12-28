@@ -101,7 +101,7 @@ CANARIES = [
     ("an error's text holds none of the site's words", S, 'raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code,', 'raise TenantError(f"{method} {what} -> HTTP {e.code} {e.msg} {kind and body}", e.code,',
      D + "test_an_error_gives_its_kind_and_never_the_sites_words"),
     # many retailers
-    ("one retailer's trouble stops no other", S, "            except (TenantError, sg.Unread) as e:\n                out[site] = {\"error\": str(e)}\n            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass\n                out[site] = {\"error\": type(e).__name__}\n", "            except ZeroDivisionError:\n                pass\n",
+    ("one retailer's trouble stops no other", S, "            except (TenantError, sg.Unread) as e:\n                out[site] = {\"error\": str(e)}\n            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass\n                out[site] = {\"error\": type(e).__name__}\n", "            except ZeroDivisionError:\n                pass\n",
      N + "test_each_retailer_is_brought_in_step_and_one_ones_trouble_stops_no_other"),
     ("each job has its own claim", S, "kind=job)", 'kind="pass")', N + "test_one_job_for_one_retailer_runs_once_at_a_time_and_the_other_job_beside_it"),
     # the manifest
@@ -119,6 +119,7 @@ CANARIES = [
    ]""", """    "PP GRP Store Group"
    ]""", M + "test_one_feed_follows_all_three_record_types"),
     ("the menu's heading has the app's name", MF, """    "PP GRP": "Store groups",\n""", "", M + "test_no_code_name_is_read_by_a_person"),
+    ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", N + "test_sites_that_do_not_answer_hold_up_no_other"),
 ]
 
 

@@ -161,6 +161,7 @@ CANARIES = [
     ("a sum of seven figures fits its column", MF, '     "width": "114",\n', "", M + "test_a_steps_figures_fit_the_table"),
     ("and *under* beside it", MF, '     "width": "147",\n', "", M + "test_a_steps_figures_fit_the_table"),
     ("Duplicate brings no figure", MF, '     "label": "On hand",\n     "read_only": 1,\n     "no_copy": 1', '     "label": "On hand",\n     "read_only": 1', M + "test_duplicate_brings_what_was_typed_and_no_figure"),
+    ("a site that is down holds up no other", S, "SITES_AT_ONCE = 16  ", "SITES_AT_ONCE = 1  ", T + "test_sites_that_do_not_answer_hold_up_no_other"),
 ]
 
 

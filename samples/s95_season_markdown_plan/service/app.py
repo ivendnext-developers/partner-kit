@@ -44,6 +44,7 @@ import sys
 import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -61,6 +62,7 @@ from retailer import Late, Site, Tenant, TenantError, clock, tenant_of, together
 from tills import NO_STEP, Tills  # noqa: E402
 
 PRESS_S = 6.0                        # reading, in a press: Desk waits 10 seconds, and the save comes after
+SITES_AT_ONCE = 16                   # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
 SPARE_S = 60                         # kept at the end of a pass
 SKEW_S = 300                         # how far a press's time may be from ours
 NIGHT = 2                            # the hour on the site's clock from which a night's figures are worked out
@@ -388,25 +390,26 @@ class Service(Tills):
             return 200, message(REFUSED if e.code in (401, 403) else SLOW if e.code is None else f"iVendNext refused it: {e.words or f'HTTP {e.code}'}", "warning")
 
     def pass_all(self, seconds: float = 900) -> dict:
-        """One scheduled pass over every connected retailer (each claimed, so two copies never work one at once). The first differs
-        each time, and each gets an equal share of what is left."""
+        """One scheduled pass over every connected retailer, side by side (each claimed, so two copies never work one at once). With
+        more than SITES_AT_ONCE of them, the first differs each time."""
         out, end = {}, time.monotonic() + max(1.0, seconds - 20)
         claimed = function.Claimed(self.store, seconds) if self.app else None
-        sites = claimed.sites() if claimed else [self.site]
-        turn = int(self.now() // 300) % len(sites) if sites else 0
-        sites = sites[turn:] + sites[:turn]
-        for i, site in enumerate(sites):
+
+        def turn(site):
             try:
-                left = (end - time.monotonic()) / (len(sites) - i)
                 _, door = self.retailer(site, store=claimed) if claimed else self.retailer(site)
-                out[site] = self.pass_site(door, max(left, SPARE_S * 1.5)) if door else {"state": "not_set_up"}
+                out[site] = self.pass_site(door, max(end - time.monotonic(), SPARE_S * 1.5)) if door else {"state": "not_set_up"}
             except TenantError as e:
                 out[site] = {"error": str(e)}
-            except Exception as e:      # noqa: BLE001 — one retailer's odd record never stops the next one's plans
+            except Exception as e:      # noqa: BLE001 — one retailer's odd record never stops another's plans
                 out[site] = {"error": type(e).__name__}
             finally:
                 if claimed:
                     claimed.release(site)
+        sites = claimed.sites() if claimed else [self.site]
+        first = int(self.now() // 300) % len(sites) if sites else 0
+        with ThreadPoolExecutor(max_workers=SITES_AT_ONCE) as pool:
+            list(pool.map(turn, sites[first:] + sites[:first]))
         print(json.dumps({"pass": out}), flush=True)
         return out
 

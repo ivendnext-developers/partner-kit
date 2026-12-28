@@ -27,6 +27,7 @@ import json
 import os
 import sys
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -38,6 +39,8 @@ import feed_client as F  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
+
+AT_ONCE = 16      # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
 
 
 class NoUser(Exception):
@@ -135,18 +138,24 @@ class Service:
         return {"requests": done, "feed_backlog": feed.get("backlog", 0), "rollout": app.rollout(since)}
 
     def pass_all(self, seconds: float = 900) -> dict:
+        """One pass over every connected retailer, side by side. Each is claimed, so two copies never work one at once."""
         out = {}
         if not self.app:
             site = urllib.parse.urlsplit(self.one_api.base if hasattr(self.one_api, "base") else "").netloc or "one"
             out[site] = self._guard(lambda: self.one(site, self.one_api))
         else:
             claimed = function.Claimed(self.store, seconds)
-            for site in claimed.sites():
+
+            def turn(site):
                 try:
                     record = claimed.get(site)
                     out[site] = self._guard(lambda: self.one(site, self.apis(record))) if record else {"state": "not_connected"}
+                except Exception as e:      # noqa: BLE001 — one retailer's trouble, the table's included, never stops another's pass
+                    out[site] = {"error": type(e).__name__}
                 finally:
                     claimed.release(site)
+            with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+                list(pool.map(turn, claimed.sites()))
         print(json.dumps({"pass": out}), flush=True)
         return out
 

@@ -67,7 +67,8 @@ import shops  # noqa: E402
 import store_groups as sg  # noqa: E402
 
 READ_S = 60.0                        # one call in a pass, where nobody waits
-WORKERS = 4                          # records brought in step at once
+AT_ONCE = 16                         # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+WORKERS = 4                          # a retailer's records brought in step at once
 BATCH, NAMES_BYTES = 50, 2000        # names in one read's filter, and their length in its address: a site refuses a
                                      # request line over 4,094 bytes, and one letter of a non-Latin name takes 8
 EVENTS, PAGES = 500, 40              # events a page (the feed's most), and pages one pass reads
@@ -176,6 +177,10 @@ def tenant_of(url: str, key: str) -> Tenant:
     return Tenant(url, api_key, api_secret)
 
 
+def log(said: dict) -> None:
+    print(json.dumps(said) + "\n", end="", flush=True)     # one write: a pass's threads share the log
+
+
 def batches(names) -> list:
     """``names`` in lists short enough for one read's address."""
     out, room = [], 0
@@ -265,10 +270,10 @@ class Pass:
         except TenantError as e:
             refused = e.code == 417 and str(e).startswith("SAVE")
             self.left[key] = (e.words or sg.NO_REASON) if refused else LATER
-            print(json.dumps({"record": dt, "refused" if refused else "later": e.kind or str(e)}), flush=True)
+            log({"record": dt, "refused" if refused else "later": e.kind or str(e)})
         except sg.Unread as e:
             self.left[key] = LATER
-            print(json.dumps({"record": dt, "later": str(e)}), flush=True)
+            log({"record": dt, "later": str(e)})
 
     def work(self, found: list) -> None:
         with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -329,7 +334,7 @@ class Pass:
                 self.door.update(sg.GROUP, g["name"], {"could_not_update": says, "modified": g["modified"]})
                 told += 1
             except TenantError as e:                            # someone is saving the group: the next compare
-                print(json.dumps({"record": "store group", "later": e.kind or str(e)}), flush=True)
+                log({"record": "store group", "later": e.kind or str(e)})
         return told
 
     def sums(self) -> dict:
@@ -362,30 +367,31 @@ class Service:
         return self.tenants(record["url"], record["secrets"][users[0]]) if record and users else None
 
     def run(self, job: str, seconds: float = 900) -> dict:
-        """One scheduled pass over every connected retailer. Each is claimed, so two copies never do one job for one at once;
-        the feed and the compare may meet on one, and ``mend``'s order of reads keeps them right."""
+        """One scheduled pass over every connected retailer, side by side. Each is claimed, so two copies never do one job for one
+        at once; the feed and the compare may meet on one, and ``mend``'s order of reads keeps them right."""
         out, end = {}, self.clock() + seconds
         claimed = function.Claimed(self.store, seconds, kind=job) if self.app else None
-        sites = claimed.sites() if claimed else [self.site]
-        for i, site in enumerate(sites):
-            until = self.clock() + (end - self.clock()) / (len(sites) - i)      # each an equal share of what is left
-            spare = min(SPARE_S, (until - self.clock()) / 2)
+
+        def turn(site):
             try:
                 door = self.door(site, claimed)
                 if door is None:
                     out[site] = {"state": "not_set_up"}
-                    continue
+                    return
                 today = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date()
-                p = Pass(door, today, lambda u=until - spare: self.clock() < u)
+                until = end - min(SPARE_S, (end - self.clock()) / 2)
+                p = Pass(door, today, lambda: self.clock() < until)
                 out[site] = p.feed() if job == FEED else p.compare()
             except (TenantError, sg.Unread) as e:
                 out[site] = {"error": str(e)}
-            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass
+            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass
                 out[site] = {"error": type(e).__name__}
             finally:
                 if claimed:
                     claimed.release(site)
-        print(json.dumps({job: out}), flush=True)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            list(pool.map(turn, claimed.sites() if claimed else [self.site]))
+        log({job: out})
         return out
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:

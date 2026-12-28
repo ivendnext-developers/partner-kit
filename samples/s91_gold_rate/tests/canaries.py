@@ -88,7 +88,7 @@ CANARIES = [
     ("a call is signed", S, "        if not self.signed(headers, raw, secrets):\n", "        if False:\n", C + "signature_age_test_call_and_shape"),
     ("and not old", S, "abs(self.now() - int(stamp)) > SKEW_S", "False", C + "signature_age_test_call_and_shape"),
     ("a store that is down is no answer", S, '            return 503, {"error": "ask again"}', "            return 200, gold.ALLOW", C + "a_store_that_does_not_answer_gives_the_till_no_answer"),
-    ("one retailer's trouble stops no other", S, "            except TenantError as e:\n                out[site] = {\"error\": str(e)}\n            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass\n                out[site] = {\"error\": type(e).__name__}\n", "", C + "ones_trouble_stops_no_other_and_a_retailer_that_leaves_is_forgotten"),
+    ("one retailer's trouble stops no other", S, "            except TenantError as e:\n                out[site] = {\"error\": str(e)}\n            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass\n                out[site] = {\"error\": type(e).__name__}\n", "", C + "ones_trouble_stops_no_other_and_a_retailer_that_leaves_is_forgotten"),
     ("a save the site refused is read", S, 'return {(f.get("doc") or {}).get("docname") or "": _why(f.get("exc")) for f in failed}', "return {}", R + "a_refused_save_answers_200_and_is_read"),
     ("a store west of the host", S, '                    p.book["zone"] = zone or SITE_DEFAULT_ZONE\n', "", C + "a_store_west_of_the_host"),
     ("a line at an old price while the write runs waits", G, "        if now.get(\"writing\"):\n            return refuse(WRITING, ln)\n        return refuse(OTHER", "        return refuse(OTHER", P + "while_the_write_runs"),
@@ -101,6 +101,7 @@ CANARIES = [
     ("the checked figure is at level 1", MF, '"label": "Rate checked",\n     "precision": "3",\n     "hidden": 1,\n     "read_only": 1,\n     "permlevel": 1,', '"label": "Rate checked",\n     "precision": "3",\n     "hidden": 1,\n     "read_only": 1,', M + "what_the_app_worked_out_is_the_apps_alone"),
     ("the service's check is asked first", MF, '"sequence": 5', '"sequence": 15', M + "the_two_checks"),
     ("the rule asks when it cannot be asked", MF, '"down_answer": "ask"', '"down_answer": "refuse"', M + "the_two_checks"),
+    ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", C + "sites_that_do_not_answer_hold_up_no_other"),
 ]
 
 

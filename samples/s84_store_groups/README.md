@@ -87,6 +87,10 @@ The app's prefix is a setting (`GRP_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.1.1
+
+- **A retailer whose site is down holds up nobody else's promotions and coupons.** The hosted service took its retailers one after another, and waited a minute for a site that did not answer. It now serves 16 side by side.
+
 ### 0.1.0
 
 - First version in the kit: store groups on promotions and coupons, the mark on each store row, a pass over the event feed every minute and a compare of every promotion and coupon that names a group every 15 minutes, and *Could not update* on the store group for a save that iVendNext refused.

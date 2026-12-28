@@ -90,6 +90,10 @@ python3 service/app.py --pass service/.env.local    # every minute
 
 ## Versions
 
+### 0.1.1
+
+- **A retailer whose site is down holds up nobody else's gold prices.** The hosted service took its retailers one after another, and waited a minute for a site that did not answer. It now serves 16 side by side.
+
 ### 0.1.0
 
 - First version in the kit: the day's rate with its check before **Confirm**, the day's price rows, the check at Pay, and the certified module for a line with no price.

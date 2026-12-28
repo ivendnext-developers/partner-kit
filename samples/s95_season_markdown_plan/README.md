@@ -101,6 +101,10 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ## Versions
 
+### 0.2.2
+
+- **A retailer whose site is down holds up nobody else's markdowns.** The hosted service took its retailers one after another, and waited 30 seconds or more for a site that did not answer. It now serves 16 side by side.
+
 ### 0.2.1
 
 - *Tills in touch since approval* leaves out a till that has not been in touch for 30 days, and says how many and where. Tills of one name are named once, with how many there are.

@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import threading
 import time
 import unittest
 
@@ -210,6 +211,42 @@ class PassTest(Case):
         out = svc.pass_all(900)
         self.assertEqual((out["new.example"], out["odd.example"], out["away.example"], out["good.example"]), ({"state": "not_set_up"}, {"error": "KeyError"}, {"error": "GET -> URLError"}, {"night": 1}))
         self.assertEqual(good.t[mdp.PLAN][name]["on_hand"], 10)
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take their first call and say nothing until the third retailer's pass is over. A pass that starts meanwhile
+        serves the third again and leaves those two alone."""
+        over, gone, waited, claims, out = threading.Event(), threading.Event(), [], {}, {}
+        name = self.d.plan("P", ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31")
+
+        class Shops:
+            def sites(self):
+                return ["a.example", "b.example", "c.example"]
+
+            def get(self, site):
+                return {"url": site, "secrets": {"user:x": "k:s"}}
+
+            def claim(self, n, now, _stale):
+                return claims.setdefault(n, now) == now
+
+            def delete(self, n):
+                claims.pop(n)
+                if n == "pass|c.example":
+                    gone.set()
+
+        class Silent:
+            def rows(self, *a, **k):
+                waited.append(over.wait(10))
+                raise app.TenantError("GET -> TimeoutError")
+        svc = app.Service({"IVN_LIBRARY_APP": "acme_mdp", "MDP_PREFIX": "PP MDP"}, store=Shops(), tenants=lambda url, key: self.d if url == "c.example" else Silent(), now=lambda: at(2026, 12, 28, 9))
+        first = threading.Thread(target=lambda: out.update(svc.pass_all(900)))
+        first.start()
+        self.assertTrue(gone.wait(5), "the third retailer waited for the two that do not answer")
+        self.assertEqual(self.d.t[mdp.PLAN][name]["on_hand"], 10)
+        self.assertEqual(svc.pass_all(900), {"c.example": {}})
+        over.set()
+        first.join()
+        self.assertEqual((waited, out), ([True, True], {"a.example": {"error": "GET -> TimeoutError"}, "b.example": {"error": "GET -> TimeoutError"}, "c.example": {"night": 1}}))
+        self.assertEqual(claims, {})
 
     def test_the_librarys_copy_must_say_its_prefix(self):
         with self.assertRaises(SystemExit):

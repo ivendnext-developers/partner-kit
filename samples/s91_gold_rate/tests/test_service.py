@@ -710,6 +710,35 @@ class CallTest(Quiet):
         self.svc.handle("POST", A.shops.DISCONNECT, {}, b"{}")
         self.assertFalse([k for k in self.table if k.startswith("gold|a.example.com")])
 
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take their first call and say nothing until the third retailer's pass is over. A pass that starts meanwhile
+        serves the third again and leaves those two alone."""
+        for n in ("b.example.com", "c.example.com"):
+            self.table.put(n, {"url": f"https://{n}", "secrets": {"user:x@y": "k:s"}})
+        over, gone, waited, out, delete = threading.Event(), threading.Event(), [], {}, self.table.delete
+
+        class Silent:
+            def doc(self, *a):
+                waited.append(over.wait(10))
+                raise A.TenantError("GET System Settings -> TimeoutError")
+        self.svc.tenants = lambda url, key: self.w.site if "a." in url else Silent()
+
+        def released(name):
+            delete(name)
+            if name == "pass|a.example.com":
+                gone.set()
+        self.table.delete = released
+        self.w.site.edit("COIN", **{gold.F_MAKING: 25})
+        first = threading.Thread(target=lambda: out.update(self.pass_()))
+        first.start()
+        self.assertTrue(gone.wait(5), "the other retailer waited for the two that do not answer")
+        self.assertEqual(self.w.site.rings("COIN"), 750)
+        self.assertEqual(sorted(self.pass_()), ["a.example.com"])
+        over.set()
+        first.join()
+        self.assertEqual((waited, sorted(out), out["b.example.com"]), ([True, True], ["a.example.com", "b.example.com", "c.example.com"], {"error": "GET System Settings -> TimeoutError"}))
+        self.assertEqual([k for k in self.table if k.startswith("pass|")], [])
+
     def test_the_days_clock_is_the_sites_never_the_hosts(self):
         self.pass_()
         kolkata_midnight = datetime.datetime(2026, 12, 24, 18, 30, tzinfo=datetime.timezone.utc).timestamp()

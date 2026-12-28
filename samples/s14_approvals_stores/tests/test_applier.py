@@ -5,17 +5,20 @@ tills counted.
     python3 -m unittest discover -s samples/s14_approvals_stores/tests -p 'test_*.py'
 """
 
+import functools
 import json
 import os
 import sys
+import threading
 import unittest
 import urllib.parse
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "applier"))
 import applier as A  # noqa: E402
 
-TODAY = "2026-12-10"
+TODAY, YESTERDAY = "2026-12-10", "2026-12-09"
 APR, APS = A.Shape("IVENDNEXT APR", False), A.Shape("IVENDNEXT APS", True)
 
 
@@ -1034,6 +1037,103 @@ class Hosted(unittest.TestCase):
         out = self.H.Service(self.conf, store=self.store).pass_all(60)
         self.assertEqual(out, {"a.example": {"state": "no_user"}})
         self.assertEqual(self.store.sites(), ["a.example"])
+
+    def many(self, doors: dict, conf=None):
+        """The hosted service over ``{site: its door}``, each with an event for every one of its price requests."""
+        for n in doors:
+            self.store.put(n, {"url": n, "secrets": {"user:x@y": "k:s"}})
+        svc = self.H.Service(conf or self.conf, store=self.store, apis=lambda record: doors[record["url"]])
+
+        class Feed:
+            def __init__(self, door):
+                self.door, self.marked = door, door.__dict__.setdefault("marked", set())
+
+            def events(self, limit=100, page=None):
+                got = [n for n in self.door.data[svc.shape.request] if n not in self.marked]
+                return [{"id": n, "event": "saved", "doc_type": svc.shape.request, "doc_name": n} for n in got], None, len(got)
+
+            def backlog(self):
+                return 0
+
+            def done(self, ids):
+                self.marked.update(ids)
+                return len(ids)
+
+            def failed(self, id_, note):
+                pass
+        for at, name, new in ((self.H, "Door", lambda api: api), (self.H.F, "DoorFeed", Feed)):
+            patch = mock.patch.object(at, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+        return svc
+
+    @staticmethod
+    def shop(shape):
+        door = FakeDoor(shape)
+        door.me = lambda: "svc"
+        door.price("SELL", 100.0)
+        door.price("BUY", 70.0)
+        return door
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take their first call and say nothing until the third retailer's pass is over. A pass that starts meanwhile
+        serves the third again and leaves those two alone."""
+        over, waited, good, feed = threading.Event(), [], self.shop(APS), self.H.F
+        r = good.request("Head Office Approved", 104.0)
+
+        class Silent:
+            def me(self):
+                waited.append(over.wait(10))
+                raise feed.FeedError("unreachable: timed out")
+        svc = self.many({"a.example": Silent(), "b.example": Silent(), "c.example": good})
+        out, delete = {}, self.store.delete
+        gone = threading.Event()
+
+        def released(name):
+            delete(name)
+            if name == "pass|c.example":
+                gone.set()
+        self.store.delete = released
+        first = threading.Thread(target=lambda: out.update(svc.pass_all(60)))
+        first.start()
+        self.assertTrue(gone.wait(5), "the third retailer waited for the two that do not answer")
+        self.assertEqual([(x["price_list_rate"], x["valid_from"]) for x in good.rows_of("SELL")], [(100.0, "2026-01-01"), ("104.00", TODAY)])
+        self.assertEqual(good.req(r)["workflow_state"], APS.applied)
+        self.assertEqual(sorted(svc.pass_all(60)), ["c.example"])
+        over.set()
+        first.join()
+        self.assertEqual((waited, sorted(out), out["a.example"]), ([True, True], ["a.example", "b.example", "c.example"], {"error": "FeedError: unreachable: timed out"}))
+        self.assertFalse([k for k in json.load(open(self.store.path)) if "|" in k])
+
+    def test_a_site_that_answers_too_late_gets_its_price_once(self):
+        """The site takes too long over the price, and then says nothing more: whether that save landed or not, the next pass leaves one."""
+        cases = {f"{'landed' if landed else 'lost'}-{state[0].lower()}.example": (landed, f"IVENDNEXT APS {state}") for landed in (True, False) for state in ("Head Office Approved", "Store Approved")}
+        doors = {site: self.shop(APS) for site in cases}
+        asked = {site: doors[site].request(state.removeprefix("IVENDNEXT APS "), 104.0) for site, (_, state) in cases.items()}
+
+        def gone(*a, **k):
+            raise self.H.F.FeedError("unreachable: timed out")
+
+        def slow(site, *a):
+            door = doors[site]
+            if cases[site][0]:
+                FakeDoor.insert(door, *a)
+            door.rows = door.doc = door.update = door.insert = gone
+            gone()
+        svc = self.many(doors)
+        for site, door in doors.items():
+            door.insert = functools.partial(slow, site)
+        svc.pass_all(60)
+        for site, (landed, state) in cases.items():
+            door = doors[site]
+            self.assertEqual((len(door.rows_of("SELL")), door.req(asked[site])["workflow_state"]), (2 if landed else 1, state))
+            for f in ("rows", "doc", "update", "insert"):
+                del door.__dict__[f]
+        svc.pass_all(60)
+        for site, door in doors.items():
+            self.assertEqual([(x["price_list_rate"], x["valid_from"], x.get("valid_upto")) for x in door.rows_of("SELL")],
+                             [(100.0, "2026-01-01", YESTERDAY), ("104.00", TODAY, None)], site)
+            self.assertEqual(door.req(asked[site])["workflow_state"], APS.applied)
 
 
 class _WhatLeaves:
