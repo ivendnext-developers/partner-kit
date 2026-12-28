@@ -580,5 +580,12 @@
    "title": "Supplier lead times",
    "job": "Stock"
   }
+ ],
+ "s100_extended_warranties": [
+  {
+   "app": "ivendnext_exw",
+   "title": "Extended warranties",
+   "job": "Selling"
+  }
  ]
 }

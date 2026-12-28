@@ -30,7 +30,8 @@
       "s88_returned_goods",
       "s89_trade_in",
       "s90_digital_codes",
-      "s96_bill_payments"
+      "s96_bill_payments",
+      "s100_extended_warranties"
     ],
     "Fashion and footwear": [
       "s2_bins",
@@ -85,7 +86,8 @@
       "s81_supplier_returns",
       "s85_tool_rental",
       "s94_assortment_planning",
-      "s95_season_markdown_plan"
+      "s95_season_markdown_plan",
+      "s100_extended_warranties"
     ],
     "Hospitality": [
       "s22_customer_loyalty",
