@@ -47,7 +47,9 @@ It decides **which** items a store orders. **How many to reorder** stays with th
 
 ![One store: its range beside its own sales, stock and reorder levels](screenshots/05_one_store.png)
 
-![A range change waiting for approval: what needs a look, the day the first reorder level starts, and how the site orders](screenshots/01_range_change.png)
+![The window before a change is sent: what it leaves of the budget, what needs a look, and a word for the approver](screenshots/18_before_you_send.png)
+
+![A range change waiting for approval: the planner's word, what joins, the budget, the first orders and their cost, and what needs a look](screenshots/01_range_change.png)
 
 ![A line's first order: 24 for each store of the cluster, how many of each size that is in all, and what to know before the approval](screenshots/06_first_order.png)
 
