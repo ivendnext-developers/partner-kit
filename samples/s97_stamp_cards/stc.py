@@ -501,7 +501,7 @@ def one_for(c: Campaign) -> str:
 
 def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int = 0, codes: str = "", alone: bool = True) -> str:
     """One campaign for the cashier: the stamps held, what is left with a reward already on this sale, the rewards that is enough for (any one of them) with their codes,
-    the next one in the customer's words, what this sale adds, and the last day. What each reward is goes first when it does not all fit, then the lowest rewards. Not
+    the next one in the customer's words, what this sale adds, and the last day. When it does not all fit, the last day goes first; if that is not enough it stays, and what each reward is goes, then the lowest rewards. Not
     ``alone``: beside another campaign there is room for the stamps and the rewards, and no more."""
     left = held - taken
     reached = [s for s in c.steps if s.on_offer and s.need <= left]
@@ -511,7 +511,7 @@ def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int
     adds, last = (adds, f" Rewards until {day_text(c.swap)}.") if alone else ("", "")
     without = [f"{s.need} ({plain(s.code, 20)})" for s in c.steps if s.on_offer and s.need <= held] if taken and not reached else []      # the cashier may have taken it off since
     head += f" Without {'them' if ' and ' in codes else 'it'}, enough for {' or '.join(without)}." if without else ""
-    full, words = True, 60
+    full, words, day = True, 60, last
     while True:
         each = [f"{s.need} ({plain(s.code, 20)}{': ' + plain(s.reward, 60) if full and s.reward else ''})" for s in reached]
         got = f" Enough for {' or '.join([', '.join(each[:-1]), each[-1]] if each[1:] else each)}." if reached else ""
@@ -519,8 +519,10 @@ def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int
         said = head + got + to_go + adds + last
         if len(said) <= most or not reached and words <= 20:
             return said
-        if full and reached:
-            full = False
+        if full and reached and last and today <= c.until:   # what a reward is comes before the last day, which the page and the sheet say too
+            last = ""
+        elif full and reached:
+            full, last = False, day
         elif words > 20:
             words -= 10
         else:

@@ -81,6 +81,7 @@ CANARIES = [
     ("goods handed over later come back against their order", C, 'of.get("custom_deliver_against") or exchange["invoice"]', 'exchange["invoice"]', X + "test_and_one_handed_over_later"),
     ("a reward held for one till", S, "if held - stc.held_elsewhere(notes, sale, place, booked, self.now()) < need:", "if held < need:", T + "test_one_reward_once"),
     ("two at the same moment", S, '{"in_use": note, "modified": card["modified"]}', '{"in_use": note}', T + "test_two_at_the_same_moment"),
+    ("what a reward is, before the last day", C, "if full and reached and last and today <= c.until:", "if False:", K + "test_what_a_reward_is_comes_before_the_last_day"),
     ("a coupon of another store", C, "if w not in stores.get(n, ())", "if False", Y + "test_a_coupon_of_another_store"),
     ("a closed till's store", C, 'if t.get("warehouse") and not t.get("disabled")}', 'if t.get("warehouse")}', Y + "test_coupons_of_other_stores_are_said_once"),
     ("a coupon that ends early", C, "and ends < c.swap]", "and ends <= c.swap]", Y + "test_a_coupon_that_ends_before_the_last_day_for_rewards"),

@@ -45,6 +45,14 @@ class KeyTest(unittest.TestCase):
         self.assertEqual(w.press(), "This customer is not part of a stamp campaign at this till.")
         self.assertEqual(w.earn(w.sale(40)), {"verdict": "none"})
 
+    def test_what_a_reward_is_comes_before_the_last_day(self):
+        """The second walk: at 19 stamps the key named three codes and not what they are."""
+        steps = [{"stamps": n, "coupon": c, "coupon_first": c, "reward": r} for n, c, r in ((6, "HALF6", "Half price on any one garden tool"), (10, "HALF8", "$15 off one piece of outdoor furniture"), (15, "TEN11", "$30 off one piece of outdoor furniture"))]
+        w = World(campaign(steps=steps, goods=[{"item_group": "Gift cards"}]))
+        w.sale(380)
+        self.assertEqual(w.press(), "This customer holds 19 stamps. Enough for 6 (HALF6: Half price on any one garden tool), 10 (HALF8: $15 off one piece of outdoor furniture) or 15 (TEN11: $30 off one piece of outdoor furniture). "
+                                       "Once paid, this sale adds 1 stamp for each 20.00 of the goods that count.")
+
     def test_seven_steps_and_long_codes_fit(self):
         steps = [{"stamps": n, "coupon": f"SPRING-CAMPAIGN-REWARD-{n}", "reward": "x"} for n in (6, 8, 11, 14, 19, 27, 50)]
         w = nine(campaign(steps=steps))
