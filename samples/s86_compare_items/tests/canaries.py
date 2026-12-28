@@ -23,6 +23,7 @@ C, F, K, A, D = ("test_service." + c for c in ("ContextTest.", "FindTest.", "Col
 RU, P, M = "test_rules.RulesTest.", "test_page.PageTest.", "test_manifest.ManifestTest."
 
 CANARIES = [
+    ("a report moved to the background is run now", S, ', "ignore_prepared_report": 1}', "}", D + "test_a_report_moved_to_the_background_is_run_now"),
     ("a context signed with another secret opens nothing", S,
      "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n        return None, \"unknown\"", "    pass",
      C + "test_an_altered_context_is_refused_in_words_and_reads_nothing"),

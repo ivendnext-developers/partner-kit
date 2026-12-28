@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service"), HERE]
@@ -465,6 +466,44 @@ class ShopApi(unittest.TestCase):
             t.report(fls.TENDER_REPORT, {"report_by": "POS"})
             self.assertEqual(seen[-1][1], "/api/method/ivendnext_mpos.api.v1.run_report")
             self.assertEqual(seen[-1][2], "application/x-www-form-urlencoded")
+        finally:
+            srv.shutdown()
+
+    def test_a_report_moved_to_the_background_is_run_now_and_one_too_slow_is_said_as_late(self):
+        """iVendNext moves a report to the background after one run of over 15 seconds, anyone's: ``run_report`` then answers no
+        rows, unless the call asks for them now. A report that does not answer in time wrote nothing; a save may have."""
+        slow = threading.Event()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def _r(self):
+                sent = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+                if slow.is_set():
+                    time.sleep(0.6)
+                now = sent.get("ignore_prepared_report") == ["1"]
+                b = json.dumps({"message": {"columns": [], "result": [{"a": 1}]} if now else {"prepared_report": True, "doc": None}}).encode()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                except OSError:             # the caller has gone
+                    pass
+            do_POST = do_PUT = _r
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            t = app.Tenant(f"http://127.0.0.1:{srv.server_port}", "k", "s")
+            self.assertEqual(fls.table(t.report(fls.TENDER_REPORT, {}), fls.TENDER_REPORT), [{"a": 1}])
+            slow.set()
+            with self.assertRaises(app.TenantError) as e:
+                t.report("Tender Collection Report", {}, timeout=0.2)
+            self.assertTrue(str(e.exception).endswith("ran out of time"), str(e.exception))
+            with self.assertRaises(app.TenantError) as e:
+                t.update("PP FLS Report", "A", {}, timeout=0.2)
+            self.assertFalse(str(e.exception).endswith("ran out of time"), str(e.exception))
         finally:
             srv.shutdown()
 

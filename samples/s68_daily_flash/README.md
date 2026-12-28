@@ -127,6 +127,11 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## Versions
 
+### 0.9.1
+
+- **The flash goes on when iVendNext moves the Tender Collection Report to the background.** It does so after one run of over 15 seconds, anyone's. The flash of each new day then stayed empty. The app now asks for the rows at once (`ignore_prepared_report`, [the recipe](../../recipes/shop_reports.md#1-run-a-report)).
+- A press that the report keeps waiting says so, and that the hourly pass works a draft out: the pass waits 55 seconds for each read, not 30. The manifest is unchanged: in a copy of S68, take `service/app.py` and `fls.py`.
+
 ### 0.9.0
 
 - ***Sales against target* is on Desk's *Planning* page** (from release 27.1.0), with one line, *Stores behind this month: 7*, and *Daily flash target* stands under its *Set-up*. A site on release 26.12.0 has no such page: the install's window there lists `'planning_screens' is not a kind this product installs`, and nobody has anything to do. An update that opens no window shows nothing.

@@ -6,6 +6,7 @@ and a closed to-do finish an action; a refused draft says so; a store whose repo
 """
 
 import datetime
+import io
 import json
 import os
 import sys
@@ -13,6 +14,7 @@ import threading
 import types
 import unittest
 import urllib.parse
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
@@ -133,7 +135,7 @@ class Shop:
         with self.lock:
             self.reports.append(filters)
             if filters["warehouse"] in self.broken:
-                raise app.TenantError("Stock Ageing was made a prepared report")
+                raise app.TenantError("POST Stock Ageing -> TimeoutError")
             return [dict(r) for r in self.ageing.get(filters["warehouse"], [])]
 
     def doc(self, doctype, name):
@@ -389,6 +391,19 @@ class SettingsTest(unittest.TestCase):
         svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}, tenant=Shop())
         self.assertEqual(svc.handle("GET", "/health", {}, b"")[0], 200)
         self.assertEqual(svc.handle("GET", "/", {}, b"")[0], 404)
+
+    def test_a_report_moved_to_the_background_is_run_now(self):
+        """iVendNext moves a report to the background after one run of over 15 seconds, anyone's: ``run_report`` then answers no
+        rows, unless the call asks for them now."""
+        test = self
+
+        class Opener:
+            def open(self, req, timeout):
+                test.assertEqual(timeout, 55)               # a large store's report is waited for, inside a hosted site's 60 seconds
+                now = urllib.parse.parse_qs(req.data.decode()).get("ignore_prepared_report") == ["1"]
+                return io.BytesIO(json.dumps({"message": {"columns": [], "result": [{"Item Code": "A"}]} if now else {"prepared_report": True, "doc": None}}).encode())
+        with mock.patch.object(app.urllib.request, "build_opener", return_value=Opener()):
+            self.assertEqual(app.Tenant("https://shop.example", "k", "s").report("Stock Ageing", {}), [{"item_code": "A"}])
 
 
 if __name__ == "__main__":

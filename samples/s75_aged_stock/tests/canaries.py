@@ -33,6 +33,9 @@ T6 = "test_since."
 T7 = 'test_split.'
 
 CANARIES = [
+    ("a report moved to the background is run now", S, ', "ignore_prepared_report": 1}', "}", T + "SettingsTest.test_a_report_moved_to_the_background_is_run_now"),
+    ("several day counts leave the writes their time", S, "                        if time.monotonic() > stop: ", "                        if False: ", T2 + "ShareTest.test_a_large_store_with_two_day_counts_does_not_take_the_writes_time"),
+    ("a large store's report is waited for", S, "timeout=REPORT_S", "timeout=self.timeout", T + "SettingsTest.test_a_report_moved_to_the_background_is_run_now"),
     ("a review with nothing decided is not proposed", "manifest.json",
      '"next_state": "PP AGS Proposed",\n     "allowed": "PP AGS Reviewer",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1",\n     "condition": "[l for l in doc.lines if l.treatment]"',
      '"next_state": "PP AGS Proposed",\n     "allowed": "PP AGS Reviewer",\n     "allow_self_approval": 1,\n     "workflow_builder_id": "action-1",\n     "condition": "doc.lines"',

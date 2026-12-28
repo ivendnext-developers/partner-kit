@@ -28,6 +28,10 @@ CL = "test_calendar.Calendar."
 NT, TW = "test_notes.Notes.", "test_two_weeks.TwoWeeks."
 
 CANARIES = [
+    ("a report moved to the background is run now", S, ', "ignore_prepared_report": 1}', "}",
+     "test_service.ShopApi.test_a_report_moved_to_the_background_is_run_now_and_one_too_slow_is_said_as_late"),
+    ("a report too slow to answer is said as late", S, '            if str(e).endswith(("TimeoutError", "timeout")):', "            if False:",
+     "test_service.ShopApi.test_a_report_moved_to_the_background_is_run_now_and_one_too_slow_is_said_as_late"),
     ("the till days are read with their terminal", S, '"pos_closing_entry",\n                  "custom_shift_start_on_terminal"]', '"pos_closing_entry"]',
      T + "test_s17_tills_not_closed_are_named_by_the_terminal_the_till_day_read_names"),
     ("by till is by terminal", D, '(tills[till], _text(r.get("terminal")) or till)', "(tills[till], till)",
