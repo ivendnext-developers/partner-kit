@@ -1,0 +1,479 @@
+{
+ "manifest_version": 2,
+ "app": "pp_exw",
+ "prefix": "PP EXW",
+ "title": "Extended warranties",
+ "version": "0.1.0",
+ "publisher": "iVendNext Partner Program",
+ "description": "Each extended warranty plan your tills sell is kept against the unit it was sold with. On a plan item you set its months, and whether it counts from the sale day or from the end of the maker's warranty. When iVendNext POS sells that plan with a product, an Extended warranty is made within 5 minutes: the unit's serial number, the plan, its first and last day, the customer, the sale and the store. When the plan comes back it ends; when the unit is exchanged for the same item or another variant of it and the customer keeps the plan, it moves to the new unit with the same last day; when the sale is canceled so is the plan. Where the sale does not say which unit a plan covers, or a unit came back without its plan, a manager types the serial number. The app adds two fields to Item, a report of the plans that need a unit, and a certificate to print. The app's user reads till sales (their lines, quantities, serial numbers, store and customer ID), items and serial numbers, and writes extended warranties only. It reads no price, no payment and no customer's name, and it books and refunds nothing.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP EXW Extended Warranty",
+   "autoname": "EXW-.#####",
+   "title_field": "unit_name",
+   "search_fields": "serial_no,customer_name,unit_name,plan_name",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "The extended warranty plans your tills sold, each against its unit. To see whether a unit is covered, type its serial number in the Serial number box above the list.",
+   "permissions": [
+    {
+     "role": "Sales User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 1
+    },
+    {
+     "role": "Sales Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 1
+    },
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 1
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 1,
+     "print": 1,
+     "email": 1
+    },
+    {
+     "role": "PP EXW Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "serial_no",
+     "fieldtype": "Data",
+     "label": "Serial number",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "columns": 2,
+     "read_only": 1,
+     "no_copy": 1,
+     "in_global_search": 1
+    },
+    {
+     "fieldname": "unit_name",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1,
+     "no_copy": 1,
+     "in_global_search": 1
+    },
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Covered\nUnit not known\nUnit returned\nPlan returned\nSale canceled\nExpired",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "columns": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1,
+     "no_copy": 1,
+     "in_global_search": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "covered_until",
+     "fieldtype": "Date",
+     "label": "Covered until",
+     "in_list_view": 1,
+     "columns": 1,
+     "search_index": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "starts",
+     "fieldtype": "Date",
+     "label": "Starts",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "plan_name",
+     "fieldtype": "Data",
+     "label": "Plan",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "plan",
+     "fieldtype": "Link",
+     "label": "Plan item",
+     "options": "Item",
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "months",
+     "fieldtype": "Int",
+     "label": "Months",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "counts_from",
+     "fieldtype": "Data",
+     "label": "Counts from",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_check",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.note"
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "What happened, and what to do",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "pick",
+     "fieldtype": "Data",
+     "label": "Covers this serial number",
+     "depends_on": "eval:doc.status=='Unit not known' || doc.status=='Unit returned' || doc.chosen",
+     "no_copy": 1,
+     "description": "Type or scan the serial number of the unit this plan covers, and save. The app looks within 5 minutes. It then shows Covered, or says above why not."
+    },
+    {
+     "fieldname": "sb_sale",
+     "fieldtype": "Section Break",
+     "label": "Sale"
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cb_2",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Link",
+     "label": "Sale",
+     "options": "POS Invoice",
+     "search_index": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sold_on",
+     "fieldtype": "Date",
+     "label": "Sale date",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_moved",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.changed_by"
+    },
+    {
+     "fieldname": "changed_by",
+     "fieldtype": "Link",
+     "label": "Return or exchange",
+     "options": "POS Invoice",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cb_3",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "moved_from",
+     "fieldtype": "Data",
+     "label": "Moved from serial number",
+     "depends_on": "eval:doc.moved_from",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "unit",
+     "fieldtype": "Link",
+     "label": "Serial number record",
+     "options": "Serial No",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "source",
+     "fieldtype": "Data",
+     "label": "Sold line",
+     "unique": 1,
+     "description": "The sold line and the plan's place on it: no plan has two records.",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "unit_sale",
+     "fieldtype": "Data",
+     "label": "Sale the unit left on",
+     "search_index": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "waits_for",
+     "fieldtype": "Data",
+     "label": "Exchange still open",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "pick_seen",
+     "fieldtype": "Data",
+     "label": "Serial number looked at",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "chosen",
+     "fieldtype": "Data",
+     "label": "Serial number accepted",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "last_day",
+     "fieldtype": "Date",
+     "label": "Last day as sold",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Item",
+   "fieldname": "pp_exw_months",
+   "fieldtype": "Int",
+   "label": "Extended warranty: months",
+   "insert_after": "is_stock_item",
+   "non_negative": 1,
+   "search_index": 1,
+   "depends_on": "eval:doc.is_stock_item==0 || doc.pp_exw_months",
+   "description": "Only on a plan you sell, such as a 2-year extended warranty: 24. Each one your tills sell with a product is then kept against that unit. Leave it at 0 on everything else."
+  },
+  {
+   "dt": "Item",
+   "fieldname": "pp_exw_from",
+   "fieldtype": "Select",
+   "label": "Extended warranty counts from",
+   "options": "Sale day\nEnd of maker's warranty",
+   "default": "Sale day",
+   "insert_after": "pp_exw_months",
+   "depends_on": "eval:doc.pp_exw_months",
+   "description": "End of maker's warranty: the plan starts the day after the product's own warranty ends. That is the product's Warranty Period (in days)."
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP EXW Plans that need a unit",
+   "ref_doctype": "PP EXW Extended Warranty",
+   "report_type": "Report Builder",
+   "columns": [
+    "name",
+    "store",
+    "status",
+    "sold_on",
+    "customer_name",
+    "plan_name",
+    "unit_name",
+    "serial_no",
+    "note"
+   ],
+   "filters": [
+    [
+     "status",
+     "in",
+     [
+      "Unit not known",
+      "Unit returned"
+     ]
+    ]
+   ],
+   "order_by": "creation asc"
+  }
+ ],
+ "links": [
+  {
+   "doctype": "Serial No",
+   "link_doctype": "PP EXW Extended Warranty",
+   "link_fieldname": "unit",
+   "group": "Extended warranties"
+  },
+  {
+   "doctype": "Customer",
+   "link_doctype": "PP EXW Extended Warranty",
+   "link_fieldname": "customer",
+   "group": "Extended warranties"
+  },
+  {
+   "doctype": "POS Invoice",
+   "link_doctype": "PP EXW Extended Warranty",
+   "link_fieldname": "sale",
+   "group": "Extended warranties"
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP EXW Certificate",
+   "doc_type": "PP EXW Extended Warranty",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n{% if doc.status != \"Covered\" %}<p style=\"border: 1px solid #000; padding: 6px; margin: 0 0 12px;\"><b>{{ _(\"This is not a certificate of cover.\") }}</b> {{ _(\"Status\") }}: {{ _(doc.status) }}{% if doc.note and doc.status != \"Expired\" %}. {{ doc.note }}{% endif %}</p>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ _(\"Extended warranty\") }}</h2>\n<p style=\"margin: 0 0 14px;\">{{ doc.plan_name }} · {{ doc.name }}</p>\n<table style=\"width: 100%; border-collapse: collapse;\" cellpadding=\"6\">\n<tr><td style=\"width: 35%; border-bottom: 1px solid #ccc;\">{{ _(\"Unit\") }}</td><td style=\"border-bottom: 1px solid #ccc;\"><b>{{ doc.unit_name or \"\" }}</b></td></tr>\n{% if doc.serial_no %}<tr><td style=\"border-bottom: 1px solid #ccc;\">{{ _(\"Serial number\") }}</td><td style=\"border-bottom: 1px solid #ccc;\"><b>{{ doc.serial_no }}</b></td></tr>{% endif %}\n<tr><td style=\"border-bottom: 1px solid #ccc;\">{{ _(\"Starts\") }}</td><td style=\"border-bottom: 1px solid #ccc;\">{{ doc.get_formatted(\"starts\") }}</td></tr>\n{% if doc.covered_until %}<tr><td style=\"border-bottom: 1px solid #ccc;\">{{ _(\"Covered until\") }}</td><td style=\"border-bottom: 1px solid #ccc;\"><b>{{ doc.get_formatted(\"covered_until\") }}</b></td></tr>{% endif %}\n<tr><td style=\"border-bottom: 1px solid #ccc;\">{{ _(\"Customer\") }}</td><td style=\"border-bottom: 1px solid #ccc;\">{{ doc.customer_name or doc.customer or \"\" }}</td></tr>\n<tr><td style=\"border-bottom: 1px solid #ccc;\">{{ _(\"Sold on\") }}</td><td style=\"border-bottom: 1px solid #ccc;\">{{ doc.get_formatted(\"sold_on\") }} · {{ doc.sale }}{% if doc.store %} · {{ doc.store }}{% endif %}</td></tr>\n</table>\n{% if doc.status == \"Covered\" %}<p style=\"margin: 14px 0 0;\">{{ _(\"Please bring this sheet or your receipt when you bring the unit in.\") }}</p>{% endif %}\n</div>"
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP EXW Extended Warranty",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/extended_warranties.html#the-record"
+  },
+  {
+   "doc_type": "PP EXW Extended Warranty",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP EXW Certificate"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP EXW Extended warranties feed",
+   "description": "the service reads till sales, items and serial numbers, and keeps the extended warranties, as this user",
+   "events": [
+    "PP EXW Extended Warranty"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "POS Invoice",
+   "role": "PP EXW Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP EXW Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Serial No",
+   "role": "PP EXW Integration",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP EXW": "Extended warranties",
+    "PP EXW Extended Warranty": "Extended warranty",
+    "PP EXW Certificate": "Extended warranty certificate",
+    "PP EXW Integration": "Extended warranties service",
+    "PP EXW Extended warranties feed": "Extended warranties feed",
+    "PP EXW Plans that need a unit": "Plans that need a unit"
+   }
+  }
+ ]
+}

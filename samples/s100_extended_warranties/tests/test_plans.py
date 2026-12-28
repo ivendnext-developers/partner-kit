@@ -1,0 +1,329 @@
+"""S100: which unit a plan covers, until when, and what a return, an exchange, a cancel and a person's answer do to it."""
+
+import datetime
+import unittest
+
+import standin
+from standin import CASE, LAPTOP, PHONE, PLAN, PLAN3, RED, TV, Standin, app, exw
+
+
+class SaleTest(unittest.TestCase):
+    def setUp(self):
+        self.s = Standin().begin()
+
+    def test_each_plan_covers_the_unit_it_was_sold_with(self):
+        n = self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0), (LAPTOP, 1, ["A2"]), (PLAN3, 1, None, 2), (CASE, 1))
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "plan", "starts", "covered_until", "sale", "customer", "store", "item"),
+                         [("Covered", "A1", PLAN, "2027-02-10", "2029-02-10", n, "CUST-1", "Keene", LAPTOP), ("Covered", "A2", PLAN3, "2028-02-11", "2031-02-11", n, "CUST-1", "Keene", LAPTOP)])
+
+    def test_two_laptops_and_one_plan(self):
+        self.s.sale((LAPTOP, 1, ["A1"]), (LAPTOP, 1, ["A2"]), (PLAN, 1, None, 1))
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Covered", "A2")])
+
+    def test_two_plans_on_one_unit_both_stand(self):
+        self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0), (PLAN3, 1, None, 0))
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Covered", "A1"), ("Covered", "A1")])
+
+    def test_a_unit_never_guessed(self):
+        self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1))                                  # rung by itself
+        self.s.sale((LAPTOP, 1, None), (PLAN, 1, None, 0))                           # collected later: no number yet
+        self.s.sale((LAPTOP, 1, ["B1"]), (LAPTOP, 1, ["B2"]), (PLAN, 2, None, 0))    # serial numbers and lots: a line a unit, and the plan names the first
+        self.s.sale((LAPTOP, 2, ["C1", "C2"]), (PLAN, 2, None, 0))                   # two on one line, which a till never rings
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "note"), [("Unit not known", "", exw.ALONE), ("Unit not known", "", exw.NO_SERIAL)] + [("Unit not known", "", exw.UNEVEN)] * 4)
+
+    def test_a_unit_with_no_serial_numbers_is_covered_by_its_sale(self):
+        n = self.s.sale((TV, 2), (PLAN, 2, None, 0))
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "item"), [("Covered", "", TV)] * 2)
+        self.s.back(n, (0, 1, None))
+        self.s.later()
+        self.assertEqual(self.s.recs("status"), [("Covered",), ("Unit returned",)])
+        self.assertNotIn("serial number", self.s.recs("note")[1][0])                 # it has none to type
+        self.s.back(n, (1, 1, None))
+        self.s.later()
+        self.assertEqual(self.s.recs("status"), [("Covered",), ("Plan returned",)])
+
+    def test_an_order_gives_its_plan_at_the_hand_over(self):
+        for mode in exw.NOT_YET:
+            self.s.sale((LAPTOP, 1, None), (PLAN, 1, None, 0), mode=mode)
+        self.s.later()
+        self.assertEqual(self.s.said(), [])
+        self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0), mode="Delivery")
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Covered", "A1")])
+
+    def test_nothing_from_before_the_install_even_when_it_is_saved_again(self):
+        s = Standin()
+        old = s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0))
+        s.begin()
+        s.touch(old)
+        s.later()
+        self.assertEqual(s.said(), [])
+
+    def test_the_makers_warranty(self):
+        s = self.s
+        s.sale((PHONE, 1, ["P1"]), (PLAN3, 1, None, 0))          # no days on the item, no date on the number: from the sale day
+        s.sale((PHONE, 1, ["P2"]), (PLAN3, 1, None, 0))
+        s.posted("P2", expiry="2027-08-10")
+        s.sale((PHONE, 1, ["P3"]), (PLAN3, 1, None, 0))
+        s.posted("P3", expiry="2026-01-01")                      # over before the sale: never earlier than the day it was sold
+        s.later()
+        self.assertEqual(s.recs("starts", "covered_until"), [("2027-02-10", "2030-02-10"), ("2027-08-11", "2030-08-11"), ("2027-02-10", "2030-02-10")])
+
+    def test_the_last_day_of_a_short_month(self):
+        self.assertEqual(exw.add_months(datetime.date(2027, 8, 31), 6), datetime.date(2028, 2, 29))
+
+    def test_a_plans_months_changed_later_leave_what_was_sold(self):
+        n = self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0))
+        self.s.later()
+        for months in (12, 0):
+            self.s.t[app.ITEM][PLAN][exw.MONTHS] = months
+            self.s.touch(n)
+            self.s.later()
+            self.assertEqual(self.s.recs("months", "covered_until"), [(24, "2029-02-10")])
+        r = self.s.back(n, 0, 1)
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "changed_by"), [("Plan returned", r)])
+
+    def test_the_makers_days_changed_later_leave_what_was_sold(self):
+        n = self.s.sale((LAPTOP, 1, ["A1"]), (PLAN3, 1, None, 0))
+        self.s.later()
+        self.s.t[app.ITEM][LAPTOP]["warranty_period"] = "730"
+        self.s.touch(n)
+        self.s.later()
+        self.assertEqual(self.s.recs("starts", "covered_until"), [("2028-02-11", "2031-02-11")])
+
+    def test_the_last_day_goes_by(self):
+        self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0))
+        self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1))
+        self.s.later()
+        self.s.later(today=datetime.date(2029, 2, 10))
+        self.assertEqual(self.s.recs("status"), [("Covered",), ("Unit not known",)])
+        self.s.later(today=datetime.date(2029, 2, 11))
+        self.assertEqual(self.s.recs("status"), [("Expired",), ("Expired",)])
+
+
+class ReturnTest(unittest.TestCase):
+    def setUp(self):
+        self.s = Standin().begin()
+        self.n = self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0), (LAPTOP, 1, ["A2"]), (PLAN, 1, None, 2))
+        self.s.later()
+
+    def test_the_unit_with_its_plan(self):
+        r = self.s.back(self.n, 0, 1)
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "changed_by"), [("Plan returned", "A1", r), ("Covered", "A2", "")])
+
+    def test_the_plan_alone(self):
+        self.s.back(self.n, 3)
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Covered", "A1"), ("Plan returned", "A2")])
+
+    def test_the_unit_alone_then_its_plan(self):
+        r = self.s.back(self.n, 0)
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "note")[0], ("Unit returned", "A1", exw.CAME_BACK.format(day="10 Feb 2027", note=r) + exw.WHICH_NEW))
+        r = self.s.back(self.n, 1)
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "changed_by", "note")[0], ("Plan returned", r, f"The plan came back on 10 Feb 2027 ({r}). It covers nothing now."))
+
+    def test_a_canceled_return_leaves_the_plan_as_it_was(self):
+        for places in ((0, 1), (0,), (1,)):
+            r = self.s.back(self.n, *places)
+            self.s.later()
+            self.assertNotEqual(self.s.said()[0][0], "Covered")
+            self.s.cancel(r)
+            self.s.later()
+            self.assertEqual(self.s.recs("status", "serial_no", "changed_by", "note")[0], ("Covered", "A1", "", ""))
+
+    def test_what_the_counter_reads_out_as_the_last_day(self):
+        self.s.now += datetime.timedelta(days=9)
+        r = self.s.back(self.n, 0, 1)
+        self.s.later()
+        self.assertEqual(self.s.recs("covered_until", "last_day")[0], ("2027-02-19", "2029-02-10"))       # it covered until the day it came back
+        self.s.cancel(r)
+        self.s.later()
+        self.assertEqual(self.s.recs("covered_until")[0], ("2029-02-10",))
+        self.s.cancel(self.n)
+        self.s.later()
+        self.assertEqual(self.s.recs("covered_until")[0], ("",))
+
+    def test_a_canceled_sale(self):
+        self.s.cancel(self.n)
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Sale canceled", "A1"), ("Sale canceled", "A2")])
+
+    def test_a_sale_canceled_before_it_was_read_leaves_no_record(self):
+        self.s.cancel(self.s.sale((LAPTOP, 1, ["A3"]), (PLAN, 1, None, 0)))
+        self.s.later()
+        self.assertEqual(len(self.s.recs()), 2)
+
+
+class ExchangeTest(unittest.TestCase):
+    def setUp(self):
+        self.s = Standin().begin()
+        self.n = self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0))
+        self.s.later()
+        self.s.now += datetime.timedelta(days=30)
+
+    def swap(self, *lines, key="x1", said="x1"):
+        r = self.s.back(self.n, 0, key=said)
+        new = self.s.sale(*lines, key=key)
+        self.s.later()
+        return r, new
+
+    def test_the_plan_goes_to_the_new_unit_with_the_same_last_day(self):
+        for said in ("x1", "today:x1"):                          # at the price paid; as of today, from 27.1.0
+            self.setUp()
+            r, _new = self.swap((RED, 1, ["A9"]), (CASE, 1), said=said)
+            self.assertEqual(self.s.recs("status", "serial_no", "moved_from", "changed_by", "covered_until", "item"), [("Covered", "A9", "A1", r, "2029-02-10", RED)])
+            self.assertEqual(self.s.recs("note"), [(f"The customer exchanged A1 for A9 on 12 Mar 2027 ({r}), and the plan moved to it.",)])
+
+    def test_no_key_on_the_return(self):                         # 26.12.0, priced as of today
+        r = self.s.back(self.n, 0)
+        self.s.sale((LAPTOP, 1, ["A9"]), key="x1")
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Unit returned", "A1")])
+        self.s.type_in(self.s.recs()[0], "a9")
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "covered_until", "changed_by"), [("Covered", "A9", "2029-02-10", r)])
+
+    def test_another_product_two_units_or_a_plan_of_its_own_wait_for_a_person(self):
+        for lines in (((PHONE, 1, ["P1"]),), ((LAPTOP, 2, ["A8", "A9"]),), ((LAPTOP, 1, ["A8"]), (RED, 1, ["A9"])), ((LAPTOP, 1, ["A9"]), (PLAN3, 1, None, 0))):
+            self.setUp()
+            self.swap(*lines)
+            self.assertEqual(self.s.said()[0], ("Unit returned", "A1"))
+
+    def test_the_new_sale_comes_later(self):
+        self.s.back(self.n, 0, key="x1")
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Unit returned", "A1")])
+        for i in range(3):
+            self.s.later(hours=1)
+            self.s.sale((LAPTOP, 1, [f"B{i}"]), (PLAN, 1, None, 0))      # the store sells on
+            self.s.later()
+        self.s.sale((LAPTOP, 1, ["A9"]), key="x1")
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "waits_for")[0], ("Covered", "A9", ""))
+
+    def test_exchanged_again_and_then_canceled(self):
+        _r, new = self.swap((LAPTOP, 1, ["A9"]))
+        r2 = self.s.back(new, 0, key="x2")
+        third = self.s.sale((LAPTOP, 1, ["A10"]), key="x2")
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "moved_from", "changed_by"), [("Covered", "A10", "A9", r2)])
+
+        def an_hour_on():
+            self.s.now += datetime.timedelta(hours=1)
+            self.s.sale((LAPTOP, 1, [f"B{self.s.seq}"]), (PLAN, 1, None, 0))
+            self.s.later()
+        an_hour_on()
+        self.s.cancel(third)
+        self.s.later()
+        self.assertEqual(self.s.said()[0], ("Unit returned", "A9"))
+        an_hour_on()
+        self.s.cancel(r2)
+        self.s.later()
+        self.assertEqual(self.s.said()[0], ("Covered", "A9"))
+
+    def test_the_new_unit_comes_back_and_then_the_plan(self):
+        _r, new = self.swap((LAPTOP, 1, ["A9"]))
+        self.s.back(new, 0)
+        self.s.later()
+        self.assertEqual(self.s.said(), [("Unit returned", "A9")])
+        self.s.back(self.n, 1)
+        self.s.later()
+        self.assertEqual(self.s.recs("status"), [("Plan returned",)])
+
+    def test_the_plan_with_the_unit_and_a_new_plan_on_the_new_one(self):
+        self.s.back(self.n, 0, 1, key="x1")
+        self.s.sale((LAPTOP, 1, ["A9"]), (PLAN, 1, None, 0), key="x1")
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "starts"), [("Plan returned", "A1", "2027-02-10"), ("Covered", "A9", "2027-03-12")])
+
+
+class ChosenTest(unittest.TestCase):
+    """A person types the serial number."""
+
+    def setUp(self):
+        self.s = Standin().begin()
+
+    def ask(self, number):
+        self.s.type_in(self.s.recs()[0], number)
+        self.s.later()
+        return self.s.recs("status", "serial_no")[0]
+
+    def test_a_unit_on_the_same_sale(self):
+        self.s.sale((LAPTOP, 1, ["A1"]), (PLAN3, 1))
+        self.s.later()
+        self.assertEqual(self.s.recs("starts"), [("2027-02-10",)])
+        self.assertEqual(self.ask("A1"), ("Covered", "A1"))
+        self.assertEqual(self.s.recs("starts", "covered_until", "item", "unit"), [("2028-02-11", "2031-02-11", LAPTOP, "A1")])      # now the maker's warranty is known
+
+    def test_a_unit_bought_before_the_plan(self):
+        self.s.sale((LAPTOP, 1, ["A1"]))
+        self.s.posted("A1")
+        self.s.now += datetime.timedelta(days=40)
+        self.s.sale((PLAN, 1))
+        self.s.later()
+        self.assertEqual(self.ask("a1 "), ("Covered", "A1"))
+
+    def test_a_unit_sold_today_whose_stock_is_not_booked_yet(self):
+        self.s.sale((PLAN, 1))
+        self.s.sale((LAPTOP, 1, ["A1"]))
+        self.s.later()
+        self.assertEqual(self.ask("A1"), ("Covered", "A1"))
+
+    def test_a_unit_the_back_office_sold(self):
+        self.s.sale((PLAN, 1))
+        self.s.t[app.SERIAL]["Z1"] = {"name": "Z1", "item_code": LAPTOP, "customer": None, "posting_date": None, "warranty_expiry_date": None}
+        self.s.posted("Z1", expiry="2027-06-01")
+        self.s.later()
+        self.assertEqual(self.ask("Z1"), ("Covered", "Z1"))
+
+    def test_a_number_that_is_not_theirs_is_said_once(self):
+        n = self.s.sale((PLAN, 1))
+        self.s.sale((LAPTOP, 1, ["A7"]), customer="CUST-2")
+        self.s.posted("A7", "CUST-2")
+        self.s.later()
+        for wrong in ("A7", "NOSUCH"):
+            self.assertEqual(self.ask(wrong), ("Unit not known", ""))
+            self.assertEqual(self.s.recs("note")[0][0], exw.NOT_THEIRS.format(pick=wrong) + " " + exw.ALONE)
+        self.assertEqual(self.s.later()["changed"], 0)
+        self.assertEqual(app.Pass(self.s, self.s.marks, self.s.now.date()).asked(), set())
+        self.s.touch(n)
+        self.assertEqual(self.s.later()["changed"], 0)
+
+    def test_a_wrong_answer_is_corrected(self):
+        """Both laptops are this customer's, so the app takes the wrong one too: the box stays, and the next answer stands."""
+        self.s.sale((LAPTOP, 1, ["A1"]), (PHONE, 1, ["P1"]), (PLAN3, 1))
+        self.s.later()
+        self.assertEqual(self.ask("P1"), ("Covered", "P1"))
+        self.assertEqual(self.s.recs("starts"), [("2027-02-10",)])
+        self.s.now += datetime.timedelta(hours=1)
+        self.s.sale((LAPTOP, 1, ["B1"]), (PLAN, 1, None, 0), customer="CUST-2")        # the store sells on
+        self.assertEqual(self.s.later()["changed"], 0)
+        self.assertEqual(self.ask("A1"), ("Covered", "A1"))
+        self.assertEqual(self.s.recs("starts", "covered_until")[0], ("2028-02-11", "2031-02-11"))
+        self.assertEqual(self.ask("NOSUCH"), ("Unit not known", ""))
+        self.assertEqual(self.ask("A1"), ("Covered", "A1"))
+        self.assertEqual(self.ask(""), ("Unit not known", ""))
+
+    def test_the_chosen_unit_comes_back(self):
+        a = self.s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1))
+        self.s.later()
+        self.assertEqual(self.ask("A1"), ("Covered", "A1"))
+        r = self.s.back(a, 0)
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no", "changed_by"), [("Unit returned", "A1", r)])
+        self.assertTrue(self.s.recs("note")[0][0].startswith("The unit came back on"))
+        self.s.sale((LAPTOP, 1, ["A2"]))
+        self.assertEqual(self.ask("A2"), ("Covered", "A2"))
+
+
+if __name__ == "__main__":
+    unittest.main()

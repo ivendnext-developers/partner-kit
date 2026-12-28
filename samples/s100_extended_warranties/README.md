@@ -1,0 +1,89 @@
+# S100: Extended warranties (`pp_exw`)
+
+A customer brings a laptop back in its second year. The maker's warranty is over. Did they buy your extended warranty, for this laptop, and until when? With this app the answer is one search: each plan a till sells is kept against the unit it was sold with, by serial number, with its first and last day.
+
+**Nobody types anything at the till.** iVendNext POS already writes, on the booked sale, which line an option or an offer was sold with. The service reads that every 5 minutes and keeps one record for each plan. Returns, exchanges and cancels change the record by themselves.
+
+| What happens | What the record says |
+|---|---|
+| a laptop is sold with a 2-year plan | **Covered**, with the serial number, from the sale day |
+| the plan counts from the end of the maker's warranty | **Covered**, from the day after it |
+| the plan comes back, with its unit or alone | **Plan returned** |
+| the unit is exchanged for the same item or another variant of it, and the customer keeps the plan | **Covered**, moved to the new unit, with the same last day |
+| the unit comes back without its plan | **Unit returned**: a manager types the unit the customer has now |
+| the plan was sold by itself | **Unit not known**: a manager types its unit |
+| the sale is canceled | **Sale canceled** |
+| the last day goes by | **Expired** |
+
+**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
+
+**Industries:** Electronics and phones, Hardware and DIY
+
+**When to use it:** your customer sells plans as items beside the goods they cover, and somebody at a counter has to say whether a unit is covered.
+
+## Start from it
+
+```bash
+ivn new acme_warranties --from s100
+```
+
+## What to change
+
+What a partner usually changes:
+
+- **What moves on an exchange:** `replacement` in `exw.py`. Here, the same item or another variant of it.
+- **How the last day is worked out:** `dates` and `makers_end` in `exw.py`.
+- **What a person may answer:** `Book.unit_of` in `service/app.py`: a unit on the same sale, or one this customer has bought and kept.
+- **The words:** they stand together at the top of `exw.py`; the fields and the certificate are in `manifest.json`.
+- **What you do with a new plan:** registering it with an insurer or a maker is yours to add, in `Pass.keep`.
+
+More: the [recipe](../../recipes/extended_warranties.md).
+
+**Who needs a licence:** a Desk user for each person who uses it. Cashiers need nothing more.
+
+**The customer sets:**
+
+1. Each plan is a non-stock item, sold as an [item option or a cross-sell offer](../../needs/prices/extended-warranty-as-item.md) of the goods it covers. Tick it as returnable, or the till takes no plan back.
+2. On that item, *Extended warranty: months*. It needs the role *Item Manager*.
+3. *Extended warranty counts from*, where the plan starts when the maker's warranty ends. That is the product's own **Warranty Period (in days)**.
+4. The counter holds *Sales User*. Whoever clears *Plans that need a unit* holds *Sales Manager* or *Retail Manager*.
+5. If staff should open a serial number and see its plans there, give their role *Read* on **Serial No** in Role Permissions Manager. Searching *Extended warranty* needs no such right.
+
+What the app's role may do, and no more: read *POS Invoice*, *Item* and *Serial No* (`role_rights`), and read, make and write its own record. It asks for no price, no payment and no customer's name.
+
+## Run it
+
+```bash
+ivn check
+ivn try
+```
+
+The tests: `python3 -m unittest discover -s samples/s100_extended_warranties/tests -p 'test_*.py'` (against a stand-in site) and `python3 samples/s100_extended_warranties/tests/canaries.py` (each rule that can fail, taken out one at a time). One pass by hand: `python3 service/app.py --pass service/.env.local`.
+
+## Try it on a sandbox
+
+- Make a non-stock item *Care plan, 2 years*, returnable, with a price and 24 months. Add it to a serial-tracked product's **Cross Selling** table.
+- Sell the product with the plan at `/pos`. Within 5 minutes, search Desk for *Extended warranty* and type the serial number in the box above the list.
+- Exchange the product for another one and keep the plan. The record moves to the new serial number.
+- Sell the plan by itself. It shows on *Plans that need a unit*: open it, type the product's serial number, and save.
+- Print the record: it is the customer's certificate.
+
+## What it does not do
+
+- It reads till sales. A plan sold on a back-office invoice is not kept.
+- A plan on an order has a line of its own, so a manager types its unit once the goods are handed over.
+- On release 26.12.0, an exchange priced at *Today's price* does not say which sale is its new one, so a manager types the new unit. From 27.1.0 the plan moves by itself.
+- It keeps the plans sold from the day it is installed, on items that have their months by then.
+- A plan for a product with no serial numbers is kept against its sale. After an exchange for another product it cannot be moved.
+- A return without a receipt names no sale, so the plan stays as it was.
+- It works out no refund by the time left on a plan.
+
+## Make it your own
+
+Copy it with `ivn new`, give it your prefix, change what the section *What to change* names, and host it: [Copy one of our apps and adapt it](../../recipes/make_it_your_own.md). `EXW_PREFIX` carries the prefix to the service. Between passes the service keeps only how far it has read, so a move to your copy moves the records and the two fields on *Item*.
+
+## Versions
+
+### 0.1.0
+
+- First version in the kit: the two fields on *Item*, the pass that keeps the records, the report and the certificate.
