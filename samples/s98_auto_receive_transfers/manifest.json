@@ -1,0 +1,1420 @@
+{
+ "manifest_version": 2,
+ "app": "pp_atr",
+ "prefix": "PP ATR",
+ "title": "Auto-receive transfers",
+ "version": "0.1.0",
+ "publisher": "iVendNext Partner Program",
+ "description": "A shipment sent into transit against a store's stock request, which nobody there has received or begun to receive, is received automatically once the hours that store has set have passed since it was sent, and the people named for the store are told. The receipt is the one Desk's own End Transit builds: the same items, quantities, batches and serial numbers, out of the transit warehouse and into the store. The app takes a shipment only when it can carry it exactly, once; it reads back what was booked and cancels the receipt it made if that is not what was sent, if somebody received the shipment by hand at the same moment, or if a count entered later already has the goods. What it can't carry it leaves to the store's people, and says why. Each shipment it acted on leaves an Auto-received transfer, which a manager answers: All arrived, or Something is missing or wrong. It adds three settings to a store (Warehouse): the hours, a start date and who is told; a store left blank is never received for. The app's user reads the stores' settings, shipments in transit and their receipts, the stock requests they were sent against, their batches and serial numbers, the counts at those stores and in the transit warehouse, other entries that took the goods out of transit, and the System Settings, for the time zone; the receipt iVendNext offers arrives whole, with the goods' cost; it makes and submits receiving stock entries, and it can cancel the receipts it made, and no other entry. It reads no customer and no supplier.",
+ "allowed_urls": [],
+ "doctypes": [
+  {
+   "name": "PP ATR Person",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "user",
+     "fieldtype": "Link",
+     "label": "Person",
+     "options": "User",
+     "reqd": 1,
+     "in_list_view": 1
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Line",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Data",
+     "label": "Item",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 3
+    },
+    {
+     "fieldname": "qty",
+     "fieldtype": "Float",
+     "label": "Quantity",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "uom",
+     "fieldtype": "Data",
+     "label": "Unit",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "batch",
+     "fieldtype": "Small Text",
+     "label": "Batch",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 1
+    },
+    {
+     "fieldname": "serial_numbers",
+     "fieldtype": "Small Text",
+     "label": "Serial numbers",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 2
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer",
+   "autoname": "format:{shipment}",
+   "search_fields": "store,sender",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "Shipments the app received for a store, or left to its people, and what they answered. To switch a store on, search for Warehouse, open the store and scroll to Auto-receive transfers.",
+   "permissions": [
+    {
+     "role": "Retail Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock Manager",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "Stock User",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ATR Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "shipment",
+     "fieldtype": "Link",
+     "label": "Shipment",
+     "options": "Stock Entry",
+     "reqd": 1,
+     "unique": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "set_only_once": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Link",
+     "label": "Store",
+     "options": "Warehouse",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "set_only_once": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sender",
+     "fieldtype": "Data",
+     "label": "Sent from",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sent_on",
+     "fieldtype": "Datetime",
+     "label": "Sent on",
+     "set_only_once": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "receipt",
+     "fieldtype": "Link",
+     "label": "Receipt",
+     "options": "Stock Entry",
+     "depends_on": "eval:doc.receipt",
+     "description": "The stock entry the app received the goods with. Until it is canceled they are in the store's stock: do not receive them again.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "received_on",
+     "fieldtype": "Datetime",
+     "label": "Received on",
+     "in_list_view": 1,
+     "depends_on": "eval:doc.received_on",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "hours",
+     "fieldtype": "Int",
+     "label": "Hours set on the store",
+     "set_only_once": 1,
+     "description": "How long the store had to receive it, counted from Sent on.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "told",
+     "fieldtype": "Table MultiSelect",
+     "label": "Told",
+     "options": "PP ATR Person",
+     "description": "The people named on the store when its time was up.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_why",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.why"
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Small Text",
+     "label": "What happened, and what to do",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_goods",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "goods",
+     "fieldtype": "Table",
+     "label": "Goods sent",
+     "options": "PP ATR Line",
+     "description": "Check them against the delivery note and the shelf.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_answer",
+     "fieldtype": "Section Break",
+     "label": "Your answer",
+     "depends_on": "eval:doc.receipt && doc.finished_as!='Left to the store'"
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "no_copy": 1,
+     "description": "What is missing or wrong: the item, how many, and what came instead. Save, then choose the step under Actions: your stock controllers are then told. If it turns up after all, choose All arrived."
+    },
+    {
+     "fieldname": "finished_as",
+     "fieldtype": "Data",
+     "label": "Finished as",
+     "hidden": 1,
+     "description": "How it ended: written by the workflow, or by the app's service with its own steps.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "undo_owed",
+     "fieldtype": "Check",
+     "label": "Undo owed",
+     "hidden": 1,
+     "description": "The app still has to cancel its receipt.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "needs_release",
+     "fieldtype": "Link",
+     "label": "Needs release 27.1.0",
+     "options": "Retail System Check",
+     "hidden": 1,
+     "description": "Always empty. It names a record type that came with release 27.1.0, so an earlier release refuses the whole install and keeps nothing.",
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "custom_fields": [
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_atr_section",
+   "fieldtype": "Section Break",
+   "label": "Auto-receive transfers",
+   "insert_after": "default_in_transit_warehouse",
+   "depends_on": "eval:doc.is_group==0"
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_atr_hours",
+   "fieldtype": "Int",
+   "label": "Receive automatically this many hours after sending",
+   "insert_after": "pp_atr_section",
+   "non_negative": 1,
+   "description": "For transfers sent to this store against its stock request that nobody has received. Counted from when the shipment was sent, not from when it arrives: allow for the journey and for the time your store needs to receive it. 72 is three days. 0 is off. The app looks every 15 minutes."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_atr_start",
+   "fieldtype": "Date",
+   "label": "Starting with transfers sent on",
+   "insert_after": "pp_atr_hours",
+   "depends_on": "eval:doc.pp_atr_hours",
+   "mandatory_depends_on": "eval:doc.pp_atr_hours",
+   "description": "A shipment sent before this day is never received by the app. Today is a good start: older ones may never have arrived."
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_atr_cb",
+   "fieldtype": "Column Break",
+   "insert_after": "pp_atr_start"
+  },
+  {
+   "dt": "Warehouse",
+   "fieldname": "pp_atr_tell",
+   "fieldtype": "Table MultiSelect",
+   "label": "Tell these people",
+   "options": "PP ATR Person",
+   "insert_after": "pp_atr_cb",
+   "depends_on": "eval:doc.pp_atr_hours",
+   "mandatory_depends_on": "eval:doc.pp_atr_hours",
+   "description": "They get an e-mail and a notice in the Desk bell for each shipment the app receives, or leaves to them. Name the store's manager (Retail Manager), who answers; add your stock controller if you wish. A Stock User can read the record, not answer it. With nobody named, nothing is received."
+  }
+ ],
+ "workflows": [
+  {
+   "name": "PP ATR Transfer",
+   "document_type": "PP ATR Transfer",
+   "send_email_alert": 0,
+   "states": [
+    {
+     "state": "PP ATR Receiving",
+     "allow_edit": "PP ATR Integration",
+     "update_field": "finished_as",
+     "workflow_builder_id": "1"
+    },
+    {
+     "state": "PP ATR To check",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "workflow_builder_id": "2"
+    },
+    {
+     "state": "PP ATR Left to the store",
+     "allow_edit": "PP ATR Integration",
+     "update_field": "finished_as",
+     "update_value": "Left to the store",
+     "workflow_builder_id": "3"
+    },
+    {
+     "state": "PP ATR Checked",
+     "allow_edit": "Retail Manager",
+     "update_field": "finished_as",
+     "update_value": "Checked",
+     "workflow_builder_id": "4"
+    },
+    {
+     "state": "PP ATR Missing or wrong",
+     "allow_edit": "Stock Manager",
+     "update_field": "finished_as",
+     "workflow_builder_id": "5"
+    },
+    {
+     "state": "PP ATR Corrected",
+     "allow_edit": "PP ATR Integration",
+     "update_field": "finished_as",
+     "update_value": "Corrected",
+     "workflow_builder_id": "6"
+    },
+    {
+     "state": "PP ATR Receipt canceled",
+     "allow_edit": "PP ATR Integration",
+     "update_field": "finished_as",
+     "update_value": "Receipt canceled",
+     "workflow_builder_id": "7"
+    },
+    {
+     "state": "PP ATR Received by hand",
+     "allow_edit": "PP ATR Integration",
+     "update_field": "finished_as",
+     "update_value": "Received by hand",
+     "workflow_builder_id": "8"
+    }
+   ],
+   "transitions": [
+    {
+     "state": "PP ATR Receiving",
+     "action": "PP ATR Received",
+     "next_state": "PP ATR To check",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "the app received the shipment",
+     "workflow_builder_id": "action-1"
+    },
+    {
+     "state": "PP ATR Receiving",
+     "action": "PP ATR Leave to the store",
+     "next_state": "PP ATR Left to the store",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "the app left the shipment to the store",
+     "workflow_builder_id": "action-2"
+    },
+    {
+     "state": "PP ATR To check",
+     "action": "PP ATR All arrived",
+     "next_state": "PP ATR Checked",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-3"
+    },
+    {
+     "state": "PP ATR To check",
+     "action": "PP ATR All arrived",
+     "next_state": "PP ATR Checked",
+     "allowed": "Stock Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP ATR To check",
+     "action": "PP ATR Something is missing or wrong",
+     "next_state": "PP ATR Missing or wrong",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
+    },
+    {
+     "state": "PP ATR Checked",
+     "action": "PP ATR Something is missing or wrong",
+     "next_state": "PP ATR Missing or wrong",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-6"
+    },
+    {
+     "state": "PP ATR Missing or wrong",
+     "action": "PP ATR All arrived",
+     "next_state": "PP ATR Checked",
+     "allowed": "Retail Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-7"
+    },
+    {
+     "state": "PP ATR Missing or wrong",
+     "action": "PP ATR Stock corrected",
+     "next_state": "PP ATR Corrected",
+     "allowed": "Stock Manager",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-8"
+    },
+    {
+     "state": "PP ATR To check",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "the receipt was canceled",
+     "workflow_builder_id": "action-9"
+    },
+    {
+     "state": "PP ATR Checked",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "the receipt was canceled",
+     "workflow_builder_id": "action-10"
+    },
+    {
+     "state": "PP ATR Missing or wrong",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "the receipt was canceled",
+     "workflow_builder_id": "action-11"
+    },
+    {
+     "state": "PP ATR Corrected",
+     "action": "PP ATR Note the canceled receipt",
+     "next_state": "PP ATR Receipt canceled",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "the receipt was canceled",
+     "workflow_builder_id": "action-12"
+    },
+    {
+     "state": "PP ATR Left to the store",
+     "action": "PP ATR Note the receipt by hand",
+     "next_state": "PP ATR Received by hand",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "people received the shipment by hand",
+     "workflow_builder_id": "action-13"
+    },
+    {
+     "state": "PP ATR Receipt canceled",
+     "action": "PP ATR Note the receipt by hand",
+     "next_state": "PP ATR Received by hand",
+     "allowed": "PP ATR Integration",
+     "allow_self_approval": 1,
+     "condition": "by_the_app",
+     "condition_words": "people received the shipment by hand",
+     "workflow_builder_id": "action-14"
+    }
+   ],
+   "workflow_data": [
+    {
+     "id": "1",
+     "type": "state",
+     "position": {
+      "x": 80,
+      "y": 240
+     }
+    },
+    {
+     "id": "2",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 80
+     }
+    },
+    {
+     "id": "3",
+     "type": "state",
+     "position": {
+      "x": 640,
+      "y": 560
+     }
+    },
+    {
+     "id": "4",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 80
+     }
+    },
+    {
+     "id": "5",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 320
+     }
+    },
+    {
+     "id": "6",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 320
+     }
+    },
+    {
+     "id": "7",
+     "type": "state",
+     "position": {
+      "x": 1760,
+      "y": 680
+     }
+    },
+    {
+     "id": "8",
+     "type": "state",
+     "position": {
+      "x": 1200,
+      "y": 900
+     }
+    },
+    {
+     "id": "action-1",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 180
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "2"
+     }
+    },
+    {
+     "id": "edge-1-action-1",
+     "type": "transition",
+     "source": "1",
+     "target": "action-1",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-1-2",
+     "type": "transition",
+     "source": "action-1",
+     "target": "2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-2",
+     "type": "action",
+     "position": {
+      "x": 360,
+      "y": 420
+     },
+     "data": {
+      "from_id": "1",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-1-action-2",
+     "type": "transition",
+     "source": "1",
+     "target": "action-2",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-2-3",
+     "type": "transition",
+     "source": "action-2",
+     "target": "3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-3",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 80
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-3",
+     "type": "transition",
+     "source": "2",
+     "target": "action-3",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-3-4",
+     "type": "transition",
+     "source": "action-3",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-4",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 150
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-2-action-4",
+     "type": "transition",
+     "source": "2",
+     "target": "action-4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-4-4",
+     "type": "transition",
+     "source": "action-4",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 220
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-2-action-5",
+     "type": "transition",
+     "source": "2",
+     "target": "action-5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-5",
+     "type": "transition",
+     "source": "action-5",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-6",
+     "type": "action",
+     "position": {
+      "x": 1200,
+      "y": 220
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "5"
+     }
+    },
+    {
+     "id": "edge-4-action-6",
+     "type": "transition",
+     "source": "4",
+     "target": "action-6",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-6-5",
+     "type": "transition",
+     "source": "action-6",
+     "target": "5",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-7",
+     "type": "action",
+     "position": {
+      "x": 1200,
+      "y": 290
+     },
+     "data": {
+      "from_id": "5",
+      "to_id": "4"
+     }
+    },
+    {
+     "id": "edge-5-action-7",
+     "type": "transition",
+     "source": "5",
+     "target": "action-7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-7-4",
+     "type": "transition",
+     "source": "action-7",
+     "target": "4",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-8",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 320
+     },
+     "data": {
+      "from_id": "5",
+      "to_id": "6"
+     }
+    },
+    {
+     "id": "edge-5-action-8",
+     "type": "transition",
+     "source": "5",
+     "target": "action-8",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-8-6",
+     "type": "transition",
+     "source": "action-8",
+     "target": "6",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-9",
+     "type": "action",
+     "position": {
+      "x": 1200,
+      "y": 400
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-2-action-9",
+     "type": "transition",
+     "source": "2",
+     "target": "action-9",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-9-7",
+     "type": "transition",
+     "source": "action-9",
+     "target": "7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-10",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 400
+     },
+     "data": {
+      "from_id": "4",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-4-action-10",
+     "type": "transition",
+     "source": "4",
+     "target": "action-10",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-10-7",
+     "type": "transition",
+     "source": "action-10",
+     "target": "7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-11",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 520
+     },
+     "data": {
+      "from_id": "5",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-5-action-11",
+     "type": "transition",
+     "source": "5",
+     "target": "action-11",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-11-7",
+     "type": "transition",
+     "source": "action-11",
+     "target": "7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-12",
+     "type": "action",
+     "position": {
+      "x": 1760,
+      "y": 520
+     },
+     "data": {
+      "from_id": "6",
+      "to_id": "7"
+     }
+    },
+    {
+     "id": "edge-6-action-12",
+     "type": "transition",
+     "source": "6",
+     "target": "action-12",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-12-7",
+     "type": "transition",
+     "source": "action-12",
+     "target": "7",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-13",
+     "type": "action",
+     "position": {
+      "x": 920,
+      "y": 750
+     },
+     "data": {
+      "from_id": "3",
+      "to_id": "8"
+     }
+    },
+    {
+     "id": "edge-3-action-13",
+     "type": "transition",
+     "source": "3",
+     "target": "action-13",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-13-8",
+     "type": "transition",
+     "source": "action-13",
+     "target": "8",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "action-14",
+     "type": "action",
+     "position": {
+      "x": 1480,
+      "y": 810
+     },
+     "data": {
+      "from_id": "7",
+      "to_id": "8"
+     }
+    },
+    {
+     "id": "edge-7-action-14",
+     "type": "transition",
+     "source": "7",
+     "target": "action-14",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-14-8",
+     "type": "transition",
+     "source": "action-14",
+     "target": "8",
+     "sourceHandle": "right",
+     "targetHandle": "left",
+     "updatable": true,
+     "animated": true
+    }
+   ]
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP ATR Transfer received automatically (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP ATR To check\" and not doc.undo_owed",
+   "subject": "Received automatically at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }} (your site's time), was received automatically at {{ doc.store }} and is in its stock: tell your receiving staff not to receive it again.</p><p>Check the goods against the delivery note. The store's manager then chooses <b>All arrived</b> or <b>Something is missing or wrong</b> under <b>Actions</b>.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer received automatically (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
+   "condition": "doc.workflow_state == \"PP ATR To check\" and not doc.undo_owed",
+   "subject": "Received automatically at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }} (your site's time), was received automatically at {{ doc.store }} and is in its stock: tell your receiving staff not to receive it again.</p><p>Check the goods against the delivery note. The store's manager then chooses <b>All arrived</b> or <b>Something is missing or wrong</b> under <b>Actions</b>.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer left to the store (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP ATR Left to the store\"",
+   "subject": "Not received automatically at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} to {{ doc.store }}, sent on {{ doc.sent_on }} (your site's time):</p><p><b>{{ doc.why }}</b></p><p>Your stock controllers (role <b>Stock Manager</b>) have this message too.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer left to the store (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
+   "condition": "doc.workflow_state == \"PP ATR Left to the store\"",
+   "subject": "Not received automatically at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} to {{ doc.store }}, sent on {{ doc.sent_on }} (your site's time):</p><p><b>{{ doc.why }}</b></p><p>Your stock controllers (role <b>Stock Manager</b>) have this message too.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose receipt was canceled (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP ATR Receipt canceled\"",
+   "subject": "Receipt canceled at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }} (your site's time), had been received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p>Your stock controllers (role <b>Stock Manager</b>) have this message too.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose receipt was canceled (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
+   "condition": "doc.workflow_state == \"PP ATR Receipt canceled\"",
+   "subject": "Receipt canceled at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }}, sent on {{ doc.sent_on }} (your site's time), had been received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p>Your stock controllers (role <b>Stock Manager</b>) have this message too.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose stock is wrong (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "undo_owed",
+   "channel": "Email",
+   "condition": "doc.undo_owed",
+   "subject": "Stock to put right at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer whose stock is wrong (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "undo_owed",
+   "channel": "System Notification",
+   "condition": "doc.undo_owed",
+   "subject": "Stock to put right at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }}.</p><p><b>{{ doc.why }}</b></p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "user,told"
+    },
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer with something missing or wrong (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP ATR Missing or wrong\"",
+   "subject": "Missing or wrong at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>{{ doc.store }} says of shipment {{ doc.shipment }} from {{ doc.sender }}, received automatically on {{ doc.received_on }} (your site's time):</p><p><b>{{ doc.note }}</b></p><p>While nothing of it has been sold, moved or counted, cancel its receipt, {{ doc.receipt }}: the shipment is in transit again, the store receives what came, and this record closes by itself. Otherwise correct the stock with a count or a transfer, then choose <b>Stock corrected</b> under <b>Actions</b>.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer with something missing or wrong (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
+   "condition": "doc.workflow_state == \"PP ATR Missing or wrong\"",
+   "subject": "Missing or wrong at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>{{ doc.store }} says of shipment {{ doc.shipment }} from {{ doc.sender }}, received automatically on {{ doc.received_on }} (your site's time):</p><p><b>{{ doc.note }}</b></p><p>While nothing of it has been sold, moved or counted, cancel its receipt, {{ doc.receipt }}: the shipment is in transit again, the store receives what came, and this record closes by itself. Otherwise correct the stock with a count or a transfer, then choose <b>Stock corrected</b> under <b>Actions</b>.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer all arrived with a note (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "Email",
+   "condition": "doc.workflow_state == \"PP ATR Checked\" and doc.note",
+   "subject": "All arrived, with a note, at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>{{ doc.store }} says that all of shipment {{ doc.shipment }} from {{ doc.sender }} arrived. The note on it:</p><p><b>{{ doc.note }}</b></p><p>If something was reported missing before, and you have corrected the stock for it, put that back.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer all arrived with a note (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
+   "condition": "doc.workflow_state == \"PP ATR Checked\" and doc.note",
+   "subject": "All arrived, with a note, at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>{{ doc.store }} says that all of shipment {{ doc.shipment }} from {{ doc.sender }} arrived. The note on it:</p><p><b>{{ doc.note }}</b></p><p>If something was reported missing before, and you have corrected the stock for it, put that back.</p><p><b>Goods sent</b></p><ul>{% for g in doc.goods %}<li>{{ g.item }} {{ g.item_name }}: {{ g.qty }} {{ g.uom }}{% if g.batch %}, batch {{ g.batch }}{% endif %}</li>{% endfor %}</ul><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer nobody has answered (e-mail)",
+   "document_type": "PP ATR Transfer",
+   "event": "Minutes After",
+   "datetime_changed": "received_on",
+   "minutes_offset": 2880,
+   "channel": "Email",
+   "condition": "not doc.finished_as",
+   "subject": "Not answered for two days at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }} two days ago, and it is still open: nobody has said that the goods arrived, or what was put right.</p><p>If the people named on the store have left, ask your administrator to change <b>Tell these people</b> on the store.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  },
+  {
+   "name": "PP ATR Transfer nobody has answered (bell)",
+   "document_type": "PP ATR Transfer",
+   "event": "Minutes After",
+   "datetime_changed": "received_on",
+   "minutes_offset": 2880,
+   "channel": "System Notification",
+   "condition": "not doc.finished_as",
+   "subject": "Not answered for two days at {{ doc.store }}: {{ doc.goods[0].item_name }}{% if doc.goods[1:] %} and more{% endif %}",
+   "message": "<p>Shipment {{ doc.shipment }} from {{ doc.sender }} was received automatically at {{ doc.store }} two days ago, and it is still open: nobody has said that the goods arrived, or what was put right.</p><p>If the people named on the store have left, ask your administrator to change <b>Tell these people</b> on the store.</p><p>Open <b>{{ doc.shipment }}</b> in Desk, in the list <b>Auto-received transfers</b>.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "Stock Manager"
+    }
+   ]
+  }
+ ],
+ "save_rules": [
+  {
+   "rule_name": "PP ATR say what is missing or wrong",
+   "record_type": "PP ATR Transfer",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "note",
+   "conditions": [
+    {
+     "field": "workflow_state",
+     "operator": "=",
+     "value": "PP ATR Missing or wrong"
+    }
+   ],
+   "message": "Say what is missing or wrong in Note and save, then choose the step again under Actions."
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP ATR Transfer",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/auto_receive_transfers.html#the-record-and-who-answers"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP ATR Auto-receive transfers feed",
+   "description": "the service reads shipments in transit, and books and cancels its own receipts, as this user",
+   "events": [
+    "PP ATR Transfer"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Stock Entry",
+   "role": "PP ATR Integration",
+   "rights": [
+    "read",
+    "write",
+    "create",
+    "submit",
+    "cancel"
+   ]
+  },
+  {
+   "doctype": "Serial and Batch Bundle",
+   "role": "PP ATR Integration",
+   "rights": [
+    "read",
+    "write",
+    "create",
+    "submit",
+    "cancel"
+   ]
+  },
+  {
+   "doctype": "Warehouse",
+   "role": "PP ATR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Material Request",
+   "role": "PP ATR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Stock Reconciliation",
+   "role": "PP ATR Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP ATR Integration",
+   "rights": [
+    "read"
+   ]
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP ATR Transfer": "Auto-received transfer",
+    "PP ATR Line": "Goods sent",
+    "PP ATR Person": "Person told",
+    "PP ATR Integration": "Auto-receive transfers service",
+    "PP ATR Auto-receive transfers feed": "Auto-receive transfers feed",
+    "PP ATR Receiving": "Receiving",
+    "PP ATR To check": "To check",
+    "PP ATR Left to the store": "Left to the store",
+    "PP ATR Checked": "Checked",
+    "PP ATR Missing or wrong": "Missing or wrong",
+    "PP ATR Corrected": "Corrected",
+    "PP ATR Receipt canceled": "Receipt canceled",
+    "PP ATR Received by hand": "Received by hand",
+    "PP ATR Received": "Received",
+    "PP ATR Leave to the store": "Leave to the store",
+    "PP ATR All arrived": "All arrived",
+    "PP ATR Something is missing or wrong": "Something is missing or wrong",
+    "PP ATR Stock corrected": "Stock corrected",
+    "PP ATR Note the canceled receipt": "Note the canceled receipt",
+    "PP ATR Note the receipt by hand": "Note the receipt by hand",
+    "PP ATR Transfer received automatically (e-mail)": "Transfer received automatically (e-mail)",
+    "PP ATR Transfer received automatically (bell)": "Transfer received automatically (bell)",
+    "PP ATR Transfer left to the store (e-mail)": "Transfer left to the store (e-mail)",
+    "PP ATR Transfer left to the store (bell)": "Transfer left to the store (bell)",
+    "PP ATR Transfer whose receipt was canceled (e-mail)": "Transfer whose receipt was canceled (e-mail)",
+    "PP ATR Transfer whose receipt was canceled (bell)": "Transfer whose receipt was canceled (bell)",
+    "PP ATR Transfer whose stock is wrong (e-mail)": "Transfer whose stock is wrong (e-mail)",
+    "PP ATR Transfer whose stock is wrong (bell)": "Transfer whose stock is wrong (bell)",
+    "PP ATR Transfer with something missing or wrong (e-mail)": "Transfer with something missing or wrong (e-mail)",
+    "PP ATR Transfer with something missing or wrong (bell)": "Transfer with something missing or wrong (bell)",
+    "PP ATR Transfer all arrived with a note (e-mail)": "Transfer all arrived with a note (e-mail)",
+    "PP ATR Transfer all arrived with a note (bell)": "Transfer all arrived with a note (bell)",
+    "PP ATR Transfer nobody has answered (e-mail)": "Transfer nobody has answered (e-mail)",
+    "PP ATR Transfer nobody has answered (bell)": "Transfer nobody has answered (bell)",
+    "PP ATR": "Auto-receive transfers"
+   }
+  }
+ ]
+}
