@@ -65,18 +65,15 @@ TGR_PREFIX (default PP TGR; IVENDNEXT TGR for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
-import http.client
+import copy
 import datetime
 import json
 import os
 import signal
-import ssl
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import zoneinfo
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as TooLate
@@ -89,6 +86,7 @@ sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import function  # noqa: E402
 import guard  # noqa: E402
+import keepopen  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
@@ -100,8 +98,6 @@ PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from",
 ZONE = "custom_mpos_time_zone"                # the store's time zone on its Warehouse (*Time Zone*); blank: a price's dates are read in UTC
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
 CHECK_BUDGET, READ_LEAST = 2.2, 0.2           # a check's own time, from its arrival, inside the till's 3 s; the least a read is given
-TLS = ssl.create_default_context()            # one for every read: making it for each costs more than the read
-TLS.set_alpn_protocols(["http/1.1"])
 SALE_FIELDS = ["name", "posting_date", "transaction_mode", "custom_deliver_against", "return_against", "items.name as line_name",
                "items.item_code as line_item_code", "items.stock_qty as line_stock_qty"]
 ORDER_FIELDS = ["name", "posting_date", "custom_pos_recall_reference", "custom_pos_recall_reference.transaction_mode as from_mode"]
@@ -114,11 +110,13 @@ class ShopUnreadable(Exception):
     pass
 
 
+class KeyRefused(ShopUnreadable):
+    """The shop has handed over no key yet, or answered 401 or 403 to it: judged as the shop unreadable, but named apart:
+    *Test connection* then says to press *Connect again*."""
+
+
 class NotUpdated(ShopUnreadable):
     """The shop refused a read naming a field its record type lacks: a site that has not taken this version yet."""
-
-
-READ_ERRORS = (urllib.error.URLError, OSError, http.client.HTTPException, ValueError)   # a cut answer or TLS too
 
 
 def _object(raw: bytes) -> dict:
@@ -129,20 +127,26 @@ def _object(raw: bytes) -> dict:
     return data
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):        # a key never travels to another host
-        return None
+def _send(url: str, key: str, path: str, timeout: float, body: dict | None = None) -> tuple[int, bytes]:
+    """One read of the shop, ``(status, the answer's bytes)``, on a connection this call of the till already has open when there is
+    one (``caller`` gives each call a ``keepopen.Site``). No redirect is followed: a key never travels to another host."""
+    try:
+        return keepopen.send(url, "GET", path, {"Authorization": f"token {key}", "Accept": "application/json",
+                                                **({"Content-Type": "application/json"} if body else {})},
+                             json.dumps(body).encode() if body else None, timeout)
+    except keepopen.ERRORS as e:                # a cut answer or TLS too
+        raise ShopUnreadable(type(e).__name__) from None
 
 
-def _open(req, timeout: float):
-    return urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=TLS)).open(req, timeout=timeout)
+def _refused(status: int) -> ShopUnreadable:
+    return (KeyRefused if status in (401, 403) else ShopUnreadable)(f"the shop answered {status}")
 
 
-def _no_such_field(e) -> bool:
+def _no_such_field(status: int, raw: bytes) -> bool:
     """A refusal of a field that is not there, told by its kind: its words are in the site's own language."""
     try:
-        return e.code == 417 and json.loads(e.read() or b"{}").get("exc_type") == "DataError"
-    except (ValueError, AttributeError, OSError, http.client.HTTPException):
+        return status == 417 and json.loads(raw or b"{}").get("exc_type") == "DataError"
+    except (ValueError, AttributeError):
         return False
 
 
@@ -150,37 +154,29 @@ def read_settings(url: str, key: str, prefix: str, timeout: float = READ_TIMEOUT
     """The shop's ``<prefix> Settings`` record ``Default`` over the record API; ``None`` when the shop says that record does
     not exist yet. Any other 404 (no such record type: a wrong prefix; a wrong address) is unreadable, never "rules off"."""
     path = "/api/resource/" + urllib.parse.quote(f"{prefix} Settings") + "/Default"
-    req = urllib.request.Request(url.rstrip("/") + path, headers={"Authorization": f"token {key}", "Accept": "application/json"})
+    status, raw = _send(url, key, path, timeout)
+    if status == 404 and f"{prefix} Settings Default".encode() in raw:
+        return None
+    if not 200 <= status < 300:
+        raise _refused(status)
     try:
-        with _open(req, timeout) as r:
-            data = _object(r.read()).get("data")
-            if not isinstance(data, dict) or not data:
-                raise ValueError("the answer carries no record")    # a missing record is the 404 above, never a 200
-            return data
-    except urllib.error.HTTPError as e:
-        body = e.read() or b""
-        e.close()
-        if e.code == 404 and f"{prefix} Settings Default".encode() in body:
-            return None
-        raise ShopUnreadable(f"the shop answered {e.code}") from None
-    except READ_ERRORS as e:
+        data = _object(raw).get("data")
+    except ValueError as e:
         raise ShopUnreadable(type(e).__name__) from None
+    if not isinstance(data, dict) or not data:
+        raise ShopUnreadable("the answer carries no record")        # a missing record is the 404 above, never a 200
+    return data
 
 
 def _get(url: str, key: str, path: str, timeout: float, body: dict | None = None):
     """``body`` goes in the request's body, which the shop reads as it reads the address: for a customer's name, which no web
     server's log should keep, and for a list of any length (a shop refuses a request line over 4,094 bytes)."""
-    req = urllib.request.Request(url.rstrip("/") + path, method="GET", data=json.dumps(body).encode() if body else None,
-                                 headers={"Authorization": f"token {key}", "Accept": "application/json",
-                                          **({"Content-Type": "application/json"} if body else {})})
+    status, raw = _send(url, key, path, timeout, body)
+    if not 200 <= status < 300:
+        raise NotUpdated(f"the shop answered {status}") if _no_such_field(status, raw) else _refused(status)
     try:
-        with _open(req, timeout) as r:
-            return _object(r.read())
-    except urllib.error.HTTPError as e:
-        kind = NotUpdated if _no_such_field(e) else ShopUnreadable
-        e.close()
-        raise kind(f"the shop answered {e.code}") from None
-    except READ_ERRORS as e:
+        return _object(raw)
+    except ValueError as e:
         raise ShopUnreadable(type(e).__name__) from None
 
 
@@ -236,6 +232,11 @@ def read_orders(url: str, key: str, customer: str, since: str, timeout: float) -
     a new document, dated the day of the change."""
     return _rows(url, key, "POS Invoice", ORDER_FIELDS, [["customer", "=", customer], ["docstatus", "=", 1], ["posting_date", ">=", since],
                                                          ["transaction_mode", "=", "Order"], ["is_return", "=", 0]], timeout, "from_mode")
+
+
+def read_right(url: str, key: str, doctype: str, timeout: float) -> None:
+    """Whether the app may read a record type: asked for the one record that nobody has (``Service.readable``)."""
+    _rows(url, key, doctype, ["name"], [["name", "=", "-"]], timeout, "name", 1)
 
 
 def read_day(url: str, key: str, timeout: float) -> str:
@@ -327,7 +328,7 @@ def _chunks(items: list[str]):
 
 
 READS = {"limits": read_limits, "updated": read_updated, "sizes": read_sizes, "units": read_units, "sales": read_sales,
-         "orders": read_orders, "day": read_day}
+         "orders": read_orders, "day": read_day, "right": read_right}
 
 
 class Service:
@@ -351,14 +352,15 @@ class Service:
             self.shop = {"url": one["IVN_SHOP_URL"], "key": one["IVN_SHOP_KEY"]}
 
     def caller(self, route_key: str, headers) -> tuple[str, list[str], dict | None]:
-        """(the shop's name for the cache, the secrets this route's call may be signed with, the shop's address and key)."""
+        """(the shop's name for the cache, the secrets this route's call may be signed with, the shop's address, which keeps its
+        connections open while this call is answered, and key)."""
         if not self.app:
-            return "-", [self.secrets[route_key]], self.shop
+            return "-", [self.secrets[route_key]], {**self.shop, "url": keepopen.Site(self.shop["url"])}
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{route_key}")]
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
-        shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
+        shop = {"url": keepopen.Site(record["url"]), "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
     def rules(self, name: str, shop: dict | None) -> dict:
@@ -370,7 +372,7 @@ class Service:
             return hit[1]
         try:
             if not shop:
-                raise ShopUnreadable("the shop has not handed over its integration user's key")
+                raise KeyRefused("the shop has not handed over its integration user's key")
             rules = guard.settings_of(self.reader(shop["url"], shop["key"], self.prefix))
         except ShopUnreadable:
             if hit and now - hit[0] < SETTINGS_STALE:
@@ -422,7 +424,7 @@ class Service:
             return hit[1]
         try:
             if not shop:
-                raise ShopUnreadable("the shop has not handed over its integration user's key")
+                raise KeyRefused("the shop has not handed over its integration user's key")
             at, left = (shop["url"], shop["key"]), self.left(t0)
             if hit:                                     # on a slow site the last limits stand in while there is time to use them
                 left = min(left, READ_TIMEOUT)
@@ -486,7 +488,7 @@ class Service:
         if not limits:
             return None
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         customer, swap = ctx.get("customer") or "", (ctx.get("exchange_of") or {}).get("lines") or []
         listed = sorted({ln["item_code"] for ln in [*ctx["lines"], *swap] if any(ln.get("item_code") in lim["items"] for lim in limits)})
         got = self.all_of(t0, {"day": (self.day, name, shop, t0), "units": (self.units, name, shop, listed, t0),
@@ -523,7 +525,7 @@ class Service:
             todo = list(missing)
             try:
                 if not shop:
-                    raise ShopUnreadable("the shop has not handed over its integration user's key")
+                    raise KeyRefused("the shop has not handed over its integration user's key")
                 for chunk in _chunks(missing):
                     left = CHECK_BUDGET - (self.clock() - t0)
                     if left < READ_LEAST:
@@ -585,7 +587,7 @@ class Service:
         if hit and now - hit[0] < WALK_TTL:
             return hit[1]
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         names = self.walk(shop["url"], shop["key"], store, profile, lambda: CHECK_BUDGET - (self.clock() - t0))
         with self.lock:
             if len(self.walk_cache) >= EXPIRY_MAX:
@@ -636,6 +638,23 @@ class Service:
         except Exception:                           # any failure of the read (an answer of the wrong shape included): a plain allow
             return {"verdict": "allow"}
 
+    def readable(self, name: str, shop: dict | None, route_key: str, t0: float):
+        """Raises unless a call could be judged now: the settings, the limits, and what each rule the retailer has switched on asks
+        for, of records that nobody has, with nothing kept from an earlier call. A warning or a question that cannot be read is
+        silent at the till, so its rights are asked for too."""
+        now = copy.copy(self)
+        now.cache, now.limits_cache = {}, {}
+        got = self.all_of(t0, {"rules": (now.rules, name, shop), **({"limits": (now.limits, name, shop, t0)} if route_key == "guard" else {})})
+        rules, limits, asks = got["rules"], got.get("limits"), []
+        if route_key == "on_scan":
+            asks += ["Batch"] if rules["shelf_warning"] else []
+        else:
+            asks += ["POS Invoice", "Item"] if limits else []
+            asks += ["Warehouse", "POS Profile"] if limits or rules["walk_in_question"] else []
+            asks += ["Item Price"] if rules["lowest_list"] else []
+        if asks:
+            self.all_of(t0, {dt: (self.reads["right"], shop["url"], shop["key"], dt, self.left(t0)) for dt in asks})
+
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         t0 = self.clock()
         if path not in ROUTES:
@@ -648,8 +667,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(guard.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(route_key)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(route_key, lambda: self.readable(name, shop, route_key, t0), KeyRefused)
         try:
             ctx = read(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too

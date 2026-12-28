@@ -103,7 +103,9 @@ CANARIES = [
      T + "AnswerCutShort.test_a_shop_answer_cut_short_is_the_shop_unreachable_never_a_crash"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
-     "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),
+     "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a refused key is named", "service/shop.py", "if e.code in (401, 403)", "if False",
+     "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     ("a test call is answered only where its route matches", "service/app.py",
      '        if path in (PLANS, CHECKS):\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path in (PLANS, CHECKS):\n',
@@ -117,7 +119,7 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
         kit = os.path.dirname(os.path.dirname(ROOT))
         dest = os.path.join(tmp, "r", "samples", os.path.basename(ROOT))
         shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns("__pycache__", ".env.local", "state"))
-        for sub in ("tools/app_template", "tools/feed_client"):
+        for sub in ("tools/app_template", "tools/feed_client", "tools/contracts"):
             shutil.copytree(os.path.join(kit, sub), os.path.join(tmp, "r", sub), ignore=shutil.ignore_patterns("__pycache__"))
         cmd = [sys.executable, "-W", "ignore", "-m", "unittest", test]
         base = subprocess.run(cmd, cwd=os.path.join(dest, "tests"), capture_output=True, text=True, timeout=120)

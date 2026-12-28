@@ -80,8 +80,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The shop answered 401 or 403 to the app's user key (a key withdrawn, a user disabled, a right not given): judged as
-    the shop unreadable, but logged by its own name, so a partner can tell it from an outage."""
+    """The shop has handed over no key yet, or answered 401 or 403 to it (a key withdrawn, a user disabled, a right not given):
+    judged as the shop unreadable, but named apart: *Test connection* then says to press *Connect again*."""
 
 
 class WriteUnsure(ShopUnreadable):
@@ -131,6 +131,10 @@ class ShopApi:
     def tree(self, url: str, key: str) -> list:
         """The shop's Customer Group tree: every group's ``lft`` and ``rgt``."""
         return self._list(url, key, "Customer Group", codecheck.TREE_FIELDS, [])
+
+    def codes(self, url: str, key: str, prefix: str) -> list:
+        """The code records by a name that nobody has: whether the app may read them."""
+        return self._list(url, key, prefix + " Code", ["name"], [["name", "=", "-"]], 1)
 
     def create(self, url: str, key: str, prefix: str, record: dict, timeout: float = WRITE_TIMEOUT) -> None:
         """The code record: the shop's Notification on it texts the code inside this save (a failed text is logged by the shop,
@@ -191,7 +195,7 @@ class Service:
         """One pick: the rules and the tree read at the same time (each read has its own timeout, so reads in a row could
         outrun the select's time); then, when the rule asks, the code record written before the challenge is answered."""
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         now = int(self.wall())
         kept = self._kept(name, shop)
         if kept is None:
@@ -216,7 +220,7 @@ class Service:
 
     def verify(self, shop: dict | None, ctx: dict) -> dict:
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         now = int(self.wall())
         rec = self.api.code(shop["url"], shop["key"], self.prefix, ctx["challenge_id"])
         out = codecheck.on_verify(ctx, rec, now)
@@ -224,6 +228,16 @@ class Service:
             self.api.used(shop["url"], shop["key"], self.prefix, ctx["challenge_id"], now,
                           codecheck.given_on(rec, now))
         return out
+
+    def readable(self, shop: dict | None):
+        """Raises unless a customer could be judged now: the rules, the tree, and a code that nobody was sent, with nothing kept from
+        the last minute. No code record is made: a test writes nothing."""
+        if not shop:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for read in [pool.submit(self.api.rules, shop["url"], shop["key"], self.prefix), pool.submit(self.api.tree, shop["url"], shop["key"]),
+                         pool.submit(self.api.codes, shop["url"], shop["key"], self.prefix)]:
+                read.result()
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:
@@ -236,8 +250,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(codecheck.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(KEY, lambda: self.readable(shop), KeyRefused)
         try:
             ctx = codecheck.capture_context(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too

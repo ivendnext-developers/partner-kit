@@ -34,6 +34,7 @@ RFR_PREFIX (default PP RFR; IVENDNEXT RFR for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import copy
 import http.client
 import json
 import os
@@ -66,8 +67,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The retailer answered 401 or 403 to the app's user key (a key withdrawn, a user disabled, a right not given): judged as
-    the retailer unreadable, but logged by its own name, so a partner can tell it from an outage."""
+    """The retailer has handed over no key yet, or answered 401 or 403 to it (a key withdrawn, a user disabled, a right not given):
+    judged as the retailer unreadable, but named apart: *Test connection* then says to press *Connect again*."""
 
 
 class Missing(ShopUnreadable):
@@ -141,7 +142,7 @@ class Service:
     def settings(self, name: str, shop: dict | None) -> dict | None:
         """The retailer's settings, kept RULES_TTL seconds for that retailer and that key (``None``: no record)."""
         if not shop:
-            raise ShopUnreadable("the retailer has not handed over its integration user's key")
+            raise KeyRefused("the retailer has not handed over its integration user's key")
         now = self.clock()
         with self.lock:
             hit = self.kept.get(name)
@@ -151,6 +152,12 @@ class Service:
         with self.lock:
             self.kept[name] = (now, shop["key"], kept)
         return kept
+
+    def readable(self, name: str, shop: dict | None):
+        """Raises unless a call could be judged now: the settings, with nothing kept from the last minute."""
+        now = copy.copy(self)
+        now.kept = {}
+        now.settings(name, shop)
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:
@@ -162,8 +169,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(refunds.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(KEY, lambda: self.readable(name, shop), KeyRefused)
         try:
             ctx = refunds.check_context(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too

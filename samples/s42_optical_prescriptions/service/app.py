@@ -40,6 +40,7 @@ OPT_PREFIX (default PP OPT; IVENDNEXT OPT for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import copy
 import http.client
 import json
 import os
@@ -80,6 +81,15 @@ class ShopUnreadable(Exception):
     pass
 
 
+class KeyRefused(ShopUnreadable):
+    """The shop has handed over no key yet, or answered 401 or 403 to it: judged as the shop unreadable, but named apart:
+    *Test connection* then says to press *Connect again*."""
+
+
+class NoSuchItem(ShopUnreadable):
+    """The shop answered, and does not show an item that is on the sale."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -104,7 +114,7 @@ class ShopApi:
             e.close()
             if missing and e.code == 404:
                 return None
-            raise ShopUnreadable(f"the shop answered {e.code}") from None
+            raise (KeyRefused if e.code in (401, 403) else ShopUnreadable)(f"the shop answered {e.code}") from None
         except (OSError, http.client.HTTPException, ValueError) as e:   # OSError: URLError, timeouts, TLS, a cut
             raise ShopUnreadable(type(e).__name__) from None             # connection; HTTPException: a cut answer
 
@@ -184,7 +194,7 @@ class Service:
         """(the shop's settings, its item groups, the named items' marks and names), each kept KEPT_TTL seconds for that shop
         and that key, and read in one step."""
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
         mine = (name, key)                              # an item's mark is kept for this shop and this key only
         with self.lock:
@@ -203,7 +213,7 @@ class Service:
         if missing:
             read = optical.items_of(got["items"], self.prefix)
             if set(missing) - set(read):
-                raise ShopUnreadable("an item could not be read")
+                raise NoSuchItem("an item could not be read")
             with self.lock:
                 if len(self.item_marks) >= ITEMS_MAX:
                     self.item_marks.clear()
@@ -223,6 +233,17 @@ class Service:
         return optical.on_check(ctx, needs, optical.prescriptions_of(got["rx"]), optical.today_at(settings["hours"], self.now()),
                                 lambda code: items[code][1])
 
+    def readable(self, name: str, shop: dict | None, until: float):
+        """Raises unless a sale could be judged now: its own reads, of an item and a customer that nobody has, with nothing kept from
+        the last minute."""
+        now = copy.copy(self)
+        now.kept, now.item_marks = {}, {}
+        try:
+            now.marks(name, shop, ["-"], until)
+        except NoSuchItem:
+            pass
+        self.side_by_side(until, {"rx": (self.api.prescriptions, shop["url"], shop["key"], self.prefix, "-")})
+
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path not in ROUTES:
             return 404, {"error": "not found"}
@@ -234,8 +255,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(optical.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(ROUTES[path])
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(ROUTES[path], lambda: self.readable(name, shop, until), KeyRefused)
         try:
             ctx = optical.check_context(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too
