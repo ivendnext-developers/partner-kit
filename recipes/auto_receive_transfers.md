@@ -50,7 +50,7 @@ A batch picked in Desk's *Serial and Batch* window, or a line over two batches, 
 
 ## Post it, once
 
-- **Make your own record first,** and name it after the shipment (`"autoname": "field:shipment"`). Two passes at the same moment then cannot both take a shipment: the site refuses the second record.
+- **Make your own record first,** and name it after the shipment (`"autoname": "format:{shipment}"`; with `field:shipment` the form hides that field once the record is saved, and with it the link to the shipment). Two passes at the same moment then cannot both take a shipment: the site refuses the second record.
 - **Post the entry with `docstatus` 1,** one call that makes and submits it. Send no posting date, so the site dates it when it books it, and name the store in the header (`to_warehouse`), as the Handheld does.
 - **A refusal is a no; silence is not.** HTTP 4xx means nothing was saved. After a time-out the entry may stand, so never send it again: write nothing, and let the next pass look for it by its shipment and its owner.
 - **Read back what was booked** and compare it again, the bundles too. Cancel your own entry if it differs.

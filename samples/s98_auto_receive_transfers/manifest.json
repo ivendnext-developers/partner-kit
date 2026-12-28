@@ -78,7 +78,7 @@
   },
   {
    "name": "PP ATR Transfer",
-   "autoname": "field:shipment",
+   "autoname": "format:{shipment}",
    "search_fields": "store,sender",
    "sort_field": "creation",
    "sort_order": "DESC",
