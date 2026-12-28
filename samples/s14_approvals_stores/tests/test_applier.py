@@ -798,8 +798,8 @@ class CompanyRollout(Base):
 
 
 class Minutes(FakeDoor):
-    """A site with a clock: each save stamps its record, people act between the passes, and a save of the service's can be lost
-    (it never arrived) or land with its answer lost."""
+    """A site with a clock: each save stamps its record, people act between the passes, and a request's saves can be lost
+    (they never arrived), land with their answer lost, or be lost on the request alone, its price written."""
 
     def __init__(self, shape):
         super().__init__(shape)
@@ -810,13 +810,17 @@ class Minutes(FakeDoor):
         self.now = f"{on} {clock}"
 
     def _save(self, real, dt, key, body, *a):
+        kept = {"creation": self.now} if key is None else {}
         whose = (body.get("note") or "").split(",")[0].split(" ")[-1] if dt == "Item Price" else a[0]
         way, left = self.cut.get(whose, ("", 0))
-        self.cut[whose] = (way, max(left - 1, 0))
-        if left and way == "lost":
+        left = 0 if way == "request" and dt == "Item Price" else left
+        if left:
+            self.cut[whose] = (way, left - 1)
+        if left and way != "landed":
             raise RuntimeError("the save never arrived")
         got = real(dt, *a, body)
-        self.data[dt][got["name"]]["modified"] = got["modified"] = self.now
+        self.data[dt][got["name"]].update(kept, modified=self.now)
+        got["modified"] = self.now
         if left:
             raise RuntimeError("the answer was lost")
         return got
@@ -826,6 +830,10 @@ class Minutes(FakeDoor):
 
     def update(self, dt, name, body):
         return self._save(super().update, dt, name, body, name)
+
+    @staticmethod
+    def away():
+        raise RuntimeError("the save never arrived")
 
     # -- the people
     def approve(self, rate, clock, on=TODAY, state=None, **k):
@@ -838,7 +846,7 @@ class Minutes(FakeDoor):
     def by_hand(self, rate, clock, on=TODAY, frm=None):
         """A person's price in Desk: the row in force changed, or a new one from a day."""
         self.at(clock, on)
-        n = self.price("SELL", rate, frm=frm) if frm else A.in_force(self.rows_of("SELL"), on)[0]["name"]
+        n = self.price("SELL", rate, frm=frm, creation=self.now) if frm else A.in_force(self.rows_of("SELL"), on)[0]["name"]
         self.data["Item Price"][n].update(price_list_rate=rate, modified=self.now, modified_by="pricing@x")
 
     def passes(self, *clocks, on=TODAY):
@@ -863,7 +871,7 @@ class Minutes(FakeDoor):
 
 
 class TheNewestApprovedPriceStands(unittest.TestCase):
-    """APPF item 157: two approved requests for one item on one day. When only the older one's save failed, its retry put the
+    """Two approved requests for one item on one day. When only the older one's save failed, its retry put the
     older price back over the newer."""
 
     LATE = ("09:03:00", "09:04:00", "09:05:00", "09:06:00", "09:07:00", "09:08:00")
@@ -878,19 +886,19 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
                     d.passes("09:01:00", "09:02:00", "09:03:00")
                     self.assertEqual((d.charges(), d.states(old, new), d.waiting), (120.0, ["Applied", "Applied"], []))
                     self.assertEqual(d.req(old)["service_note"], f"A newer price took its place: 120.00 on SELL, set by request {new}, approved later "
-                                                                 f"({TODAY} 09:00). The 110.00 asked for here is not the price.")
+                                                                 f"({TODAY} 09:00). The 110.00 asked for here is not the price: raise a new request if you still want it.")
                     self.assertIn("Price 120.00 written on SELL", d.req(new)["service_note"])
                     self.assertFalse(d.req(old).get("price_set_on"))                  # its price is not on the list: no tills to count
 
     def test_every_order_of_approvals_passes_and_lost_saves(self):
         """Two and three requests, approved in one minute or a minute apart, each one's saves failing in turn, one to three of
-        them, never arrived or landed without an answer: the price at the end is the last approved one's, everything is finished."""
+        them: never arrived, landed without an answer, or the request's own alone once its price was written. The price at the end is the last approved one's, everything is finished."""
         seen = 0
         for shape, state in ((APR, "Approved"), (APS, "Head Office Approved"), (APS, "Store Approved")):
             for many in (2, 3):
                 for apart in (False, True):
                     for whose in itertools.product(range(4), repeat=many):
-                        for way in ("lost", "landed"):
+                        for way in ("lost", "landed", "request"):
                             d, reqs = Minutes(shape), []
                             for i in range(many):
                                 reqs.append(d.approve(110.0 + 10 * i, f"09:0{i if apart else 0}:{10 * (i + 1)}", state=state))
@@ -903,7 +911,7 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
                                 self.assertEqual([(str(r["valid_from"]), r.get("valid_upto")) for r in d.rows_of("SELL")],
                                                  [("2026-01-01", YESTERDAY), (TODAY, None)])
                             seen += 1
-        self.assertEqual(seen, 3 * 2 * 2 * (4 ** 2 + 4 ** 3))
+        self.assertEqual(seen, 3 * 2 * 3 * (4 ** 2 + 4 ** 3))
 
     def test_a_lost_last_step_never_writes_the_older_price_again(self):
         """Both of the store's yeses in one pass: the older one's price and mark are written, its step is lost, and the newer
@@ -915,6 +923,61 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
         self.assertEqual((d.states(old, new), d.charges()), (["Store Approved", "Applied"], 102.0))
         d.passes("09:02:00")
         self.assertEqual((d.states(old, new), d.charges(), d.waiting, d.req(old)["checked_move"]), (["Applied", "Applied"], 102.0, [], None))
+
+    def test_a_site_with_both_apps_keeps_the_price_approved_last(self):
+        """The other app set its price a moment before this pass, for a request approved before this one, then after it."""
+        for theirs, stands in ((f"{TODAY} 09:00:10", 120.0), (f"{TODAY} 09:00:50", 110.0)):
+            with self.subTest(stands=stands):
+                d = Minutes(APR)
+                r = d.approve(120.0, "09:00:30")
+                d.price("SELL", 110.0, frm=TODAY, note=f"IVENDNEXT APS r9, approved {theirs}", modified=f"{TODAY} 09:01:00", modified_by="ivendnext_aps@integration.example")
+                d.passes("09:01:05")
+                self.assertEqual((d.charges(), d.states(r)), (stands, ["Applied"]))
+
+    def test_the_same_on_a_site_still_on_1_3_0_which_keeps_no_mark(self):
+        for way in ("lost", "request"):
+            with self.subTest(way):
+                d = Minutes(APS)
+                d.listed = True
+                old, new = d.approve(101.0, "09:00:10", state="Store Approved"), d.approve(102.0, "09:00:20", state="Store Approved")
+                d.lose_next_step, d.cut[old] = way == "request", ("lost", int(way == "lost"))
+                d.passes("09:01:00", "09:02:00", "09:03:00")
+                self.assertEqual((d.states(old, new), d.charges(), d.waiting), (["Applied", "Applied"], 102.0, []))
+
+    def test_a_price_corrected_after_a_lost_last_step_is_written(self):
+        """The step is lost, the manager corrects the price, and the next save is lost too: the step alone is not taken."""
+        d = Minutes(APS)
+        r = d.approve(104.0, "09:00:10", state="Store Approved")
+        d.lose_next_step = True
+        d.passes("09:01:00")
+        d.at("09:01:30")
+        d.req(r).update(new_rate=106.0, modified=d.now, modified_by="manager@x")
+        d.cut[r] = ("lost", 1)
+        d.data["Retail Device Trust"]["T1"] = {"name": "T1", "status": "Enrolled", "outlet_profile": "Store A", "last_contact": d.now}   # a count that changes
+        d.passes("09:02:00", "09:03:00")
+        self.assertEqual((d.charges(), d.states(r), d.waiting), (106.0, ["Applied"], []))
+
+    def test_two_requests_for_the_same_price(self):
+        d = Minutes(APR)
+        old, new = d.approve(110.0, "09:00:10"), d.approve(110.0, "09:00:20")
+        d.cut[old] = ("lost", 1)
+        d.passes("09:01:00", "09:02:00")
+        self.assertEqual((d.charges(), d.states(old, new)), (110.0, ["Applied", "Applied"]))
+        self.assertEqual(d.req(old)["service_note"], f"A newer price took its place: 110.00 on SELL, set by request {new}, approved later ({TODAY} 09:00).")
+
+    def test_a_request_approved_before_its_figures_were_worked_out(self):
+        """Raised and approved while the service was away, so it has no price now: an import that saves the row as it is does not
+        close it, and a first price a person added since stands."""
+        for added in (False, True):
+            with self.subTest(added=added):
+                d = Minutes(APR)
+                if added:
+                    d.data["Item Price"].pop(d.rows_of("SELL")[0]["name"])
+                r = d.approve(110.0, "09:00:10")
+                d.req(r)["price_now"] = 0
+                d.by_hand(105.0 if added else 100.0, "09:30:00", frm=TODAY if added else None)
+                d.passes("09:31:00")
+                self.assertEqual((d.charges(), d.states(r)), (105.0 if added else 110.0, ["Applied"]))
 
     def test_a_later_start_day_is_another_price(self):
         for late_first in (True, False):
@@ -938,7 +1001,7 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
 
     def test_the_packs_price_is_left_and_two_stores_keep_their_own(self):
         d = Minutes(APS)
-        pack = d.price("SELL", 90.0, frm="2026-11-01", packing_unit=10)
+        pack = d.price("SELL", 90.0, frm=TODAY, packing_unit=10, modified=f"{TODAY} 09:00:30", modified_by="pricing@x")
         d.price("SELL B", 100.0)
         d.data["Price List"]["SELL B"] = {"name": "SELL B", "currency": "KES"}
         d.data["POS Profile"]["Store B"] = {**TILL, "name": "Store B", "selling_price_list": "SELL B", "warehouse": "WB"}
@@ -961,11 +1024,33 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
                     rows = d.rows_of("SELL")
                     d.passes("09:02:00", "09:03:00")
                     self.assertEqual((d.charges(), d.rows_of("SELL"), d.states(r), d.waiting), (105.0, rows, ["Applied"], []))
-                    self.assertEqual(d.req(r)["service_note"], f"A newer price took its place: 105.00 on SELL, set by hand after this request was approved "
-                                                               f"({TODAY} 09:01). The 110.00 asked for here is not the price.")
+                    self.assertEqual(d.req(r)["service_note"], f"A newer price took its place: 105.00 on SELL, changed in Item Price on {TODAY} 09:01, "
+                                                               f"after this request was approved. The 110.00 asked for here is not the price: raise a new request if you still want it.")
                     newer = d.approve(120.0, "09:05:00")                              # approved after the person's: it is the newest
                     d.passes("09:06:00")
                     self.assertEqual((d.charges(), d.states(newer)), (120.0, ["Applied"]))
+
+    def test_the_old_price_put_back_by_hand_is_not_written_over(self):
+        """The approved price was written and the request's own save lost; a person sees the price and puts the old one back."""
+        for shape in (APR, APS):
+            with self.subTest(shape=shape.prefix):
+                d = Minutes(shape)
+                r, update = d.approve(120.0, "09:00:10"), d.update
+                d.update = lambda dt, name, body: d.away() if dt == shape.request else update(dt, name, body)
+                d.passes("09:01:00")
+                self.assertEqual((d.charges(), d.waiting), (120.0, [r]))
+                d.by_hand(100.0, "09:01:30")
+                d.update = update
+                d.passes("09:02:00", "09:03:00")
+                self.assertEqual((d.charges(), d.states(r)), (100.0, ["Applied"]))
+                self.assertTrue(d.req(r)["service_note"].startswith("A newer price took its place: 100.00 on SELL, changed in Item Price"))
+
+    def test_a_request_whose_own_save_was_lost_keeps_the_figures_its_approver_read(self):
+        d = Minutes(APR)
+        r = d.approve(120.0, "09:00:10", margin_change="900.00")
+        d.cut[r] = ("landed", 1)
+        d.passes("09:01:00", "09:02:00")
+        self.assertEqual((d.charges(), d.states(r), d.req(r)["price_now"], d.req(r)["margin_change"]), (120.0, ["Applied"], "100.00", "900.00"))
 
     def test_a_person_s_price_that_stands_in_no_ones_way(self):
         cases = {"set before the approval": ("08:59:00", TODAY, None, 105.0, 110.0), "the same price as asked for": ("09:01:30", TODAY, None, 110.0, 110.0),
@@ -1047,13 +1132,13 @@ class ReplacedTills(Base):
         self.till("Till 1", f"{TODAY} 23:00:00"), self.till("Till 2", "2026-11-20 08:00:00")
         for n in range(3):
             self.till(f"Old {n}", "2026-06-01 08:00:00")
-        self.assertEqual(self.counted(r), (1, 1, "Store A: Till 2; 3 more not in touch for 30 days, left out"))
+        self.assertEqual(self.counted(r), (1, 1, "Store A: Till 2; 3 tills not in touch for 30 days are not counted"))
         self.till("Till 2", f"{TODAY} 23:10:00")
-        self.assertEqual(self.counted(r), (2, 0, "3 more not in touch for 30 days, left out"))
+        self.assertEqual(self.counted(r), (2, 0, "3 tills not in touch for 30 days are not counted"))
         self.till("Old 0", f"{TODAY} 23:20:00")                          # out of its drawer: counted again
-        self.assertEqual(self.counted(r), (3, 0, "2 more not in touch for 30 days, left out"))
+        self.assertEqual(self.counted(r), (3, 0, "2 tills not in touch for 30 days are not counted"))
         self.till("Old 1", None), self.door.data["Retail Device Trust"].pop("Old 2")
-        self.assertEqual(self.counted(r), (3, 0, "1 more not in touch for 30 days, left out"))
+        self.assertEqual(self.counted(r), (3, 0, "1 till not in touch for 30 days is not counted"))
         self.door.data["Retail Device Trust"].pop("Old 1")
         self.assertEqual(self.counted(r), (3, 0, ""))
 
