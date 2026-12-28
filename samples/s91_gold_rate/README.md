@@ -90,6 +90,15 @@ python3 service/app.py --pass service/.env.local    # every minute
 
 ## Versions
 
+### 0.1.3
+
+- **When the site refuses the app's key, the retailer's own setting decides whether gold sells.** The check answers from what the last pass kept. With the key refused, no pass could read the next day's rate, and from that day the check refused every gold line in its own words (*There is no gold rate for 24K today*), whatever *When the service is down* said. A pass that the site refuses is now kept in mind (`lose` in `service/app.py`), and until one goes through a sale with gold on it is answered 403: *When the service is down* decides, on the same day too, since a rate corrected meanwhile would not be known. ⚠ The app comes with *Let it go on and flag it for review*. A sale with no gold is let through as before. **The no-price rule** stands beside it: an item with no price today is still refused at 0.
+- **Gold no longer leaves the book with a right.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their purity. Every gold item then left the app's book, and gold sold at any price with no flag. The same 403 now.
+- **A price the app may not write is said.** With the role's *Write* or *Create* on Item Price lost, an item kept its old price, and the check let it sell at that. The check now answers 403, and *Not priced* on the day's record says that the app's role may not write it.
+- *There is no gold rate today* is said only when a pass has read today's rates; until then the check gives no answer. That is the first minute after midnight, or a site that no pass has reached since.
+- **Test connection** reads one item with its purity, so a lost *Read* on Item shows. A lost right to write does not: the test writes nothing. The rights to look at: *Read* on Item, Price List and System Settings; *Read*, *Write* and *Create* on Item Price.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 0.1.2
 
 - **Test connection says when the site refuses the app's key.** The check answers from what the last pass kept, so nothing shows at the till on the day itself, but the next day's prices are never written, and from then on the check refuses gold, whatever *When the service is down* says; the test still said *Passed*. It now reads what a pass reads (`readable` in `service/app.py`) and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. The test writes nothing, so a lost right to write does not show, nor does a *Read* on Item taken away. A sale's answer has not changed.

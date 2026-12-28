@@ -171,6 +171,11 @@ The app's prefix is a setting (`SLP_PREFIX`). `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.6.1
+
+- **Labels and price files are never made without the items' units.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their stock unit, and barcodes without their item. A scale file then lost every item, and labels carried a price row's price with no barcode. A field that does not come back is now a right that is missing: the page says so, and a pass leaves the files as they are and logs why.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 0.6.0
 
 - **Price files for electronic shelf labels and counter scales:** two ticks on a store's warehouse, a scale number on the item, the record *Price file* with a bell to one person, the role *Price file reader*, and a script that collects the files. No new right on the retailer's own records. The update asks for consent once, for the new fields, record type, role and bell.

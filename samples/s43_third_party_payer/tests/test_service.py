@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -705,6 +706,27 @@ def contract_errors(kind, answer):
     if contract is None:
         raise unittest.SkipTest("the contracts folder is missing from this copy of the kit")
     return contract._errors(SCHEMA["$defs"][kind], answer, SCHEMA)
+
+
+class LostRight(Base):
+    """*Read* on Item taken away from the app's role: the site answers 200, the items' names, and no error."""
+
+    def test_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        names = {"data": [{"name": "A", "item_group": "G"}]}
+        with unittest.mock.patch.object(app.ShopApi, "_call", return_value=names):
+            self.assertEqual(app.ShopApi().get_list("u", "k", "Item", ["name", "item_group"]), names["data"])
+            with self.assertRaises(app.KeyRefused):
+                app.ShopApi().get_list("u", "k", "Item", ["name", "stock_uom"])
+
+    def test_a_sale_is_not_split_without_the_items_units(self):
+        real = self.shop.get_list
+
+        def lost(url, key, doctype, fields, *a, **k):
+            if doctype == "Item":
+                raise app.KeyRefused("the shop shows no stock_uom of Item")
+            return real(url, key, doctype, fields, *a, **k)
+        self.shop.get_list = lost
+        self.assertEqual(self.coverage()[0], 503)                   # the till then says that the payer cannot be reached
 
 
 class Door(Base):
@@ -2462,6 +2484,10 @@ class TestCall(ReadingPoint, unittest.TestCase):
 
     def warm(self):
         self.svc.local.t0 = -1000.0                     # a sale long over, on the same thread: its time is not this call's
+
+    def test_read_on_item_taken_away_brings_no_error_and_is_said(self):
+        self.site.data = {"Item": [{"name": "PHD-AMOX-500", "item_group": "Prescription Medicines"}]}
+        self.not_connected("/icp/payer", SECRETS["payer"])
 
 
 if __name__ == "__main__":

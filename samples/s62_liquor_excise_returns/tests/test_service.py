@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -263,6 +264,15 @@ class ServiceTest(unittest.TestCase):
             code, out = self.press()
             self.assertEqual((code, out["message"]["body"], self.s.writes), (200, app.REFUSED, []), refuse)
 
+    def test_s8a_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
+        door, names = app.Tenant("https://x.example", "k", "s"), [{"name": "A", "item_name": "A"}]
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=names):
+            self.assertEqual(door.rows("Item", ["name", "item_name"], []), names)
+            with self.assertRaises(app.TenantError) as e:
+                door.rows("Item", ["name", "pp_exr_class"], [])
+        self.assertEqual(e.exception.code, 403)
+
     def test_s8b_another_417_is_not_called_a_rights_problem_and_a_long_timestamp_is_refused(self):
         self.s.fail_on = ("Item", 417, "DataError")
         code, out = self.press()
@@ -327,6 +337,14 @@ class Presses(unittest.TestCase):
 
 class FileTest(Presses):
     """*Check and file*: what is filed is what the stock ledger says at that moment."""
+
+    def test_f0_without_the_items_figures_nothing_is_worked_out_or_filed(self):
+        self.worked()
+        was, saved = self.figures(), len(self.s.writes)
+        self.s.fail_on = ("Item", 403, "")
+        for sub in ("work", "file", "file"):
+            self.assertEqual(self.press(sub)[0], app.REFUSED)
+        self.assertEqual((self.figures(), len(self.s.writes)), (was, saved))
 
     def test_f1_nothing_changed_is_filed_at_one_press_and_the_mark_does_not_stay(self):
         self.worked()

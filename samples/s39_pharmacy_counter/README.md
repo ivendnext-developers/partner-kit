@@ -87,6 +87,12 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.4.5
+
+- **A store's walk-in customer is known again, or the sale is not judged.** With *Read* on Warehouse lost, the service took the site for one that had not updated: it knew no store's *Cash Customer*, so a medicine that needs a named customer sold to nobody, with no flag. It now says that the stores cannot be read: a sale of such a medicine takes the down answer, and the rest is judged as before. ⚠ A site still on a manifest before 0.4.0, whose role never had that right, is answered the same way: update the app there.
+- **Test connection** now reads Warehouse, and one item with its stock unit: a lost *Read* on Item gives no error, so the test passed while every sale was down.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 1.4.4
 
 - **A prescription sale is checked in time from far away.** Each read opened a new connection to the site: with a site on another continent (0.45 seconds a read) a prescription took 3.7 to 4.7 seconds of the 4 the service has, and past them the sale is refused. One call now keeps its connections open while it is answered (`keepopen.py`, in the app template): 1.7 to 2.2 seconds in the same test, on 5 connections where it opened 14 to 25.

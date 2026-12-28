@@ -55,6 +55,13 @@ ivn try
 
 ## Versions
 
+### 1.3.2
+
+- **An age set on an item is no longer lost with a right.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without most of their fields. The service took an item with no age field for an item with no age, so a restricted item sold with no ID check and no flag, and **Test connection** passed. A field that does not come back is now a right that is missing (`_asked` in `service/app.py`, with `asked.left_out` in the app template): nothing was judged, so *When the service is down* decides, and **Test connection** fails. An age set on the item group held before too.
+- **Selling hours are never judged on another clock without a word.** With *Read* on Warehouse lost, the store's time zone read as *none set*, and the hours counted from UTC. A sale of an item with selling hours now takes the down answer at Checkout, flagged. The age is asked and held as ever. ⚠ A retailer still on manifest 0.2 has no selling hours, and is answered as before.
+- With no key, a refused key or a lost right the service answers 403 where it answered 503: the till does the same for both. **Test connection** reads one item with its age, and a store where there are selling hours. The rights to look at: *Read* on Item, Item Group, Warehouse and *Age check settings*.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 1.3.1
 
 - **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings, the item groups, and an item that nobody has, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a sale is answered has not changed.

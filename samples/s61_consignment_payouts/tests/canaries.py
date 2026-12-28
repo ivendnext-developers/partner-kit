@@ -28,6 +28,7 @@ G = "test_retailer_steps.WhatWasPaidBefore."
 O, P, A = "test_orders.AnOrderIsPaidOnce.", "test_orders.WhatAnEarlierVersionPaid.", "test_orders.EveryAddress."
 
 CANARIES = [
+    ("a share that did not come is a right lost, never no share", S, "if gone := asked.left_out(got, fields):", "if gone := []:", "test_service.OweTest.test_o0_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the signature is checked", S, "        if not secrets or all(consign.verify(ts, sig, raw, s) for s in secrets):",
      "        if not secrets:", T + "test_s17_each_button_takes_only_its_own_secret_and_a_bad_signature_is_refused"),
     ("each button its own secret", S, 'name = consign.HOOK if sub == "hook" else f"{self.app}:sub:{sub}"',

@@ -17,6 +17,7 @@ import os
 import re
 import tempfile
 import unittest
+import unittest.mock
 import urllib.parse
 
 from test_service import SAMPLE, Shop, app, at, slp        # first: it names the sample's folders
@@ -103,6 +104,15 @@ class Base(unittest.TestCase):
 
 
 class ScaleTest(Base):
+    def test_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
+        door, names = app.Tenant("https://x.example", "k", "s"), [{"name": "A", "item_name": "A"}]
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=names):
+            self.assertEqual(door.rows("Item", ["name", "item_name"], []), names)
+            with self.assertRaises(app.TenantError) as e:
+                door.rows("Item", ["name", "stock_uom"], [])
+        self.assertEqual(e.exception.code, 403)
+
     def prices(self, **kw):
         return {r["item"]: r["price"] for r in self.shop.table(**kw)}
 
@@ -120,6 +130,22 @@ class ScaleTest(Base):
         self.assertEqual((f["item_rows"], f["made_at"], f["left_out"]), (2, "2026-12-15 09:00:00", ""))
         self.assertEqual(f["price_file"], "store,plu,item,barcode,name,unit,price,currency,shelf_life_days\r\n"
                          "Store 1,102,MNC,,Mince,kg,9.99,USD,\r\nStore 1,101,OLV,2000101,Olives,kg,12.50,USD,5\r\n")
+
+    def test_without_the_items_figures_the_scales_keep_their_file(self):
+        self.run_at("2026-12-15T09:00:00")
+        was, real = dict(self.shop.file()), self.shop.rows
+
+        def lost(doctype, *a, **k):
+            if doctype == "Item":
+                raise app.TenantError("GET Item -> no stock_uom: the app's role may not read it", 403)
+            return real(doctype, *a, **k)
+        self.shop.rows = lost
+        self.run_at("2026-12-16T09:00:00")
+        self.assertEqual(self.shop.file(), was)
+        self.assertIn("may not read it", self.log)
+        self.shop.rows = real
+        self.run_at("2026-12-16T09:05:00")
+        self.assertEqual(len(self.shop.table()), 2)
 
     def test_the_price_is_the_tills_and_never_a_rows(self):
         self.shop.price("row", "OLV", 3.33, "2026-12-15 08:30:00.000000")

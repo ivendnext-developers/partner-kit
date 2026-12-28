@@ -14,6 +14,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service"), HERE]
@@ -71,6 +72,15 @@ class OweTest(unittest.TestCase):
     def owe(self, name="C1", secret="o-secret"):
         raw = body(name, doctype=consign.CONSIGNOR)
         return self.svc.handle("POST", "/csg/owe", signed(raw, secret), raw)
+
+    def test_o0_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
+        door, names = app.Tenant("https://x.example", "k", "s"), [{"name": "A", "item_name": "A"}]
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=names):
+            self.assertEqual(door.rows("Item", ["name", "item_name"], []), names)
+            with self.assertRaises(app.TenantError) as e:
+                door.rows("Item", ["name", "pp_csg_share"], [])
+        self.assertEqual(e.exception.code, 403)
 
     def test_o1_a_consignor_with_no_draft_gets_one_worked_out_and_opened(self):
         code, out = self.owe()
@@ -411,6 +421,18 @@ class ServiceTest(unittest.TestCase):
             code, out = self.press()
             self.assertEqual(code, 200)
             self.assertIn("may not read the sales and items", out["message"]["body"])
+
+    def test_s14a_without_the_items_shares_no_payout_is_worked_out(self):
+        """Item B's own share is 60%: worked out without it, the consignor would be paid 40%."""
+        real = self.s.rows
+
+        def lost(doctype, *a, **k):
+            if doctype == "Item":
+                raise app.TenantError("GET Item -> no pp_csg_share: the app's role may not read it", 403)
+            return real(doctype, *a, **k)
+        self.s.rows = lost
+        self.assertIn("may not read the sales and items", self.press()[1]["message"]["body"])
+        self.assertEqual(self.s.writes, [])
 
     def test_s14b_another_417_is_not_called_a_rights_problem_and_a_long_timestamp_is_refused(self):
         self.s.refuse = (417, "ValidationError")

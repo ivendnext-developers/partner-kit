@@ -74,6 +74,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import function  # noqa: E402
 import keepopen  # noqa: E402
 import rxrules  # noqa: E402
@@ -120,7 +121,7 @@ BATCH = 50             # customers named in one filter (an address holds the fil
 DELETES = 6            # deletes in parallel
 DESK_DOCTYPE = {"desk_order": "Sales Order", "desk_delivery": "Delivery Note", "desk_invoice": "Sales Invoice"}
 # what every call at each point needs, for its test call (``Service.readable``): (the app's own record types, the retailer's)
-RULES = (("Pharmacist", "Prescription", "Dispensing", "Patient"), ("Item", "Customer", "POS Profile", "POS Invoice", "POS Opening Entry"))
+RULES = (("Pharmacist", "Prescription", "Dispensing", "Patient"), ("Customer", "POS Profile", "Warehouse", "POS Invoice", "POS Opening Entry"))
 DOSES, ERASURE = (("Pharmacist", "Prescription"), ()), (("Erasure", "Settings", "Patient", "Prescription", "Dispensing"), ("Customer",))
 READS = {"dispensary": RULES, "front": RULES, **{k: (RULES[0], (*RULES[1], dt)) for k, dt in DESK_DOCTYPE.items()},
          "dose": DOSES, "doses": DOSES, "list_due": ERASURE, "erase": ERASURE}
@@ -246,8 +247,8 @@ class Service:
     def readable(self, name: str, shop: dict | None, route_key: str):
         """Raises unless a call at this point could be answered now: each record type it needs (``READS``), asked for the one record
         that nobody has (a site answers 403 to an app that may not read the type, whatever the record). For a sale and a Desk
-        document also the settings, the groups and the schedules, with nothing kept from the last minute. Not seen here: a *Read* on
-        Item taken away while the site still lets every app list the items' names."""
+        document also the settings, the groups and the schedules, with nothing kept from the last minute, and any one item: without
+        *Read* on Item a site still lists the items, but no stock unit of theirs."""
         if not shop:
             raise KeyRefused("the shop has not handed over its integration user's key")
         own, theirs = READS[route_key]
@@ -256,9 +257,14 @@ class Service:
             if own is RULES[0]:
                 now = copy.copy(self)
                 now.kept = {}
-                reads.append(pool.submit(now.basics, name, shop))
+                reads += [pool.submit(now.basics, name, shop), pool.submit(self.any_item, shop)]
             for read in reads:
                 read.result()
+
+    def any_item(self, shop: dict):
+        fields = ["name", "stock_uom"]
+        if asked.left_out(self._list(shop, "Item", fields, limit=1), fields):
+            raise KeyRefused("the shop shows no stock unit: the app's role may not read Item", 403)
 
     def basics(self, name: str, shop: dict) -> tuple[dict, dict, dict]:
         """(settings, item groups, schedules), kept KEPT_TTL seconds for this shop and this key."""
@@ -299,8 +305,9 @@ class Service:
         """(the customers that stand for nobody, whether every store's was read). The till puts a sale nobody is named on
         on the *Cash Customer* of its store's Warehouse; a POS Profile's own default customer stands for nobody either.
         Both lists are read side by side and kept WALK_INS_TTL seconds for this shop and this key; the sweep reads them
-        ``ahead`` of the sales. A site not updated to 1.4.0 gives the app no right on Warehouse (403): the profiles' are
-        then all there is, as before. Any other failure is said, and never kept: ``decide`` then judges what it can."""
+        ``ahead`` of the sales. Stores that cannot be read are said, and never kept, the app's role without its right on Warehouse
+        (403) among them: ``decide`` then judges what it can, and never takes a customer who may be a store's walk-in for a
+        named one."""
         now, k = self.clock(), (name, shop["key"])
         with self.lock:
             hit = self.nobody.get(k)
@@ -312,9 +319,8 @@ class Service:
             custs = {r.get("customer") for r in profiles.result() if r.get("customer")}
             try:
                 custs |= {r["custom_cash_customer"] for r in stores.result() if r.get("custom_cash_customer")}
-            except ShopUnreadable as e:
-                if e.code != 403:
-                    return custs, False
+            except ShopUnreadable:
+                return custs, False
         with self.lock:
             if len(self.nobody) > 5000:
                 self.nobody.clear()

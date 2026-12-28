@@ -53,6 +53,11 @@ ivn try
 
 ## Versions
 
+### 1.3.1
+
+- **A return is never worked out, or filed, without the items' figures.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their class, millilitres and strength. **Work out the return** then wrote 0 litres, and **Check and file** could file and lock that. A field that does not come back is now a right that is missing: both buttons say so, and nothing is written.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.3.0
 
 - **A retailer's own step before *Filed*.** An administrator can add one, for example *Area manager checked*. Until 1.2 a return that waited there could never be filed: only **Check and file** files a return, and the button was on a draft alone. Now the button files the return from the state that the retailer's own step leads to, and on a draft it says that another step comes first.

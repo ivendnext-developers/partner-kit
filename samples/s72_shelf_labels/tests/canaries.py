@@ -32,6 +32,7 @@ SH, PG = "test_shelf.RoundTest.", "test_page.PageTest."
 SC, LB, PS, SR = (f"test_files.{x}Test." for x in ("Scale", "Label", "Pass", "Script"))
 
 CANARIES = [
+    ("a unit that did not come is a right lost, never no unit", S, "if gone := asked.left_out(got, fields):", "if gone := []:", SC + "test_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the warehouse's own list wins when a profile uses it", R,
      "        chosen = own if own in {p[\"selling_price_list\"] for p in mine} else mine[0][\"selling_price_list\"]",
      "        chosen = mine[0][\"selling_price_list\"]",

@@ -67,6 +67,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import function  # noqa: E402
 import gold  # noqa: E402
 import oneshop  # noqa: E402
@@ -103,7 +104,12 @@ class TenantError(Exception):
 
 
 class KeyRefused(TenantError):
-    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+    """No key of the app's reached the service yet, the site answered 401 or 403 to it, or brings its rows without a field that was asked for (the
+    app's role has lost *Read* on Item): *Test connection* then says to press *Connect again*, and the till's check judges no gold."""
+
+
+class Denied(str):
+    """The site's reason for a refused save, where it is that the app's role may not write."""
 
 
 class Tenant:
@@ -153,7 +159,10 @@ class Tenant:
         return self._data("GET", f"{doctype}/{name}", dict)
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "name asc", limit: int = 0, **more) -> list:
-        return self._data("GET", doctype, list, query={"fields": fields, "filters": filters, "order_by": order_by, "limit_page_length": limit, **more})
+        got = self._data("GET", doctype, list, query={"fields": fields, "filters": filters, "order_by": order_by, "limit_page_length": limit, **more})
+        if gone := asked.left_out(got, fields):         # never "no purity": every gold item would leave the book, and sell at any price
+            raise KeyRefused(f"GET {doctype} -> no {gone[0]}", 403, f"the app's role may not read {doctype}")
+        return got
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, dict, body)
@@ -179,6 +188,8 @@ def _query(query: dict) -> str:
 def _why(exc) -> str:
     """The site's own reason for a refusal: the last line of its answer, without markup and without its error's name."""
     last = ([ln for ln in str(exc or "").strip().splitlines() if ln.strip()] or [""])[-1]
+    if "PermissionError" in last.partition(":")[0]:
+        return Denied("the app's role may not write it")
     words = gold.plain(re.sub(r"<[^>]*>", "", re.sub(r"^[\w.]+(Error|Exception|Item)?: ", "", last)))
     return words[:200] or "no reason given"
 
@@ -263,6 +274,7 @@ class Pass:
         self.days: dict = self.book.setdefault("days", {})
         self.held: dict | None = None
         self.said_at = 0.0
+        self.lost = False                                   # a save was refused for want of a right
 
     def at(self) -> datetime.datetime:
         """The site's clock now."""
@@ -339,6 +351,9 @@ class Pass:
         for _ in range(3):                                  # a rate confirmed or taken back while the write ran: from the top
             if not self.once():
                 break
+        self.book.pop("lost", None)
+        if self.lost:
+            self.book["lost"] = 1
         self.memory.put_book(self.book)
         return self.did
 
@@ -346,6 +361,7 @@ class Pass:
         """The rates, the write, the words. True when a rate moved meanwhile."""
         self.recs = self.records()
         taken_back = self.adopt()
+        self.book["read"] = self.today                      # the day whose rates are known: the till's check says "no rate today" of no other
         mark = json.dumps([self.today, self.terms.currency, self.terms.lists, str(self.terms.step), self.terms.rounding])
         whole = (self.held is None and "count" not in self.book) or bool(taken_back) or mark != self.book.get("mark") \
             or any(d.get("writing") for d in self.days.values()) or self.at().timestamp() - self.book.get("full_at", 0) > FULL_S
@@ -457,10 +473,15 @@ class Pass:
                 rec["theirs"] = True                        # the next pass reads it from the top
                 return
             rec["modified"] = now[0]["modified"]
-        if self.door.save(gold.RATE, [{"docname": rec["name"], "modified": rec["modified"], **body}]):
+        if self.wrote(self.door.save(gold.RATE, [{"docname": rec["name"], "modified": rec["modified"], **body}])):
             rec["theirs"] = True
             return
         rec.update(body, saved=True)
+
+    def wrote(self, bad: dict) -> dict:
+        """What a save refused, as it came; a refusal for want of a right is kept in mind."""
+        self.lost = self.lost or any(isinstance(why, Denied) for why in bad.values())
+        return bad
 
     # ── the prices ──
 
@@ -573,9 +594,10 @@ class Pass:
 
         def save(some):
             try:
-                bad = self.door.save(PRICE, [{"docname": name, **body} for _, _, name, body in some])
+                bad = self.wrote(self.door.save(PRICE, [{"docname": name, **body} for _, _, name, body in some]))
             except TenantError as e:
                 bad = dict.fromkeys((name for _, _, name, _ in some), e.why or "no answer")
+                self.lost = self.lost or isinstance(e, KeyRefused)
             for j, n, name, _ in some:
                 if name in bad:
                     refused[j["item"].code] = f"{n}: {bad[name]}"
@@ -585,6 +607,7 @@ class Pass:
                 self.door.insert(PRICE, {"item_code": j["item"].code, "price_list": n, **body})
             except TenantError as e:
                 refused[j["item"].code] = f"{n}: {e.why or 'no answer'}"
+                self.lost = self.lost or isinstance(e, KeyRefused)
 
         self.together([lambda s=saves[i:i + BATCH]: save(s) for i in range(0, len(saves), BATCH)] + [lambda m=m: make(*m) for m in makes])
         back = self.rows(self.terms.lists, [j["item"].code for j in jobs]) if saves or makes else None
@@ -768,6 +791,17 @@ class Service:
             self.store = store or shops.FileStore(os.path.join(one["PP_STATE"], "gold.json"))
             self.tenant = tenant or (lambda: tenants(one["IVN_SHOP_URL"], one["IVN_SHOP_KEY"]))
 
+    def no_key(self, record) -> bool:
+        """Has a retailer's site not handed over its integration user's key?"""
+        return self.app and not any(k.startswith("user:") for k in (record or {}).get("secrets") or {})
+
+    def lose(self, site: str) -> None:
+        """The site refused the app's key, or a read it needs: kept with the book, for the till's check, until a pass goes through."""
+        memory = Memory(self.store, site)
+        book = memory.book()
+        if not book.get("lost"):
+            memory.put_book({**book, "lost": 1})
+
     def door(self, site, store=None):
         """The retailer's door: None until its site handed over the app's user's key."""
         if not self.app:
@@ -800,7 +834,8 @@ class Service:
             raise KeyRefused("the site has not handed over its integration user's key")
         door.timeout = TEST_S
         reads = [lambda t=t: door.doc(t, t) for t in ("System Settings", gold.SETTINGS)] + [
-            lambda t=t: door.rows(t, ["name"], [["name", "=", "-"]]) for t in (gold.RATE, "Price List", "Item", PRICE)]
+            lambda t=t: door.rows(t, ["name"], [["name", "=", "-"]]) for t in (gold.RATE, "Price List", PRICE)] + [
+            lambda: door.rows("Item", ["name", gold.F_PURITY], [], limit=1)]        # any one: without the right its name comes back alone
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(reads)) as pool:
             list(pool.map(lambda read: read(), reads))
 
@@ -823,8 +858,16 @@ class Service:
         try:
             memory = Memory(self.store, site)
             book = memory.book()
-            entries = memory.entries(codes) if book else {}
-            answer = gold.judge(context, book, entries, self.local(book.get("zone")).date().isoformat())
+            entries, today = memory.entries(codes) if book else {}, self.local(book.get("zone")).date().isoformat()
+            # the last pass could not read the site, or write to it: nobody knows today's rate, so no gold is judged, and before the first
+            # whole pass nobody knows which items are gold. The retailer's own When the service is down decides, never a refusal of ours
+            if (book.get("lost") or self.no_key(record)) and ("count" not in book or gold.lines_of(context, entries, today)):
+                log(check="not connected")
+                return 403, {"error": testcall.NOT_CONNECTED}
+            answer = gold.judge(context, book, entries, today)
+            if answer["verdict"] == "refuse" and book.get("read") != today:
+                log(check="the day's rates are not read yet")
+                return 503, {"error": "ask again"}
         except Exception as e:                          # noqa: BLE001 — no answer: the retailer's own choice for that applies
             log(check="no answer", error=type(e).__name__)
             return 503, {"error": "ask again"}
@@ -851,6 +894,11 @@ class Service:
                     out[site] = p.run()
             except TenantError as e:
                 out[site] = {"error": str(e)}
+                if isinstance(e, KeyRefused):
+                    try:
+                        self.lose(site)
+                    except Exception as x:              # noqa: BLE001 — the store did not answer: the next pass says it
+                        out[site]["not_kept"] = type(x).__name__
             except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass
                 out[site] = {"error": type(e).__name__}
             finally:

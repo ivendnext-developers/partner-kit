@@ -98,8 +98,8 @@ the state, so the service that answers presses keeps nothing.
      to this till.*);
    - a named customer, never the walk-in: the *Cash Customer* on the store's Warehouse (`custom_cash_customer`), where the
      till rings a sale nobody is named on, the `customer` set on each POS Profile, and the settings' list. Read the first
-     two side by side, for that one field each, in your every-minute job, ahead of the sales. HTTP 403 on Warehouse is a site that
-     has not agreed to the right yet: judge as without it. On any other failure judge what you still can (a cap, a
+     two side by side, for that one field each, in your every-minute job, ahead of the sales. When either cannot be
+     read, HTTP 403 among them (the app's role has no right on it), judge what you still can (a cap, a
      walk-in customer you know, prescription medicine at the front), and answer 503 for a line that needs a named
      customer: never let it through as if the customer were known;
    - the identity fields the schedule needs, on the customer's `<PREFIX> Patient` record. Ask iVendNext *whether* each

@@ -25,6 +25,7 @@ D, TB, MC = "test_delivered.Delivered.", "test_delivered.Tables.", "test_deliver
 S, B, W = "service/app.py", "backoffice.py", "service/without_till.py"
 
 CANARIES = [
+    ("a recipe that did not come is a right lost, never no recipe", S, "if gone := asked.left_out(got, fields):", "if gone := []:", T + "test_i0_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     # the press and the shop
     ("the signature is checked", S, "        if not secrets or all(bo.verify(ts, sig, raw, s) for s in secrets):",
      "        if not secrets:", T + "test_p1_an_unsigned_or_wrongly_signed_press_is_refused"),

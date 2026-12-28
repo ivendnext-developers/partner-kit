@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service")]
@@ -63,6 +64,22 @@ class ServiceTest(unittest.TestCase):
         return self.press(self.svc(shop, **kw), "/press/issue", "PP RBO Settings", [fs.CO])
 
     # ── Issue ingredients ──
+    def test_i0_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
+        door, names = app.Tenant("https://x.example", "k", "s"), [{"name": "A", "item_name": "A"}]
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=names):
+            self.assertEqual(door.rows("Item", ["name", "item_name"], []), names)
+            with self.assertRaises(app.TenantError) as e:
+                door.rows("Item", ["name", "default_bom"], [])
+        self.assertEqual(e.exception.code, 403)
+
+    def test_i0b_without_the_items_recipes_no_sale_is_marked_issued(self):
+        shop = fs.FakeTenant(stock={"BUN": 20, "PATTY": 20}, refuse=("LIST Item", 403))
+        shop.sales = [{"name": "S1", "posting_date": "2026-10-22", "posting_time": "12:00:00", "owner": "ana@x", "set_warehouse": fs.STORE,
+                       "pos_profile": "Café", "company": fs.CO, "docstatus": 1, "items": [{"name": "r1", "item_code": "BURGER", "qty": 1, "stock_qty": 1, "net_amount": 80}]}]
+        code, out = self.issue(shop)
+        self.assertEqual((code, out["message"]["body"], shop.issues, shop.entries), (200, app.REFUSED, {}, {}))
+
     def test_i19_a_hold_a_swap_and_a_plain_dish_move_the_right_stock(self):
         shop = fs.FakeTenant(settings_=fs.settings(holds=[{"hold": "NO-PATTY", "ingredient": "PATTY"}]),
                              stock={"BUN": 20, "PATTY": 20, "MILK": 5, "BEANS": 1, "OATMILK": 5})

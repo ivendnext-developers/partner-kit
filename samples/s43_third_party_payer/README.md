@@ -91,6 +91,11 @@ ivn try
 
 ## Versions
 
+### 0.7.2
+
+- **A line sold by the box is covered again, or the payer is not reached.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their stock unit. A line sold in another unit than its price on the plan's list then had no price, so the payer's share was the customer's to pay. A field that does not come back is now a right that is missing: the till says that the payer cannot be reached, and **Test connection** fails.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 0.7.1
 
 - **Test connection says when the site refuses the app's key.** With no key, a withdrawn one, or a *Read* right taken away, the till says that the payer cannot be reached, and no button on a claim works; the test still said *Passed*. It now reads the record types that a call there reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a *Read* right. The test writes nothing, so a lost right to write does not show. One right does not show: a *Read* on Item taken away, since the site still lets every app list its items' names. Nothing else the service answers has changed.

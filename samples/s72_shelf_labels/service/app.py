@@ -68,6 +68,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 sys.path.insert(0, HERE)
+import asked  # noqa: E402
 import dynamo  # noqa: E402
 import filepass  # noqa: E402
 import function  # noqa: E402
@@ -178,7 +179,10 @@ class Tenant:
     def rows(self, doctype: str, fields: list, filters: list, or_filters: list | None = None, parent: str = "",
              group_by: str = "", limit: int = 0, order_by: str = "") -> list:
         query = self.query(fields, filters, or_filters, parent, group_by, limit, order_by)
-        return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        got = [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        if gone := asked.left_out(got, fields):         # never "not weighed": every item would leave the scales' file
+            raise TenantError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     @staticmethod
     def query(fields: list, filters: list, or_filters: list | None = None, parent: str = "", group_by: str = "",

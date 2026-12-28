@@ -24,6 +24,9 @@ ONCE, THEN, AL = S + "CountedOnce.", S + "AsTheyStand.", S + "Allowance."
 CP, CL, SV = "copay.py", "claims.py", "service/app.py"
 
 CANARIES = [
+    ("a unit that did not come is a right lost, never no unit", SV, 'if gone := asked.left_out(out["data"], fields):', "if gone := []:",
+     S + "LostRight.test_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
+    ("the test reads an item with its unit", SV, '["name", "stock_uom"], limit=1)', '["name"], limit=1)', S + "TestCall.test_read_on_item_taken_away_brings_no_error_and_is_said"),
     # the add-on's co-pay rules
     ("the co-pay is taken before the discount", CP, 'copay = p * (in_g if plan.get("copay_order", BEFORE_DISCOUNT) == BEFORE_DISCOUNT else in_n)',
      "copay = p * in_n", R + "AddOnCases.test_case_2_copay_before_the_discount"),

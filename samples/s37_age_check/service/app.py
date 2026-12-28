@@ -19,11 +19,11 @@ with their templates' (a variant does not inherit a field its template gained la
 one minute). Every read of a call runs side by side, and the call has one deadline (``ANSWER_S``), set by how long the till
 waits: a slow site is waited for, and the till is never left without an answer. Since 0.3 the settings carry the *Selling hours*
 table, and the store's time zone (Warehouse ``custom_mpos_time_zone``) is read beside them and kept one minute: a store
-the app's role may not read (a site still on 0.2, before the role's Read on Warehouse) or that has no zone counts on the
-settings' hours from UTC. The service writes nothing to the shop.
+that has no zone counts on the settings' hours from UTC; where a store's clock cannot be read, a sale of an item with selling
+hours is not judged. The service writes nothing to the shop.
 
-When the shop cannot be read, refuses the key, or has not handed over its integration user's key yet, the service
-answers 503 and the till applies each subscription's down answer (``allow_and_flag`` in this manifest: the item goes on,
+When the shop cannot be read the service answers 503; when it has handed over no key of its integration user yet, refuses the key, or has taken a right away from the app's role, 403.
+Either way nothing was judged and the till applies each subscription's down answer (``allow_and_flag`` in this manifest: the item goes on,
 or the sale is paid, and it is flagged on *Sales to review*).
 
 ONE SHOP (env or an env file):
@@ -86,12 +86,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The shop has handed over no key yet, or answered 401 or 403 to it: judged as the shop unreadable, but named apart:
-    *Test connection* then says to press *Connect again*."""
-
-
-class NoSuchItem(ShopUnreadable):
-    """The shop answered, and does not show an item that is on the sale."""
+    """The shop has handed over no key yet, answered 401 or 403 to it, or shows the app's user an item or a group without
+    its age (the app's role has lost *Read* on it): nothing was judged, so the call answers 403, and *Test connection* says so."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -129,30 +125,43 @@ class ShopApi:
         out = self._get(url, key, "/api/resource/" + urllib.parse.quote(f"{prefix} Settings") + "/Default", missing=True)
         return None if out is None else self._data(out, dict)
 
+    @staticmethod
+    def _asked(rows: list, field: str) -> list:
+        """The rows, when each carries the field that was asked for. A site lets every app list its items and item groups: with
+        *Read* taken away there is no error, the rows come back without most fields, this one among them, and an age that is
+        set would read as none."""
+        if not all(isinstance(r, dict) and field in r for r in rows):
+            raise KeyRefused(f"the shop shows no {field}: the app's role may not read Item or Item Group")
+        return rows
+
     def store_zone(self, url: str, key: str, store: str) -> str:
-        """The store's time zone (the till's, on the Warehouse), or ``""``: none set, a store the app's role may not read
-        (403: a site still on 0.2) or cannot find (404)."""
-        try:
-            out = self._get(url, key, "/api/resource/Warehouse/" + urllib.parse.quote(store, safe=""))
-        except ShopUnreadable as e:
-            if str(e) in ("the shop answered 403", "the shop answered 404"):
-                return ""
-            raise
+        """The store's time zone (the till's, on the Warehouse), or ``""``: none set, or no such store (404). A store the app's
+        role may not read (403) has a clock nobody knows: it is unread, never *none set*."""
+        out = self._get(url, key, "/api/resource/Warehouse/" + urllib.parse.quote(store, safe=""), missing=True)
         zone = (out.get("data") or {}).get("custom_mpos_time_zone") if isinstance(out, dict) else None
         return zone.strip() if isinstance(zone, str) else ""
 
     def groups(self, url: str, key: str, prefix: str) -> list:
         """Every item group, with its place in the tree and the app's age."""
         p = prefix.lower().replace(" ", "_")
-        return self._data(self._get(url, key, "/api/resource/Item%20Group", {
-            "fields": json.dumps(["name", "lft", "rgt", f"{p}_min_age"]), "limit_page_length": 0}), list)
+        return self._asked(self._data(self._get(url, key, "/api/resource/Item%20Group", {
+            "fields": json.dumps(["name", "lft", "rgt", f"{p}_min_age"]), "limit_page_length": 0}), list), f"{p}_min_age")
 
     def items(self, url: str, key: str, prefix: str, codes: list) -> list:
         """The named items' own ages, and for a variant its template's (one read: the site follows ``variant_of``)."""
         p = prefix.lower().replace(" ", "_")
-        return self._data(self._get(url, key, "/api/resource/Item", {
+        return self._asked(self._data(self._get(url, key, "/api/resource/Item", {
             "fields": json.dumps(["name", f"{p}_min_age", f"variant_of.{p}_min_age as template_age"]),
-            "filters": json.dumps([["name", "in", codes]]), "limit_page_length": 0}), list)
+            "filters": json.dumps([["name", "in", codes]]), "limit_page_length": 0}), list), f"{p}_min_age")
+
+    def any_item(self, url: str, key: str, prefix: str) -> None:
+        """For the test call: raises unless an item, any one, comes back with its age."""
+        field = f"{prefix.lower().replace(' ', '_')}_min_age"
+        self._asked(self._data(self._get(url, key, "/api/resource/Item", {"fields": json.dumps(["name", field]), "limit_page_length": 1}), list), field)
+
+    def any_store(self, url: str, key: str) -> None:
+        """For the test call: raises unless the app may read stores."""
+        self._get(url, key, "/api/resource/Warehouse", {"filters": '[["name", "=", "-"]]', "limit_page_length": 1})
 
 
 def in_reads(codes: list) -> list:
@@ -221,7 +230,7 @@ class Service:
             if missing:
                 read = agecheck.items_of([row for r in reads for row in self.result(r, until)], self.prefix)
                 if set(missing) - set(read):
-                    raise NoSuchItem("an item could not be read")
+                    raise ShopUnreadable("an item could not be read")
                 with self.lock:
                     if len(self.item_ages) >= ITEMS_MAX:
                         self.item_ages.clear()
@@ -281,13 +290,21 @@ class Service:
         return said
 
     def readable(self, name: str, shop: dict | None, until: float):
-        """Raises unless a call could be judged now: its own reads, of an item that nobody has, with nothing kept from the last minute."""
-        now = copy.copy(self)
-        now.kept, now.item_ages = {}, {}
+        """Raises unless a call could be judged now: the settings and the item groups, with nothing kept from the last minute, any
+        one item with its age, and the stores, where *Selling hours* need their clock."""
+        if not shop:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        now, url, key = copy.copy(self), shop["url"], shop["key"]
+        now.kept = {}
+        pool = ThreadPoolExecutor(max_workers=1)
         try:
-            now.ages(name, shop, ["-"], "", until, dated=False)
-        except NoSuchItem:
-            pass
+            item = pool.submit(self.api.any_item, url, key, self.prefix)
+            settings, *_ = now.ages(name, shop, [], "", until, dated=False)
+            self.result(item, until)
+            if settings["selling"]:
+                self.result(pool.submit(self.api.any_store, url, key), until)
+        finally:
+            pool.shutdown(wait=False)
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path not in ROUTES:
@@ -311,7 +328,7 @@ class Service:
             return 200, (self.scan if route_key == "scan" else self.check)(name, shop, ctx, until)
         except (ShopUnreadable, ValueError) as e:       # the shop did not answer, or not with records: nothing was judged
             print(json.dumps({"error": str(e) if isinstance(e, ShopUnreadable) else type(e).__name__}), file=sys.stderr, flush=True)   # why the shop was not read; any other error: the class only
-            return 503, {"error": "the shop cannot be read"}
+            return (403, {"error": testcall.NOT_CONNECTED}) if isinstance(e, KeyRefused) else (503, {"error": "the shop cannot be read"})
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
         """One call: (status, answer). The web server below and the function entry both call this."""
