@@ -17,11 +17,12 @@ the canceled ones. For a changed order (``changes_order``, from release 27.1.0) 
 sales instead, to see whether that order was their first. The service writes nothing
 to the shop.
 
-When the shop cannot be read, or has not handed over its integration user's key yet, the service answers 503 and the till
-applies the subscription's down answer (``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the
-shop refuses the key (401 or 403: a key withdrawn, a user disabled, a right not given), a sale carrying any coupon is
-refused in words that say so: a coupon the shop restricted is never given unchecked because of a refused key. Any other
-error answer (a 404, a 500) is treated as the shop being down: 503, the down answer applies.
+When the shop cannot be read, the service answers 503 and the till applies the subscription's down answer
+(``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the shop has not handed over its integration
+user's key yet, or refuses it (401 or 403: a key withdrawn, a user disabled, a right not given), it answers 403: nothing was
+judged, so the down answer applies there too, never a refusal of ours. The site's *Test connection* gets the same 403 (so here a
+test call reads the rules and the sales of a customer nobody has): for an app CitiXsys hosts it then says to press *Connect
+again*. Any other error answer (a 404, a 500) is treated as the shop being down: 503.
 
 ONE SHOP (env or an env file):
     IVN_CHECK_SECRET   the check's secret (handed back at install as pp_cpn:sub:coupons)
@@ -65,7 +66,7 @@ import testcall  # noqa: E402
 KEY, ROUTE = "coupons", "/cpn/check"   # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
 RULES_TTL, READ_TIMEOUT = 60, 0.9      # three steps at most (the rules, both counts at once, the orders) inside the check's 3 s
 GET_COUNT = "/api/method/ivendnext_mpos.api.v1.get_count"
-KEY_REFUSED = "Coupon rules cannot read your site: it refused the app's user. Remove the coupon, or ask your administrator to check the app's setup."
+NOT_CONNECTED = "not connected: the app has no key that this site takes; an administrator presses Connect again on its package"
 # what counts as having bought before: a submitted sale that is not a return, at the till or in the back office
 # (a consolidated Sales Invoice is the till's sales a second time, so it is left out, as the till's own customer history does).
 # A till document that is a quotation or takes money alone sells nothing; an order is read by itself, since a canceled one
@@ -83,8 +84,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The shop answered 401 or 403 to the app's user key: a key withdrawn, a user disabled or a right not given (the
-    first-purchase rule reads POS Invoice and Sales Invoice), not an outage."""
+    """The app has no key that the shop takes: none handed over yet, or the shop answered 401 or 403 (a key withdrawn, a user
+    disabled or a right not given: the first-purchase rule reads POS Invoice and Sales Invoice), not an outage."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -160,7 +161,7 @@ class Service:
     def rules(self, name: str, shop: dict | None) -> dict:
         """The shop's rules, kept RULES_TTL seconds for that shop and that key."""
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         now = self.clock()
         with self.lock:
             hit = self.kept.get(name)
@@ -206,19 +207,23 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(coupons.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
-        try:
-            ctx = coupons.check_context(json.loads(raw))
-        except ValueError as e:         # json's own errors are ValueErrors too
-            return 400, {"error": str(e)}
-        if not ctx["coupon_codes"]:
-            return 200, {"verdict": "allow"}            # no coupon: nothing to judge, nothing to read
+        test = testcall.is_test(headers)            # checked as a real call; no sale is judged, only whether one could be
+        if not test:
+            try:
+                ctx = coupons.check_context(json.loads(raw))
+            except ValueError as e:         # json's own errors are ValueErrors too
+                return 400, {"error": str(e)}
+            if not ctx["coupon_codes"]:
+                return 200, {"verdict": "allow"}            # no coupon: nothing to judge, nothing to read
         try:
             rules = self.rules(name, shop)
+            if test:
+                self.prior_sales(shop)("-")                 # as for a new customer, one nobody has (a blank one would walk every sale)
+                return testcall.answer(KEY)
             return 200, coupons.on_check(ctx, rules, self.prior_sales(shop))
-        except KeyRefused:
-            return 200, {"verdict": "refuse", "reason": KEY_REFUSED}
+        except KeyRefused:              # never a verdict: any answer but a 2xx is "down" to the shop, and its own setting decides
+            print(json.dumps({"error": "not connected"}), file=sys.stderr, flush=True)
+            return 403, {"error": NOT_CONNECTED}
         except (ShopUnreadable, ValueError) as e:       # the shop did not answer, or not with records: nothing was judged
             print(json.dumps({"error": type(e).__name__}), file=sys.stderr, flush=True)   # the class only: no shop data
             return 503, {"error": "the shop cannot be read"}

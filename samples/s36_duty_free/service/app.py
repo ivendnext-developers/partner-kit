@@ -20,10 +20,12 @@ never in its address: web servers keep addresses in their logs. ``dutyfree.count
 the till says which order a change replaces (``changes_order``) and what an exchange gives back (``exchange_of``); before it, the names of
 the customer's open orders are read when an order is changed. The service writes nothing to the shop.
 
-When the shop cannot be read, or has not handed over its integration user's key yet, the service answers 503 and the till
-applies the subscription's down answer (``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the
-shop refuses the key (401 or 403: a key withdrawn, a user disabled, a right not given), a sale it would have to read for
-is refused in words that say so: a duty-free sale is never made unchecked because of a refused key.
+When the shop cannot be read, the service answers 503 and the till applies the subscription's down answer
+(``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the shop has not handed over its integration
+user's key yet, or refuses it (401 or 403: a key withdrawn, a user disabled, a right not given), it answers 403: nothing was
+judged, so the down answer applies there too, never a refusal of ours. The site's *Test connection* gets the same 403 (so here a
+test call reads the settings and groups, and asks for no item and for the sales on no pass): for an app CitiXsys hosts it then
+says to press *Connect again*.
 
 ONE SHOP (env or an env file):
     IVN_CHECK_SECRET   the check's secret (handed back at install as pp_dfa:sub:allowance)
@@ -71,8 +73,7 @@ KEPT_TTL, READ_TIMEOUT = 60, 1.3         # three steps of reads at most (setting
                                          # check's 5 s; a slower shop gets the down answer
 HEAD = ("name", "transaction_mode", "custom_pos_recall_reference", "custom_deliver_against", "return_against")
 LINE = ("name", "item_code", "item_group", "stock_qty")   # read as line_name, line_item_code …
-KEY_REFUSED = ("Duty-free allowance cannot read your store: it refused the app's user. "
-               "Ask your administrator to check the app's setup.")
+NOT_CONNECTED = "not connected: the app has no key that this site takes; an administrator presses Connect again on its package"
 
 
 class ShopUnreadable(Exception):
@@ -80,8 +81,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The shop answered 401 or 403 to the app's user key: a key withdrawn, a user disabled or a right not given (the
-    app reads Item Group, Item and POS Invoice), not an outage."""
+    """The app has no key that the shop takes: none handed over yet, or the shop answered 401 or 403 (a key withdrawn, a user
+    disabled or a right not given: the app reads Item Group, Item and POS Invoice), not an outage."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -199,7 +200,7 @@ class Service:
     def shop_rules(self, name: str, shop: dict | None) -> tuple[list, dict]:
         """(the shop's settings records, its item groups), kept KEPT_TTL seconds for that shop and that key."""
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         now = self.clock()
         with self.lock:
             hit = self.kept.get(name)
@@ -273,6 +274,12 @@ class Service:
         reason = next(filter(None, (dutyfree.over_allowance(rows, groups, touched) for rows in sums)), "")
         return {"verdict": "refuse", "reason": reason} if reason else {"verdict": "allow"}
 
+    def readable(self, name: str, shop: dict | None):
+        """Raises unless a sale could be judged: what ``judge`` reads, asked for no item and a pass nobody holds."""
+        self.shop_rules(name, shop)
+        self.api.items(shop["url"], shop["key"], self.prefix, [""])
+        self.api.earlier(shop["url"], shop["key"], f"{self.prefix} {dutyfree.PASS}", "-")
+
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:
             return 404, {"error": "not found"}
@@ -283,18 +290,22 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(dutyfree.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        test = testcall.is_test(headers)            # checked as a real call; no sale is judged, only whether one could be
+        if not test:
+            try:
+                ctx = dutyfree.check_context(json.loads(raw))
+            except ValueError as e:         # json's own errors are ValueErrors too
+                return 400, {"error": str(e)}
+            if not dutyfree.sells(ctx):
+                return 200, {"verdict": "allow"}            # a refund: nothing leaves the shop, nothing to read
         try:
-            ctx = dutyfree.check_context(json.loads(raw))
-        except ValueError as e:         # json's own errors are ValueErrors too
-            return 400, {"error": str(e)}
-        if not dutyfree.sells(ctx):
-            return 200, {"verdict": "allow"}            # a refund: nothing leaves the shop, nothing to read
-        try:
+            if test:
+                self.readable(name, shop)
+                return testcall.answer(KEY)
             return 200, self.judge(name, shop, ctx)
-        except KeyRefused:
-            return 200, {"verdict": "refuse", "reason": KEY_REFUSED}
+        except KeyRefused:              # never a verdict: any answer but a 2xx is "down" to the shop, and its own setting decides
+            print(json.dumps({"error": "not connected"}), file=sys.stderr, flush=True)
+            return 403, {"error": NOT_CONNECTED}
         except (ShopUnreadable, ValueError) as e:       # the shop did not answer, or not with records: nothing was judged
             print(json.dumps({"error": type(e).__name__}), file=sys.stderr, flush=True)   # the class only: no shop data
             return 503, {"error": "the shop cannot be read"}
