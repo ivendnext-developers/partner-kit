@@ -2042,7 +2042,7 @@
  ],
  "notifications": [
   {
-   "name": "PP MDP Plan to approve",
+   "name": "PP MDP Plan to approve (bell)",
    "document_type": "PP MDP Plan",
    "event": "Value Change",
    "value_changed": "workflow_state",
@@ -2072,7 +2072,7 @@
    ]
   },
   {
-   "name": "PP MDP Plan not on the tills",
+   "name": "PP MDP Plan not on the tills (bell)",
    "document_type": "PP MDP Plan",
    "event": "Value Change",
    "value_changed": "stage",
@@ -2527,7 +2527,9 @@
     "PP MDP Integration": "Season markdown plan service",
     "PP MDP Markdown plan feed": "Season markdown plan feed",
     "PP MDP Plan to approve (e-mail)": "Markdown plan to approve (e-mail)",
-    "PP MDP Plan not on the tills (e-mail)": "Markdown plan not on the tills (e-mail)"
+    "PP MDP Plan not on the tills (e-mail)": "Markdown plan not on the tills (e-mail)",
+    "PP MDP Plan to approve (bell)": "Markdown plan to approve (bell)",
+    "PP MDP Plan not on the tills (bell)": "Markdown plan not on the tills (bell)"
    }
   }
  ]

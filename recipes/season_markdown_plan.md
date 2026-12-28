@@ -136,7 +136,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
 - **A plan too large for a press** is marked, and the next pass works it out.
 - **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
-- **Mail and the bell are two notifications.** In one of both, a site with no outgoing e-mail account loses the bell with the mail. To split one that is installed already, let the old record keep the bell and add one for the mail: an update does not take `send_system_notification` off.
+- **Mail and the bell are two notifications.** In one of both, a site with no outgoing e-mail account loses the bell with the mail. To split one that is installed already, give both halves new names: an update can change neither the channel nor `send_system_notification` of the old record, and switches it off when the new version does not name it.
 - **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.
 
 ### What was proven where

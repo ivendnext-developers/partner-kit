@@ -195,7 +195,7 @@ class ChangeTest(TillsCase):
         self.send()
         self.assertEqual(self.p()["changes"].split("\n"), ["Step 2 starts on 20 January, not 18 January.", "Step 3: 70% becomes 75%.", "The last day is 21 February, not 14 February.", "1 store added: Bangor.", "1 store taken out: Fargo.",
                                                            "1 line added: New glove.", "1 line taken off, back at the ticket price: Wool scarf.", "Knit cap at step 2: 50% becomes 60%."])
-        self.assertIn(("Plan to approve", self.name, ""), self.d.mail)
+        self.assertIn(("Plan to approve (e-mail)", self.name, ""), self.d.mail)
         self.d.step(self.name, "Approve")
         self.run_pass()
         self.assertEqual(self.d.offers("2027-01-19"), {f"{self.name}-S1-1": ("2027-01-04", "2027-01-19", {"CAP": 30, "GLOVE": 30})})
@@ -239,7 +239,7 @@ class ChangeTest(TillsCase):
         self.assertEqual((self.d.offers(), self.p()["stage"]), (was, mdp.HELD))
         self.assertIn("changed after it was checked", self.p()["in_the_way"])
         self.assertIn("they keep the plan approved before", self.p()["tills_words"])
-        self.assertIn(("Plan not on the tills", self.name, ""), self.d.mail)
+        self.assertIn(("Plan not on the tills (e-mail)", self.name, ""), self.d.mail)
         self.d.step(self.name, "Change the plan", "dana@ace.example")
         self.approve()
         self.assertEqual({r for _a, _b, x in self.d.offers("2027-02-02").values() for r in x.values()}, {90})
@@ -643,7 +643,7 @@ class SendTest(TillsCase):
         self.assertEqual(self.send(), app.LATER)
         self.assertEqual((self.p()["asked"], self.p()["progress"]), (app.SEND, "Being worked out, then sent for approval"))
         self.run_pass()
-        self.assertEqual((self.p()["workflow_state"], self.p()["asked"], [m[0] for m in self.d.mail]), (mdp.WAITING, 0, ["Plan to approve", "Plan to approve (e-mail)"]))
+        self.assertEqual((self.p()["workflow_state"], self.p()["asked"], [m[0] for m in self.d.mail]), (mdp.WAITING, 0, ["Plan to approve (bell)", "Plan to approve (e-mail)"]))
 
     def test_a_press_at_the_wrong_time_says_so(self):
         self.send()
