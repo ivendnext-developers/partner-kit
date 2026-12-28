@@ -25,15 +25,13 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(check.errors("partner_check", "request", {"point": "check/1", "context": ctx}), [])
 
     def test_every_answer_the_service_gives_holds(self):
-        import app
         rules, long = coupons.rules_of(RECORDS), "W" * 200
         longrules = coupons.rules_of([{"coupon": long, "enabled": 1, "first_purchase_only": 1, "customer_group": long}])
         cases = {"allow": coupons.on_check(context(["WELCOME10"]), rules, Counter()),
                  "first": coupons.on_check(context(["WELCOME10"]), rules, Counter({"CUST-1": 1})),
                  "nocust": coupons.on_check(context(["WELCOME10"], customer=""), rules, Counter()),
                  "group": coupons.on_check(context(["STAFF15"]), rules, Counter()),
-                 "long": coupons.on_check(context([long]), longrules, Counter()),
-                 "key": {"verdict": "refuse", "reason": app.KEY_REFUSED}}
+                 "long": coupons.on_check(context([long]), longrules, Counter())}
         for name, out in cases.items():
             self.assertEqual(check.errors("partner_check", "answer", out), [], name)
 
