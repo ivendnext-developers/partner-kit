@@ -54,6 +54,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import function  # noqa: E402
 import gor  # noqa: E402
 import qr  # noqa: E402
@@ -118,6 +119,10 @@ class TenantError(Exception):
         return self.code is not None and 400 <= self.code < 500
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, the retailer answered 401 or 403 to it, or a list came back without a field that was asked for."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -160,7 +165,7 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind, words = _kind(e)
             e.close()
-            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind, words) from None
+            raise (KeyRefused if e.code in (401, 403) else TenantError)(f"{method} {what} -> HTTP {e.code}", e.code, kind, words) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None   # the outcome is unknown
 
@@ -188,7 +193,10 @@ class Tenant:
             q["order_by"] = order_by
         if parent:
             q["parent"] = parent
-        return [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+        got = [r for r in self._data("GET", doctype, query=q, kind=list) if isinstance(r, dict)]
+        if gone := asked.left_out(got, fields):         # never "no choices": a guest would order without the ones a dish must have
+            raise KeyRefused(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def update(self, doctype: str, name: str, body: dict) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body)
@@ -439,6 +447,15 @@ class Service:
                            "same record no longer works." + (" " + " ".join(problems) if problems else ""),
                            "warning" if problems else "success")
 
+    def readable(self, door):
+        """Raises unless a guest's menu could be read now. The guest is only told to ask staff, so *Test connection* is where a right taken
+        away shows. Any one item is asked for with a field the menu needs: without *Read* a site still lists items, by name alone."""
+        if door is None:
+            raise KeyRefused("the retailer has not handed over the app's user's key")
+        for kind in (gor.dt("Code"), gor.dt("Settings"), "POS Profile", "Retail Option Group"):
+            door.rows(kind, ["name"], [["name", "=", "-"]])
+        door.rows("Item", ["name", "image"], [], limit=1)
+
     def press(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
             site, secrets, door = self.retailer(headers.get(shops.SITE_HEADER) if self.app else self.site)
@@ -448,7 +465,7 @@ class Service:
         if not secrets or all(gor.verify(ts, sig, raw, s.decode()) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
         if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(SUB)
+            return testcall.answer(SUB, lambda: self.readable(door), KeyRefused)
         try:
             body = json.loads(raw)
             names = gor.records_of(body, gor.dt("Code"))
@@ -522,6 +539,8 @@ class Service:
         except _Answer as a:
             return a.code, a.body
         except TenantError as e:
+            if e.code in (401, 403):            # the guest asks staff; our log says what the site refused
+                print(json.dumps({"refused": str(e)}), flush=True)
             return (404, {"state": "unknown"}) if e.code == 404 else (503, {"state": "unavailable"})
 
     def order(self, door, site: str, c: dict, row: dict, menu: list, body: dict, closed: dict,

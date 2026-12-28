@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -182,6 +183,22 @@ class FakeTenant:
 
     def lot_rows(self, lot):
         return sorted((r for r in self.prices.values() if r.get("batch_no") == lot), key=lambda r: r["uom"])
+
+
+def by_name(*types):
+    """A stand-in shop whose lists of these record types answer as a site's do once the app's role has lost *Read* on them: 200, each row by its name and
+    a few words, through the service's own door."""
+    shop = FakeTenant()
+    real = shop.rows
+
+    def rows(doctype, fields, filters, limit=0):
+        got = real(doctype, fields, filters)
+        if doctype not in types:
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group", "parent_item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, filters)
+    shop.rows, shop.whole = rows, lambda: setattr(shop, "rows", real)
+    return shop
 
 
 class SlowSite(app.Tenant):
@@ -522,6 +539,19 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.press()[1]["message"]["body"], app.bad_list(PL))
         self.assertEqual(self.tenant.writes, [])
 
+    def test_s16_without_the_groups_steps_no_price_is_taken_off(self):
+        """The steps are set and the prices made: with *Read* on Item Group, or on Item, lost the press says so and leaves every price as it is."""
+        for kind in ("Item Group", "Item"):
+            shop = by_name(kind)
+            shop.whole()
+            self.use(shop)
+            self.press("MILK-L1", "MILK-L2")
+            was, wrote, lost = copy.deepcopy(shop.prices), len(shop.writes), by_name(kind)
+            shop.rows, lost.prices = lost.rows, shop.prices
+            code, out = self.press("MILK-L1", "MILK-L2")
+            self.assertEqual((code, out["message"]["body"]), (200, app.REFUSED), kind)
+            self.assertEqual((shop.prices, len(shop.writes), len(lost.writes)), (was, wrote, 0), kind)
+
     def test_s15_the_apps_user_refused_by_the_shop_is_said_in_words(self):
         self.use(FakeTenant(refuse=403))
         self.assertEqual(self.press()[1]["message"]["body"], app.REFUSED)
@@ -810,6 +840,11 @@ class TestCall(ReadingPoint, unittest.TestCase):
 
     def make(self, url):
         return app.Service({"PP_POINT_SECRET": SECRET}, app.tenant_of(url, "k:s"))
+
+    def test_what_comes_by_name_alone_is_a_right_lost(self):
+        for kind in ("Currency", "Item", "Item Group"):
+            self.site.data = {kind: [{"name": "A"}]}
+            self.not_connected("/press/markdown", SECRET, kind)
 
 
 if __name__ == "__main__":
