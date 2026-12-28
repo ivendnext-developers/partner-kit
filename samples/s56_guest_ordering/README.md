@@ -55,6 +55,12 @@ The hosted service reserves 10 of the account's concurrent copies, shared by eve
 
 ## Versions
 
+### 1.3.5
+
+- **A dish no longer loses its choices when a right is gone.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the dishes without their choices. The guest's page then showed none, the required ones too, and took a latte with no milk chosen. A field that does not come back is now a right that is missing: the page says that ordering is not available and to ask a member of staff, and no order is taken until the right is back.
+- **Test connection says when the menu cannot be read.** It answered *Passed* whatever the site refused. It now reads the record types that a guest's menu needs (`readable` in `service/app.py`) and answers 403 when the site refuses one, or the app's key.
+- The service alone: in a copy, take `service/`, `app.json`'s `package` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 1.3.4
 
 - **The people assigned to a till are no longer read.** Up to 1.3.3 each menu read opened the store's register (its POS Profile) whole, and with it the sign-in name of everyone assigned to that till. The service kept none of it. It now asks for the register's currency and its item groups by name, in one read (`REGISTER_FIELDS` in `service/app.py`). The menu, its order and its prices are the same. In a copy of S56, take `service/app.py` again.

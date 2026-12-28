@@ -543,8 +543,8 @@ class Service:
                                                   "items.stock_qty as stock_qty"],
                               [["company", "=", company], ["docstatus", ">", 0], ["posting_date", ">=", since]])
         except TenantError as e:
-            if e.code not in (401, 403):
-                raise
+            if e.code not in (401, 403) or s.get("deliveries_from"):     # a press has counted deliveries here, so the site is updated: the right
+                raise                                                    # was taken away, and those dishes would be passed over
             print(json.dumps({"note": "delivery notes not read: the site is not updated to 1.4.0"}), flush=True)
             return none
         since_when = bo.moment_of(s.get("deliveries_from"))

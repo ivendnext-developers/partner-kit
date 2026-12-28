@@ -54,6 +54,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import exw  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
@@ -159,9 +160,12 @@ class Site:
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "name asc", limit: int = 0, start: int = 0) -> list:
         """Every row unless ``limit`` says how many (a list read gives 20 when it is asked for neither)."""
-        asked = {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": order_by, "limit_page_length": limit, "limit_start": start}
-        address = urllib.parse.urlencode(asked)
-        return self._data("GET", doctype, list, asked=f"?{address}") if len(address) < ADDRESS else self._data("GET", doctype, list, asked)
+        q = {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": order_by, "limit_page_length": limit, "limit_start": start}
+        address = urllib.parse.urlencode(q)
+        got = self._data("GET", doctype, list, asked=f"?{address}") if len(address) < ADDRESS else self._data("GET", doctype, list, q)
+        if gone := asked.left_out(got, fields):          # never "no plan": the sales would be passed over for good
+            raise SiteError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, dict, body)
@@ -379,7 +383,7 @@ class Pass:
                 self.site.insert(exw.RECORD, body)
             self.did[done] += 1
         except SiteError as e:
-            if not e.said_no:
+            if not e.said_no or e.code in (401, 403):       # a right that is missing stops the pass: the plan waits, it is not passed over
                 raise
             if name or e.kind not in ("UniqueValidationError", "DuplicateEntryError"):      # another pass made it
                 self.did["errors"] = self.did.get("errors", 0) + 1
@@ -391,8 +395,8 @@ class Pass:
             self.write({"status": exw.EXPIRED, **({"note": ""} if r["status"] in exw.WAITING else {})}, r["name"], "expired")
 
     def work(self) -> dict:
+        mark = self.begin()                     # first: where the first look starts is kept even when the items cannot be read yet
         plans = {r["name"]: r for r in self.site.rows(ITEM, ["name", "item_name", f"{exw.MONTHS} as months", f"{exw.FROM} as counts_from"], [[exw.MONTHS, ">", 0]])}
-        mark = self.begin()
         self.settle(self.asked(), plans)
         look, more = max((stamp(mark["at"]) - OVERLAP).strftime(STAMP), mark["first"]), True
         while more and self.site.left() > NEEDS_S:

@@ -21,6 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, S, R = "test_service.ServiceTest.", "test_many_shops.", "service/app.py", "markdown.py"
 
 CANARIES = [
+    ("steps that did not come are a right lost, never no steps", S, "if gone := asked.left_out(got, fields):", "if gone := []:", T + "test_s16_without_the_groups_steps_no_price_is_taken_off"),
+    ("Test connection asks for more than names", S, 'door.rows(kind, ["name", *fields], [], 1)', 'door.rows(kind, ["name"], [], 1)', "test_service.TestCall.test_what_comes_by_name_alone_is_a_right_lost"),
     ("the signature is checked", S, "        if not secrets or all(markdown.verify(ts, sig, raw, s) for s in secrets):",
      "        if not secrets:", M + "ManyShops.test_another_shops_secret_an_unknown_site_and_no_site_are_refused"),
     ("each shop's own user key", S, 'if k.startswith("user:"))', 'if ":" in k)',

@@ -9,12 +9,15 @@ import re
 import sys
 import time
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "service"), os.path.dirname(HERE)]
+sys.path.append(os.path.join(os.path.dirname(HERE), "..", "..", "tools", "contracts"))
 import app  # noqa: E402
 import fakeshop as F  # noqa: E402
 import gor  # noqa: E402
+from reading_point import ReadingPoint  # noqa: E402
 
 ORDER = "6f1c2b9e-0d4a-4c1e-9a3b-1f2e3d4c5b6a"
 
@@ -188,6 +191,24 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(guest(self.svc, "/gor/menu", t), (503, {"state": "unavailable"}))
 
     # ── an order at a table ──
+    def test_m10_without_the_dishes_choices_there_is_no_menu_and_no_order(self):
+        """What a site answers once the app's role has lost *Read* on Item: 200, each dish by its name and a few words, and no error."""
+        real, t = self.shop.rows, made(self.shop, self.svc)
+
+        def rows(doctype, fields, *a, **k):
+            got = real(doctype, fields, *a, **k)
+            if doctype not in ("Item", "Cross Selling Product Detail", "Item Variant Attribute"):
+                return got
+            with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+                return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+        self.shop.rows = rows
+        self.assertEqual(guest(self.svc, "/gor/menu", t), (503, {"state": "unavailable"}))
+        self.assertEqual(guest(self.svc, "/gor/order", t, key=ORDER, lines=[{"item_code": "LATTE", "qty": 1, "options": []}]), (503, {"state": "unavailable"}))
+        self.assertEqual(self.shop.checks, {})
+        self.shop.rows = real                   # given back: the next guest has the choices, the one a latte must have too
+        code, out = guest(self.svc, "/gor/menu", t)
+        self.assertEqual((code, [g["label"] for s in out["menu"] for d in s["dishes"] if d["code"] == "LATTE" for g in d["groups"]]), (200, ["Milk", "Extras"]))
+
     def test_o1_no_bill_at_the_table_opens_one_and_adds_the_lines_unsent_under_the_course(self):
         t = made(self.shop, self.svc)
         code, out = guest(self.svc, "/gor/order", t, key=ORDER, lines=[latte(note="extra hot\n<b>"), {"item_code": "SALAD", "qty": 2}])
@@ -580,47 +601,25 @@ class ServiceTest(unittest.TestCase):
                 self.assertFalse(set(ln) - {"item_code", "qty", "options", "note", "course"}, ln)
 
 
-class TestCall(unittest.TestCase):
-    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
-    exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;
-    a route the service does not have is 404."""
-    BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {"/gor/code": (app.SUB, F.SECRET)}
+    READS = {"/gor/code": {"PP GOR Code", "PP GOR Settings", "POS Profile", "Retail Option Group", "Item"}}
 
-    def setUp(self):
-        self.svc = app.Service({"IVN_SHOP_URL": f"https://{F.SITE}", "IVN_SHOP_KEY": "k:s", "IVN_CODE_SECRET": F.SECRET,
-                               "GOR_PAGE_URL": F.PAGE}, tenant=object())
-        # route -> (the point's key as the site knows it, its secret)
-        self.routes = {"/gor/code": (app.SUB, F.SECRET)}
+    def make(self, url):
+        return app.Service({"IVN_SHOP_URL": url, "IVN_SHOP_KEY": "k:s", "IVN_CODE_SECRET": F.SECRET, "GOR_PAGE_URL": F.PAGE})
 
-    def call(self, path, raw, secret, test=True):
-        import base64, hashlib, hmac, time
-        ts = str(int(time.time()))
-        sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
-        h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
-        if test:
-            h["X-iVendNext-Test"] = "1"
-        import json
-        code, body, _ = self.svc.handle("POST", path, h, raw)
+    def call(self, *a, **k):
+        code, body, _ = super().call(*a, **k)
         return code, json.loads(body)
 
-    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
-        for path, (key, secret) in self.routes.items():
-            with self.subTest(path):
-                self.assertNotEqual(self.call(path, self.BAD, secret, test=False)[0], 200)   # the handler ran, and refused
-                self.assertEqual(self.call(path, self.BAD, secret), (200, {"test": "ok", "point": key}))   # it did not run
+    def forget_key(self):
+        real = self.svc.retailer
+        self.svc.retailer = lambda *a: self.no_key(real(*a))
 
-    def test_a_mis_signed_test_call_gets_the_real_refusal(self):
-        for path in self.routes:
-            with self.subTest(path):
-                real = self.call(path, self.BAD, "not-the-secret", test=False)
-                self.assertEqual(real[0], 401)
-                self.assertEqual(self.call(path, self.BAD, "not-the-secret"), real)
-
-    def test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404(self):
-        path, (_, secret) = next(iter(self.routes.items()))
-        for wrong in ("/point/nothing", path + "/extra", path.rsplit("/", 1)[0] + "/nothing"):
-            with self.subTest(wrong):
-                self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
+    def test_an_item_that_comes_by_name_alone_is_a_right_lost(self):
+        self.site.data = {"Item": [{"name": "LATTE"}]}
+        self.not_connected("/gor/code", F.SECRET)
 
 
 if __name__ == "__main__":

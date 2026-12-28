@@ -192,10 +192,19 @@ class Delivered(unittest.TestCase):
 
     def test_d14_a_site_not_updated_books_as_before(self):
         h, _n = till("DLV1", "O1", 2)
-        shop = fs.FakeTenant(sales=[placed("O1", 2), h, placed("O2", 5, so="SO2")])
+        old = fs.settings()
+        del old["deliveries_from"]                  # the field and the right came with one update
+        shop = fs.FakeTenant(sales=[placed("O1", 2), h, placed("O2", 5, so="SO2")], notes=None, settings_=old)
         self.pressed(shop)
         self.assertEqual(self.took(shop), (2, 160))
-        self.assertEqual(shop.settings[fs.CO]["deliveries_from"], "2026-10-20 00:00:00")    # nothing written there
+        self.assertNotIn("deliveries_from", shop.settings[fs.CO])       # nothing written there
+
+    def test_d14b_a_right_taken_away_leaves_no_dish_unissued(self):
+        shop = fs.FakeTenant(sales=[placed("O1", 2)], notes=None)
+        self.assertEqual((self.pressed(shop), shop.issues), (test_service.app.REFUSED, {}))
+        shop.notes = [note("DN1", 2)]                                   # given back: the next press takes them
+        self.pressed(shop)
+        self.assertEqual(self.took(shop), (2, 160))
 
     def test_d15_the_first_press_after_the_update_counts_from_that_moment(self):
         shop = self.shop([placed("O1", 2)], [note("DN1", 2, at="09:00:00")], settings_=fs.settings(deliveries_from=None))

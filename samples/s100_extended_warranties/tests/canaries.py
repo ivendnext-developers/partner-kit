@@ -23,6 +23,9 @@ P, R, X, C = "test_plans.SaleTest.", "test_plans.ReturnTest.", "test_plans.Excha
 W, N, M, D = "test_service.PassTest.", "test_many_retailers.ManyRetailersTest.", "test_manifest.ManifestTest.", "test_door.DoorTest."
 
 CANARIES = [
+    ("a refused write stops the pass", S, " or e.code in (401, 403):", ":", W + "test_a_right_to_write_that_was_away_passes_no_plan_over"),
+    ("the first look's place comes first", S, "        mark = self.begin()                     # first", "        mark = None  # first", W + "test_a_first_look_refused_keeps_its_place"),
+    ("a plan's months that did not come are a right lost, never no plan", S, "if gone := asked.left_out(got, fields):", "if gone := []:", W + "test_a_right_that_was_away_passes_no_plan_over"),
     # which unit
     ("the unit's own line", A, 'if r["name"] == line.get(LINK)), None)', 'if r["serial_no"]), None)', P + "test_two_laptops_and_one_plan"),
     ("a number that is not there", A, 'return None if book.item(line["item_code"]).get("has_serial_no") else', "return", P + "test_a_unit_never_guessed"),
@@ -74,7 +77,7 @@ CANARIES = [
     # the pass
     ("written where it differs", S, "if not had or plain(want[k]) != plain(had.get(k))}", "}", W + "test_a_second_look_writes_nothing"),
     ("another pass made it", S, 'if name or e.kind not in ("UniqueValidationError", "DuplicateEntryError"):', "if True:", W + "test_two_passes_at_one_moment"),
-    ("one refusal holds up no other", S, "            if not e.said_no:\n                raise\n            if name", "            raise\n            if name", W + "test_one_record_the_site_refuses_holds_up_no_other"),
+    ("one refusal holds up no other", S, "            if not e.said_no or e.code in (401, 403):", "            if True:", W + "test_one_record_the_site_refuses_holds_up_no_other"),
     ("no further than what was read", S, "if until is None or str(r[\"modified\"]) <= until", "", W + "test_one_long_list_beside_a_short_one"),
     ("a page of one moment", S, 'if len(rows) == PAGE and str(rows[-1]["modified"]) <= look:', "if False:", W + "test_more_than_a_page_and_a_page_of_one_moment"),
     ("time to finish", S, "while more and self.site.left() > NEEDS_S:", "while more:", W + "test_a_pass_with_no_time_left_goes_on_at_the_next"),

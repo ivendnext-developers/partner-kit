@@ -47,6 +47,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import function  # noqa: E402
 import markdown  # noqa: E402
 import oneshop  # noqa: E402
@@ -149,8 +150,11 @@ class Tenant:
     def doc(self, doctype: str, name: str) -> dict:
         return self._data("GET", f"{doctype}/{name}")
 
-    def rows(self, doctype: str, fields: list, filters: list) -> list:
-        return self._data("GET", doctype, query={"fields": fields, "filters": filters, "limit_page_length": 0}, kind=list)
+    def rows(self, doctype: str, fields: list, filters: list, limit: int = 0) -> list:
+        got = self._data("GET", doctype, query={"fields": fields, "filters": filters, "limit_page_length": limit}, kind=list)
+        if gone := asked.left_out(got, fields):         # never "no steps": the markdown prices already made would be deleted
+            raise KeyRefused(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def create(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, body)
@@ -332,11 +336,14 @@ class Service:
             door.until = None
 
     def readable(self, door):
-        """Raises unless a press could be worked now: the record types it reads, asked for a record that is not there."""
+        """Raises unless a press could be worked now: the record types it reads, asked for a record that is not there, and any one item,
+        item group and currency with what a press needs of it: without *Read* a site still lists those three, by name alone."""
         if door is None:
             raise KeyRefused("the shop has not handed over its integration user's key")
-        for kind in (self.settings, "Price List", "Currency", "Batch", "Item", "Item Group", "Item Price"):
+        for kind in (self.settings, "Price List", "Batch", "Item Price"):
             door.rows(kind, ["name"], [["name", "=", "-"]])
+        for kind, fields in (("Currency", ["number_format"]), ("Item", ["stock_uom"]), ("Item Group", ["lft", *markdown.DAYS])):
+            door.rows(kind, ["name", *fields], [], 1)
 
     def press(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
@@ -361,7 +368,8 @@ class Service:
                     return 200, self.timed(door, lots)
             return 200, self.timed(door, lots)
         except TenantError as e:
-            if e.code in (401, 403):    # the shop refused the app's user: say so
+            if e.code in (401, 403):    # the shop refused the app's user: say so, and in our log what it refused
+                print(json.dumps({"refused": str(e)}), flush=True)
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app else ""))
             # the shop tells the user "did not answer in time. Check the record before you try again": true, because
             # some prices may have been written; a second press finds them right and writes nothing
