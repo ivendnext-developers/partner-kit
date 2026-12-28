@@ -64,6 +64,7 @@ from tills import NO_STEP, Tills  # noqa: E402
 PRESS_S = 6.0                        # reading, in a press: Desk waits 10 seconds, and the save comes after
 SITES_AT_ONCE = 16                   # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
 PLANS_AT_ONCE = 2                    # plans worked at once, all retailers together: a large one's reads take a tenth of the function's memory, and every night's fall at one hour
+ROOM_S = 20                          # how long a retailer waits for one of those places before it is left to the next pass, another copy with places of its own
 SPARE_S = 60                         # kept at the end of a pass
 SKEW_S = 300                         # how far a press's time may be from ours
 NIGHT = 2                            # the hour on the site's clock from which a night's figures are worked out
@@ -323,7 +324,10 @@ class Service(Tills):
                 due.append((6, "touch", r))
         site = Site(door, self.now()) if due else None
         for _k, kind, r in sorted(due, key=lambda x: x[0]):
-            with self.room:
+            if not self.room.acquire(timeout=ROOM_S):
+                out["later"] = out.get("later", 0) + 1
+                break
+            try:
                 if time.monotonic() > end - SPARE_S:
                     out["later"] = out.get("later", 0) + 1
                     continue
@@ -334,6 +338,8 @@ class Service(Tills):
                     out["failed"] = f"{type(e).__name__} {e}"[:200]
                 except Exception as e:      # noqa: BLE001 — one odd plan never stops the next
                     out["failed"] = type(e).__name__
+            finally:
+                self.room.release()
         return out
 
     def _stopped(self, door, site, name, end):
