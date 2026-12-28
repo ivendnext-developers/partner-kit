@@ -90,7 +90,7 @@ class Till:
     def change_27(self, order, day, lines):
         """The order changed on release 27.1.0 (``lines``: (item, qty, what the coupon takes off it now, its list price); an item the order had
         is that line's copy): the coupon rows written again on the lines it is on now, none where it names no goods of the order any more,
-        and the order it replaces no longer says its store on them. As the till wrote it on the bench (29 Dec 2026)."""
+        and the order it replaces no longer says its store on them. As the till of train T102 wrote it on the bench (28 Dec 2026)."""
         of, name = self.sales[order], f"SALE-{next(self.n)}"
         had = {r["item_code"]: r["name"] for r in of[LINE]}
         rows = [self.booked({"name": f"{name}-L{i}", "idx": i, "item_code": item, "qty": q, "pos_invoice_item": had.get(item)}, c, each)
@@ -307,6 +307,11 @@ class CouponTest(unittest.TestCase):
         o = self.till.sale("2026-11-03", [("PEN", 40, 4)], mode="Order")                                  # 0.10 off each
         self.till.change(o, "2026-11-04", {"PEN": 42})                                                    # 26.12.0: the line books 4.20, its row still says 4.0
         self.assertEqual(self.figures(), (1, 4195.8, 4.2))
+
+    def test_a_change_that_was_only_held_replaces_no_order(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10)], mode="Order")
+        self.till.sales[self.till.change_27(o, "2026-11-04", [("SCARF", 1, 0, 100.0)])]["docstatus"] = 0
+        self.assertEqual(self.figures(), (1, 90.0, 10.0))
 
     def test_an_order_changed_before_the_update_and_again_after_it(self):
         o = self.till.sale("2026-11-03", [("S", 2, 20), ("SCARF", 1, 0)], mode="Order")

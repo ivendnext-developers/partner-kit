@@ -129,6 +129,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - The app does not add up a promotion whose stores keep two currencies: give each currency's stores a separate promotion. A coupon result shows such stores' amounts by store, each in its own currency, with no total.
 - A coupon result has no lift and no margin, and no figure of it goes into a claim. A sale with two coupons is in both coupons' results, so two results are not added together.
 - A coupon result holds 10,000 sales at most: past that it asks for fewer days. It follows 20,000 coupons at most: with more given out in the days, or more used since, the sales and amounts are there and the share says *Not counted*. Once it is worked out, its coupon and days stay as they are, because its figures are theirs.
+- An order whose goods with the coupon were handed over, and whose rest was then changed on the older screen in Desk, is not in a coupon result.
 - Sales rung on iVendNext's older sale screen in Desk keep a coupon's cut for one piece, so *What it took off* reads low for them. An order taken there keeps no coupon row, so it is not in the result.
 - The check says what the offer does to the units that sold before. It does not forecast how many more will sell, or what the offer takes from other goods.
 - It does not change a promotion or a price, and adds nothing to the till.
