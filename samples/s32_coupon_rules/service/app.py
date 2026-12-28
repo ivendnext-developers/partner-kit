@@ -21,7 +21,7 @@ When the shop cannot be read, the service answers 503 and the till applies the s
 (``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the shop has not handed over its integration
 user's key yet, or refuses it (401 or 403: a key withdrawn, a user disabled, a right not given), it answers 403: nothing was
 judged, so the down answer applies there too, never a refusal of ours. The site's *Test connection* gets the same 403 (so here a
-test call reads the rules and asks for the sales of no customer): for an app CitiXsys hosts it then says to press *Connect
+test call reads the rules and the sales of a customer nobody has): for an app CitiXsys hosts it then says to press *Connect
 again*. Any other error answer (a 404, a 500) is treated as the shop being down: 503.
 
 ONE SHOP (env or an env file):
@@ -218,7 +218,7 @@ class Service:
         try:
             rules = self.rules(name, shop)
             if test:
-                self.prior_sales(shop)("", "-")             # the sales are read as for a changed order, all at once: of no customer
+                self.prior_sales(shop)("-")                 # as for a new customer, one nobody has (a blank one would walk every sale)
                 return testcall.answer(KEY)
             return 200, coupons.on_check(ctx, rules, self.prior_sales(shop))
         except KeyRefused:              # never a verdict: any answer but a 2xx is "down" to the shop, and its own setting decides

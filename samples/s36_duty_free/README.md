@@ -27,6 +27,7 @@ What a partner usually changes:
 - the settings record `Default` in *PP DFA Settings*: `airports`, `direction` (departing or arriving), `hours_from_utc`, `count_earlier_sales`. A store that differs has a record of its own, titled as its POS Profile;
 - the allowances: *Duty-free allowance per passenger* (`pp_dfa_allowance`) and *Allowance counted in* (`pp_dfa_unit`) on each limited item group, and *Counts toward the duty-free allowance as* (`pp_dfa_counts_as`) on an item whose unit is not that measure;
 - how the pass is read and judged: `legs`, `pass_problem`, `same_passenger`, `counted` and `over_allowance` in `dutyfree.py`;
+- what happens if the service is down: the sale goes on, and *Sales to review* lists it. A retailer who must never sell past the allowance unchecked sets *When the service is down* to refuse on the check's record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. For an app that CitiXsys hosts, **Test connection** on the check's record then tells the administrator to press **Connect again**. On your own server, correct `IVN_SHOP_KEY`;
 - the record type, field and sale-detail names: the `DFA_PREFIX` setting of the service (default `PP DFA`).
 
 More: the [recipe](../../recipes/duty_free_allowance.md).
@@ -70,9 +71,9 @@ The same service answers both releases, and the retailer sets nothing.
 
 ### 1.4.0
 
-- **When the site refuses the app's key, the customer's own setting decides.** With the key withdrawn, the app's user switched off or a right taken away, the service refused every sale with a boarding pass itself, so *When the service is down* could not let one go on. It now answers 403, before the key arrives too, and the site treats that as the service being down. A sale with no boarding pass is refused as before: that needs no read. ⚠ With the setting that the manifest ships (the sale goes on, flagged), an allowance is then not judged until somebody presses **Connect again**: *Sales to review* lists each sale.
+- **When the site refuses the app's key, the retailer's own setting decides.** With the key withdrawn, the app's user switched off or a right taken away, the service refused every sale with a boarding pass itself, so *When the service is down* could not let one go on. It now answers 403, before the key arrives too, and the site treats that as the service being down. A sale with no boarding pass is refused as before: that needs no read. ⚠ With the setting that the manifest ships (the sale goes on, flagged), an allowance is then not judged until somebody presses **Connect again**: *Sales to review* lists each sale.
 - **Test connection** passes only where a sale could be judged: it reads the settings and the item groups, and asks for no item and for the sales on a pass that nobody holds. Before, it passed with a refused key.
-- The service alone: in a copy, take `service/app.py` and `tests/` again. The manifest is unchanged (0.2.6).
+- The service alone: in a copy, take `service/app.py` and `tests/` again, with the app's own `tests/test_app.py`. The manifest is unchanged (0.2.6).
 
 ### 1.3.0
 

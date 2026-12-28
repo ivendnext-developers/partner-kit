@@ -246,8 +246,8 @@ class OneShop(unittest.TestCase):
 
     def test_a_test_call_passes_only_where_a_sale_could_be_judged(self):
         self.assertEqual(self.try_connection(), (200, {"test": "ok", "point": app.KEY}))
-        self.assertEqual({(c[0], c[3]) for c in self.api.calls}, {("rules", "PP CPN"), ("oldest", "POS Invoice"), ("oldest", "Sales Invoice")})
-        self.assertTrue(all(["customer", "=", ""] in c[5] for c in self.api.calls if c[0] == "oldest"))      # nobody's sales
+        self.assertEqual(sorted((c[0], c[3]) for c in self.api.calls), [("count", "POS Invoice"), ("count", "Sales Invoice"), ("oldest", "POS Invoice"), ("rules", "PP CPN")])
+        self.assertTrue(all(["customer", "=", "-"] in (json.loads(c[4]) if c[0] == "count" else c[5]) for c in self.api.calls if c[0] != "rules"))   # nobody's; blank reads them all
         self.api.down = True
         self.assertEqual(self.try_connection()[0], 503)
 

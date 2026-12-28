@@ -437,6 +437,7 @@ class ManyShops(unittest.TestCase):
         self.assertEqual(self.check("check-c", "shop-c.ivendnext.com"), (403, {"error": app.NOT_CONNECTED}))
         h = {**signed(b"{}", "check-c", site="shop-c.ivendnext.com"), "X-iVendNext-Test": "1"}
         self.assertEqual(self.svc.answer("/dfa/check", h, b"{}"), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com", context(pass_text=""))[1], {"verdict": "refuse", "reason": dutyfree.NO_PASS})
         self.assertEqual(self.api.calls, [])
 
     def test_the_settings_are_kept_per_shop(self):

@@ -26,7 +26,7 @@ What a partner usually changes:
 - **The rule's fields:** the record type `PP CPN Rule` in `manifest.json`, one for each coupon, named after the coupon. Desk shows it as *Coupon rule* through the manifest's `translations` block.
 - **The words the cashier reads:** the messages in `coupons.py`. Each message ends with what the cashier does next, and `coupons.py` names each next step once at the top (`IN_GROUP`, `ADD_CUSTOMER`, `NEW_CUSTOMER`, `ADD_TO_SALE`, `ON_REFUND`, `ON_REFUND_MANY`). The tests check each refusal's facts, not its sentence: its next step, the coupon, the group, the amounts in order, and that the whole refusal fits in the till's 140 characters. So a new wording keeps the tests green. The till shows 140 characters at most, and the coupon, the group and the amounts take part of them. So keep each next step to about 40 characters, as they are now (35 to 43). If a wording is too long, the tests turn red with a message. The message names the word to shorten and how many characters its refusal leaves for it.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
-- **If the service is down:** the sale goes on with its coupon, and *Sales to review* lists it. A customer who must never give a restricted coupon during an outage sets *When the service is down* to refuse on the check's record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. A sale with no coupon needs no key and goes on. For an app that CitiXsys hosts, **Test connection** on the check's record then tells the administrator to press **Connect again**. On your own server, correct `IVN_SHOP_KEY`.
+- **If the service is down:** the sale goes on with its coupon, and *Sales to review* lists it. A retailer who must never give a restricted coupon during an outage sets *When the service is down* to refuse on the check's record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. A sale with no coupon needs no key and goes on. For an app that CitiXsys hosts, **Test connection** on the check's record then tells the administrator to press **Connect again**. On your own server, correct `IVN_SHOP_KEY`.
 
 More: the [recipe](../../recipes/coupon_rules.md).
 
@@ -53,9 +53,9 @@ ivn try
 
 ### 1.3.0
 
-- **When the site refuses the app's key, the customer's own setting decides.** With the key withdrawn, the app's user switched off or a right taken away, the service refused every sale with a coupon itself, so *When the service is down* could not let one go on. It now answers 403, before the key arrives too, and the site treats that as the service being down. ⚠ With the setting that the manifest ships (the sale goes on, flagged), a coupon is then given unchecked until somebody presses **Connect again**: *Sales to review* lists each one.
-- **Test connection** passes only where a sale could be judged: it reads the rules, and asks for the sales of no customer. Before, it passed with a refused key.
-- The service alone: in a copy, take `service/app.py` and `tests/` again. The manifest is unchanged (0.3.4).
+- **When the site refuses the app's key, the retailer's own setting decides.** With the key withdrawn, the app's user switched off or a right taken away, the service refused every sale with a coupon itself, so *When the service is down* could not let one go on. It now answers 403, before the key arrives too, and the site treats that as the service being down. ⚠ With the setting that the manifest ships (the sale goes on, flagged), a coupon is then given unchecked until somebody presses **Connect again**: *Sales to review* lists each one.
+- **Test connection** passes only where a sale could be judged: it reads the rules, and the sales of a customer that nobody has. Before, it passed with a refused key.
+- The service alone: in a copy, take `service/app.py` and `tests/` again, with the app's own `tests/test_app.py`. The manifest is unchanged (0.3.4).
 
 ### 1.2.7
 
