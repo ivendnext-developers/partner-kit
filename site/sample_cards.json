@@ -573,5 +573,12 @@
    "title": "Stamp cards",
    "job": "Customers"
   }
+ ],
+ "s99_supplier_lead_times": [
+  {
+   "app": "ivendnext_slt",
+   "title": "Supplier lead times",
+   "job": "Stock"
+  }
  ]
 }

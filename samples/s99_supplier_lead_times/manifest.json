@@ -1,0 +1,577 @@
+{
+ "manifest_version": 2,
+ "app": "pp_slt",
+ "prefix": "PP SLT",
+ "title": "Supplier lead times",
+ "version": "0.1.0",
+ "publisher": "iVendNext Partner Program",
+ "description": "How long each supplier really takes to deliver, from the chain's own purchase orders and receipts of the last 90 days: how many orders came late or short, and the lead time its items hold. The items whose lead time those deliveries say is wrong are listed with the reason, and one press saves the proposed ones on a supplier's items, or on the items ticked. An item somebody changed since is left as it is and named; a figure the buyer chose to keep comes back only when its deliveries have changed by more than a fifth. The app's user reads purchase orders and receipts (dates and quantities), items, and whether a style's lead time is copied to its sizes, and the System Settings, for the time zone. It writes one field of an item, Lead Time in days, and only for a person's press; it changes no reorder level, order or price. It reads no price and no customer.",
+ "allowed_urls": [
+  "https://host.docker.internal:8125/slt/use"
+ ],
+ "doctypes": [
+  {
+   "name": "PP SLT Supplier Delivery",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "purchase_order",
+     "fieldtype": "Link",
+     "label": "Order",
+     "options": "Purchase Order",
+     "in_list_view": 1,
+     "columns": 3,
+     "read_only": 1
+    },
+    {
+     "fieldname": "ordered_on",
+     "fieldtype": "Date",
+     "label": "Ordered",
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked_by",
+     "fieldtype": "Date",
+     "label": "Required by",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "received_on",
+     "fieldtype": "Date",
+     "label": "Received",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "days",
+     "fieldtype": "Data",
+     "label": "Days",
+     "in_list_view": 1,
+     "columns": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "how",
+     "fieldtype": "Data",
+     "label": "How it came",
+     "in_list_view": 1,
+     "columns": 2,
+     "read_only": 1
+    },
+    {
+     "fieldname": "store",
+     "fieldtype": "Data",
+     "label": "Store",
+     "read_only": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SLT Supplier Lead Time",
+   "autoname": "format:{supplier}",
+   "title_field": "supplier_name",
+   "search_fields": "supplier_name,state",
+   "sort_field": "to_correct",
+   "sort_order": "DESC",
+   "description": "How long each supplier really takes to deliver, from your own orders and receipts of the last 90 days, and how many of its items hold a wrong lead time.",
+   "permissions": [
+    {
+     "role": "PP SLT Buyer",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SLT Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier",
+     "options": "Supplier",
+     "reqd": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "supplier_name",
+     "fieldtype": "Data",
+     "label": "Supplier name",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "state",
+     "fieldtype": "Select",
+     "label": "State",
+     "options": "Too few orders\nAs on record\nSlower than on record\nQuicker than on record",
+     "in_standard_filter": 1,
+     "description": "By more than a fifth. Slower takes three orders, quicker takes six. Single items can still be wrong.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "to_correct",
+     "fieldtype": "Int",
+     "label": "Items to correct",
+     "in_list_view": 1,
+     "description": "How many still wait for you. Lead time to correct, at the top, lists its items, saved ones too.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "saving_for",
+     "fieldtype": "Data",
+     "label": "Being saved for",
+     "depends_on": "eval:doc.saving_for",
+     "description": "The lead times are being saved on the items. It takes up to five minutes.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "on_record",
+     "fieldtype": "Int",
+     "label": "Days on record",
+     "in_list_view": 1,
+     "description": "The lead time most of its items hold. One with none typed counts as your usual one, 7 days.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "takes",
+     "fieldtype": "Data",
+     "label": "Days it takes",
+     "in_list_view": 1,
+     "description": "The middle of its orders. One that came by a later day you had asked for counts as Days on record.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "took",
+     "fieldtype": "Data",
+     "label": "Took",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "late",
+     "fieldtype": "Int",
+     "label": "Late",
+     "in_list_view": 1,
+     "description": "Orders with goods that came after the day they were required by.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "short",
+     "fieldtype": "Int",
+     "label": "Short",
+     "in_list_view": 1,
+     "description": "Orders past that day that still owe goods, or were closed owing them.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "worked_out_on",
+     "fieldtype": "Datetime",
+     "label": "Worked out on",
+     "description": "Each night, and after lead times are saved.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_deliveries",
+     "fieldtype": "Section Break",
+     "label": "Last deliveries"
+    },
+    {
+     "fieldname": "deliveries",
+     "fieldtype": "Table",
+     "label": "The latest 20, orders still owed first",
+     "options": "PP SLT Supplier Delivery",
+     "description": "Late and Short count all orders of the last 90 days. Days run from the day of the order to the day of the receipt: receive goods on the day they come, or a supplier looks slower than it is.",
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ]
+  },
+  {
+   "name": "PP SLT Lead Time To Correct",
+   "autoname": "format:{item}",
+   "title_field": "item_name",
+   "search_fields": "item_name,supplier,state",
+   "sort_field": "state",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "Items whose lead time your deliveries say is wrong, with the reason. Save the proposed one, or tick Keep my figure.",
+   "permissions": [
+    {
+     "role": "PP SLT Buyer",
+     "read": 1,
+     "write": 1,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP SLT Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ],
+   "fields": [
+    {
+     "fieldname": "item",
+     "fieldtype": "Link",
+     "label": "Item",
+     "options": "Item",
+     "reqd": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "item_name",
+     "fieldtype": "Data",
+     "label": "Item name",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "supplier",
+     "fieldtype": "Link",
+     "label": "Supplier",
+     "options": "Supplier",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "state",
+     "fieldtype": "Select",
+     "label": "State",
+     "options": "To decide\nTo save\nTo put right\nSaved\nChanged since\nKept",
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "note",
+     "fieldtype": "Small Text",
+     "label": "Note",
+     "depends_on": "eval:doc.note",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "cb_1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "on_record",
+     "fieldtype": "Int",
+     "label": "Days on record",
+     "in_list_view": 1,
+     "description": "The item's own lead time. 0: none is typed.",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "proposed",
+     "fieldtype": "Int",
+     "label": "Days proposed",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "why",
+     "fieldtype": "Small Text",
+     "label": "Why",
+     "in_list_view": 1,
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "sb_answer",
+     "fieldtype": "Section Break",
+     "label": "Your answer"
+    },
+    {
+     "fieldname": "keep",
+     "fieldtype": "Check",
+     "label": "Keep my figure",
+     "no_copy": 1,
+     "description": "Tick it and save: the item keeps the lead time it has. It is asked again only if its deliveries change by more than a fifth."
+    },
+    {
+     "fieldname": "cb_2",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "saved_by",
+     "fieldtype": "Data",
+     "label": "Saved by",
+     "depends_on": "eval:doc.saved_by",
+     "read_only": 1,
+     "no_copy": 1
+    },
+    {
+     "fieldname": "saved_on",
+     "fieldtype": "Datetime",
+     "label": "Saved on",
+     "depends_on": "eval:doc.saved_on",
+     "read_only": 1,
+     "no_copy": 1
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "doctype": "PP SLT Supplier Lead Time",
+   "link_doctype": "PP SLT Lead Time To Correct",
+   "link_fieldname": "supplier",
+   "group": "Items"
+  },
+  {
+   "doctype": "Supplier",
+   "link_doctype": "PP SLT Supplier Lead Time",
+   "link_fieldname": "supplier",
+   "group": "Lead times"
+  },
+  {
+   "doctype": "Supplier",
+   "link_doctype": "PP SLT Lead Time To Correct",
+   "link_fieldname": "supplier",
+   "group": "Lead times"
+  }
+ ],
+ "notifications": [
+  {
+   "name": "PP SLT Supplier slower than on record (e-mail)",
+   "document_type": "PP SLT Supplier Lead Time",
+   "event": "Value Change",
+   "value_changed": "state",
+   "channel": "Email",
+   "condition": "doc.state == \"Slower than on record\"",
+   "subject": "{{ doc.supplier_name }} is slower than its items say",
+   "message": "<p>{{ doc.supplier_name }}: {{ doc.took }}. Most of its items count on {{ doc.on_record }} {{ 'day' if doc.on_record == 1 else 'days' }}.</p>{% if doc.to_correct %}<p>{{ doc.to_correct }} {{ 'item has' if doc.to_correct == 1 else 'items have' }} a wrong lead time. Open the supplier in iVendNext Desk, under Supplier lead time, look at its last deliveries, and press <b>Use the proposed lead times</b>.</p>{% endif %}",
+   "recipients": [
+    {
+     "receiver_by_role": "PP SLT Buyer"
+    }
+   ]
+  },
+  {
+   "name": "PP SLT Supplier slower than on record (bell)",
+   "document_type": "PP SLT Supplier Lead Time",
+   "event": "Value Change",
+   "value_changed": "state",
+   "channel": "System Notification",
+   "condition": "doc.state == \"Slower than on record\"",
+   "subject": "{{ doc.supplier_name }} is slower than its items say",
+   "message": "<p>{{ doc.supplier_name }}: {{ doc.took }}. Most of its items count on {{ doc.on_record }} {{ 'day' if doc.on_record == 1 else 'days' }}.</p>{% if doc.to_correct %}<p>{{ doc.to_correct }} {{ 'item has' if doc.to_correct == 1 else 'items have' }} a wrong lead time. Open the supplier in iVendNext Desk, under Supplier lead time, look at its last deliveries, and press <b>Use the proposed lead times</b>.</p>{% endif %}",
+   "recipients": [
+    {
+     "receiver_by_role": "PP SLT Buyer"
+    }
+   ]
+  }
+ ],
+ "property_setters": [
+  {
+   "doc_type": "PP SLT Supplier Lead Time",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/supplier_lead_times.html#a-supplier"
+  },
+  {
+   "doc_type": "PP SLT Lead Time To Correct",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/supplier_lead_times.html#an-item"
+  }
+ ],
+ "registered_applications": [
+  {
+   "name": "PP SLT Supplier lead times feed",
+   "description": "the service reads orders, receipts and items, and writes its own records and an item's lead time, as this user",
+   "events": [
+    "PP SLT Supplier Lead Time"
+   ],
+   "reads_events": false
+  }
+ ],
+ "role_rights": [
+  {
+   "doctype": "Purchase Order",
+   "role": "PP SLT Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Purchase Receipt",
+   "role": "PP SLT Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP SLT Integration",
+   "rights": [
+    "read",
+    "write"
+   ]
+  },
+  {
+   "doctype": "Item Variant Settings",
+   "role": "PP SLT Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "System Settings",
+   "role": "PP SLT Integration",
+   "rights": [
+    "read"
+   ]
+  },
+  {
+   "doctype": "Supplier",
+   "role": "PP SLT Buyer",
+   "rights": [
+    "select"
+   ]
+  },
+  {
+   "doctype": "Item",
+   "role": "PP SLT Buyer",
+   "rights": [
+    "select"
+   ]
+  }
+ ],
+ "extension_subscriptions": [
+  {
+   "key": "use",
+   "point": "desk_action",
+   "label": "Supplier lead times",
+   "endpoint_url": "https://host.docker.internal:8125/slt/use",
+   "timeout_seconds": 10
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP SLT Supplier Lead Time",
+   "label": "Use the proposed lead times",
+   "placement": "form",
+   "service": "use",
+   "roles": [
+    "Item Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "conditions": [
+    {
+     "field": "to_correct",
+     "operator": ">",
+     "value": "0"
+    }
+   ]
+  },
+  {
+   "record_type": "PP SLT Lead Time To Correct",
+   "label": "Use the proposed lead times",
+   "placement": "both",
+   "service": "use",
+   "roles": [
+    "Item Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
+  }
+ ],
+ "translations": [
+  {
+   "language": "en",
+   "words": {
+    "PP SLT": "Supplier lead times",
+    "PP SLT Supplier Lead Time": "Supplier lead time",
+    "PP SLT Lead Time To Correct": "Lead time to correct",
+    "PP SLT Supplier Delivery": "Supplier delivery",
+    "PP SLT Buyer": "Lead times buyer",
+    "PP SLT Integration": "Supplier lead times service",
+    "PP SLT Supplier slower than on record (e-mail)": "Supplier slower than on record (e-mail)",
+    "PP SLT Supplier slower than on record (bell)": "Supplier slower than on record (bell)"
+   }
+  }
+ ]
+}
