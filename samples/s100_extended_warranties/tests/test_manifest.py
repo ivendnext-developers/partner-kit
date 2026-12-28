@@ -37,7 +37,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(M["custom_fields"][1]["options"].split("\n"), [exw.SALE_DAY, exw.MAKERS_END])
 
     def test_every_status(self):
-        self.assertEqual(set(self.f["status"]["options"].split("\n")), {exw.COVERED, exw.EXPIRED, exw.UNKNOWN, exw.UNIT_BACK, exw.PLAN_BACK, exw.CANCELED})
+        self.assertEqual(set(self.f["status"]["options"].split("\n")), {exw.COVERED, exw.EXPIRED, exw.UNKNOWN, exw.UNIT_BACK, exw.ENDED, exw.CANCELED})
         self.assertEqual(M["reports"][0]["filters"], [["status", "in", list(exw.WAITING)]])
         self.assertEqual(set(re.findall(r"doc.status=='([^']+)'", self.f["pick"]["depends_on"])), {*exw.WAITING, exw.COVERED})
         self.assertTrue(self.f["pick"]["depends_on"].endswith("|| doc.chosen && doc.status=='Covered'"))       # a wrong answer can be corrected, while the plan runs

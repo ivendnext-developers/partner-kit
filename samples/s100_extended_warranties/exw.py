@@ -21,7 +21,7 @@ import datetime
 PREFIX = "PP EXW"
 RECORD, ROLE, MONTHS, FROM = "", "", "", ""
 
-COVERED, EXPIRED, UNKNOWN, UNIT_BACK, PLAN_BACK, CANCELED = (
+COVERED, EXPIRED, UNKNOWN, UNIT_BACK, ENDED, CANCELED = (
     "Covered", "Expired", "Unit not known", "Unit returned", "Plan returned", "Sale canceled")
 WAITING = (UNKNOWN, UNIT_BACK)                   # a person says which unit, in the record's field for it
 RUNNING = (COVERED, *WAITING)                    # what its last day ends
@@ -46,7 +46,7 @@ CAME_BACK = "The unit came back on {day} ({note}) and the plan did not. If the c
 WHICH_NEW = "If the customer has another unit: " + TYPE_IT[0].lower() + TYPE_IT[1:].format(what="its")
 NO_DATES = " The dates show once the unit is known."
 MOVED = "The customer exchanged {old} for {new} on {day} ({note}), and the plan moved to it."
-PLAN_CAME_BACK = "The plan came back on {day} ({note}). It covers nothing now."
+ENDED_BACK = "The plan came back on {day} ({note}). It covers nothing now."
 NOT_SOLD = ("{pick} is not a unit you have sold, or it has come back since. Check the number on the unit. If its sale is still on its way, wait: "
             "the app looks again by itself.")
 OTHERS = "This unit was sold to another customer, or to nobody by name. If it is the wrong one, a store manager changes Covers this serial number and saves."
@@ -250,7 +250,7 @@ def settle(book, new: dict, rec: dict, at: dict | None, plan_back: dict | None, 
     if sale["docstatus"] != 1:
         new.update(status=CANCELED, note="", waits_for="")
     elif plan_back:
-        new.update(status=PLAN_BACK, changed_by=plan_back["name"], note=PLAN_CAME_BACK.format(**spoken(plan_back)), waits_for="")
+        new.update(status=ENDED, changed_by=plan_back["name"], note=ENDED_BACK.format(**spoken(plan_back)), waits_for="")
     if new["status"] == UNKNOWN and new["counts_from"] == MAKERS_END:
         new.update(starts="", last_day="", covered_until="", note=new["note"] + NO_DATES)      # the unit says when the maker's warranty ends
         return
@@ -258,7 +258,7 @@ def settle(book, new: dict, rec: dict, at: dict | None, plan_back: dict | None, 
     corrected = by_hand and rec.get("status") == COVERED and new["chosen"] != (rec.get("chosen") or "")
     new.update(held if held and not corrected else dates(book, first, new["counts_from"], new["months"], sold))
     # what the counter reads out: a plan that came back covered until that day, one whose sale was canceled never did
-    new["covered_until"] = "" if new["status"] == CANCELED else str(plan_back["posting_date"])[:10] if new["status"] == PLAN_BACK else new["last_day"]
+    new["covered_until"] = "" if new["status"] == CANCELED else str(plan_back["posting_date"])[:10] if new["status"] == ENDED else new["last_day"]
 
 
 def put(new: dict, at: dict, book) -> None:
