@@ -3,7 +3,7 @@
  "app": "pp_slt",
  "prefix": "PP SLT",
  "title": "Supplier lead times",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "iVendNext Partner Program",
  "description": "How long each supplier really takes to deliver, from the chain's own purchase orders and receipts of the last 90 days: how many orders came late or short, and the lead time its items hold. The items whose lead time those deliveries say is wrong are listed with the reason, and one press saves the proposed ones on a supplier's items, or on the items ticked. An item somebody changed since is left as it is and named; a figure the buyer chose to keep comes back only when its deliveries have changed by more than a fifth. The app's user reads purchase orders and receipts (dates and quantities), items, and whether a style's lead time is copied to its sizes, and the System Settings, for the time zone. It writes one field of an item, Lead Time in days, and only for a person's press; it changes no reorder level, order or price. It reads no price and no customer.",
  "allowed_urls": [

@@ -123,6 +123,7 @@ class NightTest(unittest.TestCase):
         r = s.change("tea")
         self.assertEqual((r["on_record"], r["proposed"]), (0, 34))
         self.assertTrue(r["why"].endswith("No lead time is typed on the item: 7 days are used."))
+        self.assertEqual(s.logged, [])                                             # release 26.12.0 has no such setting: asked for in a way its Error Log does not keep
         s.settings["Retail AI Agents"] = {"usual_lead_time": 30}                   # release 27.1.0, the app allowed to read it
         look(s).work_out()
         self.assertIsNone(s.change("tea"))
