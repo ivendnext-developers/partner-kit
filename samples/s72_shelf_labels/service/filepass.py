@@ -35,6 +35,7 @@ class Files:
         self.anew: set = set()
         self.labels: list = []
         self.wanted, self.records, self.zone = set(), {}, app.zone_of(app.SITE_DEFAULT_ZONE)
+        self.looked: set = set()                        # the records whose file this pass could make, or found right
 
     # ── the stores ──
     def open(self) -> bool:
@@ -87,7 +88,9 @@ class Files:
             if self.late():
                 return "waiting"
             try:
-                return "files" if work(record) else ""
+                did = "files" if work(record) else ""
+                self.looked.add(record["name"])
+                return did
             except Exception as e:                  # noqa: BLE001 — a store's own fault never stops the others' files
                 if isinstance(e, self.app.KeyRefused) and work != self.say_unread:
                     with contextlib.suppress(self.app.TenantError):
@@ -127,7 +130,7 @@ class Files:
 
     def unread(self) -> None:
         """The app's role has lost a right: each file stays as it is and *Left out* says so, with its bell, until a pass can make it again."""
-        self.each([r for key, r in sorted(self.records.items()) if key in self.wanted], self.say_unread)
+        self.each([r for key, r in sorted(self.records.items()) if key in self.wanted and r["name"] not in self.looked], self.say_unread)
 
     def say_unread(self, record: dict) -> int:
         if (record.get("left_out") or "") == pf.NO_RIGHT:

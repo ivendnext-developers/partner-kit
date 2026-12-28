@@ -425,6 +425,21 @@ class LabelTest(Base):
                     self.run_at("2026-12-16T11:00:00")
                     self.assertEqual((self.shop.file(kind)["price_file"], self.shop.file(kind)["left_out"]), (was["price_file"], was["left_out"]))
 
+    def test_a_scale_file_that_can_be_made_is_not_marked_for_its_label_files_lost_right(self):
+        """*Read* on Item Price lost: the label file needs it, the scale file beside it does not, and nobody's bell rings each hour."""
+        self.shop.db["Warehouse"]["Store 1"].update({pf.SCALE_TICK: 1, pf.LABEL_TICK: 1})
+        self.run_at("2026-12-15T09:00:00")
+        real = self.shop.rows
+
+        def lost(doctype, *a, **k):
+            if doctype == "Item Price":
+                raise app.KeyRefused("GET Item Price -> HTTP 403", 403, "PermissionError")
+            return real(doctype, *a, **k)
+        self.shop.rows = lost
+        for hour in range(10, 15):
+            self.run_at(f"2026-12-15T{hour}:00:00")
+            self.assertEqual((self.shop.file(pf.SCALES)["left_out"], self.shop.file(pf.LABELS)["left_out"]), ("", pf.NO_RIGHT), hour)
+
     def test_the_currency_is_written_only_where_the_till_said_it(self):
         self.shop.new_till = False
         self.run_at("2026-12-15T09:00:00")

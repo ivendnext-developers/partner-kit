@@ -869,7 +869,7 @@ class Service:
                     log(check="not connected")
                     return 403, {"error": testcall.NOT_CONNECTED}
             answer = gold.judge(context, book, entries, today)
-            if book.get("read") != today and answer.get("reason", "").startswith(gold.NO_RATE.partition("{")[0]):
+            if book.get("read", today) != today and answer.get("reason", "").startswith(gold.NO_RATE.partition("{")[0]):
                 log(check="the day's rates are not read yet")
                 return 503, {"error": "ask again"}
         except Exception as e:                          # noqa: BLE001 — no answer: the retailer's own choice for that applies

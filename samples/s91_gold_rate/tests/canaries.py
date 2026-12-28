@@ -39,7 +39,7 @@ CANARIES = [
     ("gold back without its sale stays refused", S, "if back := gold.came_back(lines):", "if back := None:", C + "gold_back_without_its_sale_is_refused_whatever_the_key"),
     ("only the rate waits for the day's pass", S, 'answer.get("reason", "").startswith(gold.NO_RATE.partition("{")[0])', 'answer["verdict"] == "refuse"', C + "a_refusal_that_needs_no_rate_does_not_wait_for_the_days_first_pass"),
     ("one slow pass is no lost key", S, "                if isinstance(e, KeyRefused):\n                    try:", "                if True:\n                    try:", C + "a_site_that_is_slow_for_one_pass_is_still_judged"),
-    ("no rate today is said only of a day that was read", S, 'if book.get("read") != today and answer', "if False and answer", C + "the_days_clock_is_the_sites_never_the_hosts"),
+    ("no rate today is said only of a day that was read", S, 'if book.get("read", today) != today and answer', "if False and answer", C + "the_days_clock_is_the_sites_never_the_hosts"),
     ("a field left out is a right lost", S, "if gone := asked.left_out(got, fields):", "if gone := []:", R + "a_read_without_the_field_it_asked_for_is_a_right_lost"),
     ("a refusal for want of a right is told apart", S, 'if "PermissionError" in last.partition(":")[0]:', "if False:", R + "a_save_refused_for_want_of_a_right_is_told_apart"),
     # the price

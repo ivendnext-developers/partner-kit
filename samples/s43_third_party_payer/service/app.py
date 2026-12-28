@@ -1029,7 +1029,7 @@ class Service:
         kinds = [RECORD, *sorted(set(SALES.values())), *(self.dt(x) for x in ("Payer", "Member")), *(
             [self.dt("Plan"), self.dt("Formulary"), "Customer", "Item Price", "Price List"] if point == "payer" else
             [self.dt("Claim"), self.dt("Claim Batch"), self.dt("Remittance")])]
-        with ThreadPoolExecutor(max_workers=len(kinds)) as pool:
+        with ThreadPoolExecutor(max_workers=len(kinds) + 1) as pool:
             item = pool.submit(self._list, shop, "Item", ["name", "stock_uom"], limit=1) if point == "payer" else None      # any one: without the right it comes back with no unit
             list(pool.map(lambda kind: self._list(shop, kind, ["name"], [["name", "=", "-"]]), kinds))
             if item:

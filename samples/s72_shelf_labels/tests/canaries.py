@@ -32,6 +32,7 @@ SH, PG = "test_shelf.RoundTest.", "test_page.PageTest."
 SC, LB, PS, SR = (f"test_files.{x}Test." for x in ("Scale", "Label", "Pass", "Script"))
 
 CANARIES = [
+    ("a file that can be made is not marked", FP, ' and r["name"] not in self.looked]', "]", LB + "test_a_scale_file_that_can_be_made_is_not_marked_for_its_label_files_lost_right"),
     ("a lost right is said on the price file", S, "                files[site].unread()\n", "                pass\n", SC + "test_without_the_items_figures_the_scales_keep_their_file"),
     ("one store's lost right is said too", FP, "                        self.say_unread(record)\n", "                        pass\n", LB + "test_each_right_taken_away_is_said_on_the_record_and_the_file_stands"),
     ("a lost right on the stores is no old site", FP, "and not (self.records and isinstance(e, self.app.KeyRefused)):", "and True:", LB + "test_each_right_taken_away_is_said_on_the_record_and_the_file_stands"),

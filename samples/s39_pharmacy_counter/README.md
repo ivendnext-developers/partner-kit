@@ -83,7 +83,7 @@ ivn try
 
 The till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. A POS Profile may name a customer too, often the same one, and often another at a new store. Both stand for nobody, and so does each name in *Walk-in customers, one per line* in the app's settings. The service asks for the customer alone in both lists and keeps them for two and a half minutes. Its sweep reads them each minute, ahead of the sales, so a check mostly finds them read already. A check reads them itself, both at once, when the copy of the service that answers it has none that recent.
 
-When iVendNext cannot give the stores' list, the check still says what it knows: a walk-in customer a POS Profile names is refused, a line over its cap is refused, prescription medicine at the front still goes to the dispensary, and a sale that needs no name goes on. A line that needs a named customer is not judged (503), so the service's own down answer applies: the dispensary's and Desk's checks refuse it, the front's lets it through with a flag. On a site that has not updated the app, the answer is HTTP 403 (no right on Warehouse yet), and the check works as before the update.
+When iVendNext cannot give the stores' list, the check still says what it knows: a walk-in customer a POS Profile names is refused, a line over its cap is refused, prescription medicine at the front still goes to the dispensary, and a sale that needs no name goes on. A line that needs a named customer is not judged (503), so the service's own down answer applies: the dispensary's and Desk's checks refuse it, the front's lets it through with a flag. HTTP 403 is one of these cases: the app's role has no right on Warehouse, or the site has not updated the app since manifest 0.4.0 gave it.
 
 ## Versions
 
@@ -130,7 +130,7 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 ### 1.4.0
 
 - **A medicine that needs a named customer no longer goes to nobody.** Up to 1.3.2 the check knew the walk-in customer from the POS Profiles and the app's settings alone, but the till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. Where the two differ, a medicine with a cap per patient was sold to nobody, and the next anonymous shopper was told that *the patient has reached the limit*. Both now read *needs a named customer, not a walk-in sale.* A medicine sold to nobody before is taken back as before.
-- **The app's role reads Warehouse** (one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. Until then the check works as before.
+- **The app's role reads Warehouse** (one field, asked for by name). That is a new right, so the retailer agrees to it once, at the update. Until then the check works as before (until 1.4.5: see there).
 - The app has a new name: it was *Pharmacy counter rules*. Its id, its address and its record types stay, the left menu is headed *Pharmacy counter*, and the services keep their earlier names, so the update changes none of the retailer's checks.
 - Its manifest is now 0.4.0. **Updating to 0.4.0:** every check you had switched on stays on. In a copy, take `rxrules.py` and `service/app.py` again and add the right to your manifest.
 

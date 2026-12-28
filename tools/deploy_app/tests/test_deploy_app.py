@@ -263,6 +263,25 @@ class Functions(unittest.TestCase):
         self.assertIn("samples/s18_rule_guard/rule.py", names)
         self.assertFalse([n for n in names if "/." in n or "__pycache__" in n or n.startswith("samples/s18_rule_guard/tests")])
 
+    def test_every_samples_package_holds_the_modules_its_files_import(self):
+        """A ``package`` that names files one by one misses a new one: the function would stop at its start, and only once hosted."""
+        import ast
+        checked = 0
+        for settings in sorted(self.KIT.glob("samples/*/app.json")):
+            m = json.loads(settings.read_text("utf-8"))
+            if m.get("runs") != "function":
+                continue
+            files = [f for name, f in deploy_app.package_files(m, self.KIT) if name.endswith(".py")]
+            here = {f.stem for f in files} | {f.parent.name for f in files}
+            for f in files:
+                for node in ast.parse(f.read_text("utf-8")).body:           # the imports at the top: one inside a try is optional
+                    names = [n.name for n in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and not node.level else []
+                    for name in names:
+                        top = name.split(".")[0]
+                        self.assertTrue(top in sys.stdlib_module_names or top in here, f"{settings.parent.name}: {f.name} imports {top}, which is not in its package")
+            checked += 1
+        self.assertGreater(checked, 60)
+
     def test_the_package_is_the_same_bytes_each_time(self):
         self.assertEqual(self.plan()[0], 0)
         first = self.zip.read_bytes()
