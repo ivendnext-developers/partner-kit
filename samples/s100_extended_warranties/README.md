@@ -89,7 +89,9 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ### 0.1.1
 
-- **Plans sold while a right is gone get their records.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the plans without their months. The pass then kept no record of a plan sold meanwhile, moved on, and never came back to it. A field that does not come back is now a right that is missing: the pass stops there, its log says which field, and the first pass after the right is back keeps those plans.
+- **Plans sold while a right is gone get their records.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the plans without their months. The pass then kept no record of a plan sold meanwhile, moved on, and never came back to it. A field that does not come back is now a right that is missing: the pass stops there, its log says which field, and the first pass after the right is back keeps those plans. The same when the right to make or change a record is gone: the pass stops, where it counted one bad record and moved on.
+- A first look that the site refuses keeps its place, so **Connect again** no longer moves the start past plans already sold.
+- iVendNext tells nobody that the pass has stopped. If a plan sold more than a few minutes ago has no record, give the app's role its rights again (*Read* on POS Invoice, Item and Serial No): the plan appears at the next pass.
 - The service alone: in a copy, take `service/`, `app.json`'s `package` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
 
 ### 0.1.0

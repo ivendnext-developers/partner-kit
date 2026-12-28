@@ -200,13 +200,11 @@ class Delivered(unittest.TestCase):
         self.assertNotIn("deliveries_from", shop.settings[fs.CO])       # nothing written there
 
     def test_d14b_a_right_taken_away_leaves_no_dish_unissued(self):
-        for moment in ("2026-10-20 00:00:00", None):                    # a site that has pressed since its update, and one that has not
-            shop = fs.FakeTenant(sales=[placed("O1", 2)], notes=None, settings_=fs.settings(deliveries_from=moment))
-            self.assertEqual((self.pressed(shop), shop.issues), (test_service.app.REFUSED, {}))
-            shop.notes = [note("DN1", 2)]
-            if moment:                                                  # given back: the next press takes them
-                self.pressed(shop)
-                self.assertEqual(self.took(shop), (2, 160))
+        shop = fs.FakeTenant(sales=[placed("O1", 2)], notes=None)
+        self.assertEqual((self.pressed(shop), shop.issues), (test_service.app.REFUSED, {}))
+        shop.notes = [note("DN1", 2)]                                   # given back: the next press takes them
+        self.pressed(shop)
+        self.assertEqual(self.took(shop), (2, 160))
 
     def test_d15_the_first_press_after_the_update_counts_from_that_moment(self):
         shop = self.shop([placed("O1", 2)], [note("DN1", 2, at="09:00:00")], settings_=fs.settings(deliveries_from=None))

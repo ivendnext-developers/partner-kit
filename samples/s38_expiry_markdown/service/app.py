@@ -368,7 +368,8 @@ class Service:
                     return 200, self.timed(door, lots)
             return 200, self.timed(door, lots)
         except TenantError as e:
-            if e.code in (401, 403):    # the shop refused the app's user: say so
+            if e.code in (401, 403):    # the shop refused the app's user: say so, and in our log what it refused
+                print(json.dumps({"refused": str(e)}), flush=True)
                 return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app else ""))
             # the shop tells the user "did not answer in time. Check the record before you try again": true, because
             # some prices may have been written; a second press finds them right and writes nothing

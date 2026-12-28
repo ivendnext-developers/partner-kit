@@ -61,7 +61,7 @@ ivn try
 
 ### 1.4.3
 
-- **Dishes delivered without the till are no longer passed over in silence.** When the app's role loses *Read* on Delivery Note, **Issue ingredients** took the site for one not yet updated to 1.4.0: it issued the till's sales, said nothing of the deliveries, and a delivery older than *Look back (days)* was never issued. A site whose settings have *Count deliveries from* has the update, so there the right was taken away: the button says that it may not read what it needs, nothing is issued, and the next press after the right is back takes them. A site that has not updated works as before.
+- **Dishes delivered without the till are no longer passed over in silence.** When the app's role loses *Read* on Delivery Note, **Issue ingredients** took the site for one not yet updated to 1.4.0: it issued the till's sales, said nothing of the deliveries, and a delivery older than *Look back (days)* was never issued. Where a press has filled in *Count deliveries from*, the site has the update, so the right was taken away: the button says that it may not read what it needs, nothing is issued, and the next press after the right is back takes them, as far back as *Look back (days)*. A site that has not updated works as before.
 - The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
 
 ### 1.4.2

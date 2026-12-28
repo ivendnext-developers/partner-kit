@@ -93,7 +93,7 @@ class FakeTenant:
         if doctype.endswith(" Settings"):
             if name not in self.settings:
                 raise app.TenantError("404", 404)
-            return copy.deepcopy(self.settings[name])
+            return {k: v for k, v in copy.deepcopy(self.settings[name]).items() if v is not None}      # a site leaves an empty field out of a record it opens
         if doctype.endswith(" Issue"):
             return copy.deepcopy(self.issues[name])
         if doctype.endswith(" Allergen Check") and name in self.checks:

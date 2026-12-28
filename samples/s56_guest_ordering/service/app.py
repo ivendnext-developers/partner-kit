@@ -539,6 +539,8 @@ class Service:
         except _Answer as a:
             return a.code, a.body
         except TenantError as e:
+            if e.code in (401, 403):            # the guest asks staff; our log says what the site refused
+                print(json.dumps({"refused": str(e)}), flush=True)
             return (404, {"state": "unknown"}) if e.code == 404 else (503, {"state": "unavailable"})
 
     def order(self, door, site: str, c: dict, row: dict, menu: list, body: dict, closed: dict,

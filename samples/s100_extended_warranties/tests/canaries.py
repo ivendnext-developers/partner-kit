@@ -23,6 +23,8 @@ P, R, X, C = "test_plans.SaleTest.", "test_plans.ReturnTest.", "test_plans.Excha
 W, N, M, D = "test_service.PassTest.", "test_many_retailers.ManyRetailersTest.", "test_manifest.ManifestTest.", "test_door.DoorTest."
 
 CANARIES = [
+    ("a refused write stops the pass", S, " or e.code in (401, 403):", ":", W + "test_a_right_to_write_that_was_away_passes_no_plan_over"),
+    ("the first look's place comes first", S, "        mark = self.begin()                     # first", "        mark = None  # first", W + "test_a_first_look_refused_keeps_its_place"),
     ("a plan's months that did not come are a right lost, never no plan", S, "if gone := asked.left_out(got, fields):", "if gone := []:", W + "test_a_right_that_was_away_passes_no_plan_over"),
     # which unit
     ("the unit's own line", A, 'if r["name"] == line.get(LINK)), None)', 'if r["serial_no"]), None)', P + "test_two_laptops_and_one_plan"),

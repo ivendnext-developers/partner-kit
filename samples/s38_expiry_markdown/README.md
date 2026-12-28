@@ -50,7 +50,7 @@ ivn try
 
 ### 1.1.16
 
-- **Mark down no longer takes off the prices it made when a right is gone.** When the app's role loses *Read* on Item Group, iVendNext gives no error: it lists the groups without their markdown steps. **Mark down** took that for *no steps* and deleted the markdown prices of the lots you ticked. A field that does not come back is now a right that is missing: the button says that it may not read or change prices, and every price stays. The same for *Read* on Item.
+- **Mark down no longer takes off the prices it made when a right is gone.** When the app's role loses *Read* on Item Group, iVendNext gives no error: it lists the groups without their markdown steps. **Mark down** took that for *no steps* and deleted the markdown prices of the lots you ticked. A field that does not come back is now a right that is missing: the button says that it may not read or change prices, and every price stays. With *Read* on Item gone, the answer named a price in the wrong unit; it now says the same.
 - **Test connection says it too,** for Item, Item Group and Currency: it reads one record of each with a field that a press needs.
 - The service alone: in a copy, take `service/`, `app.json`'s `package` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
 

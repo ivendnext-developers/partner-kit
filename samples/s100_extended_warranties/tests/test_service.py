@@ -51,6 +51,31 @@ class PassTest(unittest.TestCase):
         self.s.rows = real
         self.assertEqual(self.s.later()["kept"], 2)
 
+    def test_a_right_to_write_that_was_away_passes_no_plan_over(self):
+        at = self.s.marks.get()
+        self.sell(2)
+        for _ in range(3):
+            self.s.fail[("POST", exw.RECORD)] = app.SiteError("POST -> HTTP 403", 403, "PermissionError")
+            with self.assertRaises(app.SiteError):
+                self.s.later(hours=1)
+        self.assertEqual((self.s.recs(), self.s.marks.get()), ([], at))
+        self.assertEqual(self.s.later()["kept"], 2)
+
+    def test_a_first_look_refused_keeps_its_place(self):
+        """*Connect again* starts the seconds since the install anew: a plan sold before it, while the items could not be read, is still kept."""
+        s = Standin()
+        s.sale((CASE, 1))
+        real = s.rows
+        s.rows = lambda doctype, *a, **k: (_ for _ in ()).throw(app.SiteError("GET Item -> HTTP 403", 403)) if doctype == app.ITEM else real(doctype, *a, **k)
+        with self.assertRaises(app.SiteError):
+            s.work()
+        s.now += datetime.timedelta(hours=2)
+        s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0))
+        s.now += datetime.timedelta(hours=2)
+        s.sale((CASE, 1))
+        s.rows = real
+        self.assertEqual(s.work()["kept"], 1)
+
     def test_two_passes_at_one_moment(self):
         self.sell()
         real = self.s.insert

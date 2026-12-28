@@ -383,7 +383,7 @@ class Pass:
                 self.site.insert(exw.RECORD, body)
             self.did[done] += 1
         except SiteError as e:
-            if not e.said_no:
+            if not e.said_no or e.code in (401, 403):       # a right that is missing stops the pass: the plan waits, it is not passed over
                 raise
             if name or e.kind not in ("UniqueValidationError", "DuplicateEntryError"):      # another pass made it
                 self.did["errors"] = self.did.get("errors", 0) + 1
@@ -395,8 +395,8 @@ class Pass:
             self.write({"status": exw.EXPIRED, **({"note": ""} if r["status"] in exw.WAITING else {})}, r["name"], "expired")
 
     def work(self) -> dict:
+        mark = self.begin()                     # first: where the first look starts is kept even when the items cannot be read yet
         plans = {r["name"]: r for r in self.site.rows(ITEM, ["name", "item_name", f"{exw.MONTHS} as months", f"{exw.FROM} as counts_from"], [[exw.MONTHS, ">", 0]])}
-        mark = self.begin()
         self.settle(self.asked(), plans)
         look, more = max((stamp(mark["at"]) - OVERLAP).strftime(STAMP), mark["first"]), True
         while more and self.site.left() > NEEDS_S:
