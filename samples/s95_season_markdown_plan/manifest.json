@@ -3,7 +3,7 @@
  "app": "pp_mdp",
  "prefix": "PP MDP",
  "title": "Season markdown plan",
- "version": "0.2.1",
+ "version": "0.2.3",
  "publisher": "Partner Programme sample",
  "description": "End a season in steps, and see what each step sold. A buyer names the stores, up to four steps (a first day and a percentage off the ticket price) and up to 300 lines. Beside each line the plan shows the units on hand at those stores, what they cost, what has sold, how many weeks of stock are left at the rate of the last four weeks, and what the stock on hand is worth at each step's prices. Nothing is forecast and nothing is suggested: every figure is a sum of the retailer's own stock, prices and sales. When the plan is approved, the app's service sets each step up as a promotion in iVendNext for those stores and dates, and each store gets a notice by e-mail with its own prices. A change reaches the tills when it is approved, and a plan can be stopped at any time. After the last day the plan shows what each step sold and what is left. The app's role can create and change any promotion on the site; its service writes only those whose name starts with MDP-. It reads no customer.",
  "allowed_urls": [
@@ -1321,7 +1321,7 @@
      "fieldtype": "Small Text",
      "label": "How it works",
      "read_only": 1,
-     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nA sale of more than 30 marked-down units: look at every price before the customer pays. An item can show the ticket price. If one does, ring the goods as two sales.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it the till offers the full ticket price, even while the markdown runs: decide first whether to take the goods."
+     "default": "Scan as usual: the till gives the price by itself. Do not type the sale price, or it is marked down again. A discount the cashier gives does not add to it.\nTo check a till, scan one item on the first day. If it shows the ticket price, that till has not been in touch since this notice was made: connect it, wait five minutes and scan again. A sale it rang at the ticket price meanwhile waits for a manager when it connects.\nA sale of more than 30 marked-down units: look at every price before the customer pays. An item can show the ticket price. If one does, ring the goods as two sales.\nGoods brought back: ask for the receipt, and the customer gets back what was paid. Without it, look at the price the till offers before you pay it back. It is the full ticket price, or what the item sells for today with \"Ticket price instead\" beside it. Decide first whether to take the goods."
     },
     {
      "fieldname": "currency",
@@ -2047,7 +2047,21 @@
    "event": "Value Change",
    "value_changed": "workflow_state",
    "channel": "Email",
-   "send_system_notification": 1,
+   "condition": "doc.workflow_state == \"PP MDP Waiting for approval\"",
+   "subject": "To approve: {{ doc.plan_title }}",
+   "message": "<p>{{ doc.plan_title }}, {{ doc.stores_words }}, waits for your approval. Open it and take <b>Approve</b> or <b>Send back</b> under <b>Actions</b>. The tills change once you approve it.</p>{% if doc.changes %}<p><b>What changes at the tills</b></p><p style=\"white-space: pre-line\">{{ doc.changes }}</p>{% endif %}{% if doc.to_know %}<p><b>What to know</b></p><p style=\"white-space: pre-line\">{{ doc.to_know }}</p>{% endif %}{% if doc.other_offers %}<p><b>Other promotions on these goods</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}<p>After the last day the goods are back at the ticket price.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP MDP Approver"
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Plan to approve (bell)",
+   "document_type": "PP MDP Plan",
+   "event": "Value Change",
+   "value_changed": "workflow_state",
+   "channel": "System Notification",
    "condition": "doc.workflow_state == \"PP MDP Waiting for approval\"",
    "subject": "To approve: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }}, {{ doc.stores_words }}, waits for your approval. Open it and take <b>Approve</b> or <b>Send back</b> under <b>Actions</b>. The tills change once you approve it.</p>{% if doc.changes %}<p><b>What changes at the tills</b></p><p style=\"white-space: pre-line\">{{ doc.changes }}</p>{% endif %}{% if doc.to_know %}<p><b>What to know</b></p><p style=\"white-space: pre-line\">{{ doc.to_know }}</p>{% endif %}{% if doc.other_offers %}<p><b>Other promotions on these goods</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}<p>After the last day the goods are back at the ticket price.</p>",
@@ -2063,7 +2077,24 @@
    "event": "Value Change",
    "value_changed": "stage",
    "channel": "Email",
-   "send_system_notification": 1,
+   "condition": "doc.stage == \"Held\"",
+   "subject": "Not on the tills: {{ doc.plan_title }}",
+   "message": "<p>{{ doc.plan_title }} was approved, but it is not on the tills.</p><p style=\"white-space: pre-line\">{{ doc.in_the_way }}</p><p>Take <b>Change the plan</b> under <b>Actions</b>, put it right, and send it for approval again.</p>",
+   "recipients": [
+    {
+     "receiver_by_role": "PP MDP Approver"
+    },
+    {
+     "receiver_by_document_field": "owner"
+    }
+   ]
+  },
+  {
+   "name": "PP MDP Plan not on the tills (bell)",
+   "document_type": "PP MDP Plan",
+   "event": "Value Change",
+   "value_changed": "stage",
+   "channel": "System Notification",
    "condition": "doc.stage == \"Held\"",
    "subject": "Not on the tills: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }} was approved, but it is not on the tills.</p><p style=\"white-space: pre-line\">{{ doc.in_the_way }}</p><p>Take <b>Change the plan</b> under <b>Actions</b>, put it right, and send it for approval again.</p>",
@@ -2494,7 +2525,9 @@
     "PP MDP Reader": "Markdown reader",
     "PP MDP Notice Reader": "Markdown notice reader",
     "PP MDP Integration": "Season markdown plan service",
-    "PP MDP Markdown plan feed": "Season markdown plan feed"
+    "PP MDP Markdown plan feed": "Season markdown plan feed",
+    "PP MDP Plan to approve (bell)": "Markdown plan to approve (bell)",
+    "PP MDP Plan not on the tills (bell)": "Markdown plan not on the tills (bell)"
    }
   }
  ]

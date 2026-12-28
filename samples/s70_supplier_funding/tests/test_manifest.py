@@ -131,6 +131,9 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("letter_head and not no_letterhead", p["html"])
         self.assertIn('dir="auto"', p["html"])
 
+    def test_print_on_a_claim_opens_the_statement(self):
+        self.assertIn(("PP SPF Claim", "default_print_format", "PP SPF Supplier claim"), [(p["doc_type"], p["property"], p["value"]) for p in self.m["property_setters"]])
+
     def test_the_buyer_alone_checks_and_sends_a_claim_until_it_is_sent(self):
         b = self.m["desk_actions"][1]
         self.assertEqual((b["record_type"], b["label"], b["service"], b["send_fields"], b["roles"]),

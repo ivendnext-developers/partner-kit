@@ -165,6 +165,12 @@ def rows_of(copy: dict, n: int, units: dict) -> dict:
     return {(c, u): off[n - 1] for item, off in copy["lines"].items() if n <= len(off) and off[n - 1] for c, us in (units.get(item) or {}).items() for u in us}
 
 
+def _off(rows: dict) -> str:
+    """*30% off*, or *up to 60% off* where the rows differ: a cashier reads it at the till, and a shopper on a price checker (from release 27.1.0)."""
+    most = max(rows.values())
+    return f"{'up to ' if min(rows.values()) != most else ''}{mdp.pct(most)} off"
+
+
 def wanted(name: str, copy: dict, units: dict, had: dict, today: datetime.date) -> dict:
     """{a promotion's id: what it must hold}, for each step that is not over. ``had``: the plan's promotions as they stand. An item keeps
     the part it is in, and a promotion its place in the chain's order of offers."""
@@ -186,7 +192,7 @@ def wanted(name: str, copy: dict, units: dict, had: dict, today: datetime.date) 
                     k += 1
             parts.setdefault(pid, {}).update(its)
         for pid, its in parts.items():
-            out[pid] = {"id": pid, "description": f"{copy['title'][:100]}: step {s['n']}, {mdp.pct(s['percent'])} off", "start_date": first.isoformat(), "end_date": last.isoformat(), "active": 1,
+            out[pid] = {"id": pid, "description": f"{copy['title'][:100]}: {_off(its)}", "start_date": first.isoformat(), "end_date": last.isoformat(), "active": 1,
                         "sequence_number": had[pid]["sequence_number"] if pid in had else FIRST + round((100 - s["percent"]) * SPAN), "stores": frozenset(copy["stores"]), "rows": its}
     return out
 

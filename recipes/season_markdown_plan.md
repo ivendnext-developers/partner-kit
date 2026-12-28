@@ -70,7 +70,7 @@ A step is iVendNext's own promotion, *Promotion Bonus Buys Master*, saved throug
 - **The record,** as our test bench took it. A `POST` to `/api/resource/Promotion Bonus Buys Master`:
 
   ```json
-  {"id": "ACME-0012-S1", "description": "Winter outerwear: step 1, 30% off", "active": 1, "sequence_number": 8700,
+  {"id": "ACME-0012-S1", "description": "Winter outerwear: 30% off", "active": 1, "sequence_number": 8700,
    "promotion_type": "Bonus Buys", "discount_type": "Percent", "discount_percent": 0,
    "has_valid_date": 1, "start_date": "2027-01-04", "end_date": "2027-01-17",
    "apply_on_item_scan": 1, "can_repeat_in_transaction": 1, "exclude_discounted_items": 1, "lowest_value": 0,
@@ -82,6 +82,7 @@ A step is iVendNext's own promotion, *Promotion Bonus Buys Master*, saved throug
                         "is_mandatory": 0, "discount_type": "Percent", "discount": 30}]}
   ```
 
+  - `description` is read by a cashier at the till and, from release 27.1.0, by a shopper on a price checker: say what is off, never your own step number. Where the lines differ, say *up to 60% off*.
   - `table_applicability` takes **seven** rows, one for each day of the week, each with `enabled` 1. A day that is not enabled has no markdown.
   - `table_get_items` takes one row for each item **and each unit it is sold in**, each with its own percentage in `discount`. A till matches the unit by name: a row in the stock unit misses a six-pack. A style cannot be named; name its sizes.
   - `table_applicable_source` takes one row for each store.
@@ -135,6 +136,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
 - **A plan too large for a press** is marked, and the next pass works it out.
 - **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
+- **Mail and the bell are two notifications.** In one of both, a site with no outgoing e-mail account loses the bell with the mail.
 - **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.
 
 ### What was proven where

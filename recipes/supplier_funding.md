@@ -174,7 +174,7 @@ The stores' tills gave out 5,000 coupons. How many came back, what did they sell
 | **Given out** | the coupons that the tills gave out in those days. *Not counted* for a coupon that you mailed or printed |
 | **Used of those given out** | how many of those were used on any day since, and their share |
 | **Taken back** | how many of those were cancelled because the goods that earned them were returned |
-| **Used on a canceled sale** | how many of those were spent on a sale or an order that was cancelled: the till does not take them again |
+| **Used on a canceled sale** | how many of those were spent on a sale or an order that was cancelled, or on an order whose goods were then changed for others: the till does not take them again |
 | **Still out** | of all this coupon's that the tills ever gave out, those not used and not taken back |
 | **By store** | sales, amounts and uses at each store |
 
@@ -185,7 +185,10 @@ The stores' tills gave out 5,000 coupons. How many came back, what did they sell
 - **A coupon that anyone may use** (no serial number) has its uses, its sales and what it took off. Nothing links a use to a coupon that was given out, so there is no share.
 - **More than 10,000 sales** in the days: the answer asks for fewer days. The sales, the amounts and the uses of the weeks add up; the shares do not.
 - **More than 20,000 coupons** given out in the days, or used since: the sales and the amounts are there, and the share says *Not counted*. Ask for fewer days, and soon after them.
+- **An order that was changed** counts once, with what the coupon takes off the goods it has now. When all of its goods were changed for others the coupon does not name, it is no use of the coupon, and a serial number stays spent.
 - **A sale with two coupons** is in both coupons' results, so do not add two results together.
+
+**Do not trust a changed order's coupon rows on every release.** Each change books the order again. Release 26.12.0 copies the rows of *Transaction Coupon* as they were, so they still name the first order's lines and amounts. From 27.1.0 the till writes them again: on the lines the coupon is on now, a size swapped for another included, with none left when the coupon came off. The order it replaces keeps its rows, without the store. So take a row only where it says what its line books (list price × units, less the line's amount). Otherwise follow the line back by `pos_invoice_item` while its rate is the same (`taken_off` in `coupons.py`). And ask which orders a later one replaced (`custom_pos_recall_reference`), or an order the coupon has left counts as a use.
 
 **Do not count the Coupon Ledger's marks.** *Coupon Redemption Transaction* is set when a coupon is used, but a return writes its own number there to cancel the coupons that the sale gave out, and nothing clears it when a sale is cancelled. On our test bench, seven coupons given out had six marks and three uses.
 

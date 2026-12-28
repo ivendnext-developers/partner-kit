@@ -101,6 +101,12 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ## Versions
 
+### 0.2.3
+
+- **What a store reads about goods brought back without a receipt is true on both releases.** Release 26.12.0 offers the full ticket price; from 27.1.0 the till offers what the item sells for today, with *Ticket price instead* beside it. The notice says to look at the price first.
+- **A step's promotion reads *Winter outerwear: 30% off*,** and *up to 60% off* where its lines differ. It read *step 1, 30% off*, which a cashier sees at the till and, from 27.1.0, a shopper on a price checker. The service writes the new words on a running plan's promotions once; no price moves and no store is told again.
+- **The bell rings on a site with no outgoing e-mail account.** *Plan to approve* and *Plan not on the tills* are two notifications each, one by e-mail and one in Desk's bell. In one record of both, the failed e-mail took the bell with it.
+
 ### 0.2.2
 
 - **A retailer whose site is down holds up nobody else's markdowns.** The hosted service took its retailers one after another, and waited 30 seconds or more for a site that did not answer. It now serves 16 side by side, and works two plans at a time.
