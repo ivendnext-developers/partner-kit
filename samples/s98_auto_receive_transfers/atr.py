@@ -15,7 +15,8 @@ HOURS = START = TELL = ""
 NAME = "Auto-receive transfers"
 
 # the workflow's states and the marks of its endings, without the prefix
-RECEIVING, TO_CHECK, LEFT, CANCELED_STATE = "Receiving", "To check", "Left to the store", "Receipt canceled"
+RECEIVING, TO_CHECK, LEFT, CANCELED_STATE, HANDED = "Receiving", "To check", "Left to the store", "Receipt canceled", "Received by hand"
+OVER = (LEFT, CANCELED_STATE, HANDED)          # the endings the service itself writes: nothing of the app's stands
 
 STAMP = "%Y-%m-%d %H:%M:%S"
 SAME = 0.000001                     # two stock quantities the site keeps to at most nine places
@@ -23,7 +24,8 @@ TIMES_TOLD = 3                      # items named in one sentence
 
 # why a shipment was left to the store, or its receipt taken back. Each says what to do next, and who can do it: a store's manager usually has no right on stock entries
 PICKED = ("The batches or serial numbers of {items} were picked in Desk's Serial and Batch window, or a line has more than one batch, so the shipment's lines do not say "
-          "them. Ask your stock controller to receive it in Desk: open the shipment, choose End Transit, and pick on each line what is listed here under Goods sent.")
+          "them. Do not receive it on the handheld. Your stock controller receives it in Desk: open the shipment, choose End Transit, and pick on each line what is listed here "
+          "under Goods sent.")
 COUNTED = ("{store} counted {items} after this was sent. If the count included these goods, do not receive them: ask your stock controller. If it did not, receive the "
            "shipment as usual.")
 COUNTED_ROAD = "{items} was counted at {place}, where this shipment waits, after it was sent. Before anybody receives it, ask your stock controller whether its goods are still there."
@@ -41,6 +43,7 @@ COUNTED_AFTER = ("A count of {items} at {store} was entered after this was recei
                  "these goods, do not receive them: ask your stock controller. If it did not, receive the shipment as usual.")
 CANCELED = "The receipt {receipt} was canceled. The shipment is in transit again: receive what came, on the handheld or in Desk."
 CANCELED_AND_RECEIVED = "The receipt {receipt} was canceled, and goods of this shipment were received by hand ({other}). Anything that receipt does not cover is still in transit."
+SINCE = "It has been received by hand since ({receipt}). Nothing is left to do."
 STUCK = " iVendNext would not cancel the automatic receipt {receipt}: {words} Until that is put right the stock is wrong. The app tries again every 15 minutes."
 STUCK_TWICE = "The shipment is in stock twice: it was also received by hand ({other})." + STUCK
 STUCK_DIFFERENT = "What was received is not what was sent ({items})." + STUCK

@@ -19,7 +19,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A, S, MF = "atr.py", "service/app.py", "manifest.json"
-F, W, O, U, T = "test_figure.FigureTest.", "test_left_alone.WhichTest.", "test_once.OnceTest.", "test_once.UndoTest.", "test_once.StepsTest."
+F, W, O, U, T, H = "test_figure.FigureTest.", "test_left_alone.WhichTest.", "test_once.OnceTest.", "test_once.UndoTest.", "test_once.StepsTest.", "test_once.HandedTest."
 D, R, M = "test_door.DoorTest.", "test_many_retailers.ManyRetailersTest.", "test_manifest.ManifestTest."
 
 CANARIES = [
@@ -89,7 +89,7 @@ CANARIES = [
     ("whose post it was", S, 'if r["owner"] == rec["owner"]]\n            live', "]\n            live", U + "test_a_post_that_never_booked_and_a_persons_part_receipt"),
     ("who was first", S, "self.leave(rec, atr.FIRST_BY_HAND.format(receipt=other) if other else", "self.leave(rec,", O + "test_a_person_between_the_offer_and_the_post"),
     ("a person's receipt stands", S, '        if named["other"]:\n', "        if False:\n", O + "test_both_booked_in_the_same_moment"),
-    ("the second look", S, "(self.unanswered, self.owed, self.second_look, self.canceled)", "(self.unanswered, self.owed, self.canceled)", O + "test_a_second_receipt_that_shows_after_the_manager_answered"),
+    ("the second look", S, "(self.handed, self.unanswered, self.owed, self.second_look, self.canceled)", "(self.handed, self.unanswered, self.owed, self.canceled)", O + "test_a_second_receipt_that_shows_after_the_manager_answered"),
     ("a count entered late", S, "        if late:\n", "        if False:\n", O + "test_a_count_entered_after_it_was_received_and_dated_before"),
     ("and dated before", A, " and sent <= at <= received)", ")", O + "test_a_count_that_leaves_the_receipt_alone"),
     ("in the same second", A, "saved >= received", "saved > received", O + "test_a_count_entered_in_the_same_second"),
@@ -101,8 +101,11 @@ CANARIES = [
     ("nothing is sent before it looked", S, "        if not found:\n            return \"it is not a receipt of the app's.\"\n", "        found = found or {\"docstatus\": 1}\n", U + "test_only_a_receipt_of_its_own_and_of_that_shipment_is_ever_canceled"),
     ("the site says whether it is canceled", S, 'return None if found and found["docstatus"] == 2 else words', "return None if words == \"it did not say why.\" else words", U + "test_a_cancel_that_gave_no_answer_and_did_nothing"),
     ("canceled by a person", S, "self.second_look, self.canceled)", "self.second_look)", U + "test_a_person_cancels_it_in_desk"),
-    ("written once", S, 'if r["finished_as"] not in (atr.LEFT, atr.CANCELED_STATE) and ', "if ", U + "test_a_person_cancels_it_in_desk"),
-    ("the mark with it", S, 'ended = {"finished_as": to} if to in (atr.LEFT, atr.CANCELED_STATE) else {}', "ended = {}", T + "test_a_receipt_canceled_there_is_written_down_once_and_the_record_stays"),
+    ("written once", S, 'if r["finished_as"] not in atr.OVER and ', "if ", U + "test_a_person_cancels_it_in_desk"),
+    ("received by hand since", S, "(self.handed, self.unanswered,", "(self.unanswered,", H + "test_received_whole_by_hand_since"),
+    ("in part still waits", S, ', ["per_transferred", ">=", 100]]', "]", H + "test_in_part_or_not_yet_it_still_waits"),
+    ("its reason kept", S, '{} if receipt in (rec["why"] or "") else ', "", H + "test_a_reason_that_names_the_receipt_is_kept"),
+    ("the mark with it", S, 'ended = {"finished_as": to} if to in atr.OVER else {}', "ended = {}", T + "test_a_receipt_canceled_there_is_written_down_once_and_the_record_stays"),
     ("a step kept for the app", MF, '     "action": "PP ATR Leave to the store",\n     "next_state": "PP ATR Left to the store",\n     "allowed": "PP ATR Integration",\n     "allow_self_approval": 1,\n     "condition": "by_the_app",',
      '     "action": "PP ATR Leave to the store",\n     "next_state": "PP ATR Left to the store",\n     "allowed": "PP ATR Integration",\n     "allow_self_approval": 1,', M + "test_the_steps"),
     ("told while the stock is wrong", MF, '   "name": "PP ATR Transfer whose stock is wrong (bell)",\n   "document_type": "PP ATR Transfer",\n   "event": "Value Change",\n   "value_changed": "undo_owed"', '   "name": "PP ATR Transfer whose stock is wrong (bell)",\n   "document_type": "PP ATR Transfer",\n   "event": "Value Change",\n   "value_changed": "note"', M + "test_who_is_told_of_what_by_mail_and_by_the_bell_apart"),

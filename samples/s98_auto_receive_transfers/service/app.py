@@ -77,6 +77,7 @@ MOST = 50                            # shipments one pass takes at one retailer;
 PAGE = 200                           # shipments read at a time while looking for them
 NEEDS_S = 200                        # a shipment is begun only with this much time left, so none is left half done
 STILL_S = 300                        # a post that gave no answer may still be booking: looked for this long after
+WAITS = datetime.timedelta(days=31)            # how long a shipment left to people is looked at for their own receipt
 LOOK_AGAIN = datetime.timedelta(days=1)        # how long a receipt is looked at for a second one
 CANCELED_SINCE = datetime.timedelta(days=7)    # how far back canceled receipts are read
 SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the clock a site keeps when its setup never set one
@@ -238,7 +239,7 @@ class Pass:
     def move(self, rec: dict, to: str, **put) -> None:
         """One of the app's own steps. Where the retailer's own step stands in the way, the site refuses it: what happened is written
         down all the same, and the record stays where they put it."""
-        ended = {"finished_as": to} if to in (atr.LEFT, atr.CANCELED_STATE) else {}
+        ended = {"finished_as": to} if to in atr.OVER else {}
         try:
             self.site.update(atr.RECORD, rec["name"], {"workflow_state": atr.state(to), **ended, **put})
         except SiteError as e:
@@ -423,7 +424,7 @@ class Pass:
     # ── what earlier passes left ──
 
     def follow(self) -> None:
-        for step in (self.unanswered, self.owed, self.second_look, self.canceled):
+        for step in (self.handed, self.unanswered, self.owed, self.second_look, self.canceled):
             step()
 
     def each(self, records: list, act) -> None:
@@ -462,7 +463,7 @@ class Pass:
 
     def second_look(self) -> None:
         """The last day's receipts, answered or not: did somebody receive one of those shipments by hand in the same moment, or enter a count dated before it was received?"""
-        recent = self.records(["receipt", "is", "set"], ["undo_owed", "=", 0], ["finished_as", "not in", [atr.LEFT, atr.CANCELED_STATE]],
+        recent = self.records(["receipt", "is", "set"], ["undo_owed", "=", 0], ["finished_as", "not in", list(atr.OVER)],
                               ["received_on", ">=", (self.now - LOOK_AGAIN).strftime(atr.STAMP)])
         if not recent:
             return
@@ -494,7 +495,19 @@ class Pass:
         def write(rec):
             other = atr.by_hand(self.receipts([rec["shipment"]]).get(rec["shipment"]) or [], rec["owner"])
             self.undone(rec, (atr.CANCELED_AND_RECEIVED if other else atr.CANCELED).format(receipt=rec["receipt"], other=other))
-        self.each([r for r in self.records(["name", "in", sorted(gone)], ["receipt", "is", "set"]) if r["finished_as"] not in (atr.LEFT, atr.CANCELED_STATE) and r["receipt"] == gone[r["shipment"]]], write)
+        self.each([r for r in self.records(["name", "in", sorted(gone)], ["receipt", "is", "set"]) if r["finished_as"] not in atr.OVER and r["receipt"] == gone[r["shipment"]]], write)
+
+    def handed(self) -> None:
+        """Shipments left to people, or in transit again, that people have received whole since: the list then shows what still waits."""
+        left = self.records(["finished_as", "in", [atr.LEFT, atr.CANCELED_STATE]], ["creation", ">=", (self.now - WAITS).strftime(atr.STAMP)])
+        whole = {r["name"] for r in self.site.rows(ENTRY, ["name"], [["name", "in", [r["shipment"] for r in left]], ["per_transferred", ">=", 100]])} if left else set()
+        every = self.receipts(sorted(whole))
+
+        def write(rec):
+            receipt = atr.by_hand(every.get(rec["shipment"]) or [], rec["owner"])
+            if receipt:
+                self.move(rec, atr.HANDED, **({} if receipt in (rec["why"] or "") else {"why": atr.SINCE.format(receipt=receipt)}))
+        self.each([r for r in left if r["shipment"] in whole], write)
 
     def undone(self, rec: dict, why: str) -> None:
         self.move(rec, atr.CANCELED_STATE, undo_owed=0, why=why)

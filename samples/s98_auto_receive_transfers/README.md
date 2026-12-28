@@ -68,7 +68,7 @@ The tests: `python3 -m unittest discover -s samples/s98_auto_receive_transfers/t
 - Set a store to 1 hour, starting today, and name yourself.
 - Make a **Material Request** for that store (*Material Transfer*), submit it, and choose **Create**, then **Material Transfer (In Transit)**. Pick a transit warehouse and submit the entry.
 - After an hour and at most 15 minutes the store has the goods, and your bell says so. Open the record and choose **All arrived**.
-- Send another, and cancel its receipt in Desk once it is received. The next pass moves the record to *Receipt canceled*, and the shipment is in transit again.
+- Send another, and cancel its receipt in Desk once it is received. The next pass moves the record to *Receipt canceled*, and the shipment is in transit again. Receive it by hand, and the pass after moves it to *Received by hand*.
 
 ## What it does not do
 

@@ -273,6 +273,43 @@ class UndoTest(Shop):
         self.assertEqual((self.s.receipts(self.n), self.s.calls.count(("PUT", app.ENTRY))), ([hand], 0))
 
 
+class HandedTest(Shop):
+    """A shipment the app left to people, and what they did with it."""
+
+    def setUp(self):
+        super().setUp()
+        self.s.count("rake")
+        self.s.work()
+        self.stands(("Left to the store", "Left to the store", 0), [], 0)
+
+    def test_received_whole_by_hand_since(self):
+        hand = self.s.by_hand(self.n)
+        self.s.later()
+        self.stands(("Received by hand", "Received by hand", 1), [hand])
+        self.assertEqual(self.why, atr.SINCE.format(receipt=hand))
+        before = len(self.s.moves)
+        self.s.later()
+        self.s.cancel(hand)
+        self.s.later()
+        self.assertEqual(len(self.s.moves), before)                    # said once, and no receipt of the app's to look after
+
+    def test_in_part_or_not_yet_it_still_waits(self):
+        self.s.by_hand(self.n, submit=False)
+        self.s.later()
+        self.assertEqual(self.s.at(self.n)[0], "Left to the store")
+        self.s.by_hand(self.n, qty=2)
+        self.s.later()
+        self.assertEqual((self.s.at(self.n)[0], self.why.startswith(KEENE)), ("Left to the store", True))
+
+    def test_a_reason_that_names_the_receipt_is_kept(self):
+        n = self.s.ship([{"item": "bulb", "qty": 1}])
+        self.s.before[("POST", app.ENTRY)] = lambda: self.s.by_hand(n)
+        self.s.work()
+        why = self.s.record(n)["why"]
+        self.s.later()
+        self.assertEqual((self.s.at(n)[0], self.s.record(n)["why"]), ("Received by hand", why))
+
+
 class StepsTest(Shop):
     """The retailer changes the workflow: a state of its own before the app's last one, and one after it."""
 

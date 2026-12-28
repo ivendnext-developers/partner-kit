@@ -75,6 +75,8 @@ Canceling takes *Write* and *Cancel* on *Stock Entry*, and for batch or serial g
 - **The app's steps are its own:** `"condition": "by_the_app"` ([a step only your app takes](approvals.md#a-step-only-your-app-takes)).
 - **A mark on every ending,** `finished_as`, so a record that the customer moves on after your last state stays finished.
 - **Copy the goods onto the record.** A manager who is held to one store can't open a stock entry whose lines name the transit warehouse.
+- **Close what people did themselves.** Once somebody has received a shipment that was left to them, move its record to *Received by hand*. *Left to the store* then lists what still waits, and nothing else.
+- **Let the manager take it back.** A tin that was missing turns up behind the counter an hour later. *All arrived* is there after *Something is missing or wrong* too, and the stock controller is told, who may have corrected the stock already.
 - **Tell people by two notifications, not one.** With *Send System Notification* ticked on an e-mail notification, a site with no outgoing e-mail account sends neither.
 
 ## Change the steps
@@ -83,7 +85,7 @@ The administrator can add a step of the customer's own, such as an area manager'
 
 1. In Desk, search for **Workflow** and open *Auto-received transfer*.
 2. Under **Document States** add the new state, with **Only Allow Edit For** the role that takes it.
-3. Under **Transitions**, in both rows of *All arrived*, change the next state to the new one. Add a row from the new state to *Checked* with the action *Approve*, and one back to *To check*.
+3. Under **Transitions**, in every row of *All arrived* (three), change the next state to the new one. Add a row from the new state to *Checked* with the action *Approve*, and one back to *To check*.
 4. Give that role **Read** and **Write** on *Auto-received transfer* in **Role Permissions Manager**, if it has none.
 5. For a state after *Checked*, give it the same **Update Field** and **Update Value** as *Checked*.
 

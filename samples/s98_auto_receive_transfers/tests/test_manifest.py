@@ -75,17 +75,18 @@ class ManifestTest(unittest.TestCase):
         steps = {(OWN(t["state"]), OWN(t["action"]), OWN(t["next_state"]), t["allowed"]) for t in self.w["transitions"]}
         self.assertEqual(steps, {("Receiving", "Received", "To check", atr.ROLE), ("Receiving", "Leave to the store", "Left to the store", atr.ROLE), ("To check", "All arrived", "Checked", "Retail Manager"),
                                  ("To check", "All arrived", "Checked", "Stock Manager"), ("To check", "Something is missing or wrong", "Missing or wrong", "Retail Manager"),
-                                 ("Checked", "Something is missing or wrong", "Missing or wrong", "Retail Manager"), ("Missing or wrong", "Stock corrected", "Corrected", "Stock Manager"),
-                                 *((s, "Note the canceled receipt", "Receipt canceled", atr.ROLE) for s in ("To check", "Checked", "Missing or wrong", "Corrected"))})
+                                 ("Checked", "Something is missing or wrong", "Missing or wrong", "Retail Manager"), ("Missing or wrong", "All arrived", "Checked", "Retail Manager"), ("Missing or wrong", "Stock corrected", "Corrected", "Stock Manager"),
+                                 *((s, "Note the canceled receipt", "Receipt canceled", atr.ROLE) for s in ("To check", "Checked", "Missing or wrong", "Corrected")),
+                                 *((s, "Note the receipt by hand", "Received by hand", atr.ROLE) for s in ("Left to the store", "Receipt canceled"))})
         for t in self.w["transitions"]:                                                              # the Administrator holds every role: the app's own steps are kept for its user
             self.assertEqual(t.get("condition"), "by_the_app" if t["allowed"] == atr.ROLE else None)
 
     def test_every_ending_has_its_mark_and_no_other_state_has_one(self):
         marks = {OWN(s["state"]): (s["update_field"], s.get("update_value")) for s in self.w["states"]}
         self.assertEqual(marks, {n: ("finished_as", None if n in ("Receiving", "To check", "Missing or wrong") else n) for n in marks})
-        self.assertEqual(len(marks), 7)
+        self.assertEqual(len(marks), 8)
         self.assertEqual({OWN(s["state"]): s["allow_edit"] for s in self.w["states"]}, {"Receiving": atr.ROLE, "To check": "Retail Manager", "Left to the store": atr.ROLE, "Checked": "Retail Manager", "Missing or wrong": "Stock Manager",
-                                                                                    "Corrected": atr.ROLE, "Receipt canceled": atr.ROLE})       # who can type the note is who is asked for it
+                                                                                    "Corrected": atr.ROLE, "Receipt canceled": atr.ROLE, "Received by hand": atr.ROLE})       # who can type the note is who is asked for it
         self.assertEqual((self.f[atr.RECORD]["finished_as"]["hidden"], self.f[atr.RECORD]["finished_as"]["no_copy"]), (1, 1))
 
     def test_missing_says_what(self):
@@ -103,12 +104,12 @@ class ManifestTest(unittest.TestCase):
             a, b = pair["e-mail)"], pair["bell)"]
             self.assertEqual({k: v for k, v in a.items() if k not in ("name", "channel")}, {k: v for k, v in b.items() if k not in ("name", "channel")})
         to = {n: [next(iter(r.values())) for r in p["bell)"]["recipients"]] for n, p in by.items()}
-        self.assertEqual(to, {"Transfer received automatically": ["user,told"], "Transfer left to the store": ["user,told"], "Transfer whose receipt was canceled": ["user,told"], "Transfer whose stock is wrong": ["user,told", "Stock Manager"],
-                              "Transfer with something missing or wrong": ["Stock Manager"], "Transfer nobody has answered": ["Stock Manager"]})
+        self.assertEqual(to, {"Transfer received automatically": ["user,told"], "Transfer left to the store": ["user,told", "Stock Manager"], "Transfer whose receipt was canceled": ["user,told"], "Transfer whose stock is wrong": ["user,told", "Stock Manager"],
+                              "Transfer with something missing or wrong": ["Stock Manager"], "Transfer found complete after all": ["Stock Manager"], "Transfer nobody has answered": ["Stock Manager"]})
         when = {n: tuple(p["bell)"].get(k) for k in ("event", "value_changed", "datetime_changed", "minutes_offset", "condition")) for n, p in by.items()}
         moved = lambda s, more="": ("Value Change", "workflow_state", None, None, f'doc.workflow_state == "{atr.state(s)}"{more}')       # noqa: E731
         self.assertEqual(when, {"Transfer received automatically": moved("To check", " and not doc.undo_owed"), "Transfer left to the store": moved("Left to the store"), "Transfer whose receipt was canceled": moved("Receipt canceled"),
-                                "Transfer whose stock is wrong": ("Value Change", "undo_owed", None, None, "doc.undo_owed"), "Transfer with something missing or wrong": moved("Missing or wrong"),
+                                "Transfer whose stock is wrong": ("Value Change", "undo_owed", None, None, "doc.undo_owed"), "Transfer with something missing or wrong": moved("Missing or wrong"), "Transfer found complete after all": moved("Checked", " and doc.note"),
                                 "Transfer nobody has answered": ("Minutes After", None, "received_on", 2880, "not doc.finished_as")})
         self.assertFalse([n["name"] for n in M["notifications"] if atr.state("Receiving") in (n.get("condition") or "") or n["event"] == "New"])     # nobody is told of a shipment still being received
 
