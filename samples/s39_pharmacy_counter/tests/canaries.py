@@ -267,6 +267,8 @@ CANARIES = [
     ("a delivery made from an invoice is in the chain", RX, '("against_sales_invoice", "si_detail"), ', "",
      R + "Shapes.test_a_desk_check_reads_stock_qty_parents_and_the_apps_fields"),
     # the manifest
+    ("the dispensary's check is sent the cashier", "manifest.json", '/rxc/dispensary/fills-address",\n   "timeout_seconds": 5,\n   "send_cashier": 1,', '/rxc/dispensary/fills-address",\n   "timeout_seconds": 5,',
+     M + "test_each_service_that_asks_who_sells_is_sent_the_cashier_and_no_other"),
     ("the dispensary refuses when down", "manifest.json", '"down_answer": "refuse",\n   "settings": {\n    "fill_attributes"',
      '"down_answer": "allow_and_flag",\n   "settings": {\n    "fill_attributes"',
      M + "test_nine_services_with_the_designs_down_answers"),

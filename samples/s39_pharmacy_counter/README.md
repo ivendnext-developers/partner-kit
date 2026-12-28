@@ -87,6 +87,13 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.4.3
+
+- **The manifest asks for the cashier's sign-in name** (0.4.1: `send_cashier` on the two till checks and the two dose services). From release 27.1.0 a new install sends it only to a service whose manifest asks. Without it every pharmacist reads *Only a pharmacist may sell this*, and no dose is filled. Release 26.12.0 takes the key and sends the name as before.
+- **In a copy, add the key to the same four entries before you publish for release 27.1.0.** The app never reads a customer's phone or email, so it does not ask for them.
+- On release 26.12.0 the update clears *May ask for a manager's approval* on the two till checks, without a word. This app never asks for one. If you added a rule that does, tick it again after the update.
+- The service did not change.
+
 ### 1.4.2
 
 - **An order at the till counts for as long as it stands, on every release.** On release 26.12.0 the till books an order placed on its order screen, and a layaway plan, with no sale reference; from release 27.1.0 it books them with one, and the service reads both. Up to 1.4.1 the service read such an order as a sale nobody paid for and released it when its POS day closed: the next day a prescription for one fill was dispensed again, a patient at a cap bought again, and the order left the *Prescriptions register*. The service now finds each order by its quantities and its POS day (or, for a layaway whose cash deposit another till takes, another of the patient's days), and reads from its Sales Order what still stands. An order released by an earlier version counts again at the patient's next check.
