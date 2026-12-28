@@ -59,7 +59,7 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 import telecom  # noqa: E402
-from shop import Shop, ShopError  # noqa: E402
+from shop import KeyRefused, Shop, ShopError  # noqa: E402
 
 KEY, CHECK = "plans", "plans"            # the till key's and the check's keys in the manifest
 PLANS, CHECKS = "/tel/plans", "/tel/check"
@@ -120,7 +120,7 @@ class Service:
 
     def shop(self, who: dict, timeout: float = READ_TIMEOUT):
         if not who.get("key"):
-            raise ShopError(0, "the retailer has not handed over its app user's key")
+            raise KeyRefused(0, "the retailer has not handed over its app user's key")
         return self.opener(who["url"], who["key"], who["secret"], timeout)
 
     def settings(self, t) -> dict:
@@ -138,8 +138,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or not any(verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a retailer the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(self.till_key if route == PLANS else CHECK)
+        if testcall.is_test(headers):               # checked as a real call; no sale is judged, only whether one could be
+            return testcall.answer(self.till_key if route == PLANS else CHECK, lambda: self.settings(self.shop(who)), KeyRefused)
         try:
             body = json.loads(raw)
             ctx = body["context"]

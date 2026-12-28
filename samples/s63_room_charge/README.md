@@ -54,6 +54,11 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 
 ## Versions
 
+### 0.1.10
+
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings (the hotel system is not asked), with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a sale is answered has not changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 0.1.9
 
 - **A sale's customer, cashier and items stay on the retailer's site.** Up to 0.1.8 the worker opened every till sale and return of the site whole, before it knew whether a room had paid: the customer's name, tax ID, phone, e-mail and address, the cashier's sign-in name and each item's cost reached the service (it kept none of them). It now asks for named fields only. Of every sale: its number, state, store, date and currency, whether it is a return and of which sale, its tip and round-up, and each payment's mode, amount, type and place in the list. Of a sale that a room may have paid, also *Room*, *Guest*, *Folio* and *Tip*, and no other sale detail.

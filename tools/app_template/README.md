@@ -11,6 +11,8 @@ A small service that does what every deployable app does ([Publish your app](../
 | `service/core.py` | **your logic**: a pure function, `answer(context)`, no web code, no iVendNext |
 | `service/app.py` | the web part: signature check, health address, one log line per call, clean stop, secret rotation |
 | `service/shops.py` | many retailers: the handshake (`/ivendnext/connect`, `/ivendnext/disconnect`), the library key check, and the retailers kept in a file |
+| `service/testcall.py` | the test call (*Test connection*): answered with no sale and nothing written. Give `answer` your point's reads of the site, and a key it refuses shows there |
+| `service/keepopen.py` | a site's address that keeps its connections open while one call is answered, for a service that makes several reads |
 | `service/function.py` | on CitiXsys hosting, an app that only answers presses runs as a function, run only when called: this turns the load balancer's call into `handle` and back ([chapter 1a](../../guide/01a_how_it_all_works.md)) |
 | `service/dynamo.py` | on CitiXsys hosting: the retailers kept in the app's own encrypted table, with the standard library only |
 | `service/ed25519.py` | the key's signature check (RFC 8032's reference code), so the template needs no package |

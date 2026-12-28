@@ -27,6 +27,7 @@ import rooms  # noqa: E402
 import worker  # noqa: E402
 import check  # noqa: E402  (the kit's contract checker)
 from fake_shop import POST, SET, STORE, FakeFeed, FakeShop, hotel_shop, sale  # noqa: E402
+from reading_point import ReadingPoint  # noqa: E402
 
 SECRET = "check-secret"
 MODE = "Room Charge"
@@ -1193,6 +1194,19 @@ class TheManifest(unittest.TestCase):
         seen |= {r for a in self.m.get("desk_actions") or [] for r in a.get("roles") or []} | {"PP RMC Auditor"}
         self.assertEqual(sorted(seen - set(en)), [])
         self.assertTrue(all(w and not w.startswith(self.m["prefix"]) for w in en.values()))
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {app.ROUTE: (app.CHECK, "check-s")}
+    READS = {app.ROUTE: {"PP RMC Settings"}}
+
+    def make(self, url):
+        return app.Service({"IVN_SHOP_URL": url, "IVN_SHOP_KEY": "k:s", "IVN_CHECK_SECRET": "check-s"})
+
+    @staticmethod
+    def no_key(caller):
+        return {**caller[0], "key": ""}, caller[1]
 
 
 if __name__ == "__main__":

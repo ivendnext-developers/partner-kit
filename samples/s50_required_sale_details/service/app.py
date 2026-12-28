@@ -45,6 +45,7 @@ RSD_PREFIX (default PP RSD; IVENDNEXT RSD for the library's app) · PORT (defaul
 from __future__ import annotations
 
 import datetime
+import copy
 import http.client
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -81,8 +82,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The retailer answered 401 or 403 to the app's user key (a key withdrawn, a user disabled, a right not given): judged as
-    the retailer unreadable, but logged by its own name, so a partner can tell it from an outage."""
+    """The retailer has handed over no key yet, or answered 401 or 403 to it (a key withdrawn, a user disabled, a right not given):
+    judged as the retailer unreadable, but named apart: *Test connection* then says to press *Connect again*."""
 
 
 class FieldMissing(ShopUnreadable):
@@ -205,7 +206,7 @@ class Service:
         ``None``: it could not be read), read at the same time (each read has its own timeout, so two in a row could
         outrun the check's 3 s) and kept RULES_TTL seconds for that retailer and that key."""
         if not shop:
-            raise ShopUnreadable("the retailer has not handed over its integration user's key")
+            raise KeyRefused("the retailer has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
         with self.lock:
             hit = self.kept.get(name)
@@ -265,6 +266,21 @@ class Service:
             at = zoneinfo.ZoneInfo(SITE_DEFAULT_ZONE)
         return datetime.datetime.fromtimestamp(self.now(), at).date()
 
+    def readable(self, name: str, shop: dict | None):
+        """Raises unless a sale could be judged now: the rules, the tree and the setting, with nothing kept from the last minute;
+        and, where the retailer lists its buyers, what that asks for, of a customer and a store that nobody has."""
+        now = copy.copy(self)
+        now.kept = {}
+        setting = now.rules(name, shop)[2]
+        url, key = shop["url"], shop["key"]
+        if setting is None:                             # the rules leave it out when it cannot be read: this says why
+            setting = self.api.setting(url, key, self.prefix)
+        if setting[0]:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                for read in [pool.submit(self.api.methods, url, key), pool.submit(self.api.listed, url, key, self.prefix),
+                             pool.submit(self.api.people, url, key, self.prefix, "-"), pool.submit(self.api.store_zone, url, key, "-")]:
+                    read.result()
+
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:
             return 404, {"error": "not found"}
@@ -275,8 +291,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(details.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(KEY, lambda: self.readable(name, shop), KeyRefused)
         try:
             ctx = details.check_context(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too

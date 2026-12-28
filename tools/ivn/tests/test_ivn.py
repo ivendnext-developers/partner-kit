@@ -999,12 +999,11 @@ class TestLocal(Base):
             self.addCleanup(p.stop)
 
     def test_test_local_answers_on_the_laptop_with_the_test_secret(self):  # ⭐ UX-144 (J3-10)
-        folder = combine.combine(["s23"], "ACME LOC", self.work)
-        self.in_app(folder)
+        self.in_app(combine.combine(["s20"], "ACME LOC", self.work))  # its service reads no site
         rc, out = self.run_ivn("test", "--local")
         self.assertEqual(rc, 0, out)
         self.assertIn("Tested on http://localhost:8000 with the test secret in .env.local.", out)
-        self.assertRegex(out, r"guard\s+a check at Pay\s+Passed  \d+\.\d+ s")
+        self.assertRegex(out, r"Passed  \d+\.\d+ s")
 
     def test_an_app_that_reads_the_site_passes_with_none_connected(self):  # S18 1.3.0 answers 403: no key, the secret is right
         self.in_app(combine.combine(["s18"], "ACME LOC", self.work))
