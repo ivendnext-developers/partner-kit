@@ -29,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
 import app  # noqa: E402
+import dutyfree  # noqa: E402
 import shops  # noqa: E402
 from test_counted import back, doc, hand_over, order  # noqa: E402
 from test_rules import GROUPS, NOW, PASS, SETTINGS, bcbp, context, leg, line  # noqa: E402
@@ -354,15 +355,30 @@ class OneShop(unittest.TestCase):
         self.api.down = True
         self.assertEqual(self.check(context())[0], 503)
 
-    def test_a_refused_key_refuses_the_sale_in_words(self):
-        self.api.refuse = True
-        self.assertEqual(self.check(context()), (200, {"verdict": "refuse", "reason": app.KEY_REFUSED}))
-        self.assertTrue(len(app.KEY_REFUSED) <= 140)
-        self.assertIn("your store", app.KEY_REFUSED)
+    def try_connection(self):
+        raw = b'{"test":1}'          # the site's own Test connection
+        return self.svc.answer("/dfa/check", {**signed(raw, CHECK), "X-iVendNext-Test": "1"}, raw)
 
-    def test_the_sales_read_alone_refused_refuses_a_limited_sale_only(self):
+    def test_a_refused_key_is_down_never_a_verdict(self):
+        self.api.refuse = True
+        self.assertEqual(self.check(context()), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.verdict(context(pass_text="")), {"verdict": "refuse", "reason": dutyfree.NO_PASS})     # needs no read
+        self.assertEqual(self.try_connection(), (403, {"error": app.NOT_CONNECTED}))
+        self.api.refuse = False                       # Connect again: the allowance holds at once, nothing of the refusal is kept
+        self.api.sales = [doc("POS-1", "Sale", 4)]
+        self.assertEqual(self.verdict(context())["verdict"], "refuse")
+
+    def test_a_test_call_passes_only_where_a_sale_could_be_judged(self):
+        self.assertEqual(self.try_connection(), (200, {"test": "ok", "point": app.KEY}))
+        self.assertEqual(sorted(c[0] for c in self.api.calls), ["earlier", "groups", "items", "settings"])
+        self.assertEqual([c[3:] for c in self.api.calls if c[0] in ("items", "earlier")], [(("",),), ("PP DFA Boarding Pass", "-")])     # nothing is anybody's
+        self.api.down = True
+        self.assertEqual(self.try_connection()[0], 503)
+
+    def test_the_sales_read_alone_refused_is_down_for_a_limited_sale_only(self):
         self.api.refuse_sales = True
-        self.assertEqual(self.check(context()), (200, {"verdict": "refuse", "reason": app.KEY_REFUSED}))
+        self.assertEqual(self.check(context()), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.try_connection(), (403, {"error": app.NOT_CONNECTED}))
         self.assertEqual(self.verdict(context([line("BREAD", "Food", 1)])), {"verdict": "allow"})
 
     def test_groups_that_are_not_records_are_a_503(self):
@@ -417,8 +433,11 @@ class ManyShops(unittest.TestCase):
         self.assertEqual(self.check("check-a", "shop-z.ivendnext.com")[0], 401)
         self.assertEqual(self.check("check-a", None)[0], 401)
 
-    def test_a_shop_without_its_integration_key_is_a_503(self):
-        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com")[0], 503)
+    def test_a_shop_without_its_integration_key_is_down_never_a_verdict(self):
+        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com"), (403, {"error": app.NOT_CONNECTED}))
+        h = {**signed(b"{}", "check-c", site="shop-c.ivendnext.com"), "X-iVendNext-Test": "1"}
+        self.assertEqual(self.svc.answer("/dfa/check", h, b"{}"), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.api.calls, [])
 
     def test_the_settings_are_kept_per_shop(self):
         self.check("check-a", self.A)
@@ -682,7 +701,7 @@ class TestCall(unittest.TestCase):
     BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
 
     def setUp(self):
-        self.svc = app.Service(ONE)
+        self.svc = app.Service(ONE, api=Api(), now=lambda: NOW)       # a test call reads the site as a sale does, and judges nothing
         # route -> (the point's key as the site knows it, its secret)
         self.routes = {app.ROUTE: (app.KEY, CHECK)}
 

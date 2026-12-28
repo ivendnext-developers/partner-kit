@@ -68,6 +68,12 @@ The same service answers both releases, and the retailer sets nothing.
 
 ## Versions
 
+### 1.4.0
+
+- **When the site refuses the app's key, the customer's own setting decides.** With the key withdrawn, the app's user switched off or a right taken away, the service refused every sale with a boarding pass itself, so *When the service is down* could not let one go on. It now answers 403, before the key arrives too, and the site treats that as the service being down. A sale with no boarding pass is refused as before: that needs no read. ⚠ With the setting that the manifest ships (the sale goes on, flagged), an allowance is then not judged until somebody presses **Connect again**: *Sales to review* lists each sale.
+- **Test connection** passes only where a sale could be judged: it reads the settings and the item groups, and asks for no item and for the sales on a pass that nobody holds. Before, it passed with a refused key.
+- The service alone: in a copy, take `service/app.py` and `tests/` again. The manifest is unchanged (0.2.6).
+
 ### 1.3.0
 
 - **A fair swap at the allowance goes through, from release 27.1.0.** The check now receives what an exchange gives back (`exchange_of`), and the service takes it off the count when the original sale is on the same pass. An exchange on release 26.12.0 is answered as before.

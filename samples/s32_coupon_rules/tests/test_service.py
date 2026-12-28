@@ -77,6 +77,8 @@ class Api:
     def oldest(self, url, key, doctype, fields, filters, limit):
         self.calls.append(("oldest", url, key, doctype, fields, filters, limit))
         self._gate()
+        if self.refuse_count:
+            raise app.KeyRefused("403")
         orders = ["transaction_mode", "=", "Order"] in filters
         return getattr(self, "oldest_by", {}).get("Order" if orders else "Sale" if doctype == "POS Invoice" else doctype, [])
 
@@ -97,6 +99,10 @@ class OneShop(unittest.TestCase):
     def check(self, ctx, secret=CHECK, ts=None):
         raw = raw_of(ctx)
         return self.svc.answer("/cpn/check", signed(raw, secret, ts), raw)
+
+    def try_connection(self):
+        raw = b'{"test":1}'          # the site's own Test connection
+        return self.svc.answer("/cpn/check", {**signed(raw, CHECK), "X-iVendNext-Test": "1"}, raw)
 
     def test_a_returning_customer_is_refused_a_first_purchase_coupon(self):
         self.api.sales_by = {"https://shop.example": {("POS Invoice", "CUST-1"): 2}}
@@ -165,9 +171,10 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.check(context(["STAFF15"], group="Staff")), (200, {"verdict": "allow"}))
         self.assertEqual(self.check(context(["STAFF15"], group="Retail"))[1]["verdict"], "refuse")
 
-    def test_the_count_alone_refused_refuses_the_coupon_in_words(self):
+    def test_the_sales_alone_refused_is_down_for_a_first_purchase_coupon_only(self):
         self.api.refuse_count = True
-        self.assertEqual(self.check(context(["WELCOME10"])), (200, {"verdict": "refuse", "reason": app.KEY_REFUSED}))
+        self.assertEqual(self.check(context(["WELCOME10"])), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.try_connection(), (403, {"error": app.NOT_CONNECTED}))
         self.assertEqual(self.check(context(["STAFF15"], group="Staff")), (200, {"verdict": "allow"}))   # no count needed
 
     def test_a_group_coupon_is_judged_from_the_rules(self):
@@ -228,10 +235,21 @@ class OneShop(unittest.TestCase):
         self.api.oldest = down
         self.assertEqual(self.check(context(["WELCOME10"]))[0], 503)
 
-    def test_a_refused_key_refuses_a_ruled_coupon_in_words(self):
+    def test_a_refused_key_is_down_never_a_verdict(self):
         self.api.refuse = True
-        self.assertEqual(self.check(context(["WELCOME10"])), (200, {"verdict": "refuse", "reason": app.KEY_REFUSED}))
-        self.assertTrue(len(app.KEY_REFUSED) <= 140)
+        self.assertEqual(self.check(context(["WELCOME10"])), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.check(context(["NO-RULE"])), (403, {"error": app.NOT_CONNECTED}))     # which coupons have a rule is not known
+        self.assertEqual(self.check(context([])), (200, {"verdict": "allow"}))
+        self.assertEqual(self.try_connection(), (403, {"error": app.NOT_CONNECTED}))
+        self.api.refuse = False                       # Connect again: the rules hold at once, nothing of the refusal is kept
+        self.assertEqual(self.check(context(["STAFF15"], group="Retail"))[1]["verdict"], "refuse")
+
+    def test_a_test_call_passes_only_where_a_sale_could_be_judged(self):
+        self.assertEqual(self.try_connection(), (200, {"test": "ok", "point": app.KEY}))
+        self.assertEqual({(c[0], c[3]) for c in self.api.calls}, {("rules", "PP CPN"), ("oldest", "POS Invoice"), ("oldest", "Sales Invoice")})
+        self.assertTrue(all(["customer", "=", ""] in c[5] for c in self.api.calls if c[0] == "oldest"))      # nobody's sales
+        self.api.down = True
+        self.assertEqual(self.try_connection()[0], 503)
 
     def test_rules_that_are_not_records_are_a_503(self):
         self.api.rules_by = {"https://shop.example": None}
@@ -278,8 +296,11 @@ class ManyShops(unittest.TestCase):
         self.assertEqual(self.check("check-a", "shop-z.ivendnext.com")[0], 401)
         self.assertEqual(self.check("check-a", None)[0], 401)
 
-    def test_a_shop_without_its_integration_key_is_a_503(self):
-        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com")[0], 503)
+    def test_a_shop_without_its_integration_key_is_down_never_a_verdict(self):
+        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com"), (403, {"error": app.NOT_CONNECTED}))
+        h = {**signed(b"{}", "check-c", site="shop-c.ivendnext.com"), "X-iVendNext-Test": "1"}
+        self.assertEqual(self.svc.answer("/cpn/check", h, b"{}"), (403, {"error": app.NOT_CONNECTED}))
+        self.assertEqual(self.api.calls, [])
 
     def test_a_shop_without_its_key_and_no_coupon_is_still_allowed(self):
         raw = raw_of(context([]))
@@ -474,7 +495,7 @@ class TestCall(unittest.TestCase):
     BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
 
     def setUp(self):
-        self.svc = app.Service(ONE)
+        self.svc = app.Service(ONE, api=Api())       # a test call reads the site as a sale does, and judges nothing
         # route -> (the point's key as the site knows it, its secret)
         self.routes = {app.ROUTE: (app.KEY, CHECK)}
 
