@@ -1001,9 +1001,11 @@ class ReadersUnderTheirNames(Base):
         self.assertRegex(out.splitlines()[0], r"^Made\. 2 samples, 1 app\. CHECK GREEN · (\d+) tests run, \1 passed\.$")
 
     def test_checks_that_read_the_site_pass_with_no_site_connected(self):
-        """S18, S32 and S36 answer a test call 403 while the app has no key of the site, as here."""
-        folder, out = self.make(["s18_rule_guard", "s32_coupon_rules", "s36_duty_free"], test=True)
-        self.assertRegex(out.splitlines()[0], r"^Made\. 3 samples, 1 app\. CHECK GREEN · (\d+) tests run, \1 passed\.$")
+        """These answer a test call 403 while the app has no key of the site, as here."""
+        for some in (["s18_rule_guard", "s32_coupon_rules", "s36_duty_free"], ["s23_till_guard", "s46_payment_method_rules"], ["s39_pharmacy_counter"]):
+            folder, out = self.make(some, test=True)
+            shutil.rmtree(folder)
+            self.assertRegex(out.splitlines()[0], r"^Made\. (3 samples|2 samples|1 sample), 1 app\. CHECK GREEN · (\d+) tests run, \2 passed\.$")
 
     def test_s52_combines_with_another_reader(self):
         folder, out = self.make(["s22_customer_loyalty", "s52_phone_plans"], test=True)

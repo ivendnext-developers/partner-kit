@@ -60,6 +60,11 @@ python3 standin/telecom_api.py
 
 ## Versions
 
+### 0.3.1
+
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings (the telecom company is not asked), with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. What a sale is answered has not changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 0.3.0
 
 - **An order activates its plan once.** Before, the plan was activated when the order was placed, again for each change of it, and again at the hand-over; the telecom company may bill each one. Now it is activated with the document the customer takes the goods on (`handed_over` in `service/plans.py`). A plan that 0.2.0 already activated on the order is not activated again.

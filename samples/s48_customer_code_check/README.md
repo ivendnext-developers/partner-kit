@@ -52,6 +52,11 @@ ivn try
 
 ## Versions
 
+### 1.2.2
+
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no customer was judged. The test now reads the rules and the customer groups (no code record is made), with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. What a customer is answered has not changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.2.1
 
 - **The manifest asks for the customer's phone and email, and for the cashier's sign-in name** (0.3.1: `send_customer_contact` and `send_cashier` on `on_select`). From release 27.1.0 a new install sends them only to a service whose manifest asks. Without the phone no code is ever sent: the customer is taken off the sale, or let on unasked, as the rule says. Release 26.12.0 takes the keys and sends what it sent before.

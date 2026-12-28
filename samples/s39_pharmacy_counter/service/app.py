@@ -57,17 +57,15 @@ RXC_PREFIX (default PP RXC; IVENDNEXT RXC for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import copy
 import datetime
-import http.client
 import json
 import os
 import signal
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -77,6 +75,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import function  # noqa: E402
+import keepopen  # noqa: E402
 import rxrules  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
@@ -120,6 +119,11 @@ CANDIDATES_MAX = 500   # customers read per record type, oldest first, when list
 BATCH = 50             # customers named in one filter (an address holds the filter)
 DELETES = 6            # deletes in parallel
 DESK_DOCTYPE = {"desk_order": "Sales Order", "desk_delivery": "Delivery Note", "desk_invoice": "Sales Invoice"}
+# what a call at each point reads, for its test call (``Service.readable``): (the app's own record types, the retailer's)
+RULES = (("Pharmacist", "Prescription", "Dispensing", "Patient"), ("Item", "Customer", "POS Profile", "POS Invoice", "POS Opening Entry"))
+DOSES, ERASURE = (("Pharmacist", "Prescription"), ()), (("Erasure", "Settings", "Patient", "Prescription", "Dispensing"), ("Customer",))
+READS = {"dispensary": RULES, "front": RULES, **{k: (RULES[0], (*RULES[1], dt)) for k, dt in DESK_DOCTYPE.items()},
+         "dose": DOSES, "doses": DOSES, "list_due": ERASURE, "erase": ERASURE}
 
 
 class ShopUnreadable(Exception):
@@ -128,13 +132,14 @@ class ShopUnreadable(Exception):
         self.code = code            # the shop's HTTP status, when it answered one
 
 
+class KeyRefused(ShopUnreadable):
+    """The shop has handed over no key yet, or answered 401 or 403 to it: judged as the shop unreadable, but named apart:
+    *Test connection* then says to press *Connect again*."""
+
+
 class Taken(Exception):
-    """Another till took the patient's next dispensing number first."""
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):        # a key never travels to another host
-        return None
+    """Another till took the patient's next dispensing number first; or the connection closed on a reservation, so nobody knows
+    whether it was saved. Either way the patient's dispensings are read again, and one this sale already has is kept."""
 
 
 def _q(name: str) -> str:
@@ -148,22 +153,20 @@ class ShopApi:
               missing=False, timeout=READ_TIMEOUT):
         q = f"?{urllib.parse.urlencode(query)}" if query else ""
         data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(f"{url.rstrip('/')}{path}{q}", data=data, method=method,
-                                     headers={"Authorization": f"token {key}", "Accept": "application/json",
-                                              "Content-Type": "application/json"})
-        try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
-                return json.loads(r.read() or b"{}") or {}
-        except urllib.error.HTTPError as e:
-            code = e.code
-            e.close()
-            if missing and code == 404:
-                return None
-            if method == "POST" and code == 409:
+        try:        # on a connection this call already has open, when there is one (``caller``); a save is never sent twice
+            code, raw = keepopen.send(url, method, path + q, {"Authorization": f"token {key}", "Accept": "application/json",
+                                                              "Content-Type": "application/json"}, data, timeout, again=method != "POST")
+            if 200 <= code < 300:
+                return json.loads(raw or b"{}") or {}
+        except keepopen.ERRORS as e:                                    # a timeout, TLS, a cut connection or answer
+            if method == "POST" and isinstance(e, ConnectionError):     # closed on us: saved or not, reading again says
                 raise Taken() from None
-            raise ShopUnreadable(f"the shop answered {code}", code) from None
-        except (OSError, http.client.HTTPException, ValueError) as e:   # OSError: URLError, timeouts, TLS, a cut
-            raise ShopUnreadable(type(e).__name__) from None             # connection; HTTPException: a cut answer
+            raise ShopUnreadable(type(e).__name__) from None
+        if missing and code == 404:
+            return None
+        if method == "POST" and code == 409:
+            raise Taken()
+        raise (KeyRefused if code in (401, 403) else ShopUnreadable)(f"the shop answered {code}", code)
 
     @staticmethod
     def _data(out, kind):
@@ -223,20 +226,39 @@ class Service:
     # ── who is calling ────────────────────────────────────────────────────────
 
     def caller(self, route_key: str, headers) -> tuple[str, list[str], dict | None]:
-        """(the shop's name for the caches, the secrets this route's call may be signed with, the shop's address and key)."""
+        """(the shop's name for the caches, the secrets this route's call may be signed with, the shop's address, which keeps its
+        connections open while this call is answered, and key)."""
         if not self.app:
-            return "-", [self.secrets[route_key]] if self.secrets.get(route_key) else [], self.shop
+            return ("-", [self.secrets[route_key]] if self.secrets.get(route_key) else [],
+                    {**self.shop, "url": keepopen.Site(self.shop["url"])})
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{route_key}")]
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
-        shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
+        shop = {"url": keepopen.Site(record["url"]), "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
 
     # ── reads ────────────────────────────────────────────────────────────────
 
     def _list(self, shop, *a, **k):
         return self.api.get_list(shop["url"], shop["key"], *a, **k)
+
+    def readable(self, name: str, shop: dict | None, route_key: str):
+        """Raises unless a call at this point could be answered now: each record type it reads (``READS``), asked for the one record
+        that nobody has (a site answers 403 to an app that may not read the type, whatever the record). For a sale and a Desk
+        document also the settings, the groups and the schedules, with nothing kept from the last minute. Not seen here: a *Read* on
+        Item taken away while the site still lets every app list the items' names."""
+        if not shop:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        own, theirs = READS[route_key]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            reads = [pool.submit(self._list, shop, dt, ["name"], [["name", "=", "-"]], limit=1) for dt in (*map(self.dt, own), *theirs)]
+            if own is RULES[0]:
+                now = copy.copy(self)
+                now.kept = {}
+                reads.append(pool.submit(now.basics, name, shop))
+            for read in reads:
+                read.result()
 
     def basics(self, name: str, shop: dict) -> tuple[dict, dict, dict]:
         """(settings, item groups, schedules), kept KEPT_TTL seconds for this shop and this key."""
@@ -1032,14 +1054,14 @@ class Service:
     def press(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         route_key, started = PRESSES[path], self.clock()
         try:
-            _name, secrets, shop = self.caller(route_key, headers)
+            name, secrets, shop = self.caller(route_key, headers)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was done
             return 503, {"error": "unavailable"}
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(rxrules.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):
-            return testcall.answer(route_key)
+        if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             name, user, inputs = rxrules.press_context(json.loads(raw), self.dt("Erasure"))
         except ValueError as e:
@@ -1067,14 +1089,14 @@ class Service:
         medicine on the patient's prescriptions (``rxrules.doses_answer``): the request names no lines."""
         route_key = CAPTURES[path]
         try:
-            _name, secrets, shop = self.caller(route_key, headers)
+            name, secrets, shop = self.caller(route_key, headers)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was read
             return 503, {"error": "unavailable"}
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(rxrules.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):
-            return testcall.answer(route_key)
+        if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             body = json.loads(raw)
             ctx = rxrules.scan_context(body) if route_key == "dose" else rxrules.select_context(body)
@@ -1119,8 +1141,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(rxrules.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(route_key)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             body = json.loads(raw)
             ctx = rxrules.sale_context(body) if point == "check" else rxrules.desk_context(body, self.prefix)

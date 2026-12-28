@@ -6,19 +6,24 @@ import hashlib
 import hmac
 import json
 import os
+import socket
 import sys
 import threading
 import time
 import unittest
+import urllib.parse
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "service"), str(HERE.parent), str(HERE)]
+sys.path.append(str(HERE.parents[2] / "tools" / "contracts"))
 import app  # noqa: E402
 import rxrules as RX  # noqa: E402
 import rxrules  # noqa: E402
 from fake_shop import FakeShop  # noqa: E402
+from reading_point import ReadingPoint  # noqa: E402
 
 P = "PP RXC"
 KEYS = ("dispensary", "front", "desk_order", "desk_delivery", "desk_invoice")
@@ -411,15 +416,11 @@ class People(Base):
         return self.sell(("COLD", "Food", n), customer=customer, sale_ref=sale_ref, route=route)
 
     def test_the_shops_own_refusal_carries_its_status(self):
-        import io
-        import urllib.error
         from unittest import mock
-        for status in (403, 500):
-            refused = urllib.error.HTTPError("https://x", status, "no", {}, io.BytesIO(b"{}"))
-            with mock.patch.object(app.urllib.request, "build_opener", return_value=mock.Mock(open=mock.Mock(side_effect=refused))):
-                with self.assertRaises(app.ShopUnreadable) as e:
-                    app.ShopApi().get_list("https://x", "k:s", "Warehouse", ["custom_cash_customer"])
-            self.assertEqual(e.exception.code, status)
+        for status, kind in ((401, app.KeyRefused), (403, app.KeyRefused), (500, app.ShopUnreadable), (302, app.ShopUnreadable)):
+            with mock.patch.object(app.keepopen, "send", return_value=(status, b"{}")), self.assertRaises(app.ShopUnreadable) as e:
+                app.ShopApi().get_list("https://x", "k:s", "Warehouse", ["custom_cash_customer"])
+            self.assertEqual((e.exception.code, type(e.exception)), (status, kind))
 
     def test_a_stores_own_cash_customer_is_a_walk_in_at_the_till_and_on_the_desk(self):
         self.cold_relief()
@@ -1208,46 +1209,95 @@ class WebServer(unittest.TestCase):
             srv.server_close()
 
 
-class TestCall(unittest.TestCase):
-    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
-    exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;
-    a route the service does not have is 404."""
-    BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
+class Connections(Base):
+    """1.4.4: one call of the till keeps its connections to the site open, over a real web server that answers from the stand-in."""
 
     def setUp(self):
-        self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose", IVN_SECRET_DOSES="secret-doses"))
-        # route -> (the point's key as the site knows it, its secret)
-        self.routes = {p: (k, f"secret-{k}") for p, (k, _point) in app.ROUTES.items()}
-        self.routes.update({p: (k, f"secret-{k}") for p, k in app.CAPTURES.items()})       # 0.2.5's scan
-        self.assertEqual(set(self.routes), set(app.ROUTES) | set(app.CAPTURES))     # every signed point route of the service
+        super().setUp()
+        self.shop.prescription("RX1", "Ann", "AMOX", 21)
+        self.lines, self.cut, test = [], None, self
 
-    def call(self, path, raw, secret, test=True):
-        import base64, hashlib, hmac, time
-        ts = str(int(time.time()))
-        sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
-        h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
-        if test:
-            h["X-iVendNext-Test"] = "1"
-        return self.svc.handle("POST", path, h, raw)
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
 
-    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
-        for path, (key, secret) in self.routes.items():
-            with self.subTest(path):
-                self.assertNotEqual(self.call(path, self.BAD, secret, test=False)[0], 200)   # the handler ran, and refused
-                self.assertEqual(self.call(path, self.BAD, secret), (200, {"test": "ok", "point": key}))   # it did not run
+            def setup(self):
+                super().setup()
+                test.lines.append(self)
 
-    def test_a_mis_signed_test_call_gets_the_real_refusal(self):
-        for path in self.routes:
-            with self.subTest(path):
-                real = self.call(path, self.BAD, "not-the-secret", test=False)
-                self.assertEqual(real[0], 401)
-                self.assertEqual(self.call(path, self.BAD, "not-the-secret"), real)
+            def _any(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"null")
+                at = urllib.parse.urlsplit(self.path)
+                path, q = [urllib.parse.unquote(x) for x in at.path.strip("/").split("/")], dict(urllib.parse.parse_qsl(at.query))
+                try:
+                    if self.command == "POST":
+                        code, out = 200, test.shop.insert("", "", path[2], body)
+                        if test.cut:                    # it did what was asked, and the connection closed before its answer
+                            test.cut = None
+                            self.close_connection = True
+                            return self.connection.shutdown(socket.SHUT_RDWR)
+                    elif self.command == "PUT":
+                        code, out = 200, test.shop.update("", "", path[2], path[3], body)
+                    elif len(path) > 3:
+                        out = test.shop.get_one("", "", path[2], path[3])
+                        code = 200 if out else 404
+                    else:
+                        code, out = 200, test.shop.get_list("", "", path[2], json.loads(q["fields"]), json.loads(q.get("filters", "null")), q.get("parent"),
+                                                            q.get("order_by"), int(q["limit_page_length"]), q.get("group_by"))
+                except app.Taken:
+                    code, out = 409, None
+                data = json.dumps({"data": out}).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            do_GET = do_POST = do_PUT = _any
 
-    def test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404(self):
-        path, (_, secret) = next(iter(self.routes.items()))
-        for wrong in ("/point/nothing", path + "/extra", path.rsplit("/", 1)[0] + "/nothing"):
-            with self.subTest(wrong):
-                self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
+            def log_message(self, *a):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.svc = app.Service({**CONF, "IVN_SHOP_URL": f"http://127.0.0.1:{server.server_port}"}, now=lambda: NOW)
+
+    def test_a_prescription_sale_opens_few_connections(self):
+        self.assertEqual(self.sell(("AMOX", "Rx", 21), rx="RX1"), (200, {"verdict": "allow"}))
+        self.assertGreater(len(self.shop.calls), 14)
+        self.assertLessEqual(len(self.lines), 8)                    # no more than it reads side by side
+        before = len(self.lines)
+        self.sell(("AMOX", "Rx", 21), rx="RX1")
+        self.assertGreater(len(self.lines), before)                 # the next call has its own
+
+    def test_a_reservation_whose_answer_never_came_is_kept_once(self):
+        self.cut = True
+        self.assertEqual(self.sell(("AMOX", "Rx", 21), rx="RX1"), (200, {"verdict": "allow"}))
+        self.assertIsNone(self.cut)
+        self.assertEqual([(d["status"], d["sale_ref"]) for d in self.shop.dispensings()], [("Reserved", "sale-1")])
+        self.assertEqual(len([c for c in self.shop.calls if c[0] == "insert"]), 1)
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {p: (k, f"secret-{k}") for p, k in [*((p, k) for p, (k, _) in app.ROUTES.items()), *app.CAPTURES.items(), *app.PRESSES.items()]}
+    READS = {p: {*(f"{P} {x}" for x in app.READS[k][0]), *app.READS[k][1], *((f"{P} Settings", f"{P} Drug Schedule", "Item Group") if k in dict(app.ROUTES.values()) else ())}
+             for p, (k, _) in ROUTES.items()}
+    DATA = {"Item Group": [{"name": "All Item Groups", "lft": 1, "rgt": 2}]}
+
+    def make(self, url):
+        return app.Service(dict(CONF, IVN_SHOP_URL=url, **{f"IVN_SECRET_{k.upper()}": f"secret-{k}" for k in (*app.CAPTURES.values(), *app.PRESSES.values())}))
+
+    def warm(self):
+        self.svc.basics("-", self.svc.shop)
+
+    def test_the_reads_of_each_point_are_said_whole(self):
+        """What a retailer's administrator takes away shows here only if the point is known to read it."""
+        self.assertEqual(self.READS["/rxc/dispensary/fills-address"] - {f"{P} {x}" for x in (
+            "Settings", "Drug Schedule", "Pharmacist", "Prescription", "Dispensing", "Patient")},
+            {"Item", "Item Group", "Customer", "POS Profile", "POS Invoice", "POS Opening Entry"})
+        self.assertEqual({k: app.READS[k][1][-1] for k in app.DESK_DOCTYPE}, app.DESK_DOCTYPE)
+        self.assertEqual(self.READS["/rxc/dose"], {f"{P} Pharmacist", f"{P} Prescription"})
 
 
 if __name__ == "__main__":

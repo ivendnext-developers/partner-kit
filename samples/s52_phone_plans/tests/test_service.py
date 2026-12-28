@@ -22,6 +22,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 sys.path[:0] = [HERE, os.path.join(SAMPLE, "service"), os.path.join(SAMPLE, "standin")]
+sys.path.append(os.path.join(HERE, "..", "..", "..", "tools", "contracts"))
 import app  # noqa: E402
 import ed25519  # noqa: E402  (the template's, through app.py's path)
 import worker  # noqa: E402
@@ -31,6 +32,7 @@ import plans  # noqa: E402
 import shops  # noqa: E402
 import telecom_api as standin  # noqa: E402  (the stand-in telecom company)
 from fake_shop import FakeFeed, paid_sale, retailer  # noqa: E402
+from reading_point import ReadingPoint  # noqa: E402
 
 APP, A, B = "ivendnext_tel", "north-phones.ivendnext.com", "south-phones.ivendnext.com"
 PAID = hashlib.sha256(b"s52 test L1").digest()
@@ -572,45 +574,17 @@ class AnswerCutShort(unittest.TestCase):
         self.assertIn("unreachable", e.exception.message)
 
 
-class TestCall(unittest.TestCase):
-    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
-    exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;
-    a route the service does not have is 404."""
-    BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {app.PLANS: ("pp_tel_plans", "plans-s"), app.CHECKS: (app.CHECK, "check-s")}
+    READS = dict.fromkeys(ROUTES, {"PP TEL Settings"})
 
-    def setUp(self):
-        self.svc = app.Service({"IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s", "IVN_POINT_SECRET": "plans-s",
-                               "IVN_CHECK_SECRET": "check-s", "TEL_API": "http://127.0.0.1:9"})
-        # route -> (the point's key as the site knows it, its secret)
-        self.routes = {app.PLANS: ("pp_tel_plans", "plans-s"), app.CHECKS: (app.CHECK, "check-s")}
+    def make(self, url):
+        return app.Service({"IVN_SHOP_URL": url, "IVN_SHOP_KEY": "k:s", "IVN_POINT_SECRET": "plans-s", "IVN_CHECK_SECRET": "check-s", "TEL_API": "http://127.0.0.1:9"})
 
-    def call(self, path, raw, secret, test=True):
-        import base64, hashlib, hmac, time
-        ts = str(int(time.time()))
-        sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
-        h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
-        if test:
-            h["X-iVendNext-Test"] = "1"
-        return self.svc.handle("POST", path, h, raw)
-
-    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
-        for path, (key, secret) in self.routes.items():
-            with self.subTest(path):
-                self.assertNotEqual(self.call(path, self.BAD, secret, test=False)[0], 200)   # the handler ran, and refused
-                self.assertEqual(self.call(path, self.BAD, secret), (200, {"test": "ok", "point": key}))   # it did not run
-
-    def test_a_mis_signed_test_call_gets_the_real_refusal(self):
-        for path in self.routes:
-            with self.subTest(path):
-                real = self.call(path, self.BAD, "not-the-secret", test=False)
-                self.assertEqual(real[0], 401)
-                self.assertEqual(self.call(path, self.BAD, "not-the-secret"), real)
-
-    def test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404(self):
-        path, (_, secret) = next(iter(self.routes.items()))
-        for wrong in ("/point/nothing", path + "/extra", path.rsplit("/", 1)[0] + "/nothing"):
-            with self.subTest(wrong):
-                self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
+    @staticmethod
+    def no_key(caller):
+        return {**caller[0], "key": ""}, caller[1]
 
 
 if __name__ == "__main__":

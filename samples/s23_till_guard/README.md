@@ -69,6 +69,12 @@ ivn try
 
 ## Versions
 
+### 1.8.1
+
+- **The warning of a shorter-dated batch shows from far away.** Its reads each opened a new connection, so with a site on another continent (0.45 seconds a read) it never came in its one second. One call now keeps its connection open (`keepopen.py`, in the app template): 0.9 seconds in the same test, with three batches. A limit per customer and the lowest prices read faster too.
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings and the limits, and, where a limit or a lowest price list is set, what those ask for, of a customer and an item that nobody has, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. What a sale is answered has not changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.8.0
 
 - **A limit per customer.** A new record, *Limit per customer* (`PP TGR Customer Limit`), holds an offer's items, the most of each that one customer may buy, and the offer's own dates, or in how many days. At Checkout the service adds what this customer already bought of them at any till, less what came back, and refuses what goes over, saying what to take off: *Air Fryer 4 L: 1 per customer in 3 days, and this customer has bought 1. Take 1 off.* A walk-in is held to it on each sale alone, since every walk-in is one record. The refusal comes after the other refusals and before the approvals, and nobody can approve past it. A customer who is over already may still exchange like for like and change an order.

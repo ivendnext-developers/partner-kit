@@ -44,6 +44,11 @@ ivn try
 
 ## Versions
 
+### 1.1.3
+
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no customer was judged. The test now reads the rules and the customer groups, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. What a customer is answered has not changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.1.2
 
 - The manifest marks its event feed `"reads_events": false`: this app reads its records itself and follows the feed only to get the app's user, so the package's connection test (the one `ivn try` and the hosting dashboard read) answers the feed *Passed*, on POS build 2.1.0.728 or later. No logic changed.

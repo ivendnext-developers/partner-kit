@@ -87,6 +87,14 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.4.4
+
+- **A prescription sale is checked in time from far away.** Each read opened a new connection to the site: with a site on another continent (0.45 seconds a read) a prescription took 3.7 to 4.7 seconds of the 4 the service has, and past them the sale is refused. One call now keeps its connections open while it is answered (`keepopen.py`, in the app template): 1.6 to 2.2 seconds in the same test, on 5 connections where it opened 14 to 25.
+- A reservation is never sent twice. When the connection closes before its answer, the service reads the patient's dispensings again and keeps the one it made.
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads each record type a call at that point reads (`READS` in `service/app.py`), asked for a record that nobody has, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. What a sale is answered has not changed.
+- One right does not show in the test: a *Read* on Item taken away. The site still lets every app list its items' names.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.4.3
 
 - **The manifest asks for the cashier's sign-in name** (0.4.1: `send_cashier` on the two till checks and the two dose services). From release 27.1.0 a new install sends it only to a service whose manifest asks. Without it every pharmacist reads *Only a pharmacist may sell this*, and no dose is filled. Release 26.12.0 takes the key and sends the name as before.

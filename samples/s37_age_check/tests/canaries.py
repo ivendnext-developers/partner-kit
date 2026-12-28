@@ -220,7 +220,11 @@ CANARIES = [
      M + "test_the_scan_asks_about_the_items_the_app_gives_an_age"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
-     "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),
+     "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a test reads nothing kept", "service/app.py", "        now.kept, now.item_ages = {}, {}\n", "        pass\n",
+     "test_service.TestCall.test_each_right_taken_away_is_said"),
+    ("a refused key is named", "service/app.py", "if e.code in (401, 403)", "if False",
+     "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     ("a test call is answered only where its route matches", "service/app.py",
      '        if path not in ROUTES:\n            return 404, {"error": "not found"}\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path not in ROUTES:\n            return 404, {"error": "not found"}\n',

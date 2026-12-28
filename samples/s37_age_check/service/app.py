@@ -42,6 +42,7 @@ AGE_PREFIX (default PP AGE; IVENDNEXT AGE for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import copy
 import http.client
 import json
 import os
@@ -84,6 +85,15 @@ class ShopUnreadable(Exception):
     pass
 
 
+class KeyRefused(ShopUnreadable):
+    """The shop has handed over no key yet, or answered 401 or 403 to it: judged as the shop unreadable, but named apart:
+    *Test connection* then says to press *Connect again*."""
+
+
+class NoSuchItem(ShopUnreadable):
+    """The shop answered, and does not show an item that is on the sale."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -103,7 +113,7 @@ class ShopApi:
             e.close()
             if missing and e.code == 404:
                 return None
-            raise ShopUnreadable(f"the shop answered {e.code}") from None
+            raise (KeyRefused if e.code in (401, 403) else ShopUnreadable)(f"the shop answered {e.code}") from None
         except (OSError, http.client.HTTPException, ValueError) as e:   # OSError: URLError, timeouts, TLS, a cut
             raise ShopUnreadable(f"{type(e).__name__}: {e}"[:200]) from None             # connection; HTTPException: a cut answer
 
@@ -189,7 +199,7 @@ class Service:
         zone is waited for only where it counts: when the answer shows a date (``dated``), or the shop has selling hours;
         it is ``None`` when it could not be read and none was read before (``""``: the store has none)."""
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         url, key, now = shop["url"], shop["key"], self.clock()
         mine = (name, key)                              # what is kept is for this shop and this key only
         with self.lock:
@@ -211,7 +221,7 @@ class Service:
             if missing:
                 read = agecheck.items_of([row for r in reads for row in self.result(r, until)], self.prefix)
                 if set(missing) - set(read):
-                    raise ShopUnreadable("an item could not be read")
+                    raise NoSuchItem("an item could not be read")
                 with self.lock:
                     if len(self.item_ages) >= ITEMS_MAX:
                         self.item_ages.clear()
@@ -270,6 +280,15 @@ class Service:
             raise ShopUnreadable("the store's time zone could not be read")     # its hours were not judged: flagged, never a plain allow
         return said
 
+    def readable(self, name: str, shop: dict | None, until: float):
+        """Raises unless a call could be judged now: its own reads, of an item that nobody has, with nothing kept from the last minute."""
+        now = copy.copy(self)
+        now.kept, now.item_ages = {}, {}
+        try:
+            now.ages(name, shop, ["-"], "", until, dated=False)
+        except NoSuchItem:
+            pass
+
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path not in ROUTES:
             return 404, {"error": "not found"}
@@ -282,8 +301,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(agecheck.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(route_key)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(route_key, lambda: self.readable(name, shop, until), KeyRefused)
         try:
             ctx = read(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too
