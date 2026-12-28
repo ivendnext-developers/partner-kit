@@ -37,7 +37,7 @@ The rules are in `slt.py`, each with its test. They matter because one press cha
 4. **An order asked for later is not a slow one.** Where every receipt came by the day the buyer asked for, count the lead time on record.
 5. **Too short takes three orders,** and a middle over the record by more than a fifth. With one or two of the item, the supplier's other goods must say it too.
 6. **Too long takes six,** and even the slowest delivery sooner by more than a fifth. Propose the slowest day: a lead time cut too far empties a shelf.
-7. **An item with none typed** is measured against the lead time its levels use: 7 days, or on release 27.1.0 the site's own *Usual lead time*. Never propose it less.
+7. **An item with none typed** is measured against the lead time its levels use: 7 days, or on release 27.1.0 the site's own *Usual lead time*. Never propose it less. Release 26.12.0 has no such setting, and a read of its record leaves a line in the site's Error Log each time: ask first with a list of a field nobody has, which answers 404 where the record type is missing (`Look.usual`).
 
 Two suppliers may bring the same item. Go by the one who brings it most often.
 

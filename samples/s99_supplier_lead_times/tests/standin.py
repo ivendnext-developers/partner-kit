@@ -36,6 +36,7 @@ class Standin:
         self.settings = {"System Settings": {"time_zone": "UTC"}, "Item Variant Settings": {"do_not_update_variants": 0, "fields": []}}
         self.refuse: dict = {}               # {an item: the words its save is refused with}
         self.before, self.calls, self.saves, self.took_s = {}, [], [], 0.0
+        self.logged = []
         self.until = None
 
     # ── a chain's own doings ──
@@ -95,9 +96,12 @@ class Standin:
         act = self.before.pop((method, doctype), None)
         if act:
             act()
+        if doctype == app.AGENTS and "fields" in at.query:
+            raise app.SiteError(f"{method} {doctype} -> HTTP 417", 417) if doctype in self.settings else app.SiteError(f"{method} {doctype} -> HTTP 404", 404)
         if doctype in self.settings:
             return {"data": copy.deepcopy(self.settings[doctype])}
         if doctype not in self.t:
+            self.logged.append(doctype)              # a site writes this one in its Error Log
             raise app.SiteError(f"{method} {doctype} -> HTTP 500", 500)
         if method == "DELETE":
             del self.t[doctype][name]

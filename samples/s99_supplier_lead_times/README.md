@@ -84,6 +84,10 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ## Versions
 
+### 0.1.1
+
+- On a site without the *Usual lead time* setting (release 26.12.0), a night no longer leaves a line in the site's Error Log.
+
 ### 0.1.0
 
 - First version in the kit: the two records, the night's work, the button and the notice.
