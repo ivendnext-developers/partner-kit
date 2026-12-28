@@ -25,9 +25,15 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
                              installed app's own user (``SET_FROM_STORE``), so no person's step skips the check, the
                              minute before the first pass included. Every other write clears a mark left behind.
 
+The price approved last for an item, a list, a unit and a day is the one that stands, whatever order the saves and their
+retries come in (``Applier.replaced``): each price row the service writes says in its note which request set it and when that
+one was approved, so a request whose own save failed never writes over a newer one's price, nor over a price a person set
+since. It is moved to Price set too, and says which price took its place.
+
 ``rollout`` counts, for each request set in the last 30 days, the tills selling from its price list (in either app: a price
 list has no store) that have been in touch with the site since the price was written (``Retail Device Trust.last_contact``:
-any contact, not the price delta itself).
+any contact, not the price delta itself). A till that was replaced stays enrolled for good, so one not in touch for those 30
+days is left out, and the request says how many are.
 
 It asks for no customer's name: a price row marked for one customer or one lot is left out by the read itself (``GENERAL``,
 ``COSTS``), and of an item, a store and a sale it asks for the fields it uses, never the whole record.
@@ -39,6 +45,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 import urllib.parse
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -69,6 +76,9 @@ FIGURES = ("price_now", "cost", "margin_pct", "units_4w", "margin_change")
 # ivendnext_apr 1.2.0 and ivendnext_aps 1.5.0. A request on an earlier version has no such field, and none is written.
 NOT_KNOWN = {"no_margin": "margin_pct", "no_margin_change": "margin_change"}
 PRICE_FIELDS = ["name", "uom", "price_list_rate", "valid_from", "valid_upto", "currency", "packing_unit"]
+# What ``Applier.replaced`` reads of the list's own rows: which request set each, when that was approved, who saved it last
+SET_BY = [*PRICE_FIELDS, "note", "modified", "modified_by"]
+APPROVED = re.compile(r"(.+), approved (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[.\d]*)$")
 # A price row marked for one customer, one supplier or one lot never leaves the retailer's site: the read leaves it out. A
 # cost is often one supplier's price, so the cost's read (``COSTS``) keeps suppliers' rows, and asks for no supplier's name.
 COSTS = [["customer", "is", "not set"], ["batch_no", "is", "not set"]]
@@ -138,9 +148,10 @@ class Shape:
         else:
             self.apply_from = {f"{prefix} Approved": "head"}
 
-    def stamp(self, request: str) -> str:
-        """The note on a price row the service wrote: which request set it."""
-        return f"{self.prefix} {request}"
+    def stamp(self, request: str, approved: str) -> str:
+        """The note on a price row the service wrote: which request set it, and when that request was approved, to the
+        microsecond (``APPROVED`` reads it back)."""
+        return f"{self.prefix} {request}, approved {approved}"
 
 
 # ---------------------------------------------------------------------------------------------------- the arithmetic
@@ -479,9 +490,9 @@ class Applier:
             said += f" The price in {n}s also starts on {eff}, and the till may take either: move its Valid From to a later day."
         return said
 
-    def selling(self, req: dict) -> list[dict]:
+    def selling(self, req: dict, fields: list = PRICE_FIELDS) -> list[dict]:
         """The item's prices on the request's list, those for everyone."""
-        return self.door.rows("Item Price", PRICE_FIELDS, [["price_list", "=", req["price_list"]], ["item_code", "=", req["item"]], *GENERAL])
+        return self.door.rows("Item Price", fields, [["price_list", "=", req["price_list"]], ["item_code", "=", req["item"]], *GENERAL])
 
     def below_floor(self, req: dict, item: dict, figures: dict) -> str | None:
         """Why a store's yes is not enough (store app only): a margin below the floor, or a change beyond the limit."""
@@ -537,6 +548,12 @@ class Applier:
         today = day(req.get("modified"))                    # the site's own day: the save that sent the event
         eff = max(day(req.get("effective_from")) or today, today)
         item = self.item(req["item"])
+        if state != self.shape.requested:
+            if state in self.shape.apply_from and req.get("checked_move") == MARK and self.own(req):
+                return self._applied(req, {})               # price and figures written, the step alone was lost
+            newer = None if self.waits(req) else self.replaced(req, item, eff)
+            if newer:
+                return self._applied(req, {"service_note": newer}, "replaced")
         pack = self.by_the_pack(req, item, eff, bool(req.get("effective_from")) or state != self.shape.requested)
         figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head")
         if state == self.shape.requested:
@@ -546,7 +563,7 @@ class Applier:
             note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves + (f" {says}" if says else "") + (f" {pack}" if pack else "")
             return self._write(req, dict(figs, service_note=note.strip()), "worked out")
         if self.shape.apply_from[state] == "store":
-            if (req.get("service_note") or "").startswith(WAIT):   # held for head office: a later save by anyone sets
+            if self.waits(req):                                      # held for head office: a later save by anyone sets
                 self._write(req, figs, "waiting")                   # nothing; head office reads the figures as they are
                 return "waiting"
             why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs, pack)
@@ -556,12 +573,25 @@ class Applier:
         done = dict(figs, price_set_on=row.get("modified"),
                     service_note=f"Price {price(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']})."
                                  + (f" {pack}" if pack else ""))
-        if self.shape.apply_from[state] == "store":          # the step's condition needs the mark, written by this user first
+        return self._applied(req, done)
+
+    def own(self, row: dict) -> bool:
+        """Last saved by the service itself."""
+        return (row.get("modified_by") or "").lower() == self.me.lower()
+
+    def waits(self, req: dict) -> bool:
+        """A store's yes that waits for head office (store app only)."""
+        return self.shape.apply_from.get(req["workflow_state"]) == "store" and (req.get("service_note") or "").startswith(WAIT)
+
+    def _applied(self, req: dict, done: dict, what: str = "set") -> str:
+        """The request finished: ``done`` written on it, and the step to Price set."""
+        if self.shape.apply_from[req["workflow_state"]] != "store":
+            return self._write(req, dict(done, workflow_state=self.shape.applied), what)
+        if done:                                             # the step's condition needs the mark, written by this user first
             change = {k: v for k, v in done.items() if not same(req.get(k), v)}
             self.door.update(self.shape.request, req["name"], dict(change, checked_move=MARK))   # always: a save meanwhile
-            self.door.update(self.shape.request, req["name"], {"workflow_state": self.shape.applied, "checked_move": None})
-            return "set"                                                                    # made someone else the saver
-        return self._write(req, dict(done, workflow_state=self.shape.applied), "set")
+        self.door.update(self.shape.request, req["name"], {"workflow_state": self.shape.applied, "checked_move": None})
+        return what                                                                         # made someone else the saver
 
     def _write(self, req: dict, fields: dict, what: str) -> str:
         if req.get("checked_move") and "checked_move" not in fields:   # a mark a lost step left: never on a held request
@@ -571,16 +601,42 @@ class Applier:
             self.door.update(self.shape.request, req["name"], change)
         return what if change else "unchanged"
 
+    def mine(self, rows: list[dict], item: dict, eff: str) -> list[dict]:
+        """Of a list's rows, those of one unit of the item: the ones a request may write or end."""
+        rows = [r for r in rows if not packed(r)]
+        uom = item.get("stock_uom") or (in_force(rows, eff) or [{}])[0].get("uom")   # the price is per stock unit, as
+        return [r for r in rows if r.get("uom") == uom]                               # the request's price now is
+
+    def replaced(self, req: dict, item: dict, eff: str) -> str | None:
+        """What the request says when a newer price has its place already, so its own is not written: the row dated its day
+        was set by a request approved after it, or a person changed the price in force that day after its approval (to
+        another price than the request asks for and than it showed as the price now: a nightly import may save every row
+        as it is). A change made before the request's own day does not count: the request's price starts after it. None:
+        this request's price is the newest."""
+        top = in_force(self.mine(self.selling(req, SET_BY), item, eff), eff)[:1]
+        if not top:
+            return None
+        row, at, asked = top[0], str(req["modified"]), price(D(req["new_rate"]))
+        now, saved = price(D(row["price_list_rate"])), str(row.get("modified") or "")
+        dated, by = day(row.get("valid_from")) == eff, APPROVED.match(row.get("note") or "")
+        if dated and by and by[2] > at:
+            who = f"set by request {by[1].removeprefix(self.shape.prefix).strip()}, approved later ({by[2][:16]})"
+        elif (not self.own(row) and saved > at and (dated or day(saved) >= eff)
+              and now not in (asked, price(D(req.get("price_now"))))):
+            who = f"set by hand after this request was approved ({saved[:16]})"
+        else:
+            return None
+        return f"A newer price took its place: {now} on {req['price_list']}, {who}. The {asked} asked for here is not the price."
+
     def write_price(self, req: dict, item: dict, eff: str) -> dict:
         """The price on its list from ``eff``: a new row (or the row already dated that day), and the row in force before
         ended the day before. Only general rows of the item's unit are touched (no customer, supplier or lot, and no price
         by the pack)."""
-        rows = [r for r in self.selling(req) if not packed(r)]
-        uom = item.get("stock_uom") or (in_force(rows, eff) or [{}])[0].get("uom")   # the price is per stock unit, as
-        mine = [r for r in rows if r.get("uom") == uom]                               # the request's price now is
+        mine = self.mine(self.selling(req), item, eff)
+        uom = mine[0]["uom"] if mine else item.get("stock_uom")
         dated = [r for r in mine if day(r.get("valid_from")) == eff]
         rate = D(req["new_rate"])                                                      # as it was typed, never rounded
-        body = {"price_list_rate": money(rate) if rate == D(money(rate)) else str(rate), "note": self.shape.stamp(req["name"])}
+        body = {"price_list_rate": money(rate) if rate == D(money(rate)) else str(rate), "note": self.shape.stamp(req["name"], str(req["modified"]))}
         if dated:
             row = self.door.update("Item Price", dated[0]["name"], dict(body, valid_upto=None))   # an offer's own end day goes
         else:
@@ -595,10 +651,11 @@ class Applier:
     # -- every pass: the tills that have taken each price set lately
     def rollout(self, since: str) -> dict:
         """For each request set on or after ``since``, its tills in touch since the price was written and those not. Found by
-        the service's own mark, not by its state: a retailer may add a step of their own after *Price set*."""
+        the service's own mark, not by its state: a retailer may add a step of their own after *Price set*. One whose last
+        step was lost is counted once it is taken."""
         reqs = self.door.rows(self.shape.request, ["name", "price_list", "price_set_on", "rollout_done", "rollout_waiting",
                                                    "rollout_detail"],
-                              [["price_set_on", ">=", since]])
+                              [["price_set_on", ">=", since], ["workflow_state", "not in", sorted(self.shape.apply_from)]])
         if not reqs:
             return {"requests": 0, "written": 0}
         tills = self.door.rows("Retail Device Trust", ["name", "device_label", "claimed_terminal", "outlet_profile", "last_contact"],
@@ -608,11 +665,14 @@ class Applier:
         written = 0
         for req in reqs:
             stores = {p for p, pl in lists.items() if pl == req["price_list"]}
-            mine = [t for t in tills if t.get("outlet_profile") in stores]
+            sells = [t for t in tills if t.get("outlet_profile") in stores]
+            mine = [t for t in sells if str(t.get("last_contact") or "") >= since]          # ``since`` is before every price here
+            gone = len(sells) - len(mine)
+            left = f"{gone} more not in touch for {ROLLOUT_DAYS} days, left out" if gone else ""
             done = [t for t in mine if str(t.get("last_contact") or "") >= str(req["price_set_on"])]
             waiting = [(t.get("outlet_profile"), t.get("device_label") or t.get("claimed_terminal") or t["name"])
                        for t in mine if t not in done]
-            if self._write(req, {"rollout_done": len(done), "rollout_waiting": len(waiting), "rollout_detail": names(waiting)},
+            if self._write(req, {"rollout_done": len(done), "rollout_waiting": len(waiting), "rollout_detail": "; ".join(x for x in (names(waiting), left) if x)},
                            "counted") == "counted":
                 written += 1
         return {"requests": len(reqs), "written": written}
