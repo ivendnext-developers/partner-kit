@@ -97,7 +97,7 @@ class Standin:
         if act:
             act()
         if doctype == app.AGENTS and "fields" in at.query:
-            raise app.SiteError(f"{method} {doctype} -> HTTP 417", 417) if doctype in self.settings else app.SiteError(f"{method} {doctype} -> HTTP 404", 404)
+            raise app.SiteError(f"{method} {doctype} -> HTTP 417", 417) if doctype in self.settings else app.SiteError(f"{method} {doctype} -> HTTP 403", 403)
         if doctype in self.settings:
             return {"data": copy.deepcopy(self.settings[doctype])}
         if doctype not in self.t:

@@ -359,11 +359,11 @@ class Look:
     def usual(self) -> int:
         """The lead time the site's levels use for an item with none typed. A site on 26.12.0 has no such setting, and one on 27.1.0 shows it to the app only once an
         administrator has given the app's role *Read* on it: both then count as the product's own usual. A site without it writes a line in its Error Log for each read of
-        the record, so a list of a field nobody has asks first: 404 where the record type is missing, 417 where it is there, and neither is logged."""
+        the record, so a list of a field nobody has asks first: 417 where the record type is there; where it is missing 403, and 404 to an administrator. A site logs none of them."""
         try:
             self.site.rows(AGENTS, ["is_it_here"], [])
         except SiteError as e:
-            if e.code == 404:
+            if e.code in (403, 404):
                 return slt.USUAL
         try:
             return int(self.site.single(AGENTS).get("usual_lead_time") or 0) or slt.USUAL

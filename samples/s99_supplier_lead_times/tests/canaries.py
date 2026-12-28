@@ -52,7 +52,7 @@ CANARIES = [
     ("a message that fits", A, "if len(body) + len(s) + 1 <= BODY:", "if True:", W + "test_the_words_of_a_press"),
     # the night
     ("none typed: never below the usual", S, "if p and not typed[i] and p.days < usual:", "if False:", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),
-    ("a missing setting asked for quietly", S, "if e.code == 404:\n                return", "if False:\n                return", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),
+    ("a missing setting asked for quietly", S, "if e.code in (403, 404):\n                return", "if False:\n                return", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),
     ("the site's own usual", S, 'return int(self.site.single(AGENTS).get("usual_lead_time") or 0) or slt.USUAL', "return slt.USUAL", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),
     ("another company of the chain", S, '[["docstatus", "=", 1], ["is_internal_supplier", "=", 0]]', '[["docstatus", "=", 1]]', N + "test_what_is_left_out"),
     ("a return", S, '["docstatus", "=", 1], ["is_return", "=", 0],', '["docstatus", "=", 1],', N + "test_what_is_left_out"),
