@@ -531,8 +531,7 @@ class Service:
         if done:
             return recall.message("Make stock entry", f"Already taken off the stock by {done[0]['name']}.", "info")
         rec = door.doc(recall.t("Disposal Record"), name)
-        items = {r["name"]: r for r in _in(door, "Item", ["name", "stock_uom", "has_batch_no"],
-                                           {x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict)})}
+        items = self.items(door, {x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict)}, "stock_uom", "has_batch_no")
         lines, problems = recall.issue_lines(rec, {c for c, r in items.items() if r.get("has_batch_no")})
         store = rec.get("store") or ""
         lots = sorted({x["batch"] for x in lines if x["batch"]})
@@ -752,7 +751,8 @@ class Service:
 
     # ── one call ──
     def readable(self, door, sub: str):
-        """Raises unless a press or a check of ``sub`` could be worked now: the record types it reads, asked for a record that is not there."""
+        """Raises unless a press or a check of ``sub`` could be worked now: the record types it reads, asked for a record that is not there;
+        of the items any one, for its name comes back without the right too."""
         if door is None:
             raise KeyRefused("the shop has not handed over its integration user's key")
         notice, progress, record, sales = recall.t("Recall Notice"), recall.t("Recall Store Progress"), recall.t("Disposal Record"), ("POS Invoice", "Sales Invoice")
@@ -761,7 +761,7 @@ class Service:
         with concurrent.futures.ThreadPoolExecutor(max_workers=READERS) as pool:
             list(pool.map(lambda kind: door.rows(kind, ["name"], [["name", "=", "-"]]),
                           (recall.t("Settings"), "Batch", "Serial and Batch Bundle", *kinds)))
-        if not all("has_expiry_date" in r for r in door.rows("Item", ["name", "has_expiry_date"], [], 1)):      # any one item: its name comes back without the right too
+        if not all("has_expiry_date" in r for r in door.rows("Item", ["name", "has_expiry_date"], [], 1)):
             raise KeyRefused("GET Item -> names alone", 403)
 
     def call(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:

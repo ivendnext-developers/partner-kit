@@ -7,6 +7,7 @@ expiry worklist. Each test's number is the scenario it proves (README, *What it 
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakeshop import DISP, FRONT, QUAR, SECRETS, FakeTenant, call, check_body, day, press_body, service  # noqa: E402
@@ -873,6 +874,10 @@ class TestCall(ReadingPoint, unittest.TestCase):
             self.site.data = {"Item": [row]}
             for path, _, secret in self.every_route():
                 self.assertEqual(self.call(path, secret)[0], status, path)
+        seen, rows = [], app.Tenant.rows
+        with mock.patch.object(app.Tenant, "rows", lambda door, dt, fields, filters, most=0: seen.append((dt, filters, most)) or rows(door, dt, fields, filters, most)):
+            self.call("/check/receipt", SECRETS["receipt"])
+        self.assertIn(("Item", [], 1), seen)            # one item that is there, whichever: a name nobody has brings no row, and no limit brings them all
 
     def make(self, url):
         return app.Service({f"PP_SECRET_{k.upper()}": v for k, v in SECRETS.items()}, app.tenant_of(url, "k:s"))
