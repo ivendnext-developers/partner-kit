@@ -62,6 +62,7 @@ import threading
 import time
 import urllib.parse
 import zoneinfo
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,6 +87,8 @@ CTX_MAX = 131072                     # the page's signed context: the till sends
 SKEW_S = 300                         # a signed call older than this is refused
 FULFIL_S, CHECK_S, PAGE_S = 9.0, 4.2, 8.0       # one call of the till's: it waits 10 seconds for a payment, 5 for the check
 READ_S = 60.0                        # one read or write of a pass, where nobody waits
+AT_ONCE = 16                         # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+STOP_S = 15                          # a pass stops asking a site this long before its own time is up, and frees the site for the next one
 BILLER_S, WRITE_S = 6.0, 1.5         # the longest a biller is waited for, and what is kept back to write its answer down
 TURNS, ROUNDS = 8, 5                 # times one call reads its payment again, and tries one write
 KEEP_S = 300                         # how long the list of billers is kept for sales with no bill on them
@@ -203,7 +206,7 @@ def tenant_of(url: str, key: str) -> Tenant:
 
 
 def log(**said) -> None:
-    print(json.dumps(said), flush=True)
+    print(json.dumps(said) + "\n", end="", flush=True)     # one write: a pass's threads share the log
 
 
 # ── a write that counts ──
@@ -603,7 +606,7 @@ class Pass:
                 if rec:
                     self.bill.give_back(rec)
                 rec = self.bill.again(name)
-            if rec["state"] == bills.CANCEL_ASKED:
+            if rec["state"] == bills.CANCEL_ASKED and self.bill.time_left() >= 1:       # less: the biller was not asked in this pass, the next one asks it
                 rec = self.bill.close(rec, was_paid=False)
             if rec and rec["state"] == bills.CANCELLED and not gone:
                 save(self.door, bills.PAYMENT, rec, {"needs_look": 1, "what_differs": bills.OWED_BACK})
@@ -932,16 +935,18 @@ class Service:
     # ── the schedule ──
 
     def run(self, job: str, seconds: float = 900) -> dict:
-        """One pass over every connected retailer. Each is claimed, so two copies never work one at once. ``night`` runs that
-        part now, whatever the site's clock says."""
-        out, began = {}, self.now()
+        """One pass over every connected retailer, side by side. Each is claimed, so two copies never work one at once. ``night``
+        runs that part now, whatever the site's clock says."""
+        out, began, until = {}, self.now(), time.monotonic() + seconds - STOP_S
         claimed = function.Claimed(self.store, seconds, kind=PASS) if self.app else None
-        for site in claimed.sites() if claimed else [self.site]:
+
+        def turn(site):
             try:
                 door = self.door(site, claimed)
                 if door is None:
                     out[site] = {"state": "not_set_up"}
-                    continue
+                    return
+                door.until = until
                 now = self.local(door, site, began)             # one clock for the run: a site late in it has its night too
                 p = Pass(door, site, now, not self.app, self.sides)
                 for part, due in ((PASS, True), (NIGHT, job == NIGHT or (now.minute < 15 and now.hour == NIGHT_HOUR))):
@@ -953,11 +958,13 @@ class Service:
                 out[site] = p.did
             except TenantError as e:
                 out[site] = {"error": str(e)}
-            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass
+            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass
                 out[site] = {"error": type(e).__name__}
             finally:
                 if claimed:
                     claimed.release(site)
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            list(pool.map(turn, claimed.sites() if claimed else [self.site]))
         log(**{job: out})
         return out
 

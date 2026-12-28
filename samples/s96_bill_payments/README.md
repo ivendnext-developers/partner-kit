@@ -106,6 +106,11 @@ The app's prefix is a setting (`BIL_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.1.2
+
+- **A retailer whose site is down holds up nobody else's bills.** The hosted service took its retailers one after another, and waited a minute or more for a site that did not answer. It now serves 16 side by side.
+- The tests walk a trial bill on the hosted service, from its lookup to its refund.
+
 ### 0.1.1
 
 - **A trial biller gets *Ready* on a hosted service.** **Set up and check** told a *Simulator* connection that its address is not one on the internet, so a trial could not start. A copy run for one retailer was not affected. In a copy of 0.1.0, take `bills.py` again.

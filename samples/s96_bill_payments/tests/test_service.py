@@ -12,6 +12,7 @@ import io
 import json
 import os
 import sys
+import threading
 import time
 import unittest
 
@@ -342,6 +343,22 @@ class PassTest(Quiet):
         self.w.quarter()
         self.assertEqual([c for c, _ in self.w.partner.calls], ["pay", "cancel"])
         self.assertEqual(self.w.rec(line)["state"], bills.CANCELLED)
+
+    def test_a_pass_with_no_time_left_to_ask_the_biller_gives_no_money_back(self):
+        """The site still answers in the pass's last seconds, but no biller is asked in them: head office's word waits for the next pass."""
+        line = self.waiting("in hand", hours=25)
+        self.w.quarter()
+        self.boss.update(bills.QUERY, self.w.query(line, bills.UNSETTLED)["name"], {"finished_as": bills.MONEY_BACK})
+        for _ in range(2):                                                               # from Posting, then from Cancel asked
+            self.site.at += datetime.timedelta(minutes=16)
+            self.w.partner.calls.clear()
+            door = self.w.service()
+            door.until = time.monotonic() + app.WRITE_S + 0.5
+            self.w.quarter(door)
+            self.assertEqual((self.w.partner.calls, self.w.rec(line)["state"], self.w.rec(line)["needs_look"]), ([], bills.CANCEL_ASKED, 0))
+        self.site.at += datetime.timedelta(minutes=16)
+        self.w.quarter()
+        self.assertEqual(([c for c, _ in self.w.partner.calls], self.w.rec(line)["state"]), (["cancel"], bills.CANCELLED))
 
     def test_paid_after_it_was_closed_is_asked_about_only_when_the_biller_keeps_it(self):
         line = self.w.line()
@@ -705,6 +722,97 @@ class ManyTest(Quiet):
         out = self.many.run(app.PASS)
         self.assertEqual((out["a.example"], out["c.example"], out["b.example"]), ({"error": "RuntimeError"}, {"state": "not_set_up"}, {"ready": 1}))
         self.assertEqual(self.many.store.claims, {})
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take the first call and say nothing until the third retailer's pass is over."""
+        over, waited, doors, delete, get = threading.Event(), [], [], self.many.store.delete, self.many.store.get
+        get("c.example")["secrets"]["user:x@c.example"] = "key-c.example:s"
+
+        def released(name):
+            delete(name)
+            if name == "pass|c.example":
+                over.set()
+
+        class Silent:
+            def __init__(self):
+                doors.append(self)
+
+            def doc(self, *a):
+                waited.append(over.wait(10))
+                raise app.TenantError("GET System Settings -> TimeoutError")
+        self.many.store.delete = released
+        for n in ("a", "b"):
+            self.worlds[f"https://{n}.example"].service = Silent
+        began = time.monotonic()
+        out = self.many.run(app.PASS, 100)
+        self.assertEqual((waited, out["c.example"], out["a.example"]), ([True, True], {"ready": 1}, {"error": "GET System Settings -> TimeoutError"}))
+        self.assertEqual(self.many.store.claims, {})
+        self.assertTrue(all(80 < d.until - began < 90 for d in doors), "a site's turn ends before the pass's own time is up")
+        real = app.Tenant("http://127.0.0.1:9", "k", "s")
+        real.until = time.monotonic() - 1
+        with self.assertRaisesRegex(app.TenantError, "out of time"):
+            real.doc(bills.BILLER, "x")
+
+    def test_a_site_that_answers_too_late_pays_its_bill_once(self):
+        """The biller paid, then the site took too long over the record: whether that save landed or not, one bill is paid once."""
+        w, partner = self.worlds["https://a.example"], self.w.partner
+        service, lines = w.service, []
+        for landed in (True, False):
+            partner.mode = "down"
+            lines.append(line := w.line())
+            self.assertEqual(self.post(app.FULFIL, CallTest.call(self, line), "fulfil-a.example", svc=self.many, site="a.example")[0], 503)
+            partner.mode, self.site.at = "up", self.site.at + datetime.timedelta(minutes=3)
+            paid = partner.seq
+
+            def late():
+                door = service()
+                update = door.update
+
+                def gone(*a, **k):
+                    raise app.TenantError("GET -> out of time")
+
+                def slow(*a):
+                    if landed:
+                        update(*a)
+                    door.rows = door.doc = door.update = door.insert = gone
+                    raise app.TenantError("PUT -> TimeoutError")
+                door.update = slow
+                return door
+            w.service = late
+            self.many.run(app.PASS)
+            self.assertEqual((partner.seq, w.rec(line)["state"]), (paid + 1, bills.PAID if landed else bills.POSTING))
+            w.service = service
+            self.many.run(app.PASS)
+            self.assertEqual((partner.seq, w.rec(line)["state"]), (paid + 1, bills.PAID))
+        for line in lines:
+            self.assertEqual(self.post(app.FULFIL, CallTest.call(self, line), "fulfil-a.example", svc=self.many, site="a.example")[1]["verdict"], "issued")
+        self.assertEqual(partner.seq, 2)
+
+    def test_a_trial_bill_from_its_lookup_to_its_refund_on_the_hosted_service(self):
+        self.many.sides = billers.of                                                     # the connection's own side, as a retailer meets it
+        w = self.worlds["https://a.example"]
+        w.site.kept[bills.CONNECTION][w.biller].update({"kind": bills.SIMULATOR, "address": None, "service_key": None})
+
+        def page(verb, **body):
+            return self.many.handle("POST", f"/bil/api/{verb}", {}, json.dumps({"ctx": PageTest.ctx(self, "page-a.example"), **body}).encode())[1]
+
+        def till(path, body):
+            return self.post(path, body, f"{app.KEYS[path]}-a.example", svc=self.many, site="a.example")[1]
+        self.assertIn("No account 7012300", page("lookup", account="7012300")["why"])
+        got = page("lookup", account="7012345")
+        self.assertEqual((got["owed"], got["name"]), ("138.45 AED", "T*** C45"))          # (12345 mod 40000 + 1500) ÷ 100
+        self.assertTrue(page("use", offer=got["offer"])["done"])
+        rec, = w.site.kept[bills.PAYMENT].values()
+        ctx = {"stage": "sale", "sale_ref": "AB12", "pos_profile": "Till 1", "pos_opening": "DAY-1", "currency": "AED", "currency_exponent": 2, "offered_tenders": ["Cash"], "sale_attributes": [{"name": bills.DETAIL, "value": bills.detail(rec)}],
+               "lines": [{"item_code": w.item, "qty_milli": 1000, "amount_minor": 5000, "discount_minor": 0, "promo_qty_milli": 0}], "totals": {"discount_minor": 0, "tax_minor": 0}}
+        self.assertEqual(till(app.CHECK, {"context": ctx}), {"verdict": "allow"})
+        line = w.line(50, lookup=rec)
+        paid = till(app.FULFIL, CallTest.call(self, line))
+        self.assertEqual((paid["verdict"], paid, w.rec(line)["biller_reference"]), ("issued", till(app.FULFIL, CallTest.call(self, line)), f"SIM-{rec['name'].upper()}"))
+        self.many.run(app.PASS)
+        self.assertEqual((w.rec(line)["state"], w.rec(line)["trial"], w.site.kept[bills.DAY]), (bills.PAID, 1, {}))      # a trial is owed to nobody
+        self.assertEqual(till(app.FULFIL, {"context": {"call": "void", "idempotency_key": line["key"], "invoice": line["sale"], "ref": paid["ref"]}}), {"verdict": "voided"})
+        self.assertEqual(w.rec(line)["state"], bills.CANCELLED)
 
     def test_the_prefix_is_needed(self):
         with self.assertRaises(SystemExit):

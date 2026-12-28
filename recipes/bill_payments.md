@@ -67,6 +67,7 @@ Every save carries the `modified` of the service's last read, so iVendNext refus
 - **A payment closed while the biller was paying it** is asked for back at once. Head office is asked only if the biller keeps it.
 - **A till stops asking after three tries, in about six minutes.** The pass goes on: it pays what waits, takes up a paid sale whose ask never arrived, and the receipt prints from **Find a sale**: the sale, **Finish the receipt**, **Try again**.
 - **A few payments that a biller holds for hours must not stand before the rest.** The pass asks in no fixed order, and stops asking a biller after three silent answers in a row.
+- **One retailer's site that is down must not hold up the others.** The pass serves its retailers side by side (`Service.run`), and stops asking a site shortly before its own 15 minutes are up. What it left is taken up by the next pass, under the same reference.
 - **The account number sits at permission level 1.** Finance reads its last four characters. The masked name is shown on the page and kept nowhere.
 - **Needs a look** is the night's: a customer whose bill was not paid and who has not had the money back, or a refunded line whose payment the biller still has. *What to do* says which.
 

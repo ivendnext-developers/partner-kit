@@ -97,6 +97,10 @@ The app's prefix is a setting (`DGC_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.1.1
+
+- **A retailer whose site is down holds up nobody else's codes.** The hosted service took its retailers one after another, and waited a minute or more for a site that did not answer. It now serves 16 side by side.
+
 ### 0.1.0
 
 - First version in the kit: code batches and codes, one code for each paid line, the refund that waits for the vendor's block, the look at each load, the counts, the price warning and the nightly check.
