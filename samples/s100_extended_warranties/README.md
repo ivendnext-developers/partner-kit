@@ -49,7 +49,7 @@ More: the [recipe](../../recipes/extended_warranties.md).
 4. The counter holds *Sales User*. Whoever clears *Plans that need a unit* holds *Sales Manager* or *Retail Manager*.
 5. If staff should open a serial number and see its plans there, give their role *Read* on **Serial No** in Role Permissions Manager. Searching *Extended warranty* needs no such right.
 
-What the app's role may do, and no more: read *POS Invoice*, *Item* and *Serial No* (`role_rights`), and read, make and write its own record. The service asks for no price and no payment, and knows a customer by the record's ID, which on some sites is the name.
+What the app's role may do, and no more: read *POS Invoice*, *Item* and *Serial No* (`role_rights`), and read, make and write its own record. The service asks for no price and no payment. A site's answer to a write carries the customer's name, which the service does not keep.
 
 ## Run it
 
