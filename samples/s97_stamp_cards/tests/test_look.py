@@ -34,7 +34,7 @@ class BeforeStartTest(unittest.TestCase):
     def test_a_coupon_of_another_campaign(self):
         w = World(campaign(giving=0), campaign(name="Winter", title="Winter stamps"))
         level, said = w.look()
-        self.assertEqual((level, said), ("warning", "HALF6, HALF8 and TEN11 also belong to Winter stamps, which is running. Make other coupons for this campaign: where both run, the tills refuse them."))
+        self.assertEqual((level, said), ("warning", "HALF6, HALF8 and TEN11 also belong to Winter stamps, which is running. Make other coupons for this campaign: where both run, the tills refuse them. Then check again."))
         w.campaigns[1]["giving"] = 0
         self.assertIn("which is not running.", w.look()[1])
         w.campaigns[0]["giving"] = 1                                                                       # this one runs: the draft beside it says so, and is the one to put right
@@ -50,7 +50,7 @@ class BeforeStartTest(unittest.TestCase):
         self.assertEqual(w.look(), ("warning", "TEN11 is switched off, so no till takes it. Tick Active on the coupon."))
 
     def test_a_campaign_with_no_reward(self):
-        self.assertEqual(World(campaign(giving=0, steps=[{}])).look(), ("warning", "Put right its steps first."))
+        self.assertEqual(World(campaign(giving=0, steps=[{}])).look(), ("warning", "Add a step under Rewards first."))
 
     def test_the_stores_limit(self):
         self.assertEqual(known(15.0, campaign(giving=0)).look(), ("info", f"{LIMIT} Choose Start or Resume under Actions."))
@@ -88,10 +88,23 @@ class BeforeStartTest(unittest.TestCase):
         w.campaigns[-1]["tills"].append({"pos_profile": standin.TILL})
         self.assertEqual(w.look()[0], "warning")
 
-    def test_tills_of_two_currencies(self):
-        w = known(100.0, ten(giving=0, tills=[{"pos_profile": standin.TILL}, {"pos_profile": "Muscat"}]))
+    def test_amounts_in_two_currencies_have_no_sum(self):
+        w = World(ten(tills=[{"pos_profile": standin.TILL}, {"pos_profile": "Muscat"}]))
         w.tills.append({**w.tills[0], "name": "Muscat", "currency": "OMR"})
-        self.assertEqual(w.look(), ("warning", "These tills sell in OMR and USD: one stamp takes 20.00 in each."))
+        w.sale(180), w.sale(40, pos_profile="Muscat")
+        w.press()
+        self.assertIn("So far 11 stamps given, 0 rewards used. Past", w.look()[1])
+
+    def test_a_reward_taken_back_while_it_runs(self):
+        """The old step stays with its coupon switched off, as the guide says: that is no fault to put right."""
+        w = known(100.0, ten())
+        w.inactive.add("TEN11")
+        self.assertEqual(w.look(), ("success", "It is running. No stamps are given yet."))
+
+    def test_what_had_no_room_is_said_at_the_next_press(self):
+        w = World(campaign(giving=0), campaign(name="Winter garden stamps", title="Winter garden stamps"))
+        said = w.look()[1]
+        self.assertTrue(said.endswith("the tills refuse them. Then check again."), said)
 
     def test_one_that_is_over_is_not_to_be_started(self):
         self.assertEqual(known(15.0, ten(giving=0, collect_until="2026-06-01", swap_until="2026-06-10")).look(), ("success", "It is over."))
@@ -108,7 +121,7 @@ class BeforeStartTest(unittest.TestCase):
         w = World(campaign(giving=0), campaign(name="W", title="W" * 90), campaign(name="V", title="V" * 90, giving=0))
         said = w.look()[1]
         self.assertLessEqual(len(said), 280)
-        self.assertTrue(said.endswith("the tills refuse them."), said)
+        self.assertTrue(said.endswith("the tills refuse them. Then check again."), said)
 
 
 class HowItGoesTest(unittest.TestCase):
@@ -123,6 +136,9 @@ class HowItGoesTest(unittest.TestCase):
         w.press()
         self.assertEqual(tills_of(w), [{"till": "Airport Till", "stamps_given": 2, "rewards_used": 1, "taken_off": 10.0}, {"till": standin.TILL, "stamps_given": 9, "rewards_used": 0, "taken_off": 0.0}])
         self.assertTrue(w.look()[1].startswith("So far 11 stamps given, 1 reward used, 10.00 off. Past the 15%"), w.look())
+        w.limit = 100.0
+        w.press()
+        self.assertEqual(w.look()[1], f"So far 11 stamps given, 1 reward used, 10.00 off. Airport Till: 2 stamps given, 1 reward used, 10.00 off. {standin.TILL}: 9 stamps given, 0 rewards used, 0.00 off.")
 
     def test_a_busy_campaign_still_says_which_rewards_need_a_manager(self):
         w = World()

@@ -327,7 +327,7 @@ def returned_to_look_at(docs: list[dict]) -> list[str]:
 
 def card(c: Campaign, docs: list[dict], coupons: list[dict], lines: Lines, outside: set[str] = frozenset(), groups: set[str] = frozenset(),
          takes_part: bool = True) -> Card:
-    """The customer's card. ``docs``: their submitted till documents of the campaign's company from its first day on, returns included; ``coupons``: those documents'
+    """The customer's card. ``docs``: their submitted till documents from the campaign's first day on, returns included; ``coupons``: those documents'
     coupon rows; ``lines``: their lines where the campaign needs them; ``groups``: the goods list's item groups and all below them; ``takes_part``: whether the
     customer's own group is in the campaign today."""
     out, rewards, off = Card(), rewards_on(coupons), taken_off(coupons)
@@ -564,6 +564,7 @@ def earn_answer(cards: list[tuple], invoice: str) -> dict:
 LOOK_TITLE = "Check campaign"
 ANOTHERS = "{code} also {belongs} to {title}, which is {state}. Make {new} for this campaign: where both run, the tills refuse {it}."
 SWITCHED_OFF = "{code} is switched off, so no till takes it. Tick Active on the coupon."
+WRONG = {"its days": "Put its days in order first.", "what one stamp takes": "Say what one stamp takes first.", "its steps": "Add a step under Rewards first."}
 LIMIT_FROM = "Retail Setting"                           # where the stores' limit on a sale's discounts stands; the site copies it onto each card
 SHIPPED_LIMIT = Decimal(15)                             # the stores' limit on a sale's discounts as iVendNext ships it
 
@@ -577,8 +578,8 @@ def amount(v: Decimal) -> str:
 
 
 def told(given, used, off) -> str:
-    given, used, off = (num(str(x)) for x in (given, used, off))
-    return f"{stamps(int(given))} given, {int(used):,} {'reward' if used == 1 else 'rewards'} used, {amount(off)} off"
+    given, used = num(str(given)), num(str(used))
+    return f"{stamps(int(given))} given, {int(used):,} {'reward' if used == 1 else 'rewards'} used" + ("" if off is None else f", {amount(num(str(off)))} off")
 
 
 def past_the_limit(terms: list[dict], tills: list[dict], limit: tuple | None) -> str:
@@ -624,17 +625,16 @@ def look_answer(name: str, c: Campaign, others: dict[str, Campaign], terms: list
         many = len(both) > 1
         said.append(fit(ANOTHERS, 200, code=both_words(both), title=o.title, state="running" if o.giving else "not running",
                         belongs="belong" if many else "belongs", new="other coupons" if many else "another coupon", it="them" if many else "it"))
-    said += [fit(SWITCHED_OFF, 120, code=code[r["name"]]) for r in terms if not r.get("active")]
+    if not c.giving:                                    # while it runs, a coupon switched off is a reward taken back on purpose
+        said += [fit(SWITCHED_OFF, 120, code=code[r["name"]]) for r in terms if not r.get("active")]
     if c.wrong:
-        said.append(f"Put right {c.wrong} first.")
-    money = sorted({t["currency"] for t in tills if t.get("currency")})
-    if len(money) > 1 and not c.units:
-        said.append(f"These tills sell in {both_words(money)}: one stamp takes {amount(c.per)} in each.")
+        said.append(WRONG[c.wrong])
     if said:
         level = "warning"
     given = sum((num(x["given"]) for x in sums), Decimal(0))
     if earned or given or any(x["used"] for x in sums):
-        said.append(f"So far {told(given, *(sum((num(x[k]) for x in sums), Decimal(0)) for k in ('used', 'off')))}.")
+        used, off = (sum((num(x[k]) for x in sums), Decimal(0)) for k in ("used", "off"))
+        said.append(f"So far {told(given, used, off if len({t.get('currency') for t in tills}) < 2 else None)}.")       # amounts in two currencies have no sum
     elif c.giving and not said:
         said.append("It is running. No stamps are given yet.")
     past = "" if over else past_the_limit([r for r in terms if r.get("active")], tills, limit)
@@ -647,10 +647,17 @@ def look_answer(name: str, c: Campaign, others: dict[str, Campaign], terms: list
         said.append("Choose Start or Resume under Actions." if past else "No reward goes past the discount limit. Choose Start or Resume under Actions.")
     if earned > given:
         said.append(f"Not in it yet: {stamps(int(earned - given))} on cards from before the app's update.")
-    out = ""
-    for x in said:                                      # whole sentences, as many as fit
-        if len(out) + len(x) + 1 <= BODY_MAX or not out:
-            out = f"{out} {x}".strip()
+    out, again = "", " Then check again."                # whole sentences, as many as fit; what is left out is said after the next press
+    for i, x in enumerate(said):
+        if out and len(out) + 1 + len(x) + (len(again) if said[i + 1:] else 0) > BODY_MAX:
+            out += again if level == "warning" else ""
+            break
+        out = f"{out} {x}".strip()
+    else:
+        for x in sorted(sums, key=lambda x: (-num(x["off"]), -num(x["given"]))) if sums[1:] else ():     # then the tills, the one that gave most away first
+            if len(out) + len(line := f" {plain(x['till'], 30)}: {told(x['given'], x['used'], x['off'])}.") > BODY_MAX:
+                break
+            out += line
     return {"message": {"title": LOOK_TITLE, "body": plain(out, BODY_MAX), "level": level}}
 
 

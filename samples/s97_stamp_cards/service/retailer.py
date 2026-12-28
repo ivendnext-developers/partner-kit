@@ -2,7 +2,7 @@
 are the whole list, and ``tests/test_manifest.py`` fails when one names a field that is not in ``READS``.
 
     the campaigns     Stamp campaign: its own fields and its steps
-    one customer      their submitted POS Invoices of one company from the campaign's first day on (``DOC``), those documents' coupon rows (``COUPON_ROW``) and,
+    one customer      their submitted POS Invoices from the campaign's first day on, of its company unless it lists its tills (``DOC``), those documents' coupon rows (``COUPON_ROW``) and,
                       only where the campaign lists goods or counts units, or a sale has a return, their lines (``LINE``)
     a walk-in         whether a customer is a till's own (POS Profile) or a store's *Cash Customer* (Warehouse), asked by that customer's name
     the trees         Customer Group and Item Group, names and places alone, and only where the campaign lists a group
@@ -65,7 +65,7 @@ class Site:
     """``left``: the seconds a call may still take, asked before each one, so one deadline holds for the whole answer.
 
     One ``Site`` answers one call of the till, and keeps its connections open while it does. A new one costs two or three round trips before the first read, and a
-    check makes a dozen reads in six rounds: from another continent that alone was most of the till's four seconds. So the first read opens the others' beside it."""
+    check makes a dozen reads in five rounds: from another continent that alone was most of the till's four seconds. So the first read opens the others' beside it."""
 
     def __init__(self, url: str, key: str):
         self.url, self.key = url.rstrip("/"), key

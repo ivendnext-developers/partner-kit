@@ -41,7 +41,7 @@ A [Desk action](../contracts/pages/desk_action.md) with a service of its own, so
 
 ## How a card is worked out
 
-`stc.card` is the whole of it. For one campaign and one customer, read their submitted **POS Invoice** records of the campaign's company from its first day on, returns included, and those documents' coupon rows.
+`stc.card` is the whole of it. For one campaign and one customer, read their submitted **POS Invoice** records from the campaign's first day on, of its company or, with tills listed, at any till (`card` then keeps to those listed), returns included, and those documents' coupon rows.
 
 1. **One sale of each order.** What the till books for an order, a change, a hand-over and a cancel is in [Lucky draw](lucky_draw.md#an-order-counts-once); `stc.standing` is that table.
 2. **What a sale counts for.** With no goods listed, what was paid. With goods listed, their lines' amounts, less their part of a discount on the whole bill: multiply by what is left of the total the discount came off. A share of the total would be wrong where the lines have different taxes. A line at no amount is a free unit and never counts.
@@ -65,7 +65,7 @@ Your service answers the [check before payment](../contracts/pages/partner_check
 - **An exchange** names what is coming back (`exchange_of`): count it as returned, or a faulty reward cannot be swapped for the same one.
 - **Two tills at once.** When you let a reward through, note it on the customer's card with the card's `modified` as you read it. Of two tills asking at the same moment one save is refused, reads again and finds the other's note. The note stands for two minutes, never against the same counter (its POS Terminal, or else the POS day it has open; never the cashier, whom release 27.1.0 sends only to an app that asks), and never beside a sale that is already booked (`custom_mpos_sale_ref`).
 - **The last day** has no time zone you can know. Let a reward through one day longer, and tell the retailer to give the coupon the same *End Date*, which the site keeps to the minute.
-- **Keep the connection open.** The till waits four seconds, and this check makes a dozen reads in six rounds. A new connection costs three or four round trips where a read on an open one costs one: from Virginia to Germany, 0.4 seconds against 0.1. Keep each connection until the answer is given, and open the others beside the first read (`Site._call` in `samples/s97_stamp_cards/service/retailer.py`). When the site has closed one meanwhile, ask once more on a new one, in the time that is left, and only where asking twice changes nothing.
+- **Keep the connection open.** The till waits four seconds, and this check makes a dozen reads in five rounds. A new connection costs three or four round trips where a read on an open one costs one: from Virginia to Germany, 0.4 seconds against 0.1. Keep each connection until the answer is given, and open the others beside the first read (`Site._call` in `samples/s97_stamp_cards/service/retailer.py`). When the site has closed one meanwhile, ask once more on a new one, in the time that is left, and only where asking twice changes nothing.
 - **When the site cannot be read or refuses your key,** answer 503 so the retailer's own down answer applies. Refusing every coupon would stop other coupons too.
 
 A reward's code works like any coupon's wherever your check is not asked: a till left out of the subscription, or a till while your service is down. Say so, and tell the retailer to give each coupon the campaign's stores and dates.

@@ -13,7 +13,7 @@ A retailer runs a stamp card on its own tills. A customer named on the sale gets
 | the till's **Stamp card** key | the stamps the customer holds, what is left with a reward already on this sale, the rewards that is enough for with their codes, how many more the next one takes, and what this sale adds |
 | the coupon box and **Checkout** | a reward's code is taken for a customer who holds its stamps, else refused in words that say what to do |
 | after payment, and on the receipt | *+2 stamps. You hold 9.*, or *No stamps: no customer on this sale.* |
-| **Stamp card**, in iVendNext Desk | one customer's stamps earned, swapped and held, with the sales they came from and what each till gave and took. The report **Stamp campaign results** lists it by campaign and till |
+| **Stamp card**, in iVendNext Desk | one customer's stamps earned, swapped and held, with the sales they came from and what each till gave and took. The report **Stamp campaign results** has a line for each customer and till: filter it by campaign and till |
 | the customer's page | the company and its stores, stamps held and what they are worth now, what earns one, what each reward still needs, in stamps and in money, or leaves, and both last days, in English, Arabic or Spanish. No name, no purchase and no code |
 
 ![A campaign's rewards: each a number of stamps, a coupon and the customer's words for it](screenshots/01_rewards.png)
@@ -87,7 +87,7 @@ The tests: `python3 -m unittest discover -s samples/s97_stamp_cards/tests -p 'te
 - A reward's code is like any coupon's. A till the check does not serve takes it with no stamps, and so does a till while the service cannot be reached: those sales are listed on *Sales to review*, and the card then reads below zero.
 - Offline the till takes a coupon only when *Take Coupons Offline* is on in **Retail Setting**, and then a percentage alone.
 - An order or a layaway plan earns, but the till says nothing after it: the key, the page and the card do.
-- The till sends its key no price and no coupon, so the key says what a stamp takes, not how many this sale will give, and counts a reward on the sale once the check has let it through.
+- The till sends its key each line's item and quantity, no price and no coupon. So the key says what a stamp takes, not how many this sale will give, and counts a reward on the sale once the check has let it through.
 - A save cannot refuse another campaign's coupon: a save rule compares fields of one record, or one field across records, never the lines of two. **Check campaign** says it, and where both campaigns run the tills refuse the coupon. Two campaigns with no till in common may share one: a reward takes stamps in the campaign of the till that gave it.
 - The key counts a reward on the sale from the check's last answer. When the cashier has taken the coupon off again, it says what the stamps are enough for without it.
 - *Stamp campaign results* and **Check campaign** add up the customers' cards. A card is worked out after each sale; a return shows at the customer's next look. A card last worked out before 0.2.0 has no line for a till yet: the button counts its stamps apart, and the report leaves it out.
