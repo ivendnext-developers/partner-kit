@@ -1,6 +1,7 @@
 """The view *Buy* against the stand-in retailer: what it shows is what the send writes, a share typed there moves one line alone, packs,
 one store's own sizes, a style planned color by color, and a store that follows its cluster again. The day is 12 February 2027."""
 
+import json
 import time
 import unittest
 
@@ -65,6 +66,93 @@ class ShownTest(BuyCase):
         self.assertEqual(self.ask("send", **self.about(change=c))["waits"], 1)
         self.assertEqual(shown, self.first(c))
         self.assertIn(" ".join(words), self.d.t[rng.LINE][x]["what_happens"])
+
+    def test_the_planner_reads_before_the_send_what_the_approver_reads_after_it(self):
+        """What needed a look was read once the change had gone, and nothing took a word with it."""
+        self.d.item("NEW", warehouse="Central")
+        self.d.store("Central", custom_is_retail_store=0)
+        for s in ("Oak Street", "Mill Road"):                # these are filled from the warehouse, which nobody told to buy it
+            self.d.sold("CAP" if "CAP" in self.d.t["Item"] else self.d.item("CAP"), s, 90)
+            self.d.level("CAP", s, 7, 28, kind="Transfer")
+        self.read()
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 7}), ("TR2/Sand", "Main street", {"first_order": buy.SHARED, "share_total": 40, "held_back": 25}), ("NEW", "Small", {"similar_item": "CAP"}))
+        was = json.dumps(self.d.t, sort_keys=True, default=str)
+        self.d.calls.clear()
+        a = self.call("check", c)
+        self.assertEqual((json.dumps(self.d.t, sort_keys=True, default=str) == was, [k for k in self.d.calls if k[0] in ("insert", "update", "delete", "insert_many", "update_many")]), (True, []))
+        self.assertEqual((a["ready"], a["later"], a["reason"], [k for k in self.d.calls if k[0] == "report"]), (1, "", "", []))      # from the sales the page read
+        self.assertEqual(self.ask("send", **self.about(change=c, reason="More of Slate, on purpose."))["waits"], 1)
+        d = self.c(c)
+        plain = lambda ws: [w.split(", take the change back")[0].split(", type a share")[0].replace(f" Planned by {self.who}.", "").split(" See its size curve")[0].split(" Its size curve says why")[0] for w in ws]      # noqa: E731
+        self.assertEqual(plain(a["look"]), plain(d["needs_look"].split("\n")))
+        self.assertEqual((a["totals"], a["first"], a["starts_on"], a["stops_on"], d["reason"]), (d["totals"], d["first_orders"], d["starts_on"], d["stops_on"], "More of Slate, on purpose."))
+
+    def test_the_look_before_the_send_says_the_budget_too(self):
+        self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": rng.day(ahead(30)).replace(day=1).isoformat(), "company": "Ace", "budget": 100})
+        for z in self.new.values():
+            self.d.put("Item Price", f"P-{z}", item_code=z, price_list="Buying", price_list_rate=50, buying=1, uom=None, supplier=None, valid_from=None, valid_upto=None, currency="USD", packing_unit=0)
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
+        a = self.call("check", c)
+        self.ask("send", **self.about(change=c))
+        self.assertTrue(a["budget"] and "It passes the budget by 800." in a["budget"][0], a["budget"])
+        self.assertEqual(a["budget"][0], self.c(c)["against_budget"].split("\n")[0])
+
+    def test_what_must_be_put_right_is_said_before_the_send(self):
+        c = self.launch(("TR2", "Main street", {**SAME, "a_store_gets": 6}))
+        a = self.call("check", c)
+        self.assertEqual((a["ready"], "A first order is given color by color" in a["look"][0]), (0, True))
+        c = self.launch(("TR2/Slate", "Main street", {"first_order": buy.SHARED, "share_total": 3, "least_a_store": 5}))      # only the working out finds it
+        a = self.call("check", c)
+        self.assertEqual((a["ready"], "cannot be shared out" in a["look"][0]), (0, True))
+        self.ask("send", **self.about(change=c))
+        self.assertEqual(a["look"], self.c(c)["needs_look"].split("\n"))
+
+    def test_a_change_of_more_than_the_group_on_the_screen_runs_the_report(self):
+        self.d.item("BOOT", group="Boots")
+        self.d.sold("BOOT", "Oak Street", 90)
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}), ("BOOT", "Main street", {"similar_item": None}))
+        self.d.calls.clear()
+        a = self.call("check", c)
+        self.assertEqual((a["ready"], len([k for k in self.d.calls if k[0] == "report"])), (1, 3))
+        self.assertIn("18 units for 3 stores", a["first"])
+
+    def test_the_look_goes_by_todays_sales_as_the_send_does(self):
+        """Read two days ago and still on her screen: the look had said that all was well."""
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
+        for r in self.d.all(rng.READING):
+            r["read_at"] = f"{ago(2)} 08:00:00"
+        self.d.calls.clear()
+        self.call("check", c)
+        self.assertEqual(len([k for k in self.d.calls if k[0] == "report"]), 3)
+
+    def test_a_budget_that_cannot_be_read_holds_nothing_up(self):
+        self.d.insert(rng.BUDGET, {"item_group": "Shoes", "month": rng.day(ahead(30)).replace(day=1).isoformat(), "company": "Ace", "budget": 100})
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
+        self.d.fail = lambda what, *about: app.TenantError("GET -> timeout") if what == "rows" and about[0] == "Purchase Receipt" else None
+        a = self.call("check", c)
+        self.assertEqual((a["ready"], a["budget"], "18 units" in a["first"]), (1, ["What is open to buy could not be read just now. The change says it once it is sent."], True))
+
+    def test_a_change_too_large_is_said_before_it_is_worked_out(self):
+        was, app.PAIRS_MAX = app.PAIRS_MAX, 5
+        self.addCleanup(setattr, app, "PAIRS_MAX", was)
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
+        a = self.call("check", c)
+        self.assertEqual((a["ready"], a["look"]), (0, ["It is about 6 pairs of a store and a size, too many for one change. Send it for fewer clusters or fewer items at a time."]))
+
+    def test_a_reader_cannot_ask_for_it_and_one_sent_meanwhile_is_said(self):
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
+        self.ask("send", **self.about(change=c))
+        self.assertIn("This change was sent meanwhile.", self.ask("check", **self.about(change=c))["why"])
+
+    def test_a_color_may_bring_a_rule_with_a_figure_typed_over_it(self):
+        self.d.insert(rng.RULE, {"rule_name": "Launch", "share_by": buy.BY_CATEGORY, "least_a_store": 4, "most_a_store": 24, "held_back": 40})
+        rule = self.d.all(rng.RULE)[0]["name"]
+        c = self.launch(("TR2/Slate", "Main street", {}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        got = self.type(c, x, first_order=buy.SHARED, share_total=40, share_rule=rule, share_by=buy.BY_SIMILAR, least_a_store=4, most_a_store=24, held_back=0)["figs"][x]["line"]
+        self.assertEqual((got["share_rule"], got["share_by"], got["least_a_store"], got["held_back"]), (rule, buy.BY_SIMILAR, 4, 0))      # as its style's last color has them
+        self.ask("send", **self.about(change=c))
+        self.assertEqual(self.d.t[rng.LINE][x]["held_back"], 0)      # and the send puts none of the rule's back
 
     def test_a_line_before_a_quantity_shows_what_its_similar_item_sells(self):
         c = self.launch(("TR2/Slate", "Main street", {}))
@@ -132,7 +220,7 @@ class ShownTest(BuyCase):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))
         self.open(page="look")
         self.assertEqual(self.ask("split", "look", **self.about(change=c, items=["TR2"]))["state"], "ok")
-        for verb in ("first", "share", "colors", "own"):
+        for verb in ("first", "share", "colors", "own", "check"):
             self.assertEqual(self.ask(verb, "look", **self.about(change=c))["state"], "refused", verb)
 
     def test_two_lines_of_one_item_share_a_warehouses_stock(self):

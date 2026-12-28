@@ -303,14 +303,94 @@ class PageTest(unittest.TestCase):
         self.assertEqual(out["shown"], [f"C{i}" for i in range(7)] + ["Wide"])
 
     def test_send_says_what_became_of_it(self):
-        base = {"state": "ok", "level": "warning", "look": ["Runner 2, Black 13: no starting level in 3 stores."], "totals": "Main street (22 stores): 1 item joins.", "starts_on": "2027-02-20", "stops_on": None, "how_ordered": "x"}
-        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 1, "waits": 1, "said": "Worked out and sent for approval.", "budget": ["Shoes, March 2027: this change buys 900 USD.", "As of today."]}})
-        self.assertEqual((sent(out, "send")["title"], out["said"][0]), ("Spring", "Sent for approval"))
-        self.assertIn("The first reorder levels start on 20 Feb 2027.", out["said"][1])
-        self.assertIn("Against the budget:", out["said"][1])
-        self.assertIn("this change buys 900 USD.", out["said"][1])
+        base = {"state": "ok", "level": "warning", "look": ["Runner 2, Black 13: no starting level in 3 stores."]}
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"grid": ANSWER, "send": {**base, "sent": 1, "waits": 1, "said": "Worked out and sent for approval."}})
+        self.assertEqual((sent(out, "send")["title"], out["said"][0]), ("Spring", ""))      # she has read it before: no second window
+        self.assertIn("Sent for approval. It is under Range change, on Planning", out["note"])
         out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"send": {**base, "sent": 0, "waits": 0, "said": "Put 1 line right first."}})
         self.assertEqual((out["said"][0], out["change"]), ("Not sent yet", "C1"))
+
+    CHECK = {"state": "ok", "ready": 1, "look": ["In the plan, not bought: Alma for 14 stores."], "totals": "Main street (22 stores): 1 item joins.", "first": "600 units for 9 stores.\nSubmit the first by 13 Feb 2027.", "starts_on": "2027-02-20", "stops_on": None, "budget": ["Shoes, March 2027: this change buys 900 USD."], "reason": "For spring.", "later": ""}
+
+    def test_what_needs_a_look_is_read_before_it_is_sent_and_a_word_goes_with_it(self):
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, word="  It passes March, on purpose. ", answers={"check": self.CHECK, "grid": ANSWER, "send": {"state": "ok", "sent": 1, "waits": 1, "said": "x", "look": []}})
+        self.assertEqual(out["before"], ["Needs a lookIn the plan, not bought: Alma for 14 stores.Against the budgetShoes, March 2027: this change buys 900 USD.First orders600 units for 9 stores.Submit the first by 13 Feb 2027.In shortMain street (22 stores): 1 item joins.The first reorder levels start on 20 Feb 2027.", "For spring."])
+        self.assertEqual(([v for v, _b in out["sent"] if v in ("check", "send")], sent(out, "send")["reason"]), (["check", "send"], "It passes March, on purpose."))
+
+    def test_she_goes_back_and_nothing_is_sent(self):
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, back=1, answers={"check": self.CHECK})
+        self.assertEqual(([v for v, _b in out["sent"] if v == "send"], out["change"]), ([], "C1"))
+
+    def test_the_word_she_wrote_stands_when_she_goes_back_and_sends_again(self):
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, back=2, word="On purpose.", answers={"check": self.CHECK, "grid": {**ANSWER, "change": "C1"}, "send": {"state": "ok", "sent": 1, "waits": 1, "said": "x", "look": []}})
+        self.assertEqual((out["again"], sent(out, "send")["reason"]), ("On purpose.", "On purpose."))
+
+    def test_a_lost_answer_to_the_send_shows_what_is_so(self):
+        gone = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"check": self.CHECK, "grid": ANSWER, "send": "lost"})      # it went: the page has no draft any more
+        self.assertIn("The answer was lost, but the change has gone", gone["note"])
+        self.assertEqual(gone["change"], "")
+        stays = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"check": self.CHECK, "grid": {**ANSWER, "change": "C1"}, "send": "lost"})
+        self.assertIn("The app did not answer.", stays["note"])
+        other = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"grid": ANSWER, "check": {"state": "refused", "why": "This change was sent meanwhile. It is under Range change, on Planning."}})
+        self.assertEqual((other["change"], "sent meanwhile" in other["note"]), ("", True))
+
+    def test_a_line_to_put_right_is_said_and_nothing_is_sent(self):
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"grid": {**ANSWER, "change": "C1"}, "check": {**self.CHECK, "ready": 0, "look": ["L1: Runner has no sizes yet."]}})
+        self.assertEqual((out["said"], [v for v, _b in out["sent"] if v == "send"]), (["Not sent yet", "Put 1 line right first:L1: Runner has no sizes yet."], []))
+
+    def test_what_could_not_be_worked_out_before_is_read_after(self):
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"grid": ANSWER, "check": {**self.CHECK, "look": [], "later": "It is too much."}, "send": {"state": "ok", "sent": 1, "waits": 1, "said": "Sent.", "look": ["One thing."]}})
+        self.assertEqual((out["said"][0], "One thing." in out["said"][1], "It is too much." in out["before"][0]), ("Sent for approval", True, True))
+
+    def test_a_look_that_does_not_answer_never_holds_a_change_up(self):
+        out = self.run_("send", grid=GRID, state={"change": "C1"}, answers={"grid": ANSWER, "check": "lost", "send": {"state": "ok", "sent": 1, "waits": 1, "said": "Sent.", "look": ["One thing."]}})
+        self.assertIn("It could not be worked out just now.", out["before"][0])
+        self.assertEqual((sent(out, "send").get("reason"), out["said"][0], "One thing." in out["said"][1]), (None, "Sent for approval", True))      # a word she wrote before, which could not be read, is not emptied
+
+    # ---- a style planned color by color ----
+    def colors(self, **more):
+        return [{**line("runner 2", name=f"L{k}", similar_item="runner", last_day="2027-08-31"), "color": c, "first": 1, **more} for k, c in enumerate(("Sand", "Slate"))]
+
+    def test_a_style_planned_by_color_is_never_added_whole_beside_its_colors_without_a_word(self):
+        out = self.run_("many", grid=GRID, does="Add", sel=["road", "runner 2"], at=[1, 0], lines=self.colors())
+        self.assertEqual([(x["item"], x["cluster"]) for x in out["lines"]], [("road", "Small"), ("runner 2", "Small")])      # Main street has its colors
+        self.assertIn("1 is planned color by color there, and its colors stay as they are. To change it, press its cell.", out["count"])
+        self.assertIn("1 is so already or waits for approval", out["count"])      # the road alone: the runner is counted once
+        colors = {**GRID, "rows": [row("coast", [None, NONE, {"colors": ["Black"]}], [None, NONE])]}      # in the range by color, by an earlier change
+        out = self.run_("many", grid=colors, does="Add", sel=["coast"], at=[0, 1])
+        self.assertEqual(([x["cluster"] for x in out["lines"]], "press its cell" in out["count"]), (["Small"], False))      # its cell has nothing to change there
+
+    def test_a_style_whose_colors_another_change_brings_says_so(self):
+        """Sent a moment ago, her two colors stood as *Not in range*, and the shoe could be added again."""
+        grid = {**GRID, "rows": [row("coast", [None, NONE, {"coming": ["Cobalt", "Sand"]}], [None, NONE])]}
+        self.assertEqual([c[0] for c in self.run_("cells", grid=grid)["cells"][0]], ["Cobalt, Sand join by another change", "Not in range"])
+        self.assertEqual([x["cluster"] for x in self.run_("many", grid=grid, does="Add", sel=["coast"], at=[0, 1])["lines"]], ["Small"])
+        out = self.run_("cell", grid=grid, row=0, at=0)
+        self.assertIn("Another change, not in the range yet, adds it by color: Cobalt, Sand.", out["now"])
+        self.assertEqual(out["buttons"], ["Close", "Add the whole style too"])
+
+    def test_its_cell_changes_the_days_of_its_colors_and_says_what_the_whole_style_would_do(self):
+        ok = {"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}}
+        out = self.run_("cell", grid=GRID, row=1, at=0, lines=self.colors(stop_on="2027-07-27"), last="2027-09-30", press="Change its colors' days", answers=ok)
+        self.assertEqual(out["buttons"], ["Close", "Add the whole style too", "Change its colors' days"])
+        self.assertIn("Adding the whole style too would plan it twice: it brings every color that has no line.", out["now"])
+        self.assertEqual([(x["color"], x["does"], x["from_date"], x["last_day"], x["stop_on"], x["similar_item"]) for x in sent(out, "lines")["put"]], [(c, "Add", "2027-03-01", "2027-09-30", "", "runner") for c in ("Sand", "Slate")])
+        out = self.run_("cell", grid=GRID, row=1, at=0, lines=self.colors(stop_on="2027-07-27"), press="Change its colors' days", answers=ok)
+        self.assertEqual({x["stop_on"] for x in sent(out, "lines")["put"]}, {"2027-07-27"})      # a stop stands with the last day it was given with
+        self.assertIn("Add to Main street", self.run_("cell", grid=GRID, row=1, at=0)["buttons"])
+        apart = self.colors()
+        apart[1]["from_date"] = "2027-04-01"                 # a color that joins later keeps its day when only the last day is changed
+        out = self.run_("cell", grid=GRID, row=1, at=0, lines=apart, last="2027-09-30", press="Change its colors' days", answers=ok)
+        self.assertEqual([(x["from_date"], x["last_day"]) for x in sent(out, "lines")["put"]], [("2027-03-01", "2027-09-30"), ("2027-04-01", "2027-09-30")])
+
+    def test_a_season_suggested_leaves_what_is_planned_by_color(self):
+        grid = {"clusters": [["Main street", 2, 0]], "rows": [row(i, [None, [9, 2, 1, 0, 0, 0, 0, 0]]) for i in ("one", "two")]}
+        out = self.run_("first", grid=grid, lines=[{**line("one"), "color": "Sand"}], season=["2027-03-01", "2027-08-31"], answers={"lines": {"state": "ok", "change": "C1", "title": "t", "put": [], "dropped": [], "clash": []}})
+        self.assertEqual(([x["item"] for x in sent(out, "lines")["put"]], out["suggested"]), (["two"], [["two", "Main street"]]))      # nor is it suggested: *Make this the range* would write it whole
+
+    def test_one_store_is_told_that_the_whole_style_brings_every_color(self):
+        r = ["TR2", "TR2", "", 1, 4, None, [], [], 0, 0, 1, 1, [], ["Slate"], {}, 0]
+        self.assertIn("It is in range by color here: Slate. Adding it for this store brings every color.", self.run_("storecell", one={"rows": [r], "member": ["Main street"]}, press="Close")["stores"])
 
     def test_the_days_compared(self):
         grid = {**ANSWER, "days": 1, "change": "C1", "drafts": [["C1", "Spring", "dana@ace.example", 0, 0, ""]]}
@@ -607,6 +687,52 @@ class PageTest(unittest.TestCase):
         ok, fig = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, {**self.FIG, "stores": 8, "line": {**self.LINE, "a_store_gets": 24}}
         out = self.buy([{**self.ROW, **self.SHARED}, {**self.ROW, "name": "L2", "color": "Sand", "first": 1, "a_store_gets": 24}], {"L1": {**self.FIG, "line": {**self.LINE, **self.SHARED}}, "L2": fig}, [["open", 0], ["box", "b-share-rule", "Launch"], ["way", 1, "By share"]], first=ok, buy={"rules": self.RULES})
         self.assertEqual([b["put"][0]["set"] for v, b in out["sent"] if v == "first"][-1], {"first_order": "By share", "share_total": 320, "share_rule": "Launch"})      # 24 in 8 stores is 192, and 40% of 320 is held
+
+    HERS = {"first": 1, "shared": 1, "share_total": 240, "share_by": "The similar item's weekly sales", "held_back": 25, "least_a_store": 0, "most_a_store": 0, "share_rule": ""}
+
+    def test_the_next_color_is_shared_as_the_last_one_with_the_part_held_back(self):
+        """Forgotten on the second color, the quarter she keeps would have gone out with the rest."""
+        ok, sand = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, {**self.ROW, "name": "L2", "color": "Sand"}
+        figs = {"L1": {**self.FIG, "line": {**self.LINE, **self.HERS}}, "L2": {**self.EMPTY, "stores": 8}}
+        told = lambda out: [b["put"][0]["set"] for v, b in out["sent"] if v == "first"]      # noqa: E731
+        out = self.buy([{**self.ROW, **self.HERS}, sand], figs, [["way", 1, "By share"], ["type", 1, "144"]], first=ok)
+        self.assertEqual(told(out), [{"first_order": "By share", "share_total": 144, "share_rule": "", "share_by": "The similar item's weekly sales", "least_a_store": 0, "most_a_store": 0, "held_back": 25}])
+        self.assertIn("TR2, Sand is shared as Slate is: by the similar item's sales, 25% held back.", out["toasts"])
+        self.assertIn("by the similar item's sales, 25% held back", out["rows"][1][0])
+        out = self.buy([{**self.ROW, **self.HERS}, {**sand, "first": 1, "a_store_gets": 18}], {**figs, "L2": {**self.FIG, "stores": 8, "line": {**self.LINE, "a_store_gets": 18}}}, [["way", 1, "By share"]], first=ok)
+        self.assertEqual((told(out)[0]["share_total"], told(out)[0]["held_back"]), (192, 25))      # 18 in 8 stores is 144, and a quarter of 192 is kept
+        # one whose figures she took off keeps none; another style, and a style whole, take none
+        out = self.buy([{**self.ROW, **self.HERS}, {**sand, "first": 1, "shared": 1, "share_total": 100}], {**figs, "L2": {**self.FIG, "line": {**self.LINE, "shared": 1, "share_total": 100, "a_store_gets": 0}}}, [["type", 1, "144"]], first=ok)
+        self.assertEqual(told(out), [{"first_order": "By share", "share_total": 144}])
+        out = self.buy([{**self.ROW, **self.HERS}, {**sand, "item": "TR3"}], figs, [["way", 1, "By share"], ["type", 1, "144"]], first=ok)
+        self.assertEqual(told(out), [{"first_order": "By share", "share_total": 144}])
+
+    def test_a_rule_picked_and_the_next_color_typed_before_the_site_answers(self):
+        """The rule's name stood on the line and its figures did not yet: the next color was sent with nothing held back."""
+        slow, sand = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": [], "wait": 400}, {**self.ROW, "name": "L2", "color": "Sand"}
+        was = {"first": 1, "shared": 1, "share_total": 240, "held_back": 25}      # which the rule takes the place of
+        out = self.buy([{**self.ROW, **was}, sand], {"L1": {**self.FIG, "line": {**self.LINE, **was, "a_store_gets": 0}}, "L2": self.EMPTY}, [["open", 0], ["box", "b-share-rule", "Launch"], ["way", 1, "By share"], ["type", 1, "144"], *self.WAIT, *self.WAIT], first=slow, buy={"rules": self.RULES})
+        self.assertEqual([b["put"][0]["set"] for v, b in out["sent"] if v == "first"], [{"share_rule": "Launch"}, {"first_order": "By share", "share_total": 144, "share_rule": "Launch"}])
+        was = {**was, "held_back": 0}
+        named = {**self.ROW, **was, "share_rule": "Launch"}      # named in a sheet, and nobody has filled it in yet
+        out = self.buy([named, sand], {"L1": {**self.FIG, "line": {**self.LINE, **was, "share_rule": "Launch"}}, "L2": self.EMPTY}, [["way", 1, "By share"], ["type", 1, "144"]], first={**slow, "wait": 0}, buy={"rules": self.RULES})
+        self.assertEqual([b["put"][0]["set"] for v, b in out["sent"] if v == "first"], [{"first_order": "By share", "share_total": 144, "share_rule": "Launch"}])
+
+    def test_the_color_she_forgot_takes_the_figures_and_never_takes_them_away(self):
+        ok, sand = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, {**self.ROW, "name": "L2", "color": "Sand", "first": 1, "shared": 1, "share_total": 144}
+        figs = {"L1": {**self.FIG, "line": {**self.LINE, **self.HERS}}, "L2": {**self.FIG, "line": {**self.LINE, "shared": 1, "share_total": 144, "a_store_gets": 0}}}
+        out = self.buy([{**self.ROW, **self.HERS}, sand], figs, [["open", 1], ["press", "b-press-share-this-color-as-slate-is"]], first=ok)
+        self.assertNotIn("Share Slate as this color is", out["seen"][0][1])
+        self.assertEqual([(b["put"][0]["name"], b["put"][0]["set"]["held_back"]) for v, b in out["sent"] if v == "first"], [("L2", 25)])
+
+    def test_a_color_given_before_the_part_was_held_back_is_asked_about(self):
+        ok, sand = {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}, {**self.ROW, "name": "L2", "color": "Sand", "first": 1, "shared": 1, "share_total": 144}
+        figs = {"L1": {**self.FIG, "line": {**self.LINE, **self.HERS}}, "L2": {**self.FIG, "line": {**self.LINE, "shared": 1, "share_total": 144, "a_store_gets": 0}}}
+        out = self.buy([{**self.ROW, **self.HERS}, sand], figs, [["open", 0], ["press", "b-press-share-sand-as-this-color-is"]], first=ok)
+        self.assertIn("Sand: nothing held back, by what each store sells.Share Sand as this color is", out["seen"][0][1])
+        self.assertEqual([b["put"][0] for v, b in out["sent"] if v == "first"], [{"name": "L2", "seen": self.LINE["modified"], "set": {"share_rule": "", "share_by": "The similar item's weekly sales", "least_a_store": 0, "most_a_store": 0, "held_back": 25}}])
+        self.assertNotIn("as this color is", out["seen"][1][1])      # they are alike now
+        self.assertNotIn("as this color is", self.buy([{**self.ROW, **self.HERS}], figs, [["open", 0]])["seen"][0][1])
 
     def test_the_rule_picked_last_never_replaces_what_a_line_has(self):
         row, ok = {**self.ROW, "name": "L2", "color": "Sand", "least_a_store": 5}, {"state": "ok", "figs": {}, "currency": "", "clash": [], "gone": []}

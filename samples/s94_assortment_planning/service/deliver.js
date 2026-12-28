@@ -177,6 +177,11 @@
   }
   function copyWho() { if (!S.whose) { window.rngWait(); return; }
     var d = S.doc, held = heldBack(); window.rngCopy([[S.doc.allocation_title, "Gets in all", "Has of these", "Coming", "Why nothing"]].concat(S.whose, [["All stores"].concat([1, 2, 3].map(function (k) { return sum(S.whose, function (r) { return r[k]; }); }))], held > 0 ? [["Stays at the warehouse" + (d.rest_on ? ", to go out on " + said(d.rest_on) : ""), held]] : [])); }
+  function copyList() {      /* what the warehouse picks by: a line for each store, item, color and size */
+    if (!S.whose) { window.rngWait(); return; } var d = S.doc, whose = S.whose, give = function () { window.rngCopy([["Store", "Item", "Color", "Size", "Code", "Units"]].concat(S.picks[1], [["All stores", null, null, null, null, sum(S.picks[1], function (r) { return r[5]; })], [null], [d.allocation_title + ", from " + d.warehouse]])); };
+    if (S.picks && S.picks[0] === whose) { give(); return; }      /* read already, for this split */
+    post("out_picks", { name: d.name }).then(function (a) { if (S.whose !== whose) { window.rngWait(); return; } if (a.state !== "ok") { ivnKit.toast(a.why || "The list could not be read. Press it again.", { kind: "error" }); return; } S.picks = [whose, a.list]; give(); });
+  }
   function heldBack() { return sum(S.items, function (x) { return Math.max(0, x.may - x.goes_out); }); }
 
   /* ── the day what is held back goes out: a note of hers, on the delivery ── */
@@ -295,7 +300,7 @@
     $("from-receipt").addEventListener("click", function () { pickFrom("receipt"); }); $("from-here").addEventListener("click", function () { pickFrom("here"); });
     $("receipt").addEventListener("change", goods); $("group").addEventListener("change", goods); $("goods-q").addEventListener("input", drawGoods); $("make").addEventListener("click", begin);
     $("title").addEventListener("change", function () { var name = S.doc.name, t = this.value.trim(); if (t) inTurn(function () { return post("out_set", { name: name, items: [], title: t }).then(function (a) { if (a.state !== "ok") note(a.why || "The name was not saved. Type it again.", true); else if (S.doc && S.doc.name === name) { S.doc.allocation_title = t; S.open.forEach(function (o) { if (o[0] === name) o[1] = t; }); list(); } }); }); });
-    $("rest").addEventListener("change", function () { setRest(this.value); }); $("who-copy").addEventListener("click", copyWho); $("by").addEventListener("change", function () { if (S.doc) again(); }); $("again").addEventListener("click", again); $("send").addEventListener("click", send); $("size").addEventListener("change", function () { S.size = this.value; drawStores(); });
+    $("rest").addEventListener("change", function () { setRest(this.value); }); $("who-copy").addEventListener("click", copyWho); $("who-list").addEventListener("click", copyList); $("by").addEventListener("change", function () { if (S.doc) again(); }); $("again").addEventListener("click", again); $("send").addEventListener("click", send); $("size").addEventListener("change", function () { S.size = this.value; drawStores(); });
     if (!ctx) { note("Open Send to stores in iVendNext Desk, on Planning."); return; }
     note("Opening…"); post("open", { ctx: ctx }).then(function (a) { note(""); opened(a); });
   }

@@ -140,3 +140,7 @@
 .rng-otb-over, .rng-sub.rng-otb-over { color: var(--ivn-pill-orange-ink); font-weight: 600; }
 .rng-by tr.is-now td { background: var(--ivn-primary-tint); }
 .rng-otb-how { margin: var(--ivn-s2) 0 0; padding-inline-start: 1.2em; display: grid; gap: var(--ivn-s1); }
+#c-foot { flex-wrap: wrap; }      /* four buttons of a cell pushed Close out of the window */
+#n-body { max-height: 44vh; overflow: auto; }      /* the word and the button under it stay in sight */
+#n-body .rng-list { max-height: none; overflow: visible; }
+#n-word { min-block-size: 3.5rem; }

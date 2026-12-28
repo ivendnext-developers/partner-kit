@@ -164,12 +164,14 @@ class Cells:
     """How items stand in clusters and at stores. ``changes`` {name: a change not carried into the range yet}, ``lines`` their lines."""
 
     def __init__(self, book: rng.Book, changes: dict, lines: list, today: datetime.date, mine: str = ""):
-        self.book, self.today, self.open, self.apart = book, today, {}, {}
+        self.book, self.today, self.open, self.apart, self.coming = book, today, {}, {}, {}      # coming: {(a style, a cluster): its colors that another open change adds there}
         for x in book.lines.values():
             if x.get("color"):
                 self.apart.setdefault(x["item"], []).append(x)
         for x in lines:
             c = changes.get(x.get("range_change"))
+            if c and x["range_change"] != mine and x.get("color") and x["does"] == rng.ADD and not x.get("store"):
+                self.coming.setdefault((x["item"], x.get("cluster") or ""), set()).add(x["color"])
             if c and x["range_change"] != mine and not x.get("color"):      # a color's line says nothing of the style whole: ``colors``
                 where = ("", x["store"]) if x.get("store") else (x.get("cluster") or "", "")
                 self.open.setdefault((x["item"], *where), []).append([rng.text(c.get("asked_by")), 2 if x["does"] == rng.FOLLOW else int(x["does"] == rng.ADD), *(str(x.get(k) or "")[:10] for k in ("from_date", "stop_on", "last_day")), 2 if c.get("decided") == rng.YES else int(c["workflow_state"] != rng.DRAFT), rng.text(c.get("change_title")), rng.text(x.get("similar_item"))])

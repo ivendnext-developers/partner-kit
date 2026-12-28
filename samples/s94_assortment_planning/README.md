@@ -137,7 +137,7 @@ The tests: `python3 -m unittest discover -s samples/s94_assortment_planning/test
 
 - Make a cluster of two stores that sell an item, and press **Open the range plan** on it.
 - Pick an item group, press **Start from what sold**, then **Make this the range and send it for approval**, and approve it with *Range approver*.
-- Press a new item's cell, give the day and the item it is like, and press **Add to**. Press **Send for approval**, open the change under *Range change* and read *Line by line*.
+- Press a new item's cell, give the day and the item it is like, and press **Add to**. Press **Send for approval**, read what needs a look, write a word for the approver and press **Send for approval** in that window. Open the change under *Range change* and read *Line by line*.
 - Press **Actions**, **Take back**. Open the line, name one color of the style, and save. On **Range plan**, press **Buy**, pick the cluster and type 6 in the line's box: the sizes come up beside it. Open **Sizes, packs and more** and type a share for one size. In the list beside the box choose **in all, shared**: the 6 a store become 18 in all. Type 60 instead, and the stores share it by what they sell; under **Sizes, shares and more**, type a least, a most or a part held back. Then press **Send for approval**: the line says how many of each size the stores get in all, and the store's notice says its own.
 - Under **One store**, press **Its first order** on that item, change a size and press **Save for this store**.
 - With *Range approver*, open the change and press **Actions**, **Approve**. Within five minutes each store has its notice, and *How far it is* says when the levels start.
@@ -180,6 +180,22 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.13.0
+
+An order that goes out as the planner meant it, and what its approver reads first. From four walks by people who had not seen the app before:
+
+- **The next color of a style is shared as the last one:** the part held back, *Share by* and the rest go with its first total, and the page says so. Forgotten on the second color, the quarter she keeps would have gone out with the first delivery. Where two colors differ, the window of one asks: *Share Sand as this color is*.
+- **A style planned color by color is not added whole beside its colors without a word.** *Add to* leaves it as it is and says so; its cell offers **Change its colors' days**, and says what adding the whole style too would do; a pasted sheet leaves its colors alone. One whose colors another change brings no longer reads *Not in range*.
+- **What needs a look is read before *Send for approval*,** with the budget and the first orders, and nothing is saved by looking. A word for the approver goes with it and stands on the change, under *Reason*. Sent from the form in Desk, it is read after, as before.
+- **The form of a range change opens on what it does and costs:** *In short*, *Against the budget*, *First orders*, then *Needs a look*. The days and ticks stand under them. Its name and its reason are typed in *Draft* only.
+- **In the plan, not bought:** the items a warehouse was never told to buy are one sentence: for how many stores, and who planned them. It was a paragraph a cluster, which read as advice about a reorder level.
+- **How far it is** reads *Under way: 10 requests drafted* from the first draft on, not *Not yet*. It says requests, not lines and levels.
+- **A request submitted, ordered or received is read by the next pass,** within five minutes, on the change and on a delivery. It was read once a day, so the change went on telling the buyer to submit what she had submitted. The level of goods that arrived starts by the pass after. A request somebody deleted, or an order somebody closed, is found by the day's own look.
+- **A request's name begins with its store:** *Charlotte: submit by 22 Feb 2027, Women's sandals*.
+- **The warehouse's list:** *Send to stores* copies a line for each store, item, color and size.
+- *In short* counts a style in two colors as one item, as its stores' notices do.
+- No new right, record type or service. Two new calls of the pages: `check`, and `out_picks` for the warehouse's list.
+
 ### 0.12.3
 
 From three walks on the hosted service, a planner, an approver and a buyer, where a save takes some ten seconds:
@@ -188,7 +204,7 @@ From three walks on the hosted service, a planner, an approver and a buyer, wher
 - **It stays whatever else happens meanwhile:** another line's figures arrive, the page is read again, another item group is picked (this stopped every later save, and the send). *Send for approval* does not send a change when a number still being saved at the press is refused, and says so.
 - While its figures are being worked out, a style's box takes no number: it may be made in several colors, and then the number is typed on them. One typed for a whole style all the same is said not to be used.
 - ***Send to stores* promises no mail for today.** The site sends the mail about goods held back once a night, so a day picked on the day itself never got one. The page now says so.
-- **A delivery is named after its supplier, its day and its part** (*Part 2: Northgate Shoe Works, 27 Dec 2026 (MAT-PRE-2026-00001)*). Two parts of one receipt had one name, and the buyer could not tell which was on the trucks. How far it is, which is read once a day and when a planner opens *Send to stores*, says when it was read.
+- **A delivery is named after its supplier, its day and its part** (*Part 2: Northgate Shoe Works, 27 Dec 2026 (MAT-PRE-2026-00001)*). Two parts of one receipt had one name, and the buyer could not tell which was on the trucks. How far it is says when it was read.
 
 ### 0.12.2
 

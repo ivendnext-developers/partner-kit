@@ -77,7 +77,7 @@ class FlagshipTest(Firsts):
         c = self.plan(16, share_rule="", least_a_store=0, most_a_store=0, held_back=0)
         self.send(c)
         self.assertIn(0, [q for s, v in self.by_store(c).items() if s != "Central" for q in v])
-        self.assertNotIn("none in stock or on order", self.c(c)["needs_look"])
+        self.assertNotIn("not bought", self.c(c)["needs_look"])
 
     def test_nothing_to_buy_is_said_where_the_warehouse_has_it_all(self):
         for z in self.two.values():

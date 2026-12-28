@@ -9,7 +9,7 @@
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var $ = function (id) { return document.getElementById(id); };
   var S = { t: null, plans: false, view: "cluster", group: "", clusters: [], all: [], grid: null, one: null, change: "", fresh: false, title: "", mine: {}, like: {}, sel: {}, filter: "all", q: "", brand: "", cls: "", sort: "name",
-            storeFilter: "all", buy: null, buyAt: "", index: {}, prices: {}, currency: "", made: null, attr: "", start: null, startFor: {}, startChange: "", last: [], job: 0, day: "", picked: false, saves: [] };
+            storeFilter: "all", buy: null, buyAt: "", index: {}, prices: {}, currency: "", made: null, attr: "", start: null, startFor: {}, startChange: "", last: [], words: {}, job: 0, day: "", picked: false, saves: [] };
 
   /* ── small things ── */
   function make(tag, cls, words) { var e = document.createElement(tag); if (cls) e.className = cls; if (words != null) e.textContent = String(words); return e; }
@@ -77,6 +77,7 @@
   function quietAt(row, k) { var f = figs(row[8][k]); return !(f[SOLD] > 0) && !f[ORDERING]; }      /* the same, in one cluster: there it needs a similar item to start from */
   function isNew(row) { return !!row[4] && quiet(row); }
   function colorsMine(row, k) { var c = S.grid.clusters[k][0], out = []; for (var i in S.mine) { var x = S.mine[i]; if (x.item === row[0] && x.color && !x.store && x.cluster === c) out.push(x); } return out; }      /* lines of this change for one color of it */
+  function byColor(row, k) { return !mineAt(row, k) && !full(row[8][k][0])[0] && (!!more(row[8][k]).colors || !!more(row[8][k]).coming || colorsMine(row, k).some(function (x) { return x.does === "Add"; })); }      /* planned color by color there, in the range or in this change: the style whole beside its colors would be one shoe twice */
   function mineAt(row, k) { return S.mine[key(row[0], S.grid.clusters[k][0], "")]; }
   function likeOf(row) {
     if (S.like[row[0]] != null) return S.like[row[0]];
@@ -238,6 +239,7 @@
     if (m) return [pending(m), "blue"];
     var mine = colorsMine(row, k); if (mine.length) return [(mine[0].does === "Add" ? "Adding " : "Taking out ") + some(mine.map(function (x) { return x.color; })) + ", not sent yet", "blue"];
     if (w) return [others(w.filter(function (x) { return x[5]; })[0] || w[0]), "orange"];
+    if (!full(c[0])[0] && more(c).coming) return [some(more(c).coming) + (more(c).coming.length === 1 ? " joins" : " join") + " by another change", "orange"];
     if (!full(c[0])[0] && more(c).colors) return ["In range by color", "green"];
     s = standing(c[0]); return s;
   }
@@ -296,7 +298,7 @@
     S.start = S.start || {}; S.filter = "all"; suggestNew(); drawGrid(true);
   }
   function suggestNew() {      /* each cluster once, so what she corrected stands when a cluster is added or the days are changed; never an item nothing can order */
-    notStarted().forEach(function (k) { var c = S.grid.clusters[k]; if (S.startFor[c[0]]) return; S.startFor[c[0]] = 1; S.grid.rows.forEach(function (r) { if (r[9] && figs(r[8][k])[SELLERS] * 2 >= c[1]) S.start[key(r[0], c[0])] = 1; }); });
+    notStarted().forEach(function (k) { var c = S.grid.clusters[k]; if (S.startFor[c[0]]) return; S.startFor[c[0]] = 1; S.grid.rows.forEach(function (r) { if (r[9] && !byColor(r, k) && figs(r[8][k])[SELLERS] * 2 >= c[1]) S.start[key(r[0], c[0])] = 1; }); });
   }
   function banner(bare) {
     var words = "", act = put($("banner-do"));
@@ -431,13 +433,31 @@
   function unsent() { S.sending = false; ["send", "store-send"].forEach(function (b) { $(b).disabled = false; $(b).textContent = "Send for approval"; }); }
   function sendNow(lost) {
     if (lost) { unsent(); note("Not sent. " + lost, null, true); return; }      /* it would go with the number before */
-    post("send", about({ title: S.view === "store" ? "" : $("title").value.trim() })).then(function (a) {
+    post("check", about({})).then(function (a) {
       unsent();
-      if (a.state !== "ok") { note(a.why || "It was not sent. Try again.", null, true); draw(); return; }
-      if (a.sent) { S.change = ""; S.last = []; S.title = ""; }
-      load();
-      say(a.waits ? "Sent for approval" : a.sent ? "Being worked out" : "Not sent yet", [a.said, a.totals, a.sent && a.first ? "First orders: " + a.first.split("\n").join(" ") : "", a.starts_on ? "The first reorder levels start on " + said(a.starts_on) + "." : "", a.stops_on ? "The first ordering stops on " + said(a.stops_on) + "." : "", a.sent && a.budget && a.budget.length ? "Against the budget:" : "", a.sent && a.budget && a.budget.length ? a.budget : null, a.sent ? a.how_ordered : "", a.look.length ? "Needs a look:" : "", a.look.length ? a.look : null,
-        a.waits ? "It is under Range change, on Planning. You can take it back there, under Actions, until it is approved." : ""]);
+      if (a.state === "slow") { before({ look: [], budget: [], later: "It could not be worked out just now. What needs a look will stand on the change once it is sent." }); return; }      /* a look never holds a change up */
+      if (a.state !== "ok") { var why = a.why || "It was not sent. Try again."; load(false, function () { note(why, null, true); }); return; }      /* sent from elsewhere, or a moment ago with its answer lost: the page shows what is so */
+      if (!a.ready) { load(); say("Not sent yet", ["Put " + many(a.look.length, "line") + " right first:", a.look]); return; }
+      before(a);
+    });
+  }
+  function before(a) {      /* what the approver will read, while it can still be changed; and a word for the approver */
+    var b = put($("n-body")), told = function (w) { var p = make("p", "", w); p.dir = "auto"; b.appendChild(p); }, listed = function (h, ws) { if (!ws.length) return; b.appendChild(make("h3", "ivn-label", h)); var ul = make("ul", "rng-list"); ws.forEach(function (w) { var li = make("li", "", w); li.dir = "auto"; ul.appendChild(li); }); b.appendChild(ul); };
+    listed("Needs a look", a.look); if (a.later) told(a.later); listed("Against the budget", a.budget); listed("First orders", a.first ? a.first.split("\n") : []); listed("In short", a.totals ? a.totals.split("\n") : []);
+    if (a.starts_on) told("The first reorder levels start on " + said(a.starts_on) + "."); if (a.stops_on) told("The first ordering stops on " + said(a.stops_on) + ".");
+    $("n-word").value = S.words[S.change] != null ? S.words[S.change] : a.reason || ""; S.wordKnown = a.reason != null;      /* what she wrote before she went back stands */ S.later = a.later; ivnKit.openDialog($("d-send")); b.scrollTop = 0;
+  }
+  function sendIt() {
+    if (S.sending) return; S.sending = true; $("n-do").disabled = $("n-back").disabled = true; $("n-do").textContent = "Sending…";
+    var word = $("n-word").value.trim(), go = { title: S.view === "store" ? "" : $("title").value.trim() }; if (word || S.wordKnown) go.reason = word;      /* one that could not be read is not emptied */
+    post("send", about(go)).then(function (a) {
+      unsent(); $("n-do").disabled = $("n-back").disabled = false; $("n-do").textContent = "Send for approval"; ivnKit.closeDialog($("d-send"));
+      if (a.state !== "ok") {      /* its answer may be lost and the change gone all the same: the page is read again, and says which */
+        var was = S.change, why = a.why || "It was not sent. Try again."; load(false, function () { if (S.change === was) note(why, null, true); else note("The answer was lost, but the change has gone: it is under Range change, on Planning."); }); return;
+      }
+      if (a.sent) { delete S.words[S.change]; S.change = ""; S.last = []; S.title = ""; }
+      if (a.waits && !(S.later && a.look.length)) { load(false, function () { note("Sent for approval. It is under Range change, on Planning: you can take it back there, under Actions, until it is approved."); if ($("note").scrollIntoView) $("note").scrollIntoView({ block: "center" }); }); return; }      /* she has read the rest */
+      load(); say(a.waits ? "Sent for approval" : a.sent ? "Being worked out" : "Not sent yet", [a.said, a.look.length ? "Needs a look:" : "", a.look.length ? a.look : null]);
     });
   }
 
@@ -462,9 +482,13 @@
     var foot = put($("c-foot"), button("Close", "", function () { ivnKit.closeDialog($("d-cell")); }));
     o.buttons.forEach(function (b) {
       foot.appendChild(button(b[0], b[2] ? "ivn-btn-primary" : "", function () {
-        if (b[1] === "Add" && o.can.like && $("c-like").value.trim() && !S.box.like) { ivnKit.toast("Pick the similar item from the list under the box.", { kind: "error" }); $("c-like").focus(); return; }
+        if (b[1] !== "undo" && b[1] !== "Take out" && o.can.like && $("c-like").value.trim() && !S.box.like) { ivnKit.toast("Pick the similar item from the list under the box.", { kind: "error" }); $("c-like").focus(); return; }
         ivnKit.closeDialog($("d-cell"));
         if (b[1] === "undo") { save([], [o.line.name]); return; }
+        if (b[1] === "colors") {      /* the days of its colors' own lines; what else stands on them stays */
+          var last_ = $("c-last").value, from_ = $("c-from").value, like_ = S.box.like !== (o.like || "") ? S.box.like : null;
+          save(o.colors.map(function (l) { return { item: o.item, color: l.color, cluster: l.cluster, store: "", does: "Add", seen: o.seen, from_date: from_ === (o.from || "") ? l.from_date : from_, stop_on: l.stop_on && last_ === (o.last || "") ? l.stop_on : "", last_day: last_ === (o.last || "") ? l.last_day : last_, similar_item: like_ == null ? l.similar_item : like_ }; }), [], function (made) { if (made) ivnKit.toast("The days of " + many(made, "color") + " are changed. Nothing happens until it is sent and approved."); }); return;
+        }
         var add = b[1] === "Add", x = { item: o.item, cluster: o.at.cluster || "", store: o.at.store || "", does: b[1], seen: o.seen };
         if (add) {
           x.from_date = b[3] || $("c-from").value; x.similar_item = o.can.like ? S.box.like : o.like || ""; if (x.similar_item && x.similar_item !== o.item) S.like[o.item] = x.similar_item;
@@ -481,8 +505,9 @@
     var c = row[8][k], f = figs(c), s = full(c[0]), m = mineAt(row, k), x = more(c), cl = S.grid.clusters[k], w = sent(c), now = standing(c[0])[0] + ".", bs = [], can = {}, free = S.plans && !w, days_ = said(S.grid.from) + " to " + said(S.grid.to);
     if (!s[0] && f[ORDERING]) now += " " + many(f[ORDERING], "store orders", "stores order") + " it all the same.";
     (x.w || []).forEach(function (o) { now += " " + others(o) + " (" + o[6] + ")."; });
+    if (x.coming) now += " Another change, not in the range yet, adds it by color: " + x.coming.join(", ") + ".";
     if (x.colors) now += " In range by color: " + x.colors.join(", ") + ", each by a line of its own.";
-    colorsMine(row, k).forEach(function (l) { now += " In this change: " + l.color + ", " + pending(l).charAt(0).toLowerCase() + pending(l).slice(1).replace(", not sent yet", "."); });
+    var hues = colorsMine(row, k).filter(function (l) { return l.does === "Add"; }); colorsMine(row, k).forEach(function (l) { now += " In this change: " + l.color + ", " + pending(l).charAt(0).toLowerCase() + pending(l).slice(1).replace(", not sent yet", "."); });
     if (m) now += " In this change: " + pending(m).replace(", not sent yet", ".");
     var own = x.own ? Object.keys(x.own).map(function (p) { return p + (x.own[p] ? " has it" : " does not have it") + ", by its own line"; }).join("; ") + ". " : "";
     if (free) {
@@ -492,9 +517,11 @@
       if (s[0] && !s[1]) { can.stop = can.last = true; if (s[2]) bs.push(["Keep it in its range", "Add", false, S.day]); bs.push([s[2] ? "Change its days" : "Take out of " + cl[0], "Take out", true]); }
       else if (s[0]) { can.from = can.stop = can.last = true; can.like = quietAt(row, k); bs.push(["Take it out again", "Take out"]); bs.push(["Change its first day", "Add", true]); }
       else if (!row[9]) { now += " It is disabled or past its end of life, so nothing can order it."; if (f[ORDERING]) { can.stop = true; bs.push(["Stop ordering it", "Take out"]); } }
-      else { can.from = can.last = true; can.like = quietAt(row, k); if (f[ORDERING]) { can.stop = true; bs.push(["Stop ordering it in " + (f[ORDERING] === 1 ? "this store" : "these " + f[ORDERING] + " stores"), "Take out"]); } bs.push(["Add to " + cl[0], "Add", true]); }
+      else { can.from = can.last = true; can.like = quietAt(row, k); if (f[ORDERING]) { can.stop = true; bs.push(["Stop ordering it in " + (f[ORDERING] === 1 ? "this store" : "these " + f[ORDERING] + " stores"), "Take out"]); }
+        if (byColor(row, k)) { now += " Adding the whole style too would plan it twice: it brings every color that has no line."; bs.push(["Add the whole style too", "Add"]); if (hues.length) bs.push(["Change its colors' days", "colors", true]); }
+        else bs.push(["Add to " + cl[0], "Add", true]); }
     }
-    openBox({ title: row[1] + " in " + cl[0] + " (" + many(cl[1], "store") + ")", now: now, item: row[0], at: { cluster: cl[0] }, seen: seen(c), line: m, lead: row[7], fresh: !!x.fresh, can: can, buttons: bs, like: x.fresh && !quietAt(row, k) ? row[0] : likeOf(row) || (x.fresh ? row[0] : ""), from: m && m.from_date || s[1], stop: m && m.stop_on || (s[2] > S.day ? s[2] : ""), last: m && m.last_day || s[3],
+    openBox({ title: row[1] + " in " + cl[0] + " (" + many(cl[1], "store") + ")", now: now, item: row[0], at: { cluster: cl[0] }, seen: seen(c), line: m, lead: row[7], fresh: !!x.fresh, can: can, colors: hues, buttons: bs, like: x.fresh && !quietAt(row, k) ? row[0] : likeOf(row) || (x.fresh ? row[0] : ""), from: m && m.from_date || s[1] || (hues[0] || {}).from_date, stop: m && m.stop_on || (s[2] > S.day ? s[2] : ""), last: m && m.last_day || s[3] || (hues[0] || {}).last_day,
       figs: (f[SOLD] > 0 ? sales(f, cl[1]) + ", " + days_ + ": " + rate(f, cl[1]) + "." : "Sold none in these stores, " + days_ + ".") + " " + (f[STOCK] ? n(f[STOCK]) + " in stock" : "None in stock") + (f[COMING] ? " and " + n(f[COMING]) + " on order" : "") + " in these stores." + (f[DRY] ? " It ran out in " + many(f[DRY], "store") + ", so it could have sold more." : "") + worthWords(f),
       stores: (x.fresh ? "Made since its range was planned, with no reorder level here: " + x.fresh.join(", ") + ". Add it again and each starts like the similar item: the style itself, unless you pick another. The sizes ordered already keep their levels. " : "") + (x.fresher ? "Made since its color was planned, with no reorder level here: " + newSizes([], x.fresher).join(", ") + ". " : "") + own + (w ? "It waits for its approver, so it cannot be changed here now. Take it back under Range change, on Planning. " : "") + (!S.plans ? "Changes are made by a range planner. " : "") });
     byStore(row, k);
@@ -534,21 +561,22 @@
     count(); ivnKit.openDialog($("d-many"));
   }
   function manyLines() {
-    var add = S.many === "Add", out = [], off = [], ks = Array.prototype.filter.call(document.querySelectorAll("#m-clusters input"), function (i) { return i.checked; }).map(function (i) { return +i.value; });
+    var add = S.many === "Add", out = [], off = [], hues = 0, ours = 0, ks = Array.prototype.filter.call(document.querySelectorAll("#m-clusters input"), function (i) { return i.checked; }).map(function (i) { return +i.value; });
     Object.keys(S.sel).forEach(function (code) {
       var row = byCode(code); if (!row) return;
       ks.forEach(function (k) {
-        var c = row[8][k], s = full(c[0]), m = mineAt(row, k); if (sent(c) || add && !row[9]) return;
+        var c = row[8][k], s = full(c[0]), m = mineAt(row, k); if (sent(c) || add && !row[9]) return; if (add && byColor(row, k)) { hues += 1; ours += colorsMine(row, k).length ? 1 : 0; return; }
         if (add && s[0] && !s[2] && $("m-last").value) { out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: "Take out", seen: seen(c), from_date: "", stop_on: "", last_day: $("m-last").value, similar_item: "" }); return; }      /* in the range already: what is new is its last day */
         if (add ? s[0] && !s[2] : !s[0] && !figs(c)[ORDERING]) { if (m && (m.does === "Add") !== add) off.push(m.name); return; }      /* the range says so already: the line that said otherwise goes */
         out.push({ item: code, cluster: S.grid.clusters[k][0], store: "", does: S.many, seen: seen(c), from_date: add ? $("m-day").value : "", stop_on: add ? "" : $("m-day").value, last_day: add ? $("m-last").value : "", similar_item: add && quietAt(row, k) ? likeOf(row) : "" });
       });
     });
-    return [ks, out, off];
+    return [ks, out, off, hues, ours];
   }
   function count() {
-    var m = manyLines(), stores = m[0].reduce(function (a, k) { return a + S.grid.clusters[k][1]; }, 0), left = Object.keys(S.sel).length * m[0].length - m[1].length - m[2].length;
+    var m = manyLines(), stores = m[0].reduce(function (a, k) { return a + S.grid.clusters[k][1]; }, 0), left = Object.keys(S.sel).length * m[0].length - m[1].length - m[2].length - m[3];
     $("m-count").textContent = m[0].length ? many(Object.keys(S.sel).length, "item") + ", " + many(m[0].length, "cluster") + ": " + many(stores, "store") + "." + (m[2].length ? " " + many(m[2].length, S.many === "Add" ? "is in the range as it stands: the line of this change that takes it out comes off" : "is only being added by this change, not in the range yet: its line comes off, whatever day you give", S.many === "Add" ? "are in the range as they stand: the lines of this change that take them out come off" : "are only being added by this change, not in the range yet: their lines come off, whatever day you give") + "." : "") + (left ? " " + many(left, "is so already or waits for approval, and is left as it is", "are so already or wait for approval, and are left as they are") + "." : "") : "Tick at least one cluster.";
+    if (m[3]) $("m-count").textContent += " " + many(m[3], "is planned color by color there, and its colors stay as they are", "are planned color by color there, and their colors stay as they are") + "." + (m[4] ? " To change " + (m[4] === 1 ? "it" : "one") + ", press its cell." : "");
     var ends = S.many === "Add" ? m[1].filter(function (x) { return x.does !== "Add"; }).length : 0; if (ends) $("m-count").textContent += " " + many(ends, "is in the range already and gets", "are in the range already and get") + " this last day alone.";
     $("m-do").disabled = !m[1].length && !m[2].length;
   }
@@ -637,7 +665,7 @@
     if (row[15] && S.one.member.length) bs.push(["Follow its cluster again", "Follow its cluster"]);
     bs.push([s[0] ? "Take out for this store only" : "Add for this store only", s[0] ? "Take out" : "Add", true]);
     openBox({ title: row[1] + " at " + S.one.store + " only", now: standing(row[5])[0] + (s[0] ? ", by " + row[7].map(function (c) { return c || "this store's own line"; }).join(", ") : "") + ".", figs: n(f[0]) + " sold here, " + said(S.one.from) + " to " + said(S.one.to) + ". " + n(f[2]) + " in stock and " + n(f[3]) + " on order.",
-      fresh: fresh, stores: (fresh ? "Made since its range was planned, with no reorder level here: " + row[12].join(", ") + ". " : "") + (row[15] && S.one.member.length ? "This store has a line of its own for it, which wins over " + S.one.member.join(", ") + "'s until you press Follow its cluster again." : "A store's own line wins over its cluster's."), item: row[0], at: { store: S.one.store }, seen: [row[5] == null ? null : row[5], row[6]], lead: row[9], can: can, like: S.like[row[0]] || (fresh && !none ? row[0] : ""), buttons: bs });
+      fresh: fresh, stores: (!s[0] && (row[13] || []).length ? "It is in range by color here: " + row[13].join(", ") + ". Adding it for this store brings every color. " : "") + (fresh ? "Made since its range was planned, with no reorder level here: " + row[12].join(", ") + ". " : "") + (row[15] && S.one.member.length ? "This store has a line of its own for it, which wins over " + S.one.member.join(", ") + "'s until you press Follow its cluster again." : "A store's own line wins over its cluster's."), item: row[0], at: { store: S.one.store }, seen: [row[5] == null ? null : row[5], row[6]], lead: row[9], can: can, like: S.like[row[0]] || (fresh && !none ? row[0] : ""), buttons: bs });
   }
 
   /* ── loading ── */
@@ -729,7 +757,7 @@
     ["s-from", "s-last"].forEach(function (id) { $(id).addEventListener("change", function () { if (S.start) banner(notStarted()); }); });
     $("change").addEventListener("change", function () { S.change = this.value; S.fresh = !this.value; S.last = []; S.title = ""; S.picked = false; $("compare").value = "last"; show("dates", false); load(); });
     $("title").addEventListener("change", function () { S.title = this.value.trim(); });
-    $("undo-last").addEventListener("click", function () { var l = S.last; S.last = []; save([], l); }); $("send").addEventListener("click", send); $("store-send").addEventListener("click", send);
+    $("undo-last").addEventListener("click", function () { var l = S.last; S.last = []; save([], l); }); $("send").addEventListener("click", send); $("n-do").addEventListener("click", sendIt); $("n-word").addEventListener("input", function () { S.words[S.change] = this.value; }); $("d-send").addEventListener("cancel", function (e) { if (S.sending) e.preventDefault(); }); $("store-send").addEventListener("click", send);
     search($("c-like"), function (code) { S.box.like = code; });
     if (!ctx) { note("Open Range plan in iVendNext Desk."); return; }
     note("Opening…"); post("open", { ctx: ctx, cluster: q.get("cluster") || "", change: q.get("change") || "" }).then(function (a) { note(""); opened(a, q); });

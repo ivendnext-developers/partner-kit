@@ -53,10 +53,14 @@ class Door:
         self.put("Item Attribute", "Size", values=[{"attribute_value": str(v), "idx": i} for i, v in enumerate(("XS", "S", "M", "L", *range(6, 14)), start=1)])
         self.put("Item Attribute", "Color", values=[])
 
+    def saved_at(self) -> str:
+        """As the site writes a save's moment: its own day and hour, each save after the last."""
+        return f"{NOW[0]} 06:00:00.{self.count:06}"
+
     # ---- what the retailer has ----
     def put(self, doctype, name, **row):
         self.count += 1
-        self.t.setdefault(doctype, {})[name] = {"name": name, "doctype": doctype, "creation": f"{self.count:06}", "modified": str(self.count), **row}
+        self.t.setdefault(doctype, {})[name] = {"name": name, "doctype": doctype, "creation": f"{self.count:06}", "modified": self.saved_at(), **row}
         return name
 
     def store(self, name, email="", **more):
@@ -120,7 +124,7 @@ class Door:
     # ---- the record API ----
     def _stamp(self, doc):
         self.count += 1
-        doc["modified"] = str(self.count)
+        doc["modified"] = self.saved_at()
 
     def _call(self, what, *about):
         self.calls.append((what, *about))

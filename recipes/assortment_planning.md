@@ -56,6 +56,10 @@ The code is `service/page.py`, `service/page.js` and `grid.py`; for the view *Bu
 
 **Start from what sold** suggests an item for a cluster if at least half of its stores sold it. *Make this the range and send it for approval* writes that down as a *Starting range*, from today. It changes nothing in the ordering, so an item left out keeps the levels it has until somebody stops it. **For a season still to come** the planner gives its first and last day beside the suggestion: the same cells are then ordinary lines of the change she is making, their levels start and stop for those days, and nothing is sent until she sends it. A button that sends says so.
 
+**Before it is sent, she reads what her approver will read.** *Send for approval* first works the change out with nothing written: what needs a look, what it buys beside the budget, and the first orders, with a box for a word to the approver. Let one function do both (`reckoned` in `service/app.py`), so that the two never differ, and give it the sales the page has read already: 0.5 seconds here, where the reports took ten.
+
+**A style is planned whole, or color by color, in one place.** Both together is one shoe on two lines. When somebody adds a style that has lines for its colors there, leave them as they are and say so, also where the colors are in a colleague's change.
+
 <a id="the-clusters"></a>
 ## The clusters
 
@@ -128,11 +132,13 @@ A new item's starting level orders a few pieces at a time. A buyer who launches 
 
 **What is drafted, once the change is approved:** for each store one request to buy, and one for each warehouse it is sent from, at most 500 lines each; for each warehouse one request to buy what it must send, less what it has and has coming, not counting what it has promised to other requests. A quantity to buy is raised to the item's least order and rounded up to whole buying units. [How to draft a request](stock_alerts.md#draft-a-purchase-request).
 
-**What became of it** is read once a day and stands on the store's notice: *Submitted*, *Ordered 24*, *Arrived 18 of 24*, *Closed with 6 not delivered*, *Deleted*. Three things to know when you read it yourself:
+**What became of it** is read once a day, and again by the pass after somebody has moved it, and stands on the store's notice: *Submitted*, *Ordered 24*, *Arrived 18 of 24*, *Closed with 6 not delivered*, *Deleted*. Three things to know when you read it yourself:
 
 - **Closing a purchase order leaves the request as it was.** Read the order's own state, through the order lines that name the request's line (`material_request_item`).
 - **A transfer never writes what was received on the request.** The line's `ordered_qty` says what was sent. While the request's `transfer_status` reads *In Transit*, look in the stock ledger for what came in at the store.
 - **A request that is canceled and amended has a new number.** Find it by `amended_from`.
+
+**Read a record again when a person has moved it.** No service runs when a record is opened, and a figure that is read once a day tells a buyer to submit what she submitted ten minutes ago. Each pass asks for the requests that name one of your records and were saved in the last quarter of an hour (`modified`), and reads those records again: `touched` in `service/retailer.py`, one small read. A request that was deleted leaves nothing to find, so keep the day's own look. Say beside the figure when it was read.
 
 **A change canceled** before its first goods arrive takes its drafts with it. Requests already submitted are named for the buyer.
 
