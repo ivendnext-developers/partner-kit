@@ -7,7 +7,7 @@ are the whole list, and ``tests/test_manifest.py`` fails when one names a field 
     a walk-in         whether a customer is a till's own (POS Profile) or a store's *Cash Customer* (Warehouse), asked by that customer's name
     the trees         Customer Group and Item Group, names and places alone, and only where the campaign lists a group
     the tills         POS Profile: company, currency, store and discount limit, for the customer's page and *Check campaign* in Desk
-    the coupons       Coupon: name, code, whether it is active, and what it takes off
+    the coupons       Coupon: name, code, whether it is active, and what it takes off; for *Check campaign* also its last day and the stores it is for
     the card          Stamp card, less its contact fields; written with ``bulk_update`` and ``insert_many``, which answer without sending a record back
 """
 
@@ -30,14 +30,17 @@ DOC = ["name", "company", "pos_profile", "posting_date", "posting_time", "base_g
        "apply_discount_on", "total_qty", "is_return", "return_against", "transaction_mode", stc.PREVIOUS, "custom_deliver_against", "custom_mpos_sale_ref"]
 COUPON_ROW = ["name", "custom_coupons.coupon_name as coupon", "custom_coupons.item_row_reference as on_line", "custom_coupons.discount_amount as off"]
 TERMS = ["name", "coupon_code", "active", "discount_type", "discount_percent"]
-TILL_ROW = ["name", "company", "currency", "disabled", "warehouse.warehouse_name as store"]
+ITS_DAYS = ["has_valid_date", "end_date"]
+STORES_OF = "Coupon Applicability Detail"
+COUPON_STORE = ["name", f"`tab{STORES_OF}`.source as at"]     # by the table's whole name: the site cuts "tab" off the field's own, table_applicable_source
+TILL_ROW = ["name", "company", "currency", "disabled", "warehouse", "warehouse.warehouse_name as store"]
 OWN_LIMIT = "custom_mpos_aggregate_discount_threshold as own_limit"
 LINE = ["name", "items.name as line", "items.idx as idx", "items.item_code as item_code", "items.item_group as item_group", "items.qty as qty",
         "items.base_amount as base_amount", "items.pos_invoice_item as of_line"]
 CARD = ["name", "card_number", "campaign", "customer", "customer_group", "stamps_held", "page_link", "in_use", "modified"]
 TLS = ssl.create_default_context()      # made once: it reads every certificate authority, which a small function would do again for each connection
 AHEAD = 5                               # opened beside the first read, once: six reads side by side are the most
-READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {*TERMS},
+READS = {"POS Invoice": {*DOC, "customer", "docstatus", *(x.split(" as ")[0] for x in COUPON_ROW + LINE)}, "Coupon": {*TERMS, *ITS_DAYS, *(x.split(" as ")[0] for x in COUPON_STORE), f"{STORES_OF}.source_type"},
          "POS Profile": {"customer", *(x.split(" as ")[0] for x in (*TILL_ROW, OWN_LIMIT))}, "Warehouse": {"name", "custom_cash_customer"}, "Customer Group": {"name", "lft", "rgt"},
          "Item Group": {"name", "lft", "rgt"}}
 
@@ -178,6 +181,13 @@ class Site:
 
     def coupons(self, names: list[str], left) -> list[dict]:
         return [r for part in chunks(names) for r in self.rows("Coupon", TERMS, [["name", "in", part]], left)]
+
+    def coupons_whole(self, names: list[str], left) -> list[dict]:
+        return [r for part in chunks(names) for r in self.rows("Coupon", TERMS + ITS_DAYS, [["name", "in", part]], left)]
+
+    def coupon_stores(self, names: list[str], left) -> list[dict]:
+        """The stores each coupon is for, a line for each."""
+        return [r for part in chunks(names) for r in self.rows("Coupon", COUPON_STORE, [["name", "in", part], [STORES_OF, "source_type", "=", "Warehouse"]], left)]
 
     def tills(self, c: stc.Campaign, names: list[str], left, limits: bool = False) -> list[dict]:
         """Tills that take part, each with its store, its company and its currency: ``names`` of the ones listed; with none listed, one of the company's, or for their own

@@ -349,13 +349,13 @@ class Service:
             mine = {s.coupon for s in c.steps}
             shared = sorted({r["name"] for r in rows if r.get("coupon") in mine and r["name"] != name})
             more = (lambda: door.sums(name, left), lambda: door.earned(name, left), lambda: door.stores_limit(left)) if c.by_till else (None, None, None)
-            terms, tills, sums, earned, limit, *others = self.together(
-                lambda: door.coupons(sorted(mine), left), lambda: self.tills(door, c, left, True), *more, *(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in shared))
+            terms, tills, sources, sums, earned, limit, *others = self.together(
+                lambda: door.coupons_whole(sorted(mine), left), lambda: self.tills(door, c, left, True), lambda: door.coupon_stores(sorted(mine), left), *more, *(lambda n=n: stc.campaign_of(door.campaign(n, left)) for n in shared))
         except SiteError as e:
             if e.code in (401, 403):
                 return stc.message(REFUSED, "warning", stc.LOOK_TITLE)
             raise
-        return stc.look_answer(name, c, dict(zip(shared, others)), terms, tills, sums or [], stc.num(earned), limit, self.today())
+        return stc.look_answer(name, c, dict(zip(shared, others)), terms, tills, sums or [], stc.num(earned), limit, self.today(), sources)
 
     # ---------- the customer's page ----------
 

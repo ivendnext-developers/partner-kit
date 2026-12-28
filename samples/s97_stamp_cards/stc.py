@@ -501,7 +501,7 @@ def one_for(c: Campaign) -> str:
 
 def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int = 0, codes: str = "", alone: bool = True) -> str:
     """One campaign for the cashier: the stamps held, what is left with a reward already on this sale, the rewards that is enough for (any one of them) with their codes,
-    the next one in the customer's words, what this sale adds, and the last day. What each reward is goes first when it does not all fit, then the lowest rewards. Not
+    the next one in the customer's words, what this sale adds, and the last day. When it does not all fit, a last day more than two weeks away goes first; if that is not enough it stays, and what each reward is goes, then the lowest rewards. Not
     ``alone``: beside another campaign there is room for the stamps and the rewards, and no more."""
     left = held - taken
     reached = [s for s in c.steps if s.on_offer and s.need <= left]
@@ -511,7 +511,7 @@ def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int
     adds, last = (adds, f" Rewards until {day_text(c.swap)}.") if alone else ("", "")
     without = [f"{s.need} ({plain(s.code, 20)})" for s in c.steps if s.on_offer and s.need <= held] if taken and not reached else []      # the cashier may have taken it off since
     head += f" Without {'them' if ' and ' in codes else 'it'}, enough for {' or '.join(without)}." if without else ""
-    full, words = True, 60
+    full, words, day = True, 60, last
     while True:
         each = [f"{s.need} ({plain(s.code, 20)}{': ' + plain(s.reward, 60) if full and s.reward else ''})" for s in reached]
         got = f" Enough for {' or '.join([', '.join(each[:-1]), each[-1]] if each[1:] else each)}." if reached else ""
@@ -519,8 +519,10 @@ def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int
         said = head + got + to_go + adds + last
         if len(said) <= most or not reached and words <= 20:
             return said
-        if full and reached:
-            full = False
+        if full and reached and last and today <= c.until and (c.swap - today).days > 14:   # what a reward is comes before a last day that is weeks away
+            last = ""
+        elif full and reached:
+            full, last = False, day
         elif words > 20:
             words -= 10
         else:
@@ -564,6 +566,8 @@ def earn_answer(cards: list[tuple], invoice: str) -> dict:
 LOOK_TITLE = "Check campaign"
 ANOTHERS = "{code} also {belongs} to {title}, which is {state}. Make {new} for this campaign: where both run, the tills refuse {it}."
 SWITCHED_OFF = "{code} is switched off, so no till takes it. Tick Active on the coupon."
+NOT_AT = "{code} {isnt} for {store}: put every store that takes part on the coupon, under Applicability."
+ENDS_EARLY = "{code} {ends} before {day}, the last day for rewards: change End Date on the coupon."
 WRONG = {"its days": "Put its days in order first.", "what one stamp takes": "Say what one stamp takes first.", "its steps": "Add a step under Rewards first."}
 LIMIT_FROM = "Retail Setting"                           # where the stores' limit on a sale's discounts stands; the site copies it onto each card
 SHIPPED_LIMIT = Decimal(15)                             # the stores' limit on a sale's discounts as iVendNext ships it
@@ -580,6 +584,21 @@ def amount(v: Decimal) -> str:
 def told(given, used, off) -> str:
     given, used = num(str(given)), num(str(used))
     return f"{stamps(int(given))} given, {int(used):,} {'reward' if used == 1 else 'rewards'} used" + ("" if off is None else f", {amount(num(str(off)))} off")
+
+
+def not_at(c: Campaign, terms: list[dict], tills: list[dict], sources: list[dict]) -> list[str]:
+    """A coupon names the stores that take it, and its own last day. Each is said here, or the cashier hears it with the customer in front of them."""
+    code, stores = {r["name"]: plain(r.get("coupon_code") or r["name"], 20) for r in terms}, {}
+    for x in sources:
+        stores.setdefault(x["name"], set()).add(x.get("at"))
+    at = {t["warehouse"]: plain(t.get("store") or t["warehouse"], 30) for t in tills if t.get("warehouse") and not t.get("disabled")}
+    gone: dict[tuple, list[str]] = {}
+    for n in code:
+        if away := tuple(sorted(at[w] for w in at if w not in stores.get(n, ()))):
+            gone.setdefault(away, []).append(code[n])
+    said = [fit(NOT_AT, 160, code=both_words(who), isnt="are not" if who[1:] else "is not", store=away[0] + (f" and {len(away) - 1:,} more" if away[1:] else "")) for away, who in gone.items()]
+    early = [code[r["name"]] for r in terms if r.get("has_valid_date") and c.swap and (ends := date_of(r.get("end_date"))) and ends < c.swap]
+    return said + ([fit(ENDS_EARLY, 160, code=both_words(early), ends="end" if early[1:] else "ends", day=day_text(c.swap))] if early else [])
 
 
 def past_the_limit(terms: list[dict], tills: list[dict], limit: tuple | None) -> str:
@@ -613,7 +632,7 @@ def past_the_limit(terms: list[dict], tills: list[dict], limit: tuple | None) ->
     return out
 
 
-def look_answer(name: str, c: Campaign, others: dict[str, Campaign], terms: list[dict], tills: list[dict], sums: list[dict], earned: Decimal, limit, today: datetime.date) -> dict:
+def look_answer(name: str, c: Campaign, others: dict[str, Campaign], terms: list[dict], tills: list[dict], sums: list[dict], earned: Decimal, limit, today: datetime.date, sources: list[dict]) -> dict:
     """What *Check campaign* says, the first thing to put right first. ``others``: the campaigns that name a coupon of this one too; ``sums``: what each till gave and took,
     from the cards; ``earned``: the stamps on all of them, and a card last worked out before it had a line for each till is in no sum."""
     code = {r["name"]: r.get("coupon_code") or r["name"] for r in terms}
@@ -627,6 +646,7 @@ def look_answer(name: str, c: Campaign, others: dict[str, Campaign], terms: list
                         belongs="belong" if many else "belongs", new="other coupons" if many else "another coupon", it="them" if many else "it"))
     if not c.giving:                                    # while it runs, a coupon switched off is a reward taken back on purpose
         said += [fit(SWITCHED_OFF, 120, code=code[r["name"]]) for r in terms if not r.get("active")]
+    said += [] if over else not_at(c, [r for r in terms if r.get("active")], tills, sources)
     if c.wrong:
         said.append(WRONG[c.wrong])
     if said:

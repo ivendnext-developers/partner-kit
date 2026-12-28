@@ -9,7 +9,7 @@ A retailer runs a stamp card on its own tills. A customer named on the sale gets
 | Where | What happens |
 |---|---|
 | **Stamp campaign**, in iVendNext Desk | the days to collect and the last day to swap, what one stamp takes, the goods that count, the tills and customer groups that take part, and the steps: a number of stamps, a coupon with its code, the reward in the customer's words. **Start**, **Pause** and **Resume** are under **Actions**. Its print is a sheet for the stores, with the codes |
-| the campaign's **Check campaign** button | whether a coupon belongs to another campaign too, which rewards go past a store's discount limit and on what size of sale, and how the campaign goes: stamps given, rewards used, what they took off |
+| the campaign's **Check campaign** button | whether a coupon belongs to another campaign too, is not for one of its stores or ends too early, which rewards go past a store's discount limit and on what size of sale, and how the campaign goes: stamps given, rewards used, what they took off |
 | the till's **Stamp card** key | the stamps the customer holds, what is left with a reward already on this sale, the rewards that is enough for with their codes, how many more the next one takes, and what this sale adds |
 | the coupon box and **Checkout** | a reward's code is taken for a customer who holds its stamps, else refused in words that say what to do |
 | after payment, and on the receipt | *+2 stamps. You hold 9.*, or *No stamps: no customer on this sale.* |
@@ -99,6 +99,14 @@ The tests: `python3 -m unittest discover -s samples/s97_stamp_cards/tests -p 'te
 Copy it with `ivn new`, give it your prefix, change what the section *What to change* names, and host it: [Copy one of our apps and adapt it](../../recipes/make_it_your_own.md). `STC_PREFIX` carries the prefix to the service and `STC_PAGE_URL` is where customers reach its page. A card holds nothing that cannot be worked out again, so a move to your copy moves the campaigns alone.
 
 ## Versions
+
+### 0.2.1
+
+From the walks of 0.2.0 on a hosted site:
+
+- **Check campaign** says when a coupon is not for a store that takes part, and when it ends before the last day for rewards. Until then the cashier heard it from the till.
+- Where the key has no room for both, it says what each reward is and leaves out the last day for rewards, unless that is two weeks away or less.
+- The sheet for the stores prints without the site's letterhead, which showed the record type's own name and the company the site had filled in. It says what to do when the till asks for a manager, and when the campaign was last changed.
 
 ### 0.2.0
 

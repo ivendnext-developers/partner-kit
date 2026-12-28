@@ -40,9 +40,9 @@ class World:
         self.campaigns = [copy.deepcopy(c) for c in campaigns] or [campaign()]
         self.docs, self.cards, self.calls, self.down, self.n = [], [], [], None, 0
         self.coupons = {"HALF6": "HALF6", "HALF8": "HALF8", "TEN11": "TEN11", "WELCOME": "WELCOME10"}
-        self.inactive, self.limit = set(), 15.0
+        self.inactive, self.limit, self.ends, self.undated, self.stores = set(), 15.0, {}, set(), {}        # a coupon's last day, and its stores when not every one
         self.terms = {"HALF6": ("Percent", 50), "HALF8": ("Percent", 50), "TEN11": ("Amount", 10), "WELCOME": ("Percent", 5)}
-        self.tills = [{"name": TILL, "company": CO, "currency": "USD", "warehouse.warehouse_name": "Mall", "customer": TILL_CUSTOMER, "disabled": 0, "custom_mpos_aggregate_discount_threshold": 0}]
+        self.tills = [{"name": TILL, "company": CO, "currency": "USD", "warehouse": "Mall - NG", "warehouse.warehouse_name": "Mall", "customer": TILL_CUSTOMER, "disabled": 0, "custom_mpos_aggregate_discount_threshold": 0}]
         self.customers = {"C-1": "Retail", "C-2": "Retail"}
         self.groups = [("All", 1, 8), ("Retail", 2, 5), ("Members", 3, 4), ("Staff", 6, 7)]
         self.item_groups = [("Goods", 1, 12), ("Beauty", 2, 7), ("Skincare", 3, 4), ("Serums", 5, 6), ("Grocery", 8, 9), ("Gift cards", 10, 11)]
@@ -90,16 +90,17 @@ class World:
 
     def _records(self, doctype):
         return {"POS Invoice": self.docs, stc.CAMPAIGN: self.campaigns, stc.CARD: self.cards,
-                "Coupon": [{"name": n, "coupon_code": c, "active": int(n not in self.inactive), **dict(zip(("discount_type", "discount_percent"), self.terms.get(n, ("Percent", 5))))}
+                "Coupon": [{"name": n, "coupon_code": c, "active": int(n not in self.inactive), "has_valid_date": int(n in self.ends and n not in self.undated), "end_date": self.ends.get(n),
+                            "table_applicable_source": [{"source_type": "Warehouse", "source": x} for x in self.stores.get(n, ("Mall - NG", "Airport - NG"))], **dict(zip(("discount_type", "discount_percent"), self.terms.get(n, ("Percent", 5))))}
                            for n, c in self.coupons.items()],
-                "POS Profile": self.tills, "Warehouse": [{"name": "Mall", "custom_cash_customer": STORE_CUSTOMER}],
+                "POS Profile": self.tills, "Warehouse": [{"name": "Mall - NG", "custom_cash_customer": STORE_CUSTOMER}],
                 "Customer Group": [dict(zip(("name", "lft", "rgt"), g)) for g in self.groups],
                 "Item Group": [dict(zip(("name", "lft", "rgt"), g)) for g in self.item_groups]}[doctype]
 
     @staticmethod
     def _holds(doc, f) -> bool:
         if len(f) == 4:
-            table = {"Transaction Coupon": "custom_coupons", stc.CARD_TILL: "by_till"}[f[0]]
+            table = {"Transaction Coupon": "custom_coupons", retailer.STORES_OF: "table_applicable_source", stc.CARD_TILL: "by_till"}[f[0]]
             return any(World._holds(r, f[1:]) for r in doc.get(table) or [])
         k, op, v = f
         x = doc.get(k)
@@ -118,14 +119,18 @@ class World:
         if fields[0] == f"`tab{stc.CARD_TILL}`.stores_limit as own":             # what the site copied onto the card written last
             at = (max if q["order_by"] == "modified desc" else min)((d for d in self.cards if d.get("by_till")), key=lambda d: d["modified"], default=None)
             return [{"own": at["by_till"][0]["stores_limit"], "modified": at["modified"]}] if at else []
-        asked = {f.split(" as ")[0] for f in fields} | {f[-3] if len(f) == 3 else f"custom_coupons.{f[1]}" for f in json.loads(q["filters"])}
+        if any(f.startswith("tab") for f in fields):                             # as the site does: it reads "tab" as the start of a table's name
+            raise retailer.SiteError("DocType not found", 404)
+        if fields == retailer.COUPON_STORE:
+            return [{"name": d["name"], "at": r["source"]} for d in self._records(doctype) if all(self._holds(d, f) for f in json.loads(q["filters"])) for r in d["table_applicable_source"]]
+        asked = {f.split(" as ")[0] for f in fields} | {f[-3] if len(f) == 3 else f"{f[0] if f[0] == retailer.STORES_OF else 'custom_coupons'}.{f[1]}" for f in json.loads(q["filters"])}
         if doctype in retailer.READS:
             assert asked <= retailer.READS[doctype], f"{doctype}: {asked - retailer.READS[doctype]} is not in READS"
         for d in self._records(doctype):
             if not all(self._holds(d, f) for f in json.loads(q["filters"])):
                 continue
             table = next((f.split(".")[0] for f in fields if "." in f and f.split(" as ")[0] not in d), None)
-            for child in (d.get(table) or [{}]) if table else [{}]:
+            for child in (d.get(table) or [{}]) if table else [{}]:         # a parent with no such row: one line, its fields blank
                 out.append({(f.split(" as ")[-1]): d[f.split(" as ")[0]] if f.split(" as ")[0] in d else child.get(f.split(" as ")[0].split(".")[1]) if "." in f else d.get(f) for f in fields})
         return out[: q["limit_page_length"] or None]
 
