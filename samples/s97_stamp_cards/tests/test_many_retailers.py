@@ -22,7 +22,7 @@ class ManyRetailersTest(unittest.TestCase):
         self.store = shops.FileStore(os.path.join(tempfile.mkdtemp(), "shops.json"))
         for site in (A, B, C):
             self.store.put(site, {"site": site, "url": f"https://{site}", "secrets": {
-                f"{APP}:sub:check": f"check {site}", f"{APP}:sub:earn": f"earn {site}", f"{APP}:{APP}_card": f"key {site}", **({"user:x": f"k:{site}"} if site != C else {})}})
+                f"{APP}:sub:check": f"check {site}", f"{APP}:sub:earn": f"earn {site}", f"{APP}:sub:look": f"look {site}", f"{APP}:{APP}_card": f"key {site}", **({"user:x": f"k:{site}"} if site != C else {})}})
         self.worlds = {A: World(), B: World(campaign(giving=0))}
         self.worlds[A].sale(180)
         worlds, self.keys = self.worlds, []
@@ -55,6 +55,15 @@ class ManyRetailersTest(unittest.TestCase):
 
     def test_another_sites_secret_and_a_site_we_do_not_know(self):
         self.assertEqual((self.ask(B, secret_of=A)[0], self.ask("d.example.com", secret_of=A)[0], self.keys), (401, 401, []))
+
+    def look(self, site, secret):
+        body = {"point": "desk_action/1", "context": {"records": [{"name": "Spring stamps"}]}}
+        self.worlds[A].looking = True
+        return self.worlds[A].post("look", body, secret=secret, headers={shops.SITE_HEADER: site})
+
+    def test_the_button_has_a_secret_of_its_own(self):
+        self.assertEqual((self.look(A, f"look {A}")[0], self.look(A, f"check {A}")[0], self.look(B, f"look {A}")[0]), (200, 401, 401))
+        self.assertEqual(self.look(C, f"look {C}")[1]["message"]["body"], app.NOT_SET_UP)                  # its key has not reached the app yet
 
     def test_a_link_opens_its_own_card_alone(self):
         self.ask(A)
