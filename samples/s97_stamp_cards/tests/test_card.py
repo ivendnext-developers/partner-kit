@@ -43,10 +43,15 @@ class SpentTest(unittest.TestCase):
         w.sale(500), w.sale(45)
         self.assertEqual(figures(w)[0], 3 + 2)
 
+    def test_with_no_till_listed_another_companys_sale_is_not_in_it(self):
+        w = World()
+        w.sale(40), w.sale(40, company="Other Co"), w.sale(40, customer="C-2")
+        self.assertEqual(figures(w)[0], 2)
+
     def test_its_days_its_tills_and_its_named_customers(self):
         w = World(campaign(tills=[{"pos_profile": "Mall Till 1"}], collect_until="2026-06-30"))
         w.sale(40, day="2026-05-01"), w.sale(40, day="2026-06-30")
-        w.sale(40, day="2026-04-30"), w.sale(40, day="2026-07-01"), w.sale(40, pos_profile="Airport Till"), w.sale(40, customer="C-2"), w.sale(40, company="Other Co")
+        w.sale(40, day="2026-04-30"), w.sale(40, day="2026-07-01"), w.sale(40, pos_profile="Airport Till"), w.sale(40, customer="C-2"), w.sale(40, company="Other Co", pos_profile="Their Till")
         self.assertEqual(figures(w)[0], 4)
 
     def test_a_return_takes_back_what_the_kept_goods_no_longer_earn(self):
