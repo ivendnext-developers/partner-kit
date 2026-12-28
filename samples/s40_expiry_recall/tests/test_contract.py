@@ -35,8 +35,7 @@ class ContractTest(unittest.TestCase):
     def test_every_check_answer_holds(self):
         long = ["Row 12: lot " + "X" * 200 + " has 3 days left, under 180."] * 4
         cases = {"allow": {"verdict": "allow"}, "refuse": recall.receipt_answer(long, False),
-                 "fill": recall.receipt_answer(long, True), "disposal": recall.disposal_answer(long),
-                 "app refused": {"verdict": "refuse", "reason": recall.fit(app.CHECK_REFUSED)}}
+                 "fill": recall.receipt_answer(long, True), "disposal": recall.disposal_answer(long)}
         for name, value in cases.items():
             self.assertEqual(check.errors("doccheck", "answer", value), [], name)
 

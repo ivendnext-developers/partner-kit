@@ -51,7 +51,7 @@ For the till's sale, use a check before payment ([recipe](rule_guard.md)). For a
 ## When your service is down, and when the till is offline
 
 - **Down or slow:** the answer you declared applies (`refuse` reads *"… did not answer, so this document can't be submitted yet. Try again."*). The document waits for you, its record locked: at most your time to answer, and at most 10 seconds for all of one submit's checks.
-- **The site refuses your app's key:** give the test call (`X-iVendNext-Test: 1`) one short read of each record type your check needs, and answer 403 when the site refuses the app's key or has not handed one over: **Test connection** then no longer passes ([rule guard](rule_guard.md), step 4; `readable` in `samples/s40_expiry_recall/service/app.py`).
+- **The site refuses your app's key:** answer 403, never a `refuse` of your own: nothing was judged, so the customer's *When the service is down* decides. Give the test call (`X-iVendNext-Test: 1`) one short read of each record type your check needs, and answer 403 when the site refuses the app's key or has not handed one over: **Test connection** then no longer passes ([rule guard](rule_guard.md), step 4; `readable` in `samples/s40_expiry_recall/service/app.py`).
 - **Offline:** none. Back-office documents are submitted on the server; a sale the till made offline never reaches you.
 
 ## Technical notes

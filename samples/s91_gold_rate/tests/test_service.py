@@ -9,6 +9,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -20,6 +21,8 @@ import standin  # noqa: E402
 import app as A  # noqa: E402
 import gold  # noqa: E402
 from standin import World  # noqa: E402
+sys.path.append(os.path.join(HERE, "..", "..", "..", "tools", "contracts"))
+from reading_point import ReadingPoint  # noqa: E402
 
 
 class Quiet(unittest.TestCase):
@@ -685,7 +688,6 @@ class CallTest(Quiet):
         self.assertEqual(self.call(self.body(), site="b.example.com")[0], 401)
         self.assertEqual(self.call(self.body(), at=self.now - 400)[0], 401)
         self.assertEqual(self.call({"point": "check/1"}), (400, {"error": "not a check call"}))
-        self.assertEqual(self.call({}, **{"X-iVendNext-Test": "1"}), (200, {"test": "ok", "point": "gold"}))
         self.assertEqual(self.svc.handle("GET", "/health", {}, b""), (200, {"ok": 1}))
         self.assertEqual(self.svc.handle("POST", "/", {}, b"")[0], 404)
 
@@ -826,6 +828,24 @@ class DoorTest(Quiet):
         p = A.Pass(w.site, A.Memory(w.store, "s"), w.site.clock, time.monotonic() + 99)
         got = p.items()
         self.assertEqual((len(got), {len(i.units) for i in got.values()}), (7, {3}))
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``), with the tests every point that reads the site shares: here the pass reads it, and the check answers from what the pass kept."""
+    ROUTES = {A.ROUTE: (A.KEY, "s3cret")}
+    READS = {A.ROUTE: {"System Settings", "PP GLD Gold Pricing Settings", "PP GLD Gold Rate", "Price List", "Item", "Item Price"}}
+
+    def setUp(self):
+        gold.use_prefix("PP GLD")
+        super().setUp()
+
+    def make(self, url):
+        state = tempfile.TemporaryDirectory()
+        self.addCleanup(state.cleanup)
+        return A.Service({"IVN_SHOP_URL": url, "IVN_SHOP_KEY": "k:s", "IVN_CHECK_SECRET": "s3cret", "PP_STATE": state.name})
+
+    def forget_key(self):
+        self.svc.tenant = lambda: None
 
 
 if __name__ == "__main__":

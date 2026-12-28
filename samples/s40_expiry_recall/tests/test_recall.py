@@ -7,6 +7,7 @@ expiry worklist. Each test's number is the scenario it proves (README, *What it 
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakeshop import DISP, FRONT, QUAR, SECRETS, FakeTenant, call, check_body, day, press_body, service  # noqa: E402
@@ -46,6 +47,13 @@ class Recall(unittest.TestCase):
         self.assertEqual(out["message"]["level"], "success")
         self.assertTrue(out["refresh"])
         self.assertIn("Blocked 1 lot.", out["message"]["body"])
+
+    def test_r2b_with_read_on_item_taken_away_nothing_is_blocked_or_guessed(self):
+        """The site then lists the items' names alone: a lot with no expiry date looked like one of an item that has none, and its save would write a guessed date."""
+        self.shop.no_read = {"Item"}
+        code, out = self.press(["AMOX-N", "AMOX-A"])
+        self.assertEqual((code, out["message"]["body"]), (200, app.REFUSED))
+        self.assertEqual(self.shop.writes, [])
 
     def test_r2_a_lot_with_no_expiry_is_never_saved(self):
         """Saving it would make the shop write a guessed expiry (manufacturing date + shelf life)."""
@@ -859,6 +867,17 @@ class TestCall(ReadingPoint, unittest.TestCase):
              "/press/dispose": ALL | PEOPLE | {"PP RCL Disposal Record", "Stock Entry", "Warehouse"},
              "/press/worklist": ALL | {"PP RCL Expiry Worklist", "PP RCL Recall Notice", "Item Price"},
              "/check/receipt": ALL, "/check/count": ALL, "/check/disposal": ALL | {"PP RCL Disposal Record", "Stock Entry", "Retail Save Rule"}}
+
+    def test_a_read_of_items_that_brings_names_alone_is_said(self):
+        """*Read* on Item taken away: a site still lists the items' names to every app, with no error."""
+        for row, status in (({"name": "PARA"}, 403), ({"name": "PARA", "has_expiry_date": 0}, 200)):
+            self.site.data = {"Item": [row]}
+            for path, _, secret in self.every_route():
+                self.assertEqual(self.call(path, secret)[0], status, path)
+        seen, rows = [], app.Tenant.rows
+        with mock.patch.object(app.Tenant, "rows", lambda door, dt, fields, filters, most=0: seen.append((dt, filters, most)) or rows(door, dt, fields, filters, most)):
+            self.call("/check/receipt", SECRETS["receipt"])
+        self.assertIn(("Item", [], 1), seen)            # one item that is there, whichever: a name nobody has brings no row, and no limit brings them all
 
     def make(self, url):
         return app.Service({f"PP_SECRET_{k.upper()}": v for k, v in SECRETS.items()}, app.tenant_of(url, "k:s"))

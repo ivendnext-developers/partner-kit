@@ -154,6 +154,9 @@ CANARIES = [
      "    spent = gcs.D(sale.get(\"grand_total\"))", "test_earn.Answers.test_stored_value_does_not_earn_at_the_till_either"),
     ("an earn call is signed", "service/app.py", "if not secrets or all(earn.verify(ts, sig, raw, s) for s in secrets):",
      "if False:", "test_earn.OneShopDoor.test_a_bad_or_old_signature_is_refused"),
+    ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
+     "test_earn.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a refused key is named", "service/shop.py", "KeyRefused if e.code in (401, 403) else ShopError", "ShopError", "test_earn.TestCall.test_a_key_the_site_refuses_is_said"),
     # an order, and what leaves the shop
     ("what is owed on an order's invoice does not count", S, 'max(D(head["outstanding_amount"]), D(0))', 'D(0)',
      'test_orders.Orders.test_an_order_the_back_office_delivers_earns_the_night_after_its_bill_is_paid'),

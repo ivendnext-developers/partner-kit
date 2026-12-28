@@ -7,6 +7,7 @@ not, the shop's own reasons print nothing, and the door is signed like every cal
 
 import base64
 import datetime as dt
+import functools
 import hashlib
 import hmac
 import json
@@ -23,6 +24,7 @@ import cards  # noqa: E402
 import check  # noqa: E402
 import earn  # noqa: E402
 from fake_shop import sale, shop  # noqa: E402
+from reading_point import ReadingPoint  # noqa: E402
 
 T0 = dt.datetime(2026, 10, 15, 8, 0, tzinfo=dt.timezone.utc)
 SECRET = "earn-secret"
@@ -129,11 +131,6 @@ class OneShopDoor(unittest.TestCase):
         for h in (signed(body, "wrong"), signed(body, ts=time.time() - 600), {}):
             self.assertEqual(app.handle(self.svc(shop()), "POST", earn.PATH, h, body)[0], 401)
 
-    def test_a_test_call_reads_nothing(self):
-        body = b"{}"
-        h = dict(signed(body), **{"X-iVendNext-Test": "1"})
-        self.assertEqual(app.handle(self.svc(None), "POST", earn.PATH, h, body), (200, {"test": "ok", "point": "earn"}))
-
     def test_a_shop_that_does_not_answer_is_no_answer_at_the_till(self):
         class Down:
             def get(self, *a):
@@ -164,6 +161,17 @@ class ManyShopsDoor(unittest.TestCase):
         secrets, door = s.caller({"X-iVendNext-Site": "a.example"})
         self.assertEqual((secrets, door.base), (["s-a"], "https://a.example"))
         self.assertEqual(s.caller({"X-iVendNext-Site": "b.example"}), ([], None))
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``), with the tests every point that reads the site shares."""
+    ROUTES = {earn.PATH: ("earn", SECRET)}
+    READS = {earn.PATH: {"PP GCS Settings", "POS Invoice", "Item", "Customer"}}
+
+    def make(self, url):
+        svc = app.Service({"PP_EARN_SECRET": SECRET, "PP_BASE": url, "PP_KEY": "k", "PP_SECRET": "s"})
+        svc.handle = functools.partial(app.handle, svc)
+        return svc
 
 
 if __name__ == "__main__":

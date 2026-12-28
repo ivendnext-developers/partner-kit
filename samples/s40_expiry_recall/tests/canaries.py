@@ -127,8 +127,6 @@ CANARIES = [
      CK + "OnlyTheSchedule.test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through"),
     ("a hidden plain field is no error", S, "not in (404, 417):", "!= 417:",
      CK + "OnlyTheSchedule.test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through"),
-    ("an item that may not be read is said", S, "            if not codes <= {r[\"name\"] for r in rows}:", "            if False:",
-     CK + "OnlyTheSchedule.test_s5_an_item_the_app_may_not_read_is_refused_in_words"),
     # a step the customer added to the workflow
     ("an added state holds the stock", C, 'rec.get("workflow_state") == f"{PREFIX} Visit recorded" and all(', "all(",
      CK + "ARetailersOwnStep.test_o1_a_record_waiting_in_the_added_state_lets_nothing_leave_and_says_where_it_is"),
@@ -294,7 +292,25 @@ CANARIES = [
     ("only the listed schedules", C, "    return bool(have) and (not wanted or any(s in wanted for s in have))", "    return bool(have)",
      CK + "Disposal.test_d10_only_the_listed_schedules_need_the_visit"),
     ("an unreadable item is refused", C, '            out.append(f"Row {i}: the app could not read item {code}.")', "            pass",
-     CK + "Receipt.test_c20_an_item_the_app_cannot_read_is_refused"),
+     CK + "Receipt.test_c20_a_line_whose_item_is_not_known_is_never_let_through"),
+    # nothing judged: a check is down, and the retailer's own setting decides
+    ("a refused key is no answer of ours", S, "            if e.code in (401, 403):            # nothing was judged", "            if False:            # nothing was judged",
+     CK + "NothingJudged.test_n1_no_key_or_a_refused_one_is_down_for_every_document_and_the_erps_too"),
+    ("a refused key is never a refusal", S, """                return 403, {"error": testcall.NOT_CONNECTED}
+            # Desk says""", """                return 200, {"verdict": "refuse", "reason": "The app may not read."}
+            # Desk says""", CK + "NothingJudged.test_n1_no_key_or_a_refused_one_is_down_for_every_document_and_the_erps_too"),
+    ("an item with its name alone is a right lost", S, """        if not all("has_expiry_date" in r for r in rows):""", "        if False:",
+     CK + "NothingJudged.test_n2_a_read_taken_away_is_down_never_a_refusal_and_never_a_pass"),
+    ("an item that does not come back is a right lost", S, """        if not codes <= set(items):""", "        if False:",
+     CK + "NothingJudged.test_n3_one_item_the_app_may_not_read_is_down"),
+    ("a lost right is no missing schedule field", S, "                self.items(door, codes)\n", "                pass\n",
+     CK + "NothingJudged.test_n2_a_read_taken_away_is_down_never_a_refusal_and_never_a_pass"),
+    ("an item that does not come back has no schedules of its own", S, "            if not codes <= {r[\"name\"] for r in rows}:", "            if False:",
+     CK + "NothingJudged.test_n3_one_item_the_app_may_not_read_is_down"),
+    ("the test asks for an item that is there", S, """["name", "has_expiry_date"], [], 1)""", """["name", "has_expiry_date"], [["name", "=", "-"]], 1)""",
+     "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
+    ("the test sees Read on Item taken away", S, """        if not all("has_expiry_date" in r for r in item.result()):""", "        if False:",
+     "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
     ("a record that is not there is refused", S, "                if e.code != 404:\n                    raise\n            # what earlier", "                raise\n            # what earlier",
      CK + "Disposal.test_d16_a_record_that_is_not_there_is_refused"),
     # the shop's secrets and keys

@@ -84,7 +84,7 @@ class ManyShops(unittest.TestCase):
         code, out = self.block("bl-c", "shop-c.ivendnext.com")
         self.assertEqual((code, out["message"]["body"]), (200, app.NOT_SET_UP))
         raw = check_body("Purchase Receipt", {"items": []})
-        self.assertEqual(self.send("/check/receipt", raw, "rc-c", "shop-c.ivendnext.com")[0], 503)  # the down answer
+        self.assertEqual(self.send("/check/receipt", raw, "rc-c", "shop-c.ivendnext.com")[0], 403)  # the down answer
         self.assertEqual(self.doors, {})
 
     def test_many_shops_without_the_librarys_prefix_refuses_to_start(self):

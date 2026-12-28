@@ -44,7 +44,7 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
 import worker  # noqa: E402
-from shop import Shop, ShopError  # noqa: E402
+from shop import KeyRefused, Shop, ShopError  # noqa: E402
 
 HEALTH_GRACE_S = 180
 
@@ -82,6 +82,13 @@ class Service:
             return secrets, None
         return secrets, (Shop(base, key, secret, timeout=earn.READ_S) if base else None)
 
+    def readable(self, door) -> None:
+        """Raises unless a sale's line could be worked now: the record types it reads, asked for a record that is not there."""
+        if door is None:
+            raise KeyRefused(0, "the shop has not handed over its integration user's key")
+        for kind in (cards.SETTINGS, cards.SALE, "Item", "Customer"):
+            door.row(kind, "-", ["name"])
+
     def earn(self, headers, raw: bytes) -> tuple[int, dict]:
         """``POST /ivendnext/earn``: checked like every signed call, then judged by the card's own rules (earn.py)."""
         try:
@@ -91,8 +98,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(earn.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):            # checked as a real call; nothing is read
-            return testcall.answer("earn")
+        if testcall.is_test(headers):            # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer("earn", lambda: self.readable(door), KeyRefused)
         try:
             context = json.loads(raw).get("context") or {}
         except (ValueError, AttributeError):
