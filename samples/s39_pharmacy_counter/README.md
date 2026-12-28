@@ -93,7 +93,7 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 - A reservation is never sent twice. When the connection closes before its answer, the service reads the patient's dispensings again and keeps the one it made.
 - **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the record types that every call at that point needs (`READS` in `service/app.py`), asked for a record that nobody has, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a sale is answered has not changed, but that a read whose connection closed is asked once more.
 - One right does not show in the test: a *Read* on Item taken away. The site still lets every app list its items' names.
-- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
 
 ### 1.4.3
 
