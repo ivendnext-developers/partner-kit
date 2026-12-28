@@ -69,7 +69,7 @@ An airport store sells only to passengers, and only up to what customs lets each
    - the answer is cut short, or is not records;
    - iVendNext does not return an item that is on the sale.
 
-   When iVendNext refuses your key (401 or 403), refuse the sale in words that say so (*"Duty-free allowance cannot read your store: it refused the app's user. Ask your administrator to check the app's setup."*). Never follow a redirect with the key.
+   When the site has not handed over your key yet, or iVendNext refuses it (401 or 403), answer 403, to the test call too, and never a `refuse` of your own: the retailer's *When the service is down* decides ([the rule for every check](rule_guard.md), step 4). Still refuse a sale with no boarding pass: that is a real answer, and it needs no read. Never follow a redirect with the key.
 
 9. **Test it.** The sample's tests: the pass (one leg, several, cut short, not a pass), the airport and the day (the airport's local day, the new year), the tree and each allowance, the earlier sales and returns, the check's secret, one retailer and many, every answer against the contract; `canaries.py` breaks each guarded rule and expects its test to fail. Then scan a pass into *Sale details* on a sandbox and press **Checkout**.
 
@@ -105,7 +105,7 @@ The retailer's record `Default` of `<PREFIX> Settings`: *This store's airports* 
 - **A connecting passenger's pass** with two legs: on most real passes the first leg's data fills the till's 140 characters, so the second leg is not read. The cashier asks for the pass of the flight that leaves here.
 - **Where the check runs:** online, every sale the till takes payment for: a parked sale when a till pays it, and a layaway plan or an order at placement, before its deposit, and again when an order's change is saved. An account collection and a gift card's balance paid out in cash are not checked. With the check on, a sale booked anywhere but the till (the POS screen of iVendNext Desk, the API) is refused (the check page, section 7); a Sales Invoice made in Desk is not checked.
 - **A cold start:** on CitiXsys hosting the first Checkout after a quiet spell starts the function; past the check's time the down answer applies, flagged.
-- **Hosting:** the service has the app template's shape, so it serves many retailers through the template's handshake. Each retailer's site hands over the check's secret, and the key of the app's user, when it connects after the install or an update. (Use *Connect again* only if the site could not reach the app, or a key was lost or changed.) It only answers presses, so on CitiXsys hosting it runs as a function, free once listed because it runs only when called (`app.json` `"runs": "function"`). Until a retailer's user key arrives the service answers 503, so your down answer applies.
+- **Hosting:** the service has the app template's shape, so it serves many retailers through the template's handshake. Each retailer's site hands over the check's secret, and the key of the app's user, when it connects after the install or an update. (Use *Connect again* only if the site could not reach the app, or a key was lost or changed.) It only answers presses, so on CitiXsys hosting it runs as a function, free once listed because it runs only when called (`app.json` `"runs": "function"`). Until a retailer's user key arrives the service answers 403, so your down answer applies.
 
 ### What was proven where
 
