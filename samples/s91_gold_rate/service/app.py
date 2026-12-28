@@ -76,6 +76,7 @@ import testcall  # noqa: E402
 ROUTE, KEY = "/gld/check", "gold"
 SKEW_S = 300                         # a signed call older than this is refused
 READ_S = 60.0                        # one read or write of a pass
+AT_ONCE = 8                          # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn. Each turn holds all its gold items in memory
 SHARE_S = 240                        # one retailer's part of a pass: the next pass goes on where it stopped
 FULL_S = 30 * 60                     # every item and row is read again this often, changed or not (a deleted row makes no sign)
 OVERLAP = datetime.timedelta(minutes=10)     # a row saved in a long import carries the time it was saved, not committed
@@ -184,7 +185,7 @@ def tenant_of(url: str, key: str) -> Tenant:
 
 
 def log(**said) -> None:
-    print(json.dumps(said), flush=True)
+    print(json.dumps(said) + "\n", end="", flush=True)     # one write: a pass's threads share the log
 
 
 def parts(names, room: int = NAMES_BYTES):
@@ -816,12 +817,11 @@ class Service:
     # ── the schedule ──
 
     def run(self, seconds: float = 900) -> dict:
-        """One pass over every connected retailer, in no fixed order. Each is claimed, so two copies never work one at once."""
+        """One pass over every connected retailer, side by side. Each is claimed, so two copies never work one at once."""
         out, ends = {}, self.clock() + seconds
         claimed = function.Claimed(self.store, seconds, kind=PASS) if self.app else None
-        sites = claimed.sites() if claimed else [self.site]
-        random.shuffle(sites)
-        for site in sites:
+
+        def turn(site):
             try:
                 door = self.door(site, claimed)
                 if door is None:
@@ -834,11 +834,15 @@ class Service:
                     out[site] = p.run()
             except TenantError as e:
                 out[site] = {"error": str(e)}
-            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops the next one's pass
+            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass
                 out[site] = {"error": type(e).__name__}
             finally:
                 if claimed:
                     claimed.release(site)
+        sites = claimed.sites() if claimed else [self.site]
+        random.shuffle(sites)                           # with more than AT_ONCE of them, no retailer always comes last
+        with concurrent.futures.ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            list(pool.map(turn, sites))
         log(**{PASS: out})
         return out
 

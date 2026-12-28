@@ -29,6 +29,7 @@ import os
 import random
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,7 +45,8 @@ import shops  # noqa: E402
 import sync as S  # noqa: E402
 
 
-SHARE = 240       # seconds of one pass that one retailer's long work may take: the others wait for it
+AT_ONCE = 16      # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+SHARE = 240       # seconds of one pass that one retailer's long work may take: the next pass goes on where it stopped
 SPARE = 120       # a page of work begun just before that share ends
 
 
@@ -107,24 +109,25 @@ class Service:
         return S.Service(S.Shop(api), seen.db, seconds=SHARE, marks=Marks(self.store, site)).work(F.DoorFeed(api), seen)
 
     def pass_all(self, seconds: float = 900) -> dict:
-        """Every connected retailer this call claims (two copies never work one at once), each claim freed at its end."""
-        claimed, out, ends = function.Claimed(self.store, seconds), {}, time.monotonic() + seconds
-        sites = claimed.sites()
-        random.shuffle(sites)               # so that no retailer always waits behind another's long work
-        for n, site in enumerate(sites):
-            if n and time.monotonic() > ends - min(SHARE + SPARE, seconds / 2):     # no time for one more: the next call's
-                for left in sites[n:]:
-                    claimed.release(left)
-                break
+        """Every connected retailer this call claims (two copies never work one at once), side by side, each claim freed at its end."""
+        claimed, out, last = function.Claimed(self.store, seconds), {}, time.monotonic() + seconds - min(SHARE + SPARE, seconds / 2)
+
+        def turn(site):
             try:
+                if time.monotonic() > last:         # no time for one more: the next call's
+                    return
                 record = claimed.get(site)
                 out[site] = self.one(site, record) if record else {"state": "not_connected"}
             except NoUser:
                 out[site] = {"state": "no_user"}
-            except Exception as e:      # noqa: BLE001 — one retailer's trouble, the table's included, never stops the next one's pass
+            except Exception as e:      # noqa: BLE001 — one retailer's trouble, the table's included, never stops another's pass
                 out[site] = {"error": F.explain(e)[:200]}         # never a value of the retailer's
             finally:
                 claimed.release(site)
+        sites = claimed.sites()
+        random.shuffle(sites)               # with more than AT_ONCE of them, no retailer always comes last
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            list(pool.map(turn, sites))
         print(json.dumps({"pass": {s: _short(v) for s, v in out.items()}}), flush=True)
         return out
 

@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -479,6 +480,54 @@ class ManyTest(unittest.TestCase):
         self.assertIn("error", got["one.example"])
         self.assertEqual(self.doors["https://two.example"].stores("Winter"), marked(*"ABC"))
         self.assertIn("ivendnext_grp_store", self.doors["https://two.example"].recs[P]["Winter"][sg.TABLE][0])
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take their first call and say nothing until the third retailer's pass is over. A pass that starts meanwhile
+        serves the third again and leaves those two alone."""
+        store = self.svc.store
+        store.put("zoe.example", {"url": "https://zoe.example", "secrets": {"user:x@y": "k:s"}})
+        for job, what in (("feed", "feed.events"), ("compare", "")):
+            with self.subTest(job):
+                over, gone, waited, out, delete = threading.Event(), threading.Event(), [], {}, app.shops.FileStore.delete
+                self.doors["https://zoe.example"] = good = standin.Site()
+                good.group("Coast", "ABC")
+                good.put(P, "Winter", ["A"], ["Coast"])
+
+                class Silent:
+                    def call(self, *a):
+                        waited.append(over.wait(10))
+                        raise app.TenantError("POST -> TimeoutError")
+
+                    rows = lambda self, *a, **k: self.call()  # noqa: E731
+                self.doors["https://one.example"] = self.doors["https://two.example"] = Silent()
+
+                def released(name):
+                    delete(store, name)
+                    if name == f"{job}|zoe.example":
+                        gone.set()
+                store.delete = released
+                with contextlib.redirect_stdout(io.StringIO()):
+                    first = threading.Thread(target=lambda: out.update(self.svc.run(job)))
+                    first.start()
+                    self.assertTrue(gone.wait(5), "the third retailer waited for the two that do not answer")
+                    self.assertEqual(good.stores("Winter"), marked(*"ABC"))
+                    self.assertEqual(sorted(self.svc.run(job)), ["zoe.example"])
+                    over.set()
+                    first.join()
+                self.assertEqual((waited, out["one.example"], out["zoe.example"]["saved"]), ([True, True], {"error": "POST -> TimeoutError"}, 1))
+                self.assertFalse([k for k in json.load(open(store.path)) if "|" in k])
+
+    def test_no_record_is_begun_in_a_passs_last_seconds(self):
+        """The time is nearly up when the events have been read: nothing is saved, no event is marked done, and the next pass does it."""
+        clock, site = [0.0], self.doors["https://one.example"]
+        self.svc.store.delete("two.example")
+        self.svc.clock, before = lambda: clock[0], site.before
+        site.before = lambda what, name: clock.__setitem__(0, 900 - app.SPARE_S + 1)
+        got = self.run_job("feed")["one.example"]
+        self.assertEqual((got["later"], got["saved"], got["done"]), (1, 0, 0))
+        clock[0], site.before = 0.0, before
+        got = self.run_job("feed")["one.example"]
+        self.assertEqual((got["later"], got["saved"]), (0, 1))
 
     def test_a_retailer_with_no_key_yet_is_not_set_up(self):
         self.svc.store.put("one.example", {"url": "https://one.example", "secrets": {}})

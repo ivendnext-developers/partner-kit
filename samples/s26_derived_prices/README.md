@@ -50,6 +50,10 @@ At the bottom of each rule, *What the service says*:
 
 ## Versions
 
+### 0.4.2
+
+- **A retailer whose site is down holds up nobody else's prices.** The hosted service took its retailers one after another, and waited 20 seconds for a site that did not answer. It now serves 16 side by side.
+
 ### 0.4.1
 
 - **A price made for one customer, one supplier or one lot never leaves the retailer's site.** The service read each changed price whole, a customer's with the name, and then left it alone (since 0.1.0). It kept none of them, and no price was wrong. Now the site itself leaves those prices out of every read (`GENERAL`), and the service asks for no field that names a customer or a supplier.
