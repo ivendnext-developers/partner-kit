@@ -3,7 +3,7 @@
  "methods": {
   "scan_barcode": "Find the item a barcode, serial number or lot number belongs to, as the till's scan finds it.",
   "get_item_details": "Price one line as iVendNext prices it: the item's rate, discounts and taxes for a customer, price list, store and quantity.",
-  "price_check": "Both in one call: the scan, then the price of what it found (nothing found: no price). On version 16 from release 27.1.0, a user who reads Item and Item Price only gets the item and its list price, and any caller can ask for the words of the offer on the item (with_offer).",
+  "price_check": "Both in one call: the scan, then the price of what it found (nothing found: no price). On version 16 from release 27.1.0, a user who reads Item and Item Price only gets the item and its list price, and a caller who may also read promotions can ask for the words of the offer on the item (with_offer).",
   "apply_workflow": "Move a record to its workflow's next state, as a user pressing the workflow's button, with that user's rights.",
   "submit": "Submit (book) a saved draft record. A till sale at a register with a partner's check in scope is refused here: book it from a till.",
   "bulk_update": "Change several records in one call, each with the caller's rights.",
