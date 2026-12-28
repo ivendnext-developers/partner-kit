@@ -3,13 +3,14 @@
  "app": "pp_stc",
  "prefix": "PP STC",
  "title": "Stamp cards",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "Partner Programme sample",
- "description": "A stamp-card campaign on the retailer's own tills. A customer named on the sale gets a stamp for each amount spent in one sale, or for each number of units of chosen goods, and at the steps the retailer sets swaps stamps for a reward. The reward is a coupon the retailer makes: iVendNext works out every amount, and the app lets the coupon through, when it is entered and again at Checkout, only for a customer who holds the stamps. The app keeps no stamps: a card is worked out from the customer's own till sales and returns each time somebody looks, so a return takes its stamps back. It adds the Stamp campaign and Stamp card records, a workflow on the campaign (Start, Pause, Resume), a key at the till, a line after payment and on the receipt, and a page for the customer. Till sales only. The app's user reads submitted till sales, the coupons, each till's and store's walk-in customer and the item and customer groups, and writes only its own Stamp cards. The site copies the customer's name, group, phone and e-mail onto the card for the retailer's own messages; the service never asks for the name, the phone or the e-mail.",
+ "description": "A stamp-card campaign on the retailer's own tills. A customer named on the sale gets a stamp for each amount spent in one sale, or for each number of units of chosen goods, and at the steps the retailer sets swaps stamps for a reward. The reward is a coupon the retailer makes: iVendNext works out every amount, and the app lets the coupon through, when it is entered and again at Checkout, only for a customer who holds the stamps. The app keeps no stamps: a card is worked out from the customer's own till sales and returns each time somebody looks, so a return takes its stamps back. It adds the Stamp campaign and Stamp card records, a workflow on the campaign (Start, Pause, Resume), a key at the till, a line after payment and on the receipt, and a page for the customer. On a campaign, Check campaign says whether a coupon belongs to another campaign, which rewards go past a store's discount limit, and how the campaign goes; a sheet to print has the codes for the stores, and a report has the stamps and rewards of each customer and till. Till sales only. The app's user reads submitted till sales, the coupons, each till's company, currency, store, discount limit and walk-in customer, and the item and customer groups, and writes only its own Stamp cards. The site copies the customer's name, group, phone and e-mail onto the card for the retailer's own messages; the service never asks for the name, the phone or the e-mail.",
  "allowed_urls": [
   "https://host.docker.internal:8125/stc/check",
   "https://host.docker.internal:8125/stc/card",
-  "https://host.docker.internal:8125/stc/earn"
+  "https://host.docker.internal:8125/stc/earn",
+  "https://host.docker.internal:8125/stc/look"
  ],
  "doctypes": [
   {
@@ -20,28 +21,38 @@
      "fieldname": "stamps",
      "fieldtype": "Int",
      "label": "Stamps",
-     "reqd": 1,
      "in_list_view": 1,
-     "columns": 1
+     "columns": 1,
+     "mandatory_depends_on": "eval:doc.coupon || doc.reward"
     },
     {
      "fieldname": "coupon",
      "fieldtype": "Link",
      "label": "Coupon",
      "options": "Coupon",
-     "reqd": 1,
      "in_list_view": 1,
-     "columns": 3
+     "columns": 3,
+     "mandatory_depends_on": "eval:doc.stamps || doc.reward"
+    },
+    {
+     "fieldname": "coupon_code",
+     "fieldtype": "Data",
+     "label": "Code at the till",
+     "fetch_from": "coupon.coupon_code",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 2,
+     "description": "What the cashier types: the coupon's own code, copied at each save."
     },
     {
      "fieldname": "reward",
      "fieldtype": "Data",
      "label": "Reward, in the customer's words",
-     "reqd": 1,
      "length": 60,
      "in_list_view": 1,
-     "columns": 5,
-     "description": "Up to 60 letters, such as Half price on a face cream. The customer's page shows it."
+     "columns": 4,
+     "description": "Up to 60 letters, such as Half price on a face cream. The cashier and the customer read it.",
+     "mandatory_depends_on": "eval:doc.stamps || doc.coupon"
     },
     {
      "fieldname": "coupon_first",
@@ -52,6 +63,15 @@
      "hidden": 1,
      "print_hide": 1,
      "read_only": 1
+    },
+    {
+     "fieldname": "not_used",
+     "fieldtype": "Data",
+     "label": "Not used",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "print_hide": 1
     }
    ],
    "permissions": []
@@ -92,8 +112,7 @@
      "options": "POS Profile",
      "reqd": 1,
      "in_list_view": 1,
-     "link_filters": "[[\"POS Profile\", \"company\", \"=\", \"eval:parent.company\"]]",
-     "description": "The tills of the campaign's company."
+     "description": "A till that takes part. The campaign is for the company of the tills listed."
     }
    ],
    "permissions": []
@@ -124,30 +143,33 @@
    "description": "A stamp-card campaign: when customers collect, what one stamp takes, and the rewards they swap stamps for. Make a coupon for each reward before you add one.",
    "fields": [
     {
-     "fieldname": "title",
-     "fieldtype": "Data",
-     "label": "Campaign name",
-     "reqd": 1,
-     "unique": 1,
-     "in_list_view": 1,
-     "description": "Your customers read it on their page. Put your store's name in it, such as Northgate spring stamps."
-    },
-    {
-     "fieldname": "company",
-     "fieldtype": "Link",
-     "label": "Company",
-     "options": "Company",
-     "reqd": 1,
-     "description": "Only this company's till sales count."
+     "fieldname": "sec_wait",
+     "fieldtype": "Section Break",
+     "label": "This campaign is not running",
+     "depends_on": "eval:doc.giving==0 && doc.creation",
+     "description": "No till gives stamps or takes a reward for it now. Choose Check campaign first: it says whether a coupon belongs to another campaign and which rewards make a till ask for a manager. Then choose Start under Actions, or Resume after a pause."
     },
     {
      "fieldname": "giving",
      "fieldtype": "Check",
      "label": "Giving stamps",
      "in_list_view": 1,
-     "description": "On while the campaign is Running.",
+     "description": "On while the campaign is running.",
      "read_only": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "sec_top",
+     "fieldtype": "Section Break"
+    },
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Campaign name",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1,
+     "description": "Your customers read it on their page, under your company's name."
     },
     {
      "fieldname": "col_days",
@@ -158,7 +180,8 @@
      "fieldtype": "Date",
      "label": "Collect from",
      "reqd": 1,
-     "in_list_view": 1
+     "in_list_view": 1,
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "collect_until",
@@ -186,7 +209,8 @@
      "label": "Count",
      "options": "Amount spent\nUnits bought",
      "default": "Amount spent",
-     "reqd": 1
+     "reqd": 1,
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "for_one",
@@ -194,7 +218,8 @@
      "label": "For one stamp",
      "reqd": 1,
      "precision": "2",
-     "description": "With Amount spent, 20 gives one stamp for each 20.00 spent in one sale. With Units bought, 5 gives one stamp for each 5 units. Each sale is counted alone: two sales of 19.00 give none."
+     "description": "With Amount spent, 20 gives one stamp for each 20.00 spent in one sale. With Units bought, 5 gives one stamp for each 5 units. Each sale is counted alone: two sales of 19.00 give none.",
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "col_rule",
@@ -205,7 +230,8 @@
      "fieldtype": "Int",
      "label": "Most stamps a sale",
      "default": "0",
-     "description": "0: no limit."
+     "description": "0: no limit.",
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "sec_goods",
@@ -219,7 +245,8 @@
      "options": "All goods except those listed\nOnly the goods listed",
      "default": "All goods except those listed",
      "reqd": 1,
-     "description": "List gift cards and top-ups as left out, or a gift card earns when it is sold and again when it is spent. With goods listed, tax added on top of prices is not counted."
+     "description": "List gift cards and top-ups as left out, or a gift card earns when it is sold and again when it is spent. With goods listed, tax added on top of prices is not counted.",
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "col_goods",
@@ -229,20 +256,22 @@
      "fieldname": "goods",
      "fieldtype": "Table",
      "label": "Goods",
-     "options": "PP STC Goods"
+     "options": "PP STC Goods",
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "sec_steps",
      "fieldtype": "Section Break",
      "label": "Rewards",
-     "description": "Your stores have a limit on the discounts of one sale, 15% as shipped. A reward that goes past it, such as half price, makes the till ask for a manager until your administrator raises the limit."
+     "description": "Each store has a limit on the discounts of one sale, 15% as shipped. For a reward that goes past it, such as half price, the till asks for a manager until your administrator raises the limit. Check campaign, at the top, names those rewards."
     },
     {
      "fieldname": "steps",
      "fieldtype": "Table",
      "label": "Steps",
      "options": "PP STC Step",
-     "description": "Each step is a number of stamps and a coupon you made for it. From the moment you save, even as a draft, the tills take that coupon only as this campaign's reward: never name a coupon you give out for something else."
+     "description": "Each step is a number of stamps and a coupon you made for it. An empty line is left out. From the moment you save, even as a draft, the tills take that coupon only as this campaign's reward: never name a coupon you give out for something else.",
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "sec_who",
@@ -254,7 +283,18 @@
      "fieldtype": "Table",
      "label": "Tills",
      "options": "PP STC Till",
-     "description": "The POS Profiles that take part. None listed: every till. Leave a closed till listed: taking it off takes back the stamps earned there."
+     "description": "Pick each till that takes part. Its company is the campaign's. None listed: every till of the company you name below. Leave a closed till listed: taking it off takes back the stamps earned there."
+    },
+    {
+     "fieldname": "company",
+     "fieldtype": "Link",
+     "label": "Company",
+     "options": "Company",
+     "description": "Asked only while no till is listed: every till of this company then takes part.",
+     "depends_on": "eval:doc.tills==''",
+     "mandatory_depends_on": "eval:doc.tills==''",
+     "default": ":POS Profile",
+     "read_only_depends_on": "eval:doc.giving==1"
     },
     {
      "fieldname": "col_who",
@@ -266,6 +306,29 @@
      "label": "Customer groups",
      "options": "PP STC Customer Group",
      "description": "With every group under each. None listed: every customer named on a sale."
+    },
+    {
+     "fieldname": "sec_start",
+     "fieldtype": "Section Break",
+     "depends_on": "eval:doc.giving==0 && doc.creation"
+    },
+    {
+     "fieldname": "what_starts_it",
+     "fieldtype": "Data",
+     "label": "Saved, and not running yet",
+     "default": "Choose Check campaign, then Start under Actions, at the top of the page.",
+     "read_only": 1,
+     "no_copy": 1,
+     "print_hide": 1
+    },
+    {
+     "fieldname": "not_used",
+     "fieldtype": "Data",
+     "label": "Not used",
+     "hidden": 1,
+     "read_only": 1,
+     "no_copy": 1,
+     "print_hide": 1
     }
    ],
    "permissions": [
@@ -304,6 +367,64 @@
      "share": 0,
      "print": 0,
      "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP STC Card Till",
+   "istable": 1,
+   "permissions": [],
+   "fields": [
+    {
+     "fieldname": "till",
+     "fieldtype": "Data",
+     "label": "Till",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 4
+    },
+    {
+     "fieldname": "stamps_given",
+     "fieldtype": "Int",
+     "label": "Stamps given",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "rewards_used",
+     "fieldtype": "Int",
+     "label": "Rewards used",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 2
+    },
+    {
+     "fieldname": "taken_off",
+     "fieldtype": "Float",
+     "label": "Taken off",
+     "in_list_view": 1,
+     "read_only": 1,
+     "columns": 2,
+     "description": "What the rewards took off, in the currency of that till's sales."
+    },
+    {
+     "fieldname": "limit_from",
+     "fieldtype": "Link",
+     "label": "Where the stores' limit stands",
+     "options": "Retail Setting",
+     "hidden": 1,
+     "read_only": 1,
+     "print_hide": 1
+    },
+    {
+     "fieldname": "stores_limit",
+     "fieldtype": "Float",
+     "label": "The stores' discount limit, %",
+     "fetch_from": "limit_from.custom_mpos_aggregate_discount_threshold",
+     "hidden": 1,
+     "read_only": 1,
+     "print_hide": 1
     }
    ]
   },
@@ -408,6 +529,15 @@
      "description": "Each sale that gave or took stamps, the newest first: its day, its number, the stamps it gave with what was counted, and the stamps a reward took.",
      "read_only": 1,
      "no_copy": 1
+    },
+    {
+     "fieldname": "by_till",
+     "fieldtype": "Table",
+     "label": "By till",
+     "options": "PP STC Card Till",
+     "read_only": 1,
+     "no_copy": 1,
+     "description": "The stamps each till gave this customer, the rewards used there and what they took off."
     },
     {
      "fieldname": "sec_customer",
@@ -539,6 +669,17 @@
    "fieldname": "pp_stc_days_to_swap",
    "fieldtype": "Int",
    "label": "Days to swap",
+   "insert_after": "swap_until",
+   "hidden": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "dt": "PP STC Campaign",
+   "fieldname": "pp_stc_rewards",
+   "fieldtype": "Int",
+   "label": "Rewards on it",
    "insert_after": "swap_until",
    "hidden": 1,
    "print_hide": 1,
@@ -755,8 +896,7 @@
     "for_one",
     "most_a_sale",
     "goods_are",
-    "goods",
-    "steps"
+    "goods"
    ],
    "sequence": 2
   },
@@ -785,14 +925,23 @@
   {
    "rule_name": "PP STC stamps on every step",
    "record_type": "PP STC Campaign",
-   "kind": "threshold",
+   "kind": "required_when",
    "mode": "refuse",
    "message": "Each step needs at least 1 stamp.",
    "child_table": "steps",
-   "field": "stamps",
-   "operator": ">=",
-   "value": 1,
-   "sequence": 2
+   "field": "not_used",
+   "sequence": 2,
+   "conditions": [
+    {
+     "field": "coupon",
+     "operator": "is set"
+    },
+    {
+     "field": "stamps",
+     "operator": "<",
+     "value": "1"
+    }
+   ]
   },
   {
    "rule_name": "PP STC a coupon on one step",
@@ -810,12 +959,17 @@
    "kind": "required_when",
    "mode": "refuse",
    "message": "Add at least one step under Rewards before customers collect: a number of stamps and a coupon you made.",
-   "field": "steps",
+   "field": "not_used",
    "conditions": [
     {
      "field": "giving",
      "operator": "=",
      "value": "1"
+    },
+    {
+     "field": "pp_stc_rewards",
+     "operator": "=",
+     "value": "0"
     }
    ],
    "sequence": 2
@@ -879,6 +1033,55 @@
    "operator": ">=",
    "value": 0,
    "sequence": 2
+  },
+  {
+   "rule_name": "PP STC rewards counted",
+   "record_type": "PP STC Campaign",
+   "kind": "derived",
+   "mode": "refuse",
+   "field": "pp_stc_rewards",
+   "formula": "count_rows",
+   "source_table": "steps",
+   "conditions": [
+    {
+     "field": "coupon",
+     "operator": "is set"
+    }
+   ],
+   "sequence": 1
+  },
+  {
+   "rule_name": "PP STC a coupon on every step",
+   "record_type": "PP STC Campaign",
+   "kind": "required_when",
+   "mode": "refuse",
+   "message": "Choose a coupon on each step.",
+   "child_table": "steps",
+   "field": "coupon",
+   "conditions": [
+    {
+     "field": "stamps",
+     "operator": "!=",
+     "value": "0"
+    }
+   ],
+   "sequence": 2
+  },
+  {
+   "rule_name": "PP STC words on every step",
+   "record_type": "PP STC Campaign",
+   "kind": "required_when",
+   "mode": "refuse",
+   "message": "Say each reward in the customer's words.",
+   "child_table": "steps",
+   "field": "reward",
+   "conditions": [
+    {
+     "field": "coupon",
+     "operator": "is set"
+    }
+   ],
+   "sequence": 2
   }
  ],
  "property_setters": [
@@ -893,6 +1096,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/stamp_cards.html#how-a-card-is-worked-out"
+  },
+  {
+   "doc_type": "PP STC Campaign",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP STC Campaign sheet"
   }
  ],
  "registered_applications": [
@@ -920,6 +1129,13 @@
    "label": "Stamp cards",
    "endpoint_url": "https://host.docker.internal:8125/stc/earn",
    "timeout_seconds": 5
+  },
+  {
+   "key": "look",
+   "point": "desk_action",
+   "label": "Stamp cards: check a campaign",
+   "endpoint_url": "https://host.docker.internal:8125/stc/look",
+   "timeout_seconds": 10
   }
  ],
  "remote_keys": [
@@ -1045,8 +1261,63 @@
     "PP STC Paused": "Paused",
     "PP STC Start": "Start",
     "PP STC Pause": "Pause",
-    "PP STC Resume": "Resume"
+    "PP STC Resume": "Resume",
+    "PP STC Card Till": "Stamp card till",
+    "PP STC Campaign sheet": "Stamp campaign sheet",
+    "PP STC Campaign results": "Stamp campaign results"
    }
+  }
+ ],
+ "print_formats": [
+  {
+   "name": "PP STC Campaign sheet",
+   "doc_type": "PP STC Campaign",
+   "print_format_type": "Jinja",
+   "html": "<div dir=\"auto\" style=\"font-family: Arial, sans-serif; font-size: 11pt;\">\n{% if letter_head and not no_letterhead %}<div class=\"letter-head\">{{ letter_head }}</div>{% endif %}\n<h2 style=\"margin: 0 0 2px;\">{{ doc.title }}</h2>\n<p style=\"margin: 0 0 10px;\">{{ _(\"Collect\") }} {{ doc.get_formatted(\"collect_from\") }} {{ _(\"to\") }} {{ doc.get_formatted(\"collect_until\") }} · {{ _(\"Rewards until\") }} {{ doc.get_formatted(\"swap_until\") if doc.swap_until else doc.get_formatted(\"collect_until\") }}</p>\n{% if not doc.giving %}<p style=\"margin: 0 0 10px;\"><b>{{ _(\"Not running yet: no till gives stamps for it.\") }}</b></p>{% endif %}\n<table style=\"width: 100%; border-collapse: collapse;\" border=\"1\" cellpadding=\"5\">\n<tr><th style=\"text-align: start;\">{{ _(\"Stamps\") }}</th><th style=\"text-align: start;\">{{ _(\"Code to type\") }}</th><th style=\"text-align: start;\">{{ _(\"Reward\") }}</th></tr>\n{% for s in doc.steps if s.coupon %}<tr><td>{{ s.stamps }}</td><td style=\"font-size: 14pt;\"><b>{{ ivn_value(\"Coupon\", name=s.coupon, field=\"coupon_code\") or s.coupon_code or s.coupon }}</b></td><td>{{ s.reward or \"\" }}</td></tr>\n{% endfor %}</table>\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"What earns a stamp\") }}</h4>\n<p style=\"margin: 0;\">{% if doc.count_by == \"Units bought\" %}{{ _(\"One stamp for each {0} units in one sale.\").format(doc.get_formatted(\"for_one\")) }}{% else %}{{ _(\"One stamp for each {0} spent in one sale.\").format(doc.get_formatted(\"for_one\")) }}{% endif %}{% if doc.most_a_sale %} {{ _(\"At most {0} a sale.\").format(doc.most_a_sale) }}{% endif %}</p>\n{% if doc.goods %}<p style=\"margin: 2px 0 0;\">{% if doc.goods_are == \"Only the goods listed\" %}{{ _(\"Only these goods count:\") }}{% else %}{{ _(\"These goods do not count:\") }}{% endif %} {% for g in doc.goods %}{{ g.item or g.item_group or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"At the till\") }}</h4>\n<ol style=\"margin: 0; padding-inline-start: 20px;\">\n<li>{{ _(\"Add the customer to every sale before you take the payment. Without a name a sale gives no stamps, and they cannot be added later.\") }}</li>\n<li>{{ _(\"For a reward, type its code under Discounts. The till takes it only for a customer who holds the stamps.\") }}</li>\n<li>{{ _(\"Stamps of a sale count once it is paid, from the next sale on.\") }}</li>\n<li>{{ _(\"To see what a customer holds, press Stamp card.\") }}</li>\n</ol>\n<h4 style=\"margin: 14px 0 4px;\">{{ _(\"Tills\") }}</h4>\n<p style=\"margin: 0;\">{% if doc.tills %}{% for t in doc.tills %}{{ t.pos_profile or \"\" }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ _(\"Every till of {0}\").format(doc.company or \"\") }}{% endif %}</p>\n</div>"
+  }
+ ],
+ "reports": [
+  {
+   "name": "PP STC Campaign results",
+   "ref_doctype": "PP STC Card",
+   "report_type": "Report Builder",
+   "columns": [
+    "campaign",
+    "by_till.till",
+    "by_till.stamps_given",
+    "by_till.rewards_used",
+    "by_till.taken_off",
+    "customer_name",
+    "worked_out_at"
+   ],
+   "filters": [
+    [
+     "by_till.till",
+     "is",
+     "set"
+    ]
+   ],
+   "order_by": "campaign asc",
+   "add_total_row": 1,
+   "roles": [
+    "PP STC Manager",
+    "System Manager"
+   ]
+  }
+ ],
+ "desk_actions": [
+  {
+   "record_type": "PP STC Campaign",
+   "label": "Check campaign",
+   "placement": "form",
+   "service": "look",
+   "roles": [
+    "PP STC Manager",
+    "System Manager"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name"
   }
  ]
 }

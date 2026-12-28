@@ -89,6 +89,17 @@ class RefuseTest(unittest.TestCase):
         w = eight(campaign(), campaign(name="Theirs", title="Theirs", company="Other Co"))
         self.assertEqual(w.ask("HALF6"), "allow")                                                          # each company's own campaign, one coupon
 
+    def test_the_tills_listed_say_whose_campaign_it_is(self):
+        """A group with two companies: another one's name stands on the campaign, which lists this company's till. It is this till's, and its sales count."""
+        w = eight(campaign(company="Other Co", tills=[{"pos_profile": standin.TILL}]))
+        w.sale(400, company="Other Co", pos_profile="Their Till")
+        w.sale(10, lines=[CREAM], reward={"HALF6": [1]}, company="Other Co", pos_profile="Their Till")      # the same coupon in their own campaign takes their stamps
+        self.assertEqual((w.ask("HALF6"), w.press().split(".")[0]), ("allow", "This customer holds 8 stamps"))
+        said = "HALF6 is a reward of Spring stamps, which this till or customer is not part of. Remove the coupon."
+        self.assertEqual(w.ask("HALF6", company="Other Co", till="Their Till"), said)
+        both = eight(campaign(company="Other Co", tills=[{"pos_profile": standin.TILL}]), campaign(name="Theirs", title="Theirs", company="Other Co"))
+        self.assertEqual(both.ask("HALF6"), "allow")                                                       # theirs runs beside it, at their own tills
+
     def test_start_reaches_the_next_customer(self):
         w = eight(campaign(giving=0))
         self.assertIn("not giving", w.ask("HALF6"))
@@ -193,6 +204,13 @@ class TwoTillsTest(unittest.TestCase):
         self.assertEqual(w.ask("HALF6", sale="B", terminal="Counter 2"), self.BUSY)
         w.at[0] += stc.HOLD_S
         self.assertEqual(w.ask("HALF6", sale="B", terminal="Counter 2"), "allow")
+
+    def test_two_tills_with_no_terminal(self):
+        """Told apart by the POS day each has open: the same cashier's name at both, or none sent at all, makes no difference."""
+        for who in ("ann@northgate.example", ""):
+            w = eight()
+            self.assertEqual((w.ask("HALF6", sale="A", terminal="", day="DAY-1", operator=who), w.ask("HALF6", sale="B", terminal="", day="DAY-1", operator=who)), ("allow", "allow"))
+            self.assertEqual(w.ask("HALF6", sale="C", terminal="", day="DAY-2", operator=who), self.BUSY)
 
     def test_a_basket_sent_from_a_phone_is_the_same_sale_at_the_till(self):
         w = eight()

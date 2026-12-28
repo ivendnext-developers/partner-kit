@@ -41,7 +41,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(retailer.READS["POS Invoice"], {
             "name", "docstatus", "company", "customer", "pos_profile", "posting_date", "posting_time", "base_grand_total", "base_rounded_total", "base_net_total", "base_discount_amount",
             "apply_discount_on", "total_qty", "is_return", "return_against", "transaction_mode", "custom_pos_recall_reference", "custom_deliver_against", "custom_mpos_sale_ref",
-            "custom_coupons.coupon_name", "custom_coupons.item_row_reference", "items.name", "items.idx", "items.item_code", "items.item_group", "items.qty", "items.base_amount",
+            "custom_coupons.coupon_name", "custom_coupons.item_row_reference", "custom_coupons.discount_amount", "items.name", "items.idx", "items.item_code", "items.item_group", "items.qty", "items.base_amount",
             "items.pos_invoice_item"})
 
     def test_what_the_till_and_the_service_say_of_a_choice_is_one_text(self):
@@ -52,8 +52,11 @@ class ManifestTest(unittest.TestCase):
         lock = next(r for r in self.m["save_rules"] if r["kind"] == "locked_in_state")
         self.assertEqual(lock["states"], ["PP STC Running"])
         typed = {n for n, x in self.f[stc.CAMPAIGN].items() if not x.get("read_only")}
-        self.assertEqual(typed - set(lock["locked_fields"]), {"title", "collect_until", "swap_until", "tills", "customer_groups"})
+        self.assertEqual(typed - set(lock["locked_fields"]), {"title", "collect_until", "swap_until", "tills", "customer_groups", "steps"})
         self.assertLessEqual(set(lock["locked_fields"]), typed)                             # never a field the site fills itself, or Pause would be refused
+        held = {n for n, x in self.f[stc.CAMPAIGN].items() if x.get("read_only_depends_on") == "eval:doc.giving==1"}
+        self.assertEqual(held, {*lock["locked_fields"], "steps"})                           # a step's code is the coupon's own, copied at each save: the form holds the steps, no lock
+        self.assertTrue(self.f[stc.STEP]["coupon_code"]["read_only"])
 
     def test_the_days_between_are_counted_before_they_are_judged(self):
         """Rules of one place run by their names, so *collects forwards* would judge the days of the save before."""
@@ -64,9 +67,10 @@ class ManifestTest(unittest.TestCase):
     def test_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]
         w = self.m["workflows"][0]
-        shown = {*self.d, MANAGER, SERVICE, *(r["name"] for r in self.m["registered_applications"]), *(s["state"] for s in w["states"]), *(t["action"] for t in w["transitions"])}
+        shown = {*self.d, MANAGER, SERVICE, *(r["name"] for k in ("registered_applications", "print_formats", "reports") for r in self.m[k]), *(s["state"] for s in w["states"]), *(t["action"] for t in w["transitions"])}
         self.assertEqual(shown - set(words), set())
         self.assertFalse([v for v in words.values() if "STC" in v])
+        self.assertFalse([x["html"] for x in self.m["print_formats"] if "STC" in x["html"] or "workflow_state" in x["html"]])
         said = [x.get(k, "") for d in self.d.values() for x in d["fields"] for k in ("label", "description")] + [r.get("message", "") for r in self.m["save_rules"]] + [self.m["description"]]
         self.assertFalse([x for x in said if "STC" in x])
 
@@ -91,7 +95,8 @@ class ManifestTest(unittest.TestCase):
             rights.setdefault(r["role"], {})[r["doctype"]] = r["rights"]
         self.assertEqual(rights[SERVICE], {t: ["read"] for t in retailer.READS})              # no Customer, no Item, and nothing of the retailer's is written
         pickers = {x["options"] for f in self.f.values() for x in f.values() if x["fieldtype"] == "Link" and not x["options"].startswith("PP STC")}
-        self.assertEqual(set(rights[MANAGER]), pickers)
+        self.assertEqual(set(rights[MANAGER]), pickers - {"Retail Setting"})                 # hidden: the site itself copies the stores' limit from it
+        self.assertTrue(self.f[stc.CARD_TILL]["limit_from"]["hidden"])
         self.assertEqual(rights[MANAGER].pop("Coupon"), ["read"])                             # its name is copied onto the step
         self.assertEqual({k for r in rights[MANAGER].values() for k in r}, {"select"})
 

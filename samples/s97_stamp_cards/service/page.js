@@ -1,17 +1,20 @@
 // S97 — a customer's stamp card. Its address carries #s=<the retailer's site>&t=<the card>.<signature>; the part after # is never sent to a server in the
-// address, only in the body of the one call below. It shows stamps, days and rewards: no name, no phone, no purchase and no coupon code.
+// address, only in the body of the one call below. It shows the stores, stamps, days and rewards: no name, no phone, no purchase and no coupon code.
 (function () {
   "use strict";
   var WORDS = {
-    en: { held: "Stamps you have", owed: "Stamps to make up after a return: ", one: "stamp", steps: "stamps", ready: "Ready. Ask for it at the till. Stamps left after it: ", more: "Still needed: ",
+    en: { held: "Stamps you have", owed: "Stamps to make up after a return: ", one: "stamp", steps: "stamps", ready: "Ready. Ask for it when you pay. Stamps left after it: ", more: "Still needed: ",
+          worth: "Your stamps are worth: ", or: " or ", spend: " ({n} more to spend)", buy: " ({n} more units)", at: "At: ", every: "At every store.", others: " and {n} more stores",
           spent: "One stamp for each {n} spent in one purchase.", units: "One stamp for each {n} units you buy.", some: " Some goods do not count.",
           collect: "Collect until ", swap: "Rewards until ", closed: "This stamp card has ended. Thank you.", paused: "This stamp card is paused for now.",
-          unknown: "This link does not work. It may have been cut short: open it again from your message, or ask at the till. Your stamps are safe.", unavailable: "Please try again in a few minutes.", wait: "One moment…" },
+          unknown: "This link does not work. It may have been cut short: open it again from your message, or ask in the store. Your stamps are safe.", unavailable: "Please try again in a few minutes.", wait: "One moment…" },
     ar: { held: "الأختام لديك", owed: "أختام يجب تعويضها بعد إرجاع: ", one: "ختم", steps: "أختام", ready: "جاهزة. اطلبها عند الدفع. الأختام المتبقية بعدها: ", more: "ما زلت تحتاج: ",
+          worth: "أختامك تساوي: ", or: " أو ", spend: " (أنفق {n} أخرى)", buy: " ({n} وحدات أخرى)", at: "في: ", every: "في جميع المتاجر.", others: " و{n} متاجر أخرى",
           spent: "ختم واحد لكل {n} تنفقها في عملية شراء واحدة.", units: "ختم واحد لكل {n} وحدات تشتريها.", some: " بعض السلع لا تُحتسب.",
           collect: "اجمع حتى ", swap: "استبدل حتى ", closed: "انتهت بطاقة الأختام هذه. شكرًا لك.", paused: "بطاقة الأختام هذه متوقفة مؤقتًا.",
           unknown: "هذا الرابط لا يعمل. ربما وصل ناقصًا: افتحه مرة أخرى من رسالتك أو اسأل عند الدفع. أختامك محفوظة.", unavailable: "يرجى المحاولة مرة أخرى بعد دقائق.", wait: "لحظة من فضلك…" },
     es: { held: "Sellos acumulados", owed: "Sellos por reponer tras una devolución: ", one: "sello", steps: "sellos", ready: "Lista. Pídala en la caja. Sellos que le quedan después: ", more: "Faltan: ",
+          worth: "Sus sellos valen: ", or: " o ", spend: " ({n} más de compra)", buy: " ({n} unidades más)", at: "En: ", every: "En todas las tiendas.", others: " y {n} tiendas más",
           spent: "Un sello por cada {n} gastados en una misma compra.", units: "Un sello por cada {n} unidades que compre.", some: " Algunos artículos no cuentan.",
           collect: "Junte sellos hasta el ", swap: "Canjee hasta el ", closed: "Esta tarjeta de sellos ha terminado. Gracias.",
           paused: "Esta tarjeta de sellos está en pausa por ahora.", unknown: "Este enlace no funciona. Puede que haya llegado incompleto: ábralo otra vez desde su mensaje o pregunte en la caja. Sus sellos están a salvo.",
@@ -37,12 +40,36 @@
     return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).toLocaleDateString(document.documentElement.lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   }
 
-  function step(s, open, held) {
+  // An amount as the customer reads it, with the currency's own sign; a plain number where the service sent no currency.
+  function money(n, currency) {
+    try {
+      return n.toLocaleString(document.documentElement.lang, currency ? { style: "currency", currency: currency, currencyDisplay: "narrowSymbol" } : { minimumFractionDigits: 2 });
+    } catch (e) { return n.toLocaleString(document.documentElement.lang); }
+  }
+
+  function count(n, v) { return v.units ? n.toLocaleString(document.documentElement.lang) : money(n, v.currency); }
+
+  function toGo(s, v) { return s.to_go ? (v.units ? W.buy : W.spend).replace("{n}", count(s.to_go, v)) : ""; }
+
+  // Words of ours, then the retailer's own, each in its own direction.
+  function list(el, first, names, between, last) {
+    el.textContent = names.length ? first : "";
+    names.forEach(function (n, i) {
+      var b = document.createElement("bdi");
+      b.textContent = n;
+      if (i) { el.appendChild(document.createTextNode(between)); }
+      el.appendChild(b);
+    });
+    if (names.length && last) { el.appendChild(document.createTextNode(last)); }
+  }
+
+  function step(s, v) {
+    var open = v.state === "open", held = v.held;
     var li = document.createElement("li"), need = document.createElement("div"), reward = document.createElement("div");
     reward.className = "reward";
     own(reward, s.reward);
     need.className = "need";
-    need.textContent = s.stamps + " " + (s.stamps === 1 ? W.one : W.steps) + (s.more ? " · " + W.more + s.more : open ? " · " + W.ready + (held - s.stamps) : "");
+    need.textContent = s.stamps + " " + (s.stamps === 1 ? W.one : W.steps) + (s.more ? " · " + W.more + s.more + toGo(s, v) : open ? " · " + W.ready + (held - s.stamps) : "");
     li.className = s.more ? "" : "done";
     li.appendChild(reward);
     li.appendChild(need);
@@ -52,17 +79,20 @@
   function show(v) {
     var full = v.state === "open" || v.state === "paused";
     $("card").classList.toggle("empty", !full);
+    own($("company"), full ? v.company : "");
     own($("title"), v.title);
     $("note").textContent = full ? (v.state === "paused" ? W.paused : "") : (W[v.state] || W.unavailable);
     if (!full) { return; }
     $("held").textContent = v.held;
     $("label").textContent = W.held;
     $("owed").textContent = v.owed ? W.owed + v.owed : "";
-    $("earn").textContent = v.one_for ? (v.units ? W.units : W.spent).replace("{n}", v.one_for.toLocaleString(document.documentElement.lang)) + (v.some_goods ? W.some : "") : "";
+    list($("worth"), W.worth, v.state === "open" ? v.steps.filter(function (s) { return !s.more; }).map(function (s) { return s.reward; }) : [], W.or, "");
+    if (v.stores.length) { list($("stores"), W.at, v.stores, ", ", v.more_stores ? W.others.replace("{n}", v.more_stores) : ""); } else { $("stores").textContent = W.every; }
+    $("earn").textContent = v.one_for ? (v.units ? W.units : W.spent).replace("{n}", count(v.one_for, v)) + (v.some_goods ? W.some : "") : "";
     $("collect").textContent = W.collect + day(v.collect_until);
     $("swap").textContent = W.swap + day(v.swap_until);
     $("steps").textContent = "";
-    v.steps.forEach(function (s) { $("steps").appendChild(step(s, v.state === "open", v.held)); });
+    v.steps.forEach(function (s) { $("steps").appendChild(step(s, v)); });
   }
 
   window.addEventListener("hashchange", function () { location.reload(); });     // the whole link opened over a cut one

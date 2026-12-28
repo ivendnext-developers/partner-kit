@@ -21,11 +21,18 @@ class ContractTest(unittest.TestCase):
         for answer in ({"verdict": "allow"}, stc.too_few(4, ["HALF6"], 6), *(stc.refuse(x, code="C" * 200, title="T" * 200)
                        for x in (stc.ADD_CUSTOMER, stc.NOT_GIVING, stc.NOT_HERE, stc.TWO_RUNNING, stc.IN_USE))):
             self.assertEqual(check.errors("partner_check", "answer", answer), [], answer)
-        for answer in (w.earn(s), w.earn(t, walk_in=True), stc.earn_answer([(c, stc.Card())], "x")):
+        for answer in (w.earn(s), w.earn(t, walk_in=True), stc.earn_answer([(c, stc.Card(), (0, ""))], "x")):
             self.assertEqual(check.errors("earn", "answer", answer), [], answer)
-        for answer in (stc.key_answer([], stc.date_of("2026-07-10")), stc.key_answer([], stc.date_of("2026-07-10"), False), stc.key_answer([(c, stc.Card())] * 2, stc.date_of("2026-07-10")), stc.message(stc.NO_CUSTOMER),
+        for answer in (stc.key_answer([], stc.date_of("2026-07-10")), stc.key_answer([], stc.date_of("2026-07-10"), False), stc.key_answer([(c, stc.Card(), (0, ""))] * 2, stc.date_of("2026-07-10")), stc.message(stc.NO_CUSTOMER),
                        stc.message("x" * 400, "warning")):
             self.assertEqual(check.errors("remote_till_key", "answer", answer), [], answer)
+
+    def test_the_button_in_desk(self):
+        w = World(campaign(), campaign(name="B", title="B" * 80))
+        w.earn(w.sale(180))
+        for name in ("Spring stamps", "B"):
+            code, out = w.post("look", {"point": "desk_action/1", "context": {"records": [{"name": name}]}})
+            self.assertEqual((code, check.errors("desk_action", "answer", out)), (200, []))
 
     def test_a_bad_answer_is_caught(self):
         self.assertTrue(check.errors("earn", "answer", {"verdict": "earned", "lines": ["x" * 49]}))

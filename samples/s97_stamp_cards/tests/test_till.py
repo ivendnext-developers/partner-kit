@@ -17,14 +17,14 @@ def nine(*campaigns) -> World:
 
 class KeyTest(unittest.TestCase):
     def test_the_stamps_the_rewards_reached_and_the_next(self):
-        self.assertEqual(nine().press(), "This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum). Next: 11 (TEN11), 2 more. Stamps of this sale count once it is paid. "
+        self.assertEqual(nine().press(), "This customer holds 9 stamps. Enough for 6 (HALF6: Half price on a cream) or 8 (HALF8: Half price on a serum). 2 more for: 10 off. Once paid, this sale adds 1 stamp for each 20.00. "
                                          "Rewards until 14 Aug 2026.")
 
     def test_a_customer_with_none_and_one_with_all(self):
         w = nine()
-        self.assertEqual(w.press("C-2"), "This customer holds 0 stamps. Next: 6 (HALF6), 6 more. Stamps of this sale count once it is paid. Rewards until 14 Aug 2026.")
+        self.assertEqual(w.press("C-2"), "This customer holds 0 stamps. 6 more for: Half price on a cream. Once paid, this sale adds 1 stamp for each 20.00. Rewards until 14 Aug 2026.")
         w.sale(400)
-        self.assertEqual(w.press(), "This customer holds 29 stamps. Enough for 6 (HALF6: Half price on a cream), 8 (HALF8: Half price on a serum) or 11 (TEN11: 10 off). Stamps of this sale count once it is paid. Rewards until 14 Aug 2026.")
+        self.assertEqual(w.press(), "This customer holds 29 stamps. Enough for 6 (HALF6: Half price on a cream), 8 (HALF8: Half price on a serum) or 11 (TEN11: 10 off). Once paid, this sale adds 1 stamp for each 20.00. Rewards until 14 Aug 2026.")
 
     def test_between_the_last_day_to_collect_and_the_last_to_swap(self):
         w = nine(campaign(collect_until="2026-06-30", swap_until="2026-07-14"))
@@ -48,11 +48,42 @@ class KeyTest(unittest.TestCase):
     def test_seven_steps_and_long_codes_fit(self):
         steps = [{"stamps": n, "coupon": f"SPRING-CAMPAIGN-REWARD-{n}", "reward": "x"} for n in (6, 8, 11, 14, 19, 27, 50)]
         w = nine(campaign(steps=steps))
-        w.sale(40 * 20)
+        w.sale(40 * 20)                                                                      # 9 + 40
         said = w.press()
         self.assertLessEqual(len(said), 280)
-        self.assertIn(" or 27 (SPRING-CAMPAIGN-REW…). Next: 50 (", said)                    # the highest it is enough for is kept, the lowest goes first
+        self.assertIn(" or 27 (SPRING-CAMPAIGN-REW…). 1 more for: x.", said)                    # the highest it is enough for is kept, the lowest goes first
         self.assertTrue(said.endswith("Rewards until 14 Aug 2026."))
+
+    def test_a_reward_already_on_this_sale(self):
+        """9 held, 6 of them for the coupon the check has let through on this sale: 3 are left to speak of, on this sale alone, and still after its two minutes."""
+        w = nine()
+        self.assertEqual(w.ask("HALF6", sale="A1"), "allow")
+        said = "This customer holds 9 stamps. With HALF6 on this sale, 3 left. 3 more for: Half price on a cream. Once paid, this sale adds 1 stamp for each 20.00. Rewards until 14 Aug 2026."
+        self.assertEqual((w.press(sale="A1"), w.press(sale="sent:A1")), (said, said))
+        w.at[0] += 600
+        self.assertEqual(w.press(sale="A1"), said)
+        self.assertIn("holds 9 stamps. Enough for 6 (HALF6", w.press(sale="B2"))
+        self.assertIn("holds 9 stamps. Enough for 6 (HALF6", w.press(sale=""))
+
+    def test_no_sale_named(self):
+        """A note with no sale's name on it is nobody's sale."""
+        w = nine()
+        w.press()
+        w.card()["in_use"] = '[{"sale": "", "place": "x", "stamps": 6, "at": 1}]'
+        self.assertIn("holds 9 stamps. Enough for 6 (HALF6", w.press(sale=""))
+
+    def test_two_rewards_on_this_sale_and_a_note_of_the_version_before(self):
+        w = nine()
+        w.sale(120)                                                                         # 15 held
+        self.assertEqual(w.ask("HALF6", "HALF8", sale="A1"), "allow")
+        self.assertIn("With HALF6 and HALF8 on this sale, 1 left.", w.press(sale="A1"))
+        w.card()["in_use"] = '[{"sale": "A1", "place": "x", "stamps": 6, "at": 1}]'
+        self.assertIn("With the reward on this sale, 9 left.", w.press(sale="A1"))
+
+    def test_what_this_sale_adds(self):
+        for k, said in (({"most_a_sale": 3}, "Once paid, this sale adds 1 stamp for each 20.00, at most 3."), ({"goods": [{"item": "RICE"}]}, "Once paid, this sale adds 1 stamp for each 20.00 of the goods that count."),
+                        ({"count_by": stc.UNITS, "for_one": 5}, "Once paid, this sale adds 1 stamp for each 5 units."), ({"count_by": stc.UNITS, "for_one": 1}, "Once paid, this sale adds 1 stamp for each 1 unit.")):
+            self.assertIn(said, nine(campaign(**k)).press(), k)
 
     def test_two_campaigns(self):
         w = nine(campaign(), campaign(name="Coffee", title="Coffee club", count_by=stc.UNITS, for_one=5, swap_until="2026-08-01",
@@ -83,7 +114,7 @@ class KeyTest(unittest.TestCase):
     def test_a_reward_no_longer_given_is_not_offered(self):
         w = nine()
         w.inactive.add("HALF6")
-        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Enough for 8 (HALF8: Half price on a serum). Next: 11 (TEN11)"))
+        self.assertTrue(w.press().startswith("This customer holds 9 stamps. Enough for 8 (HALF8: Half price on a serum). 2 more for: 10 off."))
         w.sale(10, lines=[CREAM], reward={"HALF6": [1]})
         self.assertIn("holds 3 stamps", w.press())                                          # one taken before still counts
         self.assertEqual([s["stamps"] for s in w.open(w.card()["page_link"])[1]["steps"]], [8, 11])
@@ -195,8 +226,31 @@ class PageTest(unittest.TestCase):
 
     def test_what_the_customer_reads(self):
         self.assertEqual(self.w.open(self.link), (200, {
-            "state": "open", "title": "Spring stamps", "held": 9, "owed": 0, "collect_until": "2026-07-31", "swap_until": "2026-08-14", "one_for": 20.0, "units": False, "some_goods": False,
-            "steps": [{"stamps": 6, "reward": "Half price on a cream", "more": 0}, {"stamps": 8, "reward": "Half price on a serum", "more": 0}, {"stamps": 11, "reward": "10 off", "more": 2}]}))
+            "state": "open", "title": "Spring stamps", "held": 9, "owed": 0, "company": "Northgate", "stores": [], "more_stores": 0, "currency": "USD",
+            "collect_until": "2026-07-31", "swap_until": "2026-08-14", "one_for": 20.0, "units": False, "some_goods": False,
+            "steps": [{"stamps": 6, "reward": "Half price on a cream", "more": 0}, {"stamps": 8, "reward": "Half price on a serum", "more": 0},
+                      {"stamps": 11, "reward": "10 off", "more": 2, "to_go": 40.0}]}))
+
+    def test_the_stores_it_is_for(self):
+        """With tills listed, their stores by name, a store with two tills once; twelve at most, and the rest counted. A store's own code is not a name."""
+        self.w.tills += [{**self.w.tills[0], "name": f"Till {i}", "warehouse.warehouse_name": f"Store {i:02d}"} for i in range(20)]
+        self.w.tills.append({**self.w.tills[0], "name": "Mall Till 2"})
+        c = self.w.campaigns[0]
+        c["tills"] = [{"pos_profile": n} for n in (standin.TILL, "Mall Till 2", "Till 3")]
+        got = self.w.open(self.link)[1]
+        self.assertEqual((got["stores"], got["more_stores"]), (["Mall", "Store 03"], 0))
+        c["tills"] = [{"pos_profile": x["name"]} for x in self.w.tills]
+        got = self.w.open(self.link)[1]
+        self.assertEqual((len(got["stores"]), got["more_stores"]), (12, 9))
+
+    def test_tills_of_two_currencies_name_none(self):
+        self.w.tills.append({**self.w.tills[0], "name": "Abroad", "currency": "EUR"})
+        self.w.campaigns[0]["tills"] = [{"pos_profile": standin.TILL}, {"pos_profile": "Abroad"}]
+        self.assertEqual(self.w.open(self.link)[1]["currency"], "")
+
+    def test_what_is_still_to_spend_only_while_stamps_are_given(self):
+        self.w.campaigns[0].update(collect_until="2026-07-01")
+        self.assertEqual(self.w.open(self.link)[1]["steps"][2], {"stamps": 11, "reward": "10 off", "more": 2})
 
     def test_no_person_no_purchase_and_no_code(self):
         said = str(self.w.open(self.link))

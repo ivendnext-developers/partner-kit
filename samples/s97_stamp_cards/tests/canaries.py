@@ -23,6 +23,7 @@ P, G, W, U = (f"test_card.{x}Test." for x in ("Spent", "Goods", "Reward", "Group
 A, R, X, T, D, O = (f"test_check.{x}Test." for x in ("Allow", "Refuse", "ChangeAndExchange", "TwoTills", "Down", "Door"))
 K, E, B, Q = (f"test_till.{x}Test." for x in ("Key", "Earn", "CardInDesk", "Page"))
 M, L = "test_manifest.ManifestTest.", "test_door.DoorTest."
+Y, Z = "test_look.BeforeStartTest.", "test_look.HowItGoesTest."
 
 CANARIES = [
     # what a sale gives
@@ -31,8 +32,8 @@ CANARIES = [
     ("the most a sale gives", C, "min(n, c.most) if c.most > 0 else n", "n", P + "test_the_most_a_sale_gives"),
     ("the last day to collect", C, "takes_part and day <= c.until and", "takes_part and", P + "test_its_days_its_tills_and_its_named_customers"),
     ("the campaign's tills", C, 'c.serves(s.get("pos_profile")) and ', "", P + "test_its_days_its_tills_and_its_named_customers"),
-    ("another company's sale", H, '["company", "=", c.company], ', "", P + "test_its_days_its_tills_and_its_named_customers"),
-    ("another customer's sale", H, '["customer", "=", customer], ["company"', '["company"', P + "test_its_days_its_tills_and_its_named_customers"),
+    ("another company's sale", H, '[["company", "=", c.company]]), ["docstatus"', '[]), ["docstatus"', P + "test_with_no_till_listed_another_companys_sale_is_not_in_it"),
+    ("another customer's sale", H, 'return [["customer", "=", customer], *([]', 'return [*([]', P + "test_with_no_till_listed_another_companys_sale_is_not_in_it"),
     ("returns come off first", C, " + sum((figure(c, r, lines, groups) for r in returns), Decimal(0))", "", P + "test_a_return_takes_back_what_the_kept_goods_no_longer_earn"),
     ("a sale returned whole", C, "and not came_back(s, returns, lines):", "and True:", P + "test_a_sale_returned_whole_gives_nothing_whatever_a_fee_kept"),
     ("a payment on an account sells nothing", C, '"Quotation", "AR-SO", ', '"Quotation", ', P + "test_what_sells_nothing_new_gives_nothing"),
@@ -64,11 +65,13 @@ CANARIES = [
     ("a till's walk-in customer", S, "lambda: door.is_till_walk_in(customer, left), ", "", R + "test_nobody_named_on_the_sale"),
     ("the last day in every time zone", C, "start - day <= today <= last + day", "start <= today <= last", R + "test_the_last_day_holds_in_every_time_zone"),
     ("and no longer", C, "start - day <= today <= last + day", "True", R + "test_a_campaign_that_is_not_giving"),
-    ("two campaigns and one coupon", C, "    if len(here) > 1:\n", "    if False:\n", R + "test_two_campaigns_and_one_coupon"),
-    ("each company's own campaign", C, 'here = {r["name"]: r for r in giving if r.get("company") == company}', 'here = {r["name"]: r for r in giving}', R + "test_two_companies_on_one_site"),
+    ("two campaigns and one coupon", C, 'return (TWO_RUNNING, here[0]) if len(here) > 1 else', 'return', R + "test_two_campaigns_and_one_coupon"),
+    ("each company's own campaign", C, "if self.tills else self.company == company", "if self.tills else True", R + "test_two_companies_on_one_site"),
+    ("the tills listed say whose campaign it is", C, "return till in self.tills if self.tills else", "return", R + "test_the_tills_listed_say_whose_campaign_it_is"),
+    ("and whose sales are in it", C, "return [d for d in docs if d.get(\"company\") in theirs]", "return docs", R + "test_the_tills_listed_say_whose_campaign_it_is"),
     ("Start reaches the next customer", S, "rows = self.campaigns(site, door, left, FRESH_S)", "pass", R + "test_start_reaches_the_next_customer"),
-    ("and so does Pause", S, "if not c.giving or c.wrong:", "if c.wrong:", R + "test_start_reaches_the_next_customer"),
-    ("the till takes part", S, 'if not c.serves(ctx.get("pos_profile")):', "if False:", A + "test_the_site_says_the_customers_group_and_the_till"),
+    ("and so does Pause", C, 'if known[r["name"]].giving and not known[r["name"]].wrong}', '}', R + "test_start_reaches_the_next_customer"),
+    ("the till takes part", C, "if known[n].runs_at(till, company)]", "]", A + "test_the_site_says_the_customers_group_and_the_till"),
     ("the customer takes part", S, "            if not takes_part:\n                return stc.refuse", "            if False:\n                return stc.refuse", A + "test_the_site_says_the_customers_group_and_the_till"),
     ("what to do next is never cut", C, "k = max(names, key=lambda x: len(names[x]))", "return plain(out, n)", R + "test_every_refusal_fits_with_the_longest_names"),
     ("a changed order's own reward", S, "            mine = [x for x in mine if x not in took]\n", "", X + "test_an_order_changed_keeps_its_reward"),
@@ -101,13 +104,16 @@ CANARIES = [
     ("and once", H, "self._first.acquire(blocking=False)", "True", L + "test_the_first_read_of_a_far_site_opens_the_others_beside_it"),
     ("a redirect is a refusal", H, "        if not 200 <= code < 300:\n", "        if code >= 400:\n", L + "test_a_refusal_says_its_kind_and_a_redirect_is_one"),
     # the words and the page
-    ("the highest reward reached is kept", C, "else reached[1:], False", "else reached[:-1], False", K + "test_seven_steps_and_long_codes_fit"),
+    ("the highest reward reached is kept", C, "reached = reached[1:]", "reached = reached[:-1]", K + "test_seven_steps_and_long_codes_fit"),
+    ("a reward already on the sale", C, "left = held - taken", "left = held", K + "test_a_reward_already_on_this_sale"),
+    ("on that sale alone", C, 'if sale and sale_id(r.get("sale")) == sale_id(sale)]', "]", K + "test_a_reward_already_on_this_sale"),
+    ("no sale is no sale", C, 'if sale and sale_id(', "if sale_id(", K + "test_no_sale_named"),
     ("nobody on the sale", S, "            if self.walk_in(door, customer, left):", "            if False:", K + "test_nobody_on_the_sale"),
     ("only the campaigns the customer is in", S, "giving = [c for c in giving if not c.groups or group in stc.groups_under(tree, c.groups)]", "pass", K + "test_a_customer_reads_only_the_campaigns_they_are_in"),
     ("any card the customer has says their group", S, "found = door.find_card(None, customer, left)", "found = door.find_card(c.name, customer, left)", K + "test_a_press_makes_no_card_in_a_campaign_the_customer_is_not_in"),
     ("what a reward took is on its own receipt", C, "(n, sum(m for m, _code in took))", "(n, 0)", E + "test_the_sale_that_takes_a_reward"),
     ("a card saved by another call costs no answer", H, "            if e.code != 417:\n                raise\n", "            raise\n", B + "test_a_card_another_call_is_saving_costs_no_answer"),
-    ("a campaign for each store", S, "for n in sorted(rows)))", "for n in sorted(rows)[:10]))", K + "test_a_campaign_for_each_of_many_stores"),
+    ("a campaign for each store", S, "for n in sorted(names)))", "for n in sorted(names)[:10]))", K + "test_a_campaign_for_each_of_many_stores"),
     ("a reward no longer given", C, "s.coupon not in off", "True", K + "test_a_reward_no_longer_given_is_not_offered"),
     ("the list's minute is a minute of the day", S, "0 <= self.now() - hit[0] < older_than", "True", R + "test_a_service_that_rested_reads_the_list_again"),
     ("a basket sent from a phone", C, '.removeprefix("sent:")', "", T + "test_a_basket_sent_from_a_phone_is_the_same_sale_at_the_till"),
@@ -124,9 +130,21 @@ CANARIES = [
     # one retailer never reads another, and the record itself
     ("a link names its own site", C, 'f"stc1|{site}|{number}".encode()', 'f"stc1|{number}".encode()', B + "test_the_link_is_signed_for_one_site"),
     ("a field off the list", H, '"custom_mpos_sale_ref"]\n', '"custom_mpos_sale_ref", "contact_mobile"]\n', M + "test_what_is_asked_of_a_till_sale_is_what_the_card_tells_the_retailer"),
-    ("the steps are locked while it runs", MF, '    "goods",\n    "steps"\n', '    "goods"\n', M + "test_the_rule_is_locked_while_it_runs_and_its_days_tills_and_groups_are_not"),
-    ("Duplicate brings no running campaign", MF, '     "label": "Giving stamps",\n     "in_list_view": 1,\n     "description": "On while the campaign is Running.",\n     "read_only": 1,\n     "no_copy": 1',
-     '     "label": "Giving stamps",\n     "in_list_view": 1,\n     "description": "On while the campaign is Running.",\n     "read_only": 1', M + "test_each_step_of_the_campaign_writes_the_tick_the_service_reads"),
+    ("the steps are held by the form while it runs", MF, "never name a coupon you give out for something else.\",\n     \"read_only_depends_on\": \"eval:doc.giving==1\"", "never name a coupon you give out for something else.\"", M + "test_the_rule_is_locked_while_it_runs_and_its_days_tills_and_groups_are_not"),
+    ("Duplicate brings no running campaign", MF, '     "description": "On while the campaign is running.",\n     "read_only": 1,\n     "no_copy": 1', '     "description": "On while the campaign is running.",\n     "read_only": 1', M + "test_each_step_of_the_campaign_writes_the_tick_the_service_reads"),
+    # two tills with no terminal, the button in Desk, and what each till gave
+    ("a till is its POS day", S, '("pos_profile", "pos_opening")', '("pos_profile", "operator")', T + "test_two_tills_with_no_terminal"),
+    ("a campaign that is over holds no coupon", C, "or today) >= today:", "or today) >= date_of('2000-01-01'):", Y + "test_a_coupon_of_another_campaign"),
+    ("a draft beside a running campaign", C, '(r.get("giving") or not c.giving) and ', "", Y + "test_a_coupon_of_another_campaign"),
+    ("a till's own limit", C, 'num(t.get("own_limit")) or limit or', "limit or", Y + "test_a_tills_own_limit"),
+    ("the size of sale an amount passes the limit on", C, "off * 100 / low", "off * low", Y + "test_the_stores_limit"),
+    ("a limit nobody told", C, 'if not limit and not any(num(t.get("own_limit")) for t in tills):', "if False:", Y + "test_before_the_first_card_the_limit_is_not_known"),
+    ("whole sentences", C, "if len(out) + len(x) + 1 > BODY_MAX and out:", "if False:", Y + "test_a_long_answer_is_cut_between_sentences"),
+    ("a reward brought back costs nothing", C, 'here[1] + len(took), here[2] + less', 'here[1] + len(rewards.get(s["name"], {})), here[2] + less', Z + "test_a_reward_brought_back_costs_nothing"),
+    ("what the coupon took off", C, 'or off.get((s["name"], step.first)) or Decimal(0)', "* 2 or Decimal(0)", Z + "test_what_each_till_gave_and_took"),
+    ("cards from before the update", C, "if earned > given else", "if False else", Z + "test_cards_from_before_the_update_are_named"),
+    ("nothing a site on the version before does not know", S, '**({"by_till": card.rows()} if c.by_till else {})', '"by_till": card.rows()', Z + "test_a_site_on_the_version_before"),
+    ("a limit asked of the card written last", H, 'order_by="modified desc"', 'order_by="modified asc"', Y + "test_the_stores_limit_as_it_is_now"),
 ]
 
 
