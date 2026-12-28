@@ -69,6 +69,11 @@ ivn try
 
 ## Versions
 
+### 1.8.2
+
+- **With no settings saved yet, a limit per customer works, and a ticked item asks the standard question.** Every rule in the settings is off. The site names the missing record by the record type's plain name (*Checkout limits settings Default not found*), and the service looked for the code name. So until someone saved the settings, it took the site for unreadable: every sale was answered as *When the service is down* says (as listed, it went on and was flagged for review), no limit was held and no question was asked.
+- The service alone: in a copy whose settings record type has a plain name, take `service/app.py` again.
+
 ### 1.8.1
 
 - **The warning of a shorter-dated batch shows from far away.** Its reads each opened a new connection, so with a site on another continent (0.45 seconds a read) it never came in its one second. One call now keeps its connection open (`keepopen.py`, in the app template): 0.9 seconds in the same test, with three batches. A limit per customer and the lowest prices read faster too.

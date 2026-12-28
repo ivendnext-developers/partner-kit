@@ -155,7 +155,7 @@ def read_settings(url: str, key: str, prefix: str, timeout: float = READ_TIMEOUT
     not exist yet. Any other 404 (no such record type: a wrong prefix; a wrong address) is unreadable, never "rules off"."""
     path = "/api/resource/" + urllib.parse.quote(f"{prefix} Settings") + "/Default"
     status, raw = _send(url, key, path, timeout)
-    if status == 404 and f"{prefix} Settings Default".encode() in raw:
+    if status == 404 and b"DoesNotExistError" in raw and b"Default" in raw:     # the record's own name: the shop says the record type's in its own words
         return None
     if not 200 <= status < 300:
         raise _refused(status)

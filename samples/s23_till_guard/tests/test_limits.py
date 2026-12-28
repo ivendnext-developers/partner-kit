@@ -338,6 +338,14 @@ class TheService(unittest.TestCase):
         self.site.rows = []
         self.assertEqual(self.verdict(), "allow")
 
+    def test_a_limit_is_held_with_no_settings_saved_yet(self):
+        self.reader = lambda *a: None
+        self.start()
+        self.site.rows = [doc("1", "Sale", 1, 1)]
+        self.assertEqual(self.verdict(), "refuse")
+        self.site.rows = []
+        self.assertEqual(self.verdict(), "allow")
+
     def test_the_sales_are_asked_by_customer_listed_items_and_first_day(self):
         self.site.limits = [dict(self.site.limits[0], item_code=c) for c in ("FRYER", "KETTLE")]
         self.check()

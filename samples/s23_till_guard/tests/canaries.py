@@ -70,7 +70,7 @@ CANARIES = [
     ("a return reads nothing from the shop", "service/app.py", 'if path == "/tgr/check" and ctx["stage"] != "sale" and not',
      "if False and not", "test_service.OneShop.test_a_return_is_allowed_without_reading_the_shop"),
     ("a 404 is 'no record' only when it names the record", "service/app.py",
-     'if status == 404 and f"{prefix} Settings Default".encode() in raw:', "if status == 404:",
+     'if status == 404 and b"DoesNotExistError" in raw and b"Default" in raw:', 'if status == 404 and b"DoesNotExistError" in raw:',
      "test_service.ShopApi.test_a_404_that_does_not_name_the_record_is_unreadable_never_rules_off"),
     ("a blank large-sale answer asks the cashier", "guard.py", 'answer = (doc.get("approval_answer") or "ask")',
      'answer = (doc.get("approval_answer") or "approve")',
