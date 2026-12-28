@@ -24,9 +24,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
+sys.path.append(str(HERE.parents[2] / "tools" / "contracts"))
 import app  # noqa: E402
 import shops  # noqa: E402
 from test_guard import SETTINGS, context, line, scan  # noqa: E402
+from reading_point import ReadingPoint  # noqa: E402
 
 CHECK, SCAN = "check-secret-1", "scan-secret-1"
 REAL = dict(app.READS)
@@ -814,45 +816,81 @@ class OverTheWire(unittest.TestCase):
         self.assertNotIn(CHECK, text)
 
 
-class TestCall(unittest.TestCase):
-    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
-    exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;
-    a route the service does not have is 404."""
-    BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
+class Connections(unittest.TestCase):
+    """1.8.1: one call of the till reads the site on the connection it has open."""
 
-    def setUp(self):
-        self.svc = app.Service(ONE, reader=Reader())
-        # route -> (the point's key as the site knows it, its secret)
-        self.routes = {p: (k, {"guard": CHECK, "on_scan": SCAN}[k]) for p, (k, _read, _decide) in app.ROUTES.items()}
-        self.assertEqual(set(self.routes), set(app.ROUTES))     # every signed point route of the service
+    def test_each_call_of_each_site_has_its_own(self):
+        store = shops.FileStore(os.path.join(tempfile.mkdtemp(), "shops.json"))
+        store.put("a.example.com", {"url": "https://a.example.com", "secrets": {"ivendnext_tgr:sub:guard": "s", "user:tgr@x": "k:s"}})
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_tgr"}, store=store)
+        one, two = (svc.caller("guard", {shops.SITE_HEADER: "a.example.com"})[2]["url"] for _ in range(2))
+        self.assertEqual((one, type(one)), ("https://a.example.com", app.keepopen.Site))
+        self.assertIsNot(one, two)
 
-    def call(self, path, raw, secret, test=True):
-        import base64, hashlib, hmac, time
-        ts = str(int(time.time()))
-        sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
-        h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
-        if test:
-            h["X-iVendNext-Test"] = "1"
-        return self.svc.handle("POST", path, h, raw)
+    def test_a_scans_warning_reads_on_one_connection(self):
+        lines, asked = [], []
 
-    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
-        for path, (key, secret) in self.routes.items():
-            with self.subTest(path):
-                self.assertNotEqual(self.call(path, self.BAD, secret, test=False)[0], 200)   # the handler ran, and refused
-                self.assertEqual(self.call(path, self.BAD, secret), (200, {"test": "ok", "point": key}))   # it did not run
+        class Shop(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
 
-    def test_a_mis_signed_test_call_gets_the_real_refusal(self):
-        for path in self.routes:
-            with self.subTest(path):
-                real = self.call(path, self.BAD, "not-the-secret", test=False)
-                self.assertEqual(real[0], 401)
-                self.assertEqual(self.call(path, self.BAD, "not-the-secret"), real)
+            def setup(h):
+                super().setup()
+                lines.append(h)
 
-    def test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404(self):
-        path, (_, secret) = next(iter(self.routes.items()))
-        for wrong in ("/point/nothing", path + "/extra", path.rsplit("/", 1)[0] + "/nothing"):
-            with self.subTest(wrong):
-                self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
+            def do_GET(h):
+                asked.append(h.path)
+                if "/api/method/" in h.path:
+                    out = {"message": [{"batch_no": b, "qty": 5} for b in ("OLD", "NEW")]}
+                elif "/Batch" in h.path:
+                    out = {"data": [{"expiry_date": "2026-11-01" if "OLD" in h.path else "2027-01-01"}]}
+                else:
+                    out = {"data": {"name": "Default", "warn_shorter_shelf_life": 1}}
+                data = json.dumps(out).encode()
+                h.send_response(200)
+                h.send_header("Content-Length", str(len(data)))
+                h.end_headers()
+                h.wfile.write(data)
+
+            def log_message(h, *a):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
+        srv.daemon_threads = True
+        threading.Thread(target=srv.serve_forever, args=(0.01,), daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        svc = app.Service({**ONE, "IVN_SHOP_URL": f"http://127.0.0.1:{srv.server_port}"})
+        ctx = scan()
+        ctx["line"]["batch_no"] = "NEW"
+        raw = raw_of("capture/1", ctx)
+        out = svc.handle("POST", "/tgr/scan", signed(raw, SCAN), raw)
+        self.assertEqual((out[0], out[1]["verdict"], len(asked), len(lines)), (200, "notice", 4, 1), out)
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {"/tgr/check": ("guard", CHECK), "/tgr/scan": ("on_scan", SCAN)}
+    READS = {"/tgr/check": {"PP TGR Settings", "PP TGR Customer Limit"}, "/tgr/scan": {"PP TGR Settings"}}
+
+    def make(self, url):
+        return app.Service({**ONE, "IVN_SHOP_URL": url}, reads=REAL)
+
+    def warm(self):
+        self.svc.rules("-", self.svc.shop)
+        self.svc.limits("-", self.svc.shop, self.svc.clock())
+
+
+class TestCallWithAQuestion(TestCall):
+    """A retailer with the walk-in question and the warning of a shorter-dated batch: silent at the till when they cannot be read, so the test says it."""
+    READS = {"/tgr/check": {*TestCall.READS["/tgr/check"], "Warehouse", "POS Profile"}, "/tgr/scan": {"PP TGR Settings", "Batch"}}
+    DATA = {"PP TGR Settings": {"name": "Default", "walk_in_question": "Member?", "warn_shorter_shelf_life": 1}}
+
+
+class TestCallWithLimits(TestCall):
+    """A retailer with a limit per customer and lowest prices: what those ask for is read too."""
+    READS = {**TestCall.READS, "/tgr/check": {"PP TGR Settings", "PP TGR Customer Limit", "POS Invoice", "Item", "Warehouse", "POS Profile", "Item Price"}}
+    DATA = {"PP TGR Settings": {"name": "Default", "lowest_price_list": "Lowest"},
+            "PP TGR Customer Limit": [{"name": "Milk", "limit_name": "Milk", "enabled": 1, "most": 2, "days": 1, "item_code": "MILK"}]}
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ PMR_PREFIX (default PP PMR; IVENDNEXT PMR for the library's app) · PORT (defaul
 
 from __future__ import annotations
 
+import copy
 import http.client
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -68,8 +69,8 @@ class ShopUnreadable(Exception):
 
 
 class KeyRefused(ShopUnreadable):
-    """The shop answered 401 or 403 to the app's user key (a key withdrawn, a user disabled, a right not given): judged as
-    the shop unreadable, but logged by its own name, so a partner can tell it from an outage."""
+    """The shop has handed over no key yet, or answered 401 or 403 to it (a key withdrawn, a user disabled, a right not given):
+    judged as the shop unreadable, but named apart: *Test connection* then says to press *Connect again*."""
 
 
 class FieldMissing(ShopUnreadable):
@@ -145,7 +146,7 @@ class Service:
         """The shop's rules and its group tree, read at the same time (each read has its own timeout, so two in a row could
         outrun the check's 3 s) and kept RULES_TTL seconds for that shop and that key."""
         if not shop:
-            raise ShopUnreadable("the shop has not handed over its integration user's key")
+            raise KeyRefused("the shop has not handed over its integration user's key")
         now = self.clock()
         with self.lock:
             hit = self.kept.get(name)
@@ -159,6 +160,12 @@ class Service:
             self.kept[name] = (now, shop["key"], kept)
         return kept
 
+    def readable(self, name: str, shop: dict | None):
+        """Raises unless a call could be judged now: the rules and the tree, with nothing kept from the last minute."""
+        now = copy.copy(self)
+        now.kept = {}
+        now.rules(name, shop)
+
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         if path != ROUTE:
             return 404, {"error": "not found"}
@@ -169,8 +176,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(payrules.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        if testcall.is_test(headers):               # checked as a real call; no call is judged, only whether one could be
+            return testcall.answer(KEY, lambda: self.readable(name, shop), KeyRefused)
         try:
             ctx = payrules.check_context(json.loads(raw))
         except ValueError as e:         # json's own errors are ValueErrors too

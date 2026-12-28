@@ -2,6 +2,7 @@
     python3 -m unittest discover -s tools/app_template/tests -p 'test_testcall.py' -v
 """
 import base64
+import contextlib
 import hashlib
 import hmac
 import io
@@ -86,6 +87,33 @@ class TestCall(unittest.TestCase):
 
     def test_connect_and_health_are_unchanged(self):
         self.assertEqual(app.handle(self.conf, "GET", "/health", {testcall.HEADER: "1"}, b"", self.log), (200, {"status": "ok"}))
+
+
+class ReadingTheSite(unittest.TestCase):
+    """A point whose handler reads the site: its test makes those reads (``testcall.answer``'s ``read``)."""
+
+    class Refused(Exception):
+        pass
+
+    def answer(self, raises=None):
+        def read():
+            if raises:
+                raise raises
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            return testcall.answer("guard", read, self.Refused), err.getvalue()
+
+    def test_read_well_is_ok(self):
+        self.assertEqual(self.answer(), ((200, {"test": "ok", "point": "guard"}), ""))
+
+    def test_a_refused_key_is_403_and_says_what_to_press(self):
+        (status, out), log = self.answer(self.Refused("the shop answered 401"))
+        self.assertEqual((status, out), (403, {"error": testcall.NOT_CONNECTED}))
+        self.assertIn("Connect again", testcall.NOT_CONNECTED)
+        self.assertEqual(json.loads(log), {"test": "guard", "error": "Refused"})      # the class alone, no words of the site
+
+    def test_anything_else_is_503(self):
+        self.assertEqual(self.answer(ValueError("x"))[0], (503, {"error": "the site cannot be read"}))
 
 
 class CallLog(unittest.TestCase):
