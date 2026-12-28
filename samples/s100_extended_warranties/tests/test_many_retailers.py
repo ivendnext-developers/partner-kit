@@ -82,6 +82,17 @@ class ManyRetailersTest(unittest.TestCase):
         self.assertAlmostEqual(app.since_connected({"connected": at}), 180, delta=3)
         self.assertEqual((app.since_connected({}), app.since_connected(None)), (0, 0))
 
+    def test_the_first_pass_goes_back_to_the_connect(self):
+        at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        w = self.worlds[A] = Standin()
+        for n, m in (("OLD", 0), ("NEW", 20), ("NEWER", 5)):
+            w.now += datetime.timedelta(minutes=m)
+            w.sale((LAPTOP, 1, [n]), (PLAN, 1, None, 0))
+        self.store.delete(app.Marks(self.store, A).name)
+        self.store.put(A, {**self.store.get(A), "connected": at})
+        self.svc.run()
+        self.assertEqual(w.said(), [("Covered", "NEW"), ("Covered", "NEWER")])
+
     def test_the_library_app_needs_its_prefix(self):
         with self.assertRaises(SystemExit):
             app.Service({"IVN_LIBRARY_APP": APP}, store=self.store)

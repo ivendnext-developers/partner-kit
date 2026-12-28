@@ -15,7 +15,7 @@ from what the last pass thought, so a pass that ran twice, or stopped half way, 
 and the plan's place on it) is unique on the site, so no plan has two.
 
 It keeps one thing between passes: how far it has read (``Marks``), in the site's own clock. The log holds counts and the kind of an
-error, never a name. It reads no price, no payment and no customer's name.
+error, never a name. It asks for no price, no payment and no customer's name.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL        https://erp.your-retailer.com
@@ -68,13 +68,12 @@ PAGE = 500                           # changed sales asked for at a time
 TOGETHER = 40                        # sales read and settled at a time
 NAMES = 100                          # names in one question
 OVERLAP = datetime.timedelta(minutes=10)       # read again at each pass: tills book out of order
-POSTED_LATE = datetime.timedelta(days=3)       # a store that books its stock at the day's close: how far back a unit just sold is looked for
 STAMP = "%Y-%m-%d %H:%M:%S.%f"
 EARLIEST = "2000-01-01 00:00:00.000000"
 PASS = "pass"
 
 SALE, LINE, ITEM, SERIAL = "POS Invoice", "POS Invoice Item", "Item", "Serial No"
-HEAD = ["name", "docstatus", "is_return", "return_against", "transaction_mode", "posting_date", "creation", "customer", "set_warehouse", exw.KEY, exw.EXCHANGE]
+HEAD = ["name", "docstatus", "is_return", "return_against", "transaction_mode", "posting_date", "creation", "customer", "set_warehouse", exw.KEY, exw.REF, exw.EXCHANGE]
 LINES = ["items.name as line", "items.idx as idx", "items.item_code as item_code", "items.item_name as item_name", "items.qty as qty", "items.serial_no as serial_no",
          "items.warehouse as warehouse", "items.pos_invoice_item as pos_invoice_item", f"items.{exw.LINK} as {exw.LINK}"]
 KEPT = ["status", "serial_no", "unit", "item", "unit_name", "plan", "plan_name", "months", "counts_from", "starts", "covered_until", "last_day", "customer", "sale", "sold_on", "store", "changed_by",
@@ -89,7 +88,7 @@ class SiteError(Exception):
     @property
     def said_no(self) -> bool:
         """The site answered and refused, so nothing was saved. Anything else leaves the outcome unknown."""
-        return self.code is not None and 400 <= self.code < 500
+        return self.code is not None and 400 <= self.code < 500 and self.code != 429        # 429: ask again later
 
 
 def said(out) -> tuple[str, str]:
@@ -183,8 +182,8 @@ def parts(names, size: int = NAMES) -> list:
 class Book:
     """The retailer's sales, items and serial numbers, each read once in a pass's step: what ``exw.wanted`` asks."""
 
-    def __init__(self, site: Site, latest: datetime.date):
-        self.site, self.latest = site, latest
+    def __init__(self, site: Site):
+        self.site = site
         self._sales: dict = {}
         self._returns: dict = {}
         self._new: dict = {}
@@ -210,10 +209,10 @@ class Book:
         keys = [k for k in {exw.new_sale_key(n) for n in notes} if k]
         new = self._read([exw.KEY, "in", keys], ["is_return", "=", 0], ["docstatus", "=", 1]) if keys else []
         for k in keys:
-            self._new[k] = next((s for s in new if s[exw.KEY] == k), None)
+            self._new[k] = next((s for s in new if s[exw.KEY] == k), None) or self._sent(k)
         codes = {ln["item_code"] for s in got + new for ln in s["items"]} - set(self._items)
         for some in parts(codes):
-            for r in self.site.rows(ITEM, ["name", "item_name", "variant_of", "has_serial_no", "warranty_period"], [["name", "in", some]]):
+            for r in self.site.rows(ITEM, ["name", "item_name", "variant_of", "is_stock_item", "has_serial_no", "warranty_period"], [["name", "in", some]]):
                 self._items[r["name"]] = r
 
     def _notes(self, names: list) -> list:
@@ -234,42 +233,54 @@ class Book:
 
     def new_sale(self, key: str) -> dict | None:
         if key not in self._new:
-            self._new[key] = next(iter(self._read([exw.KEY, "=", key], ["is_return", "=", 0], ["docstatus", "=", 1])), None)
+            self._new[key] = next(iter(self._read([exw.KEY, "=", key], ["is_return", "=", 0], ["docstatus", "=", 1])), None) or self._sent(key)
         return self._new[key]
+
+    def _sent(self, key: str) -> dict | None:
+        """The new sale of an exchange that a phone sent to a till: the till books it under a key of its own and keeps the exchange's in its reference."""
+        return next(iter(self._read([exw.REF, "=", exw.SENT + key], ["is_return", "=", 0], ["docstatus", "=", 1])), None)
 
     def item(self, code: str) -> dict:
         if code not in self._items:
-            rows = self.site.rows(ITEM, ["name", "item_name", "variant_of", "has_serial_no", "warranty_period"], [["name", "=", code]])
+            rows = self.site.rows(ITEM, ["name", "item_name", "variant_of", "is_stock_item", "has_serial_no", "warranty_period"], [["name", "=", code]])
             self._items[code] = rows[0] if rows else {}
         return self._items[code]
 
     def serial(self, number: str) -> dict:
         if number not in self._serials:
-            rows = self.site.rows(SERIAL, ["name", "item_code", "customer", "posting_date", "warranty_expiry_date"], [["name", "=", number]])
+            rows = self.site.rows(SERIAL, ["name", "item_code", "customer", "warranty_expiry_date"], [["name", "=", number]])
             self._serials[number] = rows[0] if rows else {}
         return self._serials[number]
 
-    def unit_of(self, number: str, customer: str, sale: str) -> dict | None:
-        """The unit with this serial number, when this customer has bought it: on the plan's own sale, on another till sale, or, for one the
-        back office sold, by the serial number's own *Customer*."""
+    def unit_of(self, number: str, sale: str) -> dict | None:
+        """The unit with this serial number, where it was sold last: on the plan's own sale, on another till sale, or, for one the back office sold, by the serial
+        number's own *Customer*. None for a number you do not have, or one still in stock. For a product with no serial number, the number of its sale."""
         def on(sales):
             for s in sorted(sales, key=lambda x: str(x["creation"]), reverse=True):
                 for ln in s["items"]:
                     held = next((n for n in exw.numbers(ln["serial_no"]) if n.casefold() == number.casefold()), None)
                     if held:
-                        return {"sale": s["name"], "line": ln["name"], "serial": held, "place": 0, "of": 1, "item": ln["item_code"]}
+                        return {"sale": s["name"], "line": ln["name"], "serial": held, "place": 0, "of": 1, "item": ln["item_code"], "customer": s["customer"]}
             return None
         own = on([self.sale(sale)])
         if own:
             return own
         held = self.serial(number)
         if not held:
+            return self.on_sale(number)
+        return on(self._read([LINE, "item_code", "=", held["item_code"]], [LINE, "serial_no", "like", f"%{held['name']}%"], ["is_return", "=", 0], ["docstatus", "=", 1])) or (
+            {"sale": "", "line": "", "serial": held["name"], "place": 0, "of": 1, "item": held["item_code"], "customer": held["customer"]} if held.get("customer") else None)
+
+    def on_sale(self, number: str) -> dict | None:
+        """The one product with no serial number on the sale with this number: for a television, the sale is all there is to name."""
+        sale = next(iter(self._read(["name", "=", number])), None)      # as typed: a site does not mind capitals
+        if not sale or sale["is_return"] or sale["docstatus"] != 1:
             return None
-        theirs = held.get("customer") == customer
-        first, last = (exw.day(held["posting_date"]) - POSTED_LATE, exw.day(held["posting_date"])) if theirs and held.get("posting_date") else (self.latest - POSTED_LATE, self.latest + POSTED_LATE)
-        found = on(self._read(["customer", "=", customer], ["posting_date", "between", [first.isoformat(), last.isoformat()]], ["is_return", "=", 0], ["docstatus", "=", 1],
-                              [LINE, "serial_no", "like", f"%{held['name']}%"]))
-        return found or ({"sale": "", "line": "", "serial": held["name"], "place": 0, "of": 1, "item": held["item_code"]} if theirs else None)
+        lines = [ln for ln in sale["items"] if self.item(ln["item_code"]).get("is_stock_item") and exw.units(self, ln) and not exw.numbers(ln["serial_no"])]
+        if len(lines) != 1:
+            return None
+        n = exw.count(lines[0])
+        return {"sale": sale["name"], "line": lines[0]["name"], "serial": "", "place": 0, "of": n, "item": lines[0]["item_code"], "customer": sale["customer"]}
 
 
 class Marks:
@@ -337,11 +348,13 @@ class Pass:
         keys = {r["waits_for"]: r["sale"] for r in open_ if r["waits_for"]}
         for some in parts(keys):
             out |= {keys[r[exw.KEY]] for r in self.site.rows(SALE, ["name", exw.KEY], [[exw.KEY, "in", some], ["is_return", "=", 0], ["docstatus", "=", 1]])}
+            sent = {(exw.SENT + k).casefold(): keys[k] for k in some}
+            out |= {sent[r[exw.REF].casefold()] for r in self.site.rows(SALE, ["name", exw.REF], [[exw.REF, "in", [exw.SENT + k for k in some]], ["is_return", "=", 0], ["docstatus", "=", 1]])}
         return out
 
-    def settle(self, sales, plans: dict, latest: datetime.date) -> None:
+    def settle(self, sales, plans: dict) -> None:
         for some in parts(sales, TOGETHER):
-            book, had = Book(self.site, latest), {}
+            book, had = Book(self.site), {}
             book.ready(some)
             for r in self.records(["sale", "in", some]):
                 had.setdefault(r["sale"], {})[r["source"]] = r
@@ -355,37 +368,38 @@ class Pass:
     def keep(self, want: dict, had: dict | None) -> None:
         """Written where it differs. One record the site refuses never stops the ones after it."""
         body = {k: want[k] for k in KEPT if not had or plain(want[k]) != plain(had.get(k))}
-        if not body:
-            return
+        if body:
+            self.write(body, had["name"] if had else "", "changed" if had else "kept")
+
+    def write(self, body: dict, name: str, done: str) -> None:
         try:
-            if had:
-                self.site.update(exw.RECORD, had["name"], body)
-                self.did["changed"] += 1
+            if name:
+                self.site.update(exw.RECORD, name, body)
             else:
                 self.site.insert(exw.RECORD, body)
-                self.did["kept"] += 1
+            self.did[done] += 1
         except SiteError as e:
             if not e.said_no:
                 raise
-            if had or e.code != 409:                # 409: another pass made it
+            if name or e.kind not in ("UniqueValidationError", "DuplicateEntryError"):      # another pass made it
                 self.did["errors"] = self.did.get("errors", 0) + 1
                 log(record_refused=e.kind or e.code)
 
     def expire(self) -> None:
-        for r in self.site.rows(exw.RECORD, ["name"], [["status", "in", list(exw.RUNNING)], ["covered_until", "<", self.today]], limit=PAGE):
-            self.site.update(exw.RECORD, r["name"], {"status": exw.EXPIRED})
-            self.did["expired"] += 1
+        """A site counts an empty day as long ago, so those are left out: they wait for their unit."""
+        for r in self.site.rows(exw.RECORD, ["name", "status"], [["status", "in", list(exw.RUNNING)], ["covered_until", "is", "set"], ["covered_until", "<", self.today]], limit=PAGE):
+            self.write({"status": exw.EXPIRED, **({"note": ""} if r["status"] in exw.WAITING else {})}, r["name"], "expired")
 
     def work(self) -> dict:
         plans = {r["name"]: r for r in self.site.rows(ITEM, ["name", "item_name", f"{exw.MONTHS} as months", f"{exw.FROM} as counts_from"], [[exw.MONTHS, ">", 0]])}
         mark = self.begin()
-        self.settle(self.asked(), plans, stamp(mark["at"]).date())
+        self.settle(self.asked(), plans)
         look, more = max((stamp(mark["at"]) - OVERLAP).strftime(STAMP), mark["first"]), True
         while more and self.site.left() > NEEDS_S:
             events, more = self.since(look, mark["first"], plans)
             for i in range(0, len(events), PAGE):
                 some = events[i:i + PAGE]
-                self.settle(self.sales_of(some, plans), plans, stamp(some[-1]["modified"]).date())
+                self.settle(self.sales_of(some, plans), plans)
                 look = max(look, stamp(some[-1]["modified"]).strftime(STAMP))
                 mark = {**mark, "at": max(mark["at"], look)}
                 self.marks.put(mark)

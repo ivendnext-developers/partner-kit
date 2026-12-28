@@ -31,21 +31,25 @@ LINK = "custom_cross_sell_parent_line_item_name"  # on a sold line: the line it 
 KEY = "custom_mpos_idempotency_key"               # a till sale's own key
 EXCHANGE = "custom_mpos_exchange_key"             # on an exchange's return: the key of the new sale
 TODAY = "today:"                                  # what stands before that key when the new sale was priced as of today (27.1.0)
+REF, SENT = "custom_mpos_sale_ref", "sent:"          # an exchange sent from a phone to a till: that till's sale has the key here
 NOT_YET = ("Order", "Quotation", "AR-SO", "AR / Advance Payment")    # a till document that no goods left the store with
 STEPS = 20                                        # exchanges of one unit followed, one after another
 
 # What a person reads, and what to do about it. The counter reads it too, so it says whose the step is
-TYPE_IT = "A store manager types {what} serial number in Covers this serial number, and saves."
+TYPE_IT = ("A store manager types {what} serial number in Covers this serial number, and saves. For a product with no serial number, type the number of "
+           "the sale it is on.")
 ALONE = "This plan was sold by itself, so the sale does not say which unit it covers. " + TYPE_IT.format(what="the unit's")
 NO_SERIAL = ("The sale shows no serial number for the unit this plan was sold with. If the unit is collected or delivered later, wait until the "
              "customer has it. " + TYPE_IT.format(what="its"))
 UNEVEN = "The sale does not show one unit for each of these plans. " + TYPE_IT.format(what="this one's")
 CAME_BACK = "The unit came back on {day} ({note}) and the plan did not. If the customer has no unit now, return the plan at the till too. "
-WHICH_NEW = "If the customer has another unit: a store manager types its serial number in Covers this serial number, and saves."
+WHICH_NEW = "If the customer has another unit: " + TYPE_IT[0].lower() + TYPE_IT[1:].format(what="its")
+NO_DATES = " The dates show once the unit is known."
 MOVED = "The customer exchanged {old} for {new} on {day} ({note}), and the plan moved to it."
 PLAN_CAME_BACK = "The plan came back on {day} ({note}). It covers nothing now."
-NOT_THEIRS = "{pick} is not a unit this customer has bought and kept. Check the number on the unit."
-CHOSEN = "A person said which unit this plan covers. To correct it, change Covers this serial number and save."
+NOT_SOLD = "{pick} is not a unit you have sold, or it has come back since. Check the number on the unit."
+OTHERS = "This unit was sold to another customer, or to nobody by name. If it is the wrong one, a store manager changes Covers this serial number and saves."
+CHOSEN = "A person said which unit this plan covers. To correct it, a store manager changes Covers this serial number and saves."
 NO_UNIT = "Not known yet"
 
 
@@ -137,6 +141,12 @@ def replacement(book, note: dict, item: str, plans: set) -> dict | None:
     return {"sale": new["name"], "line": alike[0]["name"], "serial": held[0], "place": 0, "of": 1, "item": alike[0]["item_code"]}
 
 
+def still_open(book, note: dict) -> str:
+    """The key of an exchange whose new sale is not booked yet, else ""."""
+    key = new_sale_key(note)
+    return "" if not key or book.new_sale(key) else key
+
+
 def follow(book, at: dict, plans: set) -> tuple[dict, dict | None, dict | None]:
     """Where the unit is now: (its last place, the last exchange, the return it came back on with nothing in its place)."""
     moved = None
@@ -189,7 +199,7 @@ def wanted(book, sale: dict, plans: dict, had: dict, today: str) -> dict:
         return out
     known = set(plans) | {r["plan"] for r in had.values()}
     for line in sale["items"]:
-        if line["item_code"] not in known or not count(line):
+        if line["item_code"] not in known or not count(line) or float(line["qty"]) < 0:       # below 0: a refund with no receipt, booked as a sale
             continue
         parent = next((r for r in sale["items"] if r["name"] == line.get(LINK)), None) if line.get(LINK) else None
         unit = units(book, parent)
@@ -212,8 +222,8 @@ def wanted(book, sale: dict, plans: dict, had: dict, today: str) -> dict:
                    "pick_seen": rec.get("pick_seen") or "", "chosen": rec.get("chosen") or "", "pick": rec.get("pick") or ""}
             at = {"sale": sale["name"], "line": parent["name"], "serial": unit[k], "place": k, "of": len(unit), "item": parent["item_code"]} if unit else None
             settle(book, new, rec, at, over.get(k), known, parent, sale, sold)
-            if new["status"] in RUNNING and new["covered_until"] < today:
-                new["status"] = EXPIRED
+            if new["status"] in RUNNING and new["covered_until"] and new["covered_until"] < today:
+                new.update(status=EXPIRED, note="" if new["status"] in WAITING else new["note"])      # nobody has anything left to do
             out[source] = new
     return out
 
@@ -229,21 +239,23 @@ def settle(book, new: dict, rec: dict, at: dict | None, plan_back: dict | None, 
             new.update(moved_from=at.get("from") or "", changed_by=moved["name"], note=MOVED.format(old=at.get("from") or "the unit", new=at["serial"] or "another one", **spoken(moved)))
         new["status"] = COVERED
         if unit_back:
-            key = new_sale_key(unit_back)
-            new.update(status=UNIT_BACK, changed_by=unit_back["name"], waits_for=key if key and not book.new_sale(key) else "",
-                       note=CAME_BACK.format(**spoken(unit_back)) + (WHICH_NEW if at["serial"] else ""))
+            new.update(status=UNIT_BACK, changed_by=unit_back["name"], waits_for=still_open(book, unit_back),
+                       note=CAME_BACK.format(**spoken(unit_back)) + WHICH_NEW)
     else:
         new.update(status=UNKNOWN, note=ALONE if not parent else UNEVEN if numbers(parent.get("serial_no")) else NO_SERIAL)
+    if new["status"] in WAITING:
+        by_hand = new["status"] == UNKNOWN
+        first = chosen(book, new, plans) or first
     if sale["docstatus"] != 1:
         new.update(status=CANCELED, note="", waits_for="")
     elif plan_back:
         new.update(status=PLAN_BACK, changed_by=plan_back["name"], note=PLAN_CAME_BACK.format(**spoken(plan_back)), waits_for="")
-    elif new["status"] in WAITING:
-        by_hand = new["status"] == UNKNOWN
-        first = chosen(book, new, plans) or first
-    # a plan keeps its dates once a unit is known. The first unit a person names sets them, and so does a corrected one
-    named = by_hand and new["chosen"] != (rec.get("chosen") or "")
-    new.update(held if held and not named else dates(book, first, new["counts_from"], new["months"], sold))
+    if new["status"] == UNKNOWN and new["counts_from"] == MAKERS_END:
+        new.update(starts="", last_day="", covered_until="", note=new["note"] + NO_DATES)      # the unit says when the maker's warranty ends
+        return
+    # a plan keeps its dates once a unit is known; only a person who corrects their answer sets them again, never the unit it moved to
+    corrected = by_hand and rec.get("status") == COVERED and new["chosen"] != (rec.get("chosen") or "")
+    new.update(held if held and not corrected else dates(book, first, new["counts_from"], new["months"], sold))
     # what the counter reads out: a plan that came back covered until that day, one whose sale was canceled never did
     new["covered_until"] = "" if new["status"] == CANCELED else str(plan_back["posting_date"])[:10] if new["status"] == PLAN_BACK else new["last_day"]
 
@@ -254,24 +266,26 @@ def put(new: dict, at: dict, book) -> None:
 
 
 def chosen(book, new: dict, plans: set) -> dict | None:
-    """A person's answer: the unit they typed, when it is one this customer has. It then counts as any unit does, returns included."""
+    """A person's answer: the unit they typed, when it is one you have sold and not taken back. It then counts as any unit does, returns included.
+    Another customer's is taken too, and said: the laptop is often sold with nobody named, and the plan later to its owner."""
     pick, before = new["pick"].strip(), new["chosen"]
     new.update(pick_seen=pick, chosen="")
     if not pick:
         return None
-    at = book.unit_of(pick, new["customer"], new["sale"])
+    at = book.unit_of(pick, new["sale"])
     if at:
+        theirs = at["customer"] == new["customer"]
         at, moved, unit_back = follow(book, at, plans) if at.get("line") else (at, None, None)
         if unit_back is None:
             put(new, at, book)
-            new.update(status=COVERED, waits_for="", chosen=pick, note=MOVED.format(old=at.get("from") or "the unit", new=at["serial"] or "another one", **spoken(moved)) if moved else CHOSEN)
+            new.update(status=COVERED, waits_for="", chosen=pick, note=MOVED.format(old=at.get("from") or "the unit", new=at["serial"] or "another one", **spoken(moved)) if moved else CHOSEN if theirs else OTHERS)
             if moved:
                 new.update(moved_from=at.get("from") or "", changed_by=moved["name"])
             return at
         if before == pick:                              # it was theirs, and has come back since
             new["chosen"] = pick
             put(new, at, book)
-            new.update(status=UNIT_BACK, changed_by=unit_back["name"], note=CAME_BACK.format(**spoken(unit_back)) + WHICH_NEW)
+            new.update(status=UNIT_BACK, changed_by=unit_back["name"], waits_for=still_open(book, unit_back), note=CAME_BACK.format(**spoken(unit_back)) + WHICH_NEW)
             return None
-    new["note"] = NOT_THEIRS.format(pick=pick) + " " + new["note"]
+    new["note"] = NOT_SOLD.format(pick=pick) + " " + new["note"]
     return None

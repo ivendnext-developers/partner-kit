@@ -40,7 +40,7 @@ class Standin:
     def __init__(self):
         self.now, self.seq, self.calls, self.fail, self.until = NOW, 0, [], {}, None
         self.marks = app.Marks(Mem(), "a.example")
-        item = lambda n, **k: {"name": n, "item_name": n.title(), "variant_of": None, "has_serial_no": 0, "warranty_period": None, exw.MONTHS: 0, exw.FROM: "Sale day", **k}  # noqa: E731
+        item = lambda n, **k: {"name": n, "item_name": n.title(), "variant_of": None, "is_stock_item": int(not n.startswith("PLAN")), "has_serial_no": 0, "warranty_period": None, exw.MONTHS: 0, exw.FROM: "Sale day", **k}  # noqa: E731
         self.t = {app.ITEM: {i["name"]: i for i in (
             item(LAPTOP, has_serial_no=1, warranty_period="365", variant_of="LAPTOPS"), item(RED, has_serial_no=1, warranty_period="365", variant_of="LAPTOPS"), item(PHONE, has_serial_no=1), item(TV),
             item(CASE), item(PLAN, **{exw.MONTHS: 24}), item(PLAN3, **{exw.MONTHS: 36, exw.FROM: "End of maker's warranty"}))}, app.SALE: {}, app.SERIAL: {}, exw.RECORD: {}}
@@ -60,10 +60,10 @@ class Standin:
             rows.append({"name": f"{name}/{i + 1}", "idx": i + 1, "item_code": ln[0], "item_name": ln[0].title(), "qty": ln[1], "serial_no": "\n".join(ln[2]) if len(ln) > 2 and ln[2] else None, "warehouse": store,
                          "pos_invoice_item": None, exw.LINK: f"{name}/{ln[3] + 1}" if len(ln) > 3 else None})
             for s in ln[2] if len(ln) > 2 and ln[2] else []:
-                self.t[app.SERIAL][s] = {"name": s, "item_code": ln[0], "customer": None, "posting_date": None, "warranty_expiry_date": None}
+                self.t[app.SERIAL][s] = {"name": s, "item_code": ln[0], "customer": None, "warranty_expiry_date": None}
         at = self.stamp()
         self.t[app.SALE][name] = {"name": name, "docstatus": 1, "is_return": 0, "return_against": None, "transaction_mode": mode, "posting_date": f"{self.now:%Y-%m-%d}", "creation": at, "modified": at,
-                                  "customer": customer, "set_warehouse": None, exw.KEY: key or f"k-{name}", exw.EXCHANGE: None, "items": rows, **head}
+                                  "customer": customer, "set_warehouse": None, exw.KEY: key or f"k-{name}", exw.REF: None, exw.EXCHANGE: None, "items": rows, **head}
         return name
 
     def back(self, sale, *places, key=None, name=None, against=None):
@@ -79,6 +79,13 @@ class Standin:
                                   exw.KEY: f"k-{name}", exw.EXCHANGE: key, "items": rows}
         return name
 
+    def refund(self, *lines, customer="CUST-1"):
+        """A refund with no receipt: a till books it as a sale whose lines are below 0."""
+        n = self.sale(*lines, customer=customer)
+        for ln in self.t[app.SALE][n]["items"]:
+            ln["qty"] = -ln["qty"]
+        return n
+
     def cancel(self, name):
         self.t[app.SALE][name].update(docstatus=2, modified=self.stamp())
 
@@ -86,8 +93,8 @@ class Standin:
         self.t[app.SALE][name]["modified"] = self.stamp()
 
     def posted(self, serial, customer="CUST-1", expiry=None):
-        """The day's close books the stock: the serial number says who has the unit."""
-        self.t[app.SERIAL][serial].update(customer=customer, posting_date=f"{self.now:%Y-%m-%d}", warranty_expiry_date=expiry)
+        """The day's close books the stock: the serial number says who has the unit, and nobody once it came back. (Its *Posting Date* stays the day it was bought in.)"""
+        self.t[app.SERIAL][serial].update(customer=customer, warranty_expiry_date=expiry)
 
     def type_in(self, rec, number):
         self.t[exw.RECORD][rec["name"]].update(pick=number)
@@ -131,10 +138,10 @@ class Standin:
             return bool(v) == (want == "set")
         if op == "like":
             return want.strip("%").lower() in (v or "").lower()
-        if op == "between":
-            return want[0] <= str(v) <= want[1]
         if op == "=":
             return (v or 0) == want if isinstance(want, int) else (v or "").casefold() == want.casefold()    # the database does not mind capitals
+        if v is None and not isinstance(want, int):
+            v = "0001-01-01"                                         # how a site compares an empty day
         a, b = (float(v or 0), want) if isinstance(want, int) else (str(v or ""), want)
         return {">": a > b, "<": a < b, ">=": a >= b, "<=": a <= b}[op]
 
@@ -142,7 +149,7 @@ class Standin:
         self._said("POST", doctype)
         self._known(doctype, body)
         if any(r["source"] == body["source"] for r in self.t[doctype].values()):
-            raise app.SiteError("POST -> HTTP 409", 409, "UniqueValidationError")
+            raise app.SiteError("POST -> HTTP 417", 417, "UniqueValidationError")
         self.seq += 1
         n = f"EXW-{self.seq:05d}"
         self.t[doctype][n] = {"name": n, "pick": None, **dict.fromkeys(app.KEPT), **body}

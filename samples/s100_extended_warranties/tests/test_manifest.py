@@ -39,8 +39,8 @@ class ManifestTest(unittest.TestCase):
     def test_every_status(self):
         self.assertEqual(set(self.f["status"]["options"].split("\n")), {exw.COVERED, exw.EXPIRED, exw.UNKNOWN, exw.UNIT_BACK, exw.PLAN_BACK, exw.CANCELED})
         self.assertEqual(M["reports"][0]["filters"], [["status", "in", list(exw.WAITING)]])
-        self.assertEqual(set(re.findall(r"doc.status=='([^']+)'", self.f["pick"]["depends_on"])), set(exw.WAITING))
-        self.assertTrue(self.f["pick"]["depends_on"].endswith("|| doc.chosen"))                   # a wrong answer can be corrected
+        self.assertEqual(set(re.findall(r"doc.status=='([^']+)'", self.f["pick"]["depends_on"])), {*exw.WAITING, exw.COVERED})
+        self.assertTrue(self.f["pick"]["depends_on"].endswith("|| doc.chosen && doc.status=='Covered'"))       # a wrong answer can be corrected, while the plan runs
 
     def test_a_person_changes_one_field_and_the_words_name_it(self):
         self.assertEqual([n for n, f in self.f.items() if not f.get("read_only")], ["pick"])
@@ -53,6 +53,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({r for r, k in rights.items() if "create" in k}, {exw.ROLE})
         self.assertEqual({(r["doctype"], tuple(r["rights"])) for r in M["role_rights"]}, {(x, ("read",)) for x in (app.SALE, app.ITEM, app.SERIAL)})
         self.assertEqual({r["role"] for r in M["role_rights"]}, {exw.ROLE})
+
+    def test_the_counter_reads_and_prints_and_changes_nothing(self):
+        clerk = next(p for p in self.d["permissions"] if p["role"] == "Sales User")
+        self.assertEqual({k for k, v in clerk.items() if v == 1}, {"read", "report", "print", "email"})
 
     def test_the_store_fence_stands(self):
         for f in self.f.values():
@@ -77,6 +81,9 @@ class ManifestTest(unittest.TestCase):
     def test_the_certificate_is_what_print_gives(self):
         setters = {(s["doc_type"], s["property"]): s["value"] for s in M["property_setters"]}
         self.assertEqual(setters[(exw.RECORD, "default_print_format")], M["print_formats"][0]["name"])
+        html = M["print_formats"][0]["html"]
+        self.assertIn('{% if doc.status != "Covered" %}', html[:html.index("This is not a certificate of cover")])
+        self.assertNotIn("doc.note", html)                                                       # the customer never reads what is said to the staff
         used = set(re.findall(r"doc\.(?!get_formatted|name\b)(\w+)", M["print_formats"][0]["html"])) | set(re.findall(r'get_formatted\("(\w+)"\)', M["print_formats"][0]["html"]))
         self.assertLessEqual(used, set(self.f))
 

@@ -127,7 +127,7 @@ class PassTest(unittest.TestCase):
 
     def test_it_reads_no_price_no_payment_and_no_name(self):
         asked = {x.partition(" as ")[0].removeprefix("items.") for x in app.HEAD + app.LINES}
-        self.assertEqual(asked, {"name", "docstatus", "is_return", "return_against", "transaction_mode", "posting_date", "creation", "customer", "set_warehouse", exw.KEY, exw.EXCHANGE,
+        self.assertEqual(asked, {"name", "docstatus", "is_return", "return_against", "transaction_mode", "posting_date", "creation", "customer", "set_warehouse", exw.KEY, exw.REF, exw.EXCHANGE,
                                  "idx", "item_code", "item_name", "qty", "serial_no", "warehouse", "pos_invoice_item", exw.LINK})
 
     def test_a_television_exchanged(self):
