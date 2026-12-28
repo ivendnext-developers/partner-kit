@@ -58,7 +58,7 @@ CANARIES = [
     ("a unit still in stock", S, ' if held.get("customer") else None)', ")", C + "test_a_number_you_have_not_sold_is_said_once"),
     ("another customer's is said", A, "CHOSEN if theirs else OTHERS", "CHOSEN", C + "test_a_unit_sold_to_nobody_by_name_is_taken_and_said"),
     ("a unit just sold", S, "return on(self._read(", "return on([] and self._read(", C + "test_a_unit_sold_today_whose_stock_is_not_booked_yet"),
-    ("said once", S, 'if (r["pick"] or "").strip() != (r["pick_seen"] or "")}', "if r['pick']}", C + "test_a_number_you_have_not_sold_is_said_once"),
+    ("a refused number is looked at again", A, 'new.update(pick_seen="", note=NOT_SOLD', "new.update(note=NOT_SOLD", C + "test_a_number_typed_before_its_sale_arrives"),
     ("the maker's warranty once it is known", A, "        by_hand = new[\"status\"] == UNKNOWN\n", "", C + "test_a_wrong_answer_is_corrected"),
     ("no dates before the unit", A, 'if new["status"] == UNKNOWN and new["counts_from"] == MAKERS_END:', "if False:", P + "test_a_plan_that_waits_for_the_makers_date_has_none_and_does_not_expire"),
     ("plans long since sold expire", S, "        self.expire()\n", "", P + "test_the_last_day_goes_by"),

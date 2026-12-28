@@ -15,7 +15,7 @@ A customer brings a laptop back in its second year. The maker's warranty is over
 | the sale is canceled | **Sale canceled** |
 | the last day goes by | **Expired** |
 
-**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. So when a search by serial number finds nothing, search the customer's name before you say no. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
+**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. So when a search by serial number finds nothing, clear the box and look for the customer, or for the sale on the receipt, before you say no. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
 
 **Industries:** Electronics and phones, Hardware and DIY
 
@@ -72,9 +72,11 @@ The tests: `python3 -m unittest discover -s samples/s100_extended_warranties/tes
 
 - It reads till sales. A plan sold on a back-office invoice is not kept.
 - A plan on an order has a line of its own, so a manager types its unit once the goods are handed over.
+- The till's exchange screen makes no cross-sell offer. A new plan sold there from the *Cross Selling* table is rung by itself, so a manager types its unit; one chosen as an item option keeps its unit.
 - On release 26.12.0, an exchange priced at *Today's price* does not say which sale is its new one, so a manager types the new unit. From 27.1.0 the plan moves by itself.
 - It keeps the plans sold from the day it is installed, on items that have their months by then.
 - A plan for a product with no serial numbers is kept against its sale. Where a person has to say which unit it covers, they type the number of the sale the product is on.
+- A person who may see only some stores finds only those stores' plans, by any search.
 - A unit the maker swapped outside the till is not one your customer sold, so its serial number is not accepted. The plan stays with the first one.
 - A return without a receipt names no sale, so the plan stays as it was.
 - It works out no refund by the time left on a plan.

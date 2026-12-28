@@ -47,7 +47,8 @@ WHICH_NEW = "If the customer has another unit: " + TYPE_IT[0].lower() + TYPE_IT[
 NO_DATES = " The dates show once the unit is known."
 MOVED = "The customer exchanged {old} for {new} on {day} ({note}), and the plan moved to it."
 PLAN_CAME_BACK = "The plan came back on {day} ({note}). It covers nothing now."
-NOT_SOLD = "{pick} is not a unit you have sold, or it has come back since. Check the number on the unit."
+NOT_SOLD = ("{pick} is not a unit you have sold, or it has come back since. Check the number on the unit. If its sale is still on its way, wait: "
+            "the app looks again by itself.")
 OTHERS = "This unit was sold to another customer, or to nobody by name. If it is the wrong one, a store manager changes Covers this serial number and saves."
 CHOSEN = "A person said which unit this plan covers. To correct it, a store manager changes Covers this serial number and saves."
 NO_UNIT = "Not known yet"
@@ -287,5 +288,5 @@ def chosen(book, new: dict, plans: set) -> dict | None:
             put(new, at, book)
             new.update(status=UNIT_BACK, changed_by=unit_back["name"], waits_for=still_open(book, unit_back), note=CAME_BACK.format(**spoken(unit_back)) + WHICH_NEW)
             return None
-    new["note"] = NOT_SOLD.format(pick=pick) + " " + new["note"]
+    new.update(pick_seen="", note=NOT_SOLD.format(pick=pick) + " " + new["note"])      # looked at again at each pass: its sale may not be here yet
     return None

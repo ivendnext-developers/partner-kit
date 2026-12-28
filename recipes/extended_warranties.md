@@ -16,7 +16,7 @@ On a booked **POS Invoice**, a line that was chosen as an item option, or taken 
 2. An item with no serial numbers can have several units on a line, and the option's quantity follows it. The units are alike, so keep a record for each and count them.
 3. Take no other sign for the pair. A plan on a line of its own, beside one laptop, may be for the laptop the customer bought last week. Ask a person.
 
-An option can't go on an order: there the plan is a line of its own, and names no unit.
+An option can't go on an order: there the plan is a line of its own, and names no unit. The till's exchange screen makes no cross-sell offer, so there only an item option names its unit.
 
 ## Work it out again, every time
 
@@ -64,7 +64,7 @@ iVendNext writes a serial number's *Warranty Expiry Date* when the stock is book
 - Till sales only.
 - A return without a receipt names no sale.
 - A unit the maker swapped outside the till was never sold, so it is not accepted as an answer.
-- The answer a person types is looked at within 5 minutes, not at once.
+- The answer a person types is looked at within 5 minutes, not at once. One that is refused is looked at again at each pass, because its sale may still be on its way.
 - **Removing the app** removes its records and the two fields on *Item*. The uninstall's export file keeps them.
 
 ## See also

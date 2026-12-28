@@ -350,9 +350,22 @@ class ChosenTest(unittest.TestCase):
             self.assertEqual(self.ask(wrong), ("Unit not known", ""))
             self.assertEqual(self.s.recs("note")[0][0], exw.NOT_SOLD.format(pick=wrong) + " " + exw.ALONE)
         self.assertEqual(self.s.later()["changed"], 0)
-        self.assertEqual(app.Pass(self.s, self.s.marks, self.s.now.date()).asked(), set())
         self.s.touch(n)
         self.assertEqual(self.s.later()["changed"], 0)
+
+    def test_a_number_typed_before_its_sale_arrives(self):
+        """The till was offline: the number is refused at first, and taken once the sale is here, with nothing typed again."""
+        self.s.sale((PLAN, 1))
+        self.s.later()
+        self.assertEqual(self.ask("A1"), ("Unit not known", ""))
+        for _ in range(3):                                                              # past what a pass reads again anyway
+            self.s.now += datetime.timedelta(hours=1)
+            self.s.sale((PLAN, 1))
+            self.s.later()
+        self.s.now += datetime.timedelta(hours=1)
+        self.s.sale((LAPTOP, 1, ["A1"]))
+        self.s.later()
+        self.assertEqual(self.s.recs("status", "serial_no")[0], ("Covered", "A1"))
 
     def test_a_wrong_answer_is_corrected(self):
         """Both laptops are this customer's, so the app takes the wrong one too: the box stays, and the next answer stands."""
