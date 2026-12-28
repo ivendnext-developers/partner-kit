@@ -91,6 +91,10 @@ class TenantError(Exception):
         self.code, self.kind = code, kind
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -120,7 +124,7 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {label} -> HTTP {e.code}", e.code, kind) from None
+            raise (KeyRefused if e.code in (401, 403) else TenantError)(f"{method} {label} -> HTTP {e.code}", e.code, kind) from None
         except (OSError, ValueError, http.client.HTTPException) as e:
             raise TenantError(f"{method} {label} -> {type(e).__name__}") from None
 
@@ -736,6 +740,17 @@ class Service:
         return recall.disposal_answer(recall.judge_count(ctx["fields"], docs, got, bl, settings, today))
 
     # ── one call ──
+    def readable(self, door, sub: str):
+        """Raises unless a press or a check of ``sub`` could be worked now: the record types it reads, asked for a record that is not there."""
+        if door is None:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        notice, progress, record, sales = recall.t("Recall Notice"), recall.t("Recall Store Progress"), recall.t("Disposal Record"), ("POS Invoice", "Sales Invoice")
+        kinds = {"block": (notice, progress, *sales), "quarantine": (notice, progress, "Warehouse", *sales), "dispose": (notice, record, "Stock Entry", "Warehouse", *sales),
+                 "worklist": (notice, recall.t("Expiry Worklist"), "Item Price"), "disposal": (record, "Stock Entry", "Retail Save Rule")}.get(sub, ())
+        with concurrent.futures.ThreadPoolExecutor(max_workers=READERS) as pool:
+            list(pool.map(lambda kind: door.rows(kind, ["name"], [["name", "=", "-"]]),
+                          (recall.t("Settings"), "Batch", "Item", "Serial and Batch Bundle", *kinds)))
+
     def call(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
         try:
             secrets, door = self.caller(headers, sub)
@@ -744,8 +759,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(recall.verify(ts, sig, raw, s, self.now) for s in secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(sub)
+        if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(sub, lambda: self.readable(door, sub), KeyRefused)
         try:
             body = json.loads(raw)
             if sub in ("block", "quarantine"):

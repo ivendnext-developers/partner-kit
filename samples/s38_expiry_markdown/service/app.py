@@ -81,6 +81,10 @@ class TenantError(Exception):
         self.kind = kind            # the shop's error type (exc_type), never its message
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -129,7 +133,7 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
+            raise (KeyRefused if e.code in (401, 403) else TenantError)(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {path.split('/')[0]} -> {type(e).__name__}") from None   # the outcome is unknown
 
@@ -327,6 +331,13 @@ class Service:
         finally:
             door.until = None
 
+    def readable(self, door):
+        """Raises unless a press could be worked now: the record types it reads, asked for a record that is not there."""
+        if door is None:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        for kind in (self.settings, "Price List", "Currency", "Batch", "Item", "Item Group", "Item Price"):
+            door.rows(kind, ["name"], [["name", "=", "-"]])
+
     def press(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
             site, secrets, door = self.caller(headers)
@@ -335,8 +346,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(markdown.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(SUB)
+        if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(SUB, lambda: self.readable(door), KeyRefused)
         try:
             body = json.loads(raw)
             lots = markdown.lots_of(body)

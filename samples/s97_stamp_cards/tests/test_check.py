@@ -271,10 +271,6 @@ class DoorTest(unittest.TestCase):
         self.assertEqual((code, w.calls), (401, []))
         self.assertEqual(w.post("card", {}, secret=standin.SECRETS["check"])[0], 401)                      # each point has its own secret
 
-    def test_the_test_call_does_no_work(self):
-        w = eight()
-        self.assertEqual((w.post("check", {"test": 1}, headers={"X-iVendNext-Test": "1"}), w.calls), ((200, {"test": "ok", "point": "check"}), []))
-
     def test_a_call_it_does_not_know(self):
         w = eight()
         for body in ({}, {"point": "check/2", "context": {}}, {"point": "check/1", "context": {"v": 1, "stage": "sale", "coupon_codes": "HALF6"}}):

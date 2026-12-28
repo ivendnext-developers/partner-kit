@@ -109,6 +109,10 @@ class TenantError(Exception):
         self.code, self.kind = code, kind       # the HTTP status and the error's type, never the site's words
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class Unclear(Exception):
     """The service cannot tell what happened: it gives the till no answer, and the till asks again."""
 
@@ -144,7 +148,7 @@ class Tenant:
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
         if r.status != 200:
             kind = out.get("exc_type") if isinstance(out, dict) else ""
-            raise TenantError(f"{method} {what} -> HTTP {r.status}", r.status, kind if isinstance(kind, str) and kind.isidentifier() else "")
+            raise (KeyRefused if r.status in (401, 403) else TenantError)(f"{method} {what} -> HTTP {r.status}", r.status, kind if isinstance(kind, str) and kind.isidentifier() else "")
         return out
 
     def close(self) -> None:
@@ -737,6 +741,19 @@ class Service:
             return False
         return any(hmac.compare_digest(signature(s, stamp.encode() + b"." + raw), given) for s in secrets)
 
+    def readable(self, site, path: str):
+        """Raises unless a call of ``path`` could be answered now: the record types it reads, asked for a record that is not there. Nothing is
+        written, and no biller is asked."""
+        door = self.door(site)
+        if door is None:
+            raise KeyRefused("the site has not handed over its key")
+        door.until = time.monotonic() + {CHECK: CHECK_S, PAGE: CHECK_S}.get(path, FULFIL_S)
+        for kind in (bills.BILLER, *{CHECK: (bills.PAYMENT, "POS Profile"), SETUP: (bills.CONNECTION, "Account", "Item", "POS Profile"),
+                                     PAGE: (bills.PAYMENT, bills.CONNECTION, "Item"), FULFIL: (bills.PAYMENT, bills.CONNECTION, bills.QUERY, "POS Invoice")}[path]):
+            door.rows(kind, ["name"], [["name", "=", "-"]], "name asc", 1)
+        if path in (SETUP, FULFIL):
+            door.doc("System Settings", "System Settings")
+
     def called(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         """A call of an extension point: its signature first, then its answer. No clear answer is a 503."""
         key = KEYS[path]
@@ -747,8 +764,8 @@ class Service:
             return 503, {"error": "unavailable"}
         if not self.signed(headers, raw, self.signers(record, key)):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):                   # checked as a real call; the point itself does not run
-            return testcall.answer(key)
+        if testcall.is_test(headers):                   # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(key, lambda: self.readable(site, path), KeyRefused)
         if path == PAGE:
             return 404, {"error": "not found"}
         try:

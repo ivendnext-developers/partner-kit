@@ -90,6 +90,10 @@ class TenantError(Exception):
         self.kind = kind            # the shop's error type (exc_type), never its message
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -129,7 +133,7 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
+            raise (KeyRefused if e.code in (401, 403) else TenantError)(f"{method} {path.split('/')[0]} -> HTTP {e.code}", e.code, kind) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {path.split('/')[0]} -> {type(e).__name__}") from None   # the outcome is unknown
 
@@ -318,6 +322,14 @@ class Service:
             raise
         return answer
 
+    def readable(self, door, sub: str):
+        """Raises unless a press, or the till's line after payment (``earn``), could be worked now: the record types it reads, asked for a record
+        that is not there. *Read* on Warehouse is not asked for: a site not updated to 1.3.0 has none, and is counted without it."""
+        if door is None:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        self.together([lambda t=t: door.rows(t, ["name"], [["name", "=", "-"]])
+                       for t in (draw.CAMPAIGN, "POS Invoice", "Customer Group", *(() if sub == "earn" else ("POS Profile",)))])
+
     def press(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
         try:
             site, secrets, door = self.caller(headers, sub)
@@ -326,8 +338,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(draw.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(sub)
+        if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(sub, lambda: self.readable(door, sub), KeyRefused)
         try:
             body = json.loads(raw)
             name, user = draw.campaign_of(body)
@@ -386,7 +398,7 @@ class Service:
         if not secrets or all(draw.verify(stamp, signature, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}
         if testcall.is_test(headers=headers):
-            return testcall.answer("earn")
+            return testcall.answer("earn", lambda: self.readable(door, "earn"), KeyRefused)
         try:
             context = json.loads(raw).get("context") or {}
         except (ValueError, AttributeError):

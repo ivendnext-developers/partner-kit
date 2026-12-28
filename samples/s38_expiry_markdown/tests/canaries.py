@@ -132,7 +132,9 @@ CANARIES = [
      '["selling", "=", 1]])', "test_service.OtherLists.test_m2_no_price_for_the_item_another_currency_buying_only_or_switched_off_gets_nothing"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
-     "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),
+     "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a refused key is named", "service/app.py", "KeyRefused if e.code in (401, 403)", "KeyRefused if False",
+     "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     ("a test call is answered only where its route matches", "service/app.py",
      '        if path == "/press/markdown":\n',
      '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path == "/press/markdown":\n',

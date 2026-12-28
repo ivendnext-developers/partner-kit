@@ -164,10 +164,10 @@ class TheDoor(unittest.TestCase):
         bare = app.Service({"PP_COUNT_SECRET": "c", "PP_DRAW_SECRET": "d"}, tenant=Door({}, []))
         self.assertEqual(bare.handle("POST", app.EARN_PATH, signed(self.body()), self.body())[0], 401)
 
-    def test_a_test_call_reads_nothing_and_not_connected_prints_nothing(self):
+    def test_not_connected_the_test_says_so_and_nothing_prints(self):
         s = app.Service({"PP_COUNT_SECRET": "c", "PP_DRAW_SECRET": "d", "PP_EARN_SECRET": SECRET}, tenant=None)
         h = dict(signed(b"{}"), **{"X-iVendNext-Test": "1"})
-        self.assertEqual(s.handle("POST", app.EARN_PATH, h, b"{}"), (200, {"test": "ok", "point": "earn"}))
+        self.assertEqual(s.handle("POST", app.EARN_PATH, h, b"{}")[0], 403)
         self.assertEqual(s.handle("POST", app.EARN_PATH, signed(self.body()), self.body()), (200, {"verdict": "none"}))
 
     def test_many_shops_sign_with_their_own_earn_secret(self):

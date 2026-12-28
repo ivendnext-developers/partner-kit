@@ -50,7 +50,7 @@ import retailer  # noqa: E402
 import shops  # noqa: E402
 import stc  # noqa: E402
 import testcall  # noqa: E402
-from retailer import SiteError  # noqa: E402
+from retailer import KeyRefused, SiteError  # noqa: E402
 
 CHECK, KEY, EARN, LOOK = "check", "card", "earn", "look"  # the manifest's extension_subscriptions[].key, and the end of its remote key's
 ROUTES = {"/stc/check": CHECK, "/stc/card": KEY, "/stc/earn": EARN, "/stc/look": LOOK}
@@ -398,6 +398,15 @@ class Service:
 
     # ---------- every call ----------
 
+    def readable(self, door, point: str):
+        """Raises unless a call of ``point`` could be answered now: the record types it reads, asked for a record that is not there, so nothing kept from an earlier
+        call hides a key that is refused."""
+        if door is None:
+            raise KeyRefused("no key from the site yet")
+        left = self.left(point)
+        kinds = [stc.CAMPAIGN, stc.CARD, "Coupon", "POS Profile"] + ([] if point == LOOK else ["POS Invoice", "Warehouse", "Customer Group", "Item Group"])
+        self.together(*(lambda t=t: door.rows(t, ["name"], [["name", "=", "-"]], left) for t in kinds))
+
     def answer(self, point: str, headers, raw: bytes) -> tuple[int, dict]:
         try:
             site, secrets, door = self.caller(headers.get(shops.SITE_HEADER), point)
@@ -406,8 +415,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(stc.verify(ts, sig, raw, s.decode(), self.now()) for s in secrets):
             return 401, {"error": "the signature does not match"}       # the same words for a site the app does not know
-        if testcall.is_test(headers):                   # checked as a real call; the point itself does not run
-            return testcall.answer(point)
+        if testcall.is_test(headers):                   # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(point, lambda: self.readable(door, point), KeyRefused)
         page = secrets if point == CHECK else self.caller(headers.get(shops.SITE_HEADER), CHECK)[1]     # the links are signed with the check's secret
         try:
             return 200, {CHECK: self.check, KEY: self.press, EARN: self.earned, LOOK: self.look}[point](site, door, json.loads(raw), page or secrets)

@@ -26,6 +26,9 @@ M, L = "test_manifest.ManifestTest.", "test_door.DoorTest."
 Y, Z = "test_look.BeforeStartTest.", "test_look.HowItGoesTest."
 
 CANARIES = [
+    # the test call (X-iVendNext-Test: 1)
+    ("a test call runs nothing", S, "if testcall.is_test(headers):", "if False:", "test_testcall.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a refused key is named", H, "KeyRefused if code in (401, 403)", "KeyRefused if False", "test_testcall.TestCall.test_a_key_the_site_refuses_is_said"),
     # what a sale gives
     ("rounded down", C, "rounding=ROUND_FLOOR", "rounding=ROUND_HALF_UP", P + "test_the_customers_own_example"),
     ("what was paid, as the store rounds it", C, 'num(doc.get("base_rounded_total")) or ', "", P + "test_a_store_that_rounds_cash_counts_what_was_paid"),

@@ -63,6 +63,11 @@ ivn try
 
 ## Versions
 
+### 1.3.10
+
+- **Test connection says when the site refuses the app's key.** With no key, goods receipts, stock entries and stock counts go on flagged, or stop, as the retailer chose in *When the service is down*. With a key the site refuses, or a *Read* right taken away, the checks refuse them. Each button says that the app is not set up or may not read. The test still said *Passed*. It now reads the record types that a call there reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a *Read* right. The test writes nothing, so a lost right to write does not show. One right does not show: a *Read* on Item taken away, since the site still lets every app list its items' names. Nothing else the service answers has changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 1.3.9
 
 - **A lot's supplier no longer reaches the service, nor a notice's customers at *Move to quarantine*.** iVendNext answers a `PUT` with the whole record as saved. So each lot that the app blocked, or unblocked for its own stock entry and blocked again, came back whole, its supplier with it (since 1.0.0). *Block these batches* (since 1.0.0) and *Move to quarantine* (since 1.2.0) also read the notice whole and got it back at the save, with the customers already traced. Now every save goes through `bulk_update`, which answers only what the site refused (`save` in `service/app.py`), and the notice is read without its tables (`notice`).

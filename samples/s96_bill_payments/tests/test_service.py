@@ -18,6 +18,9 @@ import unittest
 
 import scenarios
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "contracts"))
+from reading_point import ReadingPoint  # noqa: E402
+
 app, bills, billers = scenarios.app, scenarios.bills, scenarios.billers
 ONE = {"IVN_SHOP_URL": "https://a.example", "IVN_SHOP_KEY": "k:s", **{v: f"secret-{k}" for k, v in app.SECRETS.items()}}
 
@@ -648,10 +651,12 @@ class CallTest(Quiet):
             self.assertEqual(self.post(path, {"context": {}}, secret="no")[0], 401)
             self.assertEqual(self.post(path, {"context": {}}, secret="secret-page")[0], 401)
             self.assertEqual(self.post(path, {"context": {}}, stamp="1000")[0], 401)
-            self.assertEqual(self.post(path, {"test": 1}, headers={"X-iVendNext-Test": "1"}), (200, {"test": "ok", "point": app.KEYS[path]}))
-        self.assertEqual(self.post(app.PAGE, {"test": 1}, headers={"X-iVendNext-Test": "1"}), (200, {"test": "ok", "point": "page"}))
         self.assertEqual(self.post(app.FULFIL, {"context": {"call": "issue"}})[0], 400)
         self.assertEqual([a for a in self.site.asked if a[0] == "service"], [])
+
+    def test_a_test_call_passes_with_the_rights_the_manifest_gives(self):
+        for path, key in app.KEYS.items():
+            self.assertEqual(self.post(path, {"test": 1}, headers={"X-iVendNext-Test": "1"}), (200, {"test": "ok", "point": key}))
 
     def test_health_and_unknown(self):
         self.assertEqual(self.svc.handle("GET", "/health", {}, b""), (200, {"ok": 1}))
@@ -817,6 +822,21 @@ class ManyTest(Quiet):
     def test_the_prefix_is_needed(self):
         with self.assertRaises(SystemExit):
             app.Service({"IVN_LIBRARY_APP": "app_x"}, store=object())
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {path: (key, f"secret-{key}") for path, key in app.KEYS.items()}
+    READS = {app.FULFIL: {"PP BIL Biller", "PP BIL Bill Payment", "PP BIL Biller Connection", "PP BIL Bill Payment Query", "POS Invoice", "System Settings"},
+             app.CHECK: {"PP BIL Biller", "PP BIL Bill Payment", "POS Profile"},
+             app.SETUP: {"PP BIL Biller", "PP BIL Biller Connection", "Account", "Item", "POS Profile", "System Settings"},
+             app.PAGE: {"PP BIL Biller", "PP BIL Bill Payment", "PP BIL Biller Connection", "Item"}}
+
+    def make(self, url):
+        return app.Service({"IVN_SHOP_URL": url, "IVN_SHOP_KEY": "k:s", **{name: f"secret-{key}" for key, name in app.SECRETS.items()}})
+
+    def forget_key(self):
+        self.svc.door = lambda *_: None
 
 
 if __name__ == "__main__":

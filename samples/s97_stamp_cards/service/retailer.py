@@ -51,6 +51,10 @@ class SiteError(Exception):
         self.code, self.kind = code, kind          # the site's HTTP status when it answered one, and its error's type, never its message
 
 
+class KeyRefused(SiteError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 def chunks(names: list[str], size: int = IN_BYTES) -> list[list[str]]:
     """``names`` cut into lists that each take at most ``size`` bytes in an address."""
     out, cur, n = [], [], 0
@@ -129,7 +133,7 @@ class Site:
             got = {}
         if not 200 <= code < 300:
             kind = got.get("exc_type") if isinstance(got, dict) else ""
-            raise SiteError(f"{what} -> HTTP {code}", code, kind if isinstance(kind, str) else "")
+            raise (KeyRefused if code in (401, 403) else SiteError)(f"{what} -> HTTP {code}", code, kind if isinstance(kind, str) else "")
         return got
 
     def rows(self, doctype: str, fields: list, filters: list, left, order_by: str = "", limit: int = 0, group_by: str = "") -> list[dict]:

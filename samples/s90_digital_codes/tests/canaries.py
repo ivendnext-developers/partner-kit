@@ -99,6 +99,7 @@ CANARIES = [
     ("an old call is refused", S, "abs(self.now() - int(stamp)) > SKEW_S", "False", C + "test_a_wrong_or_old_signature_is_refused_and_nothing_is_read"),
     ("no answer when the site is not clear", S, '            return 503, {"error": "ask again"}', "            return 200, dc.refuse(dc.NONE_LEFT)", C + "test_a_site_that_does_not_answer_gets_no_answer_never_a_refusal"),
     ("a test call gives no code", S, "        if testcall.is_test(headers): ", "        if False: ", C + "test_a_test_call_gives_no_code"),
+    ("a refused key is named", S, "KeyRefused if r.status in (401, 403)", "KeyRefused if False", "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     ("every row is asked for", S, "limit: int = 0, **more", "limit: int = 20, **more", D + "test_every_row_is_asked_for_unless_a_number_is_and_names_are_made_safe"),
     ("one connection for one ask", S, "            if r.will_close:\n", "            if True:\n", D + "test_one_connection_serves_the_calls_of_one_ask"),
     ("a redirect is an error", S, "        if r.status != 200:", "        if r.status >= 400:", D + "test_the_key_follows_no_redirect"),

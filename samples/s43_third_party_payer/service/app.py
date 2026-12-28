@@ -141,6 +141,10 @@ class ShopUnreadable(Exception):
     pass
 
 
+class KeyRefused(ShopUnreadable):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class NoSuchField(ShopUnreadable):
     """The shop refused a read because its record type has no such field: its install is older than this service."""
 
@@ -203,7 +207,7 @@ class ShopApi:
                 return {"duplicate": True}
             if refusal and code == 417:
                 return {"refused": _refusal(e)}
-            raise ShopUnreadable(f"the shop answered {code}") from None
+            raise (KeyRefused if code in (401, 403) else ShopUnreadable)(f"the shop answered {code}") from None
         except (OSError, http.client.HTTPException, ValueError) as e:
             raise ShopUnreadable(f"{type(e).__name__}: {e}"[:200]) from None
 
@@ -1015,6 +1019,16 @@ class Service:
 
     # ── the calls ────────────────────────────────────────────────────────────
 
+    def readable(self, shop, point: str):
+        """Raises unless a call of ``point`` could be answered now: the record types it reads, asked for a record that is not there."""
+        if shop is None:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        kinds = [RECORD, *sorted(set(SALES.values())), *(self.dt(x) for x in ("Payer", "Member")), *(
+            [self.dt("Plan"), self.dt("Formulary"), "Customer", "Item", "Item Price", "Price List"] if point == "payer" else
+            [self.dt("Claim"), self.dt("Claim Batch"), self.dt("Remittance")])]
+        with ThreadPoolExecutor(max_workers=len(kinds)) as pool:
+            list(pool.map(lambda kind: self._list(shop, kind, ["name"], [["name", "=", "-"]]), kinds))
+
     def answer(self, path, headers, raw) -> tuple[int, dict]:
         if path not in ROUTES:
             return 404, {"error": "not found"}
@@ -1026,8 +1040,8 @@ class Service:
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):               # checked as a real call; the point itself does not run
-            return testcall.answer(route_key)
+        if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(route_key, lambda: self.readable(shop, point), KeyRefused)
         try:
             body = json.loads(raw)
             if not isinstance(body, dict):

@@ -100,6 +100,11 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ## Versions
 
+### 0.2.2
+
+- **Test connection says when the site refuses the app's key.** With no key, a withdrawn one, or a *Read* right taken away, a stamp coupon is flagged at the till, as *When the service is down* says, and **Stamp card** and **Check campaign** say it in words; the test still said *Passed*. It now reads the record types that a call there reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a *Read* right. The test writes nothing, so a lost right to write does not show. Nothing else the service answers has changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 0.2.1
 
 From the walks of 0.2.0 on a hosted site:

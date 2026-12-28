@@ -70,6 +70,11 @@ class ReadingPoint:
         """``Service.caller``'s answer for a site that has handed over no key yet."""
         return (*caller[:-1], None)
 
+    def forget_key(self):
+        """The service as it is before the site has handed over a key; a sample whose service has no ``caller`` says its own."""
+        real = self.svc.caller
+        self.svc.caller = lambda *a: self.no_key(real(*a))
+
     def call(self, path, secret, raw=BAD, test=True):
         ts = str(int(time.time()))
         sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
@@ -109,8 +114,7 @@ class ReadingPoint:
                 self.not_connected(path, secret, kind)
 
     def test_a_site_that_has_handed_over_no_key_is_said(self):
-        real = self.svc.caller
-        self.svc.caller = lambda *a: self.no_key(real(*a))
+        self.forget_key()
         for path, _, secret in self.every_route():
             self.not_connected(path, secret)
             self.assertEqual(self.site.asked, [])
