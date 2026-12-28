@@ -571,6 +571,9 @@ class ShopApi(unittest.TestCase):
                               # "<record type> <name>"; a missing record type names "DocType <record type>"
                               "None%20Settings": (404, {"exc_type": "DoesNotExistError", "_server_messages": json.dumps(
                                   [json.dumps({"message": "None Settings Default not found", "indicator": "red"})])}),
+                              "Named%20Settings": (404, {"exc_type": "DoesNotExistError", "_server_messages": json.dumps(   # a listed app's plain name (26.12.0)
+                                  [json.dumps({"message": "Checkout limits settings Default not found", "indicator": "red"})])}),
+                              "Moved%20Settings": (404, {"error": f"no page at {h.path}"}),     # another server's, naming the address
                               "Gone%20Settings": (404, {"exc_type": "DoesNotExistError", "_server_messages": json.dumps(
                                   [json.dumps({"message": "DocType Gone Settings not found", "indicator": "red"})])}),
                               "Broken%20Settings": (500, {"exc_type": "x"})}[h.path.split("/")[3]]
@@ -598,6 +601,7 @@ class ShopApi(unittest.TestCase):
 
     def test_no_record_is_none_and_an_error_is_unreadable(self):
         self.assertIsNone(app.read_settings(self.url, "k:s", "None"))
+        self.assertIsNone(app.read_settings(self.url, "k:s", "Named"))
         with self.assertRaises(app.ShopUnreadable):
             app.read_settings(self.url, "k:s", "Broken")
 
@@ -605,6 +609,8 @@ class ShopApi(unittest.TestCase):
         # a wrong prefix (no such record type) or a wrong address must not switch every rule off unflagged
         with self.assertRaises(app.ShopUnreadable):
             app.read_settings(self.url, "k:s", "Gone")
+        with self.assertRaises(app.ShopUnreadable):
+            app.read_settings(self.url, "k:s", "Moved")
 
     def test_a_redirect_is_not_followed(self):
         with self.assertRaises(app.ShopUnreadable):
