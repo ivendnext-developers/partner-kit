@@ -2,6 +2,8 @@
 
 A grocery, bakery or pharmacy marks down stock whose expiry date is near, so that it sells before the store throws it away. This app lets the retailer do that from Desk. The retailer sets the markdown steps once on their item groups: for example, 25% off from 5 days before expiry, and 50% off from 2 days. Each morning, a manager or a stock officer ticks the lots in the Batch list (or opens a lot) and presses **Mark down**. The answer gives each lot's new price. Pressing it again on a lot writes nothing and gives the price again. Every ticked lot inside a step gets a price for that lot on the retailer's selling price list, valid until its expiry date. Every other selling price list in that currency that prices the item (a member, regional, trade or payer list) also gets a price for the lot: the same step's percent off that list's price. The till already rings a lot at that lot's price, so the cashier does nothing new.
 
+![Three lots ticked in the Batch list, with Mark down in the Actions menu](screenshots/04_mark_down_action.png)
+
 ![What the install will change, read before you give consent](screenshots/01_install.png)
 
 **Industries:** Beauty and cosmetics, Grocery, Liquor and wine, Pharmacy

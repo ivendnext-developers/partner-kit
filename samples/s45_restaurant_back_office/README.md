@@ -2,6 +2,8 @@
 
 This app runs a restaurant's back office from its till sales: recipes off stock, allergens, food cost, and sales by day part. A café or restaurant rings its dishes at the till as it does today. A dish is a plain item that is not stocked, with a **recipe** on it: the parts, and how much of each makes one dish. Once a day, after the close, the manager presses **Issue ingredients**, and the ingredients of everything sold come off the kitchen's stock. Two more buttons work out the food cost and check the dishes' allergens. The till shows a dish's allergens under its line and on the receipt.
 
+![The food cost worked out: the actual cost, and the food cost as a percentage by recipe and actual](screenshots/02_food_cost_figures.png)
+
 ![A dish rung at the till: its allergens under the line](screenshots/01_till_line.png)
 
 **Industries:** Hospitality
