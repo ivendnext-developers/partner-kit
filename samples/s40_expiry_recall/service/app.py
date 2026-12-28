@@ -276,7 +276,7 @@ class Service:
         got = self.batches(door, lots, ["item", "expiry_date", "disabled", "modified"])
         # the ledger first: the shop's own lot read returns nothing once a lot is disabled
         entries = self.ledger(door, lots)
-        items = {r["name"]: r for r in _in(door, "Item", ["name", "has_expiry_date"], {b.get("item") for b in got.values()})}
+        items = self.items(door, {b.get("item") for b in got.values()})
         outcomes, rows = {}, []
         for lot in lots:
             b = got.get(lot)
@@ -576,7 +576,7 @@ class Service:
         near = door.rows("Batch", cols, [["expiry_date", "<=", cutoff], ["disabled", "=", 0], ["batch_qty", ">", 0]])
         gaps = door.rows("Batch", cols, [["expiry_date", "is", "not set"]])
         batches = {r["name"]: r for r in near + gaps if r.get("name")}
-        items = {r["name"]: r for r in _in(door, "Item", ["name", "has_expiry_date"], {r.get("item") for r in gaps})}
+        items = self.items(door, {r.get("item") for r in gaps})
         doc = door.doc(recall.t("Expiry Worklist"), name)
         kept = {(r.get("batch"), r.get("store") or ""): r.get("action") for r in doc.get("near") or []
                 if isinstance(r, dict) and r.get("action") in recall.ACTIONS[1:]}
@@ -642,7 +642,10 @@ class Service:
         got = self.batches(door, names, ["expiry_date", "disabled"])
         docs = {}
         if (settings.get("witness_rule") or recall.NO_WITNESS) == recall.WITNESS[0]:
-            docs = self.schedules(door, recall.schedule_field(settings), {x.get("item_code") for x in lines if x.get("item_code")})
+            codes = {x.get("item_code") for x in lines if x.get("item_code")}
+            docs = self.schedules(door, recall.schedule_field(settings), codes)
+            if not docs:                        # no such field, or *Read* on Item taken away: the second is no answer
+                self.items(door, codes)
         return bl, got, docs
 
     def schedules(self, door, field: str, codes: set) -> dict:
@@ -655,13 +658,15 @@ class Service:
             return {}
         for columns in ([field], [f"{field}.schedule", f"{field}.effective_from"], [f"{field}.schedule"]):
             try:
-                rows = self.items(door, columns, codes)
+                rows = _in(door, "Item", ["name", *columns], codes)
             except TenantError as e:
                 if e.code not in (404, 417):
                     raise
                 if columns == [field]:
                     return {}
                 continue
+            if not codes <= {r["name"] for r in rows}:
+                raise KeyRefused("GET Item -> not every item may be read", 403)
             if columns == [field]:
                 if any(field in r for r in rows):
                     return {r["name"]: {field: r.get(field)} for r in rows}
@@ -721,17 +726,20 @@ class Service:
                                             bl, dict(settings, supplier_note_required=0), today) + problems
         return recall.erp_stock_answer(problems)
 
-    def items(self, door, columns: list, codes: set) -> list:
-        """The items' rows. A site lets every app list its items' names: with *Read* on Item taken away the rows come back with the
+    def items(self, door, codes, *columns) -> dict:
+        """item → its row. A site lets every app list its items' names: with *Read* on Item taken away the rows come back with the
         name alone, and an item then looks like one with no expiry date. That is a right lost, never an answer."""
         rows = _in(door, "Item", ["name", "has_expiry_date", *columns], codes)
-        if not codes <= {r["name"] for r in rows} or not all("has_expiry_date" in r for r in rows):
-            raise KeyRefused("GET Item -> not every item may be read", 403)
-        return rows
+        if not all("has_expiry_date" in r for r in rows):
+            raise KeyRefused("GET Item -> names alone", 403)
+        return {r["name"]: r for r in rows}
 
     def items_for_receipt(self, door, lines: list) -> dict:
-        return {r["name"]: r for r in self.items(door, [recall.f("min_shelf_days"), recall.f("shelf_life_exempt")],
-                                                 {x["item_code"] for x in lines if x.get("item_code")})}
+        codes = {x["item_code"] for x in lines if x.get("item_code")}
+        items = self.items(door, codes, recall.f("min_shelf_days"), recall.f("shelf_life_exempt"))
+        if not codes <= set(items):
+            raise KeyRefused("GET Item -> not every item may be read", 403)
+        return items
 
     def check_count(self, door, ctx: dict) -> dict:
         settings = self.settings(door)

@@ -47,6 +47,13 @@ class Recall(unittest.TestCase):
         self.assertTrue(out["refresh"])
         self.assertIn("Blocked 1 lot.", out["message"]["body"])
 
+    def test_r2b_with_read_on_item_taken_away_nothing_is_blocked_or_guessed(self):
+        """The site then lists the items' names alone: a lot with no expiry date looked like one of an item that has none, and its save would write a guessed date."""
+        self.shop.no_read = {"Item"}
+        code, out = self.press(["AMOX-N", "AMOX-A"])
+        self.assertEqual((code, out["message"]["body"]), (200, app.REFUSED))
+        self.assertEqual(self.shop.writes, [])
+
     def test_r2_a_lot_with_no_expiry_is_never_saved(self):
         """Saving it would make the shop write a guessed expiry (manufacturing date + shelf life)."""
         code, out = self.press(["AMOX-N", "AMOX-A"])

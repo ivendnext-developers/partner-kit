@@ -461,7 +461,7 @@ class OnlyTheSchedule(unittest.TestCase):
                 self.assertIn("Row 2", self.both(svc, [plain, {}])[0]["reason"])
 
     def test_s2_nothing_else_of_the_item_leaves_the_site(self):
-        for kind, fields in (("table", {"name", "has_expiry_date", "schedule", "effective_from"}), ("plain", {"name", "has_expiry_date", "pp_rxc_schedules"})):
+        for kind, fields in (("table", {"name", "schedule", "effective_from"}), ("plain", {"name", "pp_rxc_schedules"})):
             with self.subTest(kind):
                 shop, svc = self.shop_with(kind)
                 self.both(svc, [{}, {"item_code": "PARA", "batch_no": "PARA-A"}])

@@ -299,9 +299,13 @@ CANARIES = [
     ("a refused key is never a refusal", S, """                return 403, {"error": testcall.NOT_CONNECTED}
             # Desk says""", """                return 200, {"verdict": "refuse", "reason": "The app may not read."}
             # Desk says""", CK + "NothingJudged.test_n1_no_key_or_a_refused_one_is_down_for_every_document_and_the_erps_too"),
-    ("an item with its name alone is a right lost", S, """ or not all("has_expiry_date" in r for r in rows):""", ":",
+    ("an item with its name alone is a right lost", S, """        if not all("has_expiry_date" in r for r in rows):""", "        if False:",
      CK + "NothingJudged.test_n2_a_read_taken_away_is_down_never_a_refusal_and_never_a_pass"),
-    ("an item that does not come back is a right lost", S, """if not codes <= {r["name"] for r in rows} or not all(""", "if not all(",
+    ("an item that does not come back is a right lost", S, """        if not codes <= set(items):""", "        if False:",
+     CK + "NothingJudged.test_n3_one_item_the_app_may_not_read_is_down"),
+    ("a lost right is no missing schedule field", S, "                self.items(door, codes)\n", "                pass\n",
+     CK + "NothingJudged.test_n2_a_read_taken_away_is_down_never_a_refusal_and_never_a_pass"),
+    ("an item that does not come back has no schedules of its own", S, "            if not codes <= {r[\"name\"] for r in rows}:", "            if False:",
      CK + "NothingJudged.test_n3_one_item_the_app_may_not_read_is_down"),
     ("the test sees Read on Item taken away", S, """        if not all("has_expiry_date" in r for r in door.rows(""", """        if False and not all("has_expiry_date" in r for r in door.rows(""",
      "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
