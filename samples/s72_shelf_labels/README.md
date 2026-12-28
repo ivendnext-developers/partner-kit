@@ -173,8 +173,8 @@ The app's prefix is a setting (`SLP_PREFIX`). `tools/manifest/rename.py` makes y
 
 ### 0.6.1
 
-- **Labels and price files are never made without the items' units.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their stock unit, and barcodes without their item. A scale file then lost every item, and labels carried a price row's price with no barcode. A field that does not come back is now a right that is missing: the page says so, and a pass leaves the files as they are and logs why.
-- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+- **Labels and price files are never made without the items' units.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their stock unit, and barcodes without their item. A scale file then lost every item, and labels carried a price row's price with no barcode. A field that does not come back is now a right that is missing: the page says so, and a pass leaves each file as it is and writes in its *Left out* which rights to give back, so the person in *Tell* gets the bell. The next pass with the right makes the file again. ⚠ Until then the file holds the last prices it had. The page's **Test connection** reads one item, so it fails too.
+- The service alone: in a copy, take `pricefiles.py`, `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
 
 ### 0.6.0
 

@@ -103,6 +103,17 @@ class Base(unittest.TestCase):
         return out.get("files")
 
 
+def by_name(app, real):
+    """A site's list reads once the app's role has lost *Read* on Item: 200, each item by its name and a few words, through the service's own door."""
+    def rows(doctype, fields, filters, *a, **k):
+        got = real(doctype, fields, filters, *a, **k)
+        if doctype != "Item":
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+    return rows
+
+
 class ScaleTest(Base):
     def test_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
         """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
@@ -135,17 +146,17 @@ class ScaleTest(Base):
         self.run_at("2026-12-15T09:00:00")
         was, real = dict(self.shop.file()), self.shop.rows
 
-        def lost(doctype, *a, **k):
-            if doctype == "Item":
-                raise app.TenantError("GET Item -> no stock_uom: the app's role may not read it", 403)
-            return real(doctype, *a, **k)
-        self.shop.rows = lost
+        self.shop.rows = by_name(app, real)
         self.run_at("2026-12-16T09:00:00")
-        self.assertEqual(self.shop.file(), was)
-        self.assertIn("may not read it", self.log)
+        now = self.shop.file()
+        self.assertEqual({k: now[k] for k in ("price_file", "item_rows", "made_at")}, {k: was[k] for k in ("price_file", "item_rows", "made_at")})
+        self.assertEqual((now["left_out"], now["left_out_at"][:16]), (pf.NO_RIGHT, "2026-12-16 09:00"))        # the bell rings on this field
+        saves = len(self.shop.saves)
+        self.run_at("2026-12-16T10:00:00")
+        self.assertEqual(len(self.shop.saves), saves)                   # said once
         self.shop.rows = real
-        self.run_at("2026-12-16T09:05:00")
-        self.assertEqual(len(self.shop.table()), 2)
+        self.run_at("2026-12-16T10:05:00")
+        self.assertEqual((len(self.shop.table()), self.shop.file()["left_out"], self.shop.file()["made_at"]), (2, "", "2026-12-16 10:05:00"))
 
     def test_the_price_is_the_tills_and_never_a_rows(self):
         self.shop.price("row", "OLV", 3.33, "2026-12-15 08:30:00.000000")

@@ -274,7 +274,7 @@ class Pass:
         self.days: dict = self.book.setdefault("days", {})
         self.held: dict | None = None
         self.said_at = 0.0
-        self.lost = False                                   # a save was refused for want of a right
+        self.lost = False                                   # a price was refused for want of a right
 
     def at(self) -> datetime.datetime:
         """The site's clock now."""
@@ -473,7 +473,7 @@ class Pass:
                 rec["theirs"] = True                        # the next pass reads it from the top
                 return
             rec["modified"] = now[0]["modified"]
-        if self.wrote(self.door.save(gold.RATE, [{"docname": rec["name"], "modified": rec["modified"], **body}])):
+        if self.door.save(gold.RATE, [{"docname": rec["name"], "modified": rec["modified"], **body}]):
             rec["theirs"] = True
             return
         rec.update(body, saved=True)
@@ -859,13 +859,17 @@ class Service:
             memory = Memory(self.store, site)
             book = memory.book()
             entries, today = memory.entries(codes) if book else {}, self.local(book.get("zone")).date().isoformat()
-            # the last pass could not read the site, or write to it: nobody knows today's rate, so no gold is judged, and before the first
+            # the last pass could not read the site, or write its prices: nobody knows today's rate, so no gold is judged, and before the first
             # whole pass nobody knows which items are gold. The retailer's own When the service is down decides, never a refusal of ours
-            if (book.get("lost") or self.no_key(record)) and ("count" not in book or gold.lines_of(context, entries, today)):
-                log(check="not connected")
-                return 403, {"error": testcall.NOT_CONNECTED}
+            if book.get("lost") or self.no_key(record):
+                lines = gold.lines_of(context, entries, today, True)
+                if back := gold.came_back(lines):
+                    return 200, back
+                if lines or "count" not in book:
+                    log(check="not connected")
+                    return 403, {"error": testcall.NOT_CONNECTED}
             answer = gold.judge(context, book, entries, today)
-            if answer["verdict"] == "refuse" and book.get("read") != today:
+            if book.get("read") != today and answer.get("reason", "").startswith(gold.NO_RATE.partition("{")[0]):
                 log(check="the day's rates are not read yet")
                 return 503, {"error": "ask again"}
         except Exception as e:                          # noqa: BLE001 — no answer: the retailer's own choice for that applies

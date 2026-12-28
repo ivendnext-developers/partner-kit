@@ -146,7 +146,7 @@ CANARIES = [
      "if store and timed else None", S + "SellingHours.test_the_zone_is_kept_a_minute_per_store"),
     ("a store the role may not read is never no zone", "service/app.py", 'urllib.parse.quote(store, safe=""), missing=True)', 'urllib.parse.quote(store, safe=""), missing=True) if store != "Stores - OLD" else None',
      S + "ShopApi.test_reads_the_stores_time_zone_and_a_store_the_role_may_not_read_is_unread"),
-    ("a name alone is a right taken away, never no age", "service/app.py", "        if not all(isinstance(r, dict) and field in r for r in rows):", "        if False:",
+    ("a name alone is a right taken away, never no age", "service/app.py", "        if asked.left_out(rows, [field]):", "        if False:",
      S + "ShopApi.test_items_and_groups_that_come_back_by_name_alone_are_a_right_that_was_taken_away"),
     ("a refused key is a 403", "service/app.py", 'if isinstance(e, KeyRefused) else (503, {"error": "the shop cannot be read"})', 'if False else (503, {"error": "the shop cannot be read"})',
      S + "OneShop.test_a_key_refused_or_a_right_taken_away_is_a_403_and_nothing_is_kept"),

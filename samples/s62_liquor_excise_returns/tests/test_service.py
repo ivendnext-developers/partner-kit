@@ -111,6 +111,17 @@ SUMMARY = ("3 duty classes, 5 items. Sold 13.860 litres (3.283 litres of pure al
            "left out (units counted): Rum.")
 
 
+def by_name(app, real):
+    """A site's list reads once the app's role has lost *Read* on Item: 200, each item by its name and a few words, through the service's own door."""
+    def rows(doctype, fields, *a, **k):
+        got = real(doctype, fields, *a, **k)
+        if doctype != "Item":
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+    return rows
+
+
 class ServiceTest(unittest.TestCase):
     def setUp(self):
         self.s = shop()
@@ -341,7 +352,7 @@ class FileTest(Presses):
     def test_f0_without_the_items_figures_nothing_is_worked_out_or_filed(self):
         self.worked()
         was, saved = self.figures(), len(self.s.writes)
-        self.s.fail_on = ("Item", 403, "")
+        self.s.rows = by_name(app, self.s.rows)
         for sub in ("work", "file", "file"):
             self.assertEqual(self.press(sub)[0], app.REFUSED)
         self.assertEqual((self.figures(), len(self.s.writes)), (was, saved))

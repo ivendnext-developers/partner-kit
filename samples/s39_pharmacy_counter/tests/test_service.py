@@ -1292,7 +1292,7 @@ class TestCall(ReadingPoint, unittest.TestCase):
     ROUTES = {p: (k, f"secret-{k}") for p, k in [*((p, k) for p, (k, _) in app.ROUTES.items()), *app.CAPTURES.items(), *app.PRESSES.items()]}
     READS = {p: {*(f"{P} {x}" for x in app.READS[k][0]), *app.READS[k][1], *((f"{P} Settings", f"{P} Drug Schedule", "Item Group", "Item") if k in dict(app.ROUTES.values()) else ())}
              for p, (k, _) in ROUTES.items()}
-    DATA = {"Item Group": [{"name": "All Item Groups", "lft": 1, "rgt": 2}], "Item": [{"name": "AMOX", "stock_uom": "Nos"}]}
+    DATA = {"Item Group": [{"name": "All Item Groups", "lft": 1, "rgt": 2, "pp_rxc_schedule": None, "pp_rxc_needs_directions": 0}], "Item": [{"name": "AMOX", "stock_uom": "Nos"}]}
 
     def make(self, url):
         return app.Service(dict(CONF, IVN_SHOP_URL=url, **{f"IVN_SECRET_{k.upper()}": f"secret-{k}" for k in (*app.CAPTURES.values(), *app.PRESSES.values())}))
@@ -1312,11 +1312,12 @@ class TestCall(ReadingPoint, unittest.TestCase):
         parts = {f"{P} Item Schedule", f"{P} Prescription Item", "UOM Conversion Detail"}       # tables, read by their record's own right
         self.assertEqual(asked - parts - self.READS["/rxc/dispensary/fills-address"], set())
 
-    def test_read_on_item_taken_away_brings_no_error_and_is_said(self):
-        self.site.data = {**self.DATA, "Item": [{"name": "AMOX", "item_name": "Amoxicillin"}]}
-        for path, (key, secret) in self.ROUTES.items():
-            if key in dict(app.ROUTES.values()):
-                self.not_connected(path, secret, key)
+    def test_read_on_item_or_item_group_taken_away_brings_no_error_and_is_said(self):
+        for kind in ("Item", "Item Group"):
+            self.site.data = {**self.DATA, kind: [{"name": "AMOX", "item_name": "Amoxicillin"}]}
+            for path, (key, secret) in self.ROUTES.items():
+                if key in dict(app.ROUTES.values()):
+                    self.not_connected(path, secret, (key, kind))
 
     def test_the_reads_of_each_point_are_said_whole(self):
         """What a retailer's administrator takes away shows here only if the point is known to read it."""

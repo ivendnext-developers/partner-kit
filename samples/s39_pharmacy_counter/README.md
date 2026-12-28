@@ -89,8 +89,8 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ### 1.4.5
 
-- **A store's walk-in customer is known again, or the sale is not judged.** With *Read* on Warehouse lost, the service took the site for one that had not updated: it knew no store's *Cash Customer*, so a medicine that needs a named customer sold to nobody, with no flag. It now says that the stores cannot be read: a sale of such a medicine takes the down answer, and the rest is judged as before. ⚠ A site still on a manifest before 0.4.0, whose role never had that right, is answered the same way: update the app there.
-- **Test connection** now reads Warehouse, and one item with its stock unit: a lost *Read* on Item gives no error, so the test passed while every sale was down.
+- **A store's walk-in customer is known again, or the sale is not judged.** With *Read* on Warehouse lost, the service took the site for one that had not updated: it knew no store's *Cash Customer*, so a medicine that needs a named customer sold to nobody, with no flag. It now says that the stores cannot be read: a sale of such a medicine takes the down answer, and the rest is judged as before. ⚠ On a site still on a manifest before 0.4.0, whose role never had that right, those sales now take the down answer too, and the dispensary's is *Stop until the service answers*: update the app there first.
+- **Test connection** now reads Warehouse, and one item with its stock unit: a lost *Read* on Item gives no error, so the test passed while every sale was down. With *Read* on Item Group lost it now fails too, where it said *Inconclusive*.
 - The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
 
 ### 1.4.4

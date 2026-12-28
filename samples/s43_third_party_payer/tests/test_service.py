@@ -722,11 +722,15 @@ class LostRight(Base):
         real = self.shop.get_list
 
         def lost(url, key, doctype, fields, *a, **k):
-            if doctype == "Item":
-                raise app.KeyRefused("the shop shows no stock_uom of Item")
-            return real(url, key, doctype, fields, *a, **k)
+            got = real(url, key, doctype, fields, *a, **k)
+            if doctype != "Item":
+                return got
+            with unittest.mock.patch.object(app.ShopApi, "_call", return_value={"data": [{f: r[f] for f in ("name", "item_group") if f in r} for r in got]}):
+                return app.ShopApi().get_list(url, key, doctype, fields)
+        box = [dict(LINES[0], uom="Box", conversion_factor=10, qty=1)]
+        self.assertEqual(self.coverage(lines=box)[1]["answer"], "cover")
         self.shop.get_list = lost
-        self.assertEqual(self.coverage()[0], 503)                   # the till then says that the payer cannot be reached
+        self.assertEqual(self.coverage(lines=box)[0], 503)          # the till then says that the payer cannot be reached
 
 
 class Door(Base):

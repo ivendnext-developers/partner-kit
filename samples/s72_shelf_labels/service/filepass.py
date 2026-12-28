@@ -120,6 +120,15 @@ class Files:
         state = pf.state_of(old) if record["kind"] == pf.SCALES else {}      # a label file starts anew when it can be made again
         return self.save(record["name"], pf.changed(old, record["kind"], [], [why], state, self.at()))
 
+    def unread(self) -> None:
+        """The app's role has lost a right: each file stays as it is and *Left out* says so, with its bell, until a pass can make it again."""
+        def one(record):
+            if (record.get("left_out") or "") == pf.NO_RIGHT:
+                return 0
+            state = {k: v for k, v in pf.state_of(record).items() if k != "whole"}       # a label file is then made whole again
+            return self.save(record["name"], {"left_out": pf.NO_RIGHT, "left_out_count": 1, "left_out_at": self.at().strftime(slp.STAMP), "state": json.dumps(state, ensure_ascii=False)})
+        self.each([r for key, r in sorted(self.records.items()) if key in self.wanted], one)
+
     # ── the pass ──
     def small(self) -> None:
         off = [r for key, r in sorted(self.records.items()) if key not in self.wanted]

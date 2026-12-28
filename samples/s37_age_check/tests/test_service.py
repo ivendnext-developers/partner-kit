@@ -409,6 +409,10 @@ class SellingHours(unittest.TestCase):
         self.api.settings_by[URL] = SETTINGS                                                # no table
         self.assertEqual(self.call(self.svc(19), "scan", scan())["verdict"], "notice")
         self.assertEqual(self.call(self.svc(19), "check", context(checked="18")), {"verdict": "allow"})
+        self.api.store_zone = unittest.mock.Mock(side_effect=app.KeyRefused("the shop answered 403"))      # its role has no right on Warehouse
+        self.assertEqual(self.call(self.svc(19), "scan", scan(sale_ref="sale-9"))["verdict"], "notice")
+        self.assertEqual(self.call(self.svc(19), "check", context(checked="18")), {"verdict": "allow"})
+        self.api.store_zone.assert_called()
 
 
 class ManyShops(unittest.TestCase):

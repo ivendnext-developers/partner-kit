@@ -50,6 +50,17 @@ class Clock:
         return self.t
 
 
+def by_name(app, real):
+    """A site's list reads once the app's role has lost *Read* on Item: 200, each item by its name and a few words, through the service's own door."""
+    def rows(doctype, fields, *a, **k):
+        got = real(doctype, fields, *a, **k)
+        if doctype != "Item":
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+    return rows
+
+
 class ServiceTest(unittest.TestCase):
     def svc(self, shop, clock=None, now=NOW):
         conf = {f"PP_SECRET_{k.upper()}": v for k, v in SECRETS.items()}
@@ -74,7 +85,8 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(e.exception.code, 403)
 
     def test_i0b_without_the_items_recipes_no_sale_is_marked_issued(self):
-        shop = fs.FakeTenant(stock={"BUN": 20, "PATTY": 20}, refuse=("LIST Item", 403))
+        shop = fs.FakeTenant(stock={"BUN": 20, "PATTY": 20})
+        shop.rows = by_name(app, shop.rows)
         shop.sales = [{"name": "S1", "posting_date": "2026-10-22", "posting_time": "12:00:00", "owner": "ana@x", "set_warehouse": fs.STORE,
                        "pos_profile": "Café", "company": fs.CO, "docstatus": 1, "items": [{"name": "r1", "item_code": "BURGER", "qty": 1, "stock_qty": 1, "net_amount": 80}]}]
         code, out = self.issue(shop)

@@ -241,8 +241,11 @@ class Service:
 
     # ── reads ────────────────────────────────────────────────────────────────
 
-    def _list(self, shop, *a, **k):
-        return self.api.get_list(shop["url"], shop["key"], *a, **k)
+    def _list(self, shop, doctype, fields, *a, **k):
+        got = self.api.get_list(shop["url"], shop["key"], doctype, fields, *a, **k)
+        if doctype in ("Item", "Item Group") and (gone := asked.left_out(got, fields)):     # listed for every app, right or no right
+            raise KeyRefused(f"the shop shows no {gone[0]} of {doctype}: the app's role may not read it", 403)
+        return got
 
     def readable(self, name: str, shop: dict | None, route_key: str):
         """Raises unless a call at this point could be answered now: each record type it needs (``READS``), asked for the one record
@@ -257,14 +260,9 @@ class Service:
             if own is RULES[0]:
                 now = copy.copy(self)
                 now.kept = {}
-                reads += [pool.submit(now.basics, name, shop), pool.submit(self.any_item, shop)]
+                reads += [pool.submit(now.basics, name, shop), pool.submit(self._list, shop, "Item", ["name", "stock_uom"], limit=1)]
             for read in reads:
                 read.result()
-
-    def any_item(self, shop: dict):
-        fields = ["name", "stock_uom"]
-        if asked.left_out(self._list(shop, "Item", fields, limit=1), fields):
-            raise KeyRefused("the shop shows no stock unit: the app's role may not read Item", 403)
 
     def basics(self, name: str, shop: dict) -> tuple[dict, dict, dict]:
         """(settings, item groups, schedules), kept KEPT_TTL seconds for this shop and this key."""

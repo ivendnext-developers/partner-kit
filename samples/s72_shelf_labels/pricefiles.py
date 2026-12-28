@@ -47,6 +47,8 @@ FILE = LABEL_TICK = SCALE_TICK = SCALE_NO = ""
 NOT_YET = ("No scale file yet. It needs iVendNext release 27.1.0 or later, which answers at the price this store's tills charge. "
            "There is nothing to do here: the file starts by itself after the update.")
 NO_TILL = "This store has no till, so there is no scale file."
+NO_RIGHT = ("This file is no longer brought up to date: the app's role may not read what it is made from. In Role Permissions Manager, give the app's "
+            "role Read on Item, Item Price, Bin, Warehouse and POS Profile. The next pass then makes the file again.")
 NO_LIST = "This store's tills name no price list, so there is no scale file. Give their POS Profile a Selling Price List."
 TWO_LISTS = ("This store's tills do not all sell from one price list in one money ({0}). A scale holds one price, so there is no "
              "scale file. Ask whoever sets up your tills to give them one price list.")

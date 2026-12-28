@@ -63,6 +63,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 import agecheck  # noqa: E402
+import asked  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
@@ -130,7 +131,7 @@ class ShopApi:
         """The rows, when each carries the field that was asked for. A site lets every app list its items and item groups: with
         *Read* taken away there is no error, the rows come back without most fields, this one among them, and an age that is
         set would read as none."""
-        if not all(isinstance(r, dict) and field in r for r in rows):
+        if asked.left_out(rows, [field]):
             raise KeyRefused(f"the shop shows no {field}: the app's role may not read Item or Item Group")
         return rows
 

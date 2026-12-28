@@ -58,6 +58,17 @@ def shop():
     return s
 
 
+def by_name(app, real):
+    """A site's list reads once the app's role has lost *Read* on Item: 200, each item by its name and a few words, through the service's own door."""
+    def rows(doctype, fields, *a, **k):
+        got = real(doctype, fields, *a, **k)
+        if doctype != "Item":
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+    return rows
+
+
 class OweTest(unittest.TestCase):
     """*Work out a payout* on a consignor (CSGOWEDDOOR, the supermarket walk of 10 Dec): what Kiambu Hills Honey is owed."""
 
@@ -424,13 +435,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_s14a_without_the_items_shares_no_payout_is_worked_out(self):
         """Item B's own share is 60%: worked out without it, the consignor would be paid 40%."""
-        real = self.s.rows
-
-        def lost(doctype, *a, **k):
-            if doctype == "Item":
-                raise app.TenantError("GET Item -> no pp_csg_share: the app's role may not read it", 403)
-            return real(doctype, *a, **k)
-        self.s.rows = lost
+        self.s.rows = by_name(app, self.s.rows)
         self.assertIn("may not read the sales and items", self.press()[1]["message"]["body"])
         self.assertEqual(self.s.writes, [])
 
