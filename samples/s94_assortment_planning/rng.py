@@ -668,7 +668,9 @@ class Plan:
                 elif count:
                     look.append(f"{one or f'{what}, {ours}'}: {items.called(line['similar_item'])} was not made in it{' in this size' if made and count == 1 else ' in these sizes' if made else ''}, so {many(count, 'size')} "
                                 f"{'starts' if count == 1 else 'start'} from {theirs}, the color that sold most in these stores.")
-            look += [] if out["first"] else self._from_warehouse(line, start)      # a line with a first order says itself what its warehouse buys
+            dry = {} if out["first"] else self._from_warehouse(line, start)      # a line with a first order says itself what its warehouse buys
+            look += [f"{many(len(dry['']), 'store')} of these {'is' if len(dry['']) == 1 else 'are'} filled by transfer, and {what} names no usual warehouse: whoever sends it chooses one."] if '' in dry else []
+            out["not_bought"] = {home: s for home, s in dry.items() if home}
             if self.last < self.today - datetime.timedelta(days=ORDER_LASTS) and (left := {p["store"] for p in start if p.get("returns") and num((self.held.get((p["item"], p["store"])) or {}).get("in_stock")) > 0}):
                 look.append(f"{what}: {many(len(left), 'store')} still {'holds' if len(left) == 1 else 'hold'} some from before. Reorder Levels by Store leaves its level alone for the first weeks. If it has not sold there by then, the report offers to lower it: leave those lines unticked.")
         if line.get("stop_on"):
@@ -706,18 +708,16 @@ class Plan:
             out.append(f"{which}: no starting level in {many(len(stores), 'store')}. " + ("After the first order nothing reorders" if after else "Nothing will be ordered for") + f" {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
         return out
 
-    def _from_warehouse(self, line: dict, start: list) -> list:
-        """Stores filled from a warehouse nobody was told to buy the item for."""
-        dry, what = {}, self.items.named_as(line)
+    def _from_warehouse(self, line: dict, start: list) -> dict:
+        """{a warehouse nobody was told to buy the item for, blank where the item names none: the stores it fills}."""
+        dry = {}
         for p in start:
             if p["request_type"] == TRANSFER:
                 home = self.items.home_of(p["item"], line["item"], (self.stores.get(p["store"]) or {}).get("company"))
                 h = self.held.get((p["item"], home)) or {}
                 if not home or not (num(self._row(p["item"], home).get("level")) or num(h.get("in_stock")) or num(h.get("on_order"))):
                     dry.setdefault(home, set()).add(p["store"])
-        return [f"{many(len(s), 'store')} of these {'is' if len(s) == 1 else 'are'} filled " + (
-            f"from {home}, which has no level for {what} and none in stock or on order: buy it for the warehouse first, or it cannot be sent." if home
-            else f"by transfer, and {what} names no usual warehouse: whoever sends it chooses one.") for home, s in sorted(dry.items())]
+        return dry
 
     def _last_store(self, line: dict, leaves: list) -> list:
         """The warehouse that filled the last stores to order an item goes on being bought for."""
@@ -728,6 +728,25 @@ class Plan:
                     r["kind"] == TRANSFER and num(r["level"]) and (p["item"], r["store"]) not in gone for r in self.levels.get(p["item"], ())):
                 homes.add(home)
         return [f"No store will order {what} from {h} any more, and {h} still has a level for it. To stop it there too, add a line: Take out, store {h}." for h in sorted(homes)]
+
+
+def first_days(plan: Plan | None) -> dict:
+    """{JOIN: the day the first level starts, LEAVE: the day the first ordering stops}, None where none does."""
+    return {w: min((p["day"] for ps in plan.pairs.values() for p in ps if p["does"] == w and not p["result"] and not p["already"] and not p["waits"]), default=None) if plan else None for w in (JOIN, LEAVE)}
+
+
+def not_bought(plan: Plan, lines: list, who: str = "") -> list:
+    """The items of these lines that their stores' warehouse was never told to buy, all of a warehouse's in one sentence: how many stores wait for each, and who planned them."""
+    by: dict = {}
+    for x in lines:
+        for home, stores in plan.of_line[x["name"]].get("not_bought", {}).items():
+            by.setdefault(home, {}).setdefault(plan.items.named_as(x), set()).update(stores)
+    out = []
+    for home, items in sorted(by.items()):
+        one, waits = len(items) == 1, [f"{what} for {many(len(s), 'store')}" for what, s in sorted(items.items())]
+        out.append(f"{NOT_BOUGHT}: {named(waits)}. {home} has none of {'it' if one else 'them'} in stock or on order and no level for {'it' if one else 'them'}, and no first order is asked for here"
+                   + (f". Planned by {who}." if who else ".") + f" Give {'it' if one else 'each'} a first order, or buy {'it' if one else 'them'} for the warehouse.")
+    return out
 
 
 def whole_line(line: dict) -> bool:
@@ -825,15 +844,19 @@ def change_words(plan: Plan, lines: list) -> str:
     return _table(["Line", "What happens when it is approved"], rows) + (f"<p>And {len(lines) - 200:,} more: open Range change lines.</p>" if len(lines) > 200 else "")
 
 
-NOTHING_COMES = ("Nothing will be ordered", "cannot be sent", "not ordered", "Not drafted", "names no usual warehouse", "leave it out of the orders")
-SMALL = re.compile(r"^(?P<what>.+): in [\d,]+ stores? the first quantity(?: of some sizes)? is not above the starting level")
+NOT_BOUGHT = "In the plan, not bought"
+NOTHING_COMES = ("Nothing will be ordered", NOT_BOUGHT, "not ordered", "Not drafted", "names no usual warehouse", "leave it out of the orders")
+SMALL = re.compile(r"^(?P<what>.+): in (?P<stores>[\d,]+) stores? the first quantity(?: of some sizes)? is not above the starting level")
 
 
 def worst_first(look: list) -> list:
     """What an approver should read first: goods that will not come. And a small thing that many lines share is said once, last."""
-    small = [m["what"] for x in look if (m := SMALL.match(x))]      # one color may stand on a line for each of several clusters
+    small = [m for x in look if (m := SMALL.match(x))]
     if len(small) > 1:
-        look = [x for x in look if not SMALL.match(x)] + [f"The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: {named(sorted(set(small)))}. Each line says in how many stores."]
+        by: dict = {}                                        # one color may stand on a line for each of several clusters; a store of two of them gets it from one
+        for m in small:
+            by[m["what"]] = by.get(m["what"], 0) + int(m["stores"].replace(",", ""))
+        look = [x for x in look if not SMALL.match(x)] + [f"The first quantity of some sizes is not above the starting level, so the first reorder follows as soon as the goods arrive: {named(f'{what} in ' + many(k, 'store') for what, k in sorted(by.items()))}."]
     return sorted(look, key=lambda x: 0 if any(w in x for w in NOTHING_COMES) else 2 if SMALL.match(x) or x.startswith("The first quantity of some sizes") else 1)
 
 
@@ -866,9 +889,9 @@ def totals(lines: list, clusters: dict, options: dict | None = None) -> str:
         where = x.get("store") or f"{x['cluster']} ({many(len(clusters.get(x['cluster'], ())), 'store')})"
         if not x.get("store") and (got := (options or {}).get(x["cluster"])):
             most[where] = f" {options_said(*got)}."
-        by.setdefault(where, [0, 0, 0])[(ADD, OUT, FOLLOW).index(x["does"])] += 1
+        by.setdefault(where, (set(), set(), set()))[(ADD, OUT, FOLLOW).index(x["does"])].add(x["item"])      # a shoe planned in two colors is one item, as its stores' notices count it
     return "\n".join(f"{k}: " + ", ".join([f"{many(a, 'item')} {'joins' if a == 1 else 'join'}"] * bool(a) + [f"{many(b, 'item')} {'leaves' if b == 1 else 'leave'}"] * bool(b)
-                                       + [f"{many(c, 'item')} {'follows' if c == 1 else 'follow'} its cluster again"] * bool(c)) + "." + most.get(k, "") for k, (a, b, c) in sorted(by.items()))
+                                       + [f"{many(c, 'item')} {'follows' if c == 1 else 'follow'} its cluster again"] * bool(c)) + "." + most.get(k, "") for k, (a, b, c) in sorted((k, map(len, v)) for k, v in by.items()))
 
 
 SUBMITS = "This site submits its own requests from reorder levels: what the new levels call for is submitted too."
@@ -881,18 +904,22 @@ def how_ordered(submits: bool, drafts: bool) -> str:
     return f"{SUBMITS if submits else DRAFTS if drafts else BY_HAND} Approved after a day it names, what was due that day is done at once."
 
 
-def carried(pending: list, trouble: int, waits: int = 0, coming: int = 0) -> str:
-    """How far an approved change is, in words. ``pending`` the pairs not done yet, as (does, day); KEEP a store that orders the
+def carried(pending: list, trouble: int, waits: int = 0, coming: int = 0, requests: tuple = (0, 0), begun: bool = False) -> str:
+    """How far an approved change is, in words: *Under way* from its first drafted request or its first level on. ``pending`` the pairs not done yet, as (does, day); KEEP a store that orders the
     item already, looked at again on the day. ``waits`` the levels that wait for their first order, ``coming`` the lines
-    of first orders whose goods have not all arrived."""
-    orders = [x for x in (f"{many(coming, 'line')} of first orders not all arrived" if coming else "", f"{many(waits, 'level')} {'waits' if waits == 1 else 'wait'} for {'its' if waits == 1 else 'their'} first order" if waits else "") if x]
+    of first orders whose goods have not all arrived, ``requests`` (its requests that are still drafts, those submitted), ``begun`` a level has started or stopped."""
+    drafts, sent = requests if coming else (0, 0)
+    asked = (f"{many(sent, 'request')} submitted, {drafts:,} still {'a draft' if drafts == 1 else 'drafts'}" if drafts and sent else f"{many(drafts, 'request')} drafted for a buyer to submit" if drafts
+             else f"{many(sent, 'request')} submitted, goods still to come" if sent else "its first orders are still to be drafted" if coming else "")
+    orders = [x for x in (asked, f"{many(waits, 'level')} {'waits' if waits == 1 else 'wait'} for {'its' if waits == 1 else 'their'} first order" if waits else "") if x]
+    head = "Under way" if begun or drafts or sent else "Not yet"
     if orders and not pending:
-        return f"Not yet: {', '.join(orders)}."
+        return f"{head}: {', '.join(orders)}."
     if pending:
         first = {k: min(str(d) for w, d in pending if w == k) for k in {w for w, _d in pending}}
         words = [f"{what} on {said(first[k])}" for k, what in ((JOIN, "reorder levels start"), (LEAVE, "ordering stops")) if k in first] or [f"the stores that order it already are looked at again on {said(first[KEEP])}"]
-        long = f"Not yet: {', '.join([' and '.join(words), *orders])}."
-        return long if len(long) <= 140 else long.replace("reorder levels", "levels").replace("not all arrived", "to come").replace("wait for their first order", "wait for them")      # the field holds 140: with both days it was cut inside a word
+        long, brief = (f"{head}: {', '.join([*orders[:1], ' and '.join(words), *orders[1:]])}." for orders, words in ((orders, words), ([x.replace(" for a buyer to submit", "").replace(", goods still to come", "") for x in orders[:1]], [x.replace("reorder levels", "levels") for x in words])))
+        return long if len(long) <= 140 else brief      # the field holds 140: with both days it was cut inside a word
     if trouble:
         return f"Not finished: {many(trouble, 'line')} could not be done: the store notices say why. Tried daily for {RETRY_DAYS} days; after that, make a new change."
     return "Carried out."

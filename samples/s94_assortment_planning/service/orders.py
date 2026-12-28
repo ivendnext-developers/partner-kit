@@ -5,7 +5,7 @@
                      each size is fixed on the store's notice, and what a warehouse must buy on the warehouse's own
     at the approval  ``draft_first``: one draft request a store to buy, one a warehouse to move from, and one a warehouse for what it
                      buys. **Drafts only: the app's user has no right to submit one**
-    once a day       ``follow_first``: what became of each. The day its goods have arrived, the item's reorder level may start
+    once a day, and after one has moved    ``follow_first``: what became of each. The day its goods have arrived, the item's reorder level may start
     POST /rng/start  *Start the levels now*, on a change or a notice: for a level whose first order was deleted, closed with none
                      delivered, or submitted with nothing arrived a week after its day. Nothing else starts it
     POST /rng/sizes  *Read the sizes*, on a size curve
@@ -18,23 +18,16 @@ import time
 
 import buy
 import rng
-from retailer import PRESS_S, REQUESTS, Late, Site, TenantError, batches, by_names, child, together
+from retailer import PRESS_S, REQUESTS, Late, Site, TenantError, Wrong, batches, by_names, child, together
 from trading import INVOICE, TILL
 
 FIRST = ["item", "ranged_item", "color", "does", "result", "waits", *(k for k in rng.NO_FIRST if k != "waits"), "request", "arrived"]
 MR, MRI, PO, POI = "Material Request", "Material Request Item", "Purchase Order", "Purchase Order Item"
 NOTICES = 5                          # notices read at once: up to a thousand lines each
+MOVED_S = 60                         # how long one pass goes on beginning to read changes again whose requests have moved
 KEEP_LOOK_DAYS = 14                  # what a person should look at stays this long on a change that is carried out
 SOLD_OFF_S, HALF = 600, 1200         # how long a reading of what was sold off answers; and the items' and the stores' names of its address, side by side
 FEW_STORES = 6                       # a size curve of this many stores is read while the planner waits
-
-
-class Wrong(Exception):
-    """What must be put right on the lines before the change can be sent."""
-
-    def __init__(self, lines: list):
-        super().__init__(len(lines))
-        self.lines = lines
 
 
 class FirstOrders:
@@ -319,7 +312,7 @@ class FirstOrders:
 
     def follow_first(self, door, site: Site, end: float) -> int:
         """Once a day, for each approved change with first orders that is not carried out yet."""
-        rows = door.rows(rng.CHANGE, ["name", "followed_on", "approved_on"], [["decided", "=", rng.YES], ["approved_on", "is", "set"], ["submit_by", "is", "set"], ["carried_out", "=", 0]])
+        rows = self.followed(door)
         for r in door.rows(rng.CHANGE, ["name"], [["carried_out", "=", 1], ["first_look", "is", "set"], ["followed_on", "<", (site.today - datetime.timedelta(days=KEEP_LOOK_DAYS)).isoformat()]]):
             door.update(rng.CHANGE, r["name"], {"first_look": ""})      # what to do today, of a change long done
         todo = sorted((r["name"], rng.day(r["approved_on"])) for r in rows if str(r.get("followed_on") or "")[:10] != site.today.isoformat())
@@ -329,7 +322,23 @@ class FirstOrders:
             self.follow_change(door, site, name, since)
         return len(todo)
 
-    def follow_change(self, door, site: Site, change: str, since: datetime.date) -> None:
+    @staticmethod
+    def followed(door) -> list:
+        return door.rows(rng.CHANGE, ["name", "followed_on", "approved_on", "modified"], [["decided", "=", rng.YES], ["approved_on", "is", "set"], ["submit_by", "is", "set"], ["carried_out", "=", 0]], order_by="modified asc")
+
+    def follow_moved(self, door, site: Site, end: float) -> int:
+        """Again within one pass, those of which a request was submitted, ordered or received since (``Site.touched``). After everything somebody waits for, and none is begun after a minute: a season's change of
+        hundreds of stores is a long read. The one saved longest ago first: reading it saves it, so the next pass goes on with the others."""
+        rows, stop, count = {r["name"]: rng.day(r["approved_on"]) for r in self.followed(door)}, min(end, time.monotonic() + MOVED_S), 0
+        moved = site.touched(MR, rng.FIELD, rows)
+        for name in (r for r in rows if r in moved):
+            if time.monotonic() > stop:
+                break
+            self.follow_change(door, site, name, rows[name], again=True)
+            count += 1
+        return count
+
+    def follow_change(self, door, site: Site, change: str, since: datetime.date, again: bool = False) -> None:
         """A few notices at a time: a season's change has a hundred thousand lines."""
         t, today, arrived, undrafted = rng.NOTICE_LINE, site.today, False, False
         for names in self.notices(door, change):
@@ -354,7 +363,7 @@ class FirstOrders:
                     new.append((p["notice"], p["line"], now))
             self.put_lines(door, new)
             self.no_longer_ranged(door, site, names)
-        door.update(rng.CHANGE, change, {"followed_on": today.isoformat(), **({"begun": 1} if arrived else {}), **({"to_draft": 1} if undrafted else {})})      # goods are in a store: it can be canceled no more
+        door.update(rng.CHANGE, change, {"followed_on": today.isoformat(), **({"begun": 1} if arrived else {}), **({"to_draft": 1} if undrafted and not again else {})})      # goods are in a store: it can be canceled no more
         self.look_again(door, site, change)
 
     @staticmethod
@@ -403,7 +412,7 @@ class FirstOrders:
         (c,) = door.rows(rng.CHANGE, ["approved_on", "submit_by"], [["name", "=", change]])
         late = (rng.day(c["approved_on"]) - by).days if (by := rng.day(c.get("submit_by"))) and c.get("approved_on") else 0
         look = buy.to_look_at(rows, called, today, lambda p: book.first_day(p["store"], p["ranged_item"], today, p.get("color") or ""), late)
-        door.update(rng.CHANGE, change, {"first_look": look and f"{look}\n{self.as_read(site)}"})      # read once a day: what was submitted since still stands in it
+        door.update(rng.CHANGE, change, {"first_look": look and f"{look}\n{self.as_read(site)}"})      # what was submitted in the minutes since still stands in it
         self.how_far(door, change)
 
     # ---- a person's press ----------------------------------------------------------------------------------------------------------

@@ -8,11 +8,12 @@ file of its own; ``send.py`` holds the sums and the words.
     POST /rng/api/out_work            works it out: reads the stores' sales, then stock, and splits each item. The page asks again until it is done
     POST /rng/api/out_show · out_stores    the allocation and its items; the stores of the items on the screen
     POST /rng/api/out_who             what each store gets of the whole delivery and, where it gets nothing, why: read before it is sent
+    POST /rng/api/out_picks           the warehouse's list: a line for each store, item, color and size, read as it is copied
     POST /rng/api/out_set             what a person typed or ticked; the items it is about come back
     POST /rng/api/out_send            *Send to the warehouse*
     in the pass   ``send_out``        what was sent under Actions, or cut off: the warehouse's stock is read again, and a draft transfer made for each store.
                                       **Drafts only: the app's user has no right to submit one**
-                  ``follow_out``      once a day: what became of each transfer
+                  ``follow_out``      once a day, and after a transfer has moved: what became of each
                   ``canceled_out``    the drafts of a canceled allocation go; one already submitted is named
 """
 
@@ -30,13 +31,14 @@ from retailer import Late, Site, TenantError, by_names, child, together
 SE, SED = "Stock Entry", "Stock Entry Detail"
 ITEMS_MAX = 500                      # items in one allocation, each size one
 STORE_ROWS = 1500                    # stores' lines in one save
+PICKS_MAX = 10_000                   # lines of the warehouse's list: a store and a size each
 AT_ONCE = 60                         # items worked out together: their stock is read in one go
 WORK_S, REPORT_MOST_S, SEND_S = 18.0, 40.0, 25.0      # one call of the page starts new work for this long; the load balancer waits 60 seconds
 CLAIM_S = 900                        # the longest a pass lives: a claim older than this was left by one that died
 SAID = 100                           # items said by name on the allocation
 DUE_DAYS = 60                        # how long a day that has passed is said
 KEEP_DAYS = 400                      # how long the items of a finished allocation stay
-HEAD = ["name", "allocation_title", "warehouse", "receipt", "share_by", "workflow_state", "asked_by", "worked", "read_on", "decided", "drafting", "checked", "drafted_on", "canceled_on", "carried_out", "how_far", "needs_look", "shared_again", "weights", "rest_on", "creation", "modified"]
+HEAD = ["name", "allocation_title", "warehouse", "receipt", "share_by", "workflow_state", "asked_by", "worked", "read_on", "decided", "drafting", "checked", "drafted_on", "canceled_on", "carried_out", "followed_on", "how_far", "needs_look", "shared_again", "weights", "rest_on", "creation", "modified"]
 ITEM = ["name", "allocation", "item", "item_name", "style", "style_name", "color", "size", "place", "item_group", "from_receipt", "received", "available", "send_percent", "send_now", "send_typed", "least", "most", "in_cases", "case_size", "case_unit", "goes_out", "stays", "wrong", "short", "placed_all", "even", "worked_at"]
 STORE = ["store", "ticked", "a_week", "has", "coming", "most", "gets", "typed", "ends_with", "note"]
 TYPED = ("send_percent", "send_now", "least", "most", "in_cases")
@@ -308,6 +310,16 @@ class SendToStores:
         rows = [[s, rng.num((r := {**(got.get(s) or {}), "note": notes.get(s)}).get("gets")), rng.num(r.get("has")), rng.num(r.get("coming")), send.nothing_why(r)] for s in sorted(shops | set(got))]
         return {"rows": sorted(rows, key=lambda r: (-r[1], r[0])), "said": send.nothing_said([(r[0], r[4]) for r in rows])}
 
+    def page_out_picks(self, door, seen, body: dict) -> dict:
+        """What the warehouse picks by: [[a store, the item, its color, its size, its code, how many]], a store at a time, each item's sizes in their own order. Read when it is asked for: a large chain's are a hundred thousand lines."""
+        self.may_send(seen)
+        doc, t = self.head(door, rng.text(body.get("name"))), rng.ALLOCATION_STORE
+        items, lines = together([lambda: self.load(door, doc["name"]), lambda: door.rows(rng.ALLOCATION_ITEM, ["item", f"{child(t, 'store')} as store", f"{child(t, 'gets')} as gets"], [["allocation", "=", doc["name"]], [t, "gets", ">", 0]], limit=PICKS_MAX + 1)])
+        if len(lines) > PICKS_MAX:
+            refuse(f"This delivery is more than {PICKS_MAX:,} lines, too many to copy. Each store's transfer lists its own.")
+        about = {x["item"]: (send.shoe(x), rng.text(x.get("color")), k, rng.text(x.get("size"))) for k, x in enumerate(items)}
+        return {"list": [[s, name, color, size, i, q] for s, (name, color, _k, size), i, q in sorted((r["store"], about[r["item"]], r["item"], rng.num(r["gets"])) for r in lines if r["item"] in about)]}
+
     @staticmethod
     def names_of(body: dict) -> list:
         return [x for x in body.get("items") or [] if isinstance(x, str)][:100]
@@ -545,18 +557,21 @@ class SendToStores:
     # ---- what became of them -----------------------------------------------------------------------------------------------------
 
     def follow_out(self, door, site: Site, end: float) -> int:
-        """Once a day, for each allocation whose transfers are not all in."""
-        todo = door.rows(rng.ALLOCATION, HEAD, [["drafted_on", "is", "set"], ["carried_out", "=", 0], ["canceled_on", "is", "not set"], ["followed_on", "<", site.today.isoformat()]])
+        """For each allocation whose transfers are not all in: once a day, and again within one pass of a transfer of it that moved."""
+        todo = door.rows(rng.ALLOCATION, HEAD, [["drafted_on", "is", "set"], ["carried_out", "=", 0], ["canceled_on", "is", "not set"]])
+        today = lambda d: str(d.get("followed_on") or "")[:10] >= site.today.isoformat()      # noqa: E731
+        moved = site.touched(SE, rng.SENT_FROM, [d["name"] for d in todo if today(d)])
+        todo = [d for d in todo if not today(d) or d["name"] in moved]
         for doc in todo:
             if time.monotonic() > end:
                 raise Late
-            if any(send.REFUSED in rng.text(r.get("state")) for r in door.doc(rng.ALLOCATION, doc["name"]).get("transfers") or []):
-                self.draft_out(door, site, doc, end)         # one the site refused is tried again
+            if not today(doc) and any(send.REFUSED in rng.text(r.get("state")) for r in door.doc(rng.ALLOCATION, doc["name"]).get("transfers") or []):
+                self.draft_out(door, site, doc, end)         # one the site refused is tried again the next day
             self.follow_one(door, site, doc)
         return len(todo)
 
     def as_read(self, site: Site) -> str:
-        """The site is read once a day, and what was read then is said with its time: 10 drafts stood on a delivery whose first five were submitted by then."""
+        """What was read is said with its time: 10 drafts stood on a delivery whose first five were submitted by then."""
         now = datetime.datetime.fromtimestamp(self.now(), site.zone)
         return f"Read at {now:%H:%M} on {rng.said(now.date())}."
 

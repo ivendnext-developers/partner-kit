@@ -4,7 +4,7 @@
 window.rngBuy = function (P) {
   "use strict";
   var S = P.S, $ = P.$, make = P.make, put = P.put, n = P.n, many = P.many, said = P.said, button = P.button, option = P.option, note = P.note;
-  var SAME = "The same for each store", SHARED = "By share", WEEKS = "weeks", AT_ONCE = 40;      /* items whose figures are asked for in one call */
+  var SAME = "The same for each store", SHARED = "By share", WEEKS = "weeks", SIMILAR = "The similar item's weekly sales", AT_ONCE = 40;      /* items whose figures are asked for in one call */
   var B = { rows: [], figs: {}, parts: {}, open: null, at: "", job: 0, asking: 0, packing: null, q: "", curves: null, way: SAME, rule: "", buys: {}, orders: {}, beside: 0, held: {}, lost: "" }, table;      /* way, rule: what she picked last, which the next empty lines open on; buys: what each item would buy, by month */
 
   function tell(words, bad) {      /* said where she looks: in the open dialog, which stands over the page, else as the page says things */
@@ -12,8 +12,11 @@ window.rngBuy = function (P) {
   }
   function n2(v) { return Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }); }      /* a slow one sells 0.14 a week */
   /* What she typed or picked and the site has not answered yet, line by line, oldest first. It stands on the screen over whatever comes back meanwhile: on a hosted service a save takes ten seconds, and 240 for a cluster had come back as 240 a store. */
+  var FIGURES = ["share_rule", "share_by", "least_a_store", "most_a_store", "held_back"];      /* what a total is shared by, on its line; a rule on the page holds its name and the four, in this order */
+  function ruleOf(name) { return (S.buy && S.buy.rules || []).filter(function (x) { return x[0] === name; })[0] || []; }
   function held(name) { return B.held[name] || (B.held[name] = []); }
-  function lay(r, set) { for (var k in set) if (k === "first_order") { r.first = set[k] === "None" ? 0 : 1; r.shared = set[k] === SHARED ? 1 : 0; } else r[k] = set[k]; }
+  function lay(r, set) { if (set.share_rule) ruleOf(set.share_rule).forEach(function (v, i) { if (i && !(FIGURES[i] in set)) r[FIGURES[i]] = v; });      /* its four figures come with it, before the site answers: the next color typed meanwhile takes them */
+    for (var k in set) if (k === "first_order") { r.first = set[k] === "None" ? 0 : 1; r.shared = set[k] === SHARED ? 1 : 0; } else r[k] = set[k]; }
   function wears(r) { held(r.name).forEach(function (h) { lay(r, h.set); }); }
   function counted(name) { return held(name).filter(function (h) { return h.set.first_order; }).pop(); }      /* the last of them that says how many */
   function byName(name) { return B.rows.filter(function (r) { return r.name === name; })[0]; }
@@ -157,14 +160,19 @@ window.rngBuy = function (P) {
   function offSeason(r) {      /* six weeks of a sandal at the pace of October: its first day, a year before, is not in the days compared, and it is not about to join */
     var d = r.from_date && new Date(r.from_date + "T00:00:00Z"), from = new Date(S.buy.from + "T00:00:00Z"), to = new Date(S.buy.to + "T00:00:00Z"); if (!d || (d - to) / 864e5 < 45) return false; d = new Date(+d - 364 * 864e5); return d < from && (from - d) / 864e5 > 14 || d > to;
   }
-  function heldOf(r, set) { var rule = (S.buy.rules || []).filter(function (x) { return x[0] === set.share_rule; })[0]; return rule ? rule[4] : r.held_back; }
+  function bare(r) { return !FIGURES.some(function (k) { return r[k]; }); }
+  function figures(r) { var o = {}; FIGURES.forEach(function (k) { o[k] = r[k] || (k === "share_rule" || k === "share_by" ? "" : 0); }); return o; }
+  function sisters(r) { return !r.color ? [] : B.rows.filter(function (x) { return x !== r && x.item === r.item && x.color && x.first && x.shared; }); }      /* the other colors of its style here that share a total */
+  function heldOf(r, set) { if (set.held_back != null) return set.held_back; var rule = (S.buy.rules || []).filter(function (x) { return x[0] === set.share_rule; })[0]; return rule ? rule[4] : r.held_back; }
   function now(r) { return r.shared ? r.share_total : r.a_store_gets; }      /* what its box holds: each store's, or the cluster's total */
   function ruled(r) {      /* the figures a total is shared by, in a few words */
     var least = r.least_a_store, most = r.most_a_store;
-    return [r.share_rule, least && most ? n(least) + " to " + n(most) : least ? "at least " + n(least) : most ? "at most " + n(most) : "", r.held_back ? n(r.held_back) + "% held back" : ""].filter(Boolean).join(", ") || "By what each store sells";
+    return [r.share_rule, !r.share_rule && r.share_by === SIMILAR ? "by the similar item's sales" : "", least && most ? n(least) + " to " + n(most) : least ? "at least " + n(least) : most ? "at most " + n(most) : "", r.held_back ? n(r.held_back) + "% held back" : ""].filter(Boolean).join(", ") || "By what each store sells";
   }
-  function total_(r, q) {      /* a total, with the rule she picked last where the line has no figures of its own */
-    var set = { first_order: SHARED, share_total: q }; if (B.rule && !r.share_rule && !r.share_by && !r.least_a_store && !r.most_a_store && !r.held_back) set.share_rule = B.rule; return set;
+  function total_(r, q) {      /* a total. A color's first takes the figures its style's last color here is shared by, the part held back too, and says so; else the rule she picked last, where the line has none of its own */
+    var set = { first_order: SHARED, share_total: q }, like = r.first && r.shared || !bare(r) ? null : sisters(r).filter(function (x) { return !bare(x); }).sort(function (a, b) { return (b.name === B.ruled) - (a.name === B.ruled); })[0]; if (!like) { if (B.rule && bare(r)) set.share_rule = B.rule; return set; }
+    var f = figures(like), rule = ruleOf(like.share_rule), four = FIGURES.slice(1); if (like.share_rule && (four.every(function (k) { return !like[k]; }) || rule.length && four.every(function (k, i) { return i ? (rule[i + 1] || 0) === (like[k] || 0) : (rule[1] === SIMILAR) === (like[k] === SIMILAR); }))) { set.share_rule = like.share_rule; return set; }      /* the rule as it stands, or one a sheet named and nobody filled in yet: its name brings its figures */
+    for (var k in f) set[k] = f[k]; ivnKit.toast(title(r) + " is shared as " + like.color + " is: " + ruled(like) + "."); return set;
   }
   function none_() { return { first_order: "None", a_store_gets: 0, share_total: 0 }; }      /* neither figure stands behind an empty box */
   function quantity(r, v) {
@@ -302,14 +310,20 @@ window.rngBuy = function (P) {
   function plain(r, w) { var t = title(r) + ": "; if (w.indexOf(t) !== 0) return w; w = w.slice(t.length); return w.charAt(0).toUpperCase() + w.slice(1); }      /* the dialog's title names the item already */
   function words(list) { return list.filter(function (s) { return s[1]; }).map(function (s) { return s[0] + ": " + s[1]; }).join(", "); }
   function shareOf(r, full, off) {      /* a total: the rule, its figures on this line, and what each store gets */
-    var box = make("div", "ivn-stack rng-packs"), line = make("div", "rng-shares"), rules = S.buy.rules || [], names = [["", "None"]].concat(rules.map(function (x) { return [x[0], x[0]]; })), set = function (k) { return function (v) { var s = {}; s[k] = v; save(r, s); }; };
+    var box = make("div", "ivn-stack rng-packs"), line = make("div", "rng-shares"), rules = S.buy.rules || [], names = [["", "None"]].concat(rules.map(function (x) { return [x[0], x[0]]; })), set = function (k) { return function (v) { var s = {}; s[k] = v; B.ruled = r.name; save(r, s); if (sisters(r).length) dialog(); }; }, mine = JSON.stringify(figures(r)), apart = off ? [] : sisters(r).filter(function (x) { return JSON.stringify(figures(x)) !== mine; });
     if (r.share_rule && !rules.some(function (x) { return x[0] === r.share_rule; })) names.push([r.share_rule, r.share_rule]);
     box.appendChild(make("h3", "ivn-label", "How the total is shared"));
     line.appendChild(field("Total for the cluster", number(r.share_total, function (v) { quantity(r, v); }, off)));
-    line.appendChild(field("Share rule", pick(names, r.share_rule, function (v) { B.rule = v; save(r, { share_rule: v }); }, off)));
-    line.appendChild(field("Share by", pick([["", "This category's weekly sales"], ["The similar item's weekly sales", "The similar item's weekly sales"]], r.share_by === "The similar item's weekly sales" ? r.share_by : "", set("share_by"), off)));
+    line.appendChild(field("Share rule", pick(names, r.share_rule, function (v) { B.rule = v; B.ruled = r.name; save(r, { share_rule: v }); }, off)));
+    line.appendChild(field("Share by", pick([["", "This category's weekly sales"], [SIMILAR, SIMILAR]], r.share_by === SIMILAR ? r.share_by : "", set("share_by"), off)));
     [["Least a store", "least_a_store"], ["Most a store", "most_a_store"], ["Held back, %", "held_back"]].forEach(function (x) { line.appendChild(field(x[0], number(r[x[1]], set(x[1]), off))); });
     box.appendChild(line); box.appendChild(make("p", "ivn-help", rules.length ? "A rule fills in the four figures beside it. Type over them for this line alone. The next totals you type take the rule you picked last." : "To use the same figures again, make a rule under Share rule: open Planning and press Set-up."));
+    if (apart.length) {      /* given before this color's figures were: nothing sends them otherwise without a word */
+      var ask_ = make("div", "ivn-row rng-info"); ask_.appendChild(make("span", "", apart.map(function (x) { return x.color + ": " + (bare(x) ? "nothing held back, by what each store sells" : ruled(x)); }).join(". ") + "."));
+      if (bare(r)) ask_.appendChild(press("Share this color as " + apart[0].color + " is", function () { save(r, figures(apart[0])); dialog(); }));      /* the one she forgot: it takes the figures, and never takes them away */
+      else ask_.appendChild(press("Share " + apart.map(function (x) { return x.color; }).join(" and ") + " as this color is", function () { apart.forEach(function (x) { save(x, figures(r)); }); dialog(); }));
+      box.appendChild(ask_);
+    }
     if (full && full.share.length) {
       var t = make("table", "rng-by"), h = make("tr"), scroll = make("div", "rng-by-box"); ["Store", "Sells a week", "Gets"].forEach(function (x, i) { h.appendChild(make("th", i ? "is-num" : "", x)); }); t.appendChild(h);
       full.share.forEach(function (s) { var tr = make("tr"), td = make("td", "", s[0]); td.dir = "auto"; tr.appendChild(td); [s[1], s[2]].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); t.appendChild(tr); });

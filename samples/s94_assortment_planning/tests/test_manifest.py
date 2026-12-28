@@ -234,6 +234,18 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([k for k in ("against_budget", "budget_on") if k not in self.f[rng.CHANGE]], [])
         self.assertNotIn(rng.BUDGET, {w["document_type"] for w in self.m["workflows"]})      # nobody says yes before something happens: the retailer may add a workflow of its own
 
+    def test_the_approvers_form_opens_on_what_it_does_and_costs(self):
+        """Pairs, cost and budget stood two screens down, under dates and ticks."""
+        order = [f["fieldname"] for f in self.d[rng.CHANGE]["fields"]]
+        first = order[:order.index("sec_budget")]
+        self.assertLessEqual({"change_title", "reason", "how_far", "totals", "against_budget", "first_orders", "submit_by", "first_look"}, set(first))
+        self.assertFalse({"starting_range", "start_levels", "sales_from", "sales_to", "starts_on", "stops_on"} & set(first))
+        self.assertTrue(all(x in ("change_title", "reason") or self.f[rng.CHANGE][x].get("depends_on") for x in first if x != "col_top"))      # a new change opens on its name, with nothing empty under it
+
+    def test_the_day_of_the_rest_promises_a_mail_only_where_one_goes(self):
+        said = self.f[rng.ALLOCATION]["rest_on"]["description"]
+        self.assertIn("If it is a later day than the one it was sent on, planners and readers also get a mail", said)
+
     def test_no_code_name_is_read_by_a_person(self):
         words = self.m["translations"][0]["words"]
         names = set(self.d) | {rng.PREFIX, PLANNER, APPROVER, READER} | {x["name"] for k in ("notifications", "number_cards") for x in self.m[k]} | {x["rule_name"] for x in self.m["save_rules"]}

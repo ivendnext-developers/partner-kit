@@ -103,6 +103,12 @@ class DeliverTest(unittest.TestCase):
         self.assertEqual([r.split("\t") for r in out["clip"].split("\n")], [["Spring", "Gets in all", "Has of these", "Coming", "Why nothing"], ["Pier 9", "38", "0", "2", ""], ["Airport", "4", "5", "0", ""], ["All stores", "42", "5", "2"], ["Stays at the warehouse", "2"]])
         self.assertEqual(out["copies"], 1)
 
+    def test_the_warehouses_list_is_copied_a_line_for_each_size(self):
+        picks = {"state": "ok", "list": [["Airport", "TR2", "Slate", "9", "TR2-S-9", 1], ["Airport", "TR2", "Slate", "10", "TR2-S-10", 3], ["Pier 9", "TR2", "Slate", "10", "TR2-S-10", 38]]}
+        out = self.run_(OPENED, ["click", "who-list"], rest=450, out_who=self.WHO, out_picks=picks)
+        rows = [r.split("\t") for r in out["clip"].split("\n")]
+        self.assertEqual(rows[:3] + [rows[4]], [["Store", "Item", "Color", "Size", "Code", "Units"], ["Airport", "TR2", "Slate", "9", "TR2-S-9", "1"], ["Airport", "TR2", "Slate", "10", "TR2-S-10", "3"], ["All stores", "", "", "", "", "42"]])
+
     def test_what_the_warehouse_has_none_of_is_said(self):
         out = self.run_(["click", "from-here"], ["choose", "group", "Shoes"], out_goods={**GOODS, "goods": [[*GOODS["goods"][0], "11, 12"]], "none": [["Isla Wedge", 9], ["Sock", 1]]})
         self.assertEqual(out["none"], "Nothing to send of Isla Wedge (in the range of 9 stores), Sock (in the range of 1 store): none is in stock here, or all of it is asked for.")

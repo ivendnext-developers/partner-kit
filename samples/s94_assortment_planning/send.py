@@ -162,6 +162,11 @@ def again(x: dict, there: float, has: dict) -> str:
     return " ".join([*full, f"{called(x)}: {amount(x, there)} can be sent now, not {amount(x, need)}. Shared again" + (f", with no least of {amount(x, least)}" if least and not x["least"] else "") + (", the figures typed by hand too, since they no longer fit" if dropped else "") + f": {who}."])
 
 
+def shoe(x: dict) -> str:
+    """Trail Runner 2: what the box says, its color and its size told beside it"""
+    return text(x.get("style_name")) if text(x.get("style")) not in ("", x["item"]) and text(x.get("style_name")) else called(x)
+
+
 def called(x: dict) -> str:
     """Trail Runner 2, Slate 10"""
     return text(x.get("item_name")) or x["item"]

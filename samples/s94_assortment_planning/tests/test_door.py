@@ -35,6 +35,12 @@ class DoorTest(unittest.TestCase):
             self.addCleanup(s.shutdown)
         self.door = app.Tenant(f"http://127.0.0.1:{self.servers[0].server_port}", "key", "secret")
 
+    def test_a_report_moved_to_the_background_is_still_run_now(self):
+        """One slow run by anybody, and iVendNext answers no rows from then on, unless they are asked for."""
+        self.replies = [(200, {}, {"message": {"result": [{"item_code": "A"}, ["Total"]]}})]
+        self.assertEqual(self.door.report("Reorder Levels by Store", {"store": ["Oak"]}), [{"item_code": "A"}])
+        self.assertEqual(json.loads(self.asked[0][3]), {"report_name": "Reorder Levels by Store", "filters": {"store": ["Oak"]}, "ignore_prepared_report": 1})
+
     def test_two_saves_that_met_are_sent_again(self):
         self.replies = [(500, {}, {"exc_type": "QueryDeadlockError"}), (200, {}, {"data": {"name": "N"}})]
         self.assertEqual(self.door.insert("Store Range Notice", {"store": "A"}), {"name": "N"})

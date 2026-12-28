@@ -284,12 +284,12 @@ class RequestTest(unittest.TestCase):
     def test_the_header_names_no_store_and_the_title_the_day(self):
         got = buy.body(buy.TO_BUY, "", "Oak Street", "Ace", [self.pair("TR2-9"), self.pair("OAT", first_qty=36, first_unit="Case", first_factor=12, first_submit="2027-02-20")], "Spring launch", "RNG-1", TODAY)
         self.assertNotIn("set_warehouse", got)
-        self.assertEqual((got["title"], got["schedule_date"]), ("Submit by 20 Feb 2027: Oak Street, Spring launch", "2027-03-01"))
+        self.assertEqual((got["title"], got["schedule_date"]), ("Oak Street: submit by 20 Feb 2027, Spring launch", "2027-03-01"))
         self.assertEqual(got["items"][1], {"item_code": "OAT", "qty": 3, "uom": "Case", "conversion_factor": 12, "warehouse": "Oak Street", "schedule_date": "2027-03-01"})
 
     def test_a_day_that_has_passed_is_today(self):
         got = buy.body(buy.TO_BUY, "", "Oak Street", "Ace", [self.pair("TR2-9", first_by="2027-02-01", first_submit="2027-01-20")], "Late", "RNG-1", TODAY)
-        self.assertEqual((got["title"], got["schedule_date"], got["items"][0]["schedule_date"]), ("Submit by 12 Feb 2027: Oak Street, Late", "2027-02-12", "2027-02-12"))
+        self.assertEqual((got["title"], got["schedule_date"], got["items"][0]["schedule_date"]), ("Oak Street: submit by 12 Feb 2027, Late", "2027-02-12", "2027-02-12"))
 
     def test_five_hundred_lines_a_request_and_one_for_each_warehouse_it_is_moved_from(self):
         ps = [self.pair(f"I{i:04}") for i in range(1201)] + [self.pair("MOVED", first_kind=buy.TO_MOVE, first_from="Central")]
