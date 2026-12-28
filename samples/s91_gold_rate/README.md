@@ -92,7 +92,7 @@ python3 service/app.py --pass service/.env.local    # every minute
 
 ### 0.1.2
 
-- **Test connection says when the site refuses the app's key.** The check answers from what the last pass kept, so nothing shows at the till on the day itself, but the next day's prices are never written; the test still said *Passed*. It now reads what a pass reads (`readable` in `service/app.py`) and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. The test writes nothing, so a lost right to write does not show, nor does a *Read* on Item taken away. A sale's answer has not changed.
+- **Test connection says when the site refuses the app's key.** The check answers from what the last pass kept, so nothing shows at the till on the day itself, but the next day's prices are never written, and from then on the check refuses gold, whatever *When the service is down* says; the test still said *Passed*. It now reads what a pass reads (`readable` in `service/app.py`) and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. The test writes nothing, so a lost right to write does not show, nor does a *Read* on Item taken away. A sale's answer has not changed.
 - The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/contracts`. The manifest is unchanged.
 
 ### 0.1.1
