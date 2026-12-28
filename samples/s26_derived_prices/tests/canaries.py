@@ -213,6 +213,7 @@ CANARIES = [
     ("reconcile names a lost end date", S, '("valid_upto", "end date differs"), ', "", "test_s26.Reconcile.test_each_planted_fault_is_named"),
     ("the manifest names a rule by its name", "manifest.json", '"autoname": "field:rule_name"', '"autoname": "hash"',
      "test_manifest.Manifest.test_a_rule_is_named_by_its_short_name"),
+    ("a site that is down holds up no other", "service/app.py", "AT_ONCE = 16 ", "AT_ONCE = 1 ", "test_service.Hosted.test_sites_that_do_not_answer_hold_up_no_other"),
 ]
 
 

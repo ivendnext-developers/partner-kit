@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import threading
 import time
 import unittest
 
@@ -210,6 +211,110 @@ class PassTest(Case):
         out = svc.pass_all(900)
         self.assertEqual((out["new.example"], out["odd.example"], out["away.example"], out["good.example"]), ({"state": "not_set_up"}, {"error": "KeyError"}, {"error": "GET -> URLError"}, {"night": 1}))
         self.assertEqual(good.t[mdp.PLAN][name]["on_hand"], 10)
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take their first call and say nothing until the third retailer's pass is over. A pass that starts meanwhile
+        serves the third again and leaves those two alone."""
+        over, gone, waited, claims, out = threading.Event(), threading.Event(), [], {}, {}
+        name = self.d.plan("P", ["Duluth"], [("2027-01-04", 50)], ["CAP"], last="2027-01-31")
+
+        class Shops:
+            def sites(self):
+                return ["a.example", "b.example", "c.example"]
+
+            def get(self, site):
+                return {"url": site, "secrets": {"user:x": "k:s"}}
+
+            def claim(self, n, now, _stale):
+                return claims.setdefault(n, now) == now
+
+            def delete(self, n):
+                claims.pop(n)
+                if n == "pass|c.example":
+                    gone.set()
+
+        class Silent:
+            def rows(self, *a, **k):
+                waited.append(over.wait(10))
+                raise app.TenantError("GET -> TimeoutError")
+        svc = app.Service({"IVN_LIBRARY_APP": "acme_mdp", "MDP_PREFIX": "PP MDP"}, store=Shops(), tenants=lambda url, key: self.d if url == "c.example" else Silent(), now=lambda: at(2026, 12, 28, 9))
+        first = threading.Thread(target=lambda: out.update(svc.pass_all(900)))
+        first.start()
+        self.assertTrue(gone.wait(5), "the third retailer waited for the two that do not answer")
+        self.assertEqual(self.d.t[mdp.PLAN][name]["on_hand"], 10)
+        self.assertEqual(svc.pass_all(900), {"c.example": {}})
+        over.set()
+        first.join()
+        self.assertEqual((waited, out), ([True, True], {"a.example": {"error": "GET -> TimeoutError"}, "b.example": {"error": "GET -> TimeoutError"}, "c.example": {"night": 1}}))
+        self.assertEqual(claims, {})
+
+    def test_two_plans_are_worked_at_once_whoever_they_are(self):
+        """Five retailers' nights fall at one hour, and a large plan's reads fill much memory: two are in hand at a time, and all five are done."""
+        now, most, lock = [0], [0], threading.Lock()
+
+        def night(door, site, name, end):
+            with lock:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            time.sleep(0.05)
+            with lock:
+                now[0] -= 1
+        svc = self.many(dict.fromkeys("abcde", 1), [])
+        svc._night = night
+        self.assertEqual(svc.pass_all(900), {f"{n}.example": {"night": 1} for n in "abcde"})
+        self.assertEqual(most[0], 2)
+
+    def test_two_long_lists_hold_up_no_other(self):
+        """Two retailers with many plans have both places: the third is left to the next pass, its claim freed while they still work."""
+        was, app.ROOM_S = app.ROOM_S, 0.1
+        self.addCleanup(setattr, app, "ROOM_S", was)
+        freed, over, both = [], threading.Event(), threading.Barrier(3)
+        svc = self.many({"a": 3, "b": 3, "c": 1}, freed)
+        first = []
+
+        def night(door, site, name, end):
+            if door not in first:
+                first.append(door)
+                if len(first) <= 2:
+                    both.wait(5)
+                    self.assertTrue(over.wait(5))
+        svc._night, delete = night, svc.store.delete
+        real = svc.pass_site
+
+        def pass_site(door, seconds):
+            if door is svc.doors["c.example"]:
+                both.wait(5)                                 # it comes once the other two have a place each
+            return real(door, seconds)
+
+        def released(name):
+            delete(name)
+            over.set()
+        svc.pass_site, svc.store.delete = pass_site, released
+        out = svc.pass_all(900)
+        self.assertEqual((freed[0], out), ("pass|c.example", {"a.example": {"night": 3}, "b.example": {"night": 3}, "c.example": {"later": 1}}))
+
+    def many(self, plans: dict, freed: list):
+        """The hosted service over ``{retailer: how many plans of its are due}``; ``freed``: the claims, as they are freed."""
+        doors = {f"{n}.example": Door(mdp, app, TODAY) for n in plans}
+        for n, count in plans.items():
+            for _ in range(count):
+                doors[f"{n}.example"].plan("P", [], [], [], last="2027-01-31")
+
+        class Shops:
+            def sites(self):
+                return list(doors)
+
+            def get(self, site):
+                return {"url": site, "secrets": {"user:x": "k:s"}}
+
+            def claim(self, *a):
+                return True
+
+            def delete(self, name):
+                freed.append(name)
+        svc = app.Service({"IVN_LIBRARY_APP": "acme_mdp", "MDP_PREFIX": "PP MDP"}, store=Shops(), tenants=lambda url, key: doors[url], now=lambda: at(2026, 12, 28, 9))
+        svc.doors = doors
+        return svc
 
     def test_the_librarys_copy_must_say_its_prefix(self):
         with self.assertRaises(SystemExit):

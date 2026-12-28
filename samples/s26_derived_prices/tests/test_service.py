@@ -4,10 +4,12 @@ state and frees every claim it took.
     python3 -m unittest discover -s samples/s26_derived_prices/tests -p 'test_*.py'
 """
 
+import functools
 import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -29,6 +31,11 @@ class Hosted(unittest.TestCase):
 
     def tearDown(self):
         S.use_prefix("PP DPL")
+
+    def patch(self, *what):
+        p = mock.patch.object(*what)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_it_refuses_to_start_without_its_prefix_or_its_app(self):
         with self.assertRaises(SystemExit):
@@ -95,6 +102,7 @@ class Hosted(unittest.TestCase):
         for s in "abcd":
             self.store.put(f"{s}.example", {"url": f"https://{s}.example", "secrets": {"user:x": "k:s"}})
         svc, clock = A.Service(self.conf, store=self.store), [0.0]
+        self.patch(A, "AT_ONCE", 1)                          # more retailers than one pass serves side by side
 
         def one(site, record):
             clock[0] += A.SHARE                              # each has a share's worth of work
@@ -104,6 +112,61 @@ class Hosted(unittest.TestCase):
             first = svc.pass_all(900)
         self.assertEqual(len(first), 3)                      # 720 of 900 seconds: the fourth waits for the next call
         self.assertFalse([k for k in json.load(open(os.path.join(self.tmp, "shops.json"))) if "|" in k])
+
+    def many(self, shops_: dict):
+        """The hosted service over ``{site: its shop}``."""
+        for n in shops_:
+            self.store.put(n, {"url": n, "secrets": {"user:x": "k:s"}})
+        for at, name, new in ((S, "Shop", lambda api: shops_[api.base]), (A.F, "DoorFeed", lambda api: NoEvents())):
+            self.patch(at, name, new)
+        return A.Service(self.conf, store=self.store)
+
+    def test_sites_that_do_not_answer_hold_up_no_other(self):
+        """Two sites take their first call and say nothing until the third retailer's pass is over. A pass that starts meanwhile
+        serves the third again and leaves those two alone."""
+        over, gone, waited, good = threading.Event(), threading.Event(), [], FakeShop([rule()])
+        good.put("BUY", "A", 10.0)
+
+        class Silent:
+            def rules(self):
+                waited.append(over.wait(10))
+                raise A.F.FeedError("unreachable: timed out")
+        svc, out, delete = self.many({"a.example": Silent(), "b.example": Silent(), "c.example": good}), {}, self.store.delete
+
+        def released(name):
+            delete(name)
+            if name == "pass|c.example":
+                gone.set()
+        self.store.delete = released
+        self.patch(A.random, "shuffle", lambda sites: None)      # the two silent ones come first
+        first = threading.Thread(target=lambda: out.update(svc.pass_all(60)))
+        first.start()
+        self.assertTrue(gone.wait(5), "the third retailer waited for the two that do not answer")
+        self.assertEqual(good.sells("A"), "15.00")
+        self.assertEqual(sorted(svc.pass_all(60)), ["c.example"])
+        over.set()
+        first.join()
+        self.assertEqual((waited, sorted(out), out["a.example"]), ([True, True], ["a.example", "b.example", "c.example"], {"error": "unreachable: timed out"}))
+        self.assertFalse([k for k in json.load(open(self.store.path)) if k.startswith("pass|")])
+
+    def test_a_site_that_answers_too_late_gets_its_price_once(self):
+        """The site takes too long over the new price, and then says nothing more: whether that save landed or not, the next pass leaves one."""
+        sites = {n: FakeShop([rule()]) for n in ("landed.example", "lost.example")}
+        svc, inserts = self.many(sites), {n: shop.insert for n, shop in sites.items()}
+
+        def slow(name, doc):
+            if name == "landed.example":
+                inserts[name](doc)
+            raise A.F.FeedError("unreachable: timed out")
+        for name, shop in sites.items():
+            shop.put("BUY", "A", 10.0)
+            shop.insert = functools.partial(slow, name)
+        self.assertEqual(svc.pass_all(60), dict.fromkeys(sites, {"error": "unreachable: timed out"}))
+        for name, shop in sites.items():
+            shop.insert = inserts[name]
+        svc.pass_all(60)
+        for name, shop in sites.items():
+            self.assertEqual([str(r["price_list_rate"]) for r in shop.data.values() if r["price_list"] == "SELL"], ["15.00"], name)
 
 
 if __name__ == "__main__":
