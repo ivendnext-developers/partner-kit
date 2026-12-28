@@ -447,7 +447,7 @@ CANARIES = [
      LB + "test_a_store_moved_to_another_price_list_is_made_anew"),
     ("a label file starts anew when it can be made again", FP, "if record[\"kind\"] == pf.SCALES else {}", "if True else {}",
      LB + "test_a_file_taken_off_and_ticked_again_the_same_day_is_whole"),
-    ("a site on an earlier version has no file and keeps its lists", FP, "            if e.code in self.app.NO_CHECKS:\n                return False\n", "",
+    ("a site on an earlier version has no file and keeps its lists", FP, "                return False                            # a site that has", "                raise                                   # a site that has",
      PS + "test_a_site_on_an_earlier_version_keeps_its_label_lists_and_has_no_file"),
     ("no store is started after the deadline", FP, "            if self.late():\n                return \"waiting\"\n", "",
      PS + "test_a_pass_cut_short_starts_no_store_and_the_next_takes_the_oldest_first"),
