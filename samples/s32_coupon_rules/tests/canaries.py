@@ -163,7 +163,7 @@ CANARIES = [
      M + "test_the_integration_role_only_reads_the_rules"),
     ("the check lets the sale go on when down", "manifest.json", '"down_answer": "allow_and_flag"', '"down_answer": "refuse"',
      M + "test_one_check_switched_off_that_lets_the_sale_go_on_when_down"),
-    # 1.4.0: a segment's customers, once each, an exchanged first purchase, the button
+    # 1.4.0: a segment's customers, once each, the button
     ("a customer off the list is refused", "coupons.py", "        if anybody is not None:\n", "        if False:\n", "test_rules.Held.test_a_customer_not_on_the_list_is_refused_and_the_segment_is_never_named"),
     ("the refusal never names the segment", "coupons.py", '"is only for the customers it was sent to."', '"is only for " + rules[c]["list"] + "."', "test_rules.Held.test_a_customer_not_on_the_list_is_refused_and_the_segment_is_never_named"),
     ("a list with nobody is the office's to mend", "coupons.py", "SENT_TO) if anybody else", "SENT_TO) if True else", "test_rules.Held.test_a_list_with_nobody_or_no_such_list_is_the_offices"),

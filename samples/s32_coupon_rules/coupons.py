@@ -294,8 +294,8 @@ def list_answer(segment: str, members: int) -> dict:
         return message(f"Nobody is on {name}, so nobody can use this coupon. Check the name, letter for letter. A segment in Draft has no "
                        "customers; an Active one has them within the hour.")
     who = "1 customer is" if members == 1 else f"{members:,} customers are"
-    return message(f"{who} on {name}, and only they can use this coupon. Pause the segment on the day you send the code: while it is Active, "
-                   "customers join and leave it.", "success")
+    return message(f"{who} on {name}, and only they can use this coupon. On the day you send the code, pause the segment and then export it: "
+                   "while it is Active, customers join and leave it.", "success")
 
 
 def message(body: str, level: str = "warning") -> dict:
