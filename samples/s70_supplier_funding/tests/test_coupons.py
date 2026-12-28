@@ -290,6 +290,11 @@ class CouponTest(unittest.TestCase):
         self.till.back(self.till.change(o, "2026-11-04", {"S": 2}), "2026-11-20", {1: 2})
         self.assertEqual(self.figures(), (1, 0.0, 0.0))
 
+    def test_two_more_of_a_cheap_article_on_a_bulk_order(self):
+        o = self.till.sale("2026-11-03", [("PEN", 40, 4)], mode="Order")                                  # 0.10 off each
+        self.till.change(o, "2026-11-04", {"PEN": 42})                                                    # 26.12.0: the line books 4.20, its row still says 4.0
+        self.assertEqual(self.figures(), (1, 4195.8, 4.2))
+
     def test_an_order_changed_before_the_update_and_again_after_it(self):
         o = self.till.sale("2026-11-03", [("S", 2, 20), ("SCARF", 1, 0)], mode="Order")
         c = self.till.change(o, "2026-11-04", {"S": 3, "SCARF": 1})                                      # 26.12.0: the row still says 20

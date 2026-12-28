@@ -142,6 +142,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 - **An order the coupon has left is not counted.** When every article it named was swapped for others, the order it replaced still counted as a use (from 27.1.0), or the order did with 0.00 taken off (26.12.0). Its serial number stays spent, so it is under *Used on a canceled sale*, whose help says so.
 - **Print** on a claim opens the statement: it was Desk's plain sheet until you chose the format.
 - Results worked out before stay as they were until someone presses **Work out** again. Nobody has anything to agree to.
+- One order can still be missed: one that was changed on 26.12.0, where the change took off a line above the coupon's, and changed again after the update to 27.1.0. The till then drops the coupon's row while the customer keeps the price. It ends with the orders that were open on that day.
 
 ### 0.10.1
 

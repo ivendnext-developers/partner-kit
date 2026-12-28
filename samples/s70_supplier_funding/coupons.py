@@ -92,7 +92,7 @@ def _off_one(x: dict, lines: dict, cuts: dict, first: str) -> float:
     while x and _num(x.get("qty")) > 0:
         qty, cut = _num(x.get("qty")), cuts.get((_text(x.get("parent")), int(_num(x.get("idx"))), _text(x.get("item"))), 0.0)
         booked = _num(x.get("list")) * qty - _num(x.get("amount"))
-        if _text(x.get("parent")) == first or (cut and abs(booked - cut) <= HALF_CENT * qty + HALF_CENT + 1e-9):
+        if _text(x.get("parent")) == first or (cut and abs(booked - cut) <= HALF_CENT + 1e-9):
             return cut / qty
         seen.add(_text(x.get("name")))
         was = lines.get(_text(x.get("source")))
