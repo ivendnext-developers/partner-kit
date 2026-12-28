@@ -53,6 +53,18 @@ class KeyTest(unittest.TestCase):
         self.assertEqual(w.press(), "This customer holds 19 stamps. Enough for 6 (HALF6: Half price on any one garden tool), 10 (HALF8: $15 off one piece of outdoor furniture) or 15 (TEN11: $30 off one piece of outdoor furniture). "
                                        "Once paid, this sale adds 1 stamp for each 20.00 of the goods that count.")
 
+    def test_in_the_last_two_weeks_the_last_day_stays(self):
+        steps = [{"stamps": n, "coupon": c, "coupon_first": c, "reward": "$15 off one piece of outdoor furniture"} for n, c in ((6, "HALF6"), (10, "HALF8"), (15, "TEN11"))]
+        w = World(campaign(steps=steps, goods=[{"item_group": "Gift cards"}], collect_until="2026-07-24", swap_until=None))
+        w.sale(380)
+        self.assertTrue(w.press().endswith("Rewards until 24 Jul 2026."), w.press())
+        w.campaigns[0]["collect_until"] = "2026-07-25"
+        w.at[0] += 100                                                                       # the campaigns are kept for a minute
+        self.assertNotIn("Rewards until", w.press())
+        w.campaigns[0].update(collect_until="2026-07-09", swap_until="2026-08-14", steps=[{**s, "reward": "x" * 55} for s in steps])       # collecting is over: only the last day is left to say
+        w.at[0] += 100
+        self.assertTrue(w.press().endswith("Collecting has ended. Rewards until 14 Aug 2026."), w.press())
+
     def test_seven_steps_and_long_codes_fit(self):
         steps = [{"stamps": n, "coupon": f"SPRING-CAMPAIGN-REWARD-{n}", "reward": "x"} for n in (6, 8, 11, 14, 19, 27, 50)]
         w = nine(campaign(steps=steps))

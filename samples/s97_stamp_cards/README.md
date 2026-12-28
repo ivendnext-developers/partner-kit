@@ -105,7 +105,7 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 From the walks of 0.2.0 on a hosted site:
 
 - **Check campaign** says when a coupon is not for a store that takes part, and when it ends before the last day for rewards. Until then the cashier heard it from the till.
-- The key says what each reward is before it says the last day, where the two do not fit together.
+- Where the key has no room for both, it says what each reward is and leaves out the last day for rewards, unless that is two weeks away or less.
 - The sheet for the stores prints without the site's letterhead, which showed the record type's own name and the company the site had filled in. It says what to do when the till asks for a manager, and when the campaign was last changed.
 
 ### 0.2.0

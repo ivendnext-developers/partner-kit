@@ -501,7 +501,7 @@ def one_for(c: Campaign) -> str:
 
 def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int = 0, codes: str = "", alone: bool = True) -> str:
     """One campaign for the cashier: the stamps held, what is left with a reward already on this sale, the rewards that is enough for (any one of them) with their codes,
-    the next one in the customer's words, what this sale adds, and the last day. When it does not all fit, the last day goes first; if that is not enough it stays, and what each reward is goes, then the lowest rewards. Not
+    the next one in the customer's words, what this sale adds, and the last day. When it does not all fit, a last day more than two weeks away goes first; if that is not enough it stays, and what each reward is goes, then the lowest rewards. Not
     ``alone``: beside another campaign there is room for the stamps and the rewards, and no more."""
     left = held - taken
     reached = [s for s in c.steps if s.on_offer and s.need <= left]
@@ -519,7 +519,7 @@ def key_text(c: Campaign, held: int, today: datetime.date, most: int, taken: int
         said = head + got + to_go + adds + last
         if len(said) <= most or not reached and words <= 20:
             return said
-        if full and reached and last and today <= c.until:   # what a reward is comes before the last day, which the page and the sheet say too
+        if full and reached and last and today <= c.until and (c.swap - today).days > 14:   # what a reward is comes before a last day that is weeks away
             last = ""
         elif full and reached:
             full, last = False, day
@@ -566,8 +566,8 @@ def earn_answer(cards: list[tuple], invoice: str) -> dict:
 LOOK_TITLE = "Check campaign"
 ANOTHERS = "{code} also {belongs} to {title}, which is {state}. Make {new} for this campaign: where both run, the tills refuse {it}."
 SWITCHED_OFF = "{code} is switched off, so no till takes it. Tick Active on the coupon."
-NOT_AT = "{code} {isnt} for {store}: add the store on the coupon, under Applicability."
-ENDS_EARLY = "{code} {ends} before the last day for rewards: change End Date on the coupon."
+NOT_AT = "{code} {isnt} for {store}: put every store that takes part on the coupon, under Applicability."
+ENDS_EARLY = "{code} {ends} before {day}, the last day for rewards: change End Date on the coupon."
 WRONG = {"its days": "Put its days in order first.", "what one stamp takes": "Say what one stamp takes first.", "its steps": "Add a step under Rewards first."}
 LIMIT_FROM = "Retail Setting"                           # where the stores' limit on a sale's discounts stands; the site copies it onto each card
 SHIPPED_LIMIT = Decimal(15)                             # the stores' limit on a sale's discounts as iVendNext ships it
@@ -598,7 +598,7 @@ def not_at(c: Campaign, terms: list[dict], tills: list[dict], sources: list[dict
             gone.setdefault(away, []).append(code[n])
     said = [fit(NOT_AT, 160, code=both_words(who), isnt="are not" if who[1:] else "is not", store=away[0] + (f" and {len(away) - 1:,} more" if away[1:] else "")) for away, who in gone.items()]
     early = [code[r["name"]] for r in terms if r.get("has_valid_date") and c.swap and (ends := date_of(r.get("end_date"))) and ends < c.swap]
-    return said + ([fit(ENDS_EARLY, 160, code=both_words(early), ends="end" if early[1:] else "ends")] if early else [])
+    return said + ([fit(ENDS_EARLY, 160, code=both_words(early), ends="end" if early[1:] else "ends", day=day_text(c.swap))] if early else [])
 
 
 def past_the_limit(terms: list[dict], tills: list[dict], limit: tuple | None) -> str:

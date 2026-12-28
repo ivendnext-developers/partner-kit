@@ -52,29 +52,38 @@ class BeforeStartTest(unittest.TestCase):
     def test_a_coupon_of_another_store(self):
         """The first walk: Keene's coupon in Brattleboro's campaign, refused at the counter with the customer waiting."""
         w = World(ten(giving=0, tills=[{"pos_profile": standin.TILL}]))
-        w.stores["TEN11"] = ("Airport",)
+        w.stores["TEN11"] = ("Airport - NG",)
         self.assertEqual(w.look()[0], "warning")
-        self.assertTrue(w.look()[1].startswith("TEN11 is not for Mall: add the store on the coupon, under Applicability. Past the 15%"), w.look())
+        self.assertTrue(w.look()[1].startswith("TEN11 is not for Mall: put every store that takes part on the coupon, under Applicability. Past the 15%"), w.look())
         w.campaigns[0]["giving"] = 1                                            # and while it runs: the next cashier meets it
         self.assertEqual(w.look()[0], "warning")
-        w.stores["TEN11"] = ("Airport", "Mall")
+        w.stores["TEN11"] = ("Airport - NG", "Mall - NG")
         self.assertEqual(w.look()[0], "info")
+
+    def test_a_coupon_no_till_takes_any_more_has_no_store_to_put_right(self):
+        w = World(ten(giving=0, tills=[{"pos_profile": standin.TILL}]))
+        w.stores["TEN11"] = ("Airport - NG",)
+        w.inactive.add("TEN11")
+        self.assertEqual(w.look(), ("warning", "TEN11 is switched off, so no till takes it. Tick Active on the coupon."))
+        w.inactive.clear()
+        w.campaigns[0].update(collect_until="2026-06-01", swap_until="2026-06-10")
+        self.assertEqual(w.look(), ("success", "It is over."))
 
     def test_coupons_of_other_stores_are_said_once(self):
         w = World(campaign(giving=0, tills=[{"pos_profile": n} for n in (standin.TILL, "Till 2", "Till 3")]))
-        w.tills.append({**w.tills[0], "name": "Till 2", "warehouse": "Airport", "warehouse.warehouse_name": "Airport"})
-        w.tills.append({**w.tills[0], "name": "Till 3", "warehouse": "Closed", "warehouse.warehouse_name": "Closed", "disabled": 1})
+        w.tills.append({**w.tills[0], "name": "Till 2", "warehouse": "Airport - NG", "warehouse.warehouse_name": "Airport"})
+        w.tills.append({**w.tills[0], "name": "Till 3", "warehouse": "Closed - NG", "warehouse.warehouse_name": "Closed", "disabled": 1})
         for n in ("HALF6", "HALF8"):
             w.stores[n] = ("Other",)
-        w.stores["TEN11"] = ("Mall",)
-        self.assertTrue(w.look()[1].startswith("HALF6 and HALF8 are not for Airport and 1 more: add the store on the coupon, under Applicability. TEN11 is not for Airport: add the store on the coupon, under Applicability."), w.look())
+        w.stores["TEN11"] = ("Mall - NG",)
+        self.assertTrue(w.look()[1].startswith("HALF6 and HALF8 are not for Airport and 1 more: put every store that takes part on the coupon, under Applicability. TEN11 is not for Airport: put every store that takes part on the coupon, under Applicability."), w.look())
 
     def test_a_coupon_that_ends_before_the_last_day_for_rewards(self):
         w = known(100.0, ten(giving=0))
         w.ends["TEN11"] = "2026-08-14"                                         # the last day itself
         self.assertEqual(w.look()[0], "success")
         w.ends["TEN11"] = "2026-08-13"
-        self.assertEqual(w.look(), ("warning", "TEN11 ends before the last day for rewards: change End Date on the coupon."))
+        self.assertEqual(w.look(), ("warning", "TEN11 ends before 14 Aug 2026, the last day for rewards: change End Date on the coupon."))
         w.undated.add("TEN11")                                                 # Has Effective Date unticked: the old dates stand there and count for nothing
         self.assertEqual(w.look()[0], "success")
 

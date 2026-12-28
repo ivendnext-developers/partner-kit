@@ -7,7 +7,7 @@ are the whole list, and ``tests/test_manifest.py`` fails when one names a field 
     a walk-in         whether a customer is a till's own (POS Profile) or a store's *Cash Customer* (Warehouse), asked by that customer's name
     the trees         Customer Group and Item Group, names and places alone, and only where the campaign lists a group
     the tills         POS Profile: company, currency, store and discount limit, for the customer's page and *Check campaign* in Desk
-    the coupons       Coupon: name, code, whether it is active, and what it takes off
+    the coupons       Coupon: name, code, whether it is active, and what it takes off; for *Check campaign* also its last day and the stores it is for
     the card          Stamp card, less its contact fields; written with ``bulk_update`` and ``insert_many``, which answer without sending a record back
 """
 

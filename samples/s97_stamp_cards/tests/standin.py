@@ -42,7 +42,7 @@ class World:
         self.coupons = {"HALF6": "HALF6", "HALF8": "HALF8", "TEN11": "TEN11", "WELCOME": "WELCOME10"}
         self.inactive, self.limit, self.ends, self.undated, self.stores = set(), 15.0, {}, set(), {}        # a coupon's last day, and its stores when not every one
         self.terms = {"HALF6": ("Percent", 50), "HALF8": ("Percent", 50), "TEN11": ("Amount", 10), "WELCOME": ("Percent", 5)}
-        self.tills = [{"name": TILL, "company": CO, "currency": "USD", "warehouse": "Mall", "warehouse.warehouse_name": "Mall", "customer": TILL_CUSTOMER, "disabled": 0, "custom_mpos_aggregate_discount_threshold": 0}]
+        self.tills = [{"name": TILL, "company": CO, "currency": "USD", "warehouse": "Mall - NG", "warehouse.warehouse_name": "Mall", "customer": TILL_CUSTOMER, "disabled": 0, "custom_mpos_aggregate_discount_threshold": 0}]
         self.customers = {"C-1": "Retail", "C-2": "Retail"}
         self.groups = [("All", 1, 8), ("Retail", 2, 5), ("Members", 3, 4), ("Staff", 6, 7)]
         self.item_groups = [("Goods", 1, 12), ("Beauty", 2, 7), ("Skincare", 3, 4), ("Serums", 5, 6), ("Grocery", 8, 9), ("Gift cards", 10, 11)]
@@ -91,9 +91,9 @@ class World:
     def _records(self, doctype):
         return {"POS Invoice": self.docs, stc.CAMPAIGN: self.campaigns, stc.CARD: self.cards,
                 "Coupon": [{"name": n, "coupon_code": c, "active": int(n not in self.inactive), "has_valid_date": int(n in self.ends and n not in self.undated), "end_date": self.ends.get(n),
-                            "table_applicable_source": [{"source_type": "Warehouse", "source": x} for x in self.stores.get(n, ("Mall", "Airport"))], **dict(zip(("discount_type", "discount_percent"), self.terms.get(n, ("Percent", 5))))}
+                            "table_applicable_source": [{"source_type": "Warehouse", "source": x} for x in self.stores.get(n, ("Mall - NG", "Airport - NG"))], **dict(zip(("discount_type", "discount_percent"), self.terms.get(n, ("Percent", 5))))}
                            for n, c in self.coupons.items()],
-                "POS Profile": self.tills, "Warehouse": [{"name": "Mall", "custom_cash_customer": STORE_CUSTOMER}],
+                "POS Profile": self.tills, "Warehouse": [{"name": "Mall - NG", "custom_cash_customer": STORE_CUSTOMER}],
                 "Customer Group": [dict(zip(("name", "lft", "rgt"), g)) for g in self.groups],
                 "Item Group": [dict(zip(("name", "lft", "rgt"), g)) for g in self.item_groups]}[doctype]
 
