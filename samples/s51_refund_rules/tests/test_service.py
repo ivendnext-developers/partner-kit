@@ -28,11 +28,11 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parent / "service"), str(HERE)]
 sys.path.append(str(HERE.parents[2] / "tools" / "contracts"))
 import app  # noqa: E402
 import shops  # noqa: E402
-from test_rules import CARD, CASH, DOC, ONLINE, context, line  # noqa: E402
+from test_rules import CARD, CASH, DOC, ONLINE, context, cut, line  # noqa: E402
 from reading_point import ReadingPoint  # noqa: E402
 
-CHECK = "check-secret-1"
-ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}
+CHECK, APPROVE = "check-secret-1", "check-secret-2"
+ONE = {"IVN_CHECK_SECRET": CHECK, "IVN_APPROVE_SECRET": APPROVE, "IVN_SHOP_URL": "https://shop.example", "IVN_SHOP_KEY": "k:s"}
 
 
 def raw_of(ctx):
@@ -49,11 +49,27 @@ def signed(raw, secret, ts=None, site=None):
 
 
 class Api:
-    """A stand-in for the retailer's read: settings keyed by the retailer's address; records every call."""
+    """A stand-in for the retailer's reads: settings keyed by the retailer's address; sales, refunds and requests by their
+    fields; records every call."""
 
     def __init__(self, docs=None):
         self.docs = docs if docs is not None else {"https://shop.example": DOC}
-        self.calls, self.down = [], False
+        self.calls, self.down, self.fails = [], False, None
+        self.sales, self.refunds, self.requests = {}, [], []
+
+    def rows(self, url, key, doctype, fields, filters, timeout):
+        self.calls.append((doctype, tuple(fields)))
+        if self.fails and self.fails in (doctype, fields[0]):
+            raise app.ShopUnreadable("down")
+        assert 0 < timeout <= app.READ_TIMEOUT
+        by = {f: v for f, _, v in filters}
+        if "name" in by:
+            return [self.sales[by["name"]]] if by["name"] in self.sales else []
+        if doctype == "POS Invoice":
+            assert (by["is_return"], by["docstatus"]) == (1, 1)
+            return [{k: r.get(k) for k in fields} for r in self.refunds if r["return_against"] in by["return_against"]]
+        assert (doctype, by["finished_as"]) == ("PP RFR Refund Approval", "Approved")
+        return [{"amount": r["amount"]} for r in self.requests if r["sale"] in by["sale"] and r["finished_as"] == "Approved"]
 
     def settings(self, url, key, prefix):
         self.calls.append(("settings", url, key, prefix))
@@ -146,6 +162,132 @@ class OneShop(unittest.TestCase):
         self.assertIn(("settings", "https://shop.example", "k:s", "IVENDNEXT RFR"), self.api.calls)
 
 
+def refund(amount, against="ACC-PSINV-1", key="other", mode="Sale Return", paid=0):
+    return {"return_against": against, "transaction_mode": mode, "grand_total": -amount, "custom_ar_payment_total": -paid, "custom_mpos_idempotency_key": key}
+
+
+def request(amount, sale="ACC-PSINV-1", finished_as="Approved"):
+    return {"sale": sale, "amount": amount, "finished_as": finished_as}
+
+
+class Limits(unittest.TestCase):
+    """The two checks with limits: from 100 a manager at the till, from 250 a request in Desk (AED)."""
+    SET = dict(DOC, same_methods=0, without_sale=[], till_from=100, desk_from=250, limit_currency="AED")
+
+    def setUp(self):
+        self.api = Api({"https://shop.example": self.SET})
+        self.svc = app.Service(ONE, api=self.api)
+
+    def both(self, minor, lines=None, **kw):
+        """What each check says of a refund: its verdict, or the status when it gave none."""
+        raw, out = raw_of(context(grand=-minor, lines=lines, **kw)), []
+        for path, secret in (("/rfr/check", CHECK), ("/rfr/approve", APPROVE)):
+            code, got = self.svc.answer(path, signed(raw, secret), raw)
+            out.append(got["verdict"] if code == 200 else code)
+        return out
+
+    def test_each_limit(self):
+        for minor, want in ((9999, ["allow", "allow"]), (10000, ["allow", "approve"]), (24999, ["allow", "approve"]), (25000, ["refuse", "approve"])):
+            self.assertEqual(self.both(minor), want, minor)
+
+    def test_a_refund_in_parts_meets_the_same_limits(self):
+        self.api.refunds = [refund(60), refund(500, against="ACC-PSINV-2")]
+        self.assertEqual(self.both(3999), ["allow", "allow"])
+        self.assertEqual(self.both(4000), ["allow", "approve"])
+        self.api.refunds.append(refund(150))
+        self.assertEqual(self.both(4000), ["refuse", "approve"])
+
+    def test_the_refund_in_hand_is_not_counted_twice(self):         # asked again after it was booked
+        self.api.refunds = [refund(240, key="r-1")]
+        self.assertEqual(self.both(24000), ["allow", "approve"])
+
+    def test_only_an_approved_request_for_this_sale_covers_it(self):
+        for waiting in ([request(300, finished_as=None)], [request(300, finished_as="Rejected")], [request(300, sale="ACC-PSINV-2")], [request(249.99)]):
+            self.api.requests = waiting
+            self.assertEqual(self.both(25000), ["refuse", "approve"], waiting)
+        self.api.requests = [request(150), request(150)]             # two approvals are never added up
+        self.assertEqual(self.both(25000), ["refuse", "approve"])
+        self.api.requests = [request(10), request(250)]
+        self.assertEqual(self.both(25000), ["allow", "allow"])
+
+    def test_requests_are_read_only_from_a_limit(self):
+        self.both(9999)
+        self.assertEqual({c[0] for c in self.api.calls}, {"settings", "POS Invoice"})
+        self.assertEqual(len([c for c in self.api.calls if c[0] == "POS Invoice"]), 4)      # each check: the sale, then its refunds
+
+    def test_an_orders_delivered_goods_are_summed_against_the_order(self):
+        self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
+        self.api.refunds = [refund(200, against="ORD-1")]
+        self.assertEqual(self.both(5000, channel="order", invoice="DLV-1"), ["refuse", "approve"])
+        for name in ("ORD-1", "DLV-1"):              # the request may name either
+            self.api.requests = [request(250, sale=name)]
+            self.assertEqual(self.both(5000, channel="order", invoice="DLV-1"), ["allow", "allow"], name)
+
+    def test_goods_paid_now_and_handed_over_later_are_summed_against_their_sale(self):
+        self.api.sales = {"DLV-9": {"transaction_mode": "Delivery", "custom_deliver_against": "ACC-PSINV-1"}}
+        self.api.refunds = [refund(200)]
+        self.assertEqual(self.both(5000, invoice="DLV-9"), ["refuse", "approve"])
+        self.api.requests = [request(250)]
+        self.assertEqual(self.both(5000, invoice="DLV-9"), ["allow", "allow"])
+
+    def test_a_canceled_part_of_the_order_counts_for_the_money_that_went_back(self):     # its credit note carries the goods' whole value
+        self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
+        self.api.refunds = [refund(400, against="ORD-1", mode="Order", paid=50)]
+        self.assertEqual(self.both(4999, channel="order", invoice="DLV-1"), ["allow", "allow"])
+        self.assertEqual(self.both(5000, channel="order", invoice="DLV-1"), ["allow", "approve"])
+
+    def test_a_discounted_line_of_an_order_is_paid_back_only_before_its_goods_are_handed_over(self):
+        self.api.docs["https://shop.example"] = dict(DOC, same_methods=0, no_discounted=1)
+        self.api.sales = {"ORD-1": {"transaction_mode": "Order", "custom_deliver_against": None},
+                          "DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
+        lines = [cut(discount_minor=-499)]
+        self.assertEqual(self.both(100, lines, channel="order", invoice="ORD-1"), ["allow", "allow"])
+        self.assertEqual(self.both(100, lines, channel="order", invoice="DLV-1"), ["refuse", "allow"])
+        self.api.calls.clear()
+        self.assertEqual(self.both(100, lines), ["refuse", "allow"])
+        self.assertEqual(self.api.calls, [])            # a sale's own line: refused with no read
+
+    def test_without_its_sale_a_manager_signs_and_nobody_is_refused(self):
+        self.assertEqual(self.both(900000, channel="none"), ["allow", "approve"])
+        self.assertEqual([c[0] for c in self.api.calls], ["settings"])
+
+    def test_the_sales_refunds_unread(self):
+        self.api.fails = "POS Invoice"
+        self.assertEqual(self.both(9999), [503, 503])            # nobody knows what went back before
+        self.assertEqual(self.both(10000), [503, "approve"])     # large enough by itself: the manager is asked all the same
+        self.api.fails = "PP RFR Refund Approval"
+        self.assertEqual(self.both(25000), [503, "approve"])
+
+    def test_a_field_left_out_is_a_right_not_given(self):
+        real = self.api.rows
+        self.api.rows = lambda *a: [{"name": "ACC-PSINV-9"}] if a[2] == "POS Invoice" else real(*a)
+        self.assertEqual(self.both(9999), [503, 503])
+
+    def test_the_reads_stop_in_time(self):
+        self.addCleanup(setattr, app, "ANSWER_S", app.ANSWER_S)
+        app.ANSWER_S = -1
+        self.assertEqual(self.both(9999), [503, 503])
+
+    def test_no_limit_reads_nothing_of_the_sale(self):           # a retailer on the listed version, or with the new fields blank
+        for more in ({}, {"till_from": 0, "desk_from": 0, "no_discounted": 0}):
+            self.api.docs["https://shop.example"] = dict(DOC, **more)
+            self.svc.kept.clear()
+            self.api.calls.clear()
+            self.assertEqual(self.both(900000), ["allow", "allow"])
+            self.assertEqual(self.both(900000, channel="order"), ["allow", "allow"])
+            self.assertEqual([c[0] for c in self.api.calls], ["settings"])
+
+    def test_each_check_takes_only_its_own_secret(self):
+        raw = raw_of(context())
+        self.assertEqual(self.svc.answer("/rfr/check", signed(raw, APPROVE), raw)[0], 401)
+        self.assertEqual(self.svc.answer("/rfr/approve", signed(raw, CHECK), raw)[0], 401)
+
+    def test_without_its_secret_the_second_check_answers_nobody(self):
+        svc = app.Service({k: v for k, v in ONE.items() if k != "IVN_APPROVE_SECRET"}, api=self.api)
+        raw = raw_of(context())
+        self.assertEqual(svc.answer("/rfr/approve", signed(raw, ""), raw)[0], 401)
+
+
 class ManyShops(unittest.TestCase):
     A, B = "shop-a.ivendnext.com", "shop-b.ivendnext.com"
 
@@ -214,6 +356,8 @@ class ShopApi(unittest.TestCase):
                     h.end_headers()
                     return
                 code, body = {"/api/resource/PP%20RFR%20Settings/Default": (200, doc),
+                              "/api/resource/POS%20Invoice": (200, {"data": [{"grand_total": -5.0}]}),
+                              "/api/resource/Odd%20List": (200, {"data": {}}),
                               "/api/resource/None%20Settings/Default": (404, {"exc_type": "DoesNotExistError"}),
                               "/api/resource/Locked%20Settings/Default": (403, {"exc_type": "PermissionError"}),
                               "/api/resource/Broken%20Settings/Default": (500, {"exc_type": "x"}),
@@ -259,6 +403,15 @@ class ShopApi(unittest.TestCase):
         for prefix in ("Locked", "Broken", "Cut", "Empty", "Odd"):
             with self.assertRaises(app.ShopUnreadable):
                 self.api.settings(self.url, "k:s", prefix)
+
+    def test_records_are_asked_for_by_field_and_filter(self):
+        out = self.api.rows(self.url, "k:s", "POS Invoice", ["grand_total"], [["return_against", "in", ["A", "B"]]])
+        self.assertEqual(out, [{"grand_total": -5.0}])
+        path, _, query = self.seen[-1][0].partition("?")
+        self.assertEqual((path, urllib.parse.parse_qs(query)), ("/api/resource/POS%20Invoice", {
+            "fields": ['["grand_total"]'], "filters": ['[["return_against", "in", ["A", "B"]]]'], "limit_page_length": ["0"]}))
+        with self.assertRaises(app.ShopUnreadable):
+            self.api.rows(self.url, "k:s", "Odd List", ["x"], [])
 
     def test_a_refused_key_is_named_apart_from_an_outage(self):
         with self.assertRaises(app.KeyRefused):
@@ -341,14 +494,25 @@ class OverTheWire(unittest.TestCase):
 
 class TestCall(ReadingPoint, unittest.TestCase):
     """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
-    ROUTES = {app.ROUTE: (app.KEY, CHECK)}
-    READS = {app.ROUTE: {"PP RFR Settings"}}
+    ROUTES = {app.ROUTE: (app.KEY, CHECK), app.ROUTE2: (app.KEY2, APPROVE)}
+    READS = dict.fromkeys(ROUTES, {"PP RFR Settings"})
 
     def make(self, url):
         return app.Service({**ONE, "IVN_SHOP_URL": url})
 
     def warm(self):
         self.svc.settings("-", self.svc.shop)
+
+
+class TestCallWithALimit(TestCall):
+    """With a limit set, a test reads what a refund at the limit reads."""
+    READS = dict.fromkeys(TestCall.ROUTES, {"PP RFR Settings", "POS Invoice", "PP RFR Refund Approval"})
+    DATA = {"PP RFR Settings": {"name": "Default", "desk_from": 250}}
+
+
+class TestCallWithTheDiscountRule(TestCallWithALimit):
+    """So does a test where discounted lines are refused: an order's refund reads what became of its goods."""
+    DATA = {"PP RFR Settings": {"name": "Default", "no_discounted": 1}}
 
 
 if __name__ == "__main__":
