@@ -23,6 +23,9 @@ T, M, R, F = "test_service.ServiceTest.", "test_many_shops.", "test_rules.Rules.
 S, C, Q = "service/app.py", "gor.py", "qr.py"
 
 CANARIES = [
+    ("choices that did not come are a right lost, never no choices", S, "if gone := asked.left_out(got, fields):", "if gone := []:", T + "test_m10_without_the_dishes_choices_there_is_no_menu_and_no_order"),
+    ("Test connection asks for an item with its picture", S, 'door.rows("Item", ["name", "image"], [], limit=1)', 'door.rows("Item", ["name"], [], limit=1)', "test_service.TestCall.test_an_item_that_comes_by_name_alone_is_a_right_lost"),
+    ("a refused key is named", S, "KeyRefused if e.code in (401, 403)", "KeyRefused if False", "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     # the press and the retailer
     ("the press's signature is checked", S, "        if not secrets or all(gor.verify(ts, sig, raw, s.decode()) for s in secrets):",
      "        if not secrets:", T + "test_c1_an_unsigned_or_wrongly_signed_press_is_refused"),
@@ -169,7 +172,7 @@ CANARIES = [
      F + "test_m1_what_makes_a_code_work_only_the_app_writes"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
-     "test_service.TestCall.test_a_signed_test_call_is_answered_ok_without_the_handler"),
+     "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
     ("a test call is answered only where its route matches", "service/app.py",
      '        if path == "/gor/code":\n',
      '        if testcall.is_test(headers):\n            return _json(*testcall.answer("x"))\n        if path == "/gor/code":\n',

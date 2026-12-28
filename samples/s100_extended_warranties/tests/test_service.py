@@ -2,6 +2,7 @@
 
 import datetime
 import unittest
+import unittest.mock
 
 import standin
 from standin import CASE, LAPTOP, PLAN, TV, Standin, app, exw
@@ -28,6 +29,27 @@ class PassTest(unittest.TestCase):
         self.s.marks.put({"at": at["first"], "first": at["first"]})
         self.assertEqual(self.s.later()["kept"], 0)
         self.assertEqual(len(self.s.recs()), 3)
+
+    def test_a_right_that_was_away_passes_no_plan_over(self):
+        """What a site answers once the app's role has lost *Read* on Item: 200, each item by its name and a few words, and no error. Plans sold
+        meanwhile get their records at the first pass after it is given back."""
+        real, at = self.s.rows, self.s.marks.get()
+
+        def rows(doctype, fields, *a, **k):
+            got = real(doctype, fields, *a, **k)
+            if doctype != app.ITEM:
+                return got
+            with unittest.mock.patch.object(app.Site, "_data", return_value=[{f: r[f] for f in ("name", "item_name") if f in r} for r in got]):
+                return app.Site("https://x.example", "k:s").rows(doctype, fields, *a, **k)
+        self.s.rows = rows
+        self.sell(2)
+        for _ in range(3):
+            with self.assertRaises(app.SiteError) as e:
+                self.s.later(hours=1)
+            self.assertEqual((e.exception.code, str(e.exception)), (403, "GET Item -> no months: the app's role may not read it"))
+        self.assertEqual((self.s.recs(), self.s.marks.get()), ([], at))
+        self.s.rows = real
+        self.assertEqual(self.s.later()["kept"], 2)
 
     def test_two_passes_at_one_moment(self):
         self.sell()

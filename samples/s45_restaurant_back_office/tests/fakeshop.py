@@ -61,7 +61,7 @@ class FakeTenant:
     base, _url, _query = "https://cafe.example", app.Tenant._url, staticmethod(app.Tenant._query)   # the address it would read
 
     def __init__(self, sales=None, stock=None, settings_=None, refuse=None, stale_lock=0, lose_answer=0,
-                 refuse_entry=None, old_records=False, notes=None):
+                 refuse_entry=None, old_records=False, notes=()):
         self.settings = {CO: settings_ or settings()}
         self.sales = sales if sales is not None else [
             {"name": "S1", "posting_date": "2026-10-22", "posting_time": "12:00:00", "owner": "ana@x",
@@ -78,7 +78,7 @@ class FakeTenant:
         self.ledger, self.recos = [], {}
         self.refuse, self.stale_lock, self.lose_answer, self.refuse_entry = refuse, stale_lock, lose_answer, refuse_entry
         self.old_records = old_records          # the app's records as before 1.2.0: an issue line names no till row
-        self.notes = notes                      # the shop's delivery notes; None: a site that has not given the right yet
+        self.notes = notes                      # the shop's delivery notes; None: the app's role may not read them
         self.n = itertools.count(1)
         self.calls = []
 

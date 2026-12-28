@@ -54,6 +54,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import exw  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
@@ -159,9 +160,12 @@ class Site:
 
     def rows(self, doctype: str, fields: list, filters: list, order_by: str = "name asc", limit: int = 0, start: int = 0) -> list:
         """Every row unless ``limit`` says how many (a list read gives 20 when it is asked for neither)."""
-        asked = {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": order_by, "limit_page_length": limit, "limit_start": start}
-        address = urllib.parse.urlencode(asked)
-        return self._data("GET", doctype, list, asked=f"?{address}") if len(address) < ADDRESS else self._data("GET", doctype, list, asked)
+        q = {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": order_by, "limit_page_length": limit, "limit_start": start}
+        address = urllib.parse.urlencode(q)
+        got = self._data("GET", doctype, list, asked=f"?{address}") if len(address) < ADDRESS else self._data("GET", doctype, list, q)
+        if gone := asked.left_out(got, fields):          # never "no plan": the sales would be passed over for good
+            raise SiteError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, dict, body)
