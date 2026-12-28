@@ -26,15 +26,15 @@ A payment method's *Allowed in Returns* setting applies to every refund in the s
      - *Refund by the sale's own methods* (a **Check**);
      - *Store credit method* (a **Link** to *Mode of Payment*, required with the tick: `"mandatory_depends_on": "same_methods"`);
      - *Always allowed* and *Without its sale, only these methods*: each a **Table** of one child type, `<PREFIX> Method`, with a **Link** to *Mode of Payment*. Neither is required.
+     - *No refund of a line sold at a discount* (a **Check**), *Manager approves at the till from* and *Refund approval in Desk from* (each a **Currency**, blank for no limit), and *The amounts are in* (a **Link** to *Currency*, required once an amount is set);
 
      Give **System Manager** the rights to edit it, and your integration role **read only**. Name the role `<PREFIX> Integration`, so the install makes it;
-     - *No refund of a line sold at a discount* (a **Check**), *Manager approves at the till from* and *Refund approval in Desk from* (each a **Currency**, blank for no limit), and *The amounts are in* (a **Link** to *Currency*, required once an amount is set);
    - two `check` subscriptions at your service's addresses, and those addresses alone in `allowed_urls`. The second is there because an `approve` cannot carry the methods that the first takes off: iVendNext POS merges the two answers;
    - the *Refund approval* record type with its workflow, and *Read* on *POS Invoice* for your integration role (`role_rights`): see [below](#approval-by-the-refunds-amount);
    - a feed registration, one per app, with no user named (its description at most 140 characters). The install makes a separate user for your app, `<app>@integration.example`, and names it in the registration. (An install before release 27.1.0 made it as `@integration.invalid`.) After the install or an update, the retailer's site hands that user's key to your hosted service. The retailer presses *Connect again* only if the site could not reach the app, or a key was lost or changed;
    - a help address on the settings record type (a `documentation` property setter).
 
-2. **Plan for an outage.** Choose what happens when your service is down. The sample declares `allow_and_flag`: an outage never stops a refund, and iVendNext flags the refund on *Sales to review*. A retailer who must never refund outside their rules changes the subscription to `refuse`, once the site has handed your service its user's key. A withdrawn key or a disabled user (401 or 403) also means your service cannot read iVendNext: log it apart from an outage.
+2. **Plan for an outage.** Choose what happens when your service is down. The sample declares `allow_and_flag`: an outage never stops a refund, and iVendNext flags the refund on *Sales to review*. A retailer who must never refund outside their rules changes both checks to `refuse`, once the site has handed your service its user's key. A withdrawn key or a disabled user (401 or 403) also means your service cannot read iVendNext: log it apart from an outage.
 
 3. **Check every call with that check's own secret** (`<app>:sub:<key>`; the sample's keys are `refunds` and `approvals`), and refuse a timestamp more than five minutes from yours.
 
@@ -67,15 +67,15 @@ A returned line (`qty_milli` below 0) tells you how it was sold:
 
 Two limits, each blank until the retailer sets it:
 
-1. **From the first, a manager signs in at the till.** The second check answers `approve`. The retailer ticks *May ask for a manager's approval* on it in Retail Extension Subscription, and gives the managers *May Approve a Partner's Check* and write access to *Retail Override Request*. Before release 27.1.0 an update that changes that check's entry clears the tick.
-2. **From the second, the refund waits for an approved request in Desk.** *Refund approval* is your own record type with a workflow (`samples/s51_refund_rules/manifest.json`), because a workflow cannot run on a till sale. One **Approve** step per role, each with a condition on the amount, decides who may approve what.
+1. **From the first, a manager signs in at the till.** The second check answers `approve`. The retailer ticks *May ask for a manager's approval* on it in Retail Extension Subscription, and gives the managers *May Approve a Partner's Check* and write access to *Retail Override Request*. Without the tick the till does not use the answer, and the refund goes on, flagged. Before release 27.1.0 an update that changes that check's entry clears the tick.
+2. **From the second, the refund waits for an approved request in Desk.** *Refund approval* is your own record type with a workflow (`samples/s51_refund_rules/manifest.json`), because a workflow cannot run on a till sale. One **Approve** step per role, each with a condition on the amount, decides who may approve what. A *User Permission* on *Warehouse* keeps people to their own store's requests: the store is fetched from the sale.
 
 What the sample's service does, and why:
 
 - **It adds up the refunds the sale has had already,** so a large refund in parts meets the same limit: *POS Invoice* with `return_against` the sale, `is_return` 1, `docstatus` 1, each row's `grand_total`. Leave out the row whose `custom_mpos_idempotency_key` is the call's `sale_ref`: that is this refund, asked again after it was booked.
 - **A canceled order's credit note carries the goods' whole value.** What went back is in `custom_ar_payment_total`, on a row whose `transaction_mode` is *Order*.
-- **An order's delivered goods are refunded against the order,** while `return_of` names the delivery. Read the delivery's `custom_deliver_against`, and ask for both names. A request may name either.
-- **It knows an approved request by a mark, not by the state's name.** The workflow writes *Approved* into a hidden field, `finished_as`, so a state that the retailer adds after *Approved* keeps the yes, and one added before it is still waiting: [your app must still work after the change](approvals.md#your-app-must-still-work-after-the-change).
+- **Goods handed over later are refunded against the order, or the sale they were paid on,** while `return_of` names the delivery, on the channel `pos` too. Read the delivery's `custom_deliver_against`, and ask for both names. A request may name either.
+- **It knows an approved request by a mark, not by the state's name.** The workflow writes *Approved* into a hidden field, `finished_as`, so a state that the retailer adds after *Approved* keeps the yes, and one added before it is still waiting. Tell them that a state which takes a yes back needs its own *Update Value*, and that a state of theirs after *Approved* goes on the lock rule too: [your app must still work after the change](approvals.md#your-app-must-still-work-after-the-change).
 - **An approved request that covers the refund stands in for the manager's sign-in,** so nobody approves twice.
 - **A return without its sale is never refused for its amount.** No request could name its sale. From the lower of the two limits a manager signs in at the till.
 - **The refusal says what to type:** the sale and the whole amount, earlier refunds included.
@@ -88,6 +88,7 @@ What the sample's service does, and why:
 - **Two refunds of one sale open at two tills at the same moment** are each judged without the other.
 - **The two limits are in one currency.** The call does not carry the amount in the company's currency, so a refund in another currency is not judged by them.
 - **At release 26.12.0** the amount is the total after rounding to the store's coin, from 27.1.0 the total before it: set the limits on round amounts.
+- **The amount judged can be more than the money paid back:** the call sends a canceled plan's refund before the plan's fee comes off. A refund near a limit is then asked about, never let through.
 - A credit paid back on a changed order is judged by itself: it is booked without `return_against`.
 - The managers who approve at the till are the same for every check on that POS Profile.
 - Whole sales only (every line returned) is your version: read the sale's lines with the integration user.

@@ -16,7 +16,7 @@ names of the payment methods that paid it). The retailer keeps one settings reco
 
 - **No refund of a line sold at a discount** (``no_discounted``): a return against a sale is refused, naming the first line
   coming back that was sold with a line discount, a coupon, a promotion or a share of a discount off the whole sale. An
-  order or a layaway plan cancelled before its goods were handed over is paid back: nothing sold comes back there;
+  order or a layaway plan canceled before its goods were handed over is paid back: nothing sold comes back there;
 - **Refund approval in Desk from** (``desk_from``): from this amount the refund is refused until an approved request for
   the sale covers it (the app's own record, ``<prefix> Refund Approval``, with a workflow the retailer may change). The amount
   judged is this refund and the refunds the sale has had already, so a large refund in parts meets the same limit.
@@ -208,7 +208,7 @@ def needs_sale(ctx: dict, settings: dict | None) -> bool:
 
 
 def on_check(ctx: dict, settings: dict | None, sale: dict | None = None) -> dict:
-    """The first check's answer. ``sale`` (when ``needs_sale``): ``handed_over`` (False: an order cancelled before its goods
+    """The first check's answer. ``sale`` (when ``needs_sale``): ``handed_over`` (False: an order canceled before its goods
     were handed over), ``refunded`` (what the sale's earlier refunds gave back) and ``approved`` (the largest approved
     request for it), both in the smallest unit."""
     if not settings or not pays_back(ctx):
@@ -241,7 +241,7 @@ def on_approval(ctx: dict, settings: dict | None, sale: dict | None = None) -> d
     total = own + (sale["refunded"] if sale else 0)
     if till is None or total < till or (sale and sale["approved"] >= total):
         return {"verdict": "allow"}
-    return {"verdict": "approve", "reason": plain(f"Refunds from {_money(till, ctx)} need a manager's approval.")}
+    return {"verdict": "approve", "reason": plain(f"The refunds of this sale come to {_money(total, ctx)}. A manager approves from {_money(till, ctx)}.")}
 
 
 def _methods_answer(ctx: dict, settings: dict) -> dict:

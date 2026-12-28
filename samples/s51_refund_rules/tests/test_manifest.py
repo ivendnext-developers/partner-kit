@@ -98,6 +98,23 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({k for k, v in row.items() if k != "role" and v}, {"read"})
 
 
+    def test_the_people_of_a_request_have_what_the_form_needs(self):
+        may = {p["role"]: {k for k, v in p.items() if k != "role" and v} for p in REQUEST["permissions"]}
+        self.assertTrue({"read", "write", "create"} <= may[P + "Requester"])
+        for role in (STORE, HEAD):
+            self.assertTrue({"read", "write"} <= may[role] and "create" not in may[role], role)
+        for role in (P + "Requester", STORE, HEAD):
+            self.assertEqual({r["doctype"]: r["rights"] for r in MANIFEST["role_rights"] if r["role"] == role},
+                             {"POS Invoice": ["read"], "Warehouse": ["select"]}, role)
+        copies = {f["fieldname"]: f["fetch_from"] for f in REQUEST["fields"] if f.get("fetch_from")}
+        self.assertEqual((copies["store"], copies["currency"]), ("sale.set_warehouse", "sale.currency"))       # a store's people see its own requests
+
+    def test_who_raised_it_is_told(self):
+        (n,) = MANIFEST["notifications"]
+        self.assertEqual((n["document_type"], n["value_changed"], n["channel"], n["recipients"]),
+                         (REQUEST["name"], "finished_as", "System Notification", [{"receiver_by_document_field": "owner"}]))
+
+
 class WorkflowTest(unittest.TestCase):
     """The steps as they ship, and after the retailer's own changes: another role on a step, a state before *Approved*, a
     state after it. The service counts a request by the mark the workflow writes, never by a state's name."""
@@ -138,6 +155,17 @@ class WorkflowTest(unittest.TestCase):
         self.assertFalse(self.counts(doc))
         self.assertTrue(self.counts(self.take(doc, STORE, P + "Approve")))
         self.assertFalse(self.counts(self.take(self.raised(500), HEAD, P + "Reject")))
+
+    def test_a_copy_or_a_step_back_never_carries_the_yes(self):
+        mark = next(f for f in REQUEST["fields"] if f["fieldname"] == "finished_as")
+        self.assertEqual((mark.get("no_copy"), mark["hidden"], mark["read_only"]), (1, 1, 1))       # Duplicate leaves it out
+        self.steps["transitions"].append({"state": P + "Approved", "action": "Back", "next_state": P + "Requested", "allowed": HEAD})
+        self.assertFalse(self.counts(self.take(self.take(self.raised(500), HEAD, P + "Approve"), HEAD, "Back")))
+
+    def test_head_office_takes_a_wrong_yes_back(self):
+        doc = self.take(self.raised(500), STORE, P + "Approve")
+        self.assertEqual(self.offered(doc, STORE), [])
+        self.assertFalse(self.counts(self.take(doc, HEAD, P + "Reject")))
 
     def test_another_role_on_a_step(self):
         self.steps["transitions"][1]["allowed"] = "Regional manager"            # head office's Approve

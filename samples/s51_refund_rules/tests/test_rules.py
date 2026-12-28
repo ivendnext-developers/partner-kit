@@ -268,10 +268,13 @@ class TillLimit(unittest.TestCase):
         self.assertEqual(self.ask(9999, sold()), {"verdict": "allow"})
         for amount in (10000, 10001):
             out = self.ask(amount, sold())
-            self.assertEqual((out["verdict"], set(out), reason_lacks(out, "100.00 AED")), ("approve", {"verdict", "reason"}, []))
+            self.assertEqual((out["verdict"], set(out)), ("approve", {"verdict", "reason"}))
+            self.assertIn("100.00 AED", out["reason"])
+            self.assertEqual(reason_lacks(out), [])
 
     def test_the_refunds_the_sale_has_had_count(self):
-        self.assertEqual(self.ask(5000, sold(refunded=5000))["verdict"], "approve")
+        out = self.ask(5000, sold(refunded=5001))
+        self.assertEqual((out["verdict"], reason_lacks(out, "100.01 AED", "100.00 AED")), ("approve", []))     # a refund of 50 is asked about: why, in figures
         self.assertEqual(self.ask(5000, sold(refunded=4999)), {"verdict": "allow"})
 
     def test_an_approved_request_stands_in_for_the_sign_in(self):

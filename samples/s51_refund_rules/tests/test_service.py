@@ -205,12 +205,15 @@ class Limits(unittest.TestCase):
         for waiting in ([request(300, finished_as=None)], [request(300, finished_as="Rejected")], [request(300, sale="ACC-PSINV-2")], [request(249.99)]):
             self.api.requests = waiting
             self.assertEqual(self.both(25000), ["refuse", "approve"], waiting)
+        self.api.requests = [request(150), request(150)]             # two approvals are never added up
+        self.assertEqual(self.both(25000), ["refuse", "approve"])
         self.api.requests = [request(10), request(250)]
         self.assertEqual(self.both(25000), ["allow", "allow"])
 
     def test_requests_are_read_only_from_a_limit(self):
         self.both(9999)
         self.assertEqual({c[0] for c in self.api.calls}, {"settings", "POS Invoice"})
+        self.assertEqual(len([c for c in self.api.calls if c[0] == "POS Invoice"]), 4)      # each check: the sale, then its refunds
 
     def test_an_orders_delivered_goods_are_summed_against_the_order(self):
         self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
@@ -219,6 +222,13 @@ class Limits(unittest.TestCase):
         for name in ("ORD-1", "DLV-1"):              # the request may name either
             self.api.requests = [request(250, sale=name)]
             self.assertEqual(self.both(5000, channel="order", invoice="DLV-1"), ["allow", "allow"], name)
+
+    def test_goods_paid_now_and_handed_over_later_are_summed_against_their_sale(self):
+        self.api.sales = {"DLV-9": {"transaction_mode": "Delivery", "custom_deliver_against": "ACC-PSINV-1"}}
+        self.api.refunds = [refund(200)]
+        self.assertEqual(self.both(5000, invoice="DLV-9"), ["refuse", "approve"])
+        self.api.requests = [request(250)]
+        self.assertEqual(self.both(5000, invoice="DLV-9"), ["allow", "allow"])
 
     def test_a_canceled_part_of_the_order_counts_for_the_money_that_went_back(self):     # its credit note carries the goods' whole value
         self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
@@ -498,6 +508,11 @@ class TestCallWithALimit(TestCall):
     """With a limit set, a test reads what a refund at the limit reads."""
     READS = dict.fromkeys(TestCall.ROUTES, {"PP RFR Settings", "POS Invoice", "PP RFR Refund Approval"})
     DATA = {"PP RFR Settings": {"name": "Default", "desk_from": 250}}
+
+
+class TestCallWithTheDiscountRule(TestCallWithALimit):
+    """So does a test where discounted lines are refused: an order's refund reads what became of its goods."""
+    DATA = {"PP RFR Settings": {"name": "Default", "no_discounted": 1}}
 
 
 if __name__ == "__main__":

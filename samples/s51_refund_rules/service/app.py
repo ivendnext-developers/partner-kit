@@ -14,7 +14,7 @@ Each call is checked with its own check's secret, ``<app>:sub:refunds`` or ``<ap
 money goes nowhere, are allowed at once, without reading the retailer's iVendNext. Otherwise the retailer's settings record
 (``<prefix> Settings``, ``Default``, with its two tables; none: every rule off) is read with the app's integration key and kept
 one minute (``RULES_TTL``) for that retailer and that key. With a limit set, a refund against a sale also reads the refunds the
-sale has had (POS Invoice: their totals), for an order which goods were handed over, and, from the limit, the approved
+sale has had (POS Invoice: their totals), what the goods were delivered against, and, from the limit, the approved
 requests for it (``<prefix> Refund Approval``: their amounts); nothing of these is kept. The service writes nothing to the
 retailer's iVendNext. All of one call's reads fit ``ANSWER_S``, counted from its arrival.
 
@@ -160,8 +160,8 @@ class Service:
         """What a refund's sale says (``refunds.on_check``'s ``sale``): was it handed over, what did its earlier refunds give
         back, and, once this refund brings them to ``limit``, what is approved for it.
 
-        A return of an order's delivered goods names the delivery; the refund is booked against the order. So both names are
-        asked for, and a request may name either. The refund in hand is not counted twice when the till asks again after it was
+        A return of goods handed over later names the delivery, and the refund is booked against the order, or the sale they
+        were paid on. So both names are asked for, and a request may name either. The refund in hand is not counted twice when the till asks again after it was
         booked (its own key, ``sale_ref``)."""
         def read(doctype, fields, filters):
             left = end - time.monotonic()
@@ -173,7 +173,7 @@ class Service:
             return rows
         ro = ctx["return_of"]
         names, sale = [ro["invoice"]], {"handed_over": ro["channel"] != "layaway", "refunded": 0, "approved": 0}
-        if ro["channel"] == "order":
+        if ro["channel"] != "layaway":
             for row in read("POS Invoice", ["transaction_mode", "custom_deliver_against"], [["name", "=", ro["invoice"]]]):
                 sale["handed_over"] = row.get("transaction_mode") != "Order"
                 names += [row["custom_deliver_against"]] if row.get("custom_deliver_against") else []
@@ -206,11 +206,11 @@ class Service:
 
     def readable(self, name: str, shop: dict | None):
         """Raises unless a call could be judged now: the settings, with nothing kept from the last minute, and, when they hold a
-        limit, the records a refund at a limit reads (for a sale nobody has)."""
+        limit or refuse discounted lines, the records a refund at a limit reads (for a sale nobody has)."""
         now = copy.copy(self)
         now.kept = {}
         kept = now.settings(name, shop)
-        if kept and (kept["till_from"] or kept["desk_from"]):
+        if kept and (kept["till_from"] or kept["desk_from"] or kept["no_discounted"]):
             nobody = {"return_of": {"invoice": "-", "channel": "order"}, "currency_exponent": 2, "sale_ref": "", "totals": {"grand_minor": 0}}
             self.standing(shop, nobody, 0, time.monotonic() + ANSWER_S)
 

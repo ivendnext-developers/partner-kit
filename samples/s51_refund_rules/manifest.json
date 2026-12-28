@@ -79,7 +79,7 @@
      "fieldtype": "Check",
      "label": "No refund of a line sold at a discount",
      "default": "0",
-     "description": "A return is refused while it holds a line sold with a line discount, a coupon, a promotion or a share of a discount off the whole sale; an exchange's returned line too. An order or a layaway plan canceled before its goods were handed over is still paid back."
+     "description": "A return against its sale is refused while it holds a line sold with a line discount, a coupon, a promotion or a share of a discount off the whole sale; an exchange's returned line too. An order or a layaway plan canceled before its goods were handed over is still paid back."
     },
     {
      "fieldname": "sb_amounts",
@@ -92,7 +92,7 @@
      "label": "Manager approves at the till from",
      "options": "limit_currency",
      "non_negative": 1,
-     "description": "From this amount a manager who is not the cashier signs in at the till. Blank or 0: nobody is asked. For every refund, type the smallest coin."
+     "description": "From this amount a manager who is not the cashier signs in at the till. Blank or 0: nobody is asked. For every refund, type the smallest coin. Tick May ask for a manager's approval on Refund approvals in Retail Extension Subscription, or the refund goes on, flagged."
     },
     {
      "fieldname": "desk_from",
@@ -100,7 +100,7 @@
      "label": "Refund approval in Desk from",
      "options": "limit_currency",
      "non_negative": 1,
-     "description": "From this amount a refund waits until a Refund approval for its sale is approved in Desk. A return without its sale is approved by a manager at the till instead. Blank or 0: never."
+     "description": "From this amount a refund waits until a Refund approval for its sale is approved in Desk. A return without its sale is approved by a manager at the till instead: that needs the same tick on Refund approvals. Blank or 0: never."
     },
     {
      "fieldname": "limit_currency",
@@ -347,6 +347,14 @@
      "next_state": "PP RFR Rejected",
      "allowed": "PP RFR Head Office",
      "workflow_builder_id": "action-4"
+    },
+    {
+     "state": "PP RFR Approved",
+     "action": "PP RFR Reject",
+     "next_state": "PP RFR Rejected",
+     "allowed": "PP RFR Head Office",
+     "allow_self_approval": 1,
+     "workflow_builder_id": "action-5"
     }
    ],
    "workflow_data": [
@@ -501,6 +509,38 @@
      "targetHandle": "left",
      "updatable": true,
      "animated": true
+    },
+    {
+     "id": "action-5",
+     "type": "action",
+     "position": {
+      "x": 640,
+      "y": 200
+     },
+     "data": {
+      "from_id": "2",
+      "to_id": "3"
+     }
+    },
+    {
+     "id": "edge-2-action-5",
+     "type": "transition",
+     "source": "2",
+     "target": "action-5",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
+    },
+    {
+     "id": "edge-action-5-3",
+     "type": "transition",
+     "source": "action-5",
+     "target": "3",
+     "sourceHandle": "bottom",
+     "targetHandle": "top",
+     "updatable": true,
+     "animated": true
     }
    ]
   }
@@ -531,7 +571,7 @@
    "channel": "System Notification",
    "condition": "doc.finished_as",
    "subject": "Refund of {{ doc.sale }}: {{ doc.finished_as }}",
-   "message": "<p>{% if doc.finished_as == \"Approved\" %}The cashier can now refund the sale at the till, up to {{ doc.get_formatted(\"amount\") }}.{% else %}The sale cannot be refunded for this amount.{% endif %}</p>",
+   "message": "<p>{% if doc.finished_as == \"Approved\" %}The refunds of this sale, earlier ones included, may now come to {{ doc.get_formatted(\"amount\") }}. The cashier can try the refund again.{% else %}The sale cannot be refunded for this amount.{% endif %}</p>",
    "recipients": [
     {
      "receiver_by_document_field": "owner"
@@ -565,24 +605,21 @@
    "doctype": "POS Invoice",
    "role": "PP RFR Requester",
    "rights": [
-    "read",
-    "select"
+    "read"
    ]
   },
   {
    "doctype": "POS Invoice",
    "role": "PP RFR Store Approver",
    "rights": [
-    "read",
-    "select"
+    "read"
    ]
   },
   {
    "doctype": "POS Invoice",
    "role": "PP RFR Head Office",
    "rights": [
-    "read",
-    "select"
+    "read"
    ]
   },
   {
