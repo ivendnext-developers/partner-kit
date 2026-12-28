@@ -661,7 +661,7 @@ CANARIES = [
     ("a budget is saved for the company it was typed for", BJ, '"otb_set", sent);', '"otb_set", about(what));', YJ + "test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked"),
     ("one company's answer is not drawn over another's", BJ, 'if (whose !== $("company").value || make', "if (make", YJ + "test_what_was_typed_for_one_company_is_saved_for_it_though_another_is_picked"),
     ("a paste says what was set beside what was not", BJ, 'the place of a budget that was there." : "", S.wrong].filter(Boolean)', 'the place of a budget that was there." : "", S.wrong].slice(S.wrong ? 2 : 0)', YJ + "test_a_pasted_block_says_what_was_set_and_what_was_not"),
-    ("the budget is read before the send", PJ, 'listed("Against the budget", a.budget);', "", J + "test_what_needs_a_look_is_read_before_it_is_sent_and_a_word_goes_with_it"),
+    ("the budget is read before the send", PJ, 'listed("Against the budget", a.budget); ', "", J + "test_what_needs_a_look_is_read_before_it_is_sent_and_a_word_goes_with_it"),
     ("a reader has no box", BJ, "if (S.plans) td.appendChild(box(", "if (true) td.appendChild(box(", YJ + "test_a_reader_reads_and_has_no_box"),
     ("one pasted figure goes into its box", BJ, '!/[\\t\\n]/.test(words.replace(/\\r?\\n$/, ""))', "false", YJ + "test_a_pasted_block_goes_down_the_categories_on_the_screen"),
     ("a month that is over shows nothing to come", BJ, 'if (!over) cols.push(["Still to come"', 'if (true) cols.push(["Still to come"', YJ + "test_one_month_figure_by_figure"),

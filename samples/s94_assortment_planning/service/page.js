@@ -443,7 +443,7 @@
   }
   function before(a) {      /* what the approver will read, while it can still be changed; and a word for the approver */
     var b = put($("n-body")), told = function (w) { var p = make("p", "", w); p.dir = "auto"; b.appendChild(p); }, listed = function (h, ws) { if (!ws.length) return; b.appendChild(make("h3", "ivn-label", h)); var ul = make("ul", "rng-list"); ws.forEach(function (w) { var li = make("li", "", w); li.dir = "auto"; ul.appendChild(li); }); b.appendChild(ul); };
-    listed("Needs a look", a.look); if (a.later) told(a.later); listed("Against the budget", a.budget); listed("First orders", a.first ? a.first.split("\n") : []); listed("In short", a.totals ? a.totals.split("\n") : []);
+    listed("Against the budget", a.budget); listed("Needs a look", a.look); if (a.later) told(a.later); listed("First orders", a.first ? a.first.split("\n") : []); listed("In short", a.totals ? a.totals.split("\n") : []);
     if (a.starts_on) told("The first reorder levels start on " + said(a.starts_on) + "."); if (a.stops_on) told("The first ordering stops on " + said(a.stops_on) + ".");
     $("n-word").value = S.words[S.change] != null ? S.words[S.change] : a.reason || ""; S.wordKnown = a.reason != null;      /* what she wrote before she went back stands */ S.later = a.later; ivnKit.openDialog($("d-send")); b.scrollTop = 0;
   }

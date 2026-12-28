@@ -314,7 +314,7 @@ class PageTest(unittest.TestCase):
 
     def test_what_needs_a_look_is_read_before_it_is_sent_and_a_word_goes_with_it(self):
         out = self.run_("send", grid=GRID, state={"change": "C1"}, word="  It passes March, on purpose. ", answers={"check": self.CHECK, "grid": ANSWER, "send": {"state": "ok", "sent": 1, "waits": 1, "said": "x", "look": []}})
-        self.assertEqual(out["before"], ["Needs a lookIn the plan, not bought: Alma for 14 stores.Against the budgetShoes, March 2027: this change buys 900 USD.First orders600 units for 9 stores.Submit the first by 13 Feb 2027.In shortMain street (22 stores): 1 item joins.The first reorder levels start on 20 Feb 2027.", "For spring."])
+        self.assertEqual(out["before"], ["Against the budgetShoes, March 2027: this change buys 900 USD.Needs a lookIn the plan, not bought: Alma for 14 stores.First orders600 units for 9 stores.Submit the first by 13 Feb 2027.In shortMain street (22 stores): 1 item joins.The first reorder levels start on 20 Feb 2027.", "For spring."])
         self.assertEqual(([v for v, _b in out["sent"] if v in ("check", "send")], sent(out, "send")["reason"]), (["check", "send"], "It passes March, on purpose."))
 
     def test_she_goes_back_and_nothing_is_sent(self):
