@@ -614,18 +614,19 @@ class Applier:
 
     def replaced(self, req: dict, item: dict, eff: str) -> str | None:
         """What the request says when a newer price has its place already, so its own is not written: the row dated its day
-        was set by a request approved after it, or the price in force that day was changed by somebody else after its
-        approval (``changed``; not by the other of these two apps, whose notes read the same). A change made before the request's own day does not count: the request's price starts after
-        it. None: this request's price is the newest."""
+        was set by a request approved after it, or the price in force that day was changed after its approval (``changed``)
+        by anybody but this service or the other of the two apps, whose notes read the same. A change made before the
+        request's own day does not count: the request's price starts after it. None: this request's price is the newest."""
         top = in_force(self.mine(self.selling(req, SET_BY), item, eff), eff)[:1]
         if not top:
             return None
         row, at = top[0], str(req["modified"])
         now, asked, saved = price(D(row["price_list_rate"])), price(D(req["new_rate"])), str(row.get("modified") or "")
         dated, by = day(row.get("valid_from")) == eff, APPROVED.match(row.get("note") or "")
+        ours = self.own(row) or (by and (row.get("modified_by") or "").lower().endswith(APP_USERS))
         if dated and by and by[2] > at:
             who = f"set by request {by[1].removeprefix(self.shape.prefix).strip()}, approved later ({by[2][:16]})"
-        elif not (by and (row.get("modified_by") or "").lower().endswith(APP_USERS)) and not self.own(row) and saved > at and (dated or day(saved) >= eff) and now != asked and self.changed(req, row):
+        elif not ours and saved > at and (dated or day(saved) >= eff) and now != asked and self.changed(req, row):
             who = f"changed in Item Price on {saved[:16]}, after this request was approved"
         else:
             return None

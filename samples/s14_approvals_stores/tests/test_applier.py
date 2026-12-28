@@ -1110,6 +1110,16 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
         d.passes("09:05:00")
         self.assertEqual((d.charges(), d.states(old)), (110.0, ["Applied"]))
 
+    def test_a_row_the_service_itself_ended_since_is_no_newer_price(self):
+        """The price went from 100 to 105 after the request was raised; the pass that lost its save set another one for Monday,
+        which ended the row of 105."""
+        d = Minutes(APR)
+        d.by_hand(105.0, "08:59:00")
+        old, later = d.approve(110.0, "09:00:10"), d.approve(120.0, "09:00:20", effective_from="2026-12-14")
+        d.cut[old] = ("lost", 1)
+        d.passes("09:01:00", "09:02:00")
+        self.assertEqual((d.charges(), d.charges("2026-12-14"), d.states(old, later)), (110.0, 120.0, ["Applied", "Applied"]))
+
     def test_a_price_the_service_wrote_before_this_version_is_written_over_as_before(self):
         d = Minutes(APR)
         d.price("SELL", 105.0, frm=TODAY, note="IVENDNEXT APR r9", modified=f"{TODAY} 09:30:00", modified_by=APP_USER)
