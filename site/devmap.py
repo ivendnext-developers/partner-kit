@@ -123,7 +123,9 @@ CALL_COLS = [("when", "When it fires"), ("sends", "What it sends"), ("answer", "
 DECLARED_COLS = [("what", "What you declare"), ("when", "When it applies"), ("sees", "What the cashier or user sees")]
 
 
-NOT_A_POINT = {"package_install", "trading_calendar", "what_an_app_may_not_do"}    # copied pages with no extension point of their own: two about every app, and a read
+# copied pages with no extension point of their own: two about every app, and the calls an app makes
+NOT_A_POINT = {"package_install", "what_an_app_may_not_do",
+               "one_figure", "price_check", "promotion_conflicts", "trading_calendar", "transfer_to_receipt"}
 
 
 def contract_pages(root: pathlib.Path = ROOT) -> list[str]:

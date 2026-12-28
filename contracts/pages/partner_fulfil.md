@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_fulfil.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_fulfil.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner fulfil — a code your service makes for a paid sale line
 
 **Contract:** [`partner_fulfil.v1.schema.json`](../extension_contracts/partner_fulfil.v1.schema.json)
@@ -103,8 +103,10 @@ A refusal keeps the code, so that line cannot be refunded; your sentence is show
 
 ## 4. Your two promises — the key rule and void-wins
 
-1. **The same `idempotency_key` always returns the same code.** A retry (1 and 5 minutes after the sale, and
-   each **Try again**) sends the same key; a reply that was lost is asked again.
+1. **The same `idempotency_key` always returns the same code.** A retry (1 and 5 minutes after the sale, then
+   15 minutes, 1 hour, 3 hours and every 2 hours until the sale is a day old, and each **Try again**, which may
+   come days later) sends the same key; a reply that was lost is asked again. Keep the key with the code for good:
+   a service that forgets it makes a second code.
 2. **A `void` on a key wins over any later `issue` on it.** Once you have voided a key, refuse to issue on it.
 
 The [stand-in](../extension_contracts/standins/voucher_service.py)
@@ -122,7 +124,13 @@ was cancelled is **cancelled with you at once** (a `void` with that `ref`) and f
 - **Slow or down at the sale:** the sale stands. The receipt waits; **Print without it** prints *"⟨label⟩ code:
   on its way. Ask the store to reprint this receipt."* and the retries go on; a reprint once the code is issued
   prints it. After three failed tries the cashier is told *"⟨label⟩ has not answered. The sale is paid; try
-  again later. To refund this line, cancel its code first."* and the line is flagged (*Sales to review*).
+  again later. To refund this line, cancel its code first."* and the line is flagged (*Sales to review*); it
+  stays flagged when the code comes later. iVendNext goes on asking by itself for a day (§4): a service that was
+  down for ten minutes is asked again a quarter of an hour after the sale. After that only **Try again** asks.
+- **Cancel code pressed while you are down:** the line stays on its way and is flagged, and iVendNext stops asking
+  you for it by itself: the customer may want the money back. **Cancel code** again cancels it once you answer;
+  **Try again** asks for the code. If you refuse the cancel, the line is asked on until the sale is a day
+  old (after that, **Try again**): you keep its code, so the customer gets it.
 - **Refused:** the receipt releases with the refusal line; the line is flagged.
 - **Offline:** the item cannot be sold. A sale drained with one anyway is never refused: its record is written
   at the drain and you are asked after it; the line is flagged.

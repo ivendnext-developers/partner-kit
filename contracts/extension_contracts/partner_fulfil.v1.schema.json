@@ -59,7 +59,7 @@
    }
   },
   "issue_context": {
-   "description": "Sent after the sale's booking commits, once per line, and again on a retry (1 and 5 minutes, or the cashier's Try again) with the SAME idempotency_key. face_minor is the line's list price (its rate where there is none) in the sale's currency — the voucher's value; amount_minor is what the line was sold for, the same field and meaning as check/1's. No card data, serial, batch or other line.",
+   "description": "Sent after the sale's booking commits, once per line, and again on a retry (1 and 5 minutes, then slowly for a day, or the cashier's Try again) with the SAME idempotency_key. face_minor is the line's list price (its rate where there is none) in the sale's currency — the voucher's value; amount_minor is what the line was sold for, the same field and meaning as check/1's. No card data, serial, batch or other line.",
    "type": "object",
    "required": [
     "v",

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -104,8 +104,9 @@ tick the consent (section 5).
   review instead.
   ⚠ Added after version 1 first shipped: a service that validates the request against an older copy of
   this contract (`additionalProperties: false`) refuses them until it takes this copy.
+- `operator` is `""` unless your app asks for the cashier's sign-in name (`send_cashier`, [Installing a manifest](package_install.md#what-your-service-is-told-about-people)).
 - `operator` is not part of the fingerprint, but your answer pays only for the cashier it was asked for: the
-  cashier who answers your question, and the one whose sale is booked, is the `operator` you were sent. Another
+  cashier who answers your question is the one whose sale is booked, whether or not you are sent the name. Another
   cashier taking over the sale (a held sale resumed, a teammate on the same POS day) is asked again; a sale
   whose card was already charged, or one synced from offline, is booked and flagged for review instead.
 - On a return, `sale_ref` is the refund attempt's own key, not a sale id.
@@ -127,7 +128,7 @@ tick the consent (section 5).
     `sale_ref` is new to you.
   - No document with your `sale_ref` means nothing is booked under it yet, it was canceled, or the sale was held or
     sent to another till and came back under a new one (you are asked again where your check covers that till).
-- On a return, `return_of`: `{"invoice", "channel", "paid_by": [the names of the payment methods that paid it]}`. `channel` is `"pos"` for
+- On a return, `return_of`: `{"invoice", "channel", "paid_by": [the names of the payment methods that paid it, those behind an earlier exchange among them]}`. `channel` is `"pos"` for
   a return against a sale · `"order"` for an order's refund (`invoice` is the order; `paid_by` every tender
   that paid into it, the deposit and the collections) and for a return of an order's delivered lines
   (`invoice` is the delivery's sale; `paid_by` that sale's own tenders and every tender that paid into the
@@ -163,9 +164,27 @@ tick the consent (section 5).
   you count it twice. The question at placement could not name it (the order did not exist yet): count a
   customer's orders from the store's POS Invoice records, which your app declares a read for, and match this name
   there. It is there on a change and on nothing else.
-- `exchange_of` and `changes_order` are **not part of the fingerprint**, and a module reads neither (section 6).
+- On a sale, `promotions` names each promotion on it and `coupons` each coupon with its own serial number, so you
+  can refuse an offer this customer has had too often before they pay:
+  `"promotions": [{"name": "SUMMER-BOGO", "line_no": 1}], "coupons": [{"name": "WELCOME10", "serial_no": "WLC-00042"}]`.
+  `line_no` is the line the promotion is on, one entry for each line; 0 is a promotion on the whole sale. `name` is the
+  record's name, the one the booked sale keeps in `custom_promotions` and `custom_coupons`. Each is absent when there
+  is none. A pricing rule is not a promotion and is not named. To hold an offer to so many a customer:
+  - Before you build it: a promotion's own *Apply Once Per Customer* and *Maximum Redemption Count Per Store*, set by
+    the store, already hold once for a customer and so many for a store.
+  - Count the customer's submitted sales and orders (POS Invoice, `docstatus` 1, `is_return` 0, `transaction_mode`
+    *Sale* or *Order*) that name the offer, each sale once: an offer on two lines has two rows, and the collection of
+    an order names it again.
+  - A changed order and the one it replaced both stand there: count the two as one (the new one names the old in
+    `custom_pos_recall_reference`). Leave out an order that was cancelled: a return stands against it.
+  - Leave out the store's walk-in customer: everybody who gives no name shares it.
+  - A promotion comes by itself and the cashier cannot take it off, so a *refuse* stops the whole sale. Answer
+    *approve* to let a manager through, or name in your `reason` what to take off the basket. A coupon the cashier can
+    remove.
+- `exchange_of`, `changes_order`, `promotions` and `coupons` are **not part of the fingerprint**, and a module reads
+  none of them (section 6).
   ⚠ Added after version 1 first shipped (release 27.1.0): a service that validates the request against an older
-  copy of this contract (`additionalProperties: false`) refuses an exchange and a changed order until it takes
+  copy of this contract (`additionalProperties: false`) refuses an exchange, a changed order and a sale with a promotion or a coupon until it takes
   this copy. A service that ignores keys it does not know is asked exactly as before.
 - No card data is sent. A line's lot and serial numbers are sent only to a check whose subscription ticks
   **Send each line's lot and serial number** (`check_send_lots`): each line then also carries `batch_no` (its
@@ -311,8 +330,11 @@ The System Manager's tick records who ticked it, when, for which address and for
 > values · the sale's net, tax, discount and grand totals · the tenders offered · on a return, the original
 > sale (none for a return without its sale; the plan's order for a layaway plan's refund), whether it was
 > an order or a layaway plan, and its tender types · in an exchange, the original sale and the lines coming
-> back · when an order is changed, the order it changes. No card data, serial or batch is sent.
+> back · when an order is changed, the order it changes · the promotions on the sale and each coupon with its
+> own number. No card data, serial or batch is sent.
 
+That is the list of a check that asks for the cashier's sign-in name (`send_cashier`); one that does not has the same
+list without `operator`.
 A unit's code a scan source records as a line value is among the captured values. For a check that ticks
 **Send each line's lot and serial number**, the list's last sentence reads instead: *"Each line's lot
 (batch_no) and serial numbers (serial_no) are sent. No card data is sent."* Ticking or clearing that box

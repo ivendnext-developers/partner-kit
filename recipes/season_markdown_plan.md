@@ -115,7 +115,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 
 ## Limits to tell the customer
 
-- **Goods brought back without their sale are refunded at the full ticket price,** even while a step runs. Ask for the receipt.
+- **Goods brought back without their sale.** On release 26.12.0 they are refunded at the full ticket price, even while a step runs: ask for the receipt. From release 27.1.0 the till offers what the store sells them for today, the step included. *Ticket price instead*, on the line, pays the ticket price, and the manager is told.
 - **A sale rung on a till that has not been in touch since the yes** is charged the old price. When that till connects, the sale waits for a manager.
 - **A till that was replaced stays enrolled for good** in *Retail Device Trust*, with the day of its last contact. Count the tills in touch without those not seen for 30 days (`in_touch` in `service/retailer.py`), and look again every 15 minutes: a store that was closed for a season comes back.
 - **Where the site refuses a sale below cost** (**Selling Settings**, *Validate selling price for Item against purchase or valuation rate*), a till refuses a step that goes under the last purchase price. A price between that and the stock's cost is refused too where sales are posted at once. Where they are posted when the day is closed, the sale goes through and the day does not close. The plan names the lines before anybody approves.

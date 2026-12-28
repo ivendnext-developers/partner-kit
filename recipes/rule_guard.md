@@ -43,11 +43,15 @@ A check before payment is the last decision on a sale before the till takes mone
    - the sale details the cashier captured;
    - the tenders offered.
 
-   From release 27.1.0 two more facts come with a sale that needs them:
+   From release 27.1.0 more facts come with a sale that has them:
    - `exchange_of`, on an exchange: what the customer gives back for these goods. It has the original sale's `invoice`, `channel` and `paid_by`, and the `lines` coming back, with quantities and amounts below zero. The till asks about the new goods first and about the return a moment later, so without it a fair swap by a customer at a limit looks like one item too many. It is there only while that return is still to be booked.
    - `changes_order`, when an order is changed: the name of the order (its POS Invoice) that this one replaces. That order still stands when you are asked.
+   - `promotions`, each promotion on the sale: its record's name and the line it is on (0: the whole sale). A promotion on two lines comes twice.
+   - `coupons`, each coupon that took something off: its record's name, as in `coupon_codes`, and its own serial number, empty where it has none.
 
-   A site on release 26.12.0 sends neither, so do not depend on them. **Ignore a key that you do not know:** a service that holds the call to a strict copy of an older contract rejects exchanges and changed orders from release 27.1.0 on, and the till goes by your down answer.
+   The cashier's sign-in name, `operator`, goes the other way: from that release an app installed new is sent it empty, unless its manifest says `"send_cashier": 1` on the check.
+
+   A site on release 26.12.0 sends none of these four, so do not depend on them. **Ignore a key that you do not know:** a service that holds the call to a strict copy of an older contract rejects exchanges, changed orders and every sale with a promotion or a coupon from release 27.1.0 on, and the till goes by your down answer.
 
    **A limit for each customer.** Judge what your records say the customer holds, plus the lines of `exchange_of`, plus this sale's lines: a customer who holds 4 bottles of an allowance of 4 and swaps one is at 4 − 1 + 1 = 4. Take a line off only when your count still holds the sale that `exchange_of.invoice` names: a bottle from an earlier trip makes no room on this one. For goods handed over later, that invoice is the hand-over (mode `Delivery`): if you count the order, match the hand-over's `custom_deliver_against`. Leave out the order that `changes_order` names, or you count it twice. S36's `dutyfree.py` does both ([its recipe](duty_free_allowance.md)).
 

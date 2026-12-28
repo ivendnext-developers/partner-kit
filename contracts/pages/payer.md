@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Payer — your service pays part of a sale for someone else
 
 **Contract:** [`payer.v1.schema.json`](../extension_contracts/payer.v1.schema.json)
@@ -66,7 +66,10 @@ a decimal.
 
 ### 3.1 `covers` — when the cashier presses Payer
 
-We send the customer's record name, the date, the store, the POS Profile and the cashier. You answer every cover
+We send the customer's record name, the date, the store, the POS Profile and the cashier (`operator`, here and in
+`coverage`: `""` unless your app asks for it, `send_cashier`, [Installing a manifest](package_install.md#what-your-service-is-told-about-people);
+a service that checks every request against an older copy of the contract refuses the empty value, which reads as no
+cover: take this copy, or ask for it). You answer every cover
 the customer holds today:
 
 ```json
@@ -316,6 +319,8 @@ name, in this order: each line's amount before tax and charges (`line_net`), the
 > reference, the prescriber, the prescriber's licence⟩. Health data stays in the
 > shop's country where the law there requires it: your service must run there. No card data, serial or batch is
 > sent.
+
+*The cashier* is in the text only for a service that asks for it (`send_cashier`).
 
 What a change to the prescription details or to `line_net` does depends on how it is made:
 

@@ -18,6 +18,10 @@ them first, in the words the install would use:
    (the POS app's ``list_mark.py`` ``validate_mark``; APPF item 10, 16 Dec).
 6. **A record type takes at most five list marks:** *"⟨record type⟩ already has 5 marks."* (the POS app's ``list_mark.py``
    ``MARKS_MAX``, release 26.12.0; APPF item 16c, 19 Dec: a sixth mark stops an install and an update).
+7. **A field that links to any record type names the field that says which one.** The ``options`` of a *Dynamic Link* name
+   another field of the same record type: a Link to *DocType*, or a Select. *"Options 'Dynamic Link' type of field must point
+   to another Link Field with options as 'DocType'"* (iVendFramework's own check when a record type is saved, the same on
+   versions 15 and 16; met at an install on 30 Oct and 16 Dec).
 
     python3 tools/manifest/site_rules.py samples/s33_click_and_collect/manifest.json    # exit 0 = none; 1 = refused
 
@@ -59,6 +63,12 @@ def refusals(m: dict) -> list[dict]:
                 out.append({"where": f"doctypes[{i}].fields[{j}]", "name": f.get("fieldname"),
                             "reason": f"Field {f.get('label') or f.get('fieldname')} in row {j + 1} cannot be hidden and "
                                       "mandatory without default: show it read only, or give it a default"})
+            if f.get("fieldtype") == "Dynamic Link":
+                to = next((x for x in _rows(d, "fields") if x.get("fieldname") == f.get("options")), {})
+                if to.get("fieldtype") != "Select" and (to.get("fieldtype"), to.get("options")) != ("Link", "DocType"):
+                    out.append({"where": f"doctypes[{i}].fields[{j}]", "name": f.get("fieldname"),
+                                "reason": "Options 'Dynamic Link' type of field must point to another Link Field with options as "
+                                          "'DocType': its options name a field of this record type, a Link to DocType or a Select"})
     for i, r in enumerate(_rows(m, "registered_applications")):
         d = r.get("description")
         if isinstance(d, str) and len(d) > DESCRIPTION_MAX:

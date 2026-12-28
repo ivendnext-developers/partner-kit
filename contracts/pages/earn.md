@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/earn.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/earn.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Earn — what a sale earned with your app, after Pay and on the receipt
 
 **Contract:** [`earn.v1.schema.json`](../extension_contracts/earn.v1.schema.json)
@@ -43,7 +43,8 @@ A [package manifest](package_install.md) declares it as it declares any subscrip
 **What you are sent, the consent the shop gives:** the booked sale once: its number, the store, the till's POS
 Profile, the company, the currency, the language, the seller, the customer and customer group, the price list,
 the coupon codes, the sale details, the lines (item, group, quantity, rate, amount, discount), the totals, the
-POS day and terminal, and the names of the payment methods that paid it. No card data, lot or serial.
+POS day and terminal, and the names of the payment methods that paid it. No card data, lot or serial. The seller is in
+that list, and sent, only if your app asks (`send_cashier`, section 3).
 
 ## 3. The call
 
@@ -66,6 +67,7 @@ customer that a walk-in sale carries) and `paid_by`:
 Money is in minor units with the currency's digits; quantity in thousandths. `totals.grand_minor` is the
 sale's total before any rounding to the store's coin, so a basket earns the same paid in cash or by card; the
 cash taken can differ from it by up to half a coin.
+`operator` is `""` unless your app asks for the cashier's sign-in name (`send_cashier`, [Installing a manifest](package_install.md#what-your-service-is-told-about-people)).
 The whole shape is the schema's `sale_context`.
 
 ## 4. Your answer

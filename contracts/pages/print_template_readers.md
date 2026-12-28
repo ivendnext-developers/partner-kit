@@ -1,5 +1,5 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/print_template_readers.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
-# Print template readers — `ivn_rows` and `ivn_value`
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/print_template_readers.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+# Print template readers — `ivn_rows`, `ivn_value` and `ivn_today`
 
 **Samples:** [`samples/package_manifest/`](../extension_contracts/samples/package_manifest/)
 (`accepted/07_a_print_format_reading_rows.json` · `refused/10_…` · `refused/11_…` · `refused/27_…` · `refused/28_…`)
@@ -25,7 +25,18 @@ template may call do that, with the rights of the person viewing the print:
 {% endfor %}
 ```
 
-A price list of 600 items is three calls (`start` 0, 200, 400), or one print per item group.
+**Today's date** is `ivn_today()` (since 27.1.0), on the site's own clock. It is a date, so it filters rows and
+compares with a row's own date. A price list that leaves out what has ended or not yet started:
+
+```jinja
+{% for r in ivn_rows("Item Price", filters={"price_list": doc.name, "valid_from": ["<=", ivn_today()]},
+                     fields=["item_code", "price_list_rate", "valid_upto"], limit=200) %}
+  {% if not r.valid_upto or r.valid_upto >= ivn_today() %}<p>{{ r.item_code }} {{ r.price_list_rate }}</p>{% endif %}
+{% endfor %}
+```
+
+A price that ended is left out after the read, so it takes one of the 200: page on with `start` until a call returns
+fewer. A price list of 600 items is three calls (`start` 0, 200, 400), or one print per item group.
 
 ## 2. Whose rights
 

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/remote_till_key.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/remote_till_key.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Remote till key
 
 **Contract:** [`remote_till_key.v1.schema.json`](../extension_contracts/remote_till_key.v1.schema.json)
@@ -58,6 +58,8 @@ User-Agent: iVendNext-POS-AppKey/1
 - `store`, `pos_profile`, `company`, `currency` and `operator` are the server's. `sale_ref`, `customer`
   and `lines` are what the till sent: the sale is still a draft on the device. Look things up by them;
   never grant or record value on them alone.
+- `operator` is `""` unless the key's record ticks *Send the cashier's sign-in name* (`send_cashier` in a manifest,
+  [Installing a manifest](package_install.md#what-your-service-is-told-about-people)).
 - `customer` is `null` when the sale has none, or names one this site does not have.
 - No price, total, payment, serial or batch is sent. The body is ASCII JSON.
 - The request id is new at every press, so a cashier pressing twice asks you twice. Key on `sale_ref` if
@@ -171,7 +173,8 @@ when, for which address and for this list, word for word:
 > (the customer's id when one is on the sale, personal data) · lines (item_code, qty, uom and the line's
 > own id for each item). No price, total, payment, serial or batch is sent.
 
-Changing the address clears the consent, and so does a release that changes the list; the key cannot be
+A key that does not tick *Send the cashier's sign-in name* has the same list without `operator`.
+Changing the address or that tick clears the consent, and so does a release that changes the list; the key cannot be
 switched on again until someone ticks it again.
 
 **Down:** there is no down answer to choose. A service that is down, slow or answers badly gets the

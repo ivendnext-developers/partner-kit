@@ -2,7 +2,7 @@
 
 Sell codes a retailer bought in batches (top-up PINs, game cards, another brand's vouchers), and print one on the receipt for each paid line. Sample: [S90](../samples/s90_digital_codes/README.md). The extension point: [fulfil at sale](../contracts/pages/partner_fulfil.md).
 
-The till asks your service for a code after the sale is paid, once for each line, and waits. It may ask twice at once, ask again an hour later, or cancel a line whose answer it never received. This is the pattern for any service that hands out something that can be given only once, with no database of its own: the retailer's site keeps everything.
+The till asks your service for a code after the sale is paid, once for each line, and waits. It may ask twice at once, ask again hours later (from release 27.1.0 by itself, until the sale is a day old, and at any time when somebody presses **Try again**), or cancel a line whose answer it never received. This is the pattern for any service that hands out something that can be given only once, with no database of its own: the retailer's site keeps everything.
 
 **Who needs a licence** for *Digital codes*: a Desk user for each person who loads codes or reads the stock. The app itself needs none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 

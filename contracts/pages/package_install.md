@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -79,7 +79,8 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    to go on*; the update's line in *What changes* says the same. The value itself and the address stay in the exact wording. The plain
    words are **not** what is consented to: the summary is, and it is fingerprinted. The record keeps
    the plain words as Check wrote them, in the language of whoever pressed Check, and never rewrites them once
-   consented to (a removed app's record reads as an install again); the exact wording is always the server's English. A record checked
+   consented to (a removed app's record reads as an install again; **Check** writes today's words on it when it has to be agreed to
+   again, step 4, and the consent beside them stays the earlier one until she agrees); the exact wording is always the server's English. A record checked
    before 2.0.0.645 has no plain words and is drawn line by line, word for word, under the same headings (a line no heading
    knows stays whole under *Other*). *Show as text* shows the stored summary.
 4. **Consent and install** opens *Install ⟨app⟩* (*Update ⟨app⟩*): the same drawing, the checker's warnings (stored at
@@ -91,12 +92,15 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    every till *asks* for it; a help address read as a display change; a field was named by its code alone), and a
    consent given to those words before 2.0.0.660 still holds for the same manifest at install and at the job — so a version
    consented before 2.0.0.660 installs again at its version. No old line covered less of what the install grants (the label
-   a field line now adds is a name, already bound by the manifest's SHA-256); a till key's line, which did, still needs
-   a higher version (since 2.0.0.646). The old words are frozen in the code and hold only a consent already
-   given to them: every new consent is to today's words. A store whose consent was to older words reads *"This version
-   was agreed under older words. Ask the partner for a newer version; it appears on the app's card."*: publish a
-   higher version. An app the store removed offers **Install** again on its record (never *Update*: nothing of it is
-   on the site), and a version whose words have not changed installs at the first press. A label is the
+   a field line now adds is a name, already bound by the manifest's SHA-256). The old words are frozen in the code and hold
+   only a consent already given to them: every new consent is to today's words. An app the store removed offers
+   **Install** again on its record (never *Update*: nothing of it is on the site). When a release has worded one of
+   its lines differently since the consent, in words other than those just named, the same version is agreed to
+   again: the window shows today's words, the tick is asked for, and the consent is stamped anew with who, when and
+   those words (the first one stays in the record's history). You need not publish a higher version for it (from 27.1.0; on 26.12.0 the store reads *"This
+   version was agreed under older words. Ask the partner for a newer version; it appears on the app's card."*). An app
+   that stays installed is asked nothing. An update that failed before the release and is pressed again after it still
+   reads that sentence if a line of it was reworded: publish a higher version. A label is the
    partner's words: the plain sentence shows it, whole and in quotes, as the exact line holds it. The app's own record
    types read by the words its `translations` give them (the reader's language, else English), as Desk will name them
    once the app is in, and so do its Desk page and its own roles; its print layouts and event feeds read by the app's
@@ -249,6 +253,39 @@ gets its reads at its next update, or, for an app CitiXsys hosts, when *Connect 
 declared under `role_rights`, below. A feed marked `"reads_events": false` (an app that reads its records itself and
 follows the feed only for its user) installs the same: the mark changes only the connection test's answer for the feed,
 to *Passed* ([event feed](event_feed.md)), and an update may add it.
+
+### What your service is told about people
+
+Since 27.1.0 a service is sent the cashier's sign-in name, and a customer's phone and email, only if it asks for
+them. Say so on the service, or on the till key, in your manifest:
+
+```json
+"extension_subscriptions": [
+  {"key": "codes", "point": "capture", "label": "Customer codes", "endpoint_url": "https://…",
+   "settings": {"event": "customer_select"}, "send_cashier": 1, "send_customer_contact": 1}
+]
+```
+
+| Key | What it adds | Where it counts |
+|---|---|---|
+| `send_cashier` | `operator`, the cashier's sign-in name | a `check`, `capture`, `payer` or `earn` service, and a `remote_keys` entry |
+| `send_customer_contact` | `customer.phone` and `customer.email` | a `capture` service asked when a customer is added or picked |
+
+**What you do not ask for is sent empty (`""`):** the key is still in the request, so its shape does not move. Ask only
+for what your service reads: the administrator reads it in the summary before consenting, and sees it afterwards as a
+tick on the service's own record, whose consent names the cashier, the phone and the email only where they are sent.
+**Naming one of the two says all you need:** the other is off. Write `0` where you need neither: a till key that says
+nothing is still summed up as one that is told the cashier, though a new one is not.
+
+- **An app installed before 27.1.0 goes on as it was.** Its services are sent both, until a version of the app names
+  either key; a version that names neither changes nothing. The same package installed new, on another site, is sent
+  neither: if your service finds a customer by phone, name the keys before you hand it over again.
+- **A version that newly names a key with `1`** is read and consented to again; one that asks for less is not.
+- **A tick the administrator changed stays as they left it** while your versions name the same. A key an earlier
+  version wrote and the new one leaves out goes to off.
+- The customer's record name, name and group are sent as before. A Desk button and a document check always send the
+  signed-in user's login, with the fields of their `send_fields`; a page sends what `page_send_user` and
+  `page_send_sale` say; a module is sent nothing.
 
 ### Rights for your own roles
 
@@ -788,8 +825,18 @@ retry after a first attempt already removed the field (before 2.0.0.654 those ro
 record is written as its one record, with its table rows inside it and its version history beside it; its values
 leave the site with it. The export holds every child table whole, in one file, so a multi-select on a large catalogue
 makes a large file. The file may be larger than the site's *Max File Size*, which is for what people upload: it never
-stops an uninstall (before 27.1.0 it did). The site's background worker holds the records while it writes them, about
-1.4 GB for 720,000 small ones. Two paths outside the uninstall remove child rows without an
+stops an uninstall (before 27.1.0 it did). From 27.1.0 it is written a page at a
+time, so an app of any size can be removed, and it is offered only once it is whole: if the job is cut short, the
+records stay and **Finish** writes it again.
+
+If somebody saves a record of the app while it is being removed, that record type and those not yet removed stay, and
+the package says so; **Finish** then writes a second file with what they hold and removes them. Both files are in the
+package's attachments. Keep both: the first alone holds what the first try removed, such as the app's values on the
+shop's records. If the package says so again, stop what is still saving the records (a nightly load, a service) and
+press **Finish** once more. A change made in those seconds to the app's settings record, or to its fields on the shop's
+records, is not looked for.
+
+Two paths outside the uninstall remove child rows without an
 export: **Finish** on a failed install, and the undo of a failed update (rows typed into the update's new field before
 the undo). The uninstall deletes those comments and that history with the
 records, so the export is where they are kept; a file attached to one of the records is kept, as private or public as it was, among the
@@ -808,13 +855,13 @@ never inherits a tick an earlier uninstall left), so an app installed again need
 The Print Format field of a POS Profile (and its gift receipt, park slip, shift and X-report layout fields) that names a print format of the app is emptied: the store prints its standard receipt again, and its shift and X-report papers wait until the store picks a layout. An app installed again needs the store to set these again; the install record's log names each store.
 
 **A version consented before 2.0.0.646** (when a till key's line said *"installed switched off; it needs its own consent"*)
-cannot be installed again at the same version: the summary changed, and a consent never carries over to other
-content. Bring a higher version. A job queued across that release is refused at the job. Keys installed before the
-release stay as they are (switched off) until a higher version installs.
+is agreed to again in today's words when it is installed again after a removal: the summary changed, and the old consent
+does not cover the new one. A job queued across that release is refused at the job. Keys installed before the
+release stay as they are (switched off) until a higher version installs, or the app is removed and installed again.
 
-**A version consented when a save rule's line said *"installed switched off"*** cannot be installed again at the same
-version either, for the same reason: the line now says *switched on*, and a consent to the old words covers less than
-the install now does. Bring a higher version; a package checked but not yet consented only needs its **Check** again.
+**A version consented when a save rule's line said *"installed switched off"*** is agreed to again too, for the same
+reason: the line now says *switched on*, and a consent to the old words covers less than
+the install now does. A package checked but not yet consented only needs its **Check** again.
 Rules already installed keep the switch they have.
 
 The uninstall drops tables and columns, which Desk cannot, so it removes **only** what both the install record and

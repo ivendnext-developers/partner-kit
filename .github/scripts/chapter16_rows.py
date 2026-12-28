@@ -35,13 +35,18 @@ TITLE_DOOR = {
     "Payer — your service pays part of a sale for someone else": "payer",
     "The iVendNext Remote Gateway Contract — `paygw/1` (Payment Gateway Interface 1)": "payment-connector",
     "Pricing extension point": "sandboxed-function",
-    "Print template readers — `ivn_rows` and `ivn_value`": "manifest",   # read by a manifest's print format: as above
+    "Print template readers — `ivn_rows`, `ivn_value` and `ivn_today`": "manifest",   # read by a manifest's print format: as above
     "Receipt: the retailer's own lines, WhatsApp, a checked layout": "receipt",
     "Register books": "register-books",
     "Remote till key": "till-key",
     "Save rules": "save-rules",
     "Scan source": "scan-source",
-    "Trading calendar — which week, period and season a day is in": "manifest",   # a read, with no door of its own: as above
+    # calls an app makes, with no door of their own: as above
+    "Trading calendar — which week, period and season a day is in": "manifest",
+    "One figure at a time — an item's tax, a till's cash, one unit's price, a record's name, what was refused": "manifest",
+    "Price check — a scanned code's item, its price and the offer on it": "manifest",
+    "Clashing promotions — what else runs on a promotion's goods, and what sells below cost": "manifest",
+    "Transfer to receipt — the entry that receives a shipment in transit": "manifest",
     "Wallet extension point": "wallet",
 }
 

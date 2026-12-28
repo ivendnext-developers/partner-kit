@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_capture.md @ dafc994b67f0, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_capture.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner capture
 
 **Contract:** [`partner_capture.v1.schema.json`](../extension_contracts/partner_capture.v1.schema.json)
@@ -172,6 +172,10 @@ the till's basket; `qty_milli_answered` is the quantity last allowed, `qty_milli
          "qty_milli_answered":6000,"qty_milli":7000}}}
 ```
 
+`operator` is `""` unless your app asks for the cashier's sign-in name (`send_cashier`), and `phone` and `email` are
+`""` unless it asks for them (`send_customer_contact`): [Installing a manifest](package_install.md#what-your-service-is-told-about-people). An app that finds
+the customer by phone, or sends them a code, must ask.
+
 Keep `challenge_id` if you answer *challenge*: the code comes back with it. **Verify:**
 
 ```json
@@ -325,6 +329,9 @@ for these POS Profiles. One service answers each."* (customer add, customer sele
 refuse."* · and the address and label rules every extension point's subscription carries.
 
 ## 5. Consent, and when your service is down
+
+The lists below are a service's that asks for the cashier and for the customer's phone and email. One that does not ask
+has the same list without `operator`, or without the phone and email.
 
 The System Manager's tick records who ticked it, when, for which address and for the event's list, word
 for word. On scan:

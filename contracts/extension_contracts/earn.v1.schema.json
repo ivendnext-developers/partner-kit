@@ -85,7 +85,7 @@
      "type": "string"
     },
     "operator": {
-     "description": "The seller who booked the sale (the signed-in user at the till, the Desk or the API). Personal data.",
+     "description": "The seller who booked the sale (the signed-in user at the till, the Desk or the API). Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
      "type": "string"
     },
     "customer": {

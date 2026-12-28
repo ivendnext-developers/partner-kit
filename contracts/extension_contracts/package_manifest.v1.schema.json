@@ -245,7 +245,18 @@
           "description": "The remote keys the manifest installs: each element is checked by the installer's checker inside the site (business_logic/manifest_check.py).",
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "send_cashier": {
+                "description": "1: the service is sent the cashier's sign-in name (operator). Left out or 0: it is sent empty.",
+                "enum": [
+                  0,
+                  1,
+                  false,
+                  true
+                ]
+              }
+            }
           }
         },
         "extension_modules": {
@@ -301,7 +312,27 @@
           "description": "The extension subscriptions the manifest installs: each element is checked by the installer's checker inside the site (business_logic/manifest_check.py).",
           "type": "array",
           "items": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "send_cashier": {
+                "description": "1: the service is sent the cashier's sign-in name (operator). Left out or 0: it is sent empty.",
+                "enum": [
+                  0,
+                  1,
+                  false,
+                  true
+                ]
+              },
+              "send_customer_contact": {
+                "description": "1: a service asked when a customer is added or picked is sent the customer's phone and email. Left out or 0: they are sent empty.",
+                "enum": [
+                  0,
+                  1,
+                  false,
+                  true
+                ]
+              }
+            }
           }
         },
         "desk_actions": {
