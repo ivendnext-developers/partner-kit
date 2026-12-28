@@ -79,7 +79,7 @@ class ManifestTest(unittest.TestCase):
         shown = {*self.d, MANAGER, SERVICE, *(r["name"] for k in ("registered_applications", "print_formats", "reports") for r in self.m[k]), *(s["state"] for s in w["states"]), *(t["action"] for t in w["transitions"])}
         self.assertEqual(shown - set(words), set())
         self.assertFalse([v for v in words.values() if "STC" in v])
-        self.assertFalse([x["html"] for x in self.m["print_formats"] if "STC" in x["html"] or "workflow_state" in x["html"]])
+        self.assertFalse([x["html"] for x in self.m["print_formats"] if "STC" in x["html"] or "workflow_state" in x["html"] or "letter_head" in x["html"]])      # a letterhead prints the record type's own name, and the company the site filled in
         said = [x.get(k, "") for d in self.d.values() for x in d["fields"] for k in ("label", "description")] + [r.get("message", "") for r in self.m["save_rules"]] + [self.m["description"]]
         self.assertFalse([x for x in said if "STC" in x])
 
