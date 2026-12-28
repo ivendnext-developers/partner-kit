@@ -91,7 +91,7 @@ CANARIES = [
     ("a plan of too many lines is saved once", S, 'if over == doc.get("in_the_way") and', "if False and", T + "test_a_plan_of_too_many_lines_is_told_once_and_then_left_alone"),
     ("a percentage for a step the plan has not", C, 'if text(ln.get(f"own_{n}")):', "if False:", W + "test_a_percentage_for_a_step_the_plan_has_not"),
     ("a plan that is over is left alone", S, ' and (live or str(r.get("last_day") or "") >= now.date().isoformat())', "", T + "test_once_a_night_from_two_oclock_every_plan_that_is_not_over"),
-    ("one plan that fails never stops the next", S, "            except (TenantError, Late) as e:\n                out[\"failed\"]", "            except Late as e:\n                out[\"failed\"]", T + "test_a_plan_that_fails_does_not_stop_the_next"),
+    ("one plan that fails never stops the next", S, "                except (TenantError, Late) as e:\n                    out[\"failed\"]", "                except Late as e:\n                    out[\"failed\"]", T + "test_a_plan_that_fails_does_not_stop_the_next"),
     ("one odd plan never stops the next", S, "except Exception as e:      # noqa: BLE001 — one odd plan", "except KeyError as e:      # noqa: BLE001 — one odd plan", T + "test_one_odd_plan_does_not_stop_the_next"),
     ("a cost the app may not read is never nothing", H, "        if hidden: ", "        if False: ", D + "DoorTest.test_a_field_the_site_leaves_out_is_said_and_never_counted_as_nothing"),
     ("nothing is read for a plan that must be cut first", S, "if len(plan.lines) > mdp.LINES_MAX: ", "if False: ", W + "test_more_than_a_plan_holds"),
@@ -162,6 +162,7 @@ CANARIES = [
     ("and *under* beside it", MF, '     "width": "147",\n', "", M + "test_a_steps_figures_fit_the_table"),
     ("Duplicate brings no figure", MF, '     "label": "On hand",\n     "read_only": 1,\n     "no_copy": 1', '     "label": "On hand",\n     "read_only": 1', M + "test_duplicate_brings_what_was_typed_and_no_figure"),
     ("a site that is down holds up no other", S, "SITES_AT_ONCE = 16  ", "SITES_AT_ONCE = 1  ", T + "test_sites_that_do_not_answer_hold_up_no_other"),
+    ("two plans in hand at a time, all retailers together", S, "PLANS_AT_ONCE = 2  ", "PLANS_AT_ONCE = 9  ", T + "test_two_plans_are_worked_at_once_whoever_they_are"),
 ]
 
 

@@ -101,7 +101,7 @@ CANARIES = [
     ("the checked figure is at level 1", MF, '"label": "Rate checked",\n     "precision": "3",\n     "hidden": 1,\n     "read_only": 1,\n     "permlevel": 1,', '"label": "Rate checked",\n     "precision": "3",\n     "hidden": 1,\n     "read_only": 1,', M + "what_the_app_worked_out_is_the_apps_alone"),
     ("the service's check is asked first", MF, '"sequence": 5', '"sequence": 15', M + "the_two_checks"),
     ("the rule asks when it cannot be asked", MF, '"down_answer": "ask"', '"down_answer": "refuse"', M + "the_two_checks"),
-    ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", C + "sites_that_do_not_answer_hold_up_no_other"),
+    ("a site that is down holds up no other", S, "AT_ONCE = 8  ", "AT_ONCE = 1  ", C + "sites_that_do_not_answer_hold_up_no_other"),
 ]
 
 

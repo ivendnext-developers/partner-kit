@@ -76,7 +76,7 @@ import testcall  # noqa: E402
 ROUTE, KEY = "/gld/check", "gold"
 SKEW_S = 300                         # a signed call older than this is refused
 READ_S = 60.0                        # one read or write of a pass
-AT_ONCE = 16                         # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+AT_ONCE = 8                          # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn. Each turn holds all its gold items in memory
 SHARE_S = 240                        # one retailer's part of a pass: the next pass goes on where it stopped
 FULL_S = 30 * 60                     # every item and row is read again this often, changed or not (a deleted row makes no sign)
 OVERLAP = datetime.timedelta(minutes=10)     # a row saved in a long import carries the time it was saved, not committed

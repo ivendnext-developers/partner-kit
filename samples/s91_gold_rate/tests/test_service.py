@@ -729,6 +729,8 @@ class CallTest(Quiet):
                 gone.set()
         self.table.delete = released
         self.w.site.edit("COIN", **{gold.F_MAKING: 25})
+        self.addCleanup(setattr, A.random, "shuffle", A.random.shuffle)
+        A.random.shuffle = lambda sites: sites.reverse()                             # the two silent ones come first
         first = threading.Thread(target=lambda: out.update(self.pass_()))
         first.start()
         self.assertTrue(gone.wait(5), "the other retailer waited for the two that do not answer")

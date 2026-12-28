@@ -138,6 +138,7 @@ class Hosted(unittest.TestCase):
             if name == "pass|c.example":
                 gone.set()
         self.store.delete = released
+        self.patch(A.random, "shuffle", lambda sites: None)      # the two silent ones come first
         first = threading.Thread(target=lambda: out.update(svc.pass_all(60)))
         first.start()
         self.assertTrue(gone.wait(5), "the third retailer waited for the two that do not answer")

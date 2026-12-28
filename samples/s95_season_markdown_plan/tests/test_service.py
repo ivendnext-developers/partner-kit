@@ -248,6 +248,38 @@ class PassTest(Case):
         self.assertEqual((waited, out), ([True, True], {"a.example": {"error": "GET -> TimeoutError"}, "b.example": {"error": "GET -> TimeoutError"}, "c.example": {"night": 1}}))
         self.assertEqual(claims, {})
 
+    def test_two_plans_are_worked_at_once_whoever_they_are(self):
+        """Five retailers' nights fall at one hour, and a large plan's reads fill much memory: two are in hand at a time, and all five are done."""
+        now, most, lock = [0], [0], threading.Lock()
+        doors = {f"{n}.example": Door(mdp, app, TODAY) for n in "abcde"}
+        for d in doors.values():
+            d.plan("P", [], [], [], last="2027-01-31")
+
+        class Shops:
+            def sites(self):
+                return list(doors)
+
+            def get(self, site):
+                return {"url": site, "secrets": {"user:x": "k:s"}}
+
+            def claim(self, *a):
+                return True
+
+            def delete(self, *a):
+                pass
+
+        def night(door, site, name, end):
+            with lock:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            time.sleep(0.05)
+            with lock:
+                now[0] -= 1
+        svc = app.Service({"IVN_LIBRARY_APP": "acme_mdp", "MDP_PREFIX": "PP MDP"}, store=Shops(), tenants=lambda url, key: doors[url], now=lambda: at(2026, 12, 28, 9))
+        svc._night = night
+        self.assertEqual(svc.pass_all(900), dict.fromkeys(doors, {"night": 1}))
+        self.assertEqual(most[0], 2)
+
     def test_the_librarys_copy_must_say_its_prefix(self):
         with self.assertRaises(SystemExit):
             app.Service({"IVN_LIBRARY_APP": "acme_mdp"}, store=object())

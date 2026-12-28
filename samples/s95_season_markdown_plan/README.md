@@ -103,7 +103,7 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ### 0.2.2
 
-- **A retailer whose site is down holds up nobody else's markdowns.** The hosted service took its retailers one after another, and waited 30 seconds or more for a site that did not answer. It now serves 16 side by side.
+- **A retailer whose site is down holds up nobody else's markdowns.** The hosted service took its retailers one after another, and waited 30 seconds or more for a site that did not answer. It now serves 16 side by side, and works two plans at a time.
 
 ### 0.2.1
 

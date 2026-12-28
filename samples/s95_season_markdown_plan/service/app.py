@@ -63,6 +63,7 @@ from tills import NO_STEP, Tills  # noqa: E402
 
 PRESS_S = 6.0                        # reading, in a press: Desk waits 10 seconds, and the save comes after
 SITES_AT_ONCE = 16                   # retailers a pass serves side by side: one whose site is down or slow holds up no other's turn
+PLANS_AT_ONCE = 2                    # plans worked at once, all retailers together: a large one's reads take a tenth of the function's memory, and every night's fall at one hour
 SPARE_S = 60                         # kept at the end of a pass
 SKEW_S = 300                         # how far a press's time may be from ours
 NIGHT = 2                            # the hour on the site's clock from which a night's figures are worked out
@@ -111,7 +112,7 @@ class Service(Tills):
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but MDP_PREFIX is not (IVENDNEXT MDP for the App library's app)")
         mdp.use_prefix(prefix or "PP MDP")
-        self.tenants, self.now = tenants, now
+        self.tenants, self.now, self.room = tenants, now, threading.BoundedSemaphore(PLANS_AT_ONCE)
         if self.app:                                    # many retailers: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one retailer, from the settings
@@ -322,16 +323,17 @@ class Service(Tills):
                 due.append((6, "touch", r))
         site = Site(door, self.now()) if due else None
         for _k, kind, r in sorted(due, key=lambda x: x[0]):
-            if time.monotonic() > end - SPARE_S:
-                out["later"] = out.get("later", 0) + 1
-                continue
-            try:
-                getattr(self, f"_{kind}")(door, site, r["name"], end - SPARE_S / 2)
-                out[kind] = out.get(kind, 0) + 1
-            except (TenantError, Late) as e:
-                out["failed"] = f"{type(e).__name__} {e}"[:200]
-            except Exception as e:      # noqa: BLE001 — one odd plan never stops the next
-                out["failed"] = type(e).__name__
+            with self.room:
+                if time.monotonic() > end - SPARE_S:
+                    out["later"] = out.get("later", 0) + 1
+                    continue
+                try:
+                    getattr(self, f"_{kind}")(door, site, r["name"], end - SPARE_S / 2)
+                    out[kind] = out.get(kind, 0) + 1
+                except (TenantError, Late) as e:
+                    out["failed"] = f"{type(e).__name__} {e}"[:200]
+                except Exception as e:      # noqa: BLE001 — one odd plan never stops the next
+                    out["failed"] = type(e).__name__
         return out
 
     def _stopped(self, door, site, name, end):
