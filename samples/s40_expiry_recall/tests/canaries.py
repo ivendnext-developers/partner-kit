@@ -309,7 +309,7 @@ CANARIES = [
      CK + "NothingJudged.test_n3_one_item_the_app_may_not_read_is_down"),
     ("the test asks for an item that is there", S, """["name", "has_expiry_date"], [], 1)""", """["name", "has_expiry_date"], [["name", "=", "-"]], 1)""",
      "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
-    ("the test sees Read on Item taken away", S, """        if not all("has_expiry_date" in r for r in door.rows(""", """        if False and not all("has_expiry_date" in r for r in door.rows(""",
+    ("the test sees Read on Item taken away", S, """        if not all("has_expiry_date" in r for r in item.result()):""", "        if False:",
      "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
     ("a record that is not there is refused", S, "                if e.code != 404:\n                    raise\n            # what earlier", "                raise\n            # what earlier",
      CK + "Disposal.test_d16_a_record_that_is_not_there_is_refused"),

@@ -759,9 +759,10 @@ class Service:
         kinds = {"block": (notice, progress, *sales), "quarantine": (notice, progress, "Warehouse", *sales), "dispose": (notice, record, "Stock Entry", "Warehouse", *sales),
                  "worklist": (notice, recall.t("Expiry Worklist"), "Item Price"), "disposal": (record, "Stock Entry", "Retail Save Rule")}.get(sub, ())
         with concurrent.futures.ThreadPoolExecutor(max_workers=READERS) as pool:
+            item = pool.submit(door.rows, "Item", ["name", "has_expiry_date"], [], 1)
             list(pool.map(lambda kind: door.rows(kind, ["name"], [["name", "=", "-"]]),
                           (recall.t("Settings"), "Batch", "Serial and Batch Bundle", *kinds)))
-        if not all("has_expiry_date" in r for r in door.rows("Item", ["name", "has_expiry_date"], [], 1)):
+        if not all("has_expiry_date" in r for r in item.result()):
             raise KeyRefused("GET Item -> names alone", 403)
 
     def call(self, sub: str, headers, raw: bytes) -> tuple[int, dict]:
