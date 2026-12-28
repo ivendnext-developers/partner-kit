@@ -17,6 +17,7 @@ Two amounts in a settings record. From the first, a second check answers `approv
 
 ## Limits
 - The managers who approve at the till are the same for every check on that POS Profile; the roles by amount are the workflow's.
+- An exchange counts as a refund of what comes back, an even swap too.
 - A return without its sale is never refused for its amount: a manager signs in at the till.
 - The two amounts are in one currency; a refund in another is not judged by them.
 - Two refunds of one sale open at two tills at the same moment are each judged without the other.

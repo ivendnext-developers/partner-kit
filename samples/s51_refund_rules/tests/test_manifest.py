@@ -84,7 +84,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(set(helps), {MANIFEST["prefix"] + " Settings", REQUEST["name"]})
         self.assertTrue(all(v.startswith("https://") and "#" in v for v in helps.values()))
 
-    def test_the_new_settings_are_off_as_shipped(self):          # an update changes nothing for a retailer who sets none
+    def test_the_new_settings_are_off_as_shipped(self):          # with none set, every refund is answered as before
         for name in ("no_discounted", "till_from", "desk_from"):
             self.assertIn(FIELDS[name].get("default", "0"), ("0", ""), name)
             self.assertFalse(FIELDS[name].get("reqd"))
