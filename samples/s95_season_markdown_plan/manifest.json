@@ -639,7 +639,7 @@
      "label": "Title",
      "reqd": 1,
      "width": "320",
-     "description": "For example: Winter outerwear, cold-weather stores.",
+     "description": "Cashiers read it at the till, and shoppers on a price checker: \"Winter outerwear: 30% off\".",
      "in_list_view": 1
     },
     {
@@ -2046,7 +2046,7 @@
    "document_type": "PP MDP Plan",
    "event": "Value Change",
    "value_changed": "workflow_state",
-   "channel": "Email",
+   "channel": "System Notification",
    "condition": "doc.workflow_state == \"PP MDP Waiting for approval\"",
    "subject": "To approve: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }}, {{ doc.stores_words }}, waits for your approval. Open it and take <b>Approve</b> or <b>Send back</b> under <b>Actions</b>. The tills change once you approve it.</p>{% if doc.changes %}<p><b>What changes at the tills</b></p><p style=\"white-space: pre-line\">{{ doc.changes }}</p>{% endif %}{% if doc.to_know %}<p><b>What to know</b></p><p style=\"white-space: pre-line\">{{ doc.to_know }}</p>{% endif %}{% if doc.other_offers %}<p><b>Other promotions on these goods</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}<p>After the last day the goods are back at the ticket price.</p>",
@@ -2057,11 +2057,11 @@
    ]
   },
   {
-   "name": "PP MDP Plan to approve (bell)",
+   "name": "PP MDP Plan to approve (e-mail)",
    "document_type": "PP MDP Plan",
    "event": "Value Change",
    "value_changed": "workflow_state",
-   "channel": "System Notification",
+   "channel": "Email",
    "condition": "doc.workflow_state == \"PP MDP Waiting for approval\"",
    "subject": "To approve: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }}, {{ doc.stores_words }}, waits for your approval. Open it and take <b>Approve</b> or <b>Send back</b> under <b>Actions</b>. The tills change once you approve it.</p>{% if doc.changes %}<p><b>What changes at the tills</b></p><p style=\"white-space: pre-line\">{{ doc.changes }}</p>{% endif %}{% if doc.to_know %}<p><b>What to know</b></p><p style=\"white-space: pre-line\">{{ doc.to_know }}</p>{% endif %}{% if doc.other_offers %}<p><b>Other promotions on these goods</b></p><p style=\"white-space: pre-line\">{{ doc.other_offers }}</p>{% endif %}<p>After the last day the goods are back at the ticket price.</p>",
@@ -2076,7 +2076,7 @@
    "document_type": "PP MDP Plan",
    "event": "Value Change",
    "value_changed": "stage",
-   "channel": "Email",
+   "channel": "System Notification",
    "condition": "doc.stage == \"Held\"",
    "subject": "Not on the tills: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }} was approved, but it is not on the tills.</p><p style=\"white-space: pre-line\">{{ doc.in_the_way }}</p><p>Take <b>Change the plan</b> under <b>Actions</b>, put it right, and send it for approval again.</p>",
@@ -2090,11 +2090,11 @@
    ]
   },
   {
-   "name": "PP MDP Plan not on the tills (bell)",
+   "name": "PP MDP Plan not on the tills (e-mail)",
    "document_type": "PP MDP Plan",
    "event": "Value Change",
    "value_changed": "stage",
-   "channel": "System Notification",
+   "channel": "Email",
    "condition": "doc.stage == \"Held\"",
    "subject": "Not on the tills: {{ doc.plan_title }}",
    "message": "<p>{{ doc.plan_title }} was approved, but it is not on the tills.</p><p style=\"white-space: pre-line\">{{ doc.in_the_way }}</p><p>Take <b>Change the plan</b> under <b>Actions</b>, put it right, and send it for approval again.</p>",
@@ -2526,8 +2526,8 @@
     "PP MDP Notice Reader": "Markdown notice reader",
     "PP MDP Integration": "Season markdown plan service",
     "PP MDP Markdown plan feed": "Season markdown plan feed",
-    "PP MDP Plan to approve (bell)": "Markdown plan to approve (bell)",
-    "PP MDP Plan not on the tills (bell)": "Markdown plan not on the tills (bell)"
+    "PP MDP Plan to approve (e-mail)": "Markdown plan to approve (e-mail)",
+    "PP MDP Plan not on the tills (e-mail)": "Markdown plan not on the tills (e-mail)"
    }
   }
  ]

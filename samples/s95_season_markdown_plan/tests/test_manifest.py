@@ -85,13 +85,14 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({f: w for f, w in wide.items() if w < need[f]}, {})
 
     def test_who_is_told_by_mail_is_told_by_the_bell_apart(self):
-        """In one record of both, a site with no outgoing e-mail account loses the bell with the mail."""
+        """In one record of both, a site with no outgoing e-mail account loses the bell with the mail. The two records that were there are the bell's: an update
+        leaves their old mark for the bell as it was, so with the mail they would ring it a second time."""
         by = {n["name"]: n for n in self.m["notifications"]}
-        self.assertEqual({n: x["channel"] for n, x in by.items()}, {"PP MDP Plan to approve": "Email", "PP MDP Plan to approve (bell)": "System Notification", "PP MDP Plan not on the tills": "Email",
-                                                                    "PP MDP Plan not on the tills (bell)": "System Notification", "PP MDP Store notice": "Email"})       # a store's address is no user
+        self.assertEqual({n: x["channel"] for n, x in by.items()}, {"PP MDP Plan to approve": "System Notification", "PP MDP Plan to approve (e-mail)": "Email", "PP MDP Plan not on the tills": "System Notification",
+                                                                    "PP MDP Plan not on the tills (e-mail)": "Email", "PP MDP Store notice": "Email"})       # a store's address is no user
         self.assertFalse([n for n, x in by.items() if x.get("send_system_notification")])
         for n in ("PP MDP Plan to approve", "PP MDP Plan not on the tills"):
-            a, b = ({k: v for k, v in by[x].items() if k not in ("name", "channel")} for x in (n, f"{n} (bell)"))
+            a, b = ({k: v for k, v in by[x].items() if k not in ("name", "channel")} for x in (n, f"{n} (e-mail)"))
             self.assertEqual(a, b)
 
     def test_what_a_store_reads_of_goods_brought_back_holds_on_both_releases(self):

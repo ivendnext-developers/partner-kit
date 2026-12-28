@@ -166,9 +166,9 @@ def rows_of(copy: dict, n: int, units: dict) -> dict:
 
 
 def _off(rows: dict) -> str:
-    """*30% off*, or *up to 60% off* where the rows differ: a cashier reads it at the till, and a shopper on a price checker (from release 27.1.0)."""
-    most = max(rows.values())
-    return f"{'up to ' if min(rows.values()) != most else ''}{mdp.pct(most)} off"
+    """*30% off*, or *30% to 40% off* where the rows differ: a cashier reads it at the till, and a shopper on a price checker (from release 27.1.0)."""
+    least, most = min(rows.values()), max(rows.values())
+    return f"{mdp.pct(least) + ' to ' if least != most else ''}{mdp.pct(most)} off"
 
 
 def wanted(name: str, copy: dict, units: dict, had: dict, today: datetime.date) -> dict:

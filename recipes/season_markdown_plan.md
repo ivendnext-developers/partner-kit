@@ -82,7 +82,7 @@ A step is iVendNext's own promotion, *Promotion Bonus Buys Master*, saved throug
                         "is_mandatory": 0, "discount_type": "Percent", "discount": 30}]}
   ```
 
-  - `description` is read by a cashier at the till and, from release 27.1.0, by a shopper on a price checker: say what is off, never your own step number. Where the lines differ, say *up to 60% off*.
+  - `description` is read by a cashier at the till and, from release 27.1.0, by a shopper on a price checker: say what is off, never your own step number. Where the lines differ, say both ends: *30% to 40% off*.
   - `table_applicability` takes **seven** rows, one for each day of the week, each with `enabled` 1. A day that is not enabled has no markdown.
   - `table_get_items` takes one row for each item **and each unit it is sold in**, each with its own percentage in `discount`. A till matches the unit by name: a row in the stock unit misses a six-pack. A style cannot be named; name its sizes.
   - `table_applicable_source` takes one row for each store.
@@ -136,7 +136,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
 - **A plan too large for a press** is marked, and the next pass works it out.
 - **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
-- **Mail and the bell are two notifications.** In one of both, a site with no outgoing e-mail account loses the bell with the mail.
+- **Mail and the bell are two notifications.** In one of both, a site with no outgoing e-mail account loses the bell with the mail. To split one that is installed already, let the old record keep the bell and add one for the mail: an update does not take `send_system_notification` off.
 - **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.
 
 ### What was proven where
