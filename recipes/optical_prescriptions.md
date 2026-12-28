@@ -132,5 +132,5 @@ Add a settings record type. Its record *Default* has the retailer's **hours from
 
 ### What the service is sent and reads
 
-- **What the till sends.** Each Checkout, and each refund the till pays, sends the priced transaction: lines with their item groups, totals, store, till, the cashier's user, the customer and the sale's details. The consent the System Manager reads lists exactly these.
+- **What the till sends.** Each Checkout, and each refund the till pays, sends the priced transaction: lines with their item groups, totals, store, till, the cashier's user, the customer and the sale's details. An app installed on release 27.1.0 or later is sent the cashier's user empty: this app does not ask for it. The consent the System Manager reads lists exactly these.
 - **The service reads** the settings, the item groups' and the items' marks, and the customer's prescriptions' kind and *Valid until*; it writes nothing and keeps nothing about a prescription. The app's user has a read on the prescription record type, so its key could read a whole prescription: the service asks for two fields, and the card says so. That a customer has a spectacle or contact lens prescription, and until when, is health-related personal data: say so on the card, and host the service where the retailer's rules allow.

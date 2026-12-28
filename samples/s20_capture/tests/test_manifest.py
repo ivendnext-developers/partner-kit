@@ -25,6 +25,11 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(by["qty_change"]["timeout_seconds"], 3)
         self.assertLessEqual(set(by["qty_change"]["settings"]["item_groups"]), set(by["scan"]["settings"]["item_groups"]))
 
+    def test_the_customer_service_alone_is_sent_the_phone_and_none_the_cashier(self):   # from 27.1.0 each is sent only when asked for
+        subs = MANIFEST["extension_subscriptions"]
+        self.assertEqual([s["key"] for s in subs if s.get("send_customer_contact") == 1], ["on_customer"])
+        self.assertFalse([s["key"] for s in subs if "send_cashier" in s])
+
 
 if __name__ == "__main__":
     unittest.main()

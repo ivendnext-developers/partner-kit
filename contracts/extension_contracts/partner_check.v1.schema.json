@@ -84,7 +84,7 @@
           "type": "string"
         },
         "operator": {
-          "description": "The signed-in cashier's user id. Personal data.",
+          "description": "The signed-in cashier's user id. Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
           "type": "string"
         },
         "customer": {
@@ -309,6 +309,50 @@
             }
           }
         },
+        "promotions": {
+          "description": "On a sale: each promotion on it, by its record name, as the booked sale will keep it in custom_promotions. line_no is the line it is on (one entry for each line), 0 for a promotion on the whole sale. Absent when there is none, and on a return; a pricing rule is not a promotion and is not named. Not part of the fingerprint; never read by a module. Added after version 1 first shipped.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "line_no"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line_no": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "coupons": {
+          "description": "On a sale: each coupon that took something off it, its record name (the one coupon_codes sends) beside its own serial number, empty for a coupon that has none. Absent when there is none, and on a return. Not part of the fingerprint; never read by a module. Added after version 1 first shipped.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "serial_no"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "serial_no": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "changes_order": {
           "description": "When an order is changed: the name of the order (its POS Invoice) that still stands and that this one replaces; the question at placement could not name it. Absent on everything else. Not part of the fingerprint; never read by a module. Added after version 1 first shipped.",
           "type": "string",
@@ -519,6 +563,13 @@
         },
         "check_send_lots": {
           "description": "Send each line's lot and serial number (batch_no, serial_no). An address check only; a manifest cannot set it, the shop ticks it.",
+          "enum": [
+            0,
+            1
+          ]
+        },
+        "send_cashier": {
+          "description": "Send the cashier's sign-in name (operator). Off: it is sent empty. The app's manifest sets it.",
           "enum": [
             0,
             1

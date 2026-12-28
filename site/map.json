@@ -3,10 +3,10 @@
  "methods": {
   "scan_barcode": "Find the item a barcode, serial number or lot number belongs to, as the till's scan finds it.",
   "get_item_details": "Price one line as iVendNext prices it: the item's rate, discounts and taxes for a customer, price list, store and quantity.",
-  "price_check": "Both in one call: the scan, then the price of what it found (nothing found: no price). On version 16 from release 27.1.0, a user who reads Item and Item Price only gets the item and its list price, and a caller who may also read promotions can ask for the words of the offer on the item (with_offer).",
+  "price_check": "Both in one call: the scan, then the price of what it found (nothing found: no price). On version 16 from release 27.1.0, a user who reads Item and Item Price only gets the item and its list price, the price is the one the till rings for the store's walk-in customer before any promotion, and a caller who may also read promotions can ask for the words of the offer on the item (with_offer).",
   "apply_workflow": "Move a record to its workflow's next state, as a user pressing the workflow's button, with that user's rights.",
   "submit": "Submit (book) a saved draft record. A till sale at a register with a partner's check in scope is refused here: book it from a till.",
-  "bulk_update": "Change several records in one call, each with the caller's rights.",
+  "bulk_update": "Change or submit several records in one call, each with the caller's rights; it answers only what was refused. Submit with it only from release 27.1.0: before it, a refused submit may be kept.",
   "get_count": "Count the records of a type that match your filters, without reading them.",
   "get_password": "Read a password field of a record. Only a user with System Manager may: your app's own user is refused.",
   "get_docinfo": "A record's comments, attachments, assignments and change history, as its page in Desk shows them.",
@@ -80,7 +80,11 @@
   "till_close_review": "One submitted till close: what came out short or over by payment method, the sales that gave change, and the cash in and out.",
   "set_reorder_levels": "Write each store's reorder level, quantity and maximum for up to 200 items, the day it stops ordering one, or the day until which a level is kept; answers row by row (release 27.1.0).",
   "insert_many": "Create up to 200 records in one call, each with the caller's rights: all of them, or none when one is refused (release 27.1.0).",
-  "trading_day": "Which trading year, period, week and seasons a day is in by the retailer's own calendar, and the same day last year (release 27.1.0)."
+  "trading_day": "Which trading year, period, week and seasons a day is in by the retailer's own calendar, and the same day last year (release 27.1.0).",
+  "item_tax": "The item tax a store's till uses for each of up to 500 items, the store's own tax template included (release 27.1.0).",
+  "till_cash": "What an open till's drawer holds, against its two cash limits, for up to 100 till days (release 27.1.0).",
+  "unit_price": "What a till rings for one unit of an item now, today's promotion on the item included, for the walk-in customer (release 27.1.0).",
+  "transfer_to_receipt": "The entry that receives a shipment in transit, as Desk's End Transit builds it, unsaved: you save it (release 27.1.0)."
  },
  "other_calls": [
   {
@@ -500,7 +504,7 @@
    "page": "payer",
    "table": "calls",
    "when": "On a sale to a named customer the cashier presses **Payer**; we ask your service which covers the customer holds (`covers`) and the cashier picks one (the only one is taken).",
-   "sends": "We send the customer's record name, the date, the store, the POS Profile and the cashier.",
+   "sends": "We send the customer's record name, the date, the store, the POS Profile and the cashier (`operator`, here and in `coverage`: `\"\"` unless your app asks for it",
    "answer": "you answer each line's two shares: yours and the customer's (`coverage`)",
    "limit": "the time to answer (at most 5 seconds; 3 when left empty)",
    "sees": "a service that does not answer in time, errs, fails its signature or answers wrongly means **no cover**: *\"⟨label⟩ cannot be reached: the customer can pay it all, or hold the sale.\"*"

@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development dafc994b67f0925d1f81dc402bdfc06857de7ecd. The shop's own checker (the install screen runs it) is the source;
+# at development fdbdb604a7c88f0ac6f04f74e032c350bf31e6f0. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -588,16 +588,19 @@ PRINT_SERVED_TYPES = frozenset(
             "Quality Inspection Template|Quality Meeting|Quality Procedure|Quality Review",
             "Question List|Quotation|Quotation Lost Reason|Reason Code Master",
             "Registered Application|Repost Accounting Ledger|Repost Payment Ledger",
-            "Reprint Transaction Log|Request for Quotation|Retail Badge Credential|Retail Coupon Draw",
+            "Reprint Transaction Log|Request for Quotation|Retail Badge Credential",
+            "Retail Calendar Entry|Retail Coupon Draw",
             "Retail Desk Action|Retail Device Trust|Retail Drawer Spot Count|Retail Extension Install",
             "Retail Extension Module|Retail Fiscal Reader|Retail Fiscal Regime Config",
-            "Retail Floor Place|Retail Floor Section|Retail Growth Month|Retail Growth Proposal",
+            "Retail Floor Place|Retail Floor Section|Retail Growth Forecast|Retail Growth Month",
+            "Retail Growth Proposal",
             "Retail Item Availability|Retail Kitchen Order|Retail Kitchen Station",
             "Retail Kitchen Ticket",
-            "Retail Label Layout|Retail Layaway Plan|Retail List Mark",
+            "Retail Label Layout|Retail Layaway Plan|Retail List Mark|Retail My Figure",
             "Retail Open Check|Retail Open Check Claim|Retail Open Check Event",
             "Retail Option Group|Retail Override Request|Retail PIN Event|Retail POS Theme",
-            "Retail Payer Record|Retail Permission|Retail Provisional Series|Retail Register Book",
+            "Retail Payer Record|Retail Permission|Retail Provisional Series",
+            "Retail Ready Answer|Retail Register Book",
             "Retail Register Count|Retail Register Erasure|Retail Register Line",
             "Retail Register Period|Retail Register Sequence|Retail Register State",
             "Retail Save Rule",

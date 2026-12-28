@@ -5,7 +5,13 @@ schema per point, with accepted and refused sample files. A partner's service, a
 can check an answer against these before it reaches a shop. They are what the [samples](../samples/) and the
 [recipes](../recipes/) are tested against.
 
-**A read to build on, not an extension point:** the [trading calendar](pages/trading_calendar.md) says which week, period and season a day is in, for every planning tool.
+**Calls to build on, not extension points.** Each page has one call or a few, what each answers, and the rights your app's user needs. All are from release 27.1.0, except where the page says otherwise:
+
+- [Trading calendar](pages/trading_calendar.md): which week, period and season a day is in, for every planning tool.
+- [One figure at a time](pages/one_figure.md): an item's tax, an open till's cash against its limits, what a till rings for one unit now. It also covers how to make a record and get only its name back, and how to change or submit many records in one call.
+- [Price check](pages/price_check.md): a scanned code's item, its price for one unit and the offer on it.
+- [Clashing promotions](pages/promotion_conflicts.md): what else runs on a promotion's goods, and what it would sell below cost.
+- [Transfer to receipt](pages/transfer_to_receipt.md): the entry that receives a shipment in transit.
 
 **Two pages are about every app:** [What an app may not do](pages/what_an_app_may_not_do.md), the one list of what the install refuses, and [Installing a manifest](pages/package_install.md), the install itself. One line of that page is out of date: Desk does open a report by its `order_by` ([chapter 7](../guide/07_manifests.md)).
 
@@ -19,7 +25,7 @@ can check an answer against these before it reaches a shop. They are what the [s
 | Fulfil at sale (`fulfil/1`: a code your service makes for a paid sale line) | [pages/partner_fulfil.md](pages/partner_fulfil.md) | [partner_fulfil.v1.schema.json](extension_contracts/partner_fulfil.v1.schema.json); a stand-in voucher service, [standins/voucher_service.py](extension_contracts/standins/voucher_service.py); the conformance check the page names, ported to the kit as [tools/contracts/tests/test_fulfil_conformance.py](../tools/contracts/tests/test_fulfil_conformance.py): run it against your own service with `FULFIL_URL` and `FULFIL_SECRET` |
 | Label layout | [pages/label_layout.md](pages/label_layout.md) | [label_layout.v1.schema.json](extension_contracts/label_layout.v1.schema.json) |
 | List mark (a coloured label on a Desk list row, a manifest kind) | [pages/list_mark.md](pages/list_mark.md) | [list_mark.v1.schema.json](extension_contracts/list_mark.v1.schema.json) |
-| Print template readers (`ivn_rows`, `ivn_value`: what a manifest's print format may read) | [pages/print_template_readers.md](pages/print_template_readers.md) | none: the manifest's schema and its samples |
+| Print template readers (`ivn_rows`, `ivn_value`, `ivn_today`: what a manifest's print format may read) | [pages/print_template_readers.md](pages/print_template_readers.md) | none: the manifest's schema and its samples |
 | Receipt (store settings: the retailer's own lines, WhatsApp, a checked layout) | [pages/receipt.md](pages/receipt.md) | none: store settings, not a declaration |
 | Capture at the till | [pages/partner_capture.md](pages/partner_capture.md) | [partner_capture.v1.schema.json](extension_contracts/partner_capture.v1.schema.json) |
 | Check at the till | [pages/partner_check.md](pages/partner_check.md) | [partner_check.v1.schema.json](extension_contracts/partner_check.v1.schema.json) |

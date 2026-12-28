@@ -34,7 +34,7 @@ Read what somebody began, and what already has a record, before you count the pa
 
 ## The entry, and is it exact
 
-Ask for it by `POST`: `/api/method/ivendnext_mpos.api.v1.transfer_to_receipt` with `source_name`. The site answers the entry that Desk's **End Transit** builds, not saved. Build none of it yourself: the store, the quantities, the accounts and the stock dimensions are the site's to fill, and the next release may add one.
+Ask for it by `POST`: `/api/method/ivendnext_mpos.api.v1.transfer_to_receipt` with `source_name` ([the call's page](../contracts/pages/transfer_to_receipt.md)). The site answers the entry that Desk's **End Transit** builds, not saved. Build none of it yourself: the store, the quantities, the accounts and the stock dimensions are the site's to fill, and the next release may add one.
 
 Then compare it with what was sent, line by line, by `ste_detail`: the item, `transfer_qty` (the quantity in the stock unit), the transit warehouse, the store. Every sent line once, and no other.
 

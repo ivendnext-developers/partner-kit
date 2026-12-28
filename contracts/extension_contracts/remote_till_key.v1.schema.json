@@ -73,7 +73,7 @@
           "type": "string"
         },
         "operator": {
-          "description": "The signed-in cashier's user id. Personal data.",
+          "description": "The signed-in cashier's user id. Personal data. Empty (\"\") unless the key's record ticks send_cashier, which the app's manifest sets.",
           "type": "string"
         },
         "customer": {

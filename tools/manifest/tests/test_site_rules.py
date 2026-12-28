@@ -59,6 +59,31 @@ class HiddenAndRequired(unittest.TestCase):
             self.assertEqual(bad, [], f.parent.name)
 
 
+class AnyRecordTypeLink(unittest.TestCase):
+    """A Dynamic Link's options name the field that says which record type: a Link to DocType, or a Select."""
+
+    def bad(self, *kind, options="kind"):
+        m = copy.deepcopy(BASE)
+        m["doctypes"] = [{"name": "PP CCB Row", "fields": [
+            {"fieldname": "kind", "label": "Kind", **dict(zip(("fieldtype", "options"), kind))},
+            {"fieldname": "ref", "fieldtype": "Dynamic Link", "label": "Record", "options": options}]}]
+        self.assertEqual([r for r in validate(m) if "Dynamic" in r["reason"]], [])      # only the install refuses it
+        return [r["where"] for r in site(m) if "Dynamic Link" in r["reason"]]
+
+    def test_a_link_to_doctype_and_a_select_pass_and_any_other_field_is_refused(self):
+        self.assertEqual(self.bad("Link", "DocType"), [])
+        self.assertEqual(self.bad("Select", "Sales Invoice\nPOS Invoice"), [])
+        self.assertEqual(self.bad("Data"), ["doctypes[0].fields[1]"])
+        self.assertEqual(self.bad("Link", "Stock Entry"), ["doctypes[0].fields[1]"])
+        self.assertEqual(self.bad("Link", "DocType", options="other"), ["doctypes[0].fields[1]"])       # no such field
+        self.assertEqual(self.bad("Link", "DocType", options=None), ["doctypes[0].fields[1]"])
+
+    def test_no_sample_has_one(self):
+        for f in sorted((HERE.parents[2] / "samples").glob("*/manifest.json")):
+            bad = [r for r in site(json.loads(f.read_text())) if "Dynamic Link" in r["reason"]]
+            self.assertEqual(bad, [], f.parent.name)
+
+
 class FeedDescription(unittest.TestCase):
     """The shop's Registered Application keeps 140 characters of description."""
 

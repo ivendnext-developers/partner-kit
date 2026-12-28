@@ -184,7 +184,7 @@
           "type": "string"
         },
         "operator": {
-          "description": "The signed-in cashier's user id. Personal data.",
+          "description": "The signed-in cashier's user id. Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
           "type": "string"
         },
         "customer": {
@@ -296,7 +296,7 @@
           "type": "string"
         },
         "operator": {
-          "description": "Personal data.",
+          "description": "Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
           "type": "string"
         },
         "lang": {
@@ -319,12 +319,12 @@
               "maxLength": 140
             },
             "phone": {
-              "description": "Personal data.",
+              "description": "Personal data. Empty (\"\") unless the subscription ticks send_customer_contact, which the app's manifest sets.",
               "type": "string",
               "maxLength": 40
             },
             "email": {
-              "description": "Personal data.",
+              "description": "Personal data. Empty (\"\") unless the subscription ticks send_customer_contact, which the app's manifest sets.",
               "type": "string",
               "maxLength": 140
             },
@@ -394,7 +394,7 @@
           "type": "string"
         },
         "operator": {
-          "description": "Personal data.",
+          "description": "Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
           "type": "string"
         },
         "lang": {
@@ -424,12 +424,12 @@
               "maxLength": 140
             },
             "phone": {
-              "description": "Personal data.",
+              "description": "Personal data. Empty (\"\") unless the subscription ticks send_customer_contact, which the app's manifest sets.",
               "type": "string",
               "maxLength": 40
             },
             "email": {
-              "description": "Personal data.",
+              "description": "Personal data. Empty (\"\") unless the subscription ticks send_customer_contact, which the app's manifest sets.",
               "type": "string",
               "maxLength": 140
             },
@@ -499,7 +499,7 @@
           "type": "string"
         },
         "operator": {
-          "description": "The signed-in cashier's user id. Personal data.",
+          "description": "The signed-in cashier's user id. Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
           "type": "string"
         },
         "customer": {

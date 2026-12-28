@@ -105,8 +105,8 @@
      "description": "The till's POS Profile; empty on a sale made in iVendNext Desk."
     },
     "operator": {
+     "description": "The signed-in cashier's user id. Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
      "type": "string",
-     "minLength": 1,
      "maxLength": 140
     }
    }
@@ -389,8 +389,8 @@
      "maxLength": 140
     },
     "operator": {
+     "description": "The signed-in cashier's user id. Personal data. Empty (\"\") unless the subscription ticks send_cashier, which the app's manifest sets.",
      "type": "string",
-     "minLength": 1,
      "maxLength": 140
     },
     "price_list": {

@@ -44,7 +44,7 @@ A print template cannot read other records on a site before POS build 2.0.0.654:
 4. **Print the page to PDF** from a browser (the page sets A4). The spreadsheet file has the same rows (group, code, name, unit, currency, rate, photo yes or no, and *By the*: how many units a price by the pack counts for). An item with a price for one and a price by the pack has two rows.
 5. **Read the program's last lines.** They list each item that got a gray *No photo* box and why (no photo, a photo iVendNext would not give, too big, not a picture, kept outside), and each disabled item left out.
 
-From POS build 2.0.0.654, the retailer can also print the price list with a print format: it lists the price rows through `ivn_rows` (the card *price-list-with-photos* shows one). The program stays the route for a spreadsheet, a file per distributor, or a site before that build.
+From POS build 2.0.0.654, the retailer can also print the price list with a print format: it lists the price rows through `ivn_rows` (the card *price-list-with-photos* shows one). From release 27.1.0 the template can also ask for today's date, `ivn_today()`, and leave out a price that has ended or has not started ([the page](../contracts/pages/print_template_readers.md)). A site on release 26.12.0 does not have it. The program stays the route for a spreadsheet, a file per distributor, or a site before that build.
 
 ## Limits
 
