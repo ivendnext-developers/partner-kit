@@ -91,6 +91,7 @@ CANARIES = [
     ("a list too long says so", DV, "if len(lines) > PICKS_MAX:", "if False:", XO + "test_a_list_too_long_to_copy_says_so"),
     ("the approver's form opens on what it does", MF, '"fieldname": "against_budget",\n     "fieldtype": "Small Text"', '"fieldname": "against_budget_",\n     "fieldtype": "Small Text"', M + "test_the_approvers_form_opens_on_what_it_does_and_costs"),
     ("the warehouse's list is copied", DJ, 'S.picks = [whose, a.list]; give();', "S.picks = [whose, a.list];", XJ + "test_the_warehouses_list_is_copied_a_line_for_each_size"),
+    ("a report's rows are asked for now", H, ", ignore_prepared_report=1)", ")", D + "test_a_report_moved_to_the_background_is_still_run_now"),
     # what a level starts from
     ("the figure of an item nobody orders any more is read", R, 'level, qty, most = line.get("level_from_sales"), line.get("qty_from_sales"), None', "return None", C + "test_an_item_that_replaces_its_similar_item"),
     ("nothing sold gives no figure", R, 'if not line or num(line.get("sold")) <= 0:', "if not line:", C + "test_a_similar_item_that_sold_nothing_gives_no_level_though_it_keeps_a_safety_stock"),

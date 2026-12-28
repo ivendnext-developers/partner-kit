@@ -154,7 +154,8 @@ class Tenant:
         return lost
 
     def report(self, name: str, filters: dict, timeout: float = REPORT_S) -> list:
-        msg = self.call("run_report", timeout, report_name=name, filters=filters)
+        """The report's rows, run now: also once iVendNext has moved it to the background, as it does after one run of over 15 seconds, anyone's (S54's, a defect here is a defect there)."""
+        msg = self.call("run_report", timeout, report_name=name, filters=filters, ignore_prepared_report=1)
         if not isinstance(msg, dict) or msg.get("prepared_report") or not isinstance(msg.get("result"), list):
             raise TenantError(f"POST {name} -> no rows")
         return [r for r in msg["result"] if isinstance(r, dict) and r.get("item_code")]

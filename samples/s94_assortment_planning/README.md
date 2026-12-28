@@ -196,6 +196,7 @@ An order that goes out as the planner meant it, and what its approver reads firs
 - **A request's name begins with its store:** *Charlotte: submit by 22 Feb 2027, Women's sandals*.
 - **The warehouse's list:** *Send to stores* copies a line for each store, item, color and size.
 - *In short* counts a style in two colors as one item, as its stores' notices do.
+- **Sales are read also once iVendNext has moved *Reorder Levels by Store* to the background,** as it does after one run of over 15 seconds, anybody's. Until now every send then failed.
 - No new right, record type or service. Two new calls of the pages: `check`, and `out_picks` for the warehouse's list.
 
 ### 0.12.3
