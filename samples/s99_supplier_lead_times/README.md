@@ -12,6 +12,12 @@ An item's *Lead Time in days* was typed once, and the supplier has changed since
 | the button **Use the proposed lead times** | on a supplier, for all its items; or on the items ticked in the list. For people with the role *Item Manager* |
 | e-mail and the Desk bell | the buyers read that a supplier has become slower than its items say |
 
+![A supplier: the days on record beside the days it takes, and how many of its items are wrong](screenshots/supplier-lead-times-supplier.png)
+
+![Its last deliveries: the day asked for, the day the goods came, the days they took, and how each order came](screenshots/supplier-lead-times-deliveries.png)
+
+![The items to correct, two of them ticked, and the button under Actions](screenshots/supplier-lead-times-items.png)
+
 **Industries:** every industry
 
 **When to use it:** the buyer orders by reorder levels, or by the day goods are needed. For a monthly score of fill rate and on-time delivery, iVendNext's own Supplier Scorecard needs no app.
