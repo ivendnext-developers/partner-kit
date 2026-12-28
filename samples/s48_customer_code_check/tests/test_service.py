@@ -550,7 +550,7 @@ class OverTheWire(unittest.TestCase):
 class TestCall(ReadingPoint, unittest.TestCase):
     """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
     ROUTES = {app.ROUTE: (app.KEY, SECRET)}
-    READS = {app.ROUTE: {"PP CCC Rule", "Customer Group"}}
+    READS = {app.ROUTE: {"PP CCC Rule", "Customer Group", "PP CCC Code"}}
 
     def make(self, url):
         return app.Service({**ONE, "IVN_SHOP_URL": url})

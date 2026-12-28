@@ -1215,7 +1215,7 @@ class Connections(Base):
     def setUp(self):
         super().setUp()
         self.shop.prescription("RX1", "Ann", "AMOX", 21)
-        self.lines, self.cut, test = [], None, self
+        self.lines, self.cut, self.silent, test = [], None, False, self
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
@@ -1250,6 +1250,7 @@ class Connections(Base):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+                self.close_connection = test.silent         # closed after the answer, with no word of it
             do_GET = do_POST = do_PUT = _any
 
             def log_message(self, *a):
@@ -1262,6 +1263,16 @@ class Connections(Base):
         self.addCleanup(server.shutdown)
         self.svc = app.Service({**CONF, "IVN_SHOP_URL": f"http://127.0.0.1:{server.server_port}"}, now=lambda: NOW)
 
+    def test_each_call_of_each_site_has_its_own(self):
+        import tempfile
+        import shops
+        store = shops.FileStore(tempfile.mkdtemp() + "/shops.json")
+        store.put("a.example.com", {"url": "https://a.example.com", "secrets": {"ivendnext_rxc:sub:front": "s", "user:svc": "k:s"}})
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_rxc"}, store=store)
+        one, two = (svc.caller("front", {shops.SITE_HEADER: "a.example.com"})[2]["url"] for _ in range(2))
+        self.assertEqual((one, type(one)), ("https://a.example.com", app.keepopen.Site))
+        self.assertIsNot(one, two)
+
     def test_a_prescription_sale_opens_few_connections(self):
         self.assertEqual(self.sell(("AMOX", "Rx", 21), rx="RX1"), (200, {"verdict": "allow"}))
         self.assertGreater(len(self.shop.calls), 14)
@@ -1269,6 +1280,11 @@ class Connections(Base):
         before = len(self.lines)
         self.sell(("AMOX", "Rx", 21), rx="RX1")
         self.assertGreater(len(self.lines), before)                 # the next call has its own
+
+    def test_a_site_that_closes_each_connection_without_a_word_is_still_sold_to(self):
+        self.silent = True
+        self.assertEqual(self.sell(("AMOX", "Rx", 21), rx="RX1"), (200, {"verdict": "allow"}))
+        self.assertEqual([(d["status"], d["sale_ref"]) for d in self.shop.dispensings()], [("Reserved", "sale-1")])
 
     def test_a_reservation_whose_answer_never_came_is_kept_once(self):
         self.cut = True
@@ -1290,6 +1306,18 @@ class TestCall(ReadingPoint, unittest.TestCase):
 
     def warm(self):
         self.svc.basics("-", self.svc.shop)
+
+    def test_a_sales_own_reads_are_among_them(self):
+        """A read added to the check later shows here until it is in ``READS``, or is one that a sale does without."""
+        shop = FakeShop().pharmacy()
+        shop.prescription("RX1", "Ann", "AMOX", 21, fills=2)
+        svc = app.Service(CONF, api=shop, now=lambda: NOW)
+        for ref in ("sale-1", "sale-2"):                    # the second reads the first one's sale and its day too
+            raw = json.dumps(till_body([("AMOX", "Rx", 21)], rx="RX1", sale_ref=ref)).encode()
+            self.assertEqual(svc.handle("POST", "/rxc/dispensary/fills-address", sign(raw, "secret-dispensary"), raw)[0], 200)
+        asked = {c[1] for c in shop.calls if c[0] in ("list", "one")}
+        parts = {f"{P} Item Schedule", f"{P} Prescription Item", "UOM Conversion Detail"}       # tables, read by their record's own right
+        self.assertEqual(asked - parts - self.READS["/rxc/dispensary/fills-address"], {"Warehouse"})     # a site not updated has no such right, and sells
 
     def test_the_reads_of_each_point_are_said_whole(self):
         """What a retailer's administrator takes away shows here only if the point is known to read it."""

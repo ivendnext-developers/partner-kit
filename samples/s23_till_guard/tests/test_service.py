@@ -819,6 +819,14 @@ class OverTheWire(unittest.TestCase):
 class Connections(unittest.TestCase):
     """1.8.1: one call of the till reads the site on the connection it has open."""
 
+    def test_each_call_of_each_site_has_its_own(self):
+        store = shops.FileStore(os.path.join(tempfile.mkdtemp(), "shops.json"))
+        store.put("a.example.com", {"url": "https://a.example.com", "secrets": {"ivendnext_tgr:sub:guard": "s", "user:tgr@x": "k:s"}})
+        svc = app.Service({"IVN_LIBRARY_APP": "ivendnext_tgr"}, store=store)
+        one, two = (svc.caller("guard", {shops.SITE_HEADER: "a.example.com"})[2]["url"] for _ in range(2))
+        self.assertEqual((one, type(one)), ("https://a.example.com", app.keepopen.Site))
+        self.assertIsNot(one, two)
+
     def test_a_scans_warning_reads_on_one_connection(self):
         lines, asked = [], []
 
@@ -870,6 +878,12 @@ class TestCall(ReadingPoint, unittest.TestCase):
     def warm(self):
         self.svc.rules("-", self.svc.shop)
         self.svc.limits("-", self.svc.shop, self.svc.clock())
+
+
+class TestCallWithAQuestion(TestCall):
+    """A retailer with the walk-in question and the warning of a shorter-dated batch: silent at the till when they cannot be read, so the test says it."""
+    READS = {"/tgr/check": {*TestCall.READS["/tgr/check"], "Warehouse", "POS Profile"}, "/tgr/scan": {"PP TGR Settings", "Batch"}}
+    DATA = {"PP TGR Settings": {"name": "Default", "walk_in_question": "Member?", "warn_shorter_shelf_life": 1}}
 
 
 class TestCallWithLimits(TestCall):

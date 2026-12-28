@@ -29,7 +29,7 @@ class Site(str):
         site = super().__new__(cls, url.rstrip("/"))
         at = urllib.parse.urlsplit(site)
         site.host, site.path, site.tls = at.netloc, at.path, at.scheme == "https"
-        site.idle = []                          # append and pop are safe between the threads that read side by side
+        site.keep, site.idle = True, []         # append and pop are safe between the threads that read side by side
         return site
 
     def new(self, timeout: float) -> http.client.HTTPConnection:
@@ -62,10 +62,12 @@ def send(url: str, method: str, path: str, headers: dict, body: bytes | None = N
         except ERRORS:
             line.close()
             left = end - time.monotonic()
+            if kept:                    # a site that closes without a word may close every one: this call keeps no more of them
+                site.keep, site.idle = False, []
             if not kept or not again or left <= 0:      # a site that was too slow has no time left
                 raise
             line, kept = site.new(left), None
-    if r.will_close or site is not url:
+    if r.will_close or site is not url or not site.keep:
         line.close()
     else:
         site.idle.append(line)

@@ -119,7 +119,7 @@ CANDIDATES_MAX = 500   # customers read per record type, oldest first, when list
 BATCH = 50             # customers named in one filter (an address holds the filter)
 DELETES = 6            # deletes in parallel
 DESK_DOCTYPE = {"desk_order": "Sales Order", "desk_delivery": "Delivery Note", "desk_invoice": "Sales Invoice"}
-# what a call at each point reads, for its test call (``Service.readable``): (the app's own record types, the retailer's)
+# what every call at each point needs, for its test call (``Service.readable``): (the app's own record types, the retailer's)
 RULES = (("Pharmacist", "Prescription", "Dispensing", "Patient"), ("Item", "Customer", "POS Profile", "POS Invoice", "POS Opening Entry"))
 DOSES, ERASURE = (("Pharmacist", "Prescription"), ()), (("Erasure", "Settings", "Patient", "Prescription", "Dispensing"), ("Customer",))
 READS = {"dispensary": RULES, "front": RULES, **{k: (RULES[0], (*RULES[1], dt)) for k, dt in DESK_DOCTYPE.items()},
@@ -244,7 +244,7 @@ class Service:
         return self.api.get_list(shop["url"], shop["key"], *a, **k)
 
     def readable(self, name: str, shop: dict | None, route_key: str):
-        """Raises unless a call at this point could be answered now: each record type it reads (``READS``), asked for the one record
+        """Raises unless a call at this point could be answered now: each record type it needs (``READS``), asked for the one record
         that nobody has (a site answers 403 to an app that may not read the type, whatever the record). For a sale and a Desk
         document also the settings, the groups and the schedules, with nothing kept from the last minute. Not seen here: a *Read* on
         Item taken away while the site still lets every app list the items' names."""

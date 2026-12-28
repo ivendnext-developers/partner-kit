@@ -72,7 +72,8 @@ ivn try
 ### 1.8.1
 
 - **The warning of a shorter-dated batch shows from far away.** Its reads each opened a new connection, so with a site on another continent (0.45 seconds a read) it never came in its one second. One call now keeps its connection open (`keepopen.py`, in the app template): 0.9 seconds in the same test, with three batches. A limit per customer and the lowest prices read faster too.
-- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings and the limits, and, where a limit or a lowest price list is set, what those ask for, of a customer and an item that nobody has, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. What a sale is answered has not changed.
+- **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings and the limits, and what each rule that the retailer has switched on asks for, of records that nobody has, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a sale is answered has not changed, but that a read whose connection closed is asked once more.
+- One right does not show in the test: a *Read* on Item taken away. The site still lets every app list its items' names.
 - The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
 
 ### 1.8.0

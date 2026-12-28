@@ -92,10 +92,22 @@ class KeepOpen(unittest.TestCase):
         self.cut = lambda line: "closed" if line.nth == 2 else ""
         self.assertEqual(self.send(), (200, b"ok"))
         self.assertEqual((len(self.asked), len(self.lines)), (3, 2))
+
+    def test_a_new_connection_that_is_closed_too_is_said_not_asked_for_ever(self):
+        self.send()
         self.cut = lambda line: "closed"
-        with self.assertRaises(ConnectionError):            # the new one was closed too: said, not asked for ever
+        with self.assertRaises(ConnectionError):
             self.send()
-        self.assertEqual(len(self.asked), 5)
+        self.assertEqual(len(self.asked), 3)
+
+    def test_a_site_that_closes_without_a_word_is_met_once_in_a_call(self):
+        """It ends every connection after its answer and does not say so: a save after the first surprise goes on a new one."""
+        self.cut = lambda line: "closed" if line.nth > 1 else ""
+        self.send()
+        self.send()
+        self.assertEqual(self.site.idle, [])
+        self.assertEqual(self.send(method="POST", body=b"{}", again=False), (200, b"ok"))
+        self.assertEqual([a[0] for a in self.asked], ["GET", "GET", "GET", "POST"])
 
     def test_a_call_that_must_not_be_sent_twice_is_not(self):
         self.send()

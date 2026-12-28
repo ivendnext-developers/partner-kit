@@ -324,6 +324,8 @@ CANARIES = [
      "test_service.Connections.test_a_reservation_whose_answer_never_came_is_kept_once"),
     ("a reservation is never sent twice", "service/app.py", "again=method != \"POST\"", "again=True",
      "test_service.Connections.test_a_reservation_whose_answer_never_came_is_kept_once"),
+    ("one call of a hosted app keeps its connections", "service/app.py", 'keepopen.Site(record["url"])', 'record["url"]',
+     "test_service.Connections.test_each_call_of_each_site_has_its_own"),
     ("one call keeps its connections", "service/app.py", '{**self.shop, "url": keepopen.Site(self.shop["url"])}', "self.shop",
      "test_service.Connections.test_a_prescription_sale_opens_few_connections"),
     ("a test call is answered only where its route matches", "service/app.py",

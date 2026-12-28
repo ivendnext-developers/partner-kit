@@ -132,6 +132,10 @@ class ShopApi:
         """The shop's Customer Group tree: every group's ``lft`` and ``rgt``."""
         return self._list(url, key, "Customer Group", codecheck.TREE_FIELDS, [])
 
+    def codes(self, url: str, key: str, prefix: str) -> list:
+        """The code records by a name that nobody has: whether the app may read them."""
+        return self._list(url, key, prefix + " Code", ["name"], [["name", "=", "-"]], 1)
+
     def create(self, url: str, key: str, prefix: str, record: dict, timeout: float = WRITE_TIMEOUT) -> None:
         """The code record: the shop's Notification on it texts the code inside this save (a failed text is logged by the shop,
         not raised)."""
@@ -226,12 +230,13 @@ class Service:
         return out
 
     def readable(self, shop: dict | None):
-        """Raises unless a customer could be judged now: the rules and the tree, with nothing kept from the last minute. The code
-        record is not tried: a test writes nothing."""
+        """Raises unless a customer could be judged now: the rules, the tree, and a code that nobody was sent, with nothing kept from
+        the last minute. No code record is made: a test writes nothing."""
         if not shop:
             raise KeyRefused("the shop has not handed over its integration user's key")
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            for read in [pool.submit(self.api.rules, shop["url"], shop["key"], self.prefix), pool.submit(self.api.tree, shop["url"], shop["key"])]:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for read in [pool.submit(self.api.rules, shop["url"], shop["key"], self.prefix), pool.submit(self.api.tree, shop["url"], shop["key"]),
+                         pool.submit(self.api.codes, shop["url"], shop["key"], self.prefix)]:
                 read.result()
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:

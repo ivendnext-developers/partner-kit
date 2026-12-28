@@ -27,7 +27,8 @@ import sys
 import shops                        # the key the site knows the point by (shops.ALIASES, set for a combined app)
 
 HEADER = "X-iVendNext-Test"
-NOT_CONNECTED = "not connected: the app has no key that this site takes; an administrator presses Connect again on its package"
+NOT_CONNECTED = ("not connected: this site refuses the app's key, or a read it needs; an administrator presses Connect again on its package, "
+                 "and gives the app's role its Read again if that does not help")
 
 
 def is_test(headers) -> bool:

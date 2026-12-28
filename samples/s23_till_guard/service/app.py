@@ -639,18 +639,21 @@ class Service:
             return {"verdict": "allow"}
 
     def readable(self, name: str, shop: dict | None, route_key: str, t0: float):
-        """Raises unless a call could be judged now: the settings (for a scan, all it needs), the limits, and what the limits and
-        the lowest prices ask for, of a customer and an item that nobody has, with nothing kept from an earlier call."""
+        """Raises unless a call could be judged now: the settings, the limits, and what each rule the retailer has switched on asks
+        for, of records that nobody has, with nothing kept from an earlier call. A warning or a question that cannot be read is
+        silent at the till, so its rights are asked for too."""
         now = copy.copy(self)
         now.cache, now.limits_cache = {}, {}
         got = self.all_of(t0, {"rules": (now.rules, name, shop), **({"limits": (now.limits, name, shop, t0)} if route_key == "guard" else {})})
-        at, left, reads = (shop["url"], shop["key"]), self.left(t0), {}
-        if got.get("limits"):
-            reads = {dt: (self.reads["right"], *at, dt, left) for dt in ("POS Invoice", "Item", "Warehouse", "POS Profile")}
-        if route_key == "guard" and got["rules"]["lowest_list"]:
-            reads["prices"] = (self.prices, *at, got["rules"]["lowest_list"], ["-"], "-", left)
-        if reads:
-            self.all_of(t0, reads)
+        rules, limits, asks = got["rules"], got.get("limits"), []
+        if route_key == "on_scan":
+            asks += ["Batch"] if rules["shelf_warning"] else []
+        else:
+            asks += ["POS Invoice", "Item"] if limits else []
+            asks += ["Warehouse", "POS Profile"] if limits or rules["walk_in_question"] else []
+            asks += ["Item Price"] if rules["lowest_list"] else []
+        if asks:
+            self.all_of(t0, {dt: (self.reads["right"], shop["url"], shop["key"], dt, self.left(t0)) for dt in asks})
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
         t0 = self.clock()
