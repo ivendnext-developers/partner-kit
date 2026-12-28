@@ -41,7 +41,7 @@ It adds nothing to the till.
 - **the unit a tap rings:** the till's own `item_prices`;
 - **any other unit** (a six-pack scanned by its own code): the dated rule on the general price rows, as the hourly lists use it. It cannot see the default price list, a list of the walk-in customer's own, or another currency. So the service also works out the unit a tap rings by the same rule and compares that with the till's answer (`slp.sure`). Where the two differ, or the walk-in customer has a price of its own on the item, the page says *Not compared*. **A check that is sometimes wrong is worse than one that says it cannot tell.**
 
-From release 27.1.0 two calls answer an app's user, for a pack too: [`price_check`](../contracts/pages/price_check.md), the till's price before promotions and the words of the offer on the item, and [`unit_price`](../contracts/pages/one_figure.md#one-units-price), what a till rings for one unit now with today's promotion on the item in it. S72 uses neither yet.
+From release 27.1.0 [`price_check`](../contracts/pages/price_check.md) answers an app's user too, and names the offer on the item. A new call, [`unit_price`](../contracts/pages/one_figure.md#one-units-price), answers what a till rings for one unit now, today's promotion on the item included, for a pack too.
 
 Use one function for the lists and the check. With two, a label could be printed at one price and called wrong at the other every morning.
 
