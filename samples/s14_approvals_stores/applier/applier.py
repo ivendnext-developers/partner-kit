@@ -625,7 +625,7 @@ class Applier:
         dated, by = day(row.get("valid_from")) == eff, APPROVED.match(row.get("note") or "")
         ours = self.own(row) or (by and (row.get("modified_by") or "").lower().endswith(APP_USERS))
         if dated and by and by[2] > at:
-            who = f"set by request {by[1].removeprefix(self.shape.prefix).strip()}, approved later ({by[2][:16]})"
+            who = f"set by request {by[1].removeprefix(self.shape.prefix).strip()}, approved later ({by[2][:16]})" + ("" if ours else f", and saved in Item Price on {saved[:16]}")
         elif not ours and saved > at and (dated or day(saved) >= eff) and now != asked and self.changed(req, row):
             who = f"changed in Item Price on {saved[:16]}, after this request was approved"
         else:
@@ -640,7 +640,7 @@ class Applier:
         if row.get("note") == self.shape.stamp(req["name"], str(req["modified"])):
             return True
         was = D(req.get("price_now"))
-        return D(row["price_list_rate"]) != was if was else str(row.get("creation") or "") > str(req["modified"])
+        return price(D(row["price_list_rate"])) != price(was) if was else str(row.get("creation") or "") > str(req["modified"])
 
     def write_price(self, req: dict, item: dict, eff: str) -> dict:
         """The price on its list from ``eff``: a new row (or the row already dated that day), and the row in force before
@@ -682,7 +682,9 @@ class Applier:
             sells = [t for t in tills if t.get("outlet_profile") in stores]
             mine = [t for t in sells if str(t.get("last_contact") or "") >= since]          # ``since`` is before every price here
             gone = len(sells) - len(mine)
-            left = f"{gone} {'till' if gone == 1 else 'tills'} not in touch for {ROLLOUT_DAYS} days {'is' if gone == 1 else 'are'} not counted" if gone else ""
+            at = sorted({t["outlet_profile"] for t in sells if t not in mine})
+            at = ", ".join(at[:3]) + (f" and {len(at) - 3} more" if len(at) > 3 else "")
+            left = f"{gone} {'till' if gone == 1 else 'tills'} at {at} not in touch for {ROLLOUT_DAYS} days {'is' if gone == 1 else 'are'} not counted" if gone else ""
             done = [t for t in mine if str(t.get("last_contact") or "") >= str(req["price_set_on"])]
             waiting = [(t.get("outlet_profile"), t.get("device_label") or t.get("claimed_terminal") or t["name"])
                        for t in mine if t not in done]

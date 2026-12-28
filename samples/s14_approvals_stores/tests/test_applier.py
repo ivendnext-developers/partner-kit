@@ -965,6 +965,25 @@ class TheNewestApprovedPriceStands(unittest.TestCase):
         self.assertEqual((d.charges(), d.states(old, new)), (110.0, ["Applied", "Applied"]))
         self.assertEqual(d.req(old)["service_note"], f"A newer price took its place: 110.00 on SELL, set by request {new}, approved later ({TODAY} 09:00).")
 
+    def test_a_price_with_four_decimals_saved_again_is_no_change(self):
+        d = Minutes(APR)
+        d.by_hand(8.3333, "08:00:00")
+        r = d.approve(9.0, "09:00:10")
+        d.req(r)["price_now"] = "8.333"                                  # as the service writes it: three decimals
+        d.by_hand(8.3333, "09:00:30")
+        d.passes("09:01:00")
+        self.assertEqual((d.charges(), d.states(r)), (9.0, ["Applied"]))
+
+    def test_a_newer_requests_price_changed_by_hand_since_says_both(self):
+        d = Minutes(APR)
+        old, new = d.approve(110.0, "09:00:10"), d.approve(120.0, "09:00:20")
+        d.cut[old] = ("lost", 1)
+        d.passes("09:01:00")
+        d.by_hand(118.0, "09:01:30")
+        d.passes("09:02:00")
+        self.assertEqual(d.charges(), 118.0)
+        self.assertIn(f"118.00 on SELL, set by request {new}, approved later ({TODAY} 09:00), and saved in Item Price on {TODAY} 09:01.", d.req(old)["service_note"])
+
     def test_a_request_approved_before_its_figures_were_worked_out(self):
         """Raised and approved while the service was away, so it has no price now: an import that saves the row as it is does not
         close it, and a first price a person added since stands."""
@@ -1142,15 +1161,19 @@ class ReplacedTills(Base):
         self.till("Till 1", f"{TODAY} 23:00:00"), self.till("Till 2", "2026-11-20 08:00:00")
         for n in range(3):
             self.till(f"Old {n}", "2026-06-01 08:00:00")
-        self.assertEqual(self.counted(r), (1, 1, "Store A: Till 2; 3 tills not in touch for 30 days are not counted"))
+        self.assertEqual(self.counted(r), (1, 1, "Store A: Till 2; 3 tills at Store A not in touch for 30 days are not counted"))
         self.till("Till 2", f"{TODAY} 23:10:00")
-        self.assertEqual(self.counted(r), (2, 0, "3 tills not in touch for 30 days are not counted"))
+        self.assertEqual(self.counted(r), (2, 0, "3 tills at Store A not in touch for 30 days are not counted"))
         self.till("Old 0", f"{TODAY} 23:20:00")                          # out of its drawer: counted again
-        self.assertEqual(self.counted(r), (3, 0, "2 tills not in touch for 30 days are not counted"))
+        self.assertEqual(self.counted(r), (3, 0, "2 tills at Store A not in touch for 30 days are not counted"))
         self.till("Old 1", None), self.door.data["Retail Device Trust"].pop("Old 2")
-        self.assertEqual(self.counted(r), (3, 0, "1 till not in touch for 30 days is not counted"))
+        self.assertEqual(self.counted(r), (3, 0, "1 till at Store A not in touch for 30 days is not counted"))
         self.door.data["Retail Device Trust"].pop("Old 1")
         self.assertEqual(self.counted(r), (3, 0, ""))
+        for n in "BCDE":
+            self.door.data["POS Profile"][f"Store {n}"] = {**TILL, "name": f"Store {n}", "selling_price_list": "SELL"}
+            self.till(f"Old {n}", "2026-06-01 08:00:00", store=f"Store {n}")
+        self.assertEqual(self.counted(r), (3, 0, "4 tills at Store B, Store C, Store D and 1 more not in touch for 30 days are not counted"))
 
 
 class TaxInThePrice(Base):
