@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import unittest
+import unittest.mock
 from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -108,6 +109,17 @@ WANT = {
 SUMMARY = ("3 duty classes, 5 items. Sold 13.860 litres (3.283 litres of pure alcohol); closing stock 40.130 litres. "
            "Stock counts changed -1.400 litres in all. 1 item has no millilitres or no strength, so its volume or pure alcohol is "
            "left out (units counted): Rum.")
+
+
+def by_name(app, real):
+    """A site's list reads once the app's role has lost *Read* on Item: 200, each item by its name and a few words, through the service's own door."""
+    def rows(doctype, fields, *a, **k):
+        got = real(doctype, fields, *a, **k)
+        if doctype != "Item":
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+    return rows
 
 
 class ServiceTest(unittest.TestCase):
@@ -263,6 +275,15 @@ class ServiceTest(unittest.TestCase):
             code, out = self.press()
             self.assertEqual((code, out["message"]["body"], self.s.writes), (200, app.REFUSED, []), refuse)
 
+    def test_s8a_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
+        door, names = app.Tenant("https://x.example", "k", "s"), [{"name": "A", "item_name": "A"}]
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=names):
+            self.assertEqual(door.rows("Item", ["name", "item_name"], []), names)
+            with self.assertRaises(app.TenantError) as e:
+                door.rows("Item", ["name", "pp_exr_class"], [])
+        self.assertEqual(e.exception.code, 403)
+
     def test_s8b_another_417_is_not_called_a_rights_problem_and_a_long_timestamp_is_refused(self):
         self.s.fail_on = ("Item", 417, "DataError")
         code, out = self.press()
@@ -327,6 +348,14 @@ class Presses(unittest.TestCase):
 
 class FileTest(Presses):
     """*Check and file*: what is filed is what the stock ledger says at that moment."""
+
+    def test_f0_without_the_items_figures_nothing_is_worked_out_or_filed(self):
+        self.worked()
+        was, saved = self.figures(), len(self.s.writes)
+        self.s.rows = by_name(app, self.s.rows)
+        for sub in ("work", "file", "file"):
+            self.assertEqual(self.press(sub)[0], app.REFUSED)
+        self.assertEqual((self.figures(), len(self.s.writes)), (was, saved))
 
     def test_f1_nothing_changed_is_filed_at_one_press_and_the_mark_does_not_stay(self):
         self.worked()

@@ -32,6 +32,11 @@ SH, PG = "test_shelf.RoundTest.", "test_page.PageTest."
 SC, LB, PS, SR = (f"test_files.{x}Test." for x in ("Scale", "Label", "Pass", "Script"))
 
 CANARIES = [
+    ("a file that can be made is not marked", FP, ' and r["name"] not in self.looked]', "]", LB + "test_a_scale_file_that_can_be_made_is_not_marked_for_its_label_files_lost_right"),
+    ("a lost right is said on the price file", S, "                files[site].unread()\n", "                pass\n", SC + "test_without_the_items_figures_the_scales_keep_their_file"),
+    ("one store's lost right is said too", FP, "                        self.say_unread(record)\n", "                        pass\n", LB + "test_each_right_taken_away_is_said_on_the_record_and_the_file_stands"),
+    ("a lost right on the stores is no old site", FP, "and not (self.records and isinstance(e, self.app.KeyRefused)):", "and True:", LB + "test_each_right_taken_away_is_said_on_the_record_and_the_file_stands"),
+    ("a unit that did not come is a right lost, never no unit", S, "if gone := asked.left_out(got, fields):", "if gone := []:", SC + "test_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the warehouse's own list wins when a profile uses it", R,
      "        chosen = own if own in {p[\"selling_price_list\"] for p in mine} else mine[0][\"selling_price_list\"]",
      "        chosen = mine[0][\"selling_price_list\"]",
@@ -442,7 +447,7 @@ CANARIES = [
      LB + "test_a_store_moved_to_another_price_list_is_made_anew"),
     ("a label file starts anew when it can be made again", FP, "if record[\"kind\"] == pf.SCALES else {}", "if True else {}",
      LB + "test_a_file_taken_off_and_ticked_again_the_same_day_is_whole"),
-    ("a site on an earlier version has no file and keeps its lists", FP, "            if e.code in self.app.NO_CHECKS:\n                return False\n", "",
+    ("a site on an earlier version has no file and keeps its lists", FP, "                return False                            # a site that has", "                raise                                   # a site that has",
      PS + "test_a_site_on_an_earlier_version_keeps_its_label_lists_and_has_no_file"),
     ("no store is started after the deadline", FP, "            if self.late():\n                return \"waiting\"\n", "",
      PS + "test_a_pass_cut_short_starts_no_store_and_the_next_takes_the_oldest_first"),

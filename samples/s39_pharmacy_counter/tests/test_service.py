@@ -440,17 +440,9 @@ class People(Base):
         self.cold("Ann")
         self.assertEqual([c[2:] for c in self.shop.calls if c[1] == "Warehouse"], [([["custom_cash_customer", "is", "set"]], ["custom_cash_customer"])])
 
-    def test_a_site_not_updated_is_judged_as_before(self):
-        self.cold_relief()
-        self.shop.refuses["Warehouse"] = 403
-        self.assertEqual(self.cold("Store B Walk-in"), (200, {"verdict": "allow"}))
-        self.assertIn("walk-in", self.cold("Walk-in")[1]["reason"])              # the profile's own, as before
-        self.assertEqual(self.cold("Ann"), (200, {"verdict": "allow"}))
-        self.assertEqual(len([c for c in self.shop.calls if c[1] == "Warehouse"]), 1)      # asked once, then kept
-
     def test_stores_that_cannot_be_read_never_let_a_sale_through_that_may_be_to_nobody(self):
         self.cold_relief()
-        for status in (500, 417, 401):
+        for status in (500, 417, 401, 403):                                      # 403: the app's role has no right on Warehouse
             self.shop.refuses["Warehouse"] = status
             self.assertEqual(self.cold("Store B Walk-in")[0], 503)
             self.assertEqual(self.cold("Ann")[0], 503)                           # nobody knows yet whether she is a store's walk-in
@@ -490,10 +482,11 @@ class People(Base):
 
     def test_a_medicine_sold_to_nobody_before_is_taken_back(self):
         self.cold_relief()
-        self.shop.refuses["Warehouse"] = 403
+        store = next(r for r in self.shop.rows("Warehouse") if r["name"] == "Store B")
+        store["custom_cash_customer"] = ""                                       # she stood for somebody then
         self.cold("Store B Walk-in", sale_ref="old-sale")
         self.shop.booked("old-sale", name="INV-OLD")
-        self.shop.refuses.clear()
+        store["custom_cash_customer"] = "Store B Walk-in"
         self.svc.nobody.clear()
         self.assertEqual(self.sell(("COLD", "Food", -1), customer="Store B Walk-in", sale_ref="back", stage="return", return_of="INV-OLD"), (200, {"verdict": "allow"}))
 
@@ -1297,9 +1290,9 @@ class Connections(Base):
 class TestCall(ReadingPoint, unittest.TestCase):
     """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
     ROUTES = {p: (k, f"secret-{k}") for p, k in [*((p, k) for p, (k, _) in app.ROUTES.items()), *app.CAPTURES.items(), *app.PRESSES.items()]}
-    READS = {p: {*(f"{P} {x}" for x in app.READS[k][0]), *app.READS[k][1], *((f"{P} Settings", f"{P} Drug Schedule", "Item Group") if k in dict(app.ROUTES.values()) else ())}
+    READS = {p: {*(f"{P} {x}" for x in app.READS[k][0]), *app.READS[k][1], *((f"{P} Settings", f"{P} Drug Schedule", "Item Group", "Item") if k in dict(app.ROUTES.values()) else ())}
              for p, (k, _) in ROUTES.items()}
-    DATA = {"Item Group": [{"name": "All Item Groups", "lft": 1, "rgt": 2}]}
+    DATA = {"Item Group": [{"name": "All Item Groups", "lft": 1, "rgt": 2, "pp_rxc_schedule": None, "pp_rxc_needs_directions": 0}], "Item": [{"name": "AMOX", "stock_uom": "Nos"}]}
 
     def make(self, url):
         return app.Service(dict(CONF, IVN_SHOP_URL=url, **{f"IVN_SECRET_{k.upper()}": f"secret-{k}" for k in (*app.CAPTURES.values(), *app.PRESSES.values())}))
@@ -1317,13 +1310,20 @@ class TestCall(ReadingPoint, unittest.TestCase):
             self.assertEqual(svc.handle("POST", "/rxc/dispensary/fills-address", sign(raw, "secret-dispensary"), raw)[0], 200)
         asked = {c[1] for c in shop.calls if c[0] in ("list", "one")}
         parts = {f"{P} Item Schedule", f"{P} Prescription Item", "UOM Conversion Detail"}       # tables, read by their record's own right
-        self.assertEqual(asked - parts - self.READS["/rxc/dispensary/fills-address"], {"Warehouse"})     # a site not updated has no such right, and sells
+        self.assertEqual(asked - parts - self.READS["/rxc/dispensary/fills-address"], set())
+
+    def test_read_on_item_or_item_group_taken_away_brings_no_error_and_is_said(self):
+        for kind in ("Item", "Item Group"):
+            self.site.data = {**self.DATA, kind: [{"name": "AMOX", "item_name": "Amoxicillin"}]}
+            for path, (key, secret) in self.ROUTES.items():
+                if key in dict(app.ROUTES.values()):
+                    self.not_connected(path, secret, (key, kind))
 
     def test_the_reads_of_each_point_are_said_whole(self):
         """What a retailer's administrator takes away shows here only if the point is known to read it."""
         self.assertEqual(self.READS["/rxc/dispensary/fills-address"] - {f"{P} {x}" for x in (
             "Settings", "Drug Schedule", "Pharmacist", "Prescription", "Dispensing", "Patient")},
-            {"Item", "Item Group", "Customer", "POS Profile", "POS Invoice", "POS Opening Entry"})
+            {"Item", "Item Group", "Customer", "POS Profile", "Warehouse", "POS Invoice", "POS Opening Entry"})
         self.assertEqual({k: app.READS[k][1][-1] for k in app.DESK_DOCTYPE}, app.DESK_DOCTYPE)
         self.assertEqual(self.READS["/rxc/dose"], {f"{P} Pharmacist", f"{P} Prescription"})
 

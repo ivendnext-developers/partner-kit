@@ -68,6 +68,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 sys.path.insert(0, HERE)
+import asked  # noqa: E402
 import dynamo  # noqa: E402
 import filepass  # noqa: E402
 import function  # noqa: E402
@@ -119,6 +120,11 @@ class TenantError(Exception):
         self.kind = kind            # the retailer's error type (exc_type), never its message
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, the site answered 401 or 403 to it, or brings its rows without a field that was asked for:
+    *Test connection* says so, and a price file's *Left out* names the right."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):        # a key never travels to another host
         return None
@@ -150,7 +156,7 @@ class Tenant:
         except urllib.error.HTTPError as e:
             kind = _kind(e)
             e.close()
-            raise TenantError(f"{method} {what} -> HTTP {e.code}", e.code, kind) from None
+            raise (KeyRefused if e.code in (401, 403) else TenantError)(f"{method} {what} -> HTTP {e.code}", e.code, kind) from None
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
 
@@ -178,7 +184,10 @@ class Tenant:
     def rows(self, doctype: str, fields: list, filters: list, or_filters: list | None = None, parent: str = "",
              group_by: str = "", limit: int = 0, order_by: str = "") -> list:
         query = self.query(fields, filters, or_filters, parent, group_by, limit, order_by)
-        return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        got = [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        if gone := asked.left_out(got, fields):         # never "not weighed": every item would leave the scales' file
+            raise KeyRefused(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     @staticmethod
     def query(fields: list, filters: list, or_filters: list | None = None, parent: str = "", group_by: str = "",
@@ -813,13 +822,17 @@ class Service:
             return 503, {"state": "unavailable", "why": UNREACHABLE}
 
     def page_test(self, headers, raw: bytes) -> tuple[int, dict]:
-        """The site's test call to the page: checked with the page's secret, answered without reading anything."""
+        """The site's test call to the page: checked with the page's secret. It reads any one item with its unit, no more."""
+        def read():
+            if (door := self.door(site)) is None:
+                raise KeyRefused("the site has not handed over its key")
+            door.rows("Item", ["name", "stock_uom"], [], limit=1)
         site = shops.site_of(headers.get(shops.SITE_HEADER)) if self.app else self.site
         stamp, sig = headers.get("X-iVendNext-Timestamp") or "", headers.get("X-iVendNext-Signature") or ""
         for s in self.page_door(site or "")[0]:
             want = base64.b64encode(hmac.new(s.encode(), f"{stamp}.".encode() + (raw or b""), hashlib.sha256).digest()).decode()
             if stamp and hmac.compare_digest(want, sig):
-                return testcall.answer("desk")
+                return testcall.answer("desk", read, KeyRefused)
         return 401, {"error": "the signature does not match"}
 
     def pass_all(self, seconds: float = 900) -> dict:
@@ -855,6 +868,8 @@ class Service:
         try:
             work(files[site])
         except Exception as e:                      # noqa: BLE001 — never the other retailers' files
+            if isinstance(e, KeyRefused):
+                files[site].unread()
             files.pop(site, None)
             print(json.dumps({"files_failed": site, "error": str(e) if isinstance(e, TenantError) else type(e).__name__}), flush=True)
 

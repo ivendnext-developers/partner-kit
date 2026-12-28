@@ -56,6 +56,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path[:0] = [SAMPLE, HERE]
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import backoffice as bo  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
@@ -170,8 +171,10 @@ class Tenant:
 
     def rows(self, doctype: str, fields: list, filters: list, parent: str | None = None, or_filters: list = ()) -> list:
         """A list read; a table's rows are read through their record type (``parent``), with its read check."""
-        return [r for r in self._data("GET", doctype, query=self._query(fields, filters, parent, or_filters), kind=list)
-                if isinstance(r, dict)]
+        got = [r for r in self._data("GET", doctype, query=self._query(fields, filters, parent, or_filters), kind=list) if isinstance(r, dict)]
+        if gone := asked.left_out(got, fields):         # never "no recipe": the sales would be marked issued with no stock taken
+            raise TenantError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     @staticmethod
     def _query(fields: list, filters: list, parent: str | None = None, or_filters: list = ()) -> dict:

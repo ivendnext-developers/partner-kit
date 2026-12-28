@@ -50,7 +50,7 @@ Measured on a test bench, 2,000 items on three lists: the first morning, 6,007 n
 
 ## At Pay, two checks
 
-**The check at an address** compares a gold line's price before its discounts with the price the site holds for today, read back after the write. It answers from what it kept, so it never waits for the retailer's site. Its down answer is *allow and flag*.
+**The check at an address** compares a gold line's price before its discounts with the price the site holds for today, read back after the write. It answers from what it kept, so it never waits for the retailer's site. Its down answer is *allow and flag*. When the site refuses the app's key, or a right it needs, no pass can read the next day's rate: note it beside the prices you kept, and answer 403 for a sale with gold on it until a pass goes through. Say *there is no gold rate today* only of a day whose rates a pass has read.
 
 - **The price before the discounts is the rate plus the discount over the quantity.** Do not use the line's amount: with a coupon it can be a cent or three off rate × quantity.
 - **Every sentence is 1 to 140 plain characters.** The till throws away the whole answer over one text outside that, and the down answer applies. Name the item by its name where the sentence then fits, else by its code, and take out `<` and `>`.

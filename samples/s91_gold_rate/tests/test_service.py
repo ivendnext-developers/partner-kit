@@ -749,6 +749,8 @@ class CallTest(Quiet):
         self.now = int(kolkata_midnight) - 60
         self.assertEqual(self.call(self.body())[1], gold.ALLOW)
         self.now = int(kolkata_midnight) + 60
+        self.assertEqual(self.call(self.body())[0], 503)                             # a new day, its rates not read yet: no answer
+        self.svc.run()
         self.assertIn("There is no gold rate for 24K today", self.call(self.body())[1]["reason"])
 
     def test_a_store_west_of_the_host(self):
@@ -758,7 +760,131 @@ class CallTest(Quiet):
         self.assertEqual(self.call(self.body())[1], gold.ALLOW)
         self.assertEqual(self.call(self.body(70000))[1]["verdict"], "refuse")
         self.now += 2 * 3600
+        self.svc.run()
         self.assertIn("There is no gold rate for 24K today", self.call(self.body())[1]["reason"])
+
+    def lost(self, where):
+        """The site as it is without the app's key (``key``), or without one right of the app's role (a record type; ``write``, ``create``)."""
+        site, real = self.w.site, {k: getattr(self.w.site, k) for k in ("doc", "rows", "save", "insert")}
+
+        def reads(verb):
+            def go(doctype, *a, **k):
+                if where in ("key", doctype):
+                    raise A.KeyRefused(f"GET {doctype} -> HTTP 403", 403)
+                return real[verb](doctype, *a, **k)
+            return go
+
+        def writes(verb):
+            def go(doctype, body):
+                if where == "key":
+                    raise A.KeyRefused(f"{verb} -> HTTP 401", 401)
+                if doctype != A.PRICE or where != "write" and (where, verb) != ("create", "insert"):
+                    return real[verb](doctype, body)
+                if verb == "insert":
+                    raise A.KeyRefused("POST Item Price -> HTTP 403", 403, A.Denied("the app's role may not write it"))
+                return {d["docname"]: A.Denied("the app's role may not write it") for d in body}
+            return go
+        site.doc, site.rows, site.save, site.insert = reads("doc"), reads("rows"), writes("save"), writes("insert")
+
+        def back():
+            site.doc, site.rows, site.save, site.insert = real.values()
+        self.addCleanup(back)
+        return back
+
+    TEA = {"item_code": "TEA", "item_name": "Tea", "qty_milli": 1000, "uom": "Nos", "rate_minor": 900, "discount_minor": 0, "is_free_item": 0, "promo_qty_milli": 0}
+
+    def test_with_the_key_or_a_right_lost_no_gold_is_judged_and_the_retailers_setting_decides(self):
+        """The same day and the next: never *There is no gold rate*, never a pass for a price nobody could look at."""
+        for where in ("key", "System Settings", gold.SETTINGS, gold.RATE, "Price List", "Item", A.PRICE):
+            self.setUp()
+            self.w.site.item("NEW", 10, "24K")                       # so that the pass has an item to read and to price
+            self.pass_()
+            tea = {"point": "check/1", "context": {**self.body()["context"], "lines": [self.TEA]}}
+            back = self.lost(where)
+            for day in (0, 1):
+                self.w.site.tick(86400 * day)
+                self.w.site.edit("NEW", weight_per_unit=11)
+                self.assertIn("error", self.pass_()["a.example.com"], where)
+                for rate in (74000, 70000):
+                    self.assertEqual(self.call(self.body(rate))[0], 403, (where, day, rate))
+                self.assertEqual(self.call(tea), (200, gold.ALLOW), (where, day))                # no gold on it: the app has nothing to say
+                refund = {"point": "check/1", "context": {**self.body()["context"], "stage": "return", "return_of": {"channel": "till"}}}
+                self.assertEqual(self.call(refund), (200, gold.ALLOW), (where, day))
+            back()
+            self.pass_()
+            self.assertIn("There is no gold rate for 24K today", self.call(self.body())[1]["reason"], where)      # judged again, by the site as it is
+
+    def test_with_the_right_to_write_prices_lost_no_gold_is_judged(self):
+        self.pass_()
+        back = self.lost("write")
+        self.w.site.tick(86400)
+        self.w.site.rate([("24K", 73), ("22K", 66)])
+        self.pass_()
+        self.w.site.press("Confirm")
+        self.pass_()
+        self.assertIn("the app's role may not write it", self.w.rec()["not_priced"])
+        self.assertEqual(self.call(self.body())[0], 403)
+        back()
+        self.pass_()
+        self.assertEqual(self.call(self.body(74500)), (200, gold.ALLOW))
+
+    def test_a_new_piece_the_app_may_not_price_never_sells_unseen(self):
+        """*Create* alone lost: the piece came in today, so the app has never priced it, and somebody typed a price."""
+        for where in ("create", "key"):
+            self.setUp()
+            self.pass_()
+            self.w.site.item("NEW", 10, "24K")
+            if where == "key":
+                back = self.lost("create")                          # refused once while the site was read, then the key went too
+                self.pass_()
+                back()
+            self.lost(where)
+            self.pass_()
+            new = self.body(10)
+            new["context"]["lines"][0]["item_code"] = "NEW"
+            self.assertEqual(self.call(new)[0], 403, where)
+            self.assertEqual(self.call(self.body())[0], 403, where)
+
+    def test_gold_back_without_its_sale_is_refused_whatever_the_key(self):
+        self.pass_()
+        self.lost("key")
+        self.pass_()
+        back = self.body()
+        back["context"]["lines"][0]["qty_milli"] = -1000
+        self.assertIn("Find its sale and return it against that.", self.call(back)[1]["reason"])
+
+    def test_a_refusal_that_needs_no_rate_does_not_wait_for_the_days_first_pass(self):
+        self.pass_()
+        self.now += 86400
+        back = self.body()
+        back["context"]["lines"][0]["qty_milli"] = -1000
+        self.assertIn("Find its sale", self.call(back)[1]["reason"])
+        self.assertEqual(self.call(self.body())[0], 503)
+
+    def test_a_rate_the_app_may_not_write_on_stops_no_sale_of_today(self):
+        self.pass_()
+        real = self.w.site.save
+        self.w.site.save = lambda doctype, docs: {d["docname"]: A.Denied("the app's role may not write it") for d in docs} if doctype == gold.RATE else real(doctype, docs)
+        self.w.site.rate([("24K", 74)], 1)
+        self.pass_()
+        self.assertEqual(self.call(self.body()), (200, gold.ALLOW))
+
+    def test_before_the_first_whole_pass_nobody_knows_which_items_are_gold(self):
+        self.lost("key")
+        self.pass_()
+        self.assertEqual(self.call(self.body())[0], 403)
+        self.assertEqual(self.call({"point": "check/1", "context": {**self.body()["context"], "lines": [self.TEA]}})[0], 403)
+
+    def test_a_site_that_has_handed_over_no_key(self):
+        self.table.put("b.example.com", {"url": "https://b.example.com", "secrets": {"ivendnext_gld:sub:gold": "s3cret"}})
+        self.assertEqual(self.call(self.body(), site="b.example.com")[0], 403)
+
+    def test_a_site_that_is_slow_for_one_pass_is_still_judged(self):
+        self.pass_()
+        self.w.site.fail = lambda what: True
+        self.assertIn("error", self.pass_()["a.example.com"])
+        self.assertEqual(self.call(self.body()), (200, gold.ALLOW))
+        self.assertEqual(self.call(self.body(70000))[1]["verdict"], "refuse")
 
     def test_the_library_copy_must_name_its_prefix(self):
         with self.assertRaises(SystemExit):
@@ -805,6 +931,17 @@ class DoorTest(Quiet):
         with self.assertRaises(A.TenantError):
             self.door.save(A.PRICE, [{"docname": "P1"}])
 
+    def test_a_read_without_the_field_it_asked_for_is_a_right_lost(self):
+        Web.answers = [(200, {"data": [{"name": "COIN", "item_name": "Coin"}]}), (200, {"data": [{"name": "TEA", gold.F_PURITY: None}]})]
+        with self.assertRaises(A.KeyRefused):
+            self.door.rows("Item", ["name", gold.F_PURITY], [])
+        self.assertEqual(self.door.rows("Item", ["name", gold.F_PURITY], []), [{"name": "TEA", gold.F_PURITY: None}])
+
+    def test_a_save_refused_for_want_of_a_right_is_told_apart(self):
+        Web.answers = [(200, {"message": {"failed_docs": [{"doc": {"docname": "P1"}, "exc": "Traceback\n  x\nengine.exceptions.PermissionError\n"}]}}),
+                       (200, {"message": {"failed_docs": [{"doc": {"docname": "P1"}, "exc": "engine.exceptions.ValidationError: held\n"}]}})]
+        self.assertEqual([isinstance(self.door.save(A.PRICE, [{"docname": "P1"}])["P1"], A.Denied) for _ in range(2)], [True, False])
+
     def test_one_connection_the_whole_list_and_no_redirect(self):
         Web.answers = [(200, {"data": []}), (200, {"data": []}), (302, {}), (417, {"exc_type": "ValidationError", "exception": "words of the site's"})]
         self.door.rows("Item", ["name"], [["name", "=", "A/B&C"]])
@@ -846,6 +983,10 @@ class TestCall(ReadingPoint, unittest.TestCase):
 
     def forget_key(self):
         self.svc.tenant = lambda: None
+
+    def test_read_on_item_taken_away_brings_no_error_and_is_said(self):
+        self.site.data = {"Item": [{"name": "COIN", "item_name": "Coin"}]}
+        self.not_connected(A.ROUTE, "s3cret")
 
 
 if __name__ == "__main__":

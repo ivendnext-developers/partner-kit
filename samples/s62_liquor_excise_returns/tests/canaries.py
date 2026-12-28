@@ -28,6 +28,7 @@ W = "test_retailer_steps.Steps."
 S1 = T + "test_s1_work_out_writes_twelve_lines_per_class_from_the_stores_ledger"
 
 CANARIES = [
+    ("a class that did not come is a right lost, never no class", S, "if gone := asked.left_out(got, fields):", "if gone := []:", T + "test_s8a_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("no figures while the lock is off", S,
      '        if not lock or not lock[0].get("enabled") or lock[0].get("mode") != "refuse":', "        if False:",
      T + "test_s5b_no_figures_while_the_lock_is_off"),

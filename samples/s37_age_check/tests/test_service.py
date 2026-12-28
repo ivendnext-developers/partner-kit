@@ -208,6 +208,14 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.check(context())[0], 503)
         self.assertEqual(self.scan(scan())[0], 503)
 
+    def test_a_key_refused_or_a_right_taken_away_is_a_403_and_nothing_is_kept(self):
+        """The till's *When the service is down* then decides, and once the right is back the next scan is judged."""
+        for read in ("settings", "groups", "items"):
+            self.setUp()
+            with unittest.mock.patch.object(self.api, read, side_effect=app.KeyRefused("the shop answered 403")):
+                self.assertEqual((self.scan(scan())[0], self.check(context())[0]), (403, 403), read)
+            self.assertEqual(self.scan(scan())[1]["verdict"], "notice")
+
     def test_an_item_the_shop_does_not_return_is_a_503(self):
         self.assertEqual(self.check(context([line("NEW-RUM", "Spirits")]))[0], 503)
         self.assertEqual(self.scan(scan("NEW-RUM", "Spirits"))[0], 503)
@@ -401,6 +409,10 @@ class SellingHours(unittest.TestCase):
         self.api.settings_by[URL] = SETTINGS                                                # no table
         self.assertEqual(self.call(self.svc(19), "scan", scan())["verdict"], "notice")
         self.assertEqual(self.call(self.svc(19), "check", context(checked="18")), {"verdict": "allow"})
+        self.api.store_zone = unittest.mock.Mock(side_effect=app.KeyRefused("the shop answered 403"))      # its role has no right on Warehouse
+        self.assertEqual(self.call(self.svc(19), "scan", scan(sale_ref="sale-9"))["verdict"], "notice")
+        self.assertEqual(self.call(self.svc(19), "check", context(checked="18")), {"verdict": "allow"})
+        self.api.store_zone.assert_called()
 
 
 class ManyShops(unittest.TestCase):
@@ -445,8 +457,8 @@ class ManyShops(unittest.TestCase):
         self.assertEqual(self.check("check-a", "shop-z.ivendnext.com")[0], 401)
         self.assertEqual(self.check("check-a", None)[0], 401)
 
-    def test_a_shop_without_its_integration_key_is_a_503(self):
-        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com")[0], 503)
+    def test_a_shop_without_its_integration_key_is_a_403(self):
+        self.assertEqual(self.check("check-c", "shop-c.ivendnext.com")[0], 403)
 
     def test_the_ages_and_the_asks_are_kept_per_shop(self):
         self.check("check-a", self.A)
@@ -492,6 +504,7 @@ class ShopApi(unittest.TestCase):
                     "/api/resource/Item%20Group": (200, {"data": GROUPS}),
                     "/api/resource/Item": (200, {"data": ITEMS[:1]}),
                     "/api/resource/Warehouse/Stores%20-%20DXB": (200, {"data": {"name": "Stores - DXB", "custom_mpos_time_zone": "Asia/Dubai"}}),
+                    "/api/resource/Warehouse/Stores%20-%20GONE": (404, {"exc_type": "DoesNotExistError"}),
                     "/api/resource/Warehouse/Stores%20-%20OLD": (403, {"exc_type": "PermissionError"}),
                     "/api/resource/Warehouse/Stores%20-%20CUT": (500, {"exc_type": "Timeout"}),
                 }[path]
@@ -548,9 +561,23 @@ class ShopApi(unittest.TestCase):
             with self.assertRaises(app.ShopUnreadable):
                 self.api.settings(self.url, "k:s", prefix)
 
-    def test_reads_the_stores_time_zone_and_none_where_the_role_may_not(self):
+    def test_items_and_groups_that_come_back_by_name_alone_are_a_right_that_was_taken_away(self):
+        """What a site answers an app whose role has lost *Read* on Item or Item Group (release 26.12.0): 200, the names, and no error."""
+        names = lambda *a, **k: {"data": [{"name": "WHISKY"}, {"name": "BREAD"}]}     # noqa: E731
+        with unittest.mock.patch.object(app.ShopApi, "_get", names):
+            for read in (lambda: self.api.items(self.url, "k:s", "PP AGE", ["WHISKY", "BREAD"]), lambda: self.api.groups(self.url, "k:s", "PP AGE"),
+                         lambda: self.api.any_item(self.url, "k:s", "PP AGE")):
+                with self.assertRaises(app.KeyRefused):
+                    read()
+        blank = {"data": [{"name": "BREAD", "pp_age_min_age": None, "template_age": None}]}       # no age set: the field is there
+        with unittest.mock.patch.object(app.ShopApi, "_get", lambda *a, **k: blank):
+            self.assertEqual(self.api.items(self.url, "k:s", "PP AGE", ["BREAD"]), blank["data"])
+
+    def test_reads_the_stores_time_zone_and_a_store_the_role_may_not_read_is_unread(self):
         self.assertEqual(self.api.store_zone(self.url, "k:s", "Stores - DXB"), "Asia/Dubai")
-        self.assertEqual(self.api.store_zone(self.url, "k:s", "Stores - OLD"), "")      # a role from before 0.3
+        self.assertEqual(self.api.store_zone(self.url, "k:s", "Stores - GONE"), "")
+        with self.assertRaises(app.KeyRefused):
+            self.api.store_zone(self.url, "k:s", "Stores - OLD")
         with self.assertRaises(app.ShopUnreadable):
             self.api.store_zone(self.url, "k:s", "Stores - CUT")
 
@@ -637,13 +664,27 @@ class TestCall(ReadingPoint, unittest.TestCase):
     """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
     ROUTES = {"/age/scan": ("scan", SCAN), "/age/check": ("check", CHECK)}
     READS = dict.fromkeys(ROUTES, {"PP AGE Settings", "Item Group", "Item"})
-    DATA = {"Item Group": GROUPS}
+    DATA = {"Item Group": GROUPS, "Item": ITEMS[:1]}
 
     def make(self, url):
         return app.Service({**ONE, "IVN_SHOP_URL": url})
 
     def warm(self):
         self.svc.ages("-", self.svc.shop, [], "", self.svc.clock() + 3, dated=False)
+
+    def test_read_on_item_taken_away_brings_no_error_and_is_said(self):
+        for kind in ("Item", "Item Group"):
+            self.site.data = {**self.DATA, kind: [{"name": "WHISKY"}]}
+            for path, _, secret in self.every_route():
+                self.not_connected(path, secret, kind)
+
+    def test_with_selling_hours_the_stores_are_read_too(self):
+        self.site.data = {**self.DATA, "PP AGE Settings": dict(SETTINGS, selling_hours=[{"item_group": "Alcohol"}])}
+        for path, key, secret in self.every_route():
+            self.assertEqual(self.call(path, secret), (200, {"test": "ok", "point": key}))
+        self.site.code = {"Warehouse": 403}
+        for path, _, secret in self.every_route():
+            self.not_connected(path, secret, "Warehouse")
 
 
 if __name__ == "__main__":

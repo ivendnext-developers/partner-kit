@@ -1,6 +1,6 @@
 {
  "app": "shelf-labels",
- "version": "0.6.0",
+ "version": "0.6.1",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -12,6 +12,7 @@
   "tools/app_template/service/function.py",
   "tools/app_template/service/shops.py",
   "tools/app_template/service/testcall.py",
+  "tools/app_template/service/asked.py",
   "tools/app_template/service/oneshop.py",
   "tools/app_template/service/dynamo.py",
   "tools/app_template/service/ed25519.py",

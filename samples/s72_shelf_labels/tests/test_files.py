@@ -17,6 +17,7 @@ import os
 import re
 import tempfile
 import unittest
+import unittest.mock
 import urllib.parse
 
 from test_service import SAMPLE, Shop, app, at, slp        # first: it names the sample's folders
@@ -102,7 +103,27 @@ class Base(unittest.TestCase):
         return out.get("files")
 
 
+def by_name(app, real):
+    """A site's list reads once the app's role has lost *Read* on Item: 200, each item by its name and a few words, through the service's own door."""
+    def rows(doctype, fields, filters, *a, **k):
+        got = real(doctype, fields, filters, *a, **k)
+        if doctype != "Item":
+            return got
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=[{f: r[f] for f in ("name", "item_name", "item_group") if f in r} for r in got]):
+            return app.Tenant("https://x.example", "k", "s").rows(doctype, fields, [])
+    return rows
+
+
 class ScaleTest(Base):
+    def test_a_list_without_a_field_that_was_asked_for_is_a_right_lost(self):
+        """What a site answers an app whose role has lost *Read* on Item: 200, the names, and no error."""
+        door, names = app.Tenant("https://x.example", "k", "s"), [{"name": "A", "item_name": "A"}]
+        with unittest.mock.patch.object(app.Tenant, "_data", return_value=names):
+            self.assertEqual(door.rows("Item", ["name", "item_name"], []), names)
+            with self.assertRaises(app.TenantError) as e:
+                door.rows("Item", ["name", "stock_uom"], [])
+        self.assertEqual(e.exception.code, 403)
+
     def prices(self, **kw):
         return {r["item"]: r["price"] for r in self.shop.table(**kw)}
 
@@ -120,6 +141,22 @@ class ScaleTest(Base):
         self.assertEqual((f["item_rows"], f["made_at"], f["left_out"]), (2, "2026-12-15 09:00:00", ""))
         self.assertEqual(f["price_file"], "store,plu,item,barcode,name,unit,price,currency,shelf_life_days\r\n"
                          "Store 1,102,MNC,,Mince,kg,9.99,USD,\r\nStore 1,101,OLV,2000101,Olives,kg,12.50,USD,5\r\n")
+
+    def test_without_the_items_figures_the_scales_keep_their_file(self):
+        self.run_at("2026-12-15T09:00:00")
+        was, real = dict(self.shop.file()), self.shop.rows
+
+        self.shop.rows = by_name(app, real)
+        self.run_at("2026-12-16T09:00:00")
+        now = self.shop.file()
+        self.assertEqual({k: now[k] for k in ("price_file", "item_rows", "made_at")}, {k: was[k] for k in ("price_file", "item_rows", "made_at")})
+        self.assertEqual((now["left_out"], now["left_out_at"][:16]), (pf.NO_RIGHT, "2026-12-16 09:00"))        # the bell rings on this field
+        saves = len(self.shop.saves)
+        self.run_at("2026-12-16T10:00:00")
+        self.assertEqual(len(self.shop.saves), saves)                   # said once
+        self.shop.rows = real
+        self.run_at("2026-12-16T10:05:00")
+        self.assertEqual((len(self.shop.table()), self.shop.file()["left_out"], self.shop.file()["made_at"]), (2, "", "2026-12-16 10:05:00"))
 
     def test_the_price_is_the_tills_and_never_a_rows(self):
         self.shop.price("row", "OLV", 3.33, "2026-12-15 08:30:00.000000")
@@ -358,6 +395,50 @@ class LabelTest(Base):
         self.assertEqual((f["price_file"].split("\r\n")[:2], f["changes_to"]),
                          (["store,item,barcode,name,unit,price,currency", "Store 1,A,5000001,Apple juice 1L,Case,13.50,USD"], "2026-12-15 09:00:00.000000"))
         self.assertEqual(self.shop.said(pf.LABELS), ["1 item with a stock record here has no price, so not in the file:", "Candle: no price."])
+
+    def test_each_right_taken_away_is_said_on_the_record_and_the_file_stands(self):
+        """A label file and a scale file: whichever right the app's role has lost, *Left out* says so once and the next pass with it makes the file again."""
+        for kind, tick in ((pf.LABELS, pf.LABEL_TICK), (pf.SCALES, pf.SCALE_TICK)):
+            for right in ("Item", "Item Price", "Bin", "Warehouse", "POS Profile", "System Settings"):
+                if (kind, right) == (pf.SCALES, "Item Price"):
+                    continue                                            # a scale file's prices are the till's own
+                with self.subTest(kind=kind, right=right):
+                    self.setUp()
+                    self.shop.db["Warehouse"]["Store 1"].update({pf.SCALE_TICK: 0, pf.LABEL_TICK: 0, tick: 1})
+                    self.run_at("2026-12-15T09:00:00")
+                    was, real = dict(self.shop.file(kind)), {k: getattr(self.shop, k) for k in ("rows", "doc")}
+                    self.assertTrue(was["made_at"])
+
+                    def gate(verb, real=real, right=right):
+                        def go(doctype, *a, **k):
+                            if doctype == right:
+                                raise app.KeyRefused(f"GET {doctype} -> HTTP 403", 403, "PermissionError")
+                            return real[verb](doctype, *a, **k)
+                        return go
+                    self.shop.rows, self.shop.doc = gate("rows"), gate("doc")
+                    self.run_at("2026-12-16T09:00:00")
+                    now, saves = self.shop.file(kind), len(self.shop.saves)
+                    self.assertEqual((now["price_file"], now["made_at"], now["left_out"]), (was["price_file"], was["made_at"], pf.NO_RIGHT))
+                    self.run_at("2026-12-16T10:00:00")
+                    self.assertEqual(len(self.shop.saves), saves)
+                    self.shop.rows, self.shop.doc = real["rows"], real["doc"]
+                    self.run_at("2026-12-16T11:00:00")
+                    self.assertEqual((self.shop.file(kind)["price_file"], self.shop.file(kind)["left_out"]), (was["price_file"], was["left_out"]))
+
+    def test_a_scale_file_that_can_be_made_is_not_marked_for_its_label_files_lost_right(self):
+        """*Read* on Item Price lost: the label file needs it, the scale file beside it does not, and nobody's bell rings each hour."""
+        self.shop.db["Warehouse"]["Store 1"].update({pf.SCALE_TICK: 1, pf.LABEL_TICK: 1})
+        self.run_at("2026-12-15T09:00:00")
+        real = self.shop.rows
+
+        def lost(doctype, *a, **k):
+            if doctype == "Item Price":
+                raise app.KeyRefused("GET Item Price -> HTTP 403", 403, "PermissionError")
+            return real(doctype, *a, **k)
+        self.shop.rows = lost
+        for hour in range(10, 15):
+            self.run_at(f"2026-12-15T{hour}:00:00")
+            self.assertEqual((self.shop.file(pf.SCALES)["left_out"], self.shop.file(pf.LABELS)["left_out"]), ("", pf.NO_RIGHT), hour)
 
     def test_the_currency_is_written_only_where_the_till_said_it(self):
         self.shop.new_till = False

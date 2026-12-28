@@ -54,6 +54,11 @@ ivn try
 
 ## Versions
 
+### 1.6.2
+
+- **A payout is never worked out without the items' own shares.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their share. An item with a share of its own was then paid at the consignor's. A field that does not come back is now a right that is missing: the buttons say so, and nothing is written.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.6.1
 
 - **A supplier at *Cost per unit sold* is paid the price for one unit.** The work-out took the supplier's newest buying Item Price, whatever its *Packing Unit*: at 10.00 each since January and 8.00 each by the ten since November, 14 units sold one at a time were paid 112.00 where 140.00 is right. Where both prices started on one day, it stopped and asked the retailer to keep one of two right prices. A price with no *Packing Unit* (or 1) now comes first; a price by the pack counts only on a day with no price for one unit, and then the smallest pack's (`consign.cost_on`).

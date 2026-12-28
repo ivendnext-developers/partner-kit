@@ -331,17 +331,26 @@ def before_discount(line: dict) -> tuple[Decimal, int]:
     return (int(line["rate_minor"]) + off / qty).to_integral_value(rounding=ROUND_HALF_UP), 1
 
 
+def lines_of(context: dict, entries: dict[str, dict], today: str, lost: bool = False) -> list[dict]:
+    """The lines the app answers for: gold it has priced once. None of a return against its sale: that refunds what was paid. ``lost``: the
+    site refuses the app, so gold it never could price (a piece that came in since) counts too."""
+    if context.get("stage") == "return" and (context.get("return_of") or {}).get("channel") != "none":
+        return []
+    gold = ((ln, entries.get(ln.get("item_code"))) for ln in context.get("lines") or [] if not ln.get("is_free_item"))
+    return [ln for ln, e in gold if e and (e.get("first", "9999") <= today or lost and not e.get("why"))]
+
+
+def came_back(lines: list[dict]) -> dict | None:
+    """The refusal of gold brought back without its sale, which needs no rate."""
+    return next((refuse(BACK, ln) for ln in lines if int(ln.get("qty_milli") or 0) < 0), None)
+
+
 def judge(context: dict, book: dict, entries: dict[str, dict], today: str) -> dict:
     """The answer at Pay. ``book``: the day's rates and how far the write has got. ``entries``: what the app holds of each gold
     item on the sale ({} for any other)."""
-    stage, of = context.get("stage"), context.get("return_of") or {}
-    if stage == "return" and of.get("channel") != "none":
-        return ALLOW                                            # against its sale: it refunds what was paid
-    lines = [ln for ln in context.get("lines") or [] if entries.get(ln.get("item_code")) and entries[ln["item_code"]].get("first", "9999") <= today
-             and not ln.get("is_free_item")]
-    for ln in lines:                                            # goods back come first: that is the reason that helps
-        if int(ln.get("qty_milli") or 0) < 0:
-            return refuse(BACK, ln)
+    lines = lines_of(context, entries, today)
+    if back := came_back(lines):                                # goods back come first: that is the reason that helps
+        return back
     now = (book.get("days") or {}).get(today) or {}
     for ln in lines:
         entry = entries[ln["item_code"]]

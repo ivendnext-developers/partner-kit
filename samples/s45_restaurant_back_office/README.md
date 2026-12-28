@@ -57,6 +57,11 @@ ivn try
 
 ## Versions
 
+### 1.4.2
+
+- **Sales are no longer marked as issued with no stock taken.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their recipe. **Issue ingredients** then found nothing to issue, marked the sales as taken up, and never took them again. A field that does not come back is now a right that is missing: the button says so, no sale is marked, and the next press issues them. **Food cost** and the allergen checks say it too, where they wrote blank units and *no recipe*.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 1.4.1
 
 Manifest 0.5.1. No new right, and every figure stays as it was.

@@ -123,7 +123,7 @@ class SiteApi(unittest.TestCase):
                 if "Stock%20Entry" in self.path and "Ledger" not in self.path:
                     return self._answer(302, headers=(("Location", "http://127.0.0.1:9/elsewhere"),))
                 if "Item" in self.path or "Ledger" in self.path:
-                    return self._answer(200, json.dumps({"data": [{"name": "A"}]}).encode())
+                    return self._answer(200, json.dumps({"data": [{"name": "A", "item_code": "A", "qty": 1}] if "Ledger" in self.path else [{"name": "A"}]}).encode())
                 self._answer(200, json.dumps({"data": {"name": "EXR-R-00001"}}).encode())
 
             def do_PUT(self):

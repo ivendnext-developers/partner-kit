@@ -59,6 +59,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import exr  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
@@ -186,7 +187,10 @@ class Tenant:
         q = {"fields": fields, "filters": filters, "limit_page_length": 0}
         if group_by:
             q["group_by"] = group_by
-        return [r for r in self._data("GET", doctype, query=q, kind=list, timeout=timeout) if isinstance(r, dict)]
+        got = [r for r in self._data("GET", doctype, query=q, kind=list, timeout=timeout) if isinstance(r, dict)]
+        if gone := asked.left_out(got, fields):         # never "no class, no litres": a return of nothing could be filed
+            raise TenantError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def update(self, doctype: str, name: str, body: dict, timeout: float | None = None) -> dict:
         return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)

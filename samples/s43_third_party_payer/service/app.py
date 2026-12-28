@@ -62,6 +62,7 @@ KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 sys.path.append(os.path.join(KIT, "tools", "feed_client"))
+import asked  # noqa: E402
 import claims as K  # noqa: E402
 import copay as C  # noqa: E402
 import function  # noqa: E402
@@ -218,6 +219,8 @@ class ShopApi:
         out = self._call(url, key, "GET", "/api/resource/" + _q(doctype), query)
         if not isinstance(out.get("data"), list):
             raise ShopUnreadable("the shop's answer is not records")
+        if gone := asked.left_out(out["data"], fields):     # never "no stock unit": a line sold by the box would not be covered
+            raise KeyRefused(f"the shop shows no {gone[0]} of {doctype}: the app's role may not read it")
         return out["data"]
 
     def insert(self, url, key, doctype, doc):
@@ -1024,10 +1027,13 @@ class Service:
         if shop is None:
             raise KeyRefused("the shop has not handed over its integration user's key")
         kinds = [RECORD, *sorted(set(SALES.values())), *(self.dt(x) for x in ("Payer", "Member")), *(
-            [self.dt("Plan"), self.dt("Formulary"), "Customer", "Item", "Item Price", "Price List"] if point == "payer" else
+            [self.dt("Plan"), self.dt("Formulary"), "Customer", "Item Price", "Price List"] if point == "payer" else
             [self.dt("Claim"), self.dt("Claim Batch"), self.dt("Remittance")])]
-        with ThreadPoolExecutor(max_workers=len(kinds)) as pool:
+        with ThreadPoolExecutor(max_workers=len(kinds) + 1) as pool:
+            item = pool.submit(self._list, shop, "Item", ["name", "stock_uom"], limit=1) if point == "payer" else None      # any one: without the right it comes back with no unit
             list(pool.map(lambda kind: self._list(shop, kind, ["name"], [["name", "=", "-"]]), kinds))
+            if item:
+                item.result()
 
     def answer(self, path, headers, raw) -> tuple[int, dict]:
         if path not in ROUTES:
