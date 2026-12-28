@@ -103,7 +103,8 @@ CANARIES = [
     # the door
     ("an unsigned call is refused", S, "        if not self.signed(headers, raw, self.signers(record, key)):", "        if False:", X + "only_its_own_secret_and_a_fresh_stamp"),
     ("an old call is refused", S, "abs(self.now() - int(stamp)) > SKEW_S", "False", X + "only_its_own_secret_and_a_fresh_stamp"),
-    ("a test call reads nothing", S, "        if testcall.is_test(headers): ", "        if False: ", X + "only_its_own_secret_and_a_fresh_stamp"),
+    ("a test call runs nothing", S, "        if testcall.is_test(headers): ", "        if False: ", "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
+    ("a refused key is named", S, "KeyRefused if r.status in (401, 403)", "KeyRefused if False", "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     ("no clear answer is a 503", S, '            return 503, {"error": "ask again"}', '            return 200, bills.refuse("no answer")', X + "no_clear_answer_is_a_503"),
     ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", Y + "sites_that_do_not_answer_hold_up_no_other"),
     ("a pass stops asking before its own time is up", S, "                door.until = until\n", "                door.until = None\n", Y + "sites_that_do_not_answer_hold_up_no_other"),

@@ -98,6 +98,10 @@ class TenantError(Exception):
         self.code, self.kind = code, kind       # the HTTP status and the error's type, never the site's words
 
 
+class KeyRefused(TenantError):
+    """No key of the app's reached the service yet, or the site answered 401 or 403 to it: *Test connection* then says to press *Connect again*."""
+
+
 class Unclear(Exception):
     """The service cannot tell what happened: it gives the till no answer, and the till asks again."""
 
@@ -133,7 +137,7 @@ class Tenant:
             raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
         if r.status != 200:
             kind = out.get("exc_type") if isinstance(out, dict) else ""
-            raise TenantError(f"{method} {what} -> HTTP {r.status}", r.status, kind if isinstance(kind, str) and kind.isidentifier() else "")
+            raise (KeyRefused if r.status in (401, 403) else TenantError)(f"{method} {what} -> HTTP {r.status}", r.status, kind if isinstance(kind, str) and kind.isidentifier() else "")
         return out
 
     def close(self) -> None:
@@ -664,6 +668,17 @@ class Service:
             return False
         return any(hmac.compare_digest(base64.b64encode(hmac.new(s, stamp.encode() + b"." + raw, hashlib.sha256).digest()).decode(), given) for s in secrets)
 
+    def readable(self, site):
+        """Raises unless a line could be answered now: the record types the till's call reads, asked for a record that is not there. No code is
+        taken and nothing is written."""
+        door = self.door(site)
+        if door is None:
+            raise KeyRefused("the site has not handed over its key")
+        door.until = time.monotonic() + CALL_S
+        for kind in (dc.SALE, dc.BATCH, dc.CODE, dc.REQUEST):
+            door.rows(kind, ["name"], [["name", "=", "-"]], "name asc", 1)
+        door.doc("System Settings", "System Settings")
+
     def fulfil(self, headers, raw: bytes) -> tuple[int, dict]:
         try:
             site = shops.site_of(headers.get(shops.SITE_HEADER)) if self.app else self.site
@@ -673,8 +688,8 @@ class Service:
         secrets = shops.secrets_for(record, f"{self.app}:sub:{KEY}") if self.app else [self.secret.encode()]
         if not self.signed(headers, raw, secrets):
             return 401, {"error": "the signature does not match"}
-        if testcall.is_test(headers):                   # checked as a real call; the point itself does not run
-            return testcall.answer(KEY)
+        if testcall.is_test(headers):                   # checked as a real call; nothing is done, only whether it could be
+            return testcall.answer(KEY, lambda: self.readable(site), KeyRefused)
         try:
             line = dc.read(json.loads(raw))
         except ValueError:

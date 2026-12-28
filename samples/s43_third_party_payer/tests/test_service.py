@@ -28,6 +28,8 @@ try:
 except ModuleNotFoundError:  # an app folder carries no contracts: these checks run in the kit
     contract = None
 from fake_shop import FakeShop  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(SAMPLE)), "tools", "contracts"))
+from reading_point import ReadingPoint  # noqa: E402
 
 SECRETS = {k: f"s-{k}" for k in ("payer", "claims", "file", "remit", "ready", "settle", "billback")}
 NOW = time.mktime((2026, 10, 23, 12, 0, 0, 0, 0, -1))
@@ -2449,45 +2451,17 @@ class ManyShops(unittest.TestCase):
         self.assertEqual(self.covers("payer-c", "shop-c.ivendnext.com")[0], 503)
 
 
-class TestCall(unittest.TestCase):
-    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
-    exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;
-    a route the service does not have is 404."""
-    BAD = b"not a call"          # a body the point's handler refuses: a real call with it is never answered 200
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {p: (k, SECRETS[k]) for p, (k, _point) in app.ROUTES.items()}          # every signed point route of the service
+    READS = {p: {"POS Invoice", "Sales Invoice", "Retail Payer Record", "PP ICP Payer", "PP ICP Member"} | ({"PP ICP Plan", "PP ICP Formulary", "Customer", "Item", "Item Price", "Price List"} if p == "/icp/payer" else {"PP ICP Claim", "PP ICP Claim Batch", "PP ICP Remittance"})
+             for p in app.ROUTES}
 
-    def setUp(self):
-        self.svc = app.Service(conf())
-        # route -> (the point's key as the site knows it, its secret)
-        self.routes = {p: (k, SECRETS[k]) for p, (k, _point) in app.ROUTES.items()}
-        self.assertEqual(set(self.routes), set(app.ROUTES))     # every signed point route of the service
+    def make(self, url):
+        return app.Service(conf(IVN_SHOP_URL=url))
 
-    def call(self, path, raw, secret, test=True):
-        import base64, hashlib, hmac, time
-        ts = str(int(time.time()))
-        sig = base64.b64encode(hmac.new(secret.encode(), ts.encode() + b"." + raw, hashlib.sha256).digest()).decode()
-        h = {"X-iVendNext-Timestamp": ts, "X-iVendNext-Signature": sig}
-        if test:
-            h["X-iVendNext-Test"] = "1"
-        return self.svc.handle("POST", path, h, raw)
-
-    def test_a_signed_test_call_is_answered_ok_without_the_handler(self):
-        for path, (key, secret) in self.routes.items():
-            with self.subTest(path):
-                self.assertNotEqual(self.call(path, self.BAD, secret, test=False)[0], 200)   # the handler ran, and refused
-                self.assertEqual(self.call(path, self.BAD, secret), (200, {"test": "ok", "point": key}))   # it did not run
-
-    def test_a_mis_signed_test_call_gets_the_real_refusal(self):
-        for path in self.routes:
-            with self.subTest(path):
-                real = self.call(path, self.BAD, "not-the-secret", test=False)
-                self.assertEqual(real[0], 401)
-                self.assertEqual(self.call(path, self.BAD, "not-the-secret"), real)
-
-    def test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404(self):
-        path, (_, secret) = next(iter(self.routes.items()))
-        for wrong in ("/point/nothing", path + "/extra", path.rsplit("/", 1)[0] + "/nothing"):
-            with self.subTest(wrong):
-                self.assertEqual(self.call(wrong, self.BAD, secret)[0], 404)
+    def warm(self):
+        self.svc.local.t0 = -1000.0                     # a sale long over, on the same thread: its time is not this call's
 
 
 if __name__ == "__main__":

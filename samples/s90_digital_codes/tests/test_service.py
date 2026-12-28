@@ -10,6 +10,8 @@ import hashlib
 import hmac
 import io
 import json
+import os
+import sys
 import threading
 import time
 import unittest
@@ -17,6 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import scenarios
 import standin
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "contracts"))
+from reading_point import ReadingPoint  # noqa: E402
 
 app, dc = standin.app, scenarios.dc
 SECRET = "standin-secret"
@@ -354,7 +359,7 @@ class CallTest(Quiet):
         self.assertEqual(self.w.site.asked, [])
 
     def test_a_test_call_gives_no_code(self):
-        self.assertEqual(self.post(self.ctx(self.w.line()), **{"X-iVendNext-Test": "1"}), (200, {"test": "ok", "point": "fulfil"}))
+        self.assertEqual(self.post(self.ctx(self.w.line()), **{"X-iVendNext-Test": "1"}), (200, {"test": "ok", "point": "fulfil"}))     # with the manifest's rights
         self.assertEqual(len(self.w.codes(status=dc.AVAILABLE)), 6)
 
     def test_a_site_that_does_not_answer_gets_no_answer_never_a_refusal(self):
@@ -660,6 +665,18 @@ class ManyTest(Quiet):
     def test_the_library_copy_must_name_its_prefix(self):
         with self.assertRaises(SystemExit):
             app.Service({"IVN_LIBRARY_APP": "ivendnext_dgc"}, store=Table({}))
+
+
+class TestCall(ReadingPoint, unittest.TestCase):
+    """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py), with the tests every point that reads the site shares."""
+    ROUTES = {app.ROUTE: (app.KEY, SECRET)}
+    READS = {app.ROUTE: {"PP DGC Code Sale", "PP DGC Code Batch", "PP DGC Digital Code", "PP DGC Code Refund Request", "System Settings"}}
+
+    def make(self, url):
+        return app.Service({"IVN_SHOP_URL": url, "IVN_SHOP_KEY": "k:s", "IVN_FULFIL_SECRET": SECRET})
+
+    def forget_key(self):
+        self.svc.door = lambda *_: None
 
 
 if __name__ == "__main__":

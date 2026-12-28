@@ -46,6 +46,11 @@ ivn try
 
 ## Versions
 
+### 1.1.15
+
+- **Test connection says when the site refuses the app's key.** With no key, a withdrawn one, or a *Read* right taken away, **Mark down** says that it is not set up yet, or may not read or change prices; the test still said *Passed*. It now reads the record types that a call there reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a *Read* right. The test writes nothing, so a lost right to write does not show. One right does not show: a *Read* on Item taken away, since the site still lets every app list its items' names. Nothing else the service answers has changed.
+- The service alone: in a copy, take `service/` and `tests/` again, with the kit's `tools/app_template` and `tools/contracts`. The manifest is unchanged.
+
 ### 1.1.14
 
 - **A marked-down lot has one price for each unit.** Where the item has a price each, the lot takes that one. An item may have a price each and one by the pack (*Packing Unit*). The service gave the lot both, starting on the same day. iVendNext prices a scanned item by one row of the lot it picks and does not ask that row's packing unit, so which of the two rang was the database's choice: of 60 lots of yogurt at 10.00 each and 8.00 by the six, 25% off, 24 rang at 6.00 where 7.50 is right. On release 26.12.0 the till's **Checkout** names the lot of a whole piece and prices it again, so the basket said 6.00 and the customer paid 7.50; an item sold by weight kept the wrong price to the receipt. The lot now gets the price for one unit alone, on every list (`base_rows` in `markdown.py`).
