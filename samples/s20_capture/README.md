@@ -53,7 +53,7 @@ ivn try
 
 ### 0.4.2
 
-- **The manifest asks for the new customer's phone and email** (`send_customer_contact` on `on_customer`, the only service here that reads a phone). From release 27.1.0 a new install sends them only to a service whose manifest asks. Without the phone the service refuses every new customer: *A mobile number is needed to join.* Release 26.12.0 takes the key and sends what it sent before.
+- **The manifest asks for the new customer's phone and email** (`send_customer_contact` on `on_customer`, the only service here that reads a phone; one key sends both, and the service neither reads nor keeps the email). From release 27.1.0 a new install sends them only to a service whose manifest asks. Without the phone the service refuses every new customer: *A mobile number is needed to join.* Release 26.12.0 takes the key and sends what it sent before.
 - No service here reads the cashier's sign-in name, so none asks for it (`send_cashier`).
 - **In a copy, add the key to the same entry before you publish for release 27.1.0.**
 - The service did not change.
