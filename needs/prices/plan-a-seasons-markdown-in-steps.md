@@ -18,7 +18,7 @@ One record in iVendNext Desk, your manifest's own: the stores, up to four steps 
 
 ## Limits
 - A step is a promotion: the ticket price, the shelf label and a price checker do not change.
-- Goods brought back without their receipt are refunded at the full ticket price.
+- Goods brought back without their receipt are offered at the full ticket price on release 26.12.0, and at what the item sells for today from release 27.1.0.
 - Percentages off the ticket price, never a new price such as $39.99.
 - Goods sold by weight or length are left out.
 

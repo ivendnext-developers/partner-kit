@@ -68,11 +68,20 @@ class SeasonTest(TillsCase):
         self.assertEqual({i.split("-")[0]: p for i, p in first.items()}, {"OVERCOAT": 40, "JACKET": 30, "VEST": 30, "KIDS": 30})       # the parka is held back
         self.assertEqual((len(second), set(second.values()), len(third), set(third.values())), (10, {50}, 10, {70}))                    # every size
         one = self.d.t[OFFER][f"{self.name}-S1-1"]
-        self.assertEqual((one["description"], one["sequence_number"], len(one["table_applicable_source"])), ("Winter outerwear, cold-weather stores: step 1, 30% off", 8700, 18))
+        self.assertEqual((one["description"], one["sequence_number"], len(one["table_applicable_source"])), ("Winter outerwear, cold-weather stores: 30% to 40% off", 8700, 18))
+        self.assertEqual([self.d.t[OFFER][f"{self.name}-S{n}-1"]["description"] for n in (2, 3)], ["Winter outerwear, cold-weather stores: 50% off", "Winter outerwear, cold-weather stores: 70% off"])
         for day in ("2027-01-17", "2027-01-18", "2027-01-31", "2027-02-01", "2027-02-14"):
             self.assertEqual(len(self.d.offers(day)), 1, day)
         self.assertEqual(self.d.offers("2027-01-03"), {})
         self.assertEqual(self.d.offers("2027-02-15"), {})
+
+    def test_a_season_that_ran_before_the_update_gets_the_new_words_once_and_no_other_news(self):
+        for n, p in ((1, "30%"), (2, "50%"), (3, "70%")):                                            # as 0.2.2 wrote them
+            self.d.t[OFFER][f"{self.name}-S{n}-1"]["description"] = f"Winter outerwear, cold-weather stores: step {n}, {p} off"
+        prices, notices = self.d.offers(), len(self.d.t[mdp.NOTICE])
+        self.run_pass(2026, 12, 29, 2, 1)                                                             # the night after: no save of a promotion tells the pass sooner
+        self.assertEqual(self.d.t[OFFER][f"{self.name}-S2-1"]["description"], "Winter outerwear, cold-weather stores: 50% off")
+        self.assertEqual((self.d.offers(), len(self.d.t[mdp.NOTICE])), (prices, notices))              # not a price, and no store is told again
 
     def test_what_the_plan_says_of_it(self):
         p = self.p()
@@ -186,7 +195,7 @@ class ChangeTest(TillsCase):
         self.send()
         self.assertEqual(self.p()["changes"].split("\n"), ["Step 2 starts on 20 January, not 18 January.", "Step 3: 70% becomes 75%.", "The last day is 21 February, not 14 February.", "1 store added: Bangor.", "1 store taken out: Fargo.",
                                                            "1 line added: New glove.", "1 line taken off, back at the ticket price: Wool scarf.", "Knit cap at step 2: 50% becomes 60%."])
-        self.assertIn(("Plan to approve", self.name, ""), self.d.mail)
+        self.assertIn(("Plan to approve (e-mail)", self.name, ""), self.d.mail)
         self.d.step(self.name, "Approve")
         self.run_pass()
         self.assertEqual(self.d.offers("2027-01-19"), {f"{self.name}-S1-1": ("2027-01-04", "2027-01-19", {"CAP": 30, "GLOVE": 30})})
@@ -230,7 +239,7 @@ class ChangeTest(TillsCase):
         self.assertEqual((self.d.offers(), self.p()["stage"]), (was, mdp.HELD))
         self.assertIn("changed after it was checked", self.p()["in_the_way"])
         self.assertIn("they keep the plan approved before", self.p()["tills_words"])
-        self.assertIn(("Plan not on the tills", self.name, ""), self.d.mail)
+        self.assertIn(("Plan not on the tills (e-mail)", self.name, ""), self.d.mail)
         self.d.step(self.name, "Change the plan", "dana@ace.example")
         self.approve()
         self.assertEqual({r for _a, _b, x in self.d.offers("2027-02-02").values() for r in x.values()}, {90})
@@ -634,7 +643,7 @@ class SendTest(TillsCase):
         self.assertEqual(self.send(), app.LATER)
         self.assertEqual((self.p()["asked"], self.p()["progress"]), (app.SEND, "Being worked out, then sent for approval"))
         self.run_pass()
-        self.assertEqual((self.p()["workflow_state"], self.p()["asked"], [m[0] for m in self.d.mail]), (mdp.WAITING, 0, ["Plan to approve"]))
+        self.assertEqual((self.p()["workflow_state"], self.p()["asked"], [m[0] for m in self.d.mail]), (mdp.WAITING, 0, ["Plan to approve (bell)", "Plan to approve (e-mail)"]))
 
     def test_a_press_at_the_wrong_time_says_so(self):
         self.send()

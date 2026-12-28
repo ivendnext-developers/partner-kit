@@ -997,11 +997,22 @@ class Service:
         counted = coupons.sales_of(every, set(older), (start, end))
         # what came back on them, and the orders canceled whole (the till books a canceled order's return as an Order)
         ask = sorted(n for n, s in counted.items() if s["inside"] or (s["order"] and s["serials"] & serials))
-        returns = [r for rows in self.together([lambda c=c: door.rows(
-            TILL, ["name", "return_against as against", "transaction_mode as mode", "base_net_total as sales"],
-            [["docstatus", "=", 1], ["is_return", "=", 1], ["return_against", "in", c]], timeout=t.left())
-            for c in chunks(ask) if c]) for r in rows]
-        detailed = {r.get("against") for r in returns} | {n for n, s in counted.items() if s["inside"] and len(s["chain"]) > 1}
+        orders = [n for n in ask if counted[n]["order"]]
+        returns, left = [], set()
+        for kind, rows in self.together(
+                [lambda c=c: ("back", door.rows(
+                    TILL, ["name", "return_against as against", "transaction_mode as mode", "base_net_total as sales"],
+                    [["docstatus", "=", 1], ["is_return", "=", 1], ["return_against", "in", c]], timeout=t.left())) for c in chunks(ask) if c]
+                # an order replaced by one with no mark of this coupon: from 27.1.0, its goods were changed for others
+                + [lambda c=c: ("left", door.rows(
+                    TILL, [f"{PREVIOUS} as previous"],
+                    [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "=", "Order"], [PREVIOUS, "in", c]], timeout=t.left()))
+                   for c in chunks(orders) if c]):
+            if kind == "back":
+                returns += rows
+            else:
+                left |= {r.get("previous") for r in rows}
+        detailed = {r.get("against") for r in returns} | {n for n in ask if len(counted[n]["chain"]) > 1}
         chains = {n for d in detailed for n in counted[d]["chain"]}
         unused = sorted({r["mark"] for r in marks if r.get("serial") in serials} - set(counted)) if follow else []
         lines, cuts, marked = self.coupon_details(door, coupon, sorted(chains | {r.get("name") for r in returns}), sorted(chains), unused, t)
@@ -1011,7 +1022,9 @@ class Service:
         gone = spf.cancelled_orders([{"name": x["parent"], "sale": x["against"], "item": x.get("item"), "units": x.get("qty")}
                                      for x in back if x["mode"] == "Order"],
                                     [{"name": x.get("parent"), "item": x.get("item"), "units": x.get("qty")} for x in lines if x.get("parent") in detailed])
-        kept = {n: s for n, s in counted.items() if n not in gone}
+        # nor one still marked with the coupon that took nothing off any of its goods (26.12.0 copies the mark to every change)
+        left |= {n for n in detailed if len(counted[n]["chain"]) > 1 and not coupons.taken_off(counted[n], lines, cuts, [])}
+        kept = {n: s for n, s in counted.items() if n not in gone and n not in left}
         for r in returns:
             if r.get("against") in kept:
                 kept[r["against"]]["sales"] += spf._num(r.get("sales"))
@@ -1057,7 +1070,8 @@ class Service:
 
     def coupon_details(self, door, coupon: str, sales: list, first: list, marked: list, t: Clock) -> tuple[list, list, dict]:
         """(the lines of ``sales``, the coupon's rows on ``first``, which of ``marked`` are returns), read side by side."""
-        line = {"parent": "parent", "name": "name", "idx": "idx", "item": "item_code", "qty": "qty", "source": "pos_invoice_item"}
+        line = {"parent": "parent", "name": "name", "idx": "idx", "item": "item_code", "qty": "qty", "source": "pos_invoice_item",
+                "list": "price_list_rate", "rate": "rate", "amount": "amount"}
         row = {"parent": "parent", "line": "item_row_reference", "item": "item_code", "cut": "discount_amount"}
         calls = [("lines", lambda c=c: door.rows(TILL, [f"{_c(TILL_LINE, x)} as {k}" for k, x in line.items()], [["name", "in", c]], timeout=t.left()))
                  for c in chunks(sales) if c]

@@ -44,7 +44,7 @@ class Till:
     def sale(self, day, lines, coupon=TEN, mode="Sale", store=A, serial="", gives=(), **kw):
         """``lines``: (item, qty, what the coupon took off the line) at 100 each before the coupon; tax left out."""
         name = kw.pop("name", f"SALE-{next(self.n)}")
-        rows = [{"name": f"{name}-L{i}", "idx": i, "item_code": item, "qty": q, "pos_invoice_item": None, "cut": c}
+        rows = [self.booked({"name": f"{name}-L{i}", "idx": i, "item_code": item, "qty": q, "pos_invoice_item": None}, c)
                 for i, (item, q, c) in enumerate(lines, 1)]
         self.sales[name] = {
             "name": name, "posting_date": day, "docstatus": 1, "is_return": 0, "transaction_mode": mode, "return_against": None,
@@ -61,6 +61,11 @@ class Till:
                     r["coupon_redemption_transaction"] = name
         return name
 
+    @staticmethod
+    def booked(line, cut, each=100.0):
+        """A line as a sale books it: its list price, its price once the coupon is off, and what it comes to."""
+        return {**line, "cut": cut, "price_list_rate": each, "rate": each - cut / line["qty"], "amount": each * line["qty"] - cut}
+
     def back(self, sale, day, qtys, mode="Sale Return"):
         """The goods returned: {line idx: qty}. A coupon the sale gave out and nobody used is taken back."""
         of, name = self.sales[sale], f"RET-{next(self.n)}"
@@ -76,10 +81,26 @@ class Till:
     def change(self, order, day, qtys):
         """The order changed: a new order with the lines kept ({item: qty}), each at its old price, and the coupon rows as they were."""
         of, name = self.sales[order], f"SALE-{next(self.n)}"
-        lines = [dict(r, name=f"{name}-L{i}", idx=i, qty=qtys[r["item_code"]], cut=r["cut"] / r["qty"] * qtys[r["item_code"]], pos_invoice_item=r["name"])
+        lines = [self.booked(dict(r, name=f"{name}-L{i}", idx=i, qty=qtys[r["item_code"]], pos_invoice_item=r["name"]), r["cut"] / r["qty"] * qtys[r["item_code"]])
                  for i, r in enumerate((r for r in of[LINE] if qtys.get(r["item_code"])), 1)]
         self.sales[name] = {**copy.deepcopy(of), "name": name, "posting_date": day, app.PREVIOUS: order, LINE: lines, GIVEN: [],
                             "base_net_total": sum(100 * r["qty"] - r["cut"] for r in lines)}
+        return name
+
+    def change_27(self, order, day, lines):
+        """The order changed on release 27.1.0 (``lines``: (item, qty, what the coupon takes off it now, its list price); an item the order had
+        is that line's copy): the coupon rows written again on the lines it is on now, none where it names no goods of the order any more,
+        and the order it replaces no longer says its store on them. As the till of train T102 wrote it on the bench (28 Dec 2026)."""
+        of, name = self.sales[order], f"SALE-{next(self.n)}"
+        had = {r["item_code"]: r["name"] for r in of[LINE]}
+        rows = [self.booked({"name": f"{name}-L{i}", "idx": i, "item_code": item, "qty": q, "pos_invoice_item": had.get(item)}, c, each)
+                for i, (item, q, c, each) in enumerate(lines, 1)]
+        kept = next((r for r in of[USED]), {})
+        self.sales[name] = {**copy.deepcopy(of), "name": name, "posting_date": day, app.PREVIOUS: order, LINE: rows, GIVEN: [], "base_net_total": sum(r["amount"] for r in rows),
+                            USED: [{**kept, "name": f"{name}-C{r['idx']}", "item_row_reference": r["idx"], "item_code": r["item_code"], "discount_amount": str(float(r["cut"]))}
+                                   for r in rows if r["cut"]]}
+        for r in of[USED]:
+            r["store"] = None
         return name
 
     def hand_over(self, order, day):
@@ -133,7 +154,7 @@ class Till:
             one = {}
             for x, k in named:
                 m = re.fullmatch(r"(sum|count)\((.+)\)", x)
-                one[k] = value(rs[0], x) if not m else len(rs) if m.group(1) == "count" else sum(float(value(r, m.group(2))) for r in rs)
+                one[k] = value(rs[0], x) if not m else len(rs) if m.group(1) == "count" else sum(float(value(r, m.group(2)) or 0) for r in rs)
             out.append(one)
         return copy.deepcopy(out[:most] if most else out)
 
@@ -230,6 +251,81 @@ class CouponTest(unittest.TestCase):
         self.till.change(o, "2026-11-04", {"B": 1})                    # B is now line 1, its row still says line 2
         self.assertEqual(self.figures(), (1, 90.0, 10.0))
 
+    def test_a_size_swapped_for_another_the_coupon_names(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10), ("SCARF", 1, 0)], mode="Order")
+        c = self.till.change_27(o, "2026-11-04", [("SCARF", 1, 0, 100.0), ("L", 1, 15, 150.0)])
+        self.assertEqual(self.figures(), (1, 235.0, 15.0))
+        self.assertEqual([x["store"] for x in self.till.results["CPN-1"]["stores"]], [A])
+        d = self.till.change_27(c, "2026-11-05", [("SCARF", 1, 0, 100.0), ("M", 2, 20, 100.0)])            # and again
+        self.till.hand_over(d, "2026-11-06")
+        self.assertEqual(self.figures(), (1, 280.0, 20.0))
+        self.till.back(d, "2026-11-20", {2: 1})                                                            # one of the two comes back
+        self.assertEqual(self.figures(), (1, 190.0, 10.0))
+
+    def test_a_coupon_for_one_unit_goes_to_the_dearer_line_added(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10)], mode="Order")
+        self.till.change_27(o, "2026-11-04", [("S", 1, 0, 100.0), ("L", 1, 15, 150.0)])                  # S is at its full price now
+        self.assertEqual(self.figures(), (1, 235.0, 15.0))
+
+    def test_a_coupon_for_one_unit_still_takes_off_one_when_the_units_change(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10)], mode="Order")
+        self.till.change_27(o, "2026-11-04", [("S", 3, 10, 100.0)])                                       # its row reads as it did
+        self.assertEqual(self.figures(), (1, 290.0, 10.0))
+
+    def test_an_order_whose_goods_the_coupon_no_longer_names_is_no_use_of_it(self):
+        self.till.sale("2026-11-02", [("G", 1, 0)], gives=[(ONCE, "S1")])
+        for coupon, serial in ((TEN, ""), (ONCE, "S1")):
+            o = self.till.sale("2026-11-03", [("S", 1, 10)], mode="Order", coupon=coupon, serial=serial)
+            self.till.change_27(o, "2026-12-04", [("SCARF", 1, 0, 100.0)])
+        self.assertEqual(self.figures(), (0, 0.0, 0.0))
+        self.assertEqual(self.till.results["CPN-1"]["stores"], [])
+        self.assertEqual(self.became(ONCE), ("1", "0 (0%)", "0", "1", "0"))                               # its number is spent all the same
+
+    def test_a_voucher_whose_order_was_changed_for_other_goods_after_the_days(self):
+        self.till.sale("2026-11-02", [("G", 1, 0)], gives=[(ONCE, "S1")])
+        o = self.till.sale("2026-12-03", [("S", 1, 10), ("SCARF", 1, 0)], mode="Order", coupon=ONCE, serial="S1")
+        self.till.change(o, "2026-12-04", {"SCARF": 1})                                                   # 26.12.0: the mark is copied
+        self.assertEqual(self.became(ONCE), ("1", "0 (0%)", "0", "1", "0"))
+
+    def test_a_row_with_no_amount_and_a_line_added_of_the_same_item(self):
+        o = self.till.sale("2026-11-03", [("S", 2, 20), ("M", 1, 10)], mode="Order")
+        c = self.till.change_27(o, "2026-11-04", [("S", 1, 10, 100.0), ("M", 1, 0, 100.0), ("S", 1, 15, 150.0)])
+        self.till.sales[c][LINE][2]["pos_invoice_item"] = None
+        self.till.sales[c][USED].append({**self.till.sales[c][USED][0], "name": "BLANK", "item_row_reference": 2, "item_code": "M", "discount_amount": ""})
+        self.assertEqual(self.figures(), (1, 325.0, 25.0))
+
+    def test_on_26_12_an_order_whose_goods_were_all_changed_for_others_is_no_use_either(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10), ("SCARF", 1, 0)], mode="Order")
+        c = self.till.change(o, "2026-11-04", {"SCARF": 1})                                              # it keeps the row of a line it has no more
+        self.assertEqual(len(self.till.sales[c][USED]), 1)
+        self.assertEqual(self.figures(), (0, 0.0, 0.0))
+        o = self.till.sale("2026-11-03", [("S", 1, 10)], mode="Order")                                    # changed, then all of it brought back: a use
+        self.till.back(self.till.change(o, "2026-11-04", {"S": 2}), "2026-11-20", {1: 2})
+        self.assertEqual(self.figures(), (1, 0.0, 0.0))
+
+    def test_two_more_of_a_cheap_article_on_a_bulk_order(self):
+        o = self.till.sale("2026-11-03", [("PEN", 40, 4)], mode="Order")                                  # 0.10 off each
+        self.till.change(o, "2026-11-04", {"PEN": 42})                                                    # 26.12.0: the line books 4.20, its row still says 4.0
+        self.assertEqual(self.figures(), (1, 4195.8, 4.2))
+
+    def test_a_change_that_was_only_held_replaces_no_order(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10)], mode="Order")
+        self.till.sales[self.till.change_27(o, "2026-11-04", [("SCARF", 1, 0, 100.0)])]["docstatus"] = 0
+        self.assertEqual(self.figures(), (1, 90.0, 10.0))
+
+    def test_an_order_changed_before_the_update_and_again_after_it(self):
+        o = self.till.sale("2026-11-03", [("S", 2, 20), ("SCARF", 1, 0)], mode="Order")
+        c = self.till.change(o, "2026-11-04", {"S": 3, "SCARF": 1})                                      # 26.12.0: the row still says 20
+        d = self.till.change_27(c, "2026-11-05", [("S", 3, 30, 100.0), ("SCARF", 2, 0, 100.0)])
+        self.till.sales[d][USED][0]["discount_amount"] = "20.0"                                            # 27.1.0 leaves a line she did not touch
+        self.assertEqual(self.figures(), (1, 470.0, 30.0))
+
+    def test_a_line_a_promotion_prices_since_the_change_has_no_cut_of_the_coupon(self):
+        o = self.till.sale("2026-11-03", [("S", 1, 10), ("B", 1, 10)], mode="Order")
+        c = self.till.change_27(o, "2026-11-04", [("S", 1, 40, 100.0), ("B", 1, 10, 100.0)])
+        self.till.sales[c][USED].pop(0)                                                                    # 40 off is the promotion's
+        self.assertEqual(self.figures(), (1, 150.0, 10.0))
+
     def test_an_order_canceled_whole_does_not_count_and_one_canceled_in_part_does(self):
         o = self.till.sale("2026-11-03", [("A", 2, 20), ("B", 1, 10)], mode="Order")
         self.till.back(o, "2026-11-04", {1: 2, 2: 1}, mode="Order")
@@ -243,6 +339,11 @@ class CouponTest(unittest.TestCase):
         self.assertEqual(self.figures(start="2026-11-01", end="2026-11-07"), (1, 360.0, 40.0))
         for days in (("2026-11-08", "2026-11-14"), ("2026-11-15", "2026-11-21")):
             self.assertEqual(self.figures(start=days[0], end=days[1]), (0, 0.0, 0.0))
+
+    def test_a_replaced_order_is_not_among_the_sales(self):
+        row = lambda name, previous: {"name": name, "day": "2026-11-03", "mode": "Order", "previous": previous, "store": A, "serial": "", "sales": 90, "cut": "10.0"}      # noqa: E731
+        days = (datetime.date(2026, 11, 1), datetime.date(2026, 11, 30))
+        self.assertEqual({n: s["chain"] for n, s in coupons.sales_of([row("O1", ""), row("O2", "O1")], set(), days).items()}, {"O2": ["O2", "O1"]})
 
     def test_an_order_made_from_a_quotation_is_a_first_order(self):
         q = self.till.sale("2026-10-20", [("A", 2, 20)], mode="Quotation")

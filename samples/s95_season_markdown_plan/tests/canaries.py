@@ -109,6 +109,8 @@ CANARIES = [
     ("of the steps missed the latest starts today", O, '        if a["first"] >= b["first"]:\n', "        if False:\n", Z + "test_a_plan_approved_after_its_steps_days"),
     ("both dates in every save", O, 'return {"active": 0, "start_date": w["start_date"], "end_date": w["end_date"]}', 'return {"active": 0, "end_date": w["end_date"]}', Z + "test_a_stopped_plan_leaves_no_active_offer_and_tells_its_stores"),
     ("one the copy does not name is unticked", O, 'else p in want or (had[p]["active"] and had[p]["end_date"] >= today.isoformat())', "else p in want", Z + "test_a_step_taken_out_before_its_day_is_unticked"),
+    ("the deepest is said, and that some are less", O, "mdp.pct(least) + ' to ' if least != most else ''", "''", Y + "test_three_promotions_each_with_its_own_dates_and_each_lines_own_percentage"),
+    ("a season under way gets the new words", O, 'for k in ("description", "start_date", "end_date", "active", "stores", "rows")', 'for k in ("start_date", "end_date", "active", "stores", "rows")', Y + "test_a_season_that_ran_before_the_update_gets_the_new_words_once_and_no_other_news"),
     ("one edited by hand is put right", O, 'for k in ("description", "start_date", "end_date", "active", "stores", "rows")', 'for k in ("description", "start_date", "end_date", "stores")', Z + "test_a_promotion_somebody_edited_is_put_right_and_one_the_copy_does_not_name_is_unticked"),
     ("its days and hours too", O, 'return not had.get("odd") and all(', "return all(", Z + "test_the_hours_the_days_or_what_must_be_bought_changed_by_hand"),
     ("the chain's own order stands", O, 'had[pid]["sequence_number"] if pid in had else ', "", Z + "test_the_chains_own_order_of_offers_is_left_alone"),

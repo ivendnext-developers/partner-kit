@@ -84,6 +84,22 @@ class ManifestTest(unittest.TestCase):
         need = {"from_date": 91, "percent": 60, "stock_value": 138, "taken_off": 113, "against_cost": 147, "below_cost": 160}
         self.assertEqual({f: w for f, w in wide.items() if w < need[f]}, {})
 
+    def test_who_is_told_by_mail_is_told_by_the_bell_apart(self):
+        """In one record of both, a site with no outgoing e-mail account loses the bell with the mail. Neither half has the name 0.2.2 gave the two in one:
+        an update can change neither its channel nor its mark for the bell, and switches off a record that the new version does not name."""
+        by = {n["name"]: n for n in self.m["notifications"]}
+        self.assertEqual({n: x["channel"] for n, x in by.items()}, {"PP MDP Plan to approve (bell)": "System Notification", "PP MDP Plan to approve (e-mail)": "Email", "PP MDP Plan not on the tills (bell)": "System Notification",
+                                                                    "PP MDP Plan not on the tills (e-mail)": "Email", "PP MDP Store notice": "Email"})       # a store's address is no user
+        self.assertFalse([n for n, x in by.items() if x.get("send_system_notification")])
+        for n in ("PP MDP Plan to approve", "PP MDP Plan not on the tills"):
+            a, b = ({k: v for k, v in by[x].items() if k not in ("name", "channel")} for x in (f"{n} (bell)", f"{n} (e-mail)"))
+            self.assertEqual(a, b)
+
+    def test_what_a_store_reads_of_goods_brought_back_holds_on_both_releases(self):
+        help_ = self.f[mdp.NOTICE]["till_help"]["default"]
+        self.assertNotIn("offers the full ticket price", help_)                                       # untrue from 27.1.0: it can be
+        self.assertIn("it can be the full ticket price, even while the markdown runs", help_)
+
     def test_the_services_and_the_buttons_meet(self):
         self.assertEqual({s["endpoint_url"].split("/", 3)[3]: s["key"] for s in self.m["extension_subscriptions"]}, {k.lstrip("/"): v for k, v in app.ROUTES.items()})
         self.assertEqual(sorted(self.m["allowed_urls"]), sorted(s["endpoint_url"] for s in self.m["extension_subscriptions"]))

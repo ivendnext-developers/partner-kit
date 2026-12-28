@@ -9,9 +9,11 @@ The till keeps a coupon in three places, and only the first is a count of its us
 - **in the Coupon Ledger**, one row for each coupon given out, with a mark once it cannot be used again. A return writes the
   same mark when it takes a coupon back, and a canceled sale leaves its mark there, so the marks are more than the uses.
 
-An order counts once, on the day it was first placed, so the weeks of a campaign add up. A changed order is booked again with
-its coupon rows copied as they were: their text still says what the coupon took off the first order, so it is worked out
-again for the units the order has now."""
+An order counts once, on the day it was first placed, so the weeks of a campaign add up. A changed order is booked again, and its
+coupon rows depend on the release. Release 26.12.0 copies them as they were: their text still says what the coupon took off the
+first order, so it is worked out again for the units the order has now. From 27.1.0 the till writes them again: on the lines the
+coupon is on now (a size swapped for another it names), with what it takes off them. An order whose goods it no longer names then
+has no row, and is no use of it. ``taken_off`` reads both, line by line."""
 
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ RESULT = "PP SPF Coupon Result"
 NOT_COUNTED = "Not counted"
 # rows a press reads: past the first it asks for fewer days; past the others it leaves out what became of the coupons given out
 MOST_SALES, MOST_GIVEN, MOST_LATER = 10000, 20000, 20000
+HALF_CENT = 0.005                   # how near two prices are the same one, as the till compares them
 FIGURES = ("used", "sales", "taken_off", "given", "given_used", "taken_back", "on_canceled", "still_out", "summary", "currency",
            "coupon_title")
 _text, _num, _date = spf._text, spf._num, spf._date
@@ -81,33 +84,40 @@ def sales_of(rows: list, older: set, window: tuple) -> dict:
     return out
 
 
+def _off_one(x: dict, lines: dict, cuts: dict, first: str) -> float:
+    """What the coupon takes off one unit of the line ``x``. The coupon's row on the line counts where it says what the line itself
+    books. Otherwise the row is an older order's: the line is followed back to the one it was copied from while its price a unit is
+    the same, up to the ``first`` order, whose rows are its own. A price that changed on the way is not the coupon's any more."""
+    seen: set = set()
+    while x and _num(x.get("qty")) > 0:
+        qty, cut = _num(x.get("qty")), cuts.get((_text(x.get("parent")), int(_num(x.get("idx"))), _text(x.get("item"))), 0.0)
+        booked = _num(x.get("list")) * qty - _num(x.get("amount"))
+        if _text(x.get("parent")) == first or (cut and abs(booked - cut) <= HALF_CENT + 1e-9):
+            return cut / qty
+        seen.add(_text(x.get("name")))
+        was = lines.get(_text(x.get("source")))
+        if not was or _text(was.get("name")) in seen or abs(_num(was.get("rate")) - _num(x.get("rate"))) >= HALF_CENT:
+            return 0.0
+        x = was
+    return 0.0
+
+
 def taken_off(sale: dict, lines: list, rows: list, returns: list) -> float:
     """What the coupon took off ``sale``, less the part that belongs to goods given back, for a changed order or a sale with
     a return. ``lines``: the lines of its ``chain`` (``parent``, ``name``, ``idx``, ``item``, ``qty``, ``source``: the line it was copied
-    from); ``rows``: the coupon's rows on the chain's first sale (``parent``, ``line``, ``item``, ``cut``); ``returns``: the lines given
-    back (``against``, ``source``, ``qty``)."""
-    first, mine = sale["chain"][-1], {_text(x.get("name")): x for x in lines if _text(x.get("parent")) in sale["chain"]}
+    from, and what it books: ``list`` and ``rate`` for one, ``amount``); ``rows``: the coupon's rows on the chain's sales (``parent``,
+    ``line``, ``item``, ``cut``); ``returns``: the lines given back (``against``, ``source``, ``qty``)."""
+    mine = {_text(x.get("name")): x for x in lines if _text(x.get("parent")) in sale["chain"]}
     cuts: dict = {}
     for r in rows:
-        if _text(r.get("parent")) == first:
-            k = (int(_num(r.get("line"))), _text(r.get("item")))
-            cuts[k] = cuts.get(k, 0.0) + _num(r.get("cut"))
+        k = (_text(r.get("parent")), int(_num(r.get("line"))), _text(r.get("item")))
+        cuts[k] = cuts.get(k, 0.0) + _num(r.get("cut"))
     back: dict = {}
     for r in returns:
         if _text(r.get("against")) == sale["name"]:
             back[_text(r.get("source"))] = back.get(_text(r.get("source")), 0.0) + abs(_num(r.get("qty")))
-    total = 0.0
-    for x in mine.values():
-        if _text(x.get("parent")) != sale["name"]:
-            continue
-        origin, seen = x, set()
-        while _text(origin.get("source")) in mine and _text(origin.get("source")) not in seen:
-            seen.add(_text(origin.get("source")))
-            origin = mine[_text(origin.get("source"))]
-        cut = cuts.get((int(_num(origin.get("idx"))), _text(origin.get("item"))), 0.0) if _text(origin.get("parent")) == first else 0.0
-        if cut and _num(origin.get("qty")) > 0:
-            total += cut / _num(origin.get("qty")) * max(_num(x.get("qty")) - back.get(_text(x.get("name")), 0.0), 0.0)
-    return total
+    return sum(_off_one(x, mine, cuts, sale["chain"][-1]) * max(_num(x.get("qty")) - back.get(_text(x.get("name")), 0.0), 0.0)
+               for x in mine.values() if _text(x.get("parent")) == sale["name"])
 
 
 # ---- the coupons the tills gave out --------------------------------------------------------------------------------
