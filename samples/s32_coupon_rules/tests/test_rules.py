@@ -286,11 +286,26 @@ class Held(unittest.TestCase):
         self.assertEqual(coupons.on_check(context(["ALL", "BOTH20", "ONCE5"]), HELD, shop), {"verdict": "allow"})
         self.assertEqual(shop.calls, [[("list", SEGMENT), ("once", "ALL"), ("once", "BOTH20"), ("once", "ONCE5"), ("first",)]])
 
-    def test_a_refusal_stands_whatever_a_later_ask_failed_with(self):
-        broken = OSError("the sales were not read")
-        self.assertEqual(coupons.on_check(context(["ALL"]), HELD, Shop(broken, lists={SEGMENT: True}))["verdict"], "refuse")
-        with self.assertRaises(OSError):
-            coupons.on_check(context(["ALL"]), HELD, Shop(broken, lists=ON))
+    def test_a_refusal_stands_whatever_another_ask_failed_with(self):
+        broken = OSError("not read")
+        refused(self, coupons.on_check(context(["ALL"]), HELD, Shop(broken, lists={SEGMENT: True})), coupons.SENT_TO, "ALL")
+        refused(self, coupons.on_check(context(["BOTH20"]), HELD, Shop(lists={SEGMENT: broken}, used=("BOTH20",))), coupons.USED, "BOTH20")   # no Read on Segment member: a used code is still refused
+        refused(self, coupons.on_check(context(["ALL"]), HELD, Shop(True, lists={SEGMENT: broken})), coupons.NEW_CUSTOMER, "ALL")
+        for shop in (Shop(broken, lists=ON), Shop(lists={SEGMENT: broken})):
+            with self.assertRaises(OSError):
+                coupons.on_check(context(["ALL"]), HELD, shop)
+
+    def test_the_second_of_two_coupons_is_judged_too(self):
+        rules = {**HELD, **coupons.rules_of([{"coupon": "ZLIST", "enabled": 1, "segment": "Another"}, {"coupon": "ZONCE", "enabled": 1, "once_per_customer": 1}])}
+        refused(self, coupons.on_check(context(["SPRING10", "ZLIST"]), rules, Shop(lists={**ON, "Another": True})), coupons.SENT_TO, "ZLIST", absent=("SPRING10",))
+        refused(self, coupons.on_check(context(["ONCE5", "ZONCE"]), rules, Shop(used=("ZONCE",))), coupons.USED, "ZONCE", absent=("ONCE5",))
+
+    def test_a_change_to_an_order_is_not_judged_again_on_its_list_or_its_use(self):
+        """From release 27.1.0: a change brings no coupon of its own, and the customer may have left the list since."""
+        shop = Shop(lists={SEGMENT: True}, used=("ALL", "BOTH20"))
+        self.assertEqual(coupons.on_check(dict(context(["BOTH20"]), changes_order="INV-1"), HELD, shop), {"verdict": "allow"})
+        self.assertEqual(shop.calls, [])
+        self.assertEqual(coupons.on_check(dict(context(["ALL"]), changes_order="INV-1"), HELD, Shop(True))["verdict"], "refuse")      # a first purchase is asked about that order
 
     def test_every_sentence_is_plain_and_at_most_140(self):
         long = "W<b>" * 60
@@ -302,101 +317,25 @@ class Held(unittest.TestCase):
         for members, level, has in ((0, "warning", "Nobody is on Lapsing regulars"), (1, "success", "1 customer is on"), (1240, "success", "1,240 customers are on")):
             m = coupons.list_answer(SEGMENT, members)["message"]
             self.assertEqual((m["level"], has in m["body"]), (level, True), m)
-        for body in (coupons.NOT_READ, coupons.NO_LIST, coupons.list_answer("W" * 140, 0)["message"]["body"], coupons.list_answer("W" * 140, 999999999)["message"]["body"]):
+        for body in (coupons.NOT_READ, coupons.list_answer("W" * 140, 0)["message"]["body"], coupons.list_answer("W" * 140, 999999999)["message"]["body"]):
             self.assertTrue(len(body) <= 280 and not body.endswith("…"), (len(body), body))        # Desk's own limit
 
 
-def doc(name, at="10", mode="Sale", **more):
-    """A till document as the shop answers it: a sale, unless told otherwise. Its key is its name's own."""
-    return {"name": name, "creation": f"2026-12-24 {at}:00:00", "transaction_mode": mode, "is_return": 0, "return_against": None, "total_qty": 2, "custom_pos_recall_reference": None,
-            "custom_deliver_against": None, "custom_mpos_idempotency_key": f"key-{name}", "custom_mpos_exchange_key": None, **more}
-
-
-def swapped(of, into, at="12", mode="Sale", today=""):
-    """The return of an exchange: against ``of``, and naming the key of the sale ``into``."""
-    return doc(f"R-{of}-{into}", at, mode, is_return=1, return_against=of, total_qty=-2, custom_mpos_exchange_key=f"{today}key-{into}")
-
-
-class UsedBefore(unittest.TestCase):
-    """What counts as an earlier use, from the customer's till documents with the coupon and what came after them."""
-
-    def used(self, docs, later=(), leave_out=""):
-        left, sure = coupons.still_counts(docs, leave_out)
-        return sure or bool(left) and coupons.used_before(left, docs, list(later))
-
-    def test_a_sale_is_a_use_at_once(self):
-        self.assertEqual(coupons.still_counts([doc("S")]), ([doc("S")], True))
-        self.assertEqual(coupons.still_counts([]), ([], False))
-        self.assertFalse(coupons.still_counts([doc("O", mode="Order")])[1])
+class StillUsed(unittest.TestCase):
+    """Whether the customer's orders that carry a coupon are still a use of it, from what came after them."""
 
     def test_an_order_is_a_use_while_it_stands(self):
-        o = doc("O", mode="Order")
-        self.assertTrue(self.used([o]))
-        self.assertFalse(self.used([o], [doc("C", "11", "Order", is_return=1, return_against="O", total_qty=-2)]))
-        self.assertTrue(self.used([o], [doc("C", "11", "Order", is_return=1, return_against="O", total_qty=-1)]))        # one line of it canceled
-        self.assertTrue(self.used([o, doc("D", "11", "Delivery", custom_deliver_against="O")]))
+        self.assertTrue(coupons.still_used([order("1")], []))
+        self.assertFalse(coupons.still_used([order("1")], [cancel("1")]))
+        self.assertTrue(coupons.still_used([order("1")], [cancel("1", 1)]))               # one line of it canceled
 
-    def test_a_changed_order_is_one_use_and_none_once_it_left_the_coupon_out_or_was_canceled(self):
-        one, two = doc("O1", mode="Order"), doc("O2", "11", "Order", custom_pos_recall_reference="O1")
-        self.assertTrue(self.used([one, two], [two]))
-        self.assertFalse(self.used([one], [two]))                               # the coupon was taken off in the change
-        self.assertFalse(self.used([one, two], [two, doc("C", "12", "Order", is_return=1, return_against="O2", total_qty=-2)]))
+    def test_a_changed_order_is_one_use_and_none_once_it_was_canceled(self):
+        both = [order("1"), order("2", "1", "11")]
+        self.assertTrue(coupons.still_used(both, both[1:]))
+        self.assertFalse(coupons.still_used(both, [both[1], cancel("2")]))
 
-    def test_an_order_being_changed_is_not_an_earlier_use(self):
-        one, two = doc("O1", mode="Order"), doc("O2", "11", "Order", custom_pos_recall_reference="O1")
-        self.assertFalse(self.used([one], leave_out="O1"))
-        self.assertFalse(self.used([one, two], [two], "O2"))
-        self.assertTrue(self.used([one, doc("S", "11")], leave_out="O1"))
-
-    def test_what_an_exchange_gives_back_is_not_an_earlier_use_of_its_replacement(self):
-        a, b, c = doc("A"), doc("B", "12"), doc("C", "13")
-        self.assertFalse(self.used([a], leave_out="A"))
-        for today in ("", "today:"):
-            self.assertFalse(self.used([a, b], [swapped("A", "B", today=today)], "B"))                      # swapped again
-            self.assertFalse(self.used([a, b, c], [swapped("A", "B", today=today), swapped("B", "C", "13")], "C"))
-        self.assertTrue(self.used([a, b], [swapped("A", "B")]))                                              # a sale of their own
-        self.assertTrue(self.used([a, b], [swapped("A", "B")], "A"))                                         # the other line of the first, swapped too
-
-    def test_goods_handed_over_and_swapped_are_their_orders(self):
-        o, d = doc("O", mode="Order"), doc("D", "11", "Delivery", custom_deliver_against="O")
-        self.assertFalse(self.used([o, d], leave_out="D"))
-        for against in ("O", "D"):
-            self.assertFalse(self.used([o, d, doc("B", "12")], [swapped(against, "B")], "B"), against)
-
-    def test_a_sale_returned_whole_still_counts(self):
-        self.assertTrue(self.used([doc("S")], [doc("R", "11", is_return=1, return_against="S", total_qty=-2)]))
-
-
-class ExchangedFirst(unittest.TestCase):
-    """CPNFIRST: the coupon on the new goods of an exchanged first purchase, from release 27.1.0."""
-
-    def test_the_first_sale_exchanged_whatever_they_bought_since(self):
-        self.assertFalse(coupons.bought_before_sale([doc("A")], [], "A"))
-        self.assertFalse(coupons.bought_before_sale([doc("A"), doc("B", "11")], [sold("SI", "12")], "A"))
-
-    def test_a_later_sale_exchanged_is_no_first_purchase(self):
-        self.assertTrue(coupons.bought_before_sale([doc("A"), doc("B", "11")], [], "B"))
-        self.assertTrue(coupons.bought_before_sale([doc("B", "11")], [sold("SI", "10")], "B"))
-        self.assertTrue(coupons.bought_before_sale([doc("O", "09", "Order"), doc("B", "11")], [], "B"))
-
-    def test_an_order_canceled_before_it_was_no_purchase(self):
-        gone = [doc("O", "08", "Order"), doc("C", "09", "Order", is_return=1, return_against="O", total_qty=-2)]
-        self.assertFalse(coupons.bought_before_sale([*gone, doc("B", "11")], [], "B"))
-
-    def test_the_new_goods_exchanged_again(self):
-        for today in ("", "today:"):
-            docs = [doc("A"), swapped("A", "B", "11", today=today), doc("B", "11"), swapped("B", "C"), doc("C", "12")]
-            self.assertFalse(coupons.bought_before_sale(docs, [], "C"))
-            self.assertTrue(coupons.bought_before_sale([doc("Z", "09"), *docs], [], "C"))
-
-    def test_the_first_order_handed_over_and_exchanged(self):
-        docs = [doc("O1", mode="Order"), doc("O2", "11", "Order", custom_pos_recall_reference="O1"), doc("S", "12"), doc("D", "13", "Delivery", custom_deliver_against="O2")]
-        self.assertFalse(coupons.bought_before_sale(docs, [], "D"))
-
-    def test_a_sale_that_is_not_this_customers_leaves_nothing_out(self):
-        self.assertTrue(coupons.bought_before_sale([doc("A")], [], "X"))
-        self.assertTrue(coupons.bought_before_sale([], [sold("SI", "10")], "X"))
-        self.assertFalse(coupons.bought_before_sale([], [], "X"))
+    def test_an_order_changed_to_one_without_the_coupon_is_no_use(self):
+        self.assertFalse(coupons.still_used([order("1")], [order("2", "1", "11")]))
 
 
 CAPPED = coupons.rules_of([{"coupon": "C100", "enabled": 1, "spend_per_use": 1000},
@@ -603,8 +542,6 @@ class Context(unittest.TestCase):
                     {"point": "check/1", "context": dict(context(), coupon_codes=[1])},
                     {"point": "check/1", "context": dict(context(), customer=5)},
                     {"point": "check/1", "context": dict(context(), changes_order={"name": "INV-1"})},
-                    {"point": "check/1", "context": dict(context(), exchange_of="INV-1")},
-                    {"point": "check/1", "context": dict(context(), exchange_of={"invoice": 5})},
                     {"point": "check/1", "context": dict(context(), stage="layaway")},
                     {"point": "check/1", "context": dict(context(), currency_exponent=True)},
                     {"point": "check/1", "context": dict(context(), currency_exponent=5)},

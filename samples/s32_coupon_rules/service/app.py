@@ -15,10 +15,10 @@ read with the app's integration key and kept one minute (``RULES_TTL``); a first
 submitted sales in the shop, live, through the shop's own ``ivendnext_mpos.api.v1.get_count`` (POS Invoices and Sales
 Invoices made outside the till, both at once; neither a return). When it finds none, it reads their till orders, to leave out
 the canceled ones. For a changed order (``changes_order``, from release 27.1.0) it reads the customer's orders and oldest
-sales instead, to see whether that order was their first; for an exchange (``exchange_of``) their oldest till documents. A rule for
+sales instead, to see whether that order was their first. A rule for
 the customers of a segment asks how many *Segment member* records (the app *Customer segments*, ``CPN_SEGMENT_PREFIX``) name that
-segment and that customer: a number, never a record. A rule for once each reads the customer's own till documents that carry the
-coupon, and, where only orders or an exchange do, what came after them. All that a sale's coupons need is asked at once. The
+segment and that customer: a number, never a record. A rule for once each reads the customer's own till sales and orders that
+carry the coupon, and, where only orders do, what replaced or canceled them. All that a sale's coupons need is asked at once. The
 service writes nothing to the shop.
 
 When the shop cannot be read, the service answers 503 and the till applies the subscription's down answer
@@ -85,9 +85,8 @@ SALES = (("POS Invoice", [["docstatus", "=", 1], ["is_return", "=", 0], ["transa
 ORDERS = ("POS Invoice", [["docstatus", "=", 1], ["transaction_mode", "=", ORDER]])
 ORDER_FIELDS = ["name", "creation", "is_return", "return_against", "total_qty", "custom_pos_recall_reference"]
 OLDEST = 50     # a customer's oldest till orders read, their cancels among them
-# an exchange, or a code once for each customer: a till document and what says that it goes on in another one
-DOC_FIELDS = [*ORDER_FIELDS, "transaction_mode", "custom_deliver_against", "custom_mpos_idempotency_key", "custom_mpos_exchange_key"]
-DOCS = ("POS Invoice", [["docstatus", "=", 1], ["transaction_mode", "not in", list(NOT_A_PURCHASE)]])
+# a code once for each customer: the sales and orders that carry it. Goods handed over later are their order's use, or their sale's
+USES = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "not in", [*NOT_A_PURCHASE, "Delivery"]]]
 
 
 class ShopUnreadable(Exception):
@@ -188,7 +187,7 @@ class Service:
         """``asks → a function for each, that gives its answer or raises`` (``coupons.on_check``), read live. Every ask starts at
         the same time and reads at most two steps, each read with its own timeout."""
         url, key = shop["url"], shop["key"]
-        customer, order, sale = ctx.get("customer") or "", ctx.get("changes_order") or "", (ctx.get("exchange_of") or {}).get("invoice") or ""
+        customer, order = ctx.get("customer") or "", ctx.get("changes_order") or ""
         mine = [["customer", "=", customer]]
 
         def at_once(one, things) -> list:
@@ -196,32 +195,29 @@ class Service:
                 return list(pool.map(one, things))
 
         def oldest(s):
-            fields, limit = (ORDER_FIELDS, OLDEST) if s is ORDERS else (DOC_FIELDS, OLDEST) if s is DOCS else (["name", "creation"], 1)
+            fields, limit = (ORDER_FIELDS, OLDEST) if s is ORDERS else (["name", "creation"], 1)
             return self.api.oldest(url, key, s[0], fields, mine + s[1], limit)
 
         def first() -> bool:
             """Had they bought before? The till's sales and the back office's are counted at the same time, and only a customer with
             neither has their orders read. An error is raised in the ledgers' order: the till's first, so a till read that times out
             answers 503 even when the back office refused the key. When an order is changed, the orders and the oldest sale of each
-            ledger are read at the same time (``coupons.bought_before``); for an exchange, the oldest till documents and the back
-            office's oldest sale (``coupons.bought_before_sale``)."""
+            ledger are read at the same time (``coupons.bought_before``)."""
             if order:
                 orders, *others = at_once(oldest, (ORDERS, *SALES))
                 return coupons.bought_before(orders, sum(others, []), order)
-            if sale:
-                return coupons.bought_before_sale(*at_once(oldest, (DOCS, SALES[1])), sale)
             return (sum(at_once(lambda s: self.api.count(url, key, s[0], mine + s[1]), SALES)) > 0
                     or coupons.bought_before(oldest(ORDERS), []))
 
         def once(coupon: str) -> bool:
-            """Have they used it? Most customers have no till document with the coupon: one read."""
-            docs = self.api.oldest(url, key, DOCS[0], DOC_FIELDS, [*mine, *DOCS[1], ["is_return", "=", 0], ["Transaction Coupon", "coupon_name", "=", coupon]], OLDEST)
-            left, sure = coupons.still_counts(docs, order or sale)
-            if sure or not left:
-                return sure
+            """Have they used it? Most customers have no till document with the coupon: one read. A sale is a use; an order while it
+            stands."""
+            read = lambda more: self.api.oldest(url, key, "POS Invoice", [*ORDER_FIELDS, "transaction_mode"], mine + more, OLDEST)  # noqa: E731
+            docs = read([*USES, ["Transaction Coupon", "coupon_name", "=", coupon]])
+            if not docs or any(d.get("transaction_mode") != ORDER for d in docs):
+                return bool(docs)
             names = [d["name"] for d in docs]
-            after = lambda f: self.api.oldest(url, key, DOCS[0], DOC_FIELDS, [*mine, ["docstatus", "=", 1], [f, "in", names]], OLDEST)  # noqa: E731
-            return coupons.used_before(left, docs, sum(at_once(after, ("return_against", "custom_pos_recall_reference")), []))
+            return coupons.still_used(docs, sum(at_once(lambda f: read([*ORDERS[1], [f, "in", names]]), ("return_against", "custom_pos_recall_reference")), []))
 
         def on_list(segment: str):
             return None if self.members(shop, segment, customer) else self.members(shop, segment) > 0
@@ -251,8 +247,8 @@ class Service:
             segment = body["context"]["records"][0]["fields"].get("segment") or ""
         except (KeyError, IndexError, TypeError, AttributeError):
             raise ValueError("a press names one rule") from None
-        if not isinstance(segment, str) or not segment.strip():
-            return coupons.message(coupons.NO_LIST)
+        if not isinstance(segment, str) or not segment.strip():         # Desk shows the button on a rule with a segment alone
+            raise ValueError("the rule names no segment")
         if not shop:
             return coupons.message(coupons.NOT_READ)
         try:

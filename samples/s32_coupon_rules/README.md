@@ -38,10 +38,10 @@ More: the [recipe](../../recipes/coupon_rules.md).
 
 **For a segment's coupon,** in this order:
 
-1. Install *Customer segments*. In **Role Permissions Manager**, choose *Segment member* and give the role **PP CPN Integration** (*Coupon rules service*) **Read**. The package cannot give it: a site may not have the record type.
+1. Install *Customer segments*. In **Role Permissions Manager**, choose *Segment member* and give the role **PP CPN Integration** (*Coupon rules service*) **Read**. The package cannot give it: a site may not have the record type. Without it **Test connection** fails, in the site's own words about the secret or *Connect again*.
 2. Make the list, activate it, export its members, and **Pause** it on the day the code goes out. While it is Active, customers join and leave it.
 3. Make the coupon an amount off. A till that is offline takes a percentage coupon unchecked where *Take Coupons Offline* is on.
-4. On the rule, type the segment's name, tick *Once for each customer*, save, and press **Check the list**: it says how many customers can use the coupon, or what to put right.
+4. On the rule, type the segment's name, tick *Once for each customer* if each may use it once, save, and press **Check the list**: it says how many customers can use the coupon, or what to put right. A *System Manager* and a *Sales Manager* see the button; add another role on its **Retail Desk Action** record.
 
 `CPN_SEGMENT_PREFIX` names the segments app the retailers installed: `IVENDNEXT SEG`, the App library's, unless you set another (`PP SEG` for the kit's S79). On your own server, set `IVN_LIST_SECRET` for the button (the secret `pp_cpn:sub:list` that the install hands back); without it the button alone does not answer.
 
@@ -67,10 +67,11 @@ ivn try
 
 - **Only for the customers of this segment.** A rule can name a *Customer segment*; the check then lets the coupon through only for a customer on that list. The service asks how many *Segment member* records match, never for a member, and the cashier never reads the segment's name.
 - **Once for each customer.** Refused when an earlier sale or order of the customer carries the coupon, at any store. An order is one use however it is changed, and none once it is canceled; a sale returned whole still counts.
-- **A coupon on an exchanged first purchase,** from release 27.1.0: the till names the sale that the new goods replace (`exchange_of`), and *First purchase only* asks what the customer bought before that sale. *Once for each customer* leaves that sale out too. On release 26.12.0 both are refused on the new goods, as before.
+- **A refusal stands whatever else could not be read.** A code used before is refused although the app has no *Read* on *Segment member* yet; only a coupon with nothing against it follows the retailer's *When the service is down*.
+- A change to an order is not judged again on these two rules, from release 27.1.0. On release 26.12.0 every change to an order that carries a once-each code is refused: cancel the order and place it again.
 - **Check the list,** a button on a rule in Desk, says how many customers the segment holds, or what to put right. It is a service of its own: a site that updates is asked to agree to it, and the check, its consent and its settings stay as they are.
 - The app's menu and its role have plain names: *Coupon rules* and *Coupon rules service*.
-- Manifest 0.4.0. No new right in the package. A retailer on an earlier version is answered as before; the exchange works for them too.
+- Manifest 0.4.0. No new right in the package. A retailer on an earlier version is answered as before.
 
 ### 1.3.0
 

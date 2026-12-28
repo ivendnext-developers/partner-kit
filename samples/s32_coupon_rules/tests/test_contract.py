@@ -21,8 +21,7 @@ RUN = os.path.join(os.environ.get("BENCH_RUNS", "/nonexistent"), "appf_cpn.json"
 class ContractTest(unittest.TestCase):
     def test_the_test_calls_are_valid_requests(self):
         for ctx in (context(), context(["STAFF15", "WELCOME10"]), context(["WELCOME10"], customer="", group=""),
-                    dict(context(["WELCOME10"]), changes_order="ACC-PSINV-2026-00001"),
-                    dict(context(["WELCOME10"]), exchange_of={"invoice": "ACC-PSINV-2026-00001", "channel": "pos", "paid_by": ["Cash"], "lines": []})):
+                    dict(context(["WELCOME10"]), changes_order="ACC-PSINV-2026-00001")):
             self.assertEqual(check.errors("partner_check", "request", {"point": "check/1", "context": ctx}), [])
 
     def test_every_answer_the_service_gives_holds(self):

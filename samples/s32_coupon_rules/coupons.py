@@ -10,14 +10,13 @@ record per coupon (``<prefix> Rule``, named by the coupon). ``on_check`` refuses
   submitted sales in the shop; an order canceled since is none, 1.2.7, ``standing``), or when the sale names no customer. The till always names one (its walk-in customer
   when the cashier has added none, who has usually bought before), so the refusal says to add the new customer. A changed
   order is not a second purchase (1.2.6): from release 27.1.0 the till names the order that a change replaces
-  (``changes_order``), and ``bought_before`` asks what the customer bought before that order was first placed. Nor is an
-  exchange (1.4.0): the till names the sale that the new goods replace (``exchange_of``), and ``bought_before_sale`` asks what
-  the customer bought before that one;
+  (``changes_order``), and ``bought_before`` asks what the customer bought before that order was first placed;
 - **only for the customers of a segment** (1.4.0), when the sale's customer is not a *Segment member* of the list that the rule
   names (the app *Customer segments*). The service asks for a number, never for a member: no name, phone or e-mail reaches it;
-- **once for each customer** (1.4.0), when an earlier sale or order of that customer carries the coupon (``used_before``). An
+- **once for each customer** (1.4.0), when an earlier sale or order of that customer carries the coupon (``still_used``). An
   order counts once however it is changed, and not once it is canceled; a sale returned whole still counts, as for a first
-  purchase; what an exchange replaces does not count beside its replacement;
+  purchase. A change to an order brings no coupon of its own, so neither of these two rules judges it again (from release
+  27.1.0, where the till says that it is a change);
 - **a sale needed for each use** (1.1.0): on a sale (``stage`` ``sale``), every coupon whose rule names an amount
   takes that much of the sale before its discounts (``before_discounts``, 1.2.3: the total as rounded for payment, tax
   included, with every discount the check is sent added back, so a coupon never counts against its own minimum; an
@@ -47,7 +46,6 @@ import hmac
 import time
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
-ORDER, HAND_OVER = "Order", "Delivery"     # a till document's transaction_mode: an order; goods of an order, or of a sale, handed over later
 SKEW_S = 300          # a request stamped further than this from our clock is refused (a replay window, not a clock)
 TEXT_MAX = 140        # every sentence the till shows: plain text, 1 to 140 characters (the extension points' rule)
 # What the cashier does next, the end of each refusal: one place to reword it (the tests look for these, not the sentences)
@@ -56,7 +54,7 @@ ADD_CUSTOMER = "Add the customer to the sale first."
 NEW_CUSTOMER = "Remove it, or add the new customer."
 ADD_TO_SALE = "Remove a coupon, or add to the sale."
 SENT_TO = "Remove it, or add the customer it was sent to."
-USED = "Remove it, or add the customer."     # the till's walk-in is a customer too, until the cashier adds one
+USED = "Remove it. For a walk-in, add the customer."     # the till's walk-in is a customer too, until the cashier adds one
 TELL_OFFICE = "Remove it and tell the office."
 ON_REFUND = "cannot be used on a refund. Remove it."
 ON_REFUND_MANY = "cannot be used on a refund. Remove them."
@@ -93,9 +91,6 @@ def check_context(body: dict) -> dict:
         raise ValueError("customer and customer_group are text")
     if not _text_or_none(ctx.get("changes_order")):
         raise ValueError("changes_order names an order")
-    back = ctx.get("exchange_of")
-    if back is not None and not (isinstance(back, dict) and _text_or_none(back.get("invoice"))):
-        raise ValueError("exchange_of names a sale")
     exp, totals = ctx.get("currency_exponent"), ctx.get("totals")
     if not _whole(exp) or not 0 <= exp <= 4 or not isinstance(totals, dict) or not _whole(totals.get("grand_minor")):
         raise ValueError("currency_exponent and totals.grand_minor are whole numbers")
@@ -223,53 +218,10 @@ def bought_before(orders: list, others: list, order: str = "") -> bool:
     return any(placed(o) < placed(of[order]) for o in before)
 
 
-def bought_before_sale(docs: list, others: list, sale: str) -> bool:
-    """For an exchange: whether the customer had bought before ``sale``, the one that the new goods replace. ``docs``: their
-    oldest till documents, returns among them; ``others``: their oldest sale of the back office. The sale is followed back to
-    where it began: goods handed over to their order, a changed order to its first version, and the new goods of an earlier
-    exchange to the sale they replaced."""
-    of = {d["name"]: d for d in docs if not d.get("is_return")}
-    orders = {o["name"] for o in standing([d for d in docs if d.get("transaction_mode") == ORDER])}
-    bought = [d for d in of.values() if d.get("transaction_mode") != HAND_OVER and (d.get("transaction_mode") != ORDER or d["name"] in orders)]
-    if sale not in of:
-        return bool(bought or others)
-    came_from, trail = replaced_by_exchange(list(of.values()), docs), [sale]
-    while len(trail) <= len(of):
-        d = of[trail[-1]]
-        back = next((n for n in (d.get("custom_deliver_against"), d.get("custom_pos_recall_reference"), came_from.get(d["name"])) if n in of), None)
-        if not back or back in trail:
-            break
-        trail.append(back)
-    began = str(of[trail[-1]].get("creation"))
-    return any(d["name"] not in trail and str(d.get("creation")) < began for d in bought + others)
-
-
-def replaced_by_exchange(sales: list, docs: list) -> dict:
-    """``{an exchange's new sale: the document that its goods replaced}``. The return in an exchange carries the key that the new
-    sale is booked under (from 27.1.0 behind the word *today:* where the store prices new goods at today's price)."""
-    keys = {d["custom_mpos_idempotency_key"]: d["name"] for d in sales if d.get("custom_mpos_idempotency_key")}
-    notes = [(str(r.get("custom_mpos_exchange_key") or "").removeprefix("today:"), r.get("return_against")) for r in docs if r.get("is_return")]
-    return {keys[key]: of for key, of in notes if key in keys}
-
-
-def still_counts(docs: list, leave_out: str = "") -> tuple[list, bool]:
-    """From a customer's till documents that carry a coupon (``docs``): those that may be an earlier use of it, and whether one of
-    them is for certain. ``leave_out``: the order that a change replaces, or the sale or hand-over that an exchange gives back.
-    Goods handed over later are their order's use, or their sale's. A sale is a use at once; an order only while it stands, and
-    beside an exchange a sale may be what an earlier exchange replaced: ``used_before`` then looks at what came after."""
-    source = {d["name"]: d.get("custom_deliver_against") for d in docs if d.get("transaction_mode") == HAND_OVER}
-    leave_out = source.get(leave_out) or leave_out
-    left = [d for d in docs if d["name"] not in source and d["name"] != leave_out]
-    return left, not leave_out and any(d.get("transaction_mode") != ORDER for d in left)
-
-
-def used_before(left: list, docs: list, later: list) -> bool:
-    """Whether one of ``left`` (``still_counts``) is a use. ``later``: the orders that replaced one of ``docs``, and the returns
-    against one, a cancel among them."""
-    orders = {o["name"] for o in standing([d for d in left + later if d.get("transaction_mode") == ORDER])}
-    source = {d["name"]: d.get("custom_deliver_against") for d in docs if d.get("transaction_mode") == HAND_OVER}
-    replaced = {source.get(n) or n for n in replaced_by_exchange(docs, later).values()}
-    return any(d["name"] not in replaced and (d.get("transaction_mode") != ORDER or d["name"] in orders) for d in left)
+def still_used(orders: list, later: list) -> bool:
+    """Whether one of ``orders``, the customer's till orders that carry a coupon, is still a use of it. ``later``: the orders that
+    replaced one of them, with the coupon or without, and the cancels against one."""
+    return bool({o["name"] for o in orders} & {o["name"] for o in standing(orders + later)})
 
 
 def on_check(ctx: dict, rules: dict, look) -> dict:
@@ -280,7 +232,8 @@ def on_check(ctx: dict, rules: dict, look) -> dict:
     - ``("once", coupon)``: whether the customer has used it;
     - ``("first",)``: whether they have bought before.
 
-    The first refusal is the answer, whatever a later ask failed with; else allow."""
+    The first refusal is the answer, whatever another ask failed with: a code used before is refused though its list could not be
+    read. With no refusal, what failed is raised, and the shop's own setting decides; else allow."""
     mine = [c for c in ctx["coupon_codes"] if c in rules]     # in the sale's order (sorted, by the contract)
     for c in mine:
         group = rules[c]["group"]
@@ -290,40 +243,48 @@ def on_check(ctx: dict, rules: dict, look) -> dict:
     capped = over_cap(ctx, rules, mine)
     if capped:
         return capped
-    asks = {("list", rules[c]["list"]): None for c in mine if rules[c]["list"]}
-    asks.update({("once", c): None for c in mine if rules[c]["once"]})
+    new = [] if ctx.get("changes_order") else mine         # judged when the order was placed
+    asks = {("list", rules[c]["list"]): None for c in new if rules[c]["list"]}
+    asks.update({("once", c): None for c in new if rules[c]["once"]})
     asks.update({("first",): None for c in mine if rules[c]["first"]})
     if not asks:
         return {"verdict": "allow"}
     named = bool(ctx.get("customer"))
-    told = dict(zip(asks, look(list(asks)))) if named else {}
+    told, failed = dict(zip(asks, look(list(asks)))) if named else {}, []
+
+    def tell(*ask):
+        try:
+            return told[ask]()
+        except Exception as e:          # noqa: BLE001: raised below, unless another rule refuses
+            failed.append(e)            # None: nothing against the coupon is known
 
     def refuse(c: str, n: int, why: str, step: str) -> dict:
         return {"verdict": "refuse", "reason": plain(f"Coupon {plain(c, n)} {why} " + step)}
-    for c in [c for c in mine if rules[c]["list"]]:       # ⛔ never the segment's name: it says something about the customer at the counter
-        anybody = told[("list", rules[c]["list"])]() if named else True
+    for c in [c for c in new if rules[c]["list"]]:       # ⛔ never the segment's name: it says something about the customer at the counter
+        anybody = tell("list", rules[c]["list"]) if named else True
         if anybody is not None:
             return (refuse(c, 40, "is only for the customers it was sent to.", SENT_TO) if anybody else
                     refuse(c, 30, "is for a customer list that has nobody on it.", TELL_OFFICE))
-    for c in [c for c in mine if rules[c]["once"]]:
+    for c in [c for c in new if rules[c]["once"]]:
         if not named:
             return refuse(c, 40, "is once for each customer.", ADD_CUSTOMER)
-        if told[("once", c)]():
+        if tell("once", c):
             return refuse(c, 30, "is once for each customer, and this customer has used it.", USED)
     for c in [c for c in mine if rules[c]["first"]][:1]:
         if not named:
             return refuse(c, 40, "is for a first purchase only.", ADD_CUSTOMER)
-        if told[("first",)]():
+        if tell("first"):
             return refuse(c, 30, "is for a first purchase only; this customer has bought before.", NEW_CUSTOMER)
+    if failed:
+        raise failed[0]
     return {"verdict": "allow"}
 
 
 # ---------- the button *Check the list*, on a rule in Desk ----------
 
 LIST_TITLE = "Check the list"
-NOT_READ = ("Coupon rules may not read your lists yet. Install Customer segments if you have not. Then, in Role Permissions Manager, choose Segment "
-            "member and give the role Coupon rules service Read. Still the same? Press Connect again on the app's package.")
-NO_LIST = "This rule names no segment: any customer can use the coupon, as far as a list goes."
+NOT_READ = ("Coupon rules may not read your lists yet. Ask your administrator to install Customer segments and, in Role Permissions Manager, to give the "
+            "role Coupon rules service Read on Segment member. Still the same? Press Connect again on the app's package.")
 
 
 def list_answer(segment: str, members: int) -> dict:

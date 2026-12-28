@@ -36,8 +36,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(MANIFEST["allowed_urls"], [s["endpoint_url"] for s in subs])
 
     def test_the_button_sends_the_rules_name_and_its_segment_alone(self):
-        (button,) = MANIFEST["desk_actions"]
-        self.assertEqual((button["record_type"], button["service"], button["send_fields"]), ("PP CPN Rule", "list", "name, segment"))
+        self.assertEqual(MANIFEST["desk_actions"], [{"record_type": "PP CPN Rule", "label": "Check the list", "placement": "form", "service": "list", "roles": ["System Manager", "Sales Manager"],
+                                                     "on_draft": 1, "on_submitted": 0, "send_fields": "name, segment", "conditions": [{"field": "segment", "operator": "is set"}]}])
 
     def test_no_new_right_is_asked_for(self):
         self.assertEqual({r["doctype"]: r["rights"] for r in MANIFEST["role_rights"]}, {"POS Invoice": ["read"], "Sales Invoice": ["read"]})

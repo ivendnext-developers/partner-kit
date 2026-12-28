@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/coupon_rules.md
 sample: samples/s32_coupon_rules
 request: -
-verified: 2026-12-28 · bench · a code for a list, once each, through the till's own calls, every case as worked out by hand; an exchange and a changed order as release 27.1.0 asks them, and as 26.12.0 does
+verified: 2026-12-28 · bench · a code for a list, once each, through the till's own calls, every case as worked out by hand; a changed order as release 27.1.0 asks it, and as 26.12.0 does
 related: coupon-first-purchase-or-group, coupon-uses-per-store
 ---
 ## What you build
@@ -22,7 +22,8 @@ The list is a segment of the app *Customer segments* (sample S79). Your service 
 - The administrator gives the app's role *Read* on *Segment member*. Without it nothing can be judged, and the retailer's *When the service is down* decides.
 - Offline, the till takes no coupon, unless Retail Setting's *Take Coupons Offline* is on: then it takes a percentage off, unchecked. Make such a code an amount off.
 - Two tills that take one customer's code in the same seconds can both let it through.
-- On release 26.12.0 a change to an order that carries a once-each code, or an exchange of the sale that used it, is refused with the code on: the till does not say yet that the sale is a change or an exchange. From 27.1.0 both keep the code.
+- On release 26.12.0 a change to an order that carries a once-each code is refused: cancel the order and place it again, with the code. From 27.1.0 a change goes through.
+- The till's exchange screen takes no coupon. A swap for the same article keeps the discount the first one was bought with, unless the store chose *Today's price*.
 
 ## Tell the customer
 A code you send to a list works for that list only, once each. The till says why it refuses one, and the cashier removes it and goes on.
