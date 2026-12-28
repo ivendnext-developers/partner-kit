@@ -170,6 +170,21 @@ class ShareTest(Chain):
         self.assertEqual((out["made"], out["later"], calls), (1, 2, ["Store A"]))
         self.assertEqual(self.says("Store A")[:3], ("Best", 50, 30))
 
+    def test_a_large_store_with_two_day_counts_does_not_take_the_writes_time(self):
+        self.shop.groups.append({"name": "Season", "lft": 4, "rgt": 5, "pp_ags_days": 30})
+        real, calls, clock, was = self.shop.report, [], [0.0], app.time.monotonic
+
+        def slow(name, filters):
+            calls.append(filters["range"])
+            clock[0] += 1000 if len(calls) == 3 else 0          # the second store's first report ends past the reads' time
+            return real(name, filters)
+        self.shop.report, app.READERS, app.time.monotonic = slow, 1, lambda: clock[0]
+        try:
+            out = self.svc.review_site(self.shop, 900, now=True)
+        finally:
+            app.time.monotonic = was
+        self.assertEqual((out["made"], out["later"], calls), (1, 2, ["30", "180", "30"]))
+
 
 class TwoNightsTest(Chain):
     def test_a_line_marked_transfer_keeps_its_store_and_figure_and_no_other_store_is_offered_that_room(self):

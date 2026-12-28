@@ -70,6 +70,7 @@ import shops  # noqa: E402
 import ags  # noqa: E402
 
 READ_S = 30.0                        # one read in the pass, where nobody waits
+REPORT_S = 55.0                      # one store's report: a hosted site lets a call go after 60 seconds
 READERS = 8                          # stores reviewed at once
 BATCH, NAMES_BYTES = 100, 2400       # names in one read's filter, and their length in its address: a site refuses a
                                      # request line over 4,094 bytes, and one letter of a non-Latin name takes 6 or more
@@ -161,13 +162,14 @@ class Tenant:
         return self._data("PUT", f"{doctype}/{name}", body)
 
     def report(self, name: str, filters: dict) -> list:
-        """``run_report``: the report's rows as dicts by column name, as the integration user reads them."""
-        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters)}).encode()
+        """``run_report``: the report's rows as dicts by column name, as the integration user reads them. Run now, also once
+        iVendNext has moved the report to the background (it does after one run of over 15 seconds, anyone's)."""
+        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters), "ignore_prepared_report": 1}).encode()
         req = urllib.request.Request(f"{self.base}/api/method/{RUN_REPORT}", data=body, method="POST",
                                      headers={"Authorization": self._auth, "Accept": "application/json",
                                               "Content-Type": "application/x-www-form-urlencoded"})
         try:
-            with urllib.request.build_opener(_NoRedirect).open(req, timeout=self.timeout) as r:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=REPORT_S) as r:
                 answer = json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             kind = _kind(e)
@@ -185,10 +187,8 @@ def _col(c) -> str:
 
 
 def table(answer, report: str) -> list:
-    """A report's rows as dicts by column name (S54's ``_table``); a report moved to the background answers none."""
+    """A report's rows as dicts by column name (S54's ``_table``)."""
     msg = answer.get("message") if isinstance(answer, dict) and "message" in answer else answer
-    if isinstance(msg, dict) and msg.get("prepared_report"):
-        raise TenantError(f"{report} was made a prepared report: untick Prepared Report on it")
     if not isinstance(msg, dict) or not isinstance(msg.get("result"), list):
         raise TenantError(f"{report} answered no rows")
     cols = [_col(c) for c in msg.get("columns") or []]
@@ -372,9 +372,12 @@ class Service:
                 if any(r["workflow_state"] != ags.R_DRAFT for r in own):
                     return "busy"                  # being decided: left as the store proposed it
                 try:
-                    runs = {d: door.report("Stock Ageing", {"company": stores[store]["company"], "to_date": today.isoformat(),
-                                                            "warehouse": store, "range": str(d)})
-                            for d in sorted(set(days.values()))}
+                    runs = {}
+                    for d in sorted(set(days.values())):
+                        if time.monotonic() > stop:        # a large store with several day counts: the writes keep their time
+                            return "later"
+                        runs[d] = door.report("Stock Ageing", {"company": stores[store]["company"], "to_date": today.isoformat(),
+                                                               "warehouse": store, "range": str(d)})
                     fresh = ags.candidates(runs, days, left_off.get(store) or set(), going.get(store))
                     doc = door.doc(ags.REVIEW, own[0]["name"]) if own else {}
                     first = new and bool(doc) and not doc.get("quantity_rule")

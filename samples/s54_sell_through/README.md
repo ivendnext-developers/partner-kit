@@ -54,6 +54,11 @@ ivn try
 
 ## Versions
 
+### 1.0.6
+
+- **The button goes on when iVendNext moves a report to the background.** It does so after one run of over 15 seconds, anyone's. The button then wrote nothing and asked for a tick that Desk cannot save. It now asks for the rows at once (`ignore_prepared_report`, [the recipe](../../recipes/shop_reports.md#1-run-a-report)).
+- A report that does not answer in time is said in words, with what makes the run shorter. The manifest is unchanged: in a copy of S54, take `service/app.py` and `sst.py`.
+
 ### 1.0.5
 
 Manifest 0.1.6: the app's side menu in Desk is headed *Sell-through by size*, not by its prefix, and the description names no code.

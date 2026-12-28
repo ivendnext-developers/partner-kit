@@ -75,7 +75,8 @@ NOT_SET_UP = ("Sell-through is not set up yet: no key from this site has reached
 REFUSED = ("Sell-through may not read the run, the items or the two reports, or write the rows. Ask your manager to "
            "check the app's user, its role and the setup's report rights.")
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
-LATE = ("Your reports took the press's time, so nothing was written. Name fewer stores, or move Sold since later, and press again.")
+LATE = ("Your reports took the press's time, so nothing was written. Name fewer stores, choose a "
+        "smaller item group, or move Sold since later, and press again.")
 REPORT_REFUSED = ("Sell-through could not run {0}: check that the app's role is on it (the install adds it; see Role "
                   "Permission for Page and Report), that the report is switched on, and that each store still exists.")
 
@@ -162,14 +163,17 @@ class Tenant:
         return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)
 
     def report(self, name: str, filters: dict, timeout: float | None = None) -> dict:
-        """``run_report``: the report's columns and rows, as the integration user reads them."""
-        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters)}).encode()
+        """``run_report``: the report's columns and rows, as the integration user reads them. Run now, also once iVendNext has
+        moved the report to the background (it does after one run of over 15 seconds, anyone's)."""
+        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters), "ignore_prepared_report": 1}).encode()
         try:
             return self._open("POST", f"{self.base}/api/method/{RUN_REPORT}", name, body,
                               "application/x-www-form-urlencoded", timeout)
         except TenantError as e:
             if e.code in (403, 417):
                 raise ReportRefused(name, e.code) from None
+            if str(e).endswith(("TimeoutError", "timeout")):       # a read: nothing was written (Python 3.9 says timeout)
+                raise TenantError(f"POST {name} ran out of time") from None
             raise
 
 

@@ -145,9 +145,6 @@ def _key(c) -> str:
 def _table(answer, report: str) -> list[dict]:
     """A report's rows as dicts by column name, whether it answered them as lists or as dicts."""
     msg = answer.get("message") if isinstance(answer, dict) and "message" in answer else answer
-    if isinstance(msg, dict) and msg.get("prepared_report"):    # moved to the background: run_report never starts a run,
-        raise ValueError(f"{report} was made a prepared report, so it answers no rows to this app: untick Prepared "
-                         "Report on it")                        # and reads only a run its own user prepared
     if not isinstance(msg, dict) or not isinstance(msg.get("result"), list):
         raise ValueError(f"{report} answered no rows")
     cols = [_key(c) for c in msg.get("columns") or []]

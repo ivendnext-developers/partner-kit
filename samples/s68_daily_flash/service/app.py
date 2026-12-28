@@ -70,7 +70,7 @@ BUDGET_S = 7.0                       # the whole press; the retailer waits 10 se
 READ_S = 5.0                         # one read, within the budget
 SAVE_S = 4.0                         # the one save of the figures
 SAVE_FROM = 1.0                      # seconds the save needs left: less, and nothing is written
-PASS_READ_S = 30.0                   # one read in the scheduled pass, where nobody waits
+PASS_READ_S = 55.0                   # one read in the scheduled pass, where nobody waits: a hosted site lets a call go after 60 seconds
 READERS = 8                          # reads at once
 RECENT_DAYS = 4                      # the pass works out again the flashes still in Draft of the last four days (a long weekend)
 VISITS_S = 120.0                     # a pass's time for one site's door counts: a long file is finished by the next ones
@@ -109,7 +109,8 @@ REFUSED = ("The daily flash may not read the day's sales, tills or report, or wr
            "iVendNext to check the app's user and its role.")
 NOT_UPDATED = "not updated yet"      # a site on a version before 0.4 has no such record type, and refuses it (403)
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
-LATE = "Your iVendNext took the press's time, so nothing was written. Press again in a minute."
+LATE = ("Your iVendNext took the press's time, so nothing was written. Press again in a minute. A Draft flash of the last "
+        "four days is also worked out again every hour; a reopened one only when you press.")
 REPORT_REFUSED = ("The daily flash could not run {0}: check that the app's role is on it (the install adds it; see Role "
                   "Permission for Page and Report) and that the report is switched on.")
 AT_A_STEP = "{0} is at {1}, so its figures stay as they are. To work it out again, have it sent back or reopened first (a step in Actions)."
@@ -211,14 +212,17 @@ class Tenant:
         return got
 
     def report(self, name: str, filters: dict, timeout: float | None = None) -> dict:
-        """``run_report``: the report's columns and rows, as the integration user reads them."""
-        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters)}).encode()
+        """``run_report``: the report's columns and rows, as the integration user reads them. Run now, also once iVendNext has
+        moved the report to the background (it does after one run of over 15 seconds, anyone's)."""
+        body = urllib.parse.urlencode({"report_name": name, "filters": json.dumps(filters), "ignore_prepared_report": 1}).encode()
         try:
             return self._open("POST", f"{self.base}/api/method/{RUN_REPORT}", name, body,
                               "application/x-www-form-urlencoded", timeout)
         except TenantError as e:
             if e.code in (403, 417):
                 raise ReportRefused(name, e.code) from None
+            if str(e).endswith(("TimeoutError", "timeout")):       # a read: nothing was written (Python 3.9 says timeout)
+                raise TenantError(f"POST {name} ran out of time") from None
             raise
 
 

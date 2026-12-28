@@ -287,8 +287,15 @@ class DoorTest(Base):
         with mock.patch.object(door, "method", return_value={"columns": [{"fieldname": "item_code"}, {"fieldname": "actual_qty"}],
                                                              "result": [["A", 3], {"item_code": "B", "actual_qty": 1}]}):
             self.assertEqual(door.report("R", {}), [{"item_code": "A", "actual_qty": 3}, {"item_code": "B", "actual_qty": 1}])
-        with mock.patch.object(door, "method", return_value={"prepared_report": 1}), self.assertRaises(app.TenantError):
+        with mock.patch.object(door, "method", return_value={}), self.assertRaises(app.TenantError):
             door.report("R", {})
+
+    def test_a_report_moved_to_the_background_is_run_now(self):
+        """iVendNext moves a report to the background after one run of over 15 seconds, anyone's: ``run_report`` then answers no
+        rows, unless the call asks for them now."""
+        door = app.Tenant(URL, "k", "s")
+        with mock.patch.object(door, "method", side_effect=lambda name, body: {"result": [{"item_code": "A"}]} if body.get("ignore_prepared_report") == 1 else {"prepared_report": True, "doc": None}):
+            self.assertEqual(door.report("R", {}), [{"item_code": "A"}])
 
 
 if __name__ == "__main__":
