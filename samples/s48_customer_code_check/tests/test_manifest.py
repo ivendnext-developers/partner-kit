@@ -32,6 +32,10 @@ class ManifestTest(unittest.TestCase):
                          ("on_select", "capture", "allow_and_flag", 5, {"event": "customer_select"}))
         self.assertFalse(any(k in sub for k in ("enabled", "consent_given", "scope", "secret", "may_approve")))
 
+    def test_the_capture_is_sent_the_phone_it_texts_and_the_cashier_it_keeps(self):   # from 27.1.0 each is sent only when asked for
+        (sub,) = MANIFEST["extension_subscriptions"]
+        self.assertEqual((sub.get("send_customer_contact"), sub.get("send_cashier")), (1, 1))
+
     def test_the_route_is_the_services_own_and_its_only_address(self):
         import app
         (sub,) = MANIFEST["extension_subscriptions"]

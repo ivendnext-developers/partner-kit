@@ -57,6 +57,8 @@ the state, so the service that answers presses keeps nothing.
      - the front's `allow_and_flag`, with no settings: it refuses every prescription line before the date matters.
 
      Inside one manifest the checker counts them as one POS Profile, so they total 10 s at most (5 s + 5 s);
+   - **`"send_cashier": 1` on both checks and on the two dose services below:** they judge who sells. From release
+     27.1.0 a new install sends the cashier's sign-in name only to a service that asks; without it every pharmacist is refused.
    - **three `doccheck` subscriptions,** one per record type (Sales Order, Delivery Note, Sales Invoice). Each is
      `on_validate: false` (a draft check is refused on these types), sends `stock_qty` and the lines' parent links, and
      names the prescription's date in `fill_fields`;

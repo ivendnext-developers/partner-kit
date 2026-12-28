@@ -116,6 +116,8 @@ CANARIES = [
      M + "test_the_code_records_are_the_integration_roles_alone"),
     ("the capture keeps the customer on when down", "manifest.json", '"down_answer": "allow_and_flag"', '"down_answer": "refuse"',
      M + "test_one_select_capture_switched_off_that_keeps_the_customer_on_when_down"),
+    ("the capture is sent the phone it texts", "manifest.json", '   "send_customer_contact": 1,\n', "",
+     M + "test_the_capture_is_sent_the_phone_it_texts_and_the_cashier_it_keeps"),
     ("the capture answers the customer select", "manifest.json", '"event": "customer_select"', '"event": "customer_add"',
      M + "test_one_select_capture_switched_off_that_keeps_the_customer_on_when_down"),
     ("the first number on the record is the one texted", "codecheck.py", "    number = m.group(0).strip() if m else \"\"\n",
