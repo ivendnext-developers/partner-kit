@@ -802,7 +802,7 @@ class PageTest(unittest.TestCase):
 
     def test_send_waits_for_what_was_typed_just_now(self):
         out = self.buy([self.ROW], {"L1": self.EMPTY}, [["typesend", 0, "6"]], first={"state": "ok", "figs": {"L1": self.FIG}, "currency": "USD", "clash": [], "gone": [], "wait": 40}, send={"state": "refused", "why": "x"})
-        self.assertEqual(([v for v, _b in out["sent"] if v in ("first", "send")], out["together"]), (["first", "send"], 1))
+        self.assertEqual(([v for v, _b in out["sent"] if v in ("first", "check", "send")], out["together"]), (["first", "check", "send"], 1))
 
     def test_an_item_added_for_one_store_only_gets_its_first_order_there(self):
         r = ["TR2", "TR2", "", 1, 4, None, [], [], 0, 0, 1, 1, [], [], {}, 0]
