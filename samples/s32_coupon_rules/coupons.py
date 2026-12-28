@@ -11,6 +11,12 @@ record per coupon (``<prefix> Rule``, named by the coupon). ``on_check`` refuses
   when the cashier has added none, who has usually bought before), so the refusal says to add the new customer. A changed
   order is not a second purchase (1.2.6): from release 27.1.0 the till names the order that a change replaces
   (``changes_order``), and ``bought_before`` asks what the customer bought before that order was first placed;
+- **only for the customers of a segment** (1.4.0), when the sale's customer is not a *Segment member* of the list that the rule
+  names (the app *Customer segments*). The service asks for a number, never for a member: no name, phone or e-mail reaches it;
+- **once for each customer** (1.4.0), when an earlier sale or order of that customer carries the coupon (``still_used``). An
+  order counts once however it is changed, and not once it is canceled; a sale returned whole still counts, as for a first
+  purchase. A change to an order brings no coupon of its own, so neither of these two rules judges it again (from release
+  27.1.0, where the till says that it is a change);
 - **a sale needed for each use** (1.1.0): on a sale (``stage`` ``sale``), every coupon whose rule names an amount
   takes that much of the sale before its discounts (``before_discounts``, 1.2.3: the total as rounded for payment, tax
   included, with every discount the check is sent added back, so a coupon never counts against its own minimum; an
@@ -20,7 +26,7 @@ record per coupon (``<prefix> Rule``, named by the coupon). ``on_check`` refuses
   two of them need a sale of 2,000.
 
 A coupon with no rule record, or with its rule switched off, is never refused; a sale with no coupon is allowed without
-reading the shop. The group and first-purchase rules are judged on whatever stage the check sends. No coupon reaches a
+reading the shop. Every rule but the sale needed is judged on whatever stage the check sends. No coupon reaches a
 return at the till today: a return's coupons are cleared, and a coupon cannot ride beside a returned item
 (``item_return.py``). Should one arrive on the ``return`` stage, a coupon that needs a sale is refused there (a
 backstop: on a refund its discount would be paid out as money).
@@ -47,9 +53,12 @@ IN_GROUP = "Remove it, or add a customer in that group."
 ADD_CUSTOMER = "Add the customer to the sale first."
 NEW_CUSTOMER = "Remove it, or add the new customer."
 ADD_TO_SALE = "Remove a coupon, or add to the sale."
+SENT_TO = "Remove it, or add the customer it was sent to."
+USED = "Remove it. For a walk-in, add the customer."     # the till's walk-in is a customer too, until the cashier adds one
+TELL_OFFICE = "Remove it and tell the office."
 ON_REFUND = "cannot be used on a refund. Remove it."
 ON_REFUND_MANY = "cannot be used on a refund. Remove them."
-RULE_FIELDS = ("name", "coupon", "enabled", "first_purchase_only", "customer_group", "spend_per_use")   # the manifest's fields (test_manifest pins them); the read takes every field
+RULE_FIELDS = ("name", "coupon", "enabled", "first_purchase_only", "customer_group", "spend_per_use", "segment", "once_per_customer")   # the manifest's fields (test_manifest pins them); the read takes every field
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -109,8 +118,8 @@ def _amount(value) -> Decimal:
 
 
 def rules_of(records) -> dict:
-    """The shop's rules, from its own Rule records: ``{coupon: {"first": bool, "group": str, "spend": Decimal}}`` for each
-    switched-on record that names a coupon. A record with no rule set refuses nothing. Anything that is not a list of
+    """The shop's rules, from its own Rule records: ``{coupon: {"first": bool, "group": str, "spend": Decimal,
+    "list": str, "once": bool}}`` for each switched-on record that names a coupon. A site not updated yet has no field for the last two. A record with no rule set refuses nothing. Anything that is not a list of
     records is ``ValueError`` (the service then answers 503: nothing was judged)."""
     if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
         raise ValueError("the shop's rules are not a list of records")
@@ -119,9 +128,10 @@ def rules_of(records) -> dict:
         coupon = r.get("coupon")
         if not r.get("enabled") or not isinstance(coupon, str) or not coupon:
             continue
-        group = r.get("customer_group")
+        group, segment = r.get("customer_group"), r.get("segment")
         out[coupon] = {"first": bool(r.get("first_purchase_only")), "group": group if isinstance(group, str) else "",
-                       "spend": _amount(r.get("spend_per_use"))}
+                       "spend": _amount(r.get("spend_per_use")), "list": segment.strip() if isinstance(segment, str) else "",
+                       "once": bool(r.get("once_per_customer"))}
     return out
 
 
@@ -208,10 +218,22 @@ def bought_before(orders: list, others: list, order: str = "") -> bool:
     return any(placed(o) < placed(of[order]) for o in before)
 
 
-def on_check(ctx: dict, rules: dict, prior_sales) -> dict:
-    """The answer for one check. Every group rule first, then the sale-needed cap (neither reads anything), then every
-    first-purchase rule, which asks ``prior_sales(customer, the order a change replaces or "")`` at most once; the first
-    refusal is the answer, else allow."""
+def still_used(orders: list, later: list) -> bool:
+    """Whether one of ``orders``, the customer's till orders that carry a coupon, is still a use of it. ``later``: the orders that
+    replaced one of them, with the coupon or without, and the cancels against one."""
+    return bool({o["name"] for o in orders} & {o["name"] for o in standing(orders + later)})
+
+
+def on_check(ctx: dict, rules: dict, look) -> dict:
+    """The answer for one check. Every group rule first, then the sale-needed cap (neither reads anything). Then what the shop
+    has to be asked, all at once: ``look(asks)`` gives a function for each ask, in their order, that answers it or raises.
+
+    - ``("list", segment)``: ``None`` when the customer is on it, else whether anybody is;
+    - ``("once", coupon)``: whether the customer has used it;
+    - ``("first",)``: whether they have bought before.
+
+    The first refusal is the answer, whatever another ask failed with: a code used before is refused though its list could not be
+    read. With no refusal, what failed is raised, and the shop's own setting decides; else allow."""
     mine = [c for c in ctx["coupon_codes"] if c in rules]     # in the sale's order (sorted, by the contract)
     for c in mine:
         group = rules[c]["group"]
@@ -221,13 +243,60 @@ def on_check(ctx: dict, rules: dict, prior_sales) -> dict:
     capped = over_cap(ctx, rules, mine)
     if capped:
         return capped
-    firsts = [c for c in mine if rules[c]["first"]]
-    if firsts:
-        c, customer = firsts[0], ctx.get("customer") or ""
-        if not customer:
-            return {"verdict": "refuse", "reason": plain(
-                f"Coupon {plain(c, 40)} is for a first purchase only. " + ADD_CUSTOMER)}
-        if prior_sales(customer, ctx.get("changes_order") or ""):
-            return {"verdict": "refuse", "reason": plain(
-                f"Coupon {plain(c, 30)} is for a first purchase only; this customer has bought before. " + NEW_CUSTOMER)}
+    new = [] if ctx.get("changes_order") else mine         # judged when the order was placed
+    asks = {("list", rules[c]["list"]): None for c in new if rules[c]["list"]}
+    asks.update({("once", c): None for c in new if rules[c]["once"]})
+    asks.update({("first",): None for c in mine if rules[c]["first"]})
+    if not asks:
+        return {"verdict": "allow"}
+    named = bool(ctx.get("customer"))
+    told, failed = dict(zip(asks, look(list(asks)))) if named else {}, []
+
+    def tell(*ask):
+        try:
+            return told[ask]()
+        except Exception as e:          # noqa: BLE001: raised below, unless another rule refuses
+            failed.append(e)            # None: nothing against the coupon is known
+
+    def refuse(c: str, n: int, why: str, step: str) -> dict:
+        return {"verdict": "refuse", "reason": plain(f"Coupon {plain(c, n)} {why} " + step)}
+    for c in [c for c in new if rules[c]["list"]]:       # ⛔ never the segment's name: it says something about the customer at the counter
+        anybody = tell("list", rules[c]["list"]) if named else True
+        if anybody is not None:
+            return (refuse(c, 40, "is only for the customers it was sent to.", SENT_TO) if anybody else
+                    refuse(c, 30, "is for a customer list that has nobody on it.", TELL_OFFICE))
+    for c in [c for c in new if rules[c]["once"]]:
+        if not named:
+            return refuse(c, 40, "is once for each customer.", ADD_CUSTOMER)
+        if tell("once", c):
+            return refuse(c, 30, "is once for each customer, and this customer has used it.", USED)
+    for c in [c for c in mine if rules[c]["first"]][:1]:
+        if not named:
+            return refuse(c, 40, "is for a first purchase only.", ADD_CUSTOMER)
+        if tell("first"):
+            return refuse(c, 30, "is for a first purchase only; this customer has bought before.", NEW_CUSTOMER)
+    if failed:
+        raise failed[0]
     return {"verdict": "allow"}
+
+
+# ---------- the button *Check the list*, on a rule in Desk ----------
+
+LIST_TITLE = "Check the list"
+NOT_READ = ("Coupon rules may not read your lists yet. Ask your administrator to install Customer segments and, in Role Permissions Manager, to give the "
+            "role Coupon rules service Read on Segment member. Still the same? Press Connect again on the app's package.")
+
+
+def list_answer(segment: str, members: int) -> dict:
+    """What *Check the list* says of the segment on a rule: how many can use the coupon, or what to put right."""
+    name = plain(segment, 60)
+    if not members:
+        return message(f"Nobody is on {name}, so nobody can use this coupon. Check the name, letter for letter. A segment in Draft has no "
+                       "customers; an Active one has them within the hour.")
+    who = "1 customer is" if members == 1 else f"{members:,} customers are"
+    return message(f"{who} on {name}, and only they can use this coupon. On the day you send the code, pause the segment and then export it: "
+                   "while it is Active, customers join and leave it.", "success")
+
+
+def message(body: str, level: str = "warning") -> dict:
+    return {"message": {"title": LIST_TITLE, "body": plain(body, 280), "level": level}}

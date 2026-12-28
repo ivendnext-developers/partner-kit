@@ -2,6 +2,7 @@
 """S32 — *Coupon rules*: the service behind the shop's check before payment (standard library only).
 
     POST /cpn/check   the shop's signed check (``check/1``)   →  200 {"verdict": "allow" | "refuse", ...}
+    POST /cpn/list    the signed press of *Check the list* on a rule in Desk   →  200 {"message": {...}}: how many the segment holds
     GET  /health      200 {"status": "ok"}
     POST /ivendnext/connect · /ivendnext/disconnect   many shops: the app template's handshake (shops.py)
 
@@ -14,18 +15,22 @@ read with the app's integration key and kept one minute (``RULES_TTL``); a first
 submitted sales in the shop, live, through the shop's own ``ivendnext_mpos.api.v1.get_count`` (POS Invoices and Sales
 Invoices made outside the till, both at once; neither a return). When it finds none, it reads their till orders, to leave out
 the canceled ones. For a changed order (``changes_order``, from release 27.1.0) it reads the customer's orders and oldest
-sales instead, to see whether that order was their first. The service writes nothing
-to the shop.
+sales instead, to see whether that order was their first. A rule for
+the customers of a segment asks how many *Segment member* records (the app *Customer segments*, ``CPN_SEGMENT_PREFIX``) name that
+segment and that customer: a number, never a record. A rule for once each reads the customer's own till sales and orders that
+carry the coupon, and, where only orders do, what replaced or canceled them. All that a sale's coupons need is asked at once. The
+service writes nothing to the shop.
 
 When the shop cannot be read, the service answers 503 and the till applies the subscription's down answer
 (``allow_and_flag`` in this manifest: the sale goes on and is flagged). When the shop has not handed over its integration
 user's key yet, or refuses it (401 or 403: a key withdrawn, a user disabled, a right not given), it answers 403: nothing was
 judged, so the down answer applies there too, never a refusal of ours. The site's *Test connection* gets the same 403 (so here a
-test call reads the rules and the sales of a customer nobody has): for an app CitiXsys hosts it then says to press *Connect
+test call reads the rules, the sales of a customer nobody has and, once a rule names a segment, its members): for an app CitiXsys hosts it then says to press *Connect
 again*. Any other error answer (a 404, a 500) is treated as the shop being down: 503.
 
 ONE SHOP (env or an env file):
     IVN_CHECK_SECRET   the check's secret (handed back at install as pp_cpn:sub:coupons)
+    IVN_LIST_SECRET    the button's secret (pp_cpn:sub:list); without it the button alone does not answer
     IVN_SHOP_URL       the shop's address, e.g. https://shop.example.com
     IVN_SHOP_KEY       the app's integration user's key, "<api key>:<api secret>"
 MANY SHOPS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
@@ -33,6 +38,7 @@ MANY SHOPS (the app template's handshake, tools/app_template/service/shops.py; g
                        Each shop connects itself after its install and hands over the check's secret and its integration
                        user's key ("user:<email>": "<api key>:<api secret>"); every call names its shop (X-iVendNext-Site).
 CPN_PREFIX (default PP CPN; IVENDNEXT CPN for the library's app) · PORT (default 8080)
+CPN_SEGMENT_PREFIX (default IVENDNEXT SEG, the App library's Customer segments; PP SEG for the kit's sample S79)
 
     python3 service/app.py [service/.env.local]
 """
@@ -64,7 +70,9 @@ import shops  # noqa: E402
 import testcall  # noqa: E402
 
 KEY, ROUTE = "coupons", "/cpn/check"   # the subscription's key in the manifest; its secret is "<app>:sub:<key>"
-RULES_TTL, READ_TIMEOUT = 60, 0.9      # three steps at most (the rules, both counts at once, the orders) inside the check's 3 s
+LIST, LIST_ROUTE = "list", "/cpn/list"  # the button's
+ROUTES = {ROUTE: KEY, LIST_ROUTE: LIST}
+RULES_TTL, READ_TIMEOUT = 60, 0.9      # three steps at most (the rules; every ask at once; what an ask reads next) inside the check's 3 s
 GET_COUNT = "/api/method/ivendnext_mpos.api.v1.get_count"
 NOT_CONNECTED = "not connected: the app has no key that this site takes; an administrator presses Connect again on its package"
 # what counts as having bought before: a submitted sale that is not a return, at the till or in the back office
@@ -77,6 +85,8 @@ SALES = (("POS Invoice", [["docstatus", "=", 1], ["is_return", "=", 0], ["transa
 ORDERS = ("POS Invoice", [["docstatus", "=", 1], ["transaction_mode", "=", ORDER]])
 ORDER_FIELDS = ["name", "creation", "is_return", "return_against", "total_qty", "custom_pos_recall_reference"]
 OLDEST = 50     # a customer's oldest till orders read, their cancels among them
+# a code once for each customer: the sales and orders that carry it. Goods handed over later are their order's use, or their sale's
+USES = [["docstatus", "=", 1], ["is_return", "=", 0], ["transaction_mode", "not in", [*NOT_A_PURCHASE, "Delivery"]]]
 
 
 class ShopUnreadable(Exception):
@@ -125,10 +135,10 @@ class ShopApi:
         return n
 
     def oldest(self, url: str, key: str, doctype: str, fields: list, filters: list, limit: int) -> list:
-        """The oldest matching records, the oldest first."""
+        """The oldest matching records, the oldest first, each once (a filter on a table's rows would give it once a row)."""
         out = self._get(url, key, "/api/resource/" + urllib.parse.quote(doctype),
                         {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": "creation asc",
-                         "limit_page_length": limit})
+                         "limit_page_length": limit, **({"group_by": "name"} if any(len(f) == 4 for f in filters) else {})})
         rows = out.get("data") if isinstance(out, dict) else None
         if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in rows):
             raise ShopUnreadable("the sales are not a list of records")
@@ -138,22 +148,23 @@ class ShopApi:
 class Service:
     def __init__(self, conf: dict, store=None, api=None, clock=time.monotonic):
         self.prefix = (conf.get("CPN_PREFIX") or "PP CPN").strip()
+        self.member = (conf.get("CPN_SEGMENT_PREFIX") or "IVENDNEXT SEG").strip() + " Member"
         self.app = oneshop.value(conf, oneshop.MANY)
         self.api, self.clock, self.kept, self.lock = api or ShopApi(), clock, {}, threading.Lock()
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
             one = oneshop.settings(conf, ["IVN_CHECK_SECRET", "IVN_SHOP_URL", "IVN_SHOP_KEY"])
-            self.secret = one["IVN_CHECK_SECRET"]
+            self.secret = {KEY: one["IVN_CHECK_SECRET"], LIST: oneshop.value(conf, "IVN_LIST_SECRET")}
             self.shop = {"url": one["IVN_SHOP_URL"].rstrip("/"), "key": one["IVN_SHOP_KEY"]}
 
-    def caller(self, headers) -> tuple[str, list[str], dict | None]:
+    def caller(self, headers, point: str = KEY) -> tuple[str, list[str], dict | None]:
         """(the shop's name for the cache, the secrets this call may be signed with, the shop's address and key)."""
         if not self.app:
-            return "-", [self.secret], self.shop
+            return "-", [s for s in [self.secret[point]] if s], self.shop
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
-        secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{KEY}")]
+        secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{point}")]
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
         shop = {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
         return site or "", secrets, shop
@@ -172,42 +183,98 @@ class Service:
             self.kept[name] = (now, shop["key"], rules)
         return rules
 
-    def prior_sales(self, shop: dict):
-        """``customer, the order a change replaces → had they bought before?``, live: the till's sales and the back office's are
-        counted at the same time (each read has its own timeout), and only a customer with neither has their orders read. An error
-        is raised in the ledgers' order: the till's first, so a till read that times out answers 503 even when the back office
-        refused the key. When an order is changed, the orders and the oldest sale of each ledger are read at the same time
-        (``coupons.bought_before``)."""
+    def look(self, shop: dict, ctx: dict):
+        """``asks → a function for each, that gives its answer or raises`` (``coupons.on_check``), read live. Every ask starts at
+        the same time and reads at most two steps, each read with its own timeout."""
         url, key = shop["url"], shop["key"]
+        customer, order = ctx.get("customer") or "", ctx.get("changes_order") or ""
+        mine = [["customer", "=", customer]]
 
-        def at_once(one, ledgers) -> list:
-            with ThreadPoolExecutor(max_workers=len(ledgers)) as pool:
-                return list(pool.map(one, ledgers))
+        def at_once(one, things) -> list:
+            with ThreadPoolExecutor(max_workers=len(things)) as pool:
+                return list(pool.map(one, things))
 
-        def before(customer: str, order: str = "") -> bool:
-            mine = [["customer", "=", customer]]
+        def oldest(s):
+            fields, limit = (ORDER_FIELDS, OLDEST) if s is ORDERS else (["name", "creation"], 1)
+            return self.api.oldest(url, key, s[0], fields, mine + s[1], limit)
 
-            def oldest(s):
-                fields, limit = (ORDER_FIELDS, OLDEST) if s is ORDERS else (["name", "creation"], 1)
-                return self.api.oldest(url, key, s[0], fields, mine + s[1], limit)
+        def first() -> bool:
+            """Had they bought before? The till's sales and the back office's are counted at the same time, and only a customer with
+            neither has their orders read. An error is raised in the ledgers' order: the till's first, so a till read that times out
+            answers 503 even when the back office refused the key. When an order is changed, the orders and the oldest sale of each
+            ledger are read at the same time (``coupons.bought_before``)."""
             if order:
                 orders, *others = at_once(oldest, (ORDERS, *SALES))
                 return coupons.bought_before(orders, sum(others, []), order)
             return (sum(at_once(lambda s: self.api.count(url, key, s[0], mine + s[1]), SALES)) > 0
                     or coupons.bought_before(oldest(ORDERS), []))
-        return before
+
+        def once(coupon: str) -> bool:
+            """Have they used it? Most customers have no till document with the coupon: one read. A sale is a use; an order while it
+            stands."""
+            read = lambda more: self.api.oldest(url, key, "POS Invoice", [*ORDER_FIELDS, "transaction_mode"], mine + more, OLDEST)  # noqa: E731
+            docs = read([*USES, ["Transaction Coupon", "coupon_name", "=", coupon]])
+            if not docs or any(d.get("transaction_mode") != ORDER for d in docs):
+                return bool(docs)
+            names = [d["name"] for d in docs]
+            return coupons.still_used(docs, sum(at_once(lambda f: read([*ORDERS[1], [f, "in", names]]), ("return_against", "custom_pos_recall_reference")), []))
+
+        def on_list(segment: str):
+            return None if self.members(shop, segment, customer) else self.members(shop, segment) > 0
+        do = {"list": on_list, "once": once, "first": first}
+
+        def start(asks: list) -> list:
+            pool = ThreadPoolExecutor(max_workers=len(asks))
+            told = [pool.submit(do[a[0]], *a[1:]).result for a in asks]
+            pool.shutdown(wait=False)           # a refusal does not wait for what a later ask reads
+            return told
+        return start
+
+    def members(self, shop: dict, segment: str, customer: str | None = None) -> int:
+        """How many customers are on a segment's list, or whether this one is: a number, never a member. ``KeyRefused`` where the
+        app's role has no Read on *Segment member*, and on a site without the app Customer segments: the shop answers both alike."""
+        return self.api.count(shop["url"], shop["key"], self.member, [["segment", "=", segment], *([] if customer is None else [["customer", "=", customer]])])
+
+    def readable(self, shop: dict, rules: dict):
+        """Whether a sale could be judged: what one reads, for a customer nobody has (a blank one would walk every sale)."""
+        for told in self.look(shop, {"customer": "-"})([("first",), *([("once", "-")] if any(r["once"] for r in rules.values()) else []),
+                                                        *([("list", "-")] if any(r["list"] for r in rules.values()) else [])]):
+            told()
+
+    def check_list(self, body: dict, shop: dict | None) -> dict:
+        """*Check the list* on a rule: the segment it names, as the site has it saved."""
+        try:
+            segment = body["context"]["records"][0]["fields"].get("segment") or ""
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise ValueError("a press names one rule") from None
+        if not isinstance(segment, str) or not segment.strip():         # Desk shows the button on a rule with a segment alone
+            raise ValueError("the rule names no segment")
+        if not shop:
+            return coupons.message(coupons.NOT_READ)
+        try:
+            return coupons.list_answer(segment, self.members(shop, segment.strip()))
+        except KeyRefused:
+            return coupons.message(coupons.NOT_READ)
 
     def answer(self, path: str, headers, raw: bytes) -> tuple[int, dict]:
-        if path != ROUTE:
+        if path not in ROUTES:
             return 404, {"error": "not found"}
+        point = ROUTES[path]
         try:
-            name, secrets, shop = self.caller(headers)
+            name, secrets, shop = self.caller(headers, point)
         except Exception:               # noqa: BLE001 — the shops store did not answer: nothing was checked
             return 503, {"error": "unavailable"}
         ts, sig = headers.get("X-iVendNext-Timestamp"), headers.get("X-iVendNext-Signature")
         if not secrets or all(coupons.verify(ts, sig, raw, s) for s in secrets):
             return 401, {"error": "the signature does not match"}   # the same words for a site the app does not know
         test = testcall.is_test(headers)            # checked as a real call; no sale is judged, only whether one could be
+        if point == LIST:
+            try:
+                return testcall.answer(LIST) if test else (200, self.check_list(json.loads(raw), shop))
+            except ValueError as e:
+                return 400, {"error": str(e)}
+            except ShopUnreadable:
+                return 503, {"error": "the shop cannot be read"}
         if not test:
             try:
                 ctx = coupons.check_context(json.loads(raw))
@@ -218,9 +285,9 @@ class Service:
         try:
             rules = self.rules(name, shop)
             if test:
-                self.prior_sales(shop)("-")                 # as for a new customer, one nobody has (a blank one would walk every sale)
+                self.readable(shop, rules)
                 return testcall.answer(KEY)
-            return 200, coupons.on_check(ctx, rules, self.prior_sales(shop))
+            return 200, coupons.on_check(ctx, rules, self.look(shop, ctx))
         except KeyRefused:              # never a verdict: any answer but a 2xx is "down" to the shop, and its own setting decides
             print(json.dumps({"error": "not connected"}), file=sys.stderr, flush=True)
             return 403, {"error": NOT_CONNECTED}
