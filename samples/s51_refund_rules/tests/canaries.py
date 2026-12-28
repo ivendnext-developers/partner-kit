@@ -16,9 +16,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-R, S, M, D = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "refunds.py"
+R, S, M, W, D = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "test_manifest.WorkflowTest.", "refunds.py"
 
 CANARIES = [
     ("other methods are taken off", D, "    off = [t for t in dict.fromkeys(offered) if t not in keep]",
@@ -53,11 +54,10 @@ CANARIES = [
      "if False:", S + "OneShop.test_the_library_copy_never_starts_without_its_prefix"),
     ("a duplicated offer still refuses", D, "    if len(off) == len(dict.fromkeys(offered)):", "    if len(off) == len(offered):",
      R + "SameMethods.test_a_method_offered_twice_and_nothing_else_still_refuses"),
-    ("a sale is never judged", D, '    if ctx["stage"] != "return" or ctx["totals"]["grand_minor"] >= 0 or not settings:',
-     '    if not settings:', R + "NotJudged.test_a_sale_is_never_judged"),
-    ("money going nowhere is not judged", D,
-     '    if ctx["stage"] != "return" or ctx["totals"]["grand_minor"] >= 0 or not settings:',
-     '    if ctx["stage"] != "return" or not settings:', R + "NotJudged.test_a_return_whose_money_goes_nowhere_is_not_judged"),
+    ("a sale is never judged", D, '    return ctx["stage"] == "return" and ctx["totals"]["grand_minor"] < 0',
+     '    return ctx["totals"]["grand_minor"] < 0', R + "NotJudged.test_a_sale_is_never_judged"),
+    ("money going nowhere is not judged", D, '    return ctx["stage"] == "return" and ctx["totals"]["grand_minor"] < 0',
+     '    return ctx["stage"] == "return"', R + "NotJudged.test_a_return_whose_money_goes_nowhere_is_not_judged"),
     ("a tick reads as on only when it is", D, '"same_methods": doc.get("same_methods") in (1, "1", True),',
      '"same_methods": bool(doc.get("same_methods")),', R + "Settings.test_a_tick_reads_as_on_only_when_it_is"),
     ("each method is kept once", D, "        if isinstance(mop, str) and mop and mop not in out:",
@@ -80,23 +80,70 @@ CANARIES = [
      "if hit and now - hit[0] < RULES_TTL:", S + "ManyShops.test_a_new_key_reads_the_settings_again"),
     ("the settings are kept a minute", "service/app.py", 'if hit and hit[1] == shop["key"] and now - hit[0] < RULES_TTL:',
      "if False:", S + "OneShop.test_the_settings_are_read_with_the_apps_key_and_kept_a_minute"),
-    ("a sale reads nothing", "service/app.py", '        if ctx["stage"] != "return" or ctx["totals"]["grand_minor"] >= 0:\n            return 200',
-     '        if False:\n            return 200', S + "OneShop.test_a_sale_and_a_refund_of_nothing_read_nothing"),
+    ("a sale reads nothing", "service/app.py", "        if not refunds.pays_back(ctx):\n", "        if False:\n",
+     S + "OneShop.test_a_sale_and_a_refund_of_nothing_read_nothing"),
     ("a retailer without its key is a 503", "service/app.py", "        if not shop:\n            raise KeyRefused",
      "        if False:\n            raise KeyRefused", S + "ManyShops.test_a_retailer_without_its_integration_key_is_a_503"),
     ("no settings record is every rule off", "service/app.py", "        except Missing:\n",
      "        except KeyError:\n", S + "ShopApi.test_no_settings_record_is_none"),
-    ("a refused key is named apart", "service/app.py", "raise (KeyRefused if e.code in (401, 403) else Missing",
-     "raise (ShopUnreadable if e.code in (401, 403) else Missing", S + "ShopApi.test_a_refused_key_is_named_apart_from_an_outage"),
-    ("a redirect is not followed", "service/app.py", "urllib.request.build_opener(_NoRedirect)", "urllib.request.build_opener()",
-     S + "ShopApi.test_a_redirect_is_not_followed"),
+    ("a refused key is named apart", "service/app.py", "raise (KeyRefused if code in (401, 403) else Missing",
+     "raise (ShopUnreadable if code in (401, 403) else Missing", S + "ShopApi.test_a_refused_key_is_named_apart_from_an_outage"),
     ("the function checks the signature too", "service/app.py", "    code, out = svc.handle(method, path, headers, raw)\n",
      "    code, out = (200, {'verdict': 'refuse', 'reason': 'x'}) if path != '/health' else svc.handle(method, path, headers, raw)\n",
      S + "AsAFunction.test_health_a_signed_check_either_body_form_and_a_refusal"),
-    ("the integration role carries the prefix", "manifest.json", '"role": "PP RFR Integration"', '"role": "PP Integration"',
-     M + "test_the_integration_role_only_reads_the_settings"),
-    ("the check lets the refund go on when down", "manifest.json", '"down_answer": "allow_and_flag"', '"down_answer": "refuse"',
-     M + "test_one_check_switched_off_that_lets_the_refund_go_on_when_down"),
+    ("the service's right on sales is its role's", "manifest.json", '"doctype": "POS Invoice",\n   "role": "PP RFR Integration"', '"doctype": "POS Invoice",\n   "role": "PP Integration"',
+     M + "test_the_service_reads_sales_and_requests_and_writes_nothing"),
+    ("the checks let the refund go on when down", "manifest.json", '/rfr/approve",\n   "timeout_seconds": 3,\n   "down_answer": "allow_and_flag"',
+     '/rfr/approve",\n   "timeout_seconds": 3,\n   "down_answer": "refuse"', M + "test_two_checks_that_let_the_refund_go_on_when_down"),
+    ("the first check's entry stays", "manifest.json", '"label": "Refund rules",', '"label": "Refund rule",', M + "test_the_first_checks_entry_stays_as_every_site_has_it"),
+    ("the approved state writes the mark", "manifest.json", '"update_value": "Approved"', '"update_value": "Yes"', W + "test_only_an_approved_request_counts"),
+    ("nobody approves their own", "manifest.json", '"allowed": "PP RFR Head Office",\n     "allow_self_approval": 0', '"allowed": "PP RFR Head Office",\n     "allow_self_approval": 1',
+     W + "test_the_amount_decides_who_may_approve"),
+    # discounted lines
+    ("a line discount refuses", D, '(ln.get("discount_minor") or 0) < 0 or ln', 'ln', R + "DiscountedLines.test_each_kind_of_discount_refuses_and_names_the_item"),
+    ("a promotion refuses", D, ' or ln.get("promo_qty_milli") or', ' or', R + "DiscountedLines.test_each_kind_of_discount_refuses_and_names_the_item"),
+    ("a free row refuses", D, ' or ln.get("is_free_item"))', ')', R + "DiscountedLines.test_each_kind_of_discount_refuses_and_names_the_item"),
+    ("the tick can be off", D, '    if not settings["no_discounted"] or ', '    if ', R + "DiscountedLines.test_the_tick_off_refunds_them"),
+    ("only a line coming back", D, '(ln.get("qty_milli") or 0) < 0', 'True', R + "DiscountedLines.test_a_line_being_sold_is_not_one_coming_back"),
+    ("without its sale is not judged", D, 'in ("none", "layaway")', 'in ("layaway",)', R + "DiscountedLines.test_without_its_sale_nobody_knows_how_it_was_sold"),
+    ("a canceled order is paid back", D, '    if not sale or sale["handed_over"]:', '    if True:',
+     R + "DiscountedLines.test_an_order_or_a_plan_canceled_before_the_goods_were_handed_over_is_paid_back"),
+    ("five hundred lines are refused", D, "LINES_MAX = 500 ", "LINES_MAX = 501 ", R + "DiscountedLines.test_a_return_with_more_lines_than_the_check_sends_is_refused"),
+    # the two limits
+    ("at the Desk limit", D, "        if total >= desk and", "        if total > desk and", R + "DeskLimit.test_a_cent_below_at_and_a_cent_above"),
+    ("the approval covers up to its amount", D, 'sale["approved"] < total:', 'not sale["approved"]:', R + "DeskLimit.test_an_approved_request_covers_the_sale_up_to_its_amount"),
+    ("earlier refunds count in Desk", D, 'total = sale["refunded"] - ctx', 'total = -ctx', R + "DeskLimit.test_the_refunds_the_sale_has_had_count"),
+    ("another currency is not judged", D, 'if not settings[name] or settings["currency"] not in ("", ctx["currency"]):', "if not settings[name]:",
+     R + "DeskLimit.test_another_currency_is_not_judged"),
+    ("no currency judges every refund", D, 'not in ("", ctx["currency"])', 'not in (ctx["currency"],)', R + "DeskLimit.test_no_currency_named_judges_every_refund"),
+    ("the currency's own digits", D, "Decimal(10) ** exponent", "Decimal(100)", R + "DeskLimit.test_a_currency_with_no_or_three_digits"),
+    ("at the till limit", D, "till is None or total < till", "till is None or total <= till", R + "TillLimit.test_a_cent_below_at_and_a_cent_above"),
+    ("earlier refunds count at the till", D, 'total = own + (sale["refunded"] if sale else 0)', "total = own", R + "TillLimit.test_the_refunds_the_sale_has_had_count"),
+    ("an approved request stands in for the sign-in", D, ' or (sale and sale["approved"] >= total)', "", R + "TillLimit.test_an_approved_request_stands_in_for_the_sign_in"),
+    ("without its sale the Desk limit calls a manager", D, "for x in (till, desk) if", "for x in (till,) if", R + "TillLimit.test_without_its_sale_the_lower_limit_calls_a_manager"),
+    ("a limit is above zero", D, "amount.is_finite() and amount > 0", "amount.is_finite()", R + "Settings.test_a_limit_is_an_amount_above_zero"),
+    # what the service reads
+    ("only this sale's refunds", "service/app.py", '[["return_against", "in", names], ', '[["return_against", "in", names + ["ACC-PSINV-2"]], ',
+     S + "Limits.test_a_refund_in_parts_meets_the_same_limits"),
+    ("the refund in hand once", "service/app.py", '            if row.get("custom_mpos_idempotency_key") != ctx.get("sale_ref"):', "            if True:",
+     S + "Limits.test_the_refund_in_hand_is_not_counted_twice"),
+    ("only an approved request", "service/app.py", '["finished_as", "=", refunds.APPROVED]', '["finished_as", "=", "Rejected"]',
+     S + "Limits.test_only_an_approved_request_for_this_sale_covers_it"),
+    ("an order's delivered goods", "service/app.py", 'names += [row["custom_deliver_against"]] if row', 'names += [] if row',
+     S + "Limits.test_an_orders_delivered_goods_are_summed_against_the_order"),
+    ("a canceled order gave back what was paid", D, '"custom_ar_payment_total" if row.get("transaction_mode") == "Order" else "grand_total"', '"grand_total"',
+     S + "Limits.test_a_canceled_part_of_the_order_counts_for_the_money_that_went_back"),
+    ("a cancel is known by its mode", "service/app.py", 'sale["handed_over"] = row.get("transaction_mode") != "Order"', 'sale["handed_over"] = True',
+     S + "Limits.test_a_discounted_line_of_an_order_is_paid_back_only_before_its_goods_are_handed_over"),
+    ("a site that cannot be read is down", "service/app.py", '            if out["verdict"] == "allow":', "            if False:", S + "Limits.test_the_sales_refunds_unread"),
+    ("a field left out is a right not given", "service/app.py", "            if any(f not in row for row in rows for f in fields):", "            if False:",
+     S + "Limits.test_a_field_left_out_is_a_right_not_given"),
+    ("the reads stop in time", "service/app.py", "            if left <= 0:", "            if False:", S + "Limits.test_the_reads_stop_in_time"),
+    ("no limit reads nothing", "service/app.py", '        if till is None or ctx["return_of"]["channel"] == "none":', '        if ctx["return_of"]["channel"] == "none":',
+     S + "Limits.test_no_limit_reads_nothing_of_the_sale"),
+    ("each check has its own secret", "service/app.py", 'KEYS = {ROUTE: KEY, ROUTE2: KEY2}', 'KEYS = {ROUTE: KEY, ROUTE2: KEY}', S + "Limits.test_each_check_takes_only_its_own_secret"),
+    ("a test reads what a limit needs", "service/app.py", '        if kept and (kept["till_from"] or kept["desk_from"]):', "        if False:",
+     "test_service.TestCallWithALimit.test_each_right_taken_away_is_said"),
     ("store credit is required with the methods rule", "manifest.json", '"mandatory_depends_on": "same_methods",', "",
      M + "test_the_settings_record_is_named_default_with_the_fields_the_service_reads"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
@@ -104,11 +151,11 @@ CANARIES = [
      "test_service.TestCall.test_a_signed_test_call_makes_the_points_reads_and_never_runs_its_handler"),
     ("a test reads nothing kept", "service/app.py", "        now.kept = {}\n", "        pass\n",
      "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
-    ("a refused key is named", "service/app.py", "if e.code in (401, 403)", "if False",
+    ("a refused key is named", "service/app.py", "if code in (401, 403)", "if False",
      "test_service.TestCall.test_a_key_the_site_refuses_is_said"),
     ("a test call is answered only where its route matches", "service/app.py",
-     '        if path != ROUTE:\n            return 404, {"error": "not found"}\n',
-     '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if path != ROUTE:\n            return 404, {"error": "not found"}\n',
+     '        if key is None:\n            return 404, {"error": "not found"}\n',
+     '        if testcall.is_test(headers):\n            return testcall.answer("x")\n        if key is None:\n            return 404, {"error": "not found"}\n',
      "test_service.TestCall.test_a_signed_test_call_to_a_route_the_service_does_not_have_is_404"),
 ]
 
@@ -141,8 +188,9 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 if __name__ == "__main__":
     bad = 0
-    for c in CANARIES:
-        verdict, last = run(*c)
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda c: run(*c), CANARIES))
+    for c, (verdict, last) in zip(CANARIES, results):
         bad += verdict != "RED"
         print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
     print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
