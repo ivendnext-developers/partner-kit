@@ -639,7 +639,7 @@
      "label": "Title",
      "reqd": 1,
      "width": "320",
-     "description": "Cashiers and shoppers read it with what is off. For example: Winter outerwear.",
+     "description": "From release 27.1.0 cashiers and shoppers read it with what is off. For example: Winter outerwear.",
      "in_list_view": 1
     },
     {

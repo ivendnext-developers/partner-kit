@@ -82,7 +82,7 @@ A step is iVendNext's own promotion, *Promotion Bonus Buys Master*, saved throug
                         "is_mandatory": 0, "discount_type": "Percent", "discount": 30}]}
   ```
 
-  - `description` is read by a cashier at the till and, from release 27.1.0, by a shopper on a price checker: say what is off, never your own step number. Where the lines differ, say both ends: *30% to 40% off*.
+  - `description` is read from release 27.1.0 by a cashier, on the item's card, and by a shopper on a price checker: say what is off, never your own step number. Where the lines differ, say both ends: *30% to 40% off*.
   - `table_applicability` takes **seven** rows, one for each day of the week, each with `enabled` 1. A day that is not enabled has no markdown.
   - `table_get_items` takes one row for each item **and each unit it is sold in**, each with its own percentage in `discount`. A till matches the unit by name: a row in the stock unit misses a six-pack. A style cannot be named; name its sizes.
   - `table_applicable_source` takes one row for each store.

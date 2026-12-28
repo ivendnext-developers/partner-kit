@@ -104,7 +104,7 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 ### 0.2.3
 
 - **What a store reads about goods brought back without a receipt is true on both releases.** Release 26.12.0 offers the full ticket price; from 27.1.0 the till offers what the item sells for today, with *Ticket price instead* beside it. The notice says to look at the price first, and what *Ticket price instead* means. A notice made before the update keeps the old words until the store gets its next one.
-- **A step's promotion reads *Winter outerwear: 30% off*,** and *30% to 40% off* where its lines differ. It read *step 1, 30% off*, which a cashier sees at the till and, from 27.1.0, a shopper on a price checker. The service writes the new words on a running plan's promotions in the first night, once; no price moves and no store is told again.
+- **A step's promotion reads *Winter outerwear: 30% off*,** and *30% to 40% off* where its lines differ. It read *step 1, 30% off*. From release 27.1.0 a cashier reads it on the item's card, and a shopper on a price checker. The service writes the new words on a running plan's promotions in the first night, once; no price moves and no store is told again.
 - **The bell rings on a site with no outgoing e-mail account.** *Plan to approve* and *Plan not on the tills* are two notifications each, one by e-mail and one in Desk's bell. In one record of both, the failed e-mail took the bell with it. An update switches the two old records off and brings four, *(bell)* and *(e-mail)* for each: if you had changed who is told, or switched one off, do the same on the new ones.
 
 ### 0.2.2
