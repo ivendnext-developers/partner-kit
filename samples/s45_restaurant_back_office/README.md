@@ -59,6 +59,11 @@ ivn try
 
 ## Versions
 
+### 1.4.3
+
+- **Dishes delivered without the till are no longer passed over in silence.** When the app's role loses *Read* on Delivery Note, **Issue ingredients** took the site for one not yet updated to 1.4.0: it issued the till's sales, said nothing of the deliveries, and a delivery older than *Look back (days)* was never issued. A site whose settings have *Count deliveries from* has the update, so there the right was taken away: the button says that it may not read what it needs, nothing is issued, and the next press after the right is back takes them. A site that has not updated works as before.
+- The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
+
 ### 1.4.2
 
 - **Sales are no longer marked as issued with no stock taken.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their recipe. **Issue ingredients** then found nothing to issue, marked the sales as taken up, and never took them again. A field that does not come back is now a right that is missing: the button says so, no sale is marked, and the next press issues them. **Food cost** and the allergen checks say it too, where they wrote blank units and *no recipe*.

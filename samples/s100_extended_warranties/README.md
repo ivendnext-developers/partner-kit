@@ -87,6 +87,11 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ## Versions
 
+### 0.1.1
+
+- **Plans sold while a right is gone get their records.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the plans without their months. The pass then kept no record of a plan sold meanwhile, moved on, and never came back to it. A field that does not come back is now a right that is missing: the pass stops there, its log says which field, and the first pass after the right is back keeps those plans.
+- The service alone: in a copy, take `service/`, `app.json`'s `package` and `tests/` again, with the kit's `tools/app_template`. The manifest is unchanged.
+
 ### 0.1.0
 
 - First version in the kit: the two fields on *Item*, the pass that keeps the records, the report and the certificate.
