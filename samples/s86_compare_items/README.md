@@ -98,6 +98,10 @@ The app's prefix is a setting (`CMP_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.1.1
+
+- **On hand here stays when iVendNext moves *Stock Projected Quantity* to the background.** It does so after one run of over 15 seconds, anyone's, and the row then left the page for every item. The app now asks for the rows at once (`ignore_prepared_report`, [the recipe](../../recipes/shop_reports.md#1-run-a-report)). The manifest is unchanged: in a copy of S86, take `service/app.py`.
+
 ### 0.1.0
 
 - First version in the kit: two or three items side by side at the till, from one box on the item, the site's own alternatives, and the till's own price and stock.

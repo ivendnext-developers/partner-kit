@@ -134,9 +134,6 @@ def _key(c) -> str:
 def table(answer, report: str) -> list[dict]:
     """A report's rows as dicts by column name, whether it answered them as lists or as dicts (S54's ``_table``)."""
     msg = answer.get("message") if isinstance(answer, dict) and "message" in answer else answer
-    if isinstance(msg, dict) and msg.get("prepared_report"):
-        raise ValueError(f"{report} was made a prepared report, so it answers no rows to this app: untick Prepared "
-                         "Report on it")
     if not isinstance(msg, dict) or not isinstance(msg.get("result"), list):
         raise ValueError(f"{report} answered no rows")
     cols = [_key(c) for c in msg.get("columns") or []]

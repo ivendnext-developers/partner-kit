@@ -162,8 +162,9 @@ class Tenant:
         return got.get("message") if isinstance(got, dict) else None
 
     def report(self, name: str, filters: dict) -> list[dict]:
-        """``run_report``: a report's rows as dicts by column name, as the app's user reads them."""
-        got = self.method(RUN_REPORT, {"report_name": name, "filters": json.dumps(filters)})
+        """``run_report``: a report's rows as dicts by column name, as the app's user reads them. Run now, also once iVendNext
+        has moved the report to the background (it does after one run of over 15 seconds, anyone's)."""
+        got = self.method(RUN_REPORT, {"report_name": name, "filters": json.dumps(filters), "ignore_prepared_report": 1})
         if not isinstance(got, dict) or not isinstance(got.get("result"), list):
             raise TenantError(f"POST {name} -> an answer with no rows")
         cols = [c.get("fieldname") if isinstance(c, dict) else None for c in got.get("columns") or []]

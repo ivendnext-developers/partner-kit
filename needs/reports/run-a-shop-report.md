@@ -14,10 +14,10 @@ app: none
 verified: run on a sandbox 2026-10-21 · POS 2.0.0.658 · run_report on a report (59 rows); a prepared report answered nothing before a run, then prepare_report queued a run, and run_report read it by its filters and by its record name (60 rows); both runs deleted; not run: a caller naming another user, a user with fewer rights (the product's tests); concession limit added 2026-11-22, not run
 ---
 ## What you build
-Your service calls `/api/method/ivendnext_mpos.api.v1.run_report` with the report's name and its filters, as Desk runs it, and reads the columns and rows. A report iVendNext prepares in the background is queued with `prepare_report` and read when its run is done (`recipes/shop_reports.md`).
+Your service calls `/api/method/ivendnext_mpos.api.v1.run_report` with the report's name and its filters, as Desk runs it, and reads the columns and rows. Send `ignore_prepared_report: 1` to get the rows now: iVendNext can move a report to the background after one slow run, and the call then answers no rows without it. A report too slow to wait for is queued with `prepare_report` and read when its run is done (`recipes/shop_reports.md`).
 
 ## Limits
-- A prepared report is never started by `run_report`: it answers the last finished run for those filters, or nothing. Queue a run once, then poll it.
+- Without `ignore_prepared_report`, `run_report` never starts a prepared report: it answers the last finished run for those filters, or nothing. Queue a run once, then poll it.
 - `run_report` reads as your service's user, with its rights, filters and User Permissions; a `user` in the call is ignored. A run named by its record name is read when your user queued it for that report, or with the read right on *Prepared Report*.
 - `prepare_report` checks your user's right to run the report.
 - On a version 15 site, three things differ: `run_report` reads as a `user` named in the call, a named run is read whole, and `prepare_report` checks no right. Never pass a user or a run name iVendNext did not give you.

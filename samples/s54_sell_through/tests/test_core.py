@@ -121,13 +121,6 @@ class Reports(unittest.TestCase):
         with self.assertRaises(ValueError):
             sst.sold_of({"message": {"columns": ["a", "b"], "result": [[1, 2]]}}, self.items)
         with self.assertRaises(ValueError) as e:
-            sst.sold_of({"message": {"prepared_report": True, "doc": None}}, self.items)
-        self.assertIn("POS Sale Report was made a prepared report", str(e.exception))
-        self.assertIn("untick Prepared Report", str(e.exception))
-        with self.assertRaises(ValueError) as e:
-            sst.stock_of({"message": {"prepared_report": True, "doc": None, "result": []}}, self.items, "Mall - DR")
-        self.assertIn("Stock Projected Quantity was made a prepared report", str(e.exception))
-        with self.assertRaises(ValueError) as e:
             sst.sold_of({"message": {"columns": []}}, self.items)
         self.assertIn("POS Sale Report answered no rows", str(e.exception))
         self.assertEqual(sst.sold_of({"message": {"columns": [], "result": []}}, self.items), {})

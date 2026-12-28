@@ -128,7 +128,7 @@ The tests: `python3 -m unittest discover -s samples/s75_aged_stock/tests -p 'tes
 - It shows what stock is worth at the shelf price, never at cost: a store manager reads it too.
 - An item priced only by the box, or only by a pack the quantity does not fit, has no value.
 - A review lists at most 200 items, oldest first; the rest come as these are decided.
-- *Stock Ageing* moved to the background on a very large site answers the app nothing for that store that day: untick *Prepared Report* on it.
+- A store whose *Stock Ageing* takes longer than 55 seconds is not brought up to date that night; the others go on, and the log names it.
 
 ## Make it your own
 
@@ -139,6 +139,11 @@ The app's prefix is a setting (`AGS_PREFIX`); `tools/manifest/rename.py` makes y
 Both workflows are the retailer's to change, and the service stays right when they do (`deciding`, `approved` and `unfinished`): a record in a state it does not know is still open, and one moved on after the app's last state stays finished, by the mark the workflow writes (`finished_as`). How to add a step, and what each part of the service does then: the [recipe](../../recipes/aged_stock.md#when-the-retailer-changes-the-steps).
 
 ## Versions
+
+### 0.6.1
+
+- **The night goes on when iVendNext moves *Stock Ageing* to the background.** It does so after one run of over 15 seconds, anyone's, and no store's review was then brought up to date. The app now asks for the rows at once (`ignore_prepared_report`, [the recipe](../../recipes/shop_reports.md#1-run-a-report)).
+- A store's report is waited for 55 seconds, not 30. The manifest is unchanged: in a copy of S75, take `service/app.py`.
 
 ### 0.6.0
 

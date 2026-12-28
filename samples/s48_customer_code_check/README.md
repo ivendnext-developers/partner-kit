@@ -52,6 +52,12 @@ ivn try
 
 ## Versions
 
+### 1.2.1
+
+- **The manifest asks for the customer's phone and email, and for the cashier's sign-in name** (0.3.1: `send_customer_contact` and `send_cashier` on `on_select`). From release 27.1.0 a new install sends them only to a service whose manifest asks. Without the phone no code is ever sent: the customer is taken off the sale, or let on unasked, as the rule says. Release 26.12.0 takes the keys and sends what it sent before.
+- **In a copy, add both keys, in one version, before you publish for release 27.1.0.**
+- The service did not change.
+
 ### 1.2.0
 
 - The app is called *One-time code check*, on the till's code field too; Desk says *One-time code rule* and *One-time code*. An update keeps the check on, with the POS Profiles, the down answer and the time that the retailer chose.

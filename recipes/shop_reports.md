@@ -4,7 +4,8 @@
 
 **The short version.**
 - Run a report with `run_report`: the report's name and its filters. You get its columns and rows, as Desk shows them.
-- Some reports iVendNext runs in the background (a *prepared* report, such as *Stock Balance*). For those, `run_report` never starts a run: it answers the last finished run for those filters, or nothing. Queue a run with `prepare_report`, wait for it, then read it.
+- **Send `ignore_prepared_report: 1` on every read that must answer now.** iVendNext runs some reports in the background (a *prepared* report, such as *Stock Balance*), and it can move any report that is written in code there by itself, after one run of over 15 seconds, whoever ran it. Without the argument, `run_report` then answers your service no rows, from one day to the next.
+- A report too slow to wait for: queue a run with `prepare_report`, wait for it, then read it.
 - **What your service's user sees** (release 26.12.0 and later, version 16):
   - `run_report` reads **as the caller**: your service's user, with its report rights, its filters and its User Permissions. A `user` in the call is ignored.
   - For a prepared report it answers **your user's own** last finished run for those filters, never a run another user queued.
@@ -64,6 +65,19 @@ POST /api/method/ivendnext_mpos.api.v1.run_report
 
 The answer's `message` has `columns` and `result` (the rows). The filters are the report's filters, as its filter bar in Desk names them. If you leave out a required filter, iVendNext refuses the call in the report's words. It also refuses a report that the retailer has switched off (*Report … is disabled*). The call accepts every HTTP method.
 
+**Ask for the rows now.** A report that is quick on your sandbox can take over 15 seconds on a chain with a large stock, once, for one person in Desk who sets no filter. iVendNext then makes it a prepared report for everybody, and leaves it so. Your service's own small read still takes a moment, so ask for it:
+
+```
+POST /api/method/ivendnext_mpos.api.v1.run_report
+  {"report_name": "Stock Projected Quantity", "filters": {"item_code": "TENT-4", "warehouse": "Boston - DR"}, "ignore_prepared_report": 1}
+```
+
+- The report runs while your service waits, with the same rights and the same rows. Give the read a time limit that fits the caller: a Desk button waits ten seconds.
+- When the read runs out of time, say what makes it shorter (fewer stores, a later date), and write nothing.
+- Never tell the retailer to untick *Prepared Report* on the report: Desk cannot save a standard report. The tick that works is **Enable Prepared Report** in *Role Permission for Page and Report*, and iVendNext sets it again at the next slow run.
+
+S54, S68, S75 and S86 read this way.
+
 ### 2. A prepared report
 
 ```
@@ -101,4 +115,5 @@ The calls behave this way on the retailer's site; iVendNext offers them under iV
 - **A sandbox site** (2026-10-21, POS 2.0.0.658, the Administrator's key): `run_report` on *Total Stock Summary* answered 4 columns and 59 rows; on *Stock Balance* (a prepared report) it answered `doc: null` before any run; `prepare_report` answered a run's name, the run was *Completed* within seconds and owned by the caller; `run_report` then read it by its filters (60 rows, 16 columns) and by its name (60 rows); a second `prepare_report` made a second run. Both runs were deleted, and their files with them. A report switched off on the site was refused.
 - **The product's tests** (2026-10-16, version 15): a caller naming another user reads that user's last run; `prepare_report` queues for a user with no report right; the three documents built from their source; `ignore_permissions` dropped from a web call.
 - **Version 16** (release 26.12.0): read in its code. `run_report` keeps `user` only for older callers and reads as the caller; a prepared report answers the caller's own last run; a named run is read when the caller queued it for the report, else with the read right on *Prepared Report*; `prepare_report` checks the report right first. The POS app's own tests read both answers, each on its version.
+- **A bench** (2026-12-28, version 16): one run of over 15 seconds moved each of four reports (*Stock Ageing*, *POS Sale Report*, *Stock Projected Quantity*, *Tender Collection Report*) to the background; the next `run_report` answered no rows, and with `ignore_prepared_report` it answered the same rows as before.
 - **Not run on a sandbox:** a call naming another user, a user with fewer rights, and a report's extra checks.

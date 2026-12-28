@@ -12,6 +12,7 @@ import copy
 import datetime
 import hashlib
 import hmac
+import http.server
 import json
 import os
 import sys
@@ -19,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "service"), HERE]
@@ -522,7 +524,6 @@ class ManyRetailers(unittest.TestCase):
 
 class ShopApi(unittest.TestCase):
     def test_a_record_name_is_one_path_segment_and_a_redirect_is_not_followed_and_a_report_is_a_form_post(self):
-        import http.server
         seen = []
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -549,6 +550,44 @@ class ShopApi(unittest.TestCase):
             self.assertEqual(seen[1][:3], ("POST", "/api/method/ivendnext_mpos.api.v1.run_report",
                                            "application/x-www-form-urlencoded"))
             self.assertIn("report_name=POS+Sale+Report", seen[1][3])
+        finally:
+            srv.shutdown()
+
+    def test_a_report_moved_to_the_background_is_run_now_and_one_too_slow_is_said_as_late(self):
+        """iVendNext moves a report to the background after one run of over 15 seconds, anyone's: ``run_report`` then answers no
+        rows, unless the call asks for them now. A report that does not answer in time wrote nothing; a save may have."""
+        slow = threading.Event()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def _r(self):
+                sent = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+                if slow.is_set():
+                    time.sleep(0.6)
+                now = sent.get("ignore_prepared_report") == ["1"]
+                b = json.dumps({"message": {"columns": [], "result": [{"a": 1}]} if now else {"prepared_report": True, "doc": None}}).encode()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                except OSError:             # the caller has gone
+                    pass
+            do_POST = do_PUT = _r
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            t = app.Tenant(f"http://127.0.0.1:{srv.server_port}", "k", "s")
+            self.assertEqual(sst._table(t.report("POS Sale Report", {}), "POS Sale Report"), [{"a": 1}])
+            slow.set()
+            with self.assertRaises(app.TenantError) as e:
+                t.report("POS Sale Report", {}, timeout=0.2)
+            self.assertTrue(str(e.exception).endswith("ran out of time"), str(e.exception))
+            with self.assertRaises(app.TenantError) as e:
+                t.update("PP SST Sell-through", "A", {}, timeout=0.2)
+            self.assertFalse(str(e.exception).endswith("ran out of time"), str(e.exception))
         finally:
             srv.shutdown()
 

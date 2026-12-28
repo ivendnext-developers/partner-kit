@@ -44,6 +44,10 @@ class ManifestTest(unittest.TestCase):
         for s in SUBS.values():
             self.assertFalse(any(k in s for k in ("enabled", "consent_given", "scope", "secret", "may_approve")))
 
+    def test_each_service_that_asks_who_sells_is_sent_the_cashier_and_no_other(self):   # from 27.1.0 it is sent only when asked for
+        self.assertEqual({k for k, s in SUBS.items() if s.get("send_cashier") == 1}, {"dispensary", "front", "dose", "doses"})
+        self.assertFalse([k for k, s in SUBS.items() if "send_customer_contact" in s])
+
     def test_the_two_till_checks_fit_one_profiles_ten_seconds_beside_the_age_check(self):
         disp, front = SUBS["dispensary"]["timeout_seconds"], SUBS["front"]["timeout_seconds"]
         self.assertLessEqual(disp + front, 10)              # the shop's checker counts them as one profile
