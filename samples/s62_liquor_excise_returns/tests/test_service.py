@@ -671,8 +671,8 @@ class ClosingTest(Presses):
 
 class PeriodTest(Presses):
     """*Check and file* waits while the return's last day (31 October) is today or later at the site."""
-    WAITS = ("Not filed: the period runs to the end of 2026-10-31, and a sale made until then belongs on this return. Press "
-             "Check and file on 2026-11-01 or later, once every till of the store has closed.", "warning")
+    WAITS = ("Not filed: the period runs to the end of 2026-10-31, and a sale made until then belongs on this return. Close "
+             "every till of the store before midnight that day, then press Check and file on 2026-11-01 or later.", "warning")
     asked = property(lambda self: sum(1 for r in self.s.reads if r[:2] == ("rows", exr.RETURN)))
 
     def moment(self, utc, today):
@@ -687,6 +687,7 @@ class PeriodTest(Presses):
                 ("2026-10-31 10:30", "2026-10-31", False, 1),          # London, at noon of the last day
                 ("2026-10-31 20:30", "2026-10-31", False, 1),          # Dubai has turned, New York has not: the site is New York's
                 ("2026-11-01 03:59", "2026-10-31", False, 1),          # a minute before midnight in New York
+                ("2026-11-01 11:59", "2026-10-31", False, 1),          # the last minute at the last clock on earth
                 ("2026-10-31 20:30", "2026-11-01", True, 1),           # the same moment, and the site is Dubai's
                 ("2026-11-01 04:00", "2026-11-01", True, 1),           # midnight in New York
                 ("2026-11-01 12:00", "2026-11-01", True, 0),           # over at every clock

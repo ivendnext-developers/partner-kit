@@ -55,7 +55,7 @@ ivn try
 
 ### 1.4.0
 
-- **A return is filed once its period is over.** Before this version **Check and file** also filed a return whose **To** was today or later, with no warning: what was sold after the press was missing from a return that is filed and locked. It now waits, writes nothing, and says the first day on which it files. The day is the site's own, which dates the sales of every store on it, one in another time zone too.
+- **A return is filed once its period is over.** Before this version **Check and file** also filed a return whose **To** was today or later, with no warning: what was sold after the press was missing from a return that is filed and locked. It now files nothing until the day after **To**, writes nothing, and says that day. The day is the site's own, which dates the sales of every store on it, one in another time zone too.
 - **Work out the return** still works while the period runs, from the books so far. A return already filed stays as it is: if it was filed early, make a new return for the same period and compare.
 - The service alone: in a copy, take `exr.py`, `service/` and `tests/` again. The manifest is unchanged, and no new right is needed: the service asks for the return itself, and only on the days when the answer depends on where the site is.
 

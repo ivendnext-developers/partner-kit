@@ -40,8 +40,9 @@ ivn try
 
 ### 0.2.0
 
-- **Each paper has its own name, in both languages.** The till prints every paper of a sale in the POS Profile's one format, so before this version an order, a payment on account, a quotation and a return without its sale all read *Tax Invoice*, and a canceled order read *Tax Credit Note*. They now read *Order*, *Payment receipt*, *Quotation*, *Return* and *Order cancellation*, and money paid back on an order reads *Refund*. The hand-over of a sale that was paid before reads *Delivery*: its tax invoice is the sale's own.
+- **Each paper has its own name, in both languages.** The till prints every paper of a sale in the POS Profile's one format, so before this version an order, a payment on account, a quotation and a return without its sale all read *Tax Invoice*, and a canceled order read *Tax Credit Note*. They now read *Order*, *Payment receipt*, *Quotation*, *Return* and *Order cancellation*, money paid back on an order reads *Refund*, and a gift card's balance paid out reads *Gift card pay-out*. The hand-over of a sale that was paid before reads *Delivery*: its tax invoice is the sale's own.
 - The hand-over of an **order** still reads *Tax Invoice*, however the order was paid: it is that order's sale. A sale's receipt and a return from its sale are unchanged, to the letter. So is an exchange without its sale that also sells something.
+- Only a *Tax Invoice* and a *Tax Credit Note* call their number *Invoice No.*; the others say *No.* A payment has no items, so it prints what was paid and no longer a total of 0.
 - The names are plain words for the paper, not tax advice. Ask a tax adviser in your market which paper a customer must get for an order or a deposit.
 
 ### 0.1.5

@@ -147,9 +147,11 @@ PAPERS = {
     "an order canceled": (dict(transaction_mode="Order", is_return=1, custom_ar_payment_total=-50.0), "Order cancellation", "إلغاء طلب"),
     "a payment on an order or a plan": (dict(transaction_mode="AR-SO", custom_ar_payment_total=60.0), "Payment receipt", "إيصال دفع"),
     "a payment on account": (dict(transaction_mode="AR / Advance Payment", custom_ar_payment_total=500.0), "Payment receipt", "إيصال دفع"),
-    "money paid back on an order": (dict(transaction_mode="AR-SO", custom_ar_payment_total=-20.0), "Refund", "استرداد"),
+    "money paid back on an order": (dict(transaction_mode="AR-SO", custom_ar_payment_total=-20.0), "Refund", "إيصال استرداد"),
     "a quotation": (dict(transaction_mode="Quotation"), "Quotation", "عرض سعر"),
-    "a return without its sale": (dict(transaction_mode="Item Return"), "Return", "مرتجع"),
+    "a return without its sale": (dict(transaction_mode="Item Return", items=[line("CASE", -1, 50.0, 5)]), "Return", "مرتجع"),
+    "an exchange without its sale, as Desk may book it": (dict(transaction_mode="Item Return", items=[line("CASE", -1, 50.0, 5), line("CABLE", 1, 20.0, 5)]), *SALE),
+    "a gift card's balance paid out": (dict(transaction_mode="Gift Certificate Cashback"), "Gift card pay-out", "صرف رصيد بطاقة هدية"),
     "the hand-over of an order": (dict(transaction_mode="Delivery"), *SALE),
     "the hand-over of a sale paid before": (dict(transaction_mode="Delivery", paid_before=1), "Delivery", "تسليم"),
 }
@@ -174,11 +176,19 @@ class Papers(unittest.TestCase):
     def test_a_till_without_the_hand_over_helper_still_prints(self):
         self.assertEqual(self.heading(PAPERS["the hand-over of a sale paid before"][0]), SALE)
 
-    def test_only_the_name_differs(self):
+    def test_only_the_name_and_the_words_beside_its_number_differ(self):
         plain = text(render(sale("standard")))
         order = sale("standard")
         order.transaction_mode = "Order"
-        self.assertEqual(text(render(order)), plain.replace(" | ".join(SALE), "Order | طلب"))
+        self.assertEqual(text(render(order)), plain.replace(" | ".join(SALE), "Order | طلب").replace("Invoice No.", "No.").replace("رقم الفاتورة", "الرقم"))
+
+    def test_a_payment_has_no_items_and_prints_what_was_paid_and_no_total(self):
+        d = sale("standard")
+        d.update(dict(transaction_mode="AR / Advance Payment", custom_ar_payment_total=500.0, items=[], taxes=[], net_total=0.0,
+                      total_taxes_and_charges=0.0, grand_total=0.0, payments=[Row(mode_of_payment="Cash", amount=500.0)]))
+        self.assertEqual(text(render(d)).splitlines()[5:], [
+            "Payment receipt | إيصال دفع |", "No. | POS-0001 | الرقم |", "Date | 2026-10-16 10:00:00 | التاريخ |",
+            "Customer | Walk-in | العميل |", "Cash | $ 500.00 | المدفوع |", "Thank you | شكراً لزيارتكم |"])
 
 
 @NEED_JINJA

@@ -162,8 +162,8 @@ def ended(to, utc: datetime.datetime) -> bool | None:
 def not_over(to) -> str:
     """Why a return whose period is still running is not filed, and the first day it can be."""
     day = date_of(to)
-    return (f"Not filed: the period runs to the end of {day.isoformat()}, and a sale made until then belongs on this return. Press "
-            f"Check and file on {(day + datetime.timedelta(days=1)).isoformat()} or later, once every till of the store has closed.")
+    return (f"Not filed: the period runs to the end of {day.isoformat()}, and a sale made until then belongs on this return. Close "
+            f"every till of the store before midnight that day, then press Check and file on {(day + datetime.timedelta(days=1)).isoformat()} or later.")
 
 
 def item_of(row: dict) -> dict:
