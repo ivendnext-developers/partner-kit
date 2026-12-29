@@ -11,7 +11,7 @@ the stock's losses, and the service behind the Desk button *Open a case* on a sa
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
 It reads with the app's own user's key (that user's rights, never the pressing user's): submitted sales (POS Invoice,
-and the lines a manual discount or a typed price marks), the drawer log, the approval requests and the offline
+the lines a manual discount or a typed price marks, those taken back with no sale, and what was paid back on an order), the drawer log, the approval requests and the offline
 approvals' log, the loyalty journal's redemptions, the POS Profiles' and tills' stores, the stores' walk-in customers, the till days an offline approval
 names, the kept voided sales, the reprint log, the stock counts and write-offs with their types and first comments, and the
 site's time zone. It writes only the app's own records: events and cases. It writes nothing to a sale.
@@ -75,6 +75,7 @@ SALE = ["name", "owner", "posting_date", "posting_time", "pos_profile", "set_war
         "customer", "grand_total", "currency", "is_return", "modified", "creation"]
 STAMP = ["discount_amount", "custom_mpos_sale_discount_pct", "custom_mpos_sale_discount_amt"]
 ORDER = ["transaction_mode", "custom_pos_recall_reference", "return_against"]
+PAID = ["transaction_mode", "return_against", "paid_amount"]
 ENTRY, ENTRY_LINE, STOCK_COUNT, COUNT_LINE = ("Stock Entry", "Stock Entry Detail", "Stock Reconciliation",
                                               "Stock Reconciliation Item")
 NOT_SET_UP = ("Loss prevention is not set up yet: no key from this site has reached it. Ask whoever looks after "
@@ -302,10 +303,14 @@ class Service:
                   kinds: set | frozenset = frozenset()) -> list[dict]:
         clean = lambda s: lpc.without_walk_in(s, walk_ins)  # noqa: E731
         if kind in (lpc.REFUND, lpc.NO_RECEIPT):
-            sales = door.rows("POS Invoice", SALE + ["return_against"],
-                              [["docstatus", "=", 1], ["is_return", "=", 1], ["modified", ">=", start]])
-            want = lpc.REFUND if kind == lpc.REFUND else lpc.NO_RECEIPT
-            return [e for s in sales for e in lpc.refund_events(clean(s), profiles) if e["kind"] == want]
+            booked = [["docstatus", "=", 1], ["modified", ">=", start]]
+            back = [(s, None) for s in door.rows("POS Invoice", SALE + PAID, booked + [["is_return", "=", 1]])]
+            back += [(s, lines) for s, lines in self.sales_with_lines(door, "transaction_mode", lpc.ITEM_RETURN, start, ["amount"])
+                     if not s.get("is_return")]
+            if kind == lpc.REFUND:
+                back += [(s, None) for s in door.rows("POS Invoice", SALE + PAID, booked + [
+                    ["transaction_mode", "=", lpc.PAY_BACK], ["paid_amount", "<", 0]])]
+            return [e for s, lines in back for e in lpc.refund_events(clean(s), profiles, lines) if e["kind"] == kind]
         if kind == lpc.VOID:
             line = [["remarks", "like", "% ×%"], ["modified", ">=", start]]       # the void line's shape, in any language
             sales = door.rows("POS Invoice", SALE + ["remarks"], [["docstatus", "=", 1]] + line) \
@@ -467,7 +472,7 @@ class Service:
         out = {}
         for r in door.rows(lpc.CASE, ["per", "cashier", "till", "store", "customer", "closed_at"],
                            [["status", "=", lpc.CLOSED], ["closed_at", ">=",
-                                                          lpc.window_start(now, max(hours, lpc.EVIDENCE_H_MAX))]]):
+                                                          lpc.window_start(now, max(hours, lpc.EVIDENCE_H_MAX) + 24)]]):
             key = (r.get("per"), r.get(lpc.PER.get(r.get("per"), "")))
             out[key] = max(out.get(key) or "", str(r.get("closed_at") or ""))
         return out
@@ -492,9 +497,9 @@ class Service:
         closed = self.last_closed(door, now, widest)
         events_of: dict = {}
 
-        def subject_events(per: str, value: str, hours: int, kind: str = "", rule: dict | None = None) -> list:
+        def subject_events(per: str, value: str, start: str, kind: str = "", rule: dict | None = None) -> list:
             field = lpc.PER[per]
-            f = [[field, "=", value], ["at", ">=", lpc.window_start(now, hours)]]
+            f = [[field, "=", value], ["at", ">=", start]]
             if kind:
                 f.append(["kind", "=", kind])
             if rule and rule.get("source"):
@@ -503,7 +508,7 @@ class Service:
                 f.append(["store", "=", rule["store"]])
             if kind in lpc.STOCK_KINDS:                 # a document canceled since is kept at 0, and counts for no rule
                 f.append(["reason", "not in", list(lpc.OUT)])
-            key = (field, value, hours, kind, (rule or {}).get("name"))
+            key = (field, value, start, kind, (rule or {}).get("name"))
             if key not in events_of:
                 events_of[key] = door.rows(lpc.EVENT, ["name", "kind", "at", "amount", "sale", "clip", "detail",
                                                        "store", "creation"], f, order_by="at asc")
@@ -513,7 +518,7 @@ class Service:
         for rule in rules:
             field = lpc.PER[rule["per"]]
             f = [["kind", "=", rule["kind"]], [field, "is", "set"],
-                 ["at", ">=", lpc.window_start(now, rule["within_hours"])]]
+                 ["at", ">=", lpc.rule_start(rule, now)]]
             if rule.get("source"):
                 f.append(["source", "=", rule["source"]])
             if rule.get("store"):
@@ -525,7 +530,7 @@ class Service:
                 value = g.get(field)
                 if not value or not lpc.met(rule, int(g.get("n") or 0), g.get("total")):
                     continue
-                events = subject_events(rule["per"], value, int(rule["within_hours"]), rule["kind"], rule)
+                events = subject_events(rule["per"], value, lpc.rule_start(rule, now), rule["kind"], rule)
                 case = cases.get((rule["per"], value))
                 events = lpc.after_close(events, closed.get((rule["per"], value)))   # never a closed case's events
                 if case is None:
@@ -545,7 +550,7 @@ class Service:
             hours = min(max([int(r["within_hours"]) for r in met_rules] or [widest]), lpc.EVIDENCE_H_MAX)
             if per == "Store" or not hours:
                 continue
-            got = subject_events(per, value, hours)
+            got = subject_events(per, value, lpc.window_start(now, hours))
             kinds = {r["kind"] for r in met_rules} | {lpc.OUTSIDE}
             if per == "Till":
                 got = [e for e in got if e.get("kind") in kinds]

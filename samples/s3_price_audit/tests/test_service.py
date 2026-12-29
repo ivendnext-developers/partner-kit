@@ -35,7 +35,8 @@ import shops  # noqa: E402
 SALE_TYPES = ("POS Invoice", "Sales Invoice")
 FIELDS = {"name", "docstatus", "posting_date", "pos_profile", "is_return", "is_consolidated", "transaction_mode",
           "custom_pos_recall_reference", "custom_sale_order_reference_number"}
-LINE_FIELDS = {"name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules", "sales_order"}
+LINE_FIELDS = {"name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules"}
+OWN_FIELDS = {"POS Invoice": {"custom_mpos_list_rate"}, "Sales Invoice": {"sales_order"}}       # on one kind of sale's line alone
 
 
 class FakeShop:
@@ -64,7 +65,7 @@ class FakeShop:
                 assert f in FIELDS, f"417 {f}"
                 return {f: rec.get(f)}
             field, _, alias = f[6:].partition(" as ")
-            assert field in LINE_FIELDS and alias, f"417 {f}"
+            assert field in LINE_FIELDS | OWN_FIELDS[dt] and alias, f"417 {f}"
             return {alias: rec["line"].get(field)}
         fields, filters = json.loads(params["fields"]), json.loads(params["filters"])
         self.asked.append((dt, fields, filters))
@@ -288,7 +289,8 @@ class Writes(unittest.TestCase):
         worker.one_pass(t, FakeFeed([ev(1, "S1"), ev(2, "I1", "invoice.booked", "Sales Invoice")]), Seen())
         lines = [f"items.{f} as line_{f}" for f in ("name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules")]
         head = ["name", "docstatus", "posting_date", "pos_profile"]
-        self.assertEqual(t.asked[0], ("POS Invoice", [*head, "transaction_mode", "is_return", "custom_pos_recall_reference", *lines],
+        self.assertEqual(t.asked[0], ("POS Invoice", [*head, "transaction_mode", "is_return", "custom_pos_recall_reference", *lines,
+                                                       "items.custom_mpos_list_rate as line_custom_mpos_list_rate"],
                                       [["name", "=", "S1"]]))
         self.assertEqual(t.asked[1], ("Sales Invoice", [*head, "is_consolidated", *lines, "items.sales_order as line_sales_order"],
                                       [["name", "=", "I1"]]))
@@ -309,6 +311,42 @@ class Writes(unittest.TestCase):
                                      ev(4, "I1", "invoice.booked", "Sales Invoice")]), Seen())
         self.assertEqual(recorded(t), ["I1-0"])
         self.assertEqual(t.db[service.DT]["I1-0"]["invoice_doctype"], "Sales Invoice")
+
+
+class TypedPrices(unittest.TestCase):
+    """A price typed at the till becomes the line's own list price; the till keeps the one it replaced beside it."""
+
+    @staticmethod
+    def typed(t, name, typed, rate=None, kept=80.0, **over):
+        t.sale(name, [("CABLE", typed, typed if rate is None else rate)], **over)
+        t.sales[("POS Invoice", name)]["items"][0]["custom_mpos_list_rate"] = kept
+
+    def found(self, *a, **k):
+        t = FakeShop(threshold=10)
+        self.typed(t, "S1", *a, **k)
+        worker.one_pass(t, FakeFeed([ev(1, "S1")]), Seen())
+        return [(r["price_list_rate"], r["charged_rate"], r["deviation_percent"]) for r in t.db.get(service.DT, {}).values()]
+
+    def test_a_low_price_typed_is_recorded_beside_the_list_price_it_replaced(self):
+        self.assertEqual(self.found(70.0), [(80.0, 70.0, 12.5)])
+
+    def test_a_typed_price_marked_down_after_is_judged_whole(self):
+        self.assertEqual(self.found(75.0, 60.0), [(80.0, 60.0, 25.0)])
+
+    def test_a_price_typed_near_or_above_the_list_is_not_recorded(self):
+        self.assertEqual(self.found(76.0), [])                       # 5 % below
+        self.assertEqual(self.found(100.0, 85.0), [])                # 100 typed over 80, then 15 % off: still above the list
+
+    def test_a_line_with_no_typed_price_keeps_its_own_list_price(self):
+        self.assertEqual(self.found(100.0, 70.0, kept=0), [(100.0, 70.0, 30.0)])
+
+    def test_a_typed_price_on_an_order_is_recorded_once(self):
+        t = FakeShop(threshold=10)
+        self.typed(t, "O1", 70.0, transaction_mode="Order")
+        self.typed(t, "O2", 70.0, transaction_mode="Order", custom_pos_recall_reference="O1")       # changed to more units
+        self.typed(t, "D1", 70.0, transaction_mode="Delivery")
+        worker.one_pass(t, FakeFeed([ev(1, "O1"), ev(2, "O2"), ev(3, "D1")]), Seen())
+        self.assertEqual(recorded(t), ["O1-0"])
 
 
 class Orders(unittest.TestCase):

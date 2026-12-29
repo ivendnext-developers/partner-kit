@@ -24,7 +24,7 @@ This recipe reads them after the sale and scores them by rules that the team wri
 2. **Give *Loss-prevention investigator*** to the loss-prevention team and the store managers (it may also change the rules). The retailer may already limit a store manager to one store with a user permission. That manager sees the cases and events of that store, and those with no store.
 3. **Change the rules** (below) to your counts, windows and scores, set *Cases go to*, and tick *Enabled*. The first pass reads back about a day.
 4. **Stock losses:** finance types *Stock losses* in Desk's search bar, for the dashboard (the totals) or the report (the list), with *Accounts Manager*, a role they hold (to open a count or a write-off from there, a stock role too). Where stores book goods they use themselves as a *Material Issue*, make a Stock Entry Type for them and tick **Not a loss** on it.
-5. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *Security system* alone, and its API key (*Generate Keys*), as below.
+5. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *Security system* alone, and its API key (*Generate Keys*), as below. The role writes events and reads none; like any Desk user's key, this one can still list the site's users by sign-in name and full name.
 
 ### Rules
 
@@ -32,9 +32,9 @@ A rule (*PP LPC Rule*) counts one kind of event for one cashier, till, store or 
 
 - **Event:** *Refund*, *Refund without receipt*, *Void*, *Manual discount*, *Price typed*, *No-sale drawer open*, *Manager approval*, *Sale voided*, *Receipt reprint*, *Comp*, *Loyalty redemption*, *Loyalty points earned*, *Count difference*, *Write-off* or *Outside event* (and for outside events, optionally, **From**: *CCTV*, *EAS*, *Alarm* or *Other*).
 - **Per:** *Cashier*, *Till*, *Store* or *Customer*.
-- **At least** events **within hours** (8: about one shift), and optionally an **Amount at least** they reach together.
+- **At least** events **within hours** (8: about one shift; *Count difference* and *Write-off* are read the night after, so they count by whole days and by the document's own date: 8 or 24 is yesterday), and optionally an **Amount at least** they reach together.
 - **Score:** added to the case once when the rule is met. The cases list sorts by score.
-- **Cases go to:** who owns a case the rule opens (e-mailed when it opens). **Store:** blank for every store, or one store to try it first.
+- **Cases go to:** who owns a case the rule opens (e-mailed when the case is theirs). **Store:** blank for every store, or one store to try it first.
 
 The pass reads only the kinds an enabled rule counts, except the two stock kinds, which it reads every night for the report. A stock loss names no person, so count those two per *Store*.
 
@@ -48,8 +48,8 @@ An event (*PP LPC Event*) is one thing that happened: its kind, where it came fr
 
 | Event | Read from |
 |---|---|
-| Refund | a submitted return sale; its amount is the refund |
-| Refund without receipt | a return that names no original sale (a second event on the same sale) |
+| Refund | a submitted return, at its total; goods taken back with no sale named (a sale whose lines are *Item Return*); money paid back on an order or a layaway plan, at the amount paid back. A canceled order or plan is a return of all its goods to the site: it counts what was paid back, and nothing where nothing was paid |
+| Refund without receipt | a return, or goods taken back, that names no original sale (a second event on the same sale) |
 | Void | each void line the till writes in a sale's remarks, in the cashier's language, within the cashier's authority or approved, and items voided before a kept sale was voided whole. An item that the customer was handing back, taken off the basket again, is none |
 | Sale voided | a sale voided whole. With *Save Voided Transaction* on (Retail Setting), the till keeps it: its total, its reason and its items. With it off, only a void that a manager approved at the till is counted, with no till, amount or items |
 | Manual discount | a sale with a whole-sale discount that the cashier gave, or lines discounted manually (one event per sale; not promotions, coupons or a Desk POS sale discount) |
@@ -115,6 +115,7 @@ POST /api/resource/PP%20LPC%20Event
 ## Limits
 
 - Events are read after the sale, on the next pass (within about a quarter of an hour). Nothing is stopped at the till: *Checkout limits* does that, and *Below list price* records each line sold below list.
+- An outside system sends its events and cannot read them back: an event names its cashier and its customer.
 - A record the site refuses to take as an event is skipped and named in the pass's log line (`failed`); a record type the app may not read is named there as `missed`.
 - A sale voided whole leaves nothing to read in three cases: *Save Voided Transaction* is off and the cashier may void a sale alone (or it is voided at the Desk POS); the last item is voided, which ends the sale; a held sale is canceled at the till, which deletes it.
 - iVendNext Handheld offers no type for goods taken out of stock, so goods a store used itself and took out there count as a loss, with the reason *See note*, or *Not given* where nobody typed one. Book them in Desk.
@@ -125,6 +126,7 @@ POST /api/resource/PP%20LPC%20Event
 ## Technical notes
 
 - The pass is a scheduled function (`app.json` `"schedule"`); `service/app.py` `pass_site` stamps closed cases, writes the events (`collect`), fills an outside event from its sale, then scores (`score`).
+- Goods taken back with no sale are no return to the site: the till books a sale (`is_return` 0) whose lines have the mode *Item Return* (`refund_events`). A canceled order's return carries the goods' whole value; what was paid back is in `paid_amount`, below 0, as on a payment (`AR-SO`) that gives money back. Its `custom_ar_payment_total` is what was collected, so a layaway plan's cancellation fee is still in it.
 - A void line is read by its shape, `<word> : <item> ×<qty> (<amount>) : <reason>…`, so the till's words in Spanish, French or Arabic read as in English.
 - The till marks the cashier's whole-sale discount in `custom_mpos_sale_discount_pct` or `custom_mpos_sale_discount_amt`. A promotion on the whole transaction sets the sale's discount, but never that mark.
 - `service/app.py` asks for the sale's fields by name (`SALE`), at a pass and at **Open a case**. The whole record would bring the customer's phone, e-mail and address.
