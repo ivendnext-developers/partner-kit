@@ -97,7 +97,7 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
   Never change the axis of a class, or of a schedule that frees a medicine: it acts on every medicine that names it. Beside *Drug register* (S41), a new schedule on the book's axis means that this variant writes no line in the book: only where the law leaves it out.
 - **A limit has return boxes too.** Every schedule must allow a return, and a fill given back. So on a schedule that only adds a limit, tick *Can be taken back once dispensed* and *A return gives the quantity back to its prescription* as the class has them.
-- A variant can also sell where it was refused: when its template frees the medicine from its item group's class.
+- ⚠ A variant with a row of its own can also sell where it was refused: when its template frees the medicine from its item group's class. If that variant must stay in the class, put the class on the variant itself.
 - Still true: on one axis one schedule counts, the variant's own before its template's. So leave the axis of a limit blank, and put a limit on the item, not on an item group, where it hides the schedules of the groups above.
 - A sale with such variants makes three more reads, side by side. Two such variants sold to a site 0.45 seconds away took 1.9 seconds, 1.7 before.
 - The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
