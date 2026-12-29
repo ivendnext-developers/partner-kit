@@ -18,6 +18,7 @@ sys.path[:0] = [HERE, os.path.join(SAMPLE, "service")]
 import app  # noqa: E402
 import loyalty  # noqa: E402
 import receipts  # noqa: E402
+import wallet  # noqa: E402
 import worker  # noqa: E402
 import shop as shop_client  # noqa: E402
 from fake_shop import sale, shop  # noqa: E402
@@ -423,6 +424,7 @@ class Renamed(unittest.TestCase):
         said = app.member_key(self.t, loyalty.Settings.load(self.t), {"context": {"customer": "C One"}}, "2026-10-02")["message"]
         self.assertIn("Silver member", said["title"])
         self.assertIn("USD 22.00 pending", said["body"])
+        self.assertEqual(wallet.Wallet(self.t, {}).member(loyalty.Settings.load(self.t), "C One")["plan"], "Silver")
 
     def test_a_new_customer_with_the_old_name_joins_and_never_earns_for_the_renamed_one(self):
         for updated in (False, True):               # not updated: the shop names the record by its customer, and that name is taken
@@ -488,13 +490,23 @@ class GroupLocked(unittest.TestCase):
 
     def test_a_customer_the_shop_refuses_is_marked_and_a_busy_shop_marks_nobody(self):
         real = self.t.save
-        for status, mark in ((500, None), (417, 1)):
+        for status, mark in ((500, None), (417, 1), (500, 1), (403, 1)):
+            if status == 403:
+                self.t.db["PP LYL Member"]["C1"].pop("group_held")
+
             def save(*a, status=status):
                 raise loyalty.ShopError(status, "refused")
             self.t.save = save
             self.assertEqual(self.night("2026-10-02"), [{"customer": "C1", "refused": status}])
             self.assertEqual(self.member(), ("Bronze", "PP LYL Bronze", mark))
         self.t.save = real
+
+    def test_the_key_promises_no_move_while_the_group_is_kept(self):
+        self.t.locked["Customer", "customer_group"] = ""
+        self.night("2026-10-02")
+        body = app.member_key(self.t, loyalty.Settings.load(self.t), {"context": {"customer": "C1"}}, "2026-10-02")["message"]["body"]
+        self.assertIn("Plan moves are on hold", body)
+        self.assertNotIn("reaches Silver", body)
 
     def test_a_walk_in_customers_group_is_never_said_to_be_back_when_it_is_not(self):
         self.t.db["PP LYL Settings"]["Default"]["walk_in_customers"] = "C1"

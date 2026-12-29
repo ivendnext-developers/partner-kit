@@ -236,7 +236,7 @@
      "fieldname": "group_held",
      "fieldtype": "Check",
      "label": "Customer group not set by the app",
-     "description": "Your site keeps this customer's group from the app: Customer Group is locked, or the customer cannot be saved. The plan stays as it is. The guide says what to do.",
+     "description": "The app could not change this customer's group, so the plan stays as it is. Let the app change Customer Group (the guide says how), or save the customer in Desk to see why it is refused.",
      "read_only": 1
     }
    ],

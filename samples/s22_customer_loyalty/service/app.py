@@ -92,6 +92,8 @@ def member_key(t, s: loyalty.Settings, body: dict, today: str) -> dict:
                 if (p.get("rank") or 0) > (plan.get("rank") or 0)), None)
     if m.get("status") == "Inactive":            # the daily moves skip an inactive member: promise none
         text += " Plan moves are stopped for this member."
+    elif int(m.get("group_held") or 0):          # nor one whose group the shop keeps: nothing moves it tomorrow either
+        text += " Plan moves are on hold for this member."
     elif nxt:
         gap = max(money.D(nxt.get("spend_threshold")) - loyalty.spend(t, s, customer, today), money.D(0))
         text += f" {s.money(gap)} more reaches {nxt['name']} (spend over the last {s.window_days} days)."
