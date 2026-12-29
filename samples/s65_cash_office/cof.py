@@ -227,11 +227,13 @@ def bankings_of(bankings: list[dict], day: str, later: set, since: str, date: st
 
 def bagged(bankings: list[dict], day: dict, later: set, held: dict) -> Decimal:
     """What a closed safe day counted that is in earlier days' bankings: its own banking is not for that money. Worked out
-    as the banking is, so one made since the day closed is in it, and one cancelled since is not. One the crew took on the
-    day's own date, after it closed, was in its count too: the day's lines say so."""
+    as the banking is, so one made since the day closed is in it, and one cancelled since is not. One the crew took after
+    the day closed was in its count too, whatever date it carries: the day's lines say so, or it was handed over after the
+    day was last saved."""
     out, waits = bankings_of(bankings, day.get("name"), later, "", str(day.get("date") or "")[:10], "", set(), held)
     seen = {x.get("source") for x in day.get("lines") or [] if x.get("source_row") == WAITS}
-    return sum((money(b.get("prepared")) for b in waits + [b for b in out if b.get("name") in seen]), ZERO)
+    after = lambda b: b.get("workflow_state") == B_HANDED and str(b.get("modified") or "") > str(day.get("modified") or "")  # noqa: E731
+    return sum((money(b.get("prepared")) for b in waits + [b for b in out if b.get("name") in seen or after(b)]), ZERO)
 
 
 def closes_of(closes: list[dict], cancelled: list[dict], held: dict, date: str) -> tuple[list[dict], dict]:
