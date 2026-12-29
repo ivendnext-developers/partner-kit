@@ -85,7 +85,7 @@ Before 1.3.0 the service knew only the customers named in the settings. A card t
 
 ## What leaves the retailer's iVendNext
 
-The service asks for the fields that its rules use, never for a whole record: of a sale, its amounts, its lines' amounts, how it was paid, and the customer's name (which it writes on the gift card) and customer group; of an order's invoice, its amounts and the order it bills, and nothing of the customer; of the gift card item, its gift card settings; of a Warehouse, its *Cash Customer*. A customer's phone, e-mail and address, and an item's cost, suppliers and customers' own codes, never reach it.
+The service asks for the fields that its rules use, never for a whole record: of a sale, its amounts, its lines' amounts, how it was paid (with the number of a gift card or store credit it was paid with, and the return that put the money on that card), and the customer's name (which it writes on the gift card) and customer group; of an order's invoice, its amounts and the order it bills, and nothing of the customer; of the gift card item, its gift card settings; of a Warehouse, its *Cash Customer*. A customer's phone, e-mail and address, and an item's cost, suppliers and customers' own codes, never reach it.
 
 ## Say it at the till (release 27.1.0 or later)
 
@@ -105,7 +105,7 @@ If you run the service yourself, it checks the call with the secret the install 
 
 - **An exchange made from its receipt keeps the card.** A size swap at the same price voided it, because the service took the return off the first sale and did not count what store credit paid on the new one. The first sale, its return and the new sale now count as one purchase (*An exchange*, above). An order's goods are the same.
 - **Loyalty points given back on a return are not taken off twice.** What points paid never counted towards the threshold, so the part of a return that goes back as points no longer lowers it.
-- Cards that an earlier version voided stay voided, unless the same purchase is exchanged again. To give one back, make a *Gift Card Balance* in Desk with the card's number and its value.
+- Cards that an earlier version voided stay voided, unless the same purchase is exchanged again. To give one back, make a *Gift Card Balance* in Desk with the card's number and its value. The app does not take such a card back again when the goods are returned later.
 - The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged, and no new right is needed.
 
 ### 1.3.1
