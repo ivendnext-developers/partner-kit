@@ -353,6 +353,24 @@ class SoldMeanwhileTest(Chain):
         self.assertEqual((len(self.shop.all("Stock Entry")), len({a["draft"] for a in self.shop.all(ags.ACTION).values()}), len(self.shop.all(ags.ACTION))), (1, 1, 2))
 
 
+class LostRightTest(Chain):
+    def test_without_read_on_item_the_night_goes_on_and_no_value_is_written_over(self):
+        self.shop.prices = [{"item_code": "DRILL", "uom": "Nos", "price_list_rate": 40, "price_list": "Retail", "currency": "USD", "valid_from": "2025-01-01"}]
+        self.shop.stores["Store A"]["custom_selling_price_list"] = "Retail"
+        self.shop.tills[0]["selling_price_list"] = "Retail"
+        self.reviewed()
+        was = self.line("Store A")["value"]
+        whole = self.shop.rows
+
+        def names_alone(doctype, *a, **k):                                    # what the door says of a list whose fields did not come
+            if doctype == "Item":
+                raise app.TenantError("GET Item -> no stock_uom: the app's role may not read it", 403)
+            return whole(doctype, *a, **k)
+        self.shop.rows = names_alone
+        out = self.reviewed()
+        self.assertEqual((was > 0, self.line("Store A")["value"], out["failed"]), (True, was, 0))
+
+
 class SentBackTest(Chain):
     def test_a_line_given_another_treatment_after_a_send_back_is_worked_out_anew(self):
         self.reviewed()

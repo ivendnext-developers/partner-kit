@@ -86,7 +86,7 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ### 0.1.3
 
-- **No shorter lead time is proposed for an item while an order of it is overdue.** An order that has not come is in none of the days, so a supplier who had just stopped delivering could read as quicker than on record, and the button would have cut the lead time. The proposal comes back once the goods have come, or the order is closed. A longer one is proposed as before.
+- **No shorter lead time is proposed for an item while an order of it is overdue.** An order that has not come is in none of the days, so a supplier who had just stopped delivering could read as quicker than on record, and the button would have cut the lead time. An order that came in part holds it back too, while it still owes goods. **Took** on the supplier says so (*1 shorter lead time held back: an order is overdue*). The proposal comes back once the goods have come, or the order is closed. A longer one is proposed as before.
 - Where a site no longer lets the app read items, the night stops and changes nothing. It took each lead time that did not come for *none typed*, and deleted the suppliers' records.
 - The manifest is unchanged: in a copy of S99, take `service/app.py` and `app.json` (it names one more file, `asked.py`).
 

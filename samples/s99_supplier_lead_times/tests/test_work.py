@@ -135,7 +135,9 @@ class NightTest(unittest.TestCase):
         milk = s.order("Brindle", 30, {"milk": 4})                                 # overdue too: a longer one is still proposed
         look(s).work()
         self.assertEqual({k: r["proposed"] for k, r in s.t[slt.CHANGE].items()}, {"milk": 16, "cream": 16})
-        self.assertEqual((s.line("Corran")["short"], s.line("Corran")["to_correct"]), (1, 0))
+        self.assertEqual((s.line("Corran")["short"], s.line("Corran")["to_correct"], s.line("Corran")["took"]),
+                         (1, 0, "6 orders took 3 to 5 days, half of them 4 or more; 1 shorter lead time held back: an order is overdue"))
+        self.assertNotIn("held back", s.line("Brindle")["took"])
         s.t[app.ORDER][late]["status"] = "Closed"                                  # the buyer waits no longer: the six stand
         look(s).work_out()
         self.assertEqual(s.change("roll")["proposed"], 5)

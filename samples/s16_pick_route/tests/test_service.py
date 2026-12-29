@@ -123,11 +123,14 @@ class ServiceTest(unittest.TestCase):
         raw = body(items={"SO-0001": sent})
         code, out = self.post(raw, signed(raw))
         self.assertEqual((code, self.tenant.tasks, out["message"]), (200, {}, {
-            "title": "Nothing to pick", "level": "warning", "body": "Nothing left to pick on SO-0001: no task made."}))
+            "title": "Nothing to pick", "level": "warning", "body": "Nothing to pick on SO-0001 (delivered, or the supplier's): no task."}))
         raw = body(names=("SO-1", "SO-2"), items={"SO-1": sent})        # from the list: the other order's task is made
         code, out = self.post(raw, signed(raw))
         self.assertEqual((code, [t["sales_order"] for t in self.tenant.tasks.values()], out["message"]["body"]),
-                         (200, ["SO-2"], "2 lines across 2 warehouses. Nothing left to pick on SO-1: no task made."))
+                         (200, ["SO-2"], "2 lines across 2 warehouses. Nothing to pick on SO-1 (delivered, or the supplier's): no task."))
+        self.assertNotIn("open_record", out)
+        raw = body(names=("SO-1", "SO-2"), items={"SO-1": sent}, key="key-0002-abcdef")
+        self.assertIn("SO-2 has another open task, PCK-00001.", self.post(raw, signed(raw))[1]["message"]["body"])     # which of the two it means
 
     def test_a_new_press_on_an_order_with_an_open_task_names_it(self):
         raw = body()
@@ -135,7 +138,7 @@ class ServiceTest(unittest.TestCase):
         raw = body(key="key-0002-abcdef")
         code, out = self.post(raw, signed(raw))
         self.assertEqual((code, len(self.tenant.tasks), out["open_record"]["name"], out["message"]["level"]), (200, 2, "PCK-00002", "warning"))
-        self.assertIn("This order has another open task, PCK-00001.", out["message"]["body"])
+        self.assertIn("SO-0001 has another open task, PCK-00001.", out["message"]["body"])
         for t in self.tenant.tasks.values():
             t["status"] = "Picked"
         raw = body(key="key-0003-abcdef")                               # both picked: nothing to say

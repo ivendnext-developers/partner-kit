@@ -52,6 +52,7 @@ CANARIES = [
     ("a message that fits", A, "if len(body) + len(s) + 1 <= BODY:", "if True:", W + "test_the_words_of_a_press"),
     # the night
     ("an overdue order holds a shorter one back", S, "if p and i in overdue and p.days < record[i]:", "if False:", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
+    ("the supplier says what is held back", S, "back[p.supplier] = back.get(p.supplier, 0) + 1", "pass", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
     ("a longer one goes on", S, "if p and i in overdue and p.days < record[i]:", "if p and i in overdue:", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
     ("a closed order is waited for no more", S, 'for o in owing if o["status"] != "Closed"}', "for o in owing}", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
     ("a lost right stops the night", S, "if gone := left_out(got, fields):", "if gone := []:", N + "test_a_right_the_app_has_lost_stops_the_night_and_deletes_nothing"),

@@ -96,13 +96,12 @@ def answer(tasks: list[dict], names: list[str], already: dict | None = None, not
     already, nothing = already or {}, nothing or []
     said = [f"{summary(tasks)}."] if tasks else []
     if nothing:
-        said.append(f"Nothing left to pick on {named(nothing)}: no task made.")
-    if already and len(tasks) == 1:
-        said.append(f"This order has another open task, {next(iter(already.values()))}. Set the one you do not need to "
-                    "Picked, or the goods are picked twice.")
+        said.append(f"Nothing to pick on {named(nothing)} (delivered, or the supplier's): no task.")
+    if len(already) == 1:
+        (order, task), = already.items()
+        said.append(f"{order} has another open task, {task}. Set the spare one to Picked, or goods may be picked twice.")
     elif already:
-        said.append(f"Already had an open task: {named(list(already))}. Set the ones you do not need to Picked, or the "
-                    "goods are picked twice.")
+        said.append(f"Already had an open task: {named(list(already))}. Set the spare ones to Picked, or goods may be picked twice.")
     title = "Nothing to pick" if not tasks else "Route assigned" if len(tasks) == 1 else f"{len(tasks)} routes assigned"
     body = " ".join(said)
     out = {"message": {"title": title, "body": body if len(body) <= BODY_MAX else body[:BODY_MAX - 1] + "…", "level": "warning" if already or nothing else "success"}}

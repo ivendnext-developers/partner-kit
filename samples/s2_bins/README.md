@@ -45,7 +45,7 @@ ivn try
 
 ### 1.2.0
 
-- **A bin that moves takes what is in it along.** *Where is it?* found each record by the **Location** it took from its bin when it was last saved, so after a bin or an aisle moved to the back room, or to another store, the key went on naming the old place until every record in it was changed and saved. It now reads the bin's own aisle, and that aisle's location, at each press, in as many reads as before. The app's role reads aisles and bins for it (the sample's manifest gave it that already; the App library's *Bin locations* adds it in 1.2.0, and a site that has not updated is answered as before). Manifest 0.2.0: a help text on the record's *Location* alone.
+- **A bin that moves takes what is in it along.** *Where is it?* found each record by the **Location** it took from its bin when it was last saved, so after a bin or an aisle moved to the back room, or to another store, the key went on naming the old place until every record in it was changed and saved. It now reads the bin's own aisle, and that aisle's location, at each press, in as many reads as before. The app's role reads aisles and bins for it (the sample's manifest gave it that already; the App library's *Bin locations* adds it in 1.2.0, and a site that has not updated is answered as before). Manifest 0.2.0: a help text on the record's *Location* alone. This is the hosted key (`service/where.py`). The local service (`service/bins.py`) still goes by the place written on each record when it was made.
 
 ### 1.1.7
 

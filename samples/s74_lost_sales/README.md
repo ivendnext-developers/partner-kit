@@ -5,8 +5,8 @@ This app shows which items customers asked for and left without, store by store 
 With this app, a buyer makes a **Lost sales** run in iVendNext Desk and presses **Work out lost sales**. The app writes one line per store, week and item, each once: the latest run's count.
 
 - **Times asked:** the *Not today* taps, and **Of which, no sale open**;
-- **On hand now**, **On order** and **Requested:** what the store could still sell of the item today, as the till counts it, and what is on its way;
-- **None here** when the store has none on hand.
+- **On hand now:** what the store could still sell of the item today, as the till counts it. **On order** and **Requested:** what has been ordered or asked for and has not arrived;
+- **None here** when the store has none left to sell.
 
 A run left blank covers the last four whole weeks and every store. The app works out one store after another while the press lasts, and says how many stores are left. Every 15 minutes it carries on by itself, so the buyer presses once and the run reads **Done** when it is. Each line is its own record, so a store manager limited to their store sees only that store's lines, and the report lists each store, week and item once.
 
@@ -43,7 +43,7 @@ What the app's role may do, and no more:
 - on the app's record types, read and write the runs, and read, write, make and delete the lines (`permissions` in `manifest.json`). A Stock Manager may delete a wrong run and its lines; a Stock User deletes nothing;
 - from `role_rights`, read POS Invoice, POS Opening Entry, POS Profile, Warehouse, Item, Bin and System Settings (the site's first day of the week and time zone).
 
-It reads each sale's date, till, mode, return mark and lost-sale items, each POS day's date, till and lost-sale items, the asked items' name and group, and the stores' stock of them. It reads no customer and no amount, and posts nothing.
+It reads each sale's date, till, mode, return mark and lost-sale items, each POS day's date, till and lost-sale items, the asked items' name and group, the stores' stock of them, and the quantities of them that the tills sold and the stock record still holds. It reads no customer and no amount, and posts nothing.
 
 ## Run it
 
@@ -99,7 +99,7 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 
 ### 0.1.1
 
-- **On hand now** and **None here** count as the till does. They read the stock record alone, so where a company posts its till sales at the day's close, a run made that afternoon read an item sold out since the morning as in stock; so did units held for orders (*Reserve Stock for Orders*) and goods paid for and not collected. All of these now come off. Where each sale posts at once and no stock is reserved, nothing changes. The manifest is unchanged: in a copy of S74, take `lsr.py` and `service/app.py`.
+- **On hand now** and **None here** count as the till does. Before, they read the stock record alone. An item sold out since the morning still showed as in stock where a company posts its till sales at the day's close, and so did units reserved for orders (*Reserve Stock for Orders*) and goods paid for and not yet collected. All of these now come off. Where each sale posts at once and no stock is reserved, nothing changes. The manifest is unchanged: in a copy of S74, take `lsr.py` and `service/app.py`.
 
 ### 0.1.0
 

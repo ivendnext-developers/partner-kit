@@ -5,7 +5,7 @@
  "title": "Assign pick route",
  "version": "0.3.0",
  "publisher": "Partner Programme sample",
- "description": "A button on a submitted Sales Order, Assign pick route, that a stock user presses in Desk. The partner's service receives the order's lines, creates a pick task (this app's own record type, listed under the order) for what is left to deliver of them, over the record API with its own key, and answers: the task opens. Lines that the supplier delivers to the customer are left out. The picker gets a bell in Desk. Nothing on the order changes. Every right a role has is written out (read, write, create, delete, report, export, share, print, email): a permission row that leaves one out gets it ON. The install makes the role PP PCK Integration (read and create on the pick task); the install gives it to the app's own user, which a service serving many shops is handed by the site after the install or an update (Connect again only if the site could not reach the app, or a key was lost or changed).  allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "A button on a submitted Sales Order, Assign pick route, that a stock user presses in Desk. The partner's service receives the order's lines, creates a pick task (this app's own record type, listed under the order) for what is left to deliver of them, over the record API with its own key, and answers: the task opens. Lines that the supplier delivers to the customer are left out. The picker gets a bell in Desk. Nothing on the order changes. Every right a role has is written out (read, write, create, delete, report, export, share, print, email): a permission row that leaves one out gets it ON. The install makes the role PP PCK Integration (read and create on the pick task); the install gives it to the app's own user, which a service serving many retailers is handed by the site after the install or an update (Connect again only if the site could not reach the app, or a key was lost or changed).  allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": ["https://host.docker.internal:8125/press/route"],
  "doctypes": [
   {
@@ -30,7 +30,7 @@
     {"fieldname": "picker", "fieldtype": "Link", "label": "Picker", "options": "User", "reqd": 1, "in_list_view": 1},
     {"fieldname": "priority", "fieldtype": "Select", "label": "Priority", "options": "Normal\nUrgent", "default": "Normal", "in_list_view": 1},
     {"fieldname": "pick_by", "fieldtype": "Date", "label": "Pick by"},
-    {"fieldname": "status", "fieldtype": "Select", "label": "Status", "options": "Open\nPicked", "default": "Open", "in_list_view": 1, "in_standard_filter": 1, "description": "Set it to Picked when the goods are collected."},
+    {"fieldname": "status", "fieldtype": "Select", "label": "Status", "options": "Open\nPicked", "default": "Open", "in_list_view": 1, "in_standard_filter": 1, "description": "Set it to Picked when the goods are collected, or when another task has them."},
     {"fieldname": "press_key", "fieldtype": "Data", "label": "Press key", "read_only": 1},
     {"fieldname": "lines", "fieldtype": "Table", "label": "Lines", "options": "PP PCK Pick Task Line", "description": "What was left to deliver when the button was pressed. A change to the order after that is not in it."}
    ],

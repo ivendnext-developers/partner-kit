@@ -36,7 +36,7 @@ DRAFT, WORKING, DONE = "Draft", "Working", "Done"     # the run's Status, set on
 SALE_MODES = ["Sale", "Order"]  # a customer asking at the counter; a quote, a delivery or a return is not
 WEEKS = 4                       # a run with no dates: the last four whole weeks
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
-CHUNK_BYTES = 2000              # an `in` list's JSON stays under this, so a request line stays small (S72's)
+CHUNK_BYTES = 1500              # an `in` list's JSON stays under this: the longest read of what the tills hold then fits the site's 4,094 bytes
 DAYS = {"Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3, "Friday": 4, "Saturday": 5, "Sunday": 6}
 DEFAULT_FIRST_DAY = "Sunday"    # the site's own default when System Settings names no first day
 
@@ -188,7 +188,7 @@ def lines(run: str, store: str, counts: dict, items: list, bins: list, sold: lis
     out = []
     for (week, item), (asked, no_sale) in sorted(counts.items(), key=lambda kv: (kv[0][0], -kv[1][0], kv[0][1])):
         it, b = names.get(item) or {}, stock.get(item) or {}
-        on_hand = round(_num(b.get("actual_qty")) - _num(b.get("reserved_stock")) - off.get(item, 0), 6)
+        on_hand = round(_num(b.get("actual_qty")) - _num(b.get("reserved_stock")) - (off.get(item, 0) if b else 0), 6)     # a set has no stock record: its parts are what is held
         out.append({"run": run, "store": store, "week": week.isoformat(), "item": item,
                     "item_name": _text(it.get("item_name")) or item, "item_group": _text(it.get("item_group")) or None,
                     "times_asked": asked, "no_sale_open": no_sale, "on_hand": on_hand,

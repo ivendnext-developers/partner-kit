@@ -451,13 +451,14 @@ class Look:
 
         names = {who: name for who, name in names.items() if who in theirs or who in short}
         did = {"suppliers": len(names), "to_correct": 0, "written": 0}
-        want: dict = {}
+        want, back = {}, {}                       # ``back``: {supplier: its shorter lead times that an overdue order holds back}
         for i in set(own) | set(rows):
             p = slt.proposal(record[i], own[i], all_goods, names) if i in own else None
             if p and not typed[i] and p.days < usual:
                 p = None                          # none typed: the usual one serves, and is long enough
             if p and i in overdue and p.days < record[i]:
-                p = None                          # its supplier may be in trouble: no shorter one until the order has come or is closed
+                back[p.supplier] = back.get(p.supplier, 0) + 1
+                p = None                          # its supplier may be in trouble: no shorter one until the order has come whole or is closed
             if p and not typed[i]:
                 p = p._replace(why=f"{p.why} No lead time is typed on the item: {slt.many(usual, 'day')} {'is' if usual == 1 else 'are'} used.")
             row, style = rows.get(i), None
@@ -493,7 +494,7 @@ class Look:
         bodies = {}
         for who, name in names.items():
             rec = slt.most(record[i] for i in brought[who])
-            s = slt.summary(theirs.get(who, []), rec)
+            s = slt.summary(theirs.get(who, []), rec, back.get(who, 0))
             here = listed.get(who, {})
             for po, o in short.get(who, {}).items():
                 mine = [d for (p_, _, _), d in here.items() if p_ == po]

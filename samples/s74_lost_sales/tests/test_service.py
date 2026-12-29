@@ -259,6 +259,28 @@ class StockTest(Base):
             rung("TV", 3, docstatus=0)), {(10, 0)})
 
 
+    def test_a_set_reads_none_never_less_than_none(self):
+        """A set has no stock record of its own; the till sold two of the kettle set today, one kettle in each."""
+        self.shop.rung = [rung("Kettle", 2)]                                  # Kettle: asked for, and no row in the stock record
+        self.press()
+        self.assertEqual({(x["on_hand"], x["none_here"]) for x in self.shop.lines.values() if x["item"] == "Kettle"}, {(0, 1)})
+
+    def test_every_address_stays_under_the_sites_limit(self):
+        """A store with 400 different items asked for: short codes make the longest addresses, since each costs its quotes and comma."""
+        door, longest = app.Tenant("https://a-retailer-with-a-long-name.ivendnext.com", "k", "s"), []
+
+        def seen(method, url, what, body, timeout):
+            u = app.urllib.parse.urlsplit(url)
+            longest.append(len(f"{method} {u.path}?{u.query} HTTP/1.1"))
+            return {"data": []}
+        door._open = seen
+        for digits in (4, 5, 6, 7, 13):
+            for c in lsr.chunks([str(10 ** (digits - 1) + i) for i in range(400)]):
+                for read in app.held_by_tills(door.rows, c, ["Westgate Mall Store in a long street - ABC"]):
+                    read()
+        self.assertLess(max(longest), 4094)
+
+
 class ServiceTest(Base):
     def test_s1_a_blank_run_works_out_every_store_over_the_last_four_whole_weeks(self):
         code, ans = self.press()
