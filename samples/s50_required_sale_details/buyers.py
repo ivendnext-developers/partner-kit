@@ -1,6 +1,6 @@
 """S50 — *Account buyers*: who may buy on a customer's account (no framework, no network), shared by the service and its tests.
 
-The retailer keeps one record per account customer (``<prefix> Account Buyers``, named by the customer) with a row for each
+The retailer keeps one record per account customer (``<prefix> Account Buyers``, found by its customer) with a row for each
 person who may buy on that account: a name, and if the retailer wants them a number, a last day and a largest sale. The
 cashier types the buyer's name or number in the sale detail the retailer chose (``<prefix> Account Buyers Settings``,
 *Buyer is typed in*). ``judge`` answers for a sale to a customer who has a record, at a till that offers a payment method of

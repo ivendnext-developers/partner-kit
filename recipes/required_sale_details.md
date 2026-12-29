@@ -21,7 +21,7 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 ## Rules
 
 1. **Declare the rule and the check** in your manifest (`samples/s50_required_sale_details/manifest.json`):
-   - a record type `<PREFIX> Rule`, one record for each customer group, named by it (`"autoname": "field:customer_group"`, a **Link** to *Customer Group*, unique). Its fields:
+   - a record type `<PREFIX> Rule`, one record for each customer group (a **Link** to *Customer Group*, unique). Number the records and head them with their group (`"title_field": "customer_group"`, and in `property_setters` an `autoname` of `format:RULE-{#####}`; in the sample the type still says `field:customer_group`, because an update cannot change what a type was first installed with, and the setter wins), and find a rule by its *Customer Group*, never by its name: a record type named by a field writes its own name back into that field at each save, so after a retailer renames a group, the next save would take the rule off it. Its fields:
      - *Switched on*;
      - the sale details needed (a **Table** of `<PREFIX> Rule Detail`, each a **Link** to *Sale Attribute*);
      - the POS Profiles where it applies (a **Table** of `<PREFIX> Rule Profile`, each a **Link** to *POS Profile*);
@@ -49,7 +49,7 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 An account customer gives the retailer a list of the people who may buy on its account. At Checkout the till leaves **On Account** out unless the buyer named on the sale is on that customer's list; cash and cards stay. The buyer is a sale detail like any other, so the sale keeps the name or number that the cashier typed.
 
 **What the retailer keeps:**
-- one *Account buyers* record (`<PREFIX> Account Buyers`) for each customer that sends a list, named by the customer, with a row for each person: *Name*, and if wanted *Number*, *Until* (the last day) and *Largest sale*. The clerk pastes the rows from Excel (the people only, not the heading row). A customer with no record buys as before. A record with no rows means that nobody may buy;
+- one *Account buyers* record (`<PREFIX> Account Buyers`) for each customer that sends a list, with a row for each person: *Name*, and if wanted *Number*, *Until* (the last day) and *Largest sale*. The clerk pastes the rows from Excel (the people only, not the heading row). A customer with no record buys as before. A record with no rows means that nobody may buy;
 - *Account buyers settings* (`<PREFIX> Account Buyers Settings`), one field: the sale detail that the buyer is typed in. Empty after the install, and while it is empty nothing is checked.
 
 **What the cashier sees**, when a customer with a list is on the sale (`buyers.py`, `judge`):
@@ -72,7 +72,7 @@ If the till offers nothing but **On Account**, the sale is refused with the same
 **Build it like this:**
 
 1. **Leave out only methods that this till offers.** Read every *Mode of Payment* of type *On Account*, and name those in the call's `offered_tenders`. One name the till does not offer voids your whole answer, and the down answer leaves **On Account** open.
-2. **Read the list by its *Customer* field,** never by the record's name: a renamed customer's record keeps its old name. Give your prefix a plain name in `translations` too: it is the heading of your app's own left menu. Use no row that names another customer.
+2. **Read the list by its *Customer* field,** never by the record's name: a renamed customer's record keeps its own name. Number and head these records as you do the rules (`format:BUYERS-{#####}`, `"title_field": "customer"`), or the next save after a rename takes the list off the customer. Give your prefix a plain name in `translations` too: it is the heading of your app's own left menu. Use no row that names another customer.
 3. **Compare whole texts,** tidied the same way on both sides: spaces, capitals and invisible marks do not count; an accent does, and *0042* is not *42*. Accept nothing near. Two rows that match stop the sale on account: your service cannot tell which person it is.
 4. **Count the last day on the store's own calendar:** the **Time Zone** on its Warehouse, else the site's. *System Settings* is read whole or not at all, so do not ask for a right on it: give your own settings record a hidden **Link** to it with that default, and a read-only field with `fetch_from` `site.time_zone`. iVendNext fills the field each time the record is saved. Compare the largest sale with `totals.grand_minor`.
 5. **Read the list at each such sale and never keep it,** so a person taken off it cannot buy at the next Checkout. Keep for a minute only which customers have a list: a customer's first list takes up to a minute to count. Measured on our bench: a list of 1,000 people, ten tills at once, answered in 0.1 s at the median and 1.6 s at the slowest, of the 3 s the till waits.

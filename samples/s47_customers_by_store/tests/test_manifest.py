@@ -33,10 +33,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sub["key"], app.KEY)
         self.assertEqual(MANIFEST["allowed_urls"], [sub["endpoint_url"]])
 
-    def test_one_rule_per_group_named_by_it_with_the_fields_the_service_reads(self):
+    def test_one_rule_per_group_with_the_fields_the_service_reads(self):
         import storerules
         rule = TYPES[MANIFEST["prefix"] + " Rule"]
-        self.assertEqual(rule["autoname"], "field:customer_group")
+        self.assertEqual(rule["autoname"], "field:customer_group")     # as first listed: see the rename test
         fields = {f["fieldname"]: f for f in rule["fields"]}
         g = fields["customer_group"]
         self.assertEqual((g["options"], g["unique"], g["reqd"]), ("Customer Group", 1, 1))
@@ -64,8 +64,16 @@ class ManifestTest(unittest.TestCase):
         (reg,) = MANIFEST["registered_applications"]
         self.assertLessEqual(len(reg["description"]), 140)
 
+    def test_a_group_renamed_in_desk_keeps_its_rule(self):
+        """A type named by a field writes the record's own name back over that field at each save: after a rename, the first save would point
+        the rule at the old name, and the till would stop asking for it. An update cannot change ``autoname`` on the type, so a property
+        setter does. The screen shows the group, never the number."""
+        kind = MANIFEST["prefix"] + " Rule"
+        (ps,) = [x for x in MANIFEST["property_setters"] if x["doc_type"] == kind and x["property"] == "autoname"]
+        self.assertEqual((ps["value"], ps["property_type"], TYPES[kind]["title_field"]), ("format:RULE-{#####}", "Data", "customer_group"))
+
     def test_the_rule_record_type_opens_its_help(self):
-        (ps,) = MANIFEST["property_setters"]
+        (ps,) = [x for x in MANIFEST["property_setters"] if x["property"] != "autoname"]
         self.assertEqual((ps["doc_type"], ps["property"]), (MANIFEST["prefix"] + " Rule", "documentation"))
         self.assertTrue(ps["value"].startswith("https://") and ps["value"].endswith("#rules"))
 
@@ -82,6 +90,7 @@ class ManifestTest(unittest.TestCase):
             names |= {p["role"] for p in d.get("permissions", []) if not p["role"].endswith(" Integration")}
         (en,) = [t["words"] for t in m["translations"] if t["language"] == "en"]
         self.assertEqual(sorted(n for n in names if n.startswith(m["prefix"]) and n not in en), [])
+        self.assertEqual(en.get(m["prefix"]), m["title"])       # the heading of the app's own menu
         self.assertTrue(all(w and not w.startswith(m["prefix"]) for w in en.values()))
 
 
