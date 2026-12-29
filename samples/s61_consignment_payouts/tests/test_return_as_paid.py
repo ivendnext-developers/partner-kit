@@ -184,6 +184,18 @@ class TheDayOfADraft(Base):
                 self.assertIn(consign.day_words(TODAY - datetime.timedelta(days=n)) + ", the day this draft is dated", words)
             self.assertIn("Paid: 40.00", self.pay(p["name"]))
 
+    def test_d7_a_draft_the_clerk_already_paid_from_stays_as_it_was_paid(self):
+        self.ring(T, "S1", 1, day=days_ago(1))
+        _words, p = self.ask()
+        self.older(p, 1)
+        p.update(paid_with="Cash", paid_on=days_ago(1))                         # 40.00 handed over yesterday
+        self.ring(T, "S2", 1, day=days_ago(0))
+        words, p = self.ask()
+        self.assertEqual((p["up_to"], p["payout_total"]), (days_ago(1), 40.0))
+        self.assertIn("the day this draft is dated", words)
+        self.assertIn("Paid: 40.00", self.pay(p["name"]))
+        self.assertEqual(self.ask()[1]["payout_total"], 40.0)                  # the new sale, on the next one
+
     def test_d4_a_draft_a_person_made_keeps_its_day(self):
         self.s.payout("P-9", consignor="C1", up_to=days_ago(4), owner="back@shop.example", creation=days_ago(4) + " 09:00:00")
         self.ring(T, "S1", 2, day=days_ago(1))

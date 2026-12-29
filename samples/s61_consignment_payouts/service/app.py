@@ -643,9 +643,10 @@ class Service:
         p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
         if not p.get("company"):
             return _warning(NO_COMPANY)
-        # 1.6.3: a draft this button made and dated itself counts up to today again; a day a person gave it is theirs
+        # 1.6.3: a draft this button made and dated itself counts up to today again; a day a person gave it is theirs, and one
+        # with Paid with filled is what the consignor was handed: a sale since waits for the next payout
         today = datetime.date.today()
-        if not drafts or consign.dated_by_the_button(p):
+        if not drafts or (consign.dated_by_the_button(p) and not p.get("paid_with")):
             p.update(up_to=max(str(p["up_to"])[:10], today.isoformat()), _asked=True)
         try:
             said = self.work(door, p, user, t0)

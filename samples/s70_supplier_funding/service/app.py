@@ -375,7 +375,7 @@ class Service:
             TILL, [f"{item} as item"], SOLD + [["is_return", "=", 0], [ROW, "promotion_name", "=", promo["name"]]]
             + self.days((promo["start"], min(promo["end"], upto))), timeout=t.left(), group_by=item)} - {""}
 
-    def notes(self, door, name: str, got: dict, promo: dict, items: list, funded: list, stores: list, t: Clock) -> dict:
+    def notes(self, door, name: str, got: dict, promo: dict, items: list, terms: dict, stores: list, t: Clock) -> dict:
         """What to settle before the claim goes (``spf.notes_of``): the goods back with no sale named, and who else bills this promotion."""
         store = _c(TILL, "set_warehouse")       # the till's own store: a returned line may go to a store for returns
         fundings, *loose = self.together([
@@ -383,9 +383,9 @@ class Service:
                               [["promotion", "=", promo["name"]]], timeout=t.left())]
             + [lambda c=c: door.rows(TILL, [f"{store} as store", f"sum({_c(TILL_LINE, 'qty')}) as units"],
                                      SOLD + [["is_return", "=", 0], [TILL_LINE, "qty", "<", 0], [TILL_LINE, "item_code", "in", c]]
-                                     + self.days((promo["start"], promo["end"])), timeout=t.left(), group_by=store) for c in chunks(items)])
+                                     + self.days((promo["start"], promo["end"])), timeout=t.left(), group_by=store) for c in chunks(items) if terms["basis"] != spf.FIXED])     # a fixed sum does not change with returns
         own = got["master"].get(PROMOTED_BY) if spf._num(got["master"].get(PROMOTED_SHARE)) > 0 else ""
-        return spf.notes_of([r for rows in loose for r in rows], fundings, name, funded, stores, spf._text(own))
+        return spf.notes_of([r for rows in loose for r in rows], fundings, name, terms["items"], stores, spf._text(own))
 
     def changes(self, door, since: datetime.date, t: Clock, until: datetime.date | None = None) -> list:
         """The till's orders that replace another (a change books a new order naming the old one), since ``since``."""
@@ -782,7 +782,7 @@ class Service:
             lambda: door.doc(spf.FUNDING, doc["like_funding"], timeout=t.left()) if doc.get("like_funding") else None,
             lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
             lambda: self.tried(lambda: self.a_year_ago(door, promo, goods, stores, today, spare)) if more and not early else None,
-            lambda: self.notes(door, name, got, promo, items, terms["items"], stores, t) if ended and agreed and terms["basis"] != spf.OWN else {},
+            lambda: self.notes(door, name, got, promo, items, terms, stores, t) if ended and agreed and terms["basis"] != spf.OWN else {},
         ])
         claim = spf.claim_of(terms, sold["rows"], sold["back"], items)
         kept = set(self.currencies(door, companies, stores, t).values())

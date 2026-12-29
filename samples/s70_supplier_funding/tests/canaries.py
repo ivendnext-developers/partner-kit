@@ -43,6 +43,7 @@ CANARIES = [
     ("a replaced order takes its pieces out", D, '"stock": sign * _num(x.get("qty") if x.get("stock") is None else x["stock"])', '"stock": sign * _num(x.get("qty"))', U + "test_u2_a_replaced_order_takes_its_pieces_out"),
     ("goods back elsewhere are not this promotion's", D, 'for r in loose if not stores or _text(r.get("store")) in stores)', "for r in loose)", BG + "test_n1_goods_back_with_no_sale_named_are_said_and_not_taken_off"),
     ("goods back count at the till that took them", S, 'store = _c(TILL, "set_warehouse")', 'store = _c(TILL_LINE, "warehouse")', BG + "test_n1_goods_back_with_no_sale_named_are_said_and_not_taken_off"),
+    ("a fixed sum asks nothing of returns", S, ' if terms["basis"] != spf.FIXED])', "])", BG + "test_n9_a_fixed_sum_says_nothing_of_goods_that_came_back"),
     ("a funding is not named beside itself", D, 'if _text(r.get("name")) != mine and r.get("status")', 'if r.get("status")', BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),
     ("one not agreed bills nobody", D, ' and r.get("status") in (AGREED_TERMS, ENDED)', "", BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),
     ("our own promotion bills nobody", D, ' and r.get("basis") in BASES:', ":", BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),

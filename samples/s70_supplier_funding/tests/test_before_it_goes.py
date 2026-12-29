@@ -203,6 +203,12 @@ class BeforeItGoes(Base):
         self.assertIn(want[:-1], said)
         self.assertIn(want, self.send()[0])
 
+    def test_n9_a_fixed_sum_says_nothing_of_goods_that_came_back(self):
+        self.shop.fundings["SPF-1"].update(basis=spf.FIXED, fixed_sum=90)
+        self.shop.loose = [{"store": A, "units": -3}]
+        said, _ = self.press()
+        self.assertEqual((self.claim["claim_amount"], self.claim["loose_units"], "came back" in said), (90.0, 0.0, False))
+
     def test_n5_our_own_promotion_and_one_still_running_ask_nothing_more(self):
         self.shop.fundings["SPF-1"].update(basis=spf.OWN)
         self.press()
