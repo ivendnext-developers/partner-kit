@@ -79,9 +79,9 @@ class FakeShop:
         return self.payouts[name]
 
     def sale(self, typ, name, lines, company="Shop Co", day="2026-10-10", docstatus=1, is_return=0, consolidated=0,
-             made=None, qty=1, conversion_rate=1, return_against=None, stock_qty=None, changed=None, mode=None, of=None):
+             made=None, qty=1, conversion_rate=1, return_against=None, stock_qty=None, changed=None, mode=None, of=None, order=None):
         """``mode``: a till sale's ``transaction_mode`` (*Order*, *Delivery*, …; none: an ordinary sale). ``of``: ``{line: the
-        sale's or the order's line it is of}`` (a return's, a hand-over's)."""
+        sale's or the order's line it is of}`` (a return's, a hand-over's). ``order``: ``{line: its Sales Order's line}``."""
         self.heads[typ].append({"name": name, "docstatus": docstatus, "company": company, "posting_date": day,
                                 "is_return": is_return, "is_consolidated": consolidated, "return_against": return_against,
                                 "modified": TODAY + " 10:00:00",            # a cancel later rewrites it: today too
@@ -89,9 +89,9 @@ class FakeShop:
         for i, (row, item, amount) in enumerate(lines):
             n = -qty if is_return else qty
             units = n if stock_qty is None else (-stock_qty if is_return else stock_qty)
-            self.lines[typ].append({"name": row, "parent": name, "item_code": item, "item_name": item.title(),
+            self.lines[typ].append({"name": row, "parent": name, "docstatus": docstatus, "item_code": item, "item_name": item.title(),
                                     "qty": n, "stock_qty": units, "base_net_amount": amount,
-                                    "pos_invoice_item": (of or {}).get(row),
+                                    "pos_invoice_item": (of or {}).get(row), "so_detail": (order or {}).get(row),
                                     "creation": (made or TODAY) + " 10:00:00",
                                     "modified": (changed or made or TODAY) + " 10:00:00"})
 
@@ -169,7 +169,8 @@ class FakeShop:
             raise TenantError("mandatory", 417, "MandatoryError")
         name = f"CSG-P-{len(self.payouts) + 100:05d}"
         self.writes.append(("insert", name, copy.deepcopy(body)))
-        return copy.deepcopy(self.payout(name, consignor=body["consignor"], company=company, up_to=body["up_to"]))
+        return copy.deepcopy(self.payout(name, consignor=body["consignor"], company=company, up_to=body["up_to"],
+                                         owner=self.user, creation=self.stamp()))
 
     def update(self, doctype, name, body):
         self._tick()

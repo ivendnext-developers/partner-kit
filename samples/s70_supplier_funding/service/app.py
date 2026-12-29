@@ -111,6 +111,7 @@ USED, GIVEN, LEDGER = "Transaction Coupon", "Coupon Detail", "Coupon Ledger"
 GENERAL = [["customer", "is", "not set"], ["supplier", "is", "not set"], ["batch_no", "is", "not set"]]
 PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "packing_unit", "valid_from", "valid_upto", "currency"]
 STORE_LIST = "custom_selling_price_list"
+PROMOTED_BY, PROMOTED_SHARE = "custom_mpos_funding_supplier", "custom_mpos_funding_share"      # the promotion's own Supplier Funding
 WALK_IN = "custom_cash_customer"    # the account a store's sales with no customer are booked on
 WHOLE_PRICE = SOLD + [["is_return", "=", 0], ["discount_amount", "=", 0]]
 TAX_DAYS, TAX_FAR, TAX_SALES = 7, 90, 100   # the days whose share of tax is read; those for the goods that did not sell in them; and,
@@ -367,6 +368,25 @@ class Service:
                   for c in chunks(sorted(items))] if items else []
         return {r["name"]: r for rows in self.together(calls) for r in rows if r.get("name")}
 
+    def given(self, door, promo: dict, upto: datetime.date, t: Clock) -> set:
+        """The items the till gave the promotion on in its days, whatever the promotion holds now (0.11)."""
+        item = _c(ROW, "item_code")
+        return {spf._text(r.get("item")) for r in door.rows(
+            TILL, [f"{item} as item"], SOLD + [["is_return", "=", 0], [ROW, "promotion_name", "=", promo["name"]]]
+            + self.days((promo["start"], min(promo["end"], upto))), timeout=t.left(), group_by=item)} - {""}
+
+    def notes(self, door, name: str, got: dict, promo: dict, items: list, terms: dict, stores: list, t: Clock) -> dict:
+        """What to settle before the claim goes (``spf.notes_of``): the goods back with no sale named, and who else bills this promotion."""
+        store = _c(TILL, "set_warehouse")       # the till's own store: a returned line may go to a store for returns
+        fundings, *loose = self.together([
+            lambda: door.rows(spf.FUNDING, ["name", "supplier", "basis", "status", f"{_c(spf.FUNDED_ITEM, 'item')} as item"],
+                              [["promotion", "=", promo["name"]]], timeout=t.left())]
+            + [lambda c=c: door.rows(TILL, [f"{store} as store", f"sum({_c(TILL_LINE, 'qty')}) as units"],
+                                     SOLD + [["is_return", "=", 0], [TILL_LINE, "qty", "<", 0], [TILL_LINE, "item_code", "in", c]]
+                                     + self.days((promo["start"], promo["end"])), timeout=t.left(), group_by=store) for c in chunks(items) if terms["basis"] != spf.FIXED])     # a fixed sum does not change with returns
+        own = got["master"].get(PROMOTED_BY) if spf._num(got["master"].get(PROMOTED_SHARE)) > 0 else ""
+        return spf.notes_of([r for rows in loose for r in rows], fundings, name, terms["items"], stores, spf._text(own))
+
     def changes(self, door, since: datetime.date, t: Clock, until: datetime.date | None = None) -> list:
         """The till's orders that replace another (a change books a new order naming the old one), since ``since``."""
         return door.rows(TILL, ["name", f"{PREVIOUS} as previous", "posting_date as day"],
@@ -464,7 +484,7 @@ class Service:
 
     def lines(self, door, doctype, line, base, chunk, window, near, stores, t: Clock, count=False, qty="qty"):
         """The items' lines on the sales of some days, returns taken off, added up by item and store; or how many sales. ``qty``:
-        the units as sold, or ``stock_qty`` (a box of six is six)."""
+        the units as sold, or ``stock_qty`` (a box of six is six), which each row carries beside them: the cost is counted in it."""
         f = base + [[line, "item_code", "in", chunk]] + self.days(window) + ([[line, "warehouse", "in", near]] if near else [])
         by = {"sales_order": _c(line, "sales_order")} if doctype == ONLINE else {}
         if count:                       # the sales with a funded item (not the returns): one count
@@ -474,7 +494,7 @@ class Service:
                                      timeout=t.left(), group_by=", ".join(by.values()))
         by = {"item": _c(line, "item_code"), "store": _c(line, "warehouse"), **by}
         return lambda: door.rows(doctype, [f"{x} as {k}" for k, x in by.items()]
-                                 + [f"sum({_c(line, qty)}) as units", f"sum({_c(line, 'base_net_amount')}) as sales"],
+                                 + [f"sum({_c(line, qty)}) as units", f"sum({_c(line, STOCK)}) as stock", f"sum({_c(line, 'base_net_amount')}) as sales"],
                                  f, timeout=t.left(), group_by=", ".join(by.values()))
 
     def cancels(self, door, chunk, since: datetime.date, t: Clock, until: datetime.date | None = None, qty="qty"):
@@ -498,7 +518,7 @@ class Service:
         are the till's own orders), read side by side."""
         fields = {"day": "posting_date", "is_return": "is_return", "parent": _c(TILL_LINE, "parent"),
                   "name": _c(TILL_LINE, "name"), "idx": _c(TILL_LINE, "idx"), "item": _c(TILL_LINE, "item_code"),
-                  "store": _c(TILL_LINE, "warehouse"), "sales": _c(TILL_LINE, "base_net_amount"),
+                  "store": _c(TILL_LINE, "warehouse"), "sales": _c(TILL_LINE, "base_net_amount"), "stock": _c(TILL_LINE, STOCK),
                   **{k: _c(TILL_LINE, f) for k, f in {**PRICES, "qty": qty}.items()}}
         row = {"parent": "parent", "line": "item_row_reference", "promotion": "promotion_name", "store": "store",
                "item": "item_code", "units": "quantity", "discount": "discount_amount"}
@@ -736,25 +756,33 @@ class Service:
             return promo, "warning"
         _items, groups = spf.sides(got["rows"])
         since = spf.window_before(promo["start"], min(promo["end"], today))[0]
-        item_rows, changes = self.together([
+        early = promo["start"] > today          # its first day is still to come: nothing sold on it, and (0.8) the check instead
+        item_rows, changes, given = self.together([
             lambda: self.groups(door, sorted(groups), sorted(_items | set(terms["items"])), t),
-            lambda: self.changes(door, since, t)])
+            lambda: self.changes(door, since, t),
+            lambda: set() if early else self.given(door, promo, today, t)])
         group_items = {k: r.get("item_group") or "" for k, r in item_rows.items()}
-        items = spf.promoted_items(got["rows"], group_items, terms["items"])
+        on_it = spf.promoted_items(got["rows"], group_items, terms["items"])
+        # 0.11: an item taken off the promotion, or moved out of its group, since the till gave it stays in the claim
+        left = (given & set(terms["items"]) if terms["items"] else given) - set(on_it)
+        items = sorted(set(on_it) | left)
+        if left - set(item_rows):
+            item_rows.update(self.groups(door, [], sorted(left - set(item_rows)), t))
         if not items:
             return (f"{name}: none of the funding's items is on the promotion {promo['name']}. Check the items, then "
                     "press again.", "warning")
-        goods = offer.goods_of(offer.offer_of(got["master"]), items, group_items)      # the results' items; the claim keeps them all
+        goods = offer.goods_of(offer.offer_of(got["master"]), on_it or items, group_items)      # the results' items; the claim keeps them all
         stores = spf.stores_of(got["stores"])
-        early = promo["start"] > today          # its first day is still to come: nothing sold on it, and (0.8) the check instead
+        ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
         more = "units_last_year" in doc         # 0.9: a site not yet updated has no place for the rest, so nothing of it is asked for
         spare = t.sooner(KEEP_S)
-        sold, others, like, companies, year = self.together([
+        sold, others, like, companies, year, notes = self.together([
             lambda: dict(NONE_SOLD) if early else self.sold(door, promo, items, goods, stores, t, today, changes),
             lambda: self.others(door, t),
             lambda: door.doc(spf.FUNDING, doc["like_funding"], timeout=t.left()) if doc.get("like_funding") else None,
             lambda: door.rows("Company", ["name", "default_currency"], [], timeout=t.left()),
             lambda: self.tried(lambda: self.a_year_ago(door, promo, goods, stores, today, spare)) if more and not early else None,
+            lambda: self.notes(door, name, got, promo, items, terms, stores, t) if ended and agreed and terms["basis"] != spf.OWN else {},
         ])
         claim = spf.claim_of(terms, sold["rows"], sold["back"], items)
         kept = set(self.currencies(door, companies, stores, t).values())
@@ -783,16 +811,17 @@ class Service:
         if early and "check_units" in doc and not send:      # a site not yet updated has no place for it, and no right on the prices
             check = self.before_start(door, doc, terms, promo, got, item_rows, goods, stores, today, currency, t)
             new.update({k: v for k, v in check.items() if k != "_says"}, lift_words=offer.NOT_STARTED, summary=spf.not_started(promo, clashes))
-        claim_doc, claim_word = None, ""
-        ended, agreed = promo["ended"], doc.get("status") in (spf.AGREED_TERMS, spf.ENDED)
+        claim_doc, claim_word, level = None, "", "success"
         end = promo["end"].isoformat()
         if terms["basis"] == spf.OWN:      # our own promotion (0.2): its results and clashes only, never a claim
             if send:
                 return "Not sent. No supplier pays for this promotion now, so there is no claim to send.", "warning"
         elif ended and agreed and send:
-            return self.send_claim(door, doc, send, self.claim_body(doc, promo, terms, claim, currency), new, at, t)
+            return self.send_claim(door, doc, send, self.claim_body(doc, promo, terms, claim, currency, notes), new, at, t)
         elif ended and agreed:
-            claim_doc, claim_word = self.claim_for(door, doc, promo, terms, claim, currency, t)
+            claim_doc, claim_word = self.claim_for(door, doc, promo, terms, claim, currency, notes, t)
+            if not spf.finished(claim_doc):     # a claim that left is past settling
+                claim_word, level = claim_word + spf.notes_words(notes), "warning" if notes["also_claimed"] else level
         elif send:
             why = "its funding is not Agreed" if ended else f"its promotion runs to {end}"
             return (f"Not sent: {why}. Press Check and send again once the promotion has ended and the funding is Agreed.",
@@ -813,30 +842,30 @@ class Service:
         fields = spf.RESULTS + result.FIELDS + (offer.FIELDS if check else ())          # those the press worked out (spf.changed)
         tables = ("clashes",) + (result.TABLES if more else ()) + (offer.TABLES if check else ())
         if not spf.changed(doc, new, fields, tables) and status == doc.get("status"):
-            return claim_word + "No change since it was last worked out. " + says, "success"
+            return claim_word + "No change since it was last worked out. " + says, level
         if t.rest() < SAVE_FROM:
             if claim_doc:               # the claim is saved; the funding's figures wait for the next press
                 return claim_word + "Press again in a minute to finish the funding's figures.", "warning"
             return LATE, "warning"
         body = {**new, "worked_out_at": at, "status": status, **({"checked_at": at} if check else {})}
         door.update(spf.FUNDING, name, body, timeout=t.left(SAVE_S if t.end is not None else None))
-        return claim_word + (f"Checked: it starts {promo['start']}. " if check else "Worked out. ") + says, "success"
+        return claim_word + (f"Checked: it starts {promo['start']}. " if check else "Worked out. ") + says, level
 
     @staticmethod
-    def claim_body(funding: dict, promo: dict, terms: dict, claim: dict, currency: str) -> dict:
+    def claim_body(funding: dict, promo: dict, terms: dict, claim: dict, currency: str, notes: dict) -> dict:
         """The claim's record as the sales and the terms give it now."""
         return {"funding": funding["name"], "promotion": promo["name"], "supplier": terms["supplier"],
                 "period_from": promo["start"].isoformat(), "period_to": promo["end"].isoformat(),
                 "currency": currency, "lines": claim["lines"],
-                "summary": spf.claim_summary(promo, terms, claim, currency),
+                "summary": spf.claim_summary(promo, terms, claim, currency), **notes,
                 **{k: claim[k] for k in ("units", "discount", "returned_units", "amount_before_cap", "claim_amount",
                                          "capped", "basis", "rate", "cap")}}
 
-    def claim_for(self, door, funding: dict, promo: dict, terms: dict, claim: dict, currency: str,
+    def claim_for(self, door, funding: dict, promo: dict, terms: dict, claim: dict, currency: str, notes: dict,
                   t: Clock) -> tuple[dict | None, str]:
         """The funding's claim made in Draft, or worked out again while it is a Draft; a claim sent is left as sent, and one
         that waits in a step the retailer added as it was checked."""
-        body = self.claim_body(funding, promo, terms, claim, currency)
+        body = self.claim_body(funding, promo, terms, claim, currency, notes)
         mine = door.rows(spf.CLAIM, ["name"], [["funding", "=", funding["name"]]], timeout=t.left())
         if mine:                          # one claim a funding: the press makes it once
             have = door.doc(spf.CLAIM, mine[0]["name"], timeout=t.left())
@@ -851,7 +880,8 @@ class Service:
                     return have, word + " as it is. "
                 word += " as it is, but the supplier or the terms changed since" if stands else two
                 return have, word + ". To change it, have it sent back to Draft (a step in Actions), then press Work out again. " + KEEP + " "
-            if not have.get("checked_move") and not have.get(spf.MARK) and not spf.changed(have, body, spf.CLAIM_FIGURES, ("lines",)):
+            if not have.get("checked_move") and not have.get(spf.MARK) and not spf.changed(
+                    have, body, spf.CLAIM_FIGURES + (spf.CLAIM_NOTES if "loose_units" in have else ()), ("lines",)):     # not on a site not yet updated
                 return have, f"Its claim {have['name']}: {spf._money(claim['claim_amount'])} {currency}, unchanged. "
             if t.rest() < SAVE_FROM:
                 raise TenantError("the press ran out of time")
@@ -921,10 +951,13 @@ class Service:
                 pass
         if moved:
             return (f"Not sent yet: this claim now comes to {spf._money(now)}{cur}, and it was {spf._money(was)}{cur}. "
-                    "Its figures are up to date. Look them over, then press Check and send again.", "warning")
+                    f"Look it over, then press Check and send again. {spf.notes_words(body)}".strip(), "warning")
         # Sent is the claim's step: the app tells the supplier nothing, so the answer says whose move is next
-        return (f"Checked: {have['name']} is still right at {spf._money(now)}{cur}"
-                f"{', with its lines brought up to date' if fresh else ''}. It is now Sent"
+        fresh, left = ", with its lines brought up to date" if fresh else "", spf.notes_words(body).strip()
+        if left:
+            return (f"Sent: {have['name']}, {spf._money(now)}{cur}{fresh}. Before you give it to the supplier: {left}",
+                    "warning" if body["also_claimed"] else "success")
+        return (f"Checked: {have['name']} is still right at {spf._money(now)}{cur}{fresh}. It is now Sent"
                 f"{': print it and give it to the supplier' if now else ', with nothing to claim'}.", "success")
 
     def move(self, door, have: dict, body: dict, t: Clock) -> None:

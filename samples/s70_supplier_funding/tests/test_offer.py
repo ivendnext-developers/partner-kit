@@ -332,6 +332,8 @@ class Site:
             return copy.deepcopy(self.sample if most else self.taxes)
         if " as promotion" in text:
             return copy.deepcopy(self.on_offer)
+        if fields == [f"{app._c(app.ROW, 'item_code')} as item"]:
+            return []
         if " as units" in text:
             return copy.deepcopy(self.sold.get(day, []))
         raise AssertionError(f"the stand-in does not know {doctype} {text}")

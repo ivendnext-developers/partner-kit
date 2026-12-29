@@ -8,7 +8,7 @@ This app works out each consignor's share of what sold, and pays each sold line 
 
 **When to use it:** the retailer sells goods on consignment (second-hand clothing, furniture, books, collectables, luxury resale) and pays consignors a share of each sale. Or a supermarket sells a supplier's stock on consignment and pays the supplier a set cost per unit sold, with a statement per supplier for the ERP's payable.
 
-**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date. The price for one unit counts, and a price by the pack (a *Packing Unit*) only on a day with no price for one unit. Of those, the latest *Valid from* wins, so each line follows a cost change within the month. A return is paid back at the cost its sale was paid at, or, when that is not paid yet, the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release, each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value, with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
+**A supplier as consignor (1.2.0).** A consignor can name a **Supplier** and take *Cost per unit sold* terms. Each line is then the units sold, in the item's stock unit, at the supplier's buying **Item Price** for the item valid on the sale's date. The price for one unit counts, and a price by the pack (a *Packing Unit*) only on a day with no price for one unit. Of those, the latest *Valid from* wins, so each line follows a cost change within the month. A return is taken back at the cost its sale was paid at, or, when that is not paid yet, the cost on the day its units were sold. Every line of a supplier's payout shows the sale's tax on it, read from the sale (v16's *Item Wise Tax Detail*; on the customers' release, each tax row's item detail), and the tax is never part of what is owed. The statement names the supplier and prints the units, the cost and the tax. Consignment stock comes in at no value, with a **Material Receipt** whose lines tick *Allow Zero Valuation Rate*; the payable itself stays the ERP's.
 
 ![A supplier's payout worked out: each line's quantity at the supplier's cost per unit, the tax shown apart](screenshots/06_supplier_payout.png)
 
@@ -53,6 +53,15 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.6.3
+
+- **A return takes back the share its sale was paid at.** It took the share of the day of the work-out: a coat paid 40.00 at 40%, the consignor's share since set to 50%, took 50.00 off when it came back. The same for an item whose own share was changed or emptied. It now takes off 40.00.
+- **A till order that comes back takes back what its hand-over was paid at,** for a share and for a cost per unit alike. Its return names the order, and the sale that was paid is the hand-over's own invoice: the service follows the Sales Order's line (`so_detail`) from one to the other. A supplier's order paid at 7.35 took off 8.00 a unit once the price was corrected.
+- **A sale that no payout has paid yet** takes the share of today, and its return the same: nothing was paid, so what is agreed now counts.
+- **The draft that *Work out a payout* made counts up to today again.** Each press leaves a draft, and the next one used it with its old *Sales up to*: ten days later it said *Nothing owed* over a sale of 200.00. The press now moves the day it gave the draft itself, which the summary names, until *Paid with* is filled. A day that a person gave stays, and so does the day of a draft made before this version: the answer calls it *the day this draft is dated*.
+- A payout already paid is not changed: where a return took back too much or too little, settle the difference by hand. A draft whose return this version changes is refused at *Pay* until it is worked out again.
+- The service alone: in a copy, take `consign.py`, `service/app.py` and `tests/` again. The manifest is unchanged.
 
 ### 1.6.2
 

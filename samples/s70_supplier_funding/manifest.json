@@ -3,7 +3,7 @@
  "app": "pp_spf",
  "prefix": "PP SPF",
  "title": "Promotion funding",
- "version": "0.10.2",
+ "version": "0.11.0",
  "publisher": "Partner Programme sample",
  "description": "Who pays for a promotion and how, the claim worked out from what sold, each promotion's results and clashes, a check before its first day, and what a coupon did. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast; and, since 0.9, the units of the same weekdays last year, the result by store, and how many sales and how many customers used it) and the other active promotions on the same items and stores in the same days. Before the promotion's first day the same press checks it: the margin on the units that the same days sold a year ago, now and in the offer, the units it takes to earn the same, the items that would sell below cost, and each store's stock against those units. Once the promotion has ended on agreed terms, the press makes the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. A Coupon result holds a coupon and some days: its button Work out writes how many sales used the coupon, those sales, what it took off, by store, and what became of the coupons the tills gave out. The service reads, as the app's user, the promotions, the items, the item prices that are for everyone (never one made for a customer or a supplier), stock quantities and valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; the sales that used a coupon one by one, the coupon and the Coupon Ledger; the customers who used a promotion as a number the site counts, never who they are), and writes only the funding, the claim and the coupon result. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Item Price, Bin, Warehouse, Company, System Settings, Coupon and Coupon Ledger for the integration; Select on Promotion Bonus Buys Master, Supplier, Item and Coupon for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -566,6 +566,14 @@
      "read_only": 1
     },
     {
+     "fieldname": "also_claimed",
+     "fieldtype": "Small Text",
+     "label": "Billed twice? See also",
+     "read_only": 1,
+     "depends_on": "eval:doc.also_claimed",
+     "description": "Another funding of this promotion on the same items, or the promotion's own Funded By Supplier. Settle who pays for these goods before you send this claim."
+    },
+    {
      "fieldname": "basis",
      "fieldtype": "Data",
      "label": "The supplier pays",
@@ -600,6 +608,14 @@
      "fieldtype": "Float",
      "label": "Units returned, taken off",
      "read_only": 1
+    },
+    {
+     "fieldname": "loose_units",
+     "fieldtype": "Float",
+     "label": "Came back without their sale, not taken off",
+     "read_only": 1,
+     "depends_on": "eval:doc.loose_units",
+     "description": "Units of these items that the tills took back in the promotion's days with no sale named. Nobody can say what they sold at: agree them with the supplier."
     },
     {
      "fieldname": "discount",
@@ -1016,7 +1032,7 @@
      "fieldtype": "Float",
      "label": "Units on the promotion",
      "read_only": 1,
-     "description": "The units the promotion priced: the bought and the discounted units of each deal, returns taken off. A line with a markdown, the staff rate or a coupon on top counts none. A claim per unit sold is worked out on these, so goods left out after some had sold on the promotion stay in."
+     "description": "The units the promotion priced: the bought and the discounted units of each deal, returns taken off. A line with a markdown, the staff rate or a coupon on top counts none. A claim per unit sold is worked out on these, so goods left out or taken off after some had sold on the promotion stay in."
     },
     {
      "fieldname": "sales",
@@ -1089,7 +1105,7 @@
      "label": "Cost of the units sold",
      "read_only": 1,
      "options": "currency",
-     "description": "At each store's valuation rate when worked out, else the item's; blank when a unit sold has neither."
+     "description": "At each store's valuation rate when worked out, else the item's; blank when a unit sold has neither. A box of six costs six pieces."
     },
     {
      "fieldname": "margin",
