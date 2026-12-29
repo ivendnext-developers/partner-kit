@@ -5,7 +5,7 @@ medicine's prescription check away. The other set-ups here are right as they wer
 reading every group above) breaks them."""
 import unittest
 
-from test_service import P, Base, desk_body, till_body
+from test_service import NOW, P, Base, desk_body, till_body
 
 CLASS = dict(needs_prescription=1, pharmacist_only=1, validity_days=90, returnable=0, return_gives_back=1)
 PH, CASH = "ph@shop", "cash@shop"
@@ -68,6 +68,9 @@ class Strengths(Base):
         self.under("MED", "Class")
         self.under("MED 500", "Cap", since="2026-11-01")
         self.same(self.answers(), REFUSED)
+        self.svc.now = lambda: NOW + 20 * 86400          # 11 November: the limit counts now, and the class still does
+        self.same(self.answers(), REFUSED)
+        self.assertIn("20", self.sell(("MED 500", "Food", 25), sale_ref="many")[1]["reason"])
 
     def test_one_item_with_both_is_refused_as_it_was(self):
         self.item("ALONE")
@@ -127,9 +130,12 @@ class Strengths(Base):
         self.schedule("Comes back", returnable=1)
         self.under("MED 500", "Comes back")
         line = [{"item_code": "MED 500", "item_group": "Food", "stock_qty": -1000}]
-        for back in (lambda: self.sell(("MED 500", "Food", -1), stage="return", sale_ref="ret", return_of="INV-0")[1],
-                     lambda: self.call("/rxc/desk/invoice", desk_body("Sales Invoice", "SI-9", line, is_return=1, against="SI-1"))[1]):
-            self.assertIn("cannot be taken back", back()["reason"])
+        for who in (CASH, PH):
+            for route in ("/rxc/front", "/rxc/dispensary"):
+                self.assertIn("cannot be taken back", self.sell(("MED 500", "Food", -1), route=route, operator=who, stage="return", sale_ref="ret",
+                                                                return_of="INV-0")[1]["reason"])
+            note = desk_body("Sales Invoice", "SI-9", line, is_return=1, against="SI-1", user=who)
+            self.assertIn("cannot be taken back", self.call("/rxc/desk/invoice", note)[1]["reason"])
         self.schedule("MED 500 comes back", axis="Class", returnable=1, needs_prescription=1, pharmacist_only=1)       # its cure
         self.under("MED 500", "MED 500 comes back")
         self.svc.kept.clear()
@@ -148,9 +154,11 @@ class Strengths(Base):
     def test_a_medicine_that_cannot_be_read_is_not_judged(self):
         self.under("MED 500", "Cap")
         self.shop.tables["Item"] = [r for r in self.shop.rows("Item") if r["name"] != "MED"]
-        for route in ("/rxc/front", "/rxc/dispensary"):
-            self.assertEqual(self.sell(("MED 500", "Food", 1), route=route)[0], 503)
-        self.assertEqual(self.call("/rxc/desk/invoice", desk_body("Sales Invoice", "SI-1", [{"item_code": "MED 500", "item_group": "Food", "stock_qty": 1000}]))[0], 503)
+        for who in (CASH, PH):
+            for route in ("/rxc/front", "/rxc/dispensary"):
+                self.assertEqual(self.sell(("MED 500", "Food", 1), route=route, operator=who)[0], 503)
+            invoice = desk_body("Sales Invoice", "SI-1", [{"item_code": "MED 500", "item_group": "Food", "stock_qty": 1000}], user=who)
+            self.assertEqual(self.call("/rxc/desk/invoice", invoice)[0], 503)
 
     # ── right as it was: the wrong mend breaks each of these ─────────────────
 
@@ -178,6 +186,15 @@ class Strengths(Base):
         self.item("PILL")
         self.same(self.answers("VITC", group="Vitamins"), FREE)
         self.same(self.answers("PILL", group="Medicine"), REFUSED)
+
+    def test_a_medicine_freed_from_its_groups_class_frees_a_strength_with_a_limit_too(self):
+        self.schedule("Act class", axis="Act", **CLASS)
+        self.schedule("Act free", axis="Act", returnable=1)
+        self.group("Medicine", 60, 69, "Act class")
+        self.under("MED", "Act free")
+        self.under("MED 500", "Cap")
+        self.same(self.answers(group="Medicine"), FREE)
+        self.assertTrue(all("20" in x for x in self.answers(qty=25, group="Medicine")))
 
     def test_rows_copied_from_the_medicine_to_its_strengths(self):
         self.under("MED", "Class")
