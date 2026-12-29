@@ -138,7 +138,7 @@ This recipe does it with the retailer's recipes (the engine's bill of materials)
 - An issue booked at the press, after a delivery or where back-dated stock is kept to a role, is dated that day, not the sales' day.
 - A count holds from its own date and time. One typed in later needs *Edit Posting Date and Time* with the moment the shelf was counted, or what sold in between is taken as counted too. Enter a count before the press: one entered after it, dated before an issue that was booked at the press, takes those ingredients twice.
 - Count when the kitchen is closed. A dish made before a count and paid or handed over after it (an order cooked the evening before, a table still open) is taken again, and so is a sale rung offline before the count that reaches the site after it.
-- A count that leaves an ingredient's quantity as the books had it is not seen as a count: iVendNext drops that row. An ingredient kept by lot is taken as counted once one of its lots is: count all of them.
+- A count that leaves an ingredient's quantity as the books had it is not seen as a count: iVendNext drops that row. Where the shelf holds just what the books say for every ingredient, set the issue to *Left out*. An ingredient kept by lot is taken as counted once one of its lots is: count all of them.
 - What a count left out is under *Missing at the count* on the food cost, not under *Used by recipe*.
 - Only till sales; a returned dish takes nothing back; a dish that is itself a stock item is never opened.
 - An order's ingredients leave at its hand-over, whole, on that day: an order cooked the day before and collected today comes off today. A sale paid in full and collected later is in *Number of sales* on both days, with its food sales on the second.
