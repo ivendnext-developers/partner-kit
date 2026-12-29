@@ -87,6 +87,14 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.4.6
+
+- **A variant with a schedule of its own still follows its template.** Give the 500 mg strength of a prescription medicine a limit of its own, *no more than 20 in one sale*, and up to 1.4.5 any cashier sold that strength with no prescription: the service read a template only for a variant with no schedule. It now reads the template of every variant, so the prescription, the pharmacist and the limit all count. A pack unit that only the template converts counts too.
+- ⚠ **A variant put in a lighter class on purpose follows its template again,** so a sale that went through yesterday can ask for a prescription today, and its return can be refused. To free it, make a new drug schedule for each of the template's schedules that must not count. Give it the *Classification axis* of the schedule it replaces, or that schedule's own name where the axis is blank, and put the new schedules on that variant alone, in place of its old row. Never change the axis of a class to do this: it acts on every medicine that names the class.
+- Still true: on one axis one schedule counts, the variant's own before its template's. So leave the axis of a limit blank, and put a limit on the item, not on an item group, where it hides the schedules of the groups above.
+- A sale of such a variant makes three more reads, side by side: two of them on a site 0.45 seconds away took 1.9 seconds, 1.7 before.
+- The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
+
 ### 1.4.5
 
 - **A store's walk-in customer is known again, or the sale is not judged.** With *Read* on Warehouse lost, the service took the site for one that had not updated: it knew no store's *Cash Customer*, so a medicine that needs a named customer sold to nobody, with no flag. It now says that the stores cannot be read: a sale of such a medicine takes the down answer, and the rest is judged as before. ⚠ On a site still on a manifest before 0.4.0, whose role never had that right, those sales now take the down answer too, and the dispensary's is *Stop until the service answers*: update the app there first.

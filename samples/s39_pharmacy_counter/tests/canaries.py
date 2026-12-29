@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-R, S, M, X = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "test_changes."
+R, S, M, X, V = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "test_changes.", "test_variants.Strengths."
 RX, SV = "rxrules.py", "service/app.py"
 
 CANARIES = [
@@ -193,6 +193,21 @@ CANARIES = [
     ("a variant's own row never hides its template's class", RX,
      '    for axis, n in own((items.get(item) or {}).get("template") or "").items():\n        per_axis.setdefault(axis, n)\n', "",
      R + "Schedules.test_a_variants_own_row_never_hides_its_templates_class_on_another_axis"),
+    # 1.4.6: a strength with a schedule of its own (the old line put back; the wrong mends: every row added up, every group above read)
+    ("a strength with a row of its own follows its template", SV, 'for v in items.values() if v["template"] and v["template"] not in items})',
+     'for c, v in items.items() if v["template"] and c not in rows and v["template"] not in items})',
+     V + "test_a_limit_on_one_strength_keeps_its_medicines_prescription"),
+    ("a strength put in a lighter class follows its template", SV, 'for v in items.values() if v["template"] and v["template"] not in items})',
+     'for c, v in items.items() if v["template"] and c not in rows and v["template"] not in items})',
+     V + "test_a_strength_put_in_a_lighter_class_follows_its_medicine_too"),
+    *((f"rows are never added up: {t[5:].replace('_', ' ')}", RX, "    return [schedules[n] for n in sorted(per_axis.values())]\n",
+       "    more = [n for c in (item, (items.get(item) or {}).get('template')) for n, _ in item_rows.get(c) or []]\n"
+       "    return [schedules[n] for n in sorted({*per_axis.values(), *more})]\n", V + t)
+      for t in ("test_a_lighter_strength_on_its_medicines_axis_sells", "test_a_medicine_reclassified_follows_its_newer_row",
+                "test_the_cure_for_a_lighter_strength_frees_that_strength_alone", "test_with_two_classes_the_cure_needs_one_new_schedule_for_each")),
+    ("the groups above are never added up", RX, "    return [schedules[n] for n in sorted(per_axis.values())]\n",
+     "    more = [r[2] for r in groups.values() if group in groups and r[0] <= groups[group][0] <= r[1] and r[2] in schedules]\n"
+     "    return [schedules[n] for n in sorted({*per_axis.values(), *more})]\n", V + "test_a_free_group_under_a_prescription_group_stays_free"),
     ("a delegate is not a pharmacist", RX, 'and not ph.get("delegate") and ph["valid_until"]', 'and ph["valid_until"]',
      R + "WhoMaySell.test_a_delegate_is_not_a_pharmacist_until_the_rule_is_ruled"),
     ("a post-dated prescription is refused", RX, "        if written > today:\n", "        if False:\n",
