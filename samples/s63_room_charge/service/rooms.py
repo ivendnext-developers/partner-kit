@@ -220,14 +220,20 @@ def left_on_bill(original: dict) -> str:
     def amount(v):                      # 20.00, and 1.255 where a currency has three decimals
         text = f"{float(v):,.3f}"
         return text[:-1] if text.endswith("0") else text
-    kinds = [f"{word} of {amount(original[k])}" for k, word in (("tip", "tip"), ("roundup", "round-up")) if float(original.get(k) or 0)]
+    words = {"tip": "tip", "roundup": "round-up"}
+    kinds = [k for k in words if float(original.get(k) or 0)]
     if not kinds:
         return ""
-    one = len(kinds) == 1
-    it = "it" if one else "them"
-    booked = float(original.get("clearing") or 0) - float(original.get("amount") or 0) > 0.0005
-    return f"The sale's {' and '.join(kinds)} {'is' if one else 'are'} still on the guest's bill: a return does not take {it} off. " \
-           f"If the room was wrong, take {it} off there" + (f", cancel {'its' if one else 'their'} Journal Entry, and leave {it} out of the day's clearing entry." if booked else ".")
+    booked = {"tip": float(original.get("clearing") or 0) - float(original.get("amount") or 0) - float(original.get("roundup") or 0) > 0.0005,
+              "roundup": True}
+    theirs = [k for k in kinds if booked[k]]
+    them = lambda ks: "it" if len(ks) == 1 else "them"          # noqa: E731
+    said = f"The sale's {' and '.join(f'{words[k]} of {amount(original[k])}' for k in kinds)} {'is' if len(kinds) == 1 else 'are'} still on the guest's " \
+           f"bill: a return does not take {them(kinds)} off. If the room was wrong, take {them(kinds)} off there"
+    if not theirs:
+        return said + "."
+    whose = f"the {words[theirs[0]]}'s" if len(theirs) < len(kinds) else "its" if len(kinds) == 1 else "their"
+    return said + f", cancel {whose} Journal Entry, and leave {them(theirs)} out of the day's clearing entry."
 
 
 def return_gate(original: dict | None) -> tuple[str, str]:

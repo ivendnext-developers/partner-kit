@@ -105,7 +105,7 @@ The app's prefix is a setting (`CPC_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.3.0
 
 - **A price typed for another unit no longer counts in the index.** With no signal the page shows only the code, so a checker who scanned a single's code typed the single's price; it was compared with the price of our pack of four (480 against 130: item index 369.2) and took the place of that week's right check. Such a check is now kept out of the index and says so, on the page too. Checks kept before the update stay as they are: check the item again this week, and the new check takes the old one's place. **What to copy:** when your page works without a signal, keep what it could not tell the person, and judge by it when the check arrives.
-- **No margin where the tills sell in another currency than the company's:** the cost was set against the price as if both were in one currency. It needs the new manifest: until a retailer updates, those margins stay as they were.
+- **No margin where the tills sell in another currency than the company's:** the cost was set against the price as if both were in one currency. It needs the new manifest, and holds for the checks made after the update: earlier ones keep their figures.
 - In a copy, take `cpc.py`, `service/`, `manifest.json` and `tests/` again. No new right.
 
 ### 0.2.0

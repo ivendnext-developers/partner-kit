@@ -18,7 +18,7 @@ It adds nothing to the till.
 
 ## Steps
 
-1. **Install the app** (`ivn try`, or from the App library). The install makes the field *Price changes up to* on Item Label Printing, the field *Shelf label format* on Warehouse, the *Store* column on the label list, the role *Labels* (its full name is *PP SLP Labels*), and a separate user for the app with a role of its own.
+1. **Install the app** (`ivn try`, or from the App library). The install makes the fields *Price changes up to* and *Price list* on Item Label Printing, the field *Shelf label format* on Warehouse, the *Store* column on the label list, the role *Labels* (its full name is *PP SLP Labels*), and a separate user for the app with a role of its own.
 2. **Give the role *Labels*** to the people who print labels: each needs a Desk login and a user permission on their own store (without it they see every store's lists).
 3. **Give each store a label format.** Set *Shelf label format* on the store, as a user who may change a warehouse (*Item Manager*; with *System Manager* alone, opening the warehouse shows *Page warehouse not found*). If it is blank, the app uses iVendNext Handheld's *Default Label Format*, else the site's only label format.
 

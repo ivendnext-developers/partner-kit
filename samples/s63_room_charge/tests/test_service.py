@@ -982,7 +982,9 @@ class ReturnsAndCancels(Base):
         for extra, said in (({"chip": ((MODE, 20.0),)}, "The sale's tip of 20.00 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there, "
                               "cancel its Journal Entry, and leave it out of the day's clearing entry."),
                             ({"tip": "7.50"}, "The sale's tip of 7.50 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there."),
-                            ({"chip": ((MODE, 20.0),), "roundup": ((MODE, 0.65),)}, two), ({}, "")):
+                            ({"chip": ((MODE, 20.0),), "roundup": ((MODE, 0.65),)}, two),
+                            ({"tip": "7.50", "roundup": ((MODE, 0.65),)}, "The sale's tip of 7.50 and round-up of 0.65 are still on the guest's bill: a return does not take them off. If the room was "
+                              "wrong, take them off there, cancel the round-up's Journal Entry, and leave it out of the day's clearing entry."), ({}, "")):
             with self.subTest(extra):
                 self.setUp()
                 self.posted_sale(**extra)
