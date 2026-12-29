@@ -640,8 +640,8 @@ class ServiceTest(unittest.TestCase):
         self.shop.sold_lines, self.shop.sold_rows = [line("S1", 4, 99.2)], [promo_row("S1", 4, 3.2)]
         code, a = self.send()
         self.assertEqual((code, self.claim()), (200, (spf.DRAFT, 26.0, None)))
-        self.assertEqual(self.words(a), "Not sent yet: this claim now comes to 26.00 KES, and it was 30.00 KES. Its figures are up "
-                                        "to date. Look them over, then press Check and send again.")
+        self.assertEqual(self.words(a), "Not sent yet: this claim now comes to 26.00 KES, and it was 30.00 KES. Look it over, "
+                                        "then press Check and send again.")
         self.assertEqual(a["message"]["level"], "warning")
         self.assertEqual(self.shop.claims["SPF-CLM-1"]["returned_units"], 2.0)
         self.assertEqual(self.shop.fundings["SPF-1"]["funding"], 26.0)                # the funding's results follow it

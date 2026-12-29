@@ -127,7 +127,7 @@ class TheCost(Base):
         self.press()
         f = self.shop.fundings["SPF-1"]
         self.assertEqual((f["units"], f["cost"], f["margin"], self.claim["claim_amount"]), (2.0, 120.0, 70.0, 10.0))
-        (store,) = [r for r in f["result_stores"] if r["store"] == A] if "result_stores" in f else [{"margin": 60.0}]
+        (store,) = [r for r in f["result_stores"] if r["store"] == A]
         self.assertEqual(store["margin"], 60.0)
 
     def test_u2_a_replaced_order_takes_its_pieces_out(self):
@@ -153,6 +153,7 @@ class BeforeItGoes(Base):
         self.assertIn("3 units came back without their sale: not taken off.", said)
         (ask,) = [json.loads(c[3]) for c in self.shop.calls if c[0] == "rows" and json.dumps([app.TILL_LINE, "qty", "<", 0]) in c[3]]
         self.assertIn(["is_return", "=", 0], ask)
+        self.assertTrue([c for c in self.shop.calls if c[0] == "rows" and json.dumps([app.TILL_LINE, "qty", "<", 0]) in c[3] and c[4] == "`tabPOS Invoice`.set_warehouse"])
         self.assertIn(["posting_date", "between", ["2026-12-01", "2026-12-07"]], ask)
         self.shop.loose = [{"store": A, "units": -1}]
         self.assertIn("1 unit came back without its sale", self.press()[0])
@@ -162,12 +163,12 @@ class BeforeItGoes(Base):
         self.shop.fundings["SPF-2"] = {"name": "SPF-2", "promotion": "P-MILK", "supplier": "Knit Co", "basis": spf.SHARE, "share": 50, "status": spf.ENDED, "items": []}
         said, level = self.press()
         self.assertEqual((level, self.claim["also_claimed"], self.claim["claim_amount"]), ("warning", "SPF-2 (Knit Co)", 150.0))
-        self.assertTrue(said.startswith("Claim SPF-CLM-1 made: 150.00 KES, in Draft. Billed twice? Also claimed by SPF-2 (Knit Co). "), said)
+        self.assertTrue(said.startswith("Claim SPF-CLM-1 made: 150.00 KES, in Draft. Billed twice? See also SPF-2 (Knit Co). "), said)
         said, level = self.press()                                              # the second press says it too
         self.assertIn("unchanged. Billed twice?", said)
         said, level = self.send()
         self.assertEqual((self.claim["workflow_state"], level), (spf.SENT, "warning"))
-        self.assertIn("Also claimed by SPF-2 (Knit Co)", said)
+        self.assertEqual(said, "Sent: SPF-CLM-1, 150.00 KES. Before you give it to the supplier: Billed twice? See also SPF-2 (Knit Co).")
         said, level = self.press()                                              # it left: nothing more to settle
         self.assertEqual((level, "Billed twice" in said), ("success", False))
 
@@ -186,7 +187,21 @@ class BeforeItGoes(Base):
         self.shop.masters["P-MILK"]["custom_mpos_funding_share"] = 25
         said, level = self.press()
         self.assertEqual(level, "warning")
-        self.assertIn("the report Supplier Promotion Claims (Knit Co, on the promotion itself)", said)
+        self.assertIn("See also the promotion's own Funded By Supplier (Knit Co)", said)
+
+    def test_n8_both_notes_are_whole_in_every_answer(self):
+        self.shop.loose = [{"store": A, "units": -3}]
+        long = "Knitwear Wholesale and Import Company (Pty) Ltd"
+        self.shop.masters["P-MILK"].update(custom_mpos_funding_supplier=long, custom_mpos_funding_share=25)
+        self.shop.fundings["SPF-2"] = {"name": "SPF-2", "promotion": "P-MILK", "supplier": long, "basis": spf.FIXED, "fixed_sum": 9, "status": spf.AGREED_TERMS, "items": []}
+        want = f"Billed twice? See also SPF-2 ({long}) and 1 more. 3 units came back without their sale: not taken off."
+        self.assertIn(want, self.press()[0])
+        self.assertEqual(self.claim["also_claimed"], f"SPF-2 ({long}); the promotion's own Funded By Supplier ({long})")
+        self.shop.rows_sold[0] = shape(A, 9, 90.0, item=COAT)
+        said, level = self.send()                                               # the amount moved: said while the buyer can still act
+        self.assertEqual((self.claim["workflow_state"], level), (spf.DRAFT, "warning"))
+        self.assertIn(want[:-1], said)
+        self.assertIn(want, self.send()[0])
 
     def test_n5_our_own_promotion_and_one_still_running_ask_nothing_more(self):
         self.shop.fundings["SPF-1"].update(basis=spf.OWN)

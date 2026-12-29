@@ -377,7 +377,7 @@ class Service:
 
     def notes(self, door, name: str, got: dict, promo: dict, items: list, funded: list, stores: list, t: Clock) -> dict:
         """What to settle before the claim goes (``spf.notes_of``): the goods back with no sale named, and who else bills this promotion."""
-        store = _c(TILL_LINE, "warehouse")
+        store = _c(TILL, "set_warehouse")       # the till's own store: a returned line may go to a store for returns
         fundings, *loose = self.together([
             lambda: door.rows(spf.FUNDING, ["name", "supplier", "basis", "status", f"{_c(spf.FUNDED_ITEM, 'item')} as item"],
                               [["promotion", "=", promo["name"]]], timeout=t.left())]
@@ -951,12 +951,14 @@ class Service:
                 pass
         if moved:
             return (f"Not sent yet: this claim now comes to {spf._money(now)}{cur}, and it was {spf._money(was)}{cur}. "
-                    "Its figures are up to date. Look them over, then press Check and send again.", "warning")
+                    f"Look it over, then press Check and send again. {spf.notes_words(body)}".strip(), "warning")
         # Sent is the claim's step: the app tells the supplier nothing, so the answer says whose move is next
-        return (f"Checked: {have['name']} is still right at {spf._money(now)}{cur}"
-                f"{', with its lines brought up to date' if fresh else ''}. It is now Sent"
-                f"{': print it and give it to the supplier' if now else ', with nothing to claim'}. {spf.notes_words(body)}".strip(),
-                "warning" if body.get("also_claimed") else "success")
+        fresh, left = ", with its lines brought up to date" if fresh else "", spf.notes_words(body).strip()
+        if left:
+            return (f"Sent: {have['name']}, {spf._money(now)}{cur}{fresh}. Before you give it to the supplier: {left}",
+                    "warning" if body["also_claimed"] else "success")
+        return (f"Checked: {have['name']} is still right at {spf._money(now)}{cur}{fresh}. It is now Sent"
+                f"{': print it and give it to the supplier' if now else ', with nothing to claim'}.", "success")
 
     def move(self, door, have: dict, body: dict, t: Clock) -> None:
         """The claim to *Sent*, in two writes, as S61 pays a payout: the checked figures with the mark, then the step, whose

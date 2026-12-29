@@ -157,22 +157,32 @@ class TheDayOfADraft(Base):
         p["creation"] = days_ago(30) + " 09:00:00"                              # moved before: the summary says whose day it is
         self.assertEqual(self.ask()[1]["up_to"], TODAY.isoformat())
 
-    def test_d2_a_draft_of_an_earlier_version_with_no_such_words_moves_too(self):
+    def test_d2_a_draft_of_an_earlier_version_keeps_its_day_and_the_answer_says_so(self):
         _words, p = self.ask()
         self.older(p)
         p["summary"] = "Nothing owed: no sold line of this consignor's items is waiting to be paid up to this date."
         self.ring(T, "S1", 2, day=days_ago(1))
-        self.assertEqual(self.ask()[1]["payout_total"], 80.0)
+        words, p = self.ask()
+        self.assertEqual((p["up_to"], p["payout_total"]), (days_ago(10), 0.0))
+        self.assertIn("the day this draft is dated", words)
 
     def test_d3_a_day_the_back_office_gave_it_stays_however_often_the_counter_asks(self):
-        _words, p = self.ask()
-        self.older(p)
-        p["up_to"] = days_ago(5)
-        self.ring(T, "S1", 2, day=days_ago(1))
-        for _ in range(3):
-            words, p = self.ask()
-            self.assertEqual((p["up_to"], p["payout_total"]), (days_ago(5), 0.0))
-            self.assertIn(consign.day_words(TODAY - datetime.timedelta(days=5)) + ", the day this draft is dated", words)
+        # month end: the counter's press made the draft today, the clerk dates it yesterday, worked out by the clerk or not
+        for n, worked_out in ((1, True), (1, False), (5, True)):
+            self.s.payouts.clear()
+            self.s.lines[T], self.s.heads[T] = [], []
+            self.ring(T, "S1", 1, day=days_ago(n))
+            self.ring(T, "S2", 3, day=days_ago(0))
+            _words, p = self.ask()
+            self.assertEqual(p["payout_total"], 160.0)
+            p["up_to"] = days_ago(n)
+            if worked_out:
+                self.press(name=p["name"])
+            for _ in range(3):
+                words, p = self.ask()
+                self.assertEqual((p["up_to"], p["payout_total"]), (days_ago(n), 40.0))
+                self.assertIn(consign.day_words(TODAY - datetime.timedelta(days=n)) + ", the day this draft is dated", words)
+            self.assertIn("Paid: 40.00", self.pay(p["name"]))
 
     def test_d4_a_draft_a_person_made_keeps_its_day(self):
         self.s.payout("P-9", consignor="C1", up_to=days_ago(4), owner="back@shop.example", creation=days_ago(4) + " 09:00:00")
@@ -192,7 +202,8 @@ class TheDayOfADraft(Base):
     def test_d6_the_longest_answer_fits(self):
         self.s.payout("CSG-P-1234567", consignor="C1", up_to=days_ago(4), owner="back@shop.example", currency="KES")
         self.ring(T, "S1", 98765, day=days_ago(5))
-        self.assertLessEqual(len(self.ask()[0]), 280)
+        words, _p = self.ask()                                                 # cut, it would end in …
+        self.assertTrue(words.endswith("on this form."), words)
 
 
 if __name__ == "__main__":

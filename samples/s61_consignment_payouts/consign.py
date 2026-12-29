@@ -171,16 +171,14 @@ def day_words(d: datetime.date) -> str:
 
 def asked_on(d: datetime.date) -> str:
     """The end of the summary of a draft that *Work out a payout* dated itself."""
-    return f" Sales up to {day_words(d)}, the day it was last asked for."
+    return f" Sales up to {day_words(d)}, set by Work out a payout."
 
 
-def dated_by_the_button(payout: dict, ours: tuple) -> bool:
+def dated_by_the_button(payout: dict) -> bool:
     """Whether *Sales up to* is still the day *Work out a payout* gave the draft (1.6.3), so its next press may move it to
-    today: the summary names that day, or (a draft of an earlier version) an installed app's user, ``ours``, made it and it has
-    the day it was made on, a day more or less for the site's clock. A day a person gave the draft is theirs."""
-    day, made = date_of(payout.get("up_to")), date_of(payout.get("creation"))
-    return bool(day) and (asked_on(day) in str(payout.get("summary") or "") or bool(
-        made and abs((made - day).days) <= 1 and str(payout.get("owner") or "").lower().endswith(ours)))
+    today: the summary names that very day. Any other day is a person's, and stays."""
+    day = date_of(payout.get("up_to"))
+    return bool(day) and asked_on(day) in str(payout.get("summary") or "")
 
 
 def money(v) -> Decimal | None:

@@ -424,7 +424,7 @@ def notes_of(loose: list, fundings: list, mine: str, funded: list, stores: list,
     names = [f"{name} ({supplier})" for (name, supplier), items in sorted(by.items())
              if not funded or not items - {""} or items & set(funded)]
     if promoted_by:
-        names.append(f"the report Supplier Promotion Claims ({promoted_by}, on the promotion itself)")
+        names.append(f"the promotion's own Funded By Supplier ({promoted_by})")
     return {"loose_units": _r(max(units, 0.0)), "also_claimed": "; ".join(names)[:500]}
 
 
@@ -432,7 +432,8 @@ def notes_words(notes: dict) -> str:
     """The same in the press's answer, after the claim."""
     n, said = notes.get("loose_units") or 0, ""
     if notes.get("also_claimed"):
-        said = f"Billed twice? Also claimed by {notes['also_claimed'][:110]}. "
+        first, *more = notes["also_claimed"].split("; ")
+        said = f"Billed twice? See also {first}{f' and {len(more)} more' if more else ''}. "
     if n:
         said += f"{_units(n)} unit{'' if n == 1 else 's'} came back without {'its' if n == 1 else 'their'} sale: not taken off. "
     return said

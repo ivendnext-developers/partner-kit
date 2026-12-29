@@ -512,7 +512,7 @@ class Service:
         words = consign.summary_of(kept, left, p.get("currency") or "", cost, p.get("_supplier") or "")
         tax = sum((r["tax_amount"] for r in kept if r.get("tax_amount") is not None), consign.Decimal(0))
         self.left(t0)                   # out of time after the reads: nothing is written
-        dated = p.get("_asked") or consign.dated_by_the_button(p, APP_USERS)
+        dated = p.get("_asked") or consign.dated_by_the_button(p)
         door.update(consign.PAYOUT, p["name"], {"lines": consign.as_written(kept), "sales_total": float(sales),
                                                 "payout_total": float(part), "worked_out_by": user,
                                                 "summary": words + (consign.asked_on(consign.date_of(p["up_to"])) if dated else ""),
@@ -645,7 +645,7 @@ class Service:
             return _warning(NO_COMPANY)
         # 1.6.3: a draft this button made and dated itself counts up to today again; a day a person gave it is theirs
         today = datetime.date.today()
-        if consign.dated_by_the_button(p, APP_USERS):
+        if not drafts or consign.dated_by_the_button(p):
             p.update(up_to=max(str(p["up_to"])[:10], today.isoformat()), _asked=True)
         try:
             said = self.work(door, p, user, t0)

@@ -568,10 +568,10 @@
     {
      "fieldname": "also_claimed",
      "fieldtype": "Small Text",
-     "label": "Billed twice? Also claimed by",
+     "label": "Billed twice? See also",
      "read_only": 1,
      "depends_on": "eval:doc.also_claimed",
-     "description": "Another funding of this promotion on the same items, or the promotion's own Funded By Supplier. Settle who bills the supplier before you send this claim."
+     "description": "Another funding of this promotion on the same items, or the promotion's own Funded By Supplier. Settle who pays for these goods before you send this claim."
     },
     {
      "fieldname": "basis",

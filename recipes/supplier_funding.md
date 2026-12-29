@@ -111,7 +111,7 @@ There is one *Supplier claim* (`PP SPF Claim`) for each funding. The press makes
 - by store and item: the units the promotion gave less those returned, the discount less what returns took back, and the amount;
 - then the claim, with the cap applied to the whole.
 
-**Two things are said and never guessed into the amount** (`spf.notes_of`), in the answer and on the claim. *Came back without their sale*: units of the claim's items that the tills took back in the promotion's days with no sale named. *Billed twice?*: another funding of the same promotion on the same items, or the promotion's own *Funded By Supplier*. The buyer settles both with the supplier; the statement prints neither.
+**Two things are said and never guessed into the amount** (`spf.notes_of`), in the answer and on the claim. *Came back without their sale*: units of the claim's items that the tills took back in the promotion's days with no sale named. *Billed twice?*: another funding of the same promotion on the same items, once its supplier agreed, or the promotion's own *Funded By Supplier* with a share. The buyer settles both with the supplier; the statement prints neither.
 
 The buyer (Purchase Manager) presses **Check and send**. Days can pass between *Work out* and the send, so the press works the claim out again first:
 
