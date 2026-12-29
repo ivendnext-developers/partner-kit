@@ -144,6 +144,8 @@ CANARIES = [
      T + "test_a_disabled_customer_gets_no_record_and_an_erased_one_does_not_come_back"),
     ("a disabled customer's record is not started again", S, "                updates = [(n, c) for n, c in updates if held[n] not in gone]\n", "",
      T + "test_a_disabled_customers_record_is_not_started_again_by_a_late_sale"),
+    ("a customer disabled since is not put on the list", S, '        waiting = [r for r in waiting if r.get("customer") not in gone]\n', "",
+     T + "test_a_customer_disabled_after_the_sale_never_reaches_the_call_list"),
     ("the list says who said no", S, "        self.say_no(door, out, marks)\n", "", T + "test_the_due_list_says_what_each_customer_said_no_to"),
     ("the newest consent decides on the list", R, '        newest.setdefault((c.get("customer"), c.get("channel")), c.get("status"))',
      '        newest[(c.get("customer"), c.get("channel"))] = c.get("status")', T + "test_the_due_list_says_what_each_customer_said_no_to"),

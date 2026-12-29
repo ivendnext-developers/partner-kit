@@ -412,6 +412,8 @@ class Service:
                                          ["closed_why", "is", "not set"], ["due_on", "<", gone]]
                                   + ([] if clock.hour == NIGHT else [["due_on", ">=", week]]), marks),
         ])
+        gone = self.disabled(door, {r.get("customer") for r in waiting})      # one disabled since the sale never reaches the call list
+        waiting = [r for r in waiting if r.get("customer") not in gone]
         self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
         self.say_no(door, out, marks)

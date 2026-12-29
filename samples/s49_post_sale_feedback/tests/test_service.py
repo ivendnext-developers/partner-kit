@@ -578,7 +578,7 @@ class ServiceTest(unittest.TestCase):
         self.shop.consents = [yes("C1"), yes("C5", "Withdrawn"), yes("C5"), yes("C2", channel="Email")]
         code, out = self.press()
         self.assertEqual(sorted(set(self.shop.requests) - {"OLD"}), ["S10"])
-        self.assertIn("3 who gave no consent for it", out["message"]["body"])        # C5 withdrew, C2 agreed to e-mail alone, C4 never
+        self.assertIn("3 who gave no consent.", out["message"]["body"])        # C5 withdrew, C2 agreed to e-mail alone, C4 never
         self.shop.purposes["Feedback requests"]["needs_no_consent"] = 1
         self.shop.rules["Dubai"]["asked_up_to"] = ""
         self.press()
@@ -603,7 +603,45 @@ class ServiceTest(unittest.TestCase):
         self.shop.down_on = "IVENDNEXT CNS Consent"
         code, out = self.press()
         self.assertEqual((code, set(self.shop.requests)), (200, {"OLD"}))
-        self.assertIn("could not be read (no answer)", out["message"]["body"])
+        self.assertIn("did not answer in time, so nobody was asked. Press again.", out["message"]["body"])
+
+    def test_s43_a_full_press_still_gives_old_stops_their_records(self):
+        clock = Clock()
+        self.svc = app.Service(CONF, tenant=self.shop, now=NOW, clock=clock)
+        self.shop.requests.update({f"O{i}": {"name": f"O{i}", "sale": f"O{i}", "customer": f"OLD{i}", "asked_to_stop": 1, "sale_date": "2026-10-01"} for i in range(20)})
+        real = self.shop.insert
+
+        def insert(doctype, b, timeout=None):
+            if doctype == fb.REQUEST:
+                clock.t = app.WRITE_UNTIL                    # the requests take all of the press
+            return real(doctype, b, timeout)
+        self.shop.insert = insert
+        self.press()
+        self.assertEqual(len(self.shop.stops), app.WRITERS)
+
+    def test_s44_many_rules_share_the_customers_one_press_looks_up_and_the_rest_wait(self):
+        names = [f"R{n:02d}" for n in range(20)]
+        self.shop = FakeTenant(rules=[rule(name=n, profiles=[n]) for n in names])
+        self.shop.sales = [sale(f"S{n}{i:02d}", f"C{n}-{i}", till=t, creation=f"2026-10-24 10:{i:02d}:{n:02d}.0") for n, t in enumerate(names) for i in range(40)]
+        self.shop.sales += [sale("S99999", "C9-0", till="R09", creation="2026-10-24 09:00:00.0")]
+        self.shop.requests, seen = {}, 0
+        self.svc = app.Service(CONF, tenant=self.shop, now=NOW)
+        code, out = self.press(body(tuple(names)))
+        looked = sum(len(json.loads(c[2])[0][2]) for c in self.shop.calls if c[1] == "Customer")
+        self.assertEqual((code, looked, len(self.shop.requests)), (200, 20 * app.BUYERS_LEAST, 20 * app.BUYERS_LEAST))     # nobody asked unread
+        self.assertIn("More sales wait: press again.", out["message"]["body"])
+        self.press(body(tuple(names)))
+        self.assertEqual(len({q["customer"] for q in self.shop.requests.values()}), 800)        # nobody passed over, nobody asked twice
+        self.assertEqual(len(self.shop.requests), 800)
+
+    def test_s45_the_consent_apps_prefix_is_a_setting(self):
+        self.shop.rules["Dubai"].update(consent_purpose="Feedback requests", consent_channel="SMS")
+        asked = []
+        for conf, want in ((CONF, "IVENDNEXT CNS Purpose"), (dict(CONF, PSF_CONSENT_PREFIX="pp cns"), "PP CNS Purpose")):
+            self.shop.rows = lambda dt, *a, **k: asked.append(dt) or []
+            svc = app.Service(conf, tenant=self.shop, now=NOW)
+            svc.purpose(self.shop, fb.rule_of(self.shop.rules["Dubai"]), svc.clock())
+            self.assertEqual(asked.pop(), want)
 
     # ---- the page --------------------------------------------------------------------------------------------------
 

@@ -270,6 +270,16 @@ class ServiceTest(unittest.TestCase):
         r = s.due()[("C1", "PILLS")]
         self.assertEqual((r["last_sale"], r["due_on"]), ("S1", "2026-12-17"))
 
+    def test_a_customer_disabled_after_the_sale_never_reaches_the_call_list(self):
+        s = self.shop
+        s.customer("C2", phone="+1 555 0102")
+        s.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        s.sale("S2", "C2", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-01", 20)
+        s.customers["C1"]["disabled"] = 1
+        self.run_pass("2026-12-15", 20)
+        self.assertEqual({c: r["workflow_state"] for (c, _), r in s.due().items()}, {"C1": rpt.WAITING, "C2": rpt.DUE_STATE})
+
     def test_the_due_list_says_what_each_customer_said_no_to(self):
         s = self.shop
         for c in ("C2", "C3", "C4", "C5"):

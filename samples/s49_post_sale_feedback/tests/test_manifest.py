@@ -66,6 +66,9 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(set(body), set(f))
         self.assertEqual((f["status"]["options"].split("\n"), f["status"]["default"], body["status"]), ([fb.STOPPED, fb.AGAIN], fb.STOPPED, fb.STOPPED))
         self.assertFalse([x for x in t["fields"] if x["fieldtype"] == "Link" and x["options"] != "Customer"])     # a request it names could not be deleted
+        self.assertEqual((f["mobile"]["fetch_from"], f["email"]["fetch_from"]), ("customer.custom_phone_no", "customer.custom_email"))    # a stop told to staff holds them too
+        self.assertEqual((f["mobile"]["fetch_if_empty"], f["email"]["fetch_if_empty"]), (1, 1))      # and the page's own are kept
+        self.assertEqual(f["customer"]["set_only_once"], 1)                   # another customer picked later would keep the first one's number
         self.assertFalse(f["customer"].get("unique"))                         # two customers with a stop each can be merged
         perms = {p["role"]: sorted(k for k, v in p.items() if v == 1) for p in t["permissions"]}
         self.assertEqual(perms["PP PSF Manager"], ["create", "read", "report", "write"])
@@ -75,7 +78,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_customers_fields_are_asked_for(self):
         self.assertEqual(__import__("app").CUSTOMER_FIELDS, ["name", "disabled", "mobile_no", "email_id", "custom_phone_no", "custom_email"])
 
-    def test_the_version_asks_the_retailer_for_no_new_right(self):
+    def test_the_version_asks_for_no_new_right_on_the_retailers_own_records(self):
         self.assertEqual(sorted((r["doctype"], r["role"].split()[-1], *r["rights"]) for r in self.m["role_rights"]),
                          [("Customer", "Integration", "read"), ("POS Invoice", "Integration", "read"), ("POS Profile", "Integration", "read"),
                           ("POS Profile", "Manager", "select"), ("Warehouse", "Integration", "read")])

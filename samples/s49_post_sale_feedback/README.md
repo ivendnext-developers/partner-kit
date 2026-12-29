@@ -28,7 +28,7 @@ More: the [recipe](../../recipes/post_sale_feedback.md).
 
 **Who needs a licence:** none for customers; a Desk user for the managers who send the requests.
 
-**The customer sets:** the message: its SMS gateway in **SMS Settings** and one **Notification** on *PP PSF Request* (channel SMS, e-mail or WhatsApp, the link in the text); and a rule in *PP PSF Rule*: the name customers read, the question and three answers, the days back and days open, the POS Profiles and, to ask only customers who agreed, the consent purpose and its channel. Give **PP PSF Manager** to the managers.
+**The customer sets:** the message: its SMS gateway in **SMS Settings** and one **Notification** on *PP PSF Request* (channel SMS, e-mail or WhatsApp, the link in the text); and a rule in *PP PSF Rule*: the name customers read, the question and three answers, the days back and days open, the POS Profiles and, to ask only customers who agreed, the consent purpose and its channel (then give **PP PSF Integration**, *Post-sale feedback service*, Read on **Consent** and **Consent purpose** in Role Permissions Manager; `PSF_CONSENT_PREFIX` names the Consent app, `IVENDNEXT CNS` unless you set it: `PP CNS` for the kit's S69). A manager who records a stop told to staff also needs a role that sees customers, such as Sales User. Give **PP PSF Manager** to the managers.
 
 ## Run it
 
@@ -44,19 +44,23 @@ ivn try
 - We measured SMS on our bench; we did not measure e-mail or WhatsApp.
 - Close the till day when you are done.
 
+To erase a customer, see [the recipe](../../recipes/post_sale_feedback.md#erase-a-customer): their requests, then their *Stopped customer* record.
+
 ## Versions
 
 ### 1.3.0
 
 Manifest 0.4.0. **A customer who said no is not asked.**
 
-- **A stop outlives its request.** The stop was a tick on the request, so deleting old requests asked the customer again. *Stopped customer* (`PP PSF Stop`) now keeps it: the page writes it, a press makes one for each stop that only an old request holds, and staff can record one for a customer who tells them, or set it to *May be asked again*. The app's role gets rights on this record type of the app's own, so the retailer agrees once at the update. A site not updated goes on with the request's tick.
+- **A stop outlives its request.** The stop was a tick on the request, so deleting old requests asked the customer again. *Stopped customer* (`PP PSF Stop`) now keeps it: the page writes it, a press makes one for each stop that only an old request holds (up to 80 a press: press until *Stopped customer* lists them all before you delete old requests), and staff can record one for a customer who tells them, or set it to *May be asked again*. The app's role gets rights on this record type of the app's own, so the retailer agrees once at the update. A site not updated goes on with the request's tick.
 - **A disabled customer is never asked**, an erased one included: the till's sale keeps the number, so a press soon after the erase asked them once more.
-- **The till's own phone and e-mail come first** (`custom_phone_no`, `custom_email`), then the sale's, then the contact's, each on its own. The sale's are a copy of the customer's Contact, which a cashier's change does not reach, so the message went to the old number. A customer with both now gets both on the request: a retailer with an SMS and an e-mail Notification adds `doc.email and not doc.mobile` to the second.
+- **The till's own phone and e-mail come first** (`custom_phone_no`, `custom_email`), then the sale's, then the contact's where the sale has neither. The sale's are a copy of the customer's Contact, which a cashier's change does not reach, so the message went to the old number. A request can now have a number and an e-mail where it had one: a retailer with an SMS and an e-mail Notification adds `doc.email and not doc.mobile` to the second.
 - **Consent, where a rule names a purpose** (`consent_purpose`, `consent_channel`). Only customers whose newest consent for that purpose and channel is *Given* are asked, and the request then holds only that channel's address. With no purpose nothing changes. If Consent cannot be read, the rule asks nobody, says so and keeps its place.
+- **A stop holds for one number typed two ways** (`number_key`: the last nine digits), and on another customer record with it.
+- **Many rules in one press share the customers looked up** (`BUYERS_MAX`), so a press over twenty rules still ends in time; the answer says that more sales wait.
 - The customers are read by names cut to an address's length (`parts`): fifty long or non-Latin names were more than a site takes.
 
-The rows on disabled customers and on the till's phone need the service alone. For the rest, take `manifest.json`, `feedback.py` and `service/app.py` together.
+The rows on disabled customers, on the till's phone and on many rules need the service alone. For the rest, take `manifest.json`, `feedback.py` and `service/app.py` together.
 
 ### 1.2.0
 

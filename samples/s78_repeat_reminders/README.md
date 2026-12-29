@@ -17,7 +17,7 @@ When **Lasts** is changed on the item, the next pass dates again every *Waiting*
 
 A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Refill reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
 
-Staff also call from the list, so a due record says what its customer **Said no to**: the channels, *Phone call* first, on which they withdrew *Repeat purchase reminders* in Consent. The service looks each hour. Blank is not a yes: the customer may never have been asked.
+Staff also call from the list, so a due record says what its customer **Said no to**: the channels, *Phone call* first, on which they withdrew *Repeat purchase reminders* in Consent. The service looks each hour. Blank is not a yes: the customer may never have been asked. For a customer who says *do not call me*, record a consent for *Repeat purchase reminders* on the channel *Phone call*, at *Withdrawn*, whether or not they had one.
 
 **Industries:** Pharmacy, Optical
 
@@ -102,7 +102,8 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 - A return of an earlier sale than the last one does not move the date.
 - A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
 - A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
-- To erase a customer, delete their *Refill due* and *Refill reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
+- To erase a customer, press the till's *Erase personal data* first: the customer is disabled from then on, so no pass makes a record again. A System Manager then deletes their *Refill due* and *Refill reminder* records, and their rows in **Deleted Document** (each deleted record leaves a full copy there, item included).
+- A record already *Due* when its customer is disabled stays on the list until it lapses; one still *Waiting* stays *Waiting*.
 
 ## A store's walk-in customer
 
@@ -117,7 +118,7 @@ The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.5.0
 
 - **The due list says who said no.** Staff ring customers from it, and nothing on it showed that one had withdrawn. *Said no to* names the channels, *Phone call* first (`rpt.said_no`, `Service.say_no`), on each record that is due or at a step the retailer added. When Consent cannot be read, it is left as it stands. An update adds the column and asks for nothing new.
-- **A disabled customer gets no record, so an erased one does not come back.** Each pass reads the sales again from a week before the newest, so a record deleted for an erased customer was made again within the hour, with the customer and the item. A record they still have is not started again by a late sale. This needs the service alone: a site not updated has it too.
+- **A disabled customer gets no record, so an erased one does not come back.** Each pass reads the sales again from a week before the newest, so a record deleted for an erased customer was made again within the hour, with the customer and the item. A record they still have is not started again by a late sale, and one still *Waiting* does not turn *Due*. This needs the service alone: a site not updated has it too.
 
 ### 0.4.0
 

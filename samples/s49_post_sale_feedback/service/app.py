@@ -75,6 +75,7 @@ WRITE_UNTIL = 4.5                    # no new request is started after this many
 WRITE_S = 2.0                        # one request's save (the retailer's Notification sends inside it)
 WRITERS = 8                          # requests saved at once
 SALES_MAX = 500                      # sales read for one rule in one press; more wait for the next press
+BUYERS_MAX, BUYERS_LEAST = 300, 25   # customers looked up in one press, shared by its rules; each rule gets at least 25
 SALE_FIELDS = ["name", "customer", "customer_name", "contact_mobile", "contact_email", "pos_profile", "posting_date",
                "docstatus", "is_return", "creation", "transaction_mode", "custom_pos_recall_reference"]
 PREVIOUS = "custom_pos_recall_reference"     # on a changed order: the order it replaces (an order made from a quotation names that)
@@ -92,7 +93,8 @@ NOT_SET_UP = ("Post-sale feedback is not set up yet: no key from this shop has r
 REFUSED = ("Post-sale feedback may not read the sales or write the requests. Ask your manager to check the app's user, "
            "its role and its API key.")
 CONSENT_UNREAD = ("{0}: Consent could not be read ({1}), so nobody was asked. Ask whoever looks after iVendNext to install Consent "
-                  "and give the app's role Read on Consent and Consent purpose.")
+                  "and give the role Post-sale feedback service Read on Consent and Consent purpose.")
+CONSENT_SLOW = "{0}: Consent did not answer in time, so nobody was asked. Press again."
 NO_PURPOSE = "{0}: Consent has no purpose {1!r}, so nobody was asked. Type it as Consent purpose names it."
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 
@@ -266,7 +268,7 @@ class Service:
             found = door.rows(f"{self.consent} Purpose", ["name", "needs_no_consent"], [["name", "=", rule.purpose]],
                               timeout=self.left(t0))
         except TenantError as e:            # Consent not installed, or the app's role not given Read on it
-            return None, CONSENT_UNREAD.format(rule.name, e.code or "no answer")
+            return None, unread(rule, e)
         return (found[0], "") if found else (None, NO_PURPOSE.format(rule.name, rule.purpose))
 
     def agreed(self, door, rule, purpose: dict, who: set, t0: float) -> tuple[set | None, str]:
@@ -278,7 +280,7 @@ class Service:
                 ["purpose", "=", purpose["name"]], ["channel", "=", rule.channel], ["customer", "in", c]],
                 timeout=self.left(t0), order_by="modified desc") for c in parts(who)])
         except TenantError as e:
-            return set(), CONSENT_UNREAD.format(rule.name, e.code or "no answer")
+            return set(), unread(rule, e)
         return fb.consented(purpose, [r for g in rows for r in g]), ""
 
     def run(self, door, names: list[str], site: str, secret: bytes) -> dict:
@@ -324,8 +326,19 @@ class Service:
         for q in done:
             asked.update(v for v in (q.get("name"), q.get("customer")) if v)
         stopped, alone = fb.stops_of(got[4], stops)
-        buyers = {r.name: {s["customer"] for s in sales_of[r.name] if isinstance(s, dict) and s.get("customer")} - walk_ins - asked - stopped
-                  for r in rules}
+        full = {r.name for r in rules if len(sales_of[r.name]) >= SALES_MAX}
+        buyers, share = {}, max(BUYERS_LEAST, BUYERS_MAX // max(1, len(rules)))
+        for r in rules:                                 # the first customers of each rule, as many as a press can look up; the rest wait
+            who = buyers[r.name] = set()
+            for i, s in enumerate(sales_of[r.name]):
+                c = s.get("customer") if isinstance(s, dict) else None
+                if not c or c in walk_ins or c in asked or c in stopped or c in who:
+                    continue
+                if len(who) == share:
+                    sales_of[r.name] = sales_of[r.name][:i]
+                    full.add(r.name)
+                    break
+                who.add(c)
         who = parts(set().union(*buyers.values()))
         follow = {s["name"]: s[PREVIOUS] for r in rules for s in sales_of[r.name]
                   if isinstance(s, dict) and s.get("transaction_mode") == "Order" and s.get(PREVIOUS)}
@@ -354,6 +367,7 @@ class Service:
             for k in counts:
                 counts[k] += c[k]
             plan += [(r, s, m, e) for s, m, e in chosen]
+        self.keep_old(door, alone[:WRITERS], t0)         # one round before the requests: a full press leaves no time after them
         made, failed, unmade = self.write(door, plan, site, secret, store, t0)
         for r in rules:
             mark = fb.mark_after(r, sales_of[r.name], unmade.get(r.name, []))
@@ -362,10 +376,10 @@ class Service:
                     door.update(fb.RULE, r.name, {"asked_up_to": mark}, timeout=self.left(t0, WRITE_S))
                 except TenantError:
                     problems.append(f"{r.name}: where the next press starts could not be saved; it reads these days again.")
-        left = any(unmade.values()) or any(len(sales_of[r.name]) >= SALES_MAX for r in rules)
+        left = any(unmade.values()) or any(r.name in full for r in rules)
         if plan and not made and not failed:
             problems.append("Reading your sales took the press's time, so none was made yet.")
-        self.keep_old(door, alone[:KEPT_A_PRESS], t0)
+        self.keep_old(door, alone[WRITERS:KEPT_A_PRESS], t0)
         return fb.press_answer(made, counts, failed, left, problems)
 
     def keep_old(self, door, alone: list, t0: float) -> None:
@@ -491,9 +505,13 @@ class Service:
         except ValueError:
             return 400, {"state": "unknown"}
         page, req = self.view(door, sale)
-        write = {"modified": req.get("modified")}
+        write, lost = {"modified": req.get("modified")}, None
         if stop:
-            write["asked_to_stop"] = 1
+            write["asked_to_stop"] = 1      # the request's tick holds too, if the customer's own record cannot be written now
+            try:
+                self.keep_stop(door, req)
+            except TenantError as e:
+                lost = e
         if a is not None and page["state"] == "open":
             write.update(answer=fb.ANSWERS[a], comment=comment, status="Answered",
                          answered_at=fb.now_text(self.now if self.now is not None else time.time()))
@@ -504,8 +522,8 @@ class Service:
         except TenantError as e:
             if e.kind != STALE:         # another tap saved first: show what it saved
                 raise
-        if stop:
-            self.keep_stop(door, req)
+        if lost:
+            raise lost
         page = self.view(door, sale)[0]
         return 200, dict(page, stopped=page["stopped"] or stop)
 
@@ -538,6 +556,11 @@ class Service:
         if path in ("/psf/open", "/psf/answer"):
             return _json(*self.page_call(path, raw))
         return _json(404, {"error": "not found"})
+
+
+def unread(rule, e: TenantError) -> str:
+    """Why a rule that names a consent asks nobody: the site refused the read, or did not answer it in time."""
+    return CONSENT_UNREAD.format(rule.name, e.code) if e.code else CONSENT_SLOW.format(rule.name)
 
 
 def stop_body(req: dict) -> dict:

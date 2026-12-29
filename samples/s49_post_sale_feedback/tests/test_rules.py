@@ -94,8 +94,10 @@ class Choose(unittest.TestCase):
         got = lambda row: fb.choose([s], rule(), set(), set(), set(), fb.contacts_of([row]), set(), TODAY)[0][0][1:]  # noqa: E731
         self.assertEqual(got(own), ("+1 555 0999", "till@x.example"))
         self.assertEqual(got(dict(own, custom_phone_no="", custom_email=None)), ("+1 555 0202", "sale@x.example"))
-        s = sale("S1", "C1", contact_mobile="", contact_email="sale@x.example")       # each on its own: the sale has no number
-        self.assertEqual(got(dict(own, custom_phone_no="", custom_email="")), ("+1 555 0202", "sale@x.example"))
+        s = sale("S1", "C1", contact_mobile="", contact_email="sale@x.example")       # the sale has one of the two: the contact adds no second
+        self.assertEqual(got(dict(own, custom_phone_no="", custom_email="")), ("", "sale@x.example"))
+        s = sale("S1", "C1", contact_mobile="", contact_email="")
+        self.assertEqual(got(dict(own, custom_phone_no="", custom_email="")), ("+1 555 0202", "contact@x.example"))
 
     def test_a_disabled_customer_is_never_asked_and_is_counted(self):
         chosen, counts = fb.choose([sale("S1", "C1"), sale("S2", "C2")], rule(), set(), set(), set(),
@@ -122,7 +124,14 @@ class Choose(unittest.TestCase):
     def test_a_stop_from_a_number_holds_whatever_the_rules_channel(self):
         r = rule(consent_purpose="Feedback requests", consent_channel="Email")
         s = [sale("S1", "C1", contact_email="c@x.example")]
-        self.assertEqual(said(fb.choose(s, r, set(), set(), {"+971501234567"}, {}, set(), TODAY, allowed=None)[1]), {"stopped": 1})
+        self.assertEqual(said(fb.choose(s, r, set(), set(), {fb.number_key("+971501234567")}, {}, set(), TODAY, allowed=None)[1]), {"stopped": 1})
+
+    def test_one_number_typed_two_ways_is_one_number_for_a_stop(self):
+        stopped, _ = fb.stops_of([{"customer": "A", "mobile": "+971 50 123 4567", "status": "Stopped"}], [])
+        for typed in ("+971501234567", "0501234567", "00971-50-123-4567"):
+            self.assertEqual(said(fb.choose([sale("S1", "B", contact_mobile=typed)], rule(), set(), set(), stopped, {}, set(), TODAY)[1]), {"stopped": 1}, typed)
+        self.assertEqual(len(fb.choose([sale("S1", "B", contact_mobile="+971501234568")], rule(), set(), set(), stopped, {}, set(), TODAY)[0]), 1)
+        self.assertEqual((fb.number_key(""), fb.number_key(None), fb.number_key("12345")), ("", "", ""))
 
     def test_a_customer_taken_by_another_rule_of_the_press_is_asked_by_that_rule_only(self):
         taken = {"C1"}
@@ -155,15 +164,15 @@ class Stops(unittest.TestCase):
     OLD = {"customer": "A", "mobile": "111111", "email": "A@x.example"}
 
     def test_a_request_alone_holds_a_stop_until_it_has_a_record(self):
-        self.assertEqual(fb.stops_of([], [self.OLD]), ({"A", "111111", "a@x.example"}, [self.OLD]))
-        self.assertEqual(fb.stops_of(None, [self.OLD]), ({"A", "111111", "a@x.example"}, []))        # a site not updated: nothing to make
+        self.assertEqual(fb.stops_of([], [self.OLD]), ({"A", "#111111", "a@x.example"}, [self.OLD]))
+        self.assertEqual(fb.stops_of(None, [self.OLD]), ({"A", "#111111", "a@x.example"}, []))        # a site not updated: nothing to make
 
     def test_the_customers_record_decides_with_or_without_the_request(self):
         kept = {"customer": "A", "mobile": "222222", "email": "", "status": "Stopped"}
-        self.assertEqual(fb.stops_of([kept], []), ({"A", "222222"}, []))
+        self.assertEqual(fb.stops_of([kept], []), ({"A", "#222222"}, []))
         self.assertEqual(fb.stops_of([dict(kept, status="May be asked again")], [self.OLD]), (set(), []))
-        self.assertEqual(fb.stops_of([dict(kept, status="")], []), ({"A", "222222"}, []))            # anything else is a stop
-        self.assertEqual(fb.stops_of([dict(kept, status="May be asked again"), kept], [])[0], {"A", "222222"})   # two after a merge
+        self.assertEqual(fb.stops_of([dict(kept, status="")], []), ({"A", "#222222"}, []))            # anything else is a stop
+        self.assertEqual(fb.stops_of([dict(kept, status="May be asked again"), kept], [])[0], {"A", "#222222"})   # two after a merge
 
     def test_one_record_is_made_for_a_customer_with_two_old_stops(self):
         _, alone = fb.stops_of([], [self.OLD, dict(self.OLD, mobile="333333"), {"customer": None}])

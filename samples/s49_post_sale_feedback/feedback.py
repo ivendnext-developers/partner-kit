@@ -149,6 +149,11 @@ def email_of(v) -> str:
     return s if len(s) <= 140 and EMAIL.fullmatch(s) else ""
 
 
+def number_key(v) -> str:
+    """A phone number as a stop compares it: its last nine digits, so one number typed two ways is one number."""
+    return "#" + "".join(c for c in v if c.isdigit())[-9:] if phone_of(v) else ""
+
+
 def date_of(v) -> datetime.date | None:
     try:
         return datetime.date.fromisoformat(str(v)[:10]) if v else None
@@ -186,7 +191,7 @@ def stops_of(kept: list | None, requests: list) -> tuple[set, list]:
         if q.get("customer") and q["customer"] not in known:
             alone[q["customer"]] = q
     hold = [k for k in kept or [] if k.get("status") != AGAIN] + [q for q in requests if q.get("customer") not in known]
-    stopped = {v for q in hold for v in (q.get("customer"), q.get("mobile"), (q.get("email") or "").lower()) if v}
+    stopped = {v for q in hold for v in (q.get("customer"), number_key(q.get("mobile")), (q.get("email") or "").lower()) if v}
     return stopped, [] if kept is None else [alone[c] for c in sorted(alone)]
 
 
@@ -194,7 +199,7 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
            today: datetime.date, changes: frozenset | set = frozenset(), allowed: set | None = None) -> tuple[list, dict]:
     """(the sales to ask, each with its contact, and the counts of those not asked).
 
-    ``stopped`` holds the customers who asked to stop, and the mobile numbers and e-mails (lower case) they asked from.
+    ``stopped`` holds the customers who asked to stop, and the mobile numbers (``number_key``) and e-mails (lower case) they asked from.
     ``sales`` come oldest first by when the retailer's iVendNext received them (``creation``). ``asked`` holds the
     sales and the customers already asked in the press's days: a customer is asked once in a rule's days, and once a
     press (``taken`` is shared by every rule of the press); the latest sale of theirs in the list wins.
@@ -203,7 +208,7 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
     not when it is changed, which the till books as a new order (``changes``: the sales that replace an order).
 
     The customer's own phone and e-mail as the till keeps them come first, then the sale's (a copy of the customer's Contact,
-    which a cashier's change does not reach), then the Contact's. ``allowed`` holds the customers who gave the consent the rule
+    which a cashier's change does not reach), then the Contact's where the sale carries neither. ``allowed`` holds the customers who gave the consent the rule
     asks for (None: everyone); the request then carries only the address of the rule's channel.
 
     A sale read at the last press is read again (the place is kept with ``>=``) and is not counted again: a sale
@@ -227,9 +232,10 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
             counts["asked"] += seen
         else:
             c = customers.get(customer) or {}
-            mobile = c.get("till_mobile") or phone_of(s.get("contact_mobile")) or c.get("mobile", "")
-            email = c.get("till_email") or email_of(s.get("contact_email")) or c.get("email", "")
-            stop = (mobile and mobile in stopped) or (email and email.lower() in stopped)
+            on_sale = phone_of(s.get("contact_mobile")), email_of(s.get("contact_email"))
+            own = on_sale if any(on_sale) else (c.get("mobile", ""), c.get("email", ""))
+            mobile, email = c.get("till_mobile") or own[0], c.get("till_email") or own[1]
+            stop = (mobile and number_key(mobile) in stopped) or (email and email.lower() in stopped)
             if rule.channel:
                 mobile, email = ("", email) if rule.channel == "Email" else (mobile, "")
             if c.get("disabled"):
@@ -312,7 +318,7 @@ def press_answer(made: int, counts: dict, failed: int, left: bool, problems: lis
     parts = [f"Made {made} feedback request{'' if made == 1 else 's'}." if made else "No new feedback requests."]
     why = [f"{counts[k]} {w}" for k, w in (("asked", "whose customer was already asked in the rule's days back"),
                                           ("stopped", "asked us to stop"),
-                                          ("no_consent", "who gave no consent for it"),
+                                          ("no_consent", "who gave no consent"),
                                           ("disabled", "whose customer is disabled"),
                                           ("no_contact", "with no mobile number or e-mail")) if counts.get(k)]
     if not (made or why or failed or left):      # every sale read since the last press was a walk-in's, or none came
