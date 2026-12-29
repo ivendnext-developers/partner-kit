@@ -2,7 +2,7 @@
 
 A **check before payment** (``check/1``): when the cashier presses Pay, the shop's server sends its own priced basket,
 whose ``customer_group`` is the sale's customer's group and whose ``offered_tenders`` are the payment methods this till
-offers. The shop keeps one rule record per customer group (``<prefix> Rule``, named by the group): *Only these payment
+offers. The shop keeps one rule record per customer group (``<prefix> Rule``, found by its group, never by its name): *Only these payment
 methods* or *Every payment method but these*, with a table of methods. ``on_check`` finds the rule that decides (the
 customer's own group's, else the nearest group above it that has one, by the shop's group tree) and answers ``allow``
 with ``exclude_tenders``: the till draws those methods dimmed with the rule's words, and the cashier takes another.
