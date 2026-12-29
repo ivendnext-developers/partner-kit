@@ -504,10 +504,35 @@ def issue_doc(company: str, group: dict, need: dict, items: dict, notes: list) -
             "parts": [{"item_code": k, "qty": v, "uom": (items.get(k) or {}).get("stock_uom")} for k, v in need.items()]}
 
 
+def less_counted(issue: dict, counts: dict, need, now: bool = False) -> tuple[list, str]:
+    """An issue's parts less what a stock count already left out: ``(parts, words for the issue)``.
+
+    A count says what is on the shelf, so what the kitchen used before it is off the books already, and taking it again
+    would take it twice. Of a part counted since the day began, only what was sold after its last count is left to take
+    (``need(lines)``: what those lines' dishes take); a part that nobody counted is taken whole. ``counts``: part → the
+    moments it was counted in the issue's store. An entry dated at the day's last sale (not ``now``) stands before a later
+    count, which the shop then keeps, or refuses the entry for (a part kept by lot): only the counts up to that sale matter to it."""
+    day, close = str(issue["posting_date"])[:10], issue.get("posting_time") or "00:00:00"
+    last = moment_of(f"{day} {close}")
+    parts, known, after = [], [], {}
+    for p in issue["parts"]:
+        at = max((m for m in counts.get(p["item_code"], ()) if now or m <= last), default="")
+        if at and at not in after:
+            after[at] = need([ln for ln in issue["lines"] if moment_of(f"{day} {ln.get('sold_at') or close}") > at])
+        qty = min(num(p["qty"]), after[at].get(p["item_code"], 0.0)) if at else num(p["qty"])
+        if qty > 0:
+            parts.append(dict(p, qty=qty))
+        if qty < num(p["qty"]):
+            known.append(f"{p['item_code']} {round(num(p['qty']) - qty, PLACES):g}")
+    more = f" and {len(known) - 6} more" if len(known) > 6 else ""
+    return parts, f"Not taken off, because a stock count had already left it out: {', '.join(known[:6])}{more}" if known else ""
+
+
 def stock_entry(company: str, issue: dict, now: bool = False) -> dict:
     """The shop's own Material Issue for an issue's parts, from its store, submitted in the same call (``docstatus`` 1:
     one write, all or nothing): dated at the time of the day's last sale, or, ``now``, left to the shop to date at the
-    moment it books it (the stock came in after the sales, so the sales' own time is short of it). No account is sent:
+    moment it books it (the stock came in after the sales, so the sales' own time is short of it, or the shop keeps
+    back-dated entries to a role). No account is sent:
     the shop books each row as it books any issue, to the ingredient's own expense account (its Item Defaults, else its
     Item Group's, else the company's stock adjustment account), so a shop that wants its cost of goods sold sets that
     account on its ingredients."""
@@ -522,7 +547,7 @@ def stock_entry(company: str, issue: dict, now: bool = False) -> dict:
     return {"stock_entry_type": "Material Issue", "purpose": "Material Issue", "company": company, **when,
             "from_warehouse": issue["issue_from"], f"{FIELD}_issue": issue["name"],
             "remarks": f"{PREFIX}: the ingredients of {issue['sale_count']} sales at {issue['store']} on "
-                       f"{issue['posting_date']} ({issue['name']})" + (", booked when the stock came in" if now else ""),
+                       f"{issue['posting_date']} ({issue['name']})" + (", booked at the time of the press" if now else ""),
             "items": rows, "docstatus": 1}
 
 

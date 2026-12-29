@@ -209,7 +209,7 @@ class Delivered(unittest.TestCase):
     def test_d15_the_first_press_after_the_update_counts_from_that_moment(self):
         shop = self.shop([placed("O1", 2)], [note("DN1", 2, at="09:00:00")], settings_=fs.settings(deliveries_from=None))
         self.assertEqual(self.pressed(shop), "From now on, orders delivered without the till are counted too. Earlier delivery "
-                         "notes are not: take those ingredients off by hand if you have not yet.")
+                         "notes are not: take those ingredients off by hand, unless you have done so or counted them since.")
         self.assertEqual(shop.settings[fs.CO]["deliveries_from"][:16], f"{TODAY} 10:00")     # the site's own clock
         self.assertEqual(self.took(shop), (0, 0))       # its ingredients were taken off by hand, as 1.3.0's guide said
         shop.sales.append(placed("O2", 1, so="SO2"))

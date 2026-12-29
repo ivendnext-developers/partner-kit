@@ -22,7 +22,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, R, O = "test_service.ServiceTest.", "test_many_shops.", "test_rules.", "test_orders.Orders."
 D, TB, MC = "test_delivered.Delivered.", "test_delivered.Tables.", "test_delivered.MenuCheck."
-S, B, W = "service/app.py", "backoffice.py", "service/without_till.py"
+N, S, B, W = "test_counted.Counted.", "service/app.py", "backoffice.py", "service/without_till.py"
 
 CANARIES = [
     ("a recipe that did not come is a right lost, never no recipe", S, "if gone := asked.left_out(got, fields):", "if gone := []:", T + "test_i0_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
@@ -50,9 +50,9 @@ CANARIES = [
     ("a hold may name a sub-recipe", B, " or part in skip:", ":", R + "Groups.test_h6_a_hold_may_name_a_sub_recipe"),
     ("two holds of one ingredient leave it out once", B, '(max(n, h["qty"]), skip', '(n + h["qty"], skip',
      R + "Groups.test_h7_two_holds_of_one_ingredient_leave_it_out_once"),
-    ("the press reads the settings' holds", S, '                        need, notes = bo.need_of(g, items, boms, bo.holds_of(s.get("holds")))',
+    ("the press reads the settings' holds", S, '                        need, notes = bo.need_of(g, items, boms, holds)',
      "                        need, notes = bo.need_of(g, items, boms)", T + "test_i19_a_hold_a_swap_and_a_plain_dish_move_the_right_stock"),
-    ("a retry keeps the holds", S, '            need, _ = bo.need_of({"lines": lines}, items, boms, bo.holds_of(s.get("holds")))',
+    ("a retry keeps the holds", S, '            need, _ = bo.need_of({"lines": lines}, items, boms, holds)',
      '            need, _ = bo.need_of({"lines": lines}, items, boms)', T + "test_i19b_a_short_issue_tried_again_keeps_the_hold"),
     ("a line keeps the dish row it is rung under", B, '"row": ln.get("name") or "", "under": row_of.get((ln.get("parent"), under)) or under', '"row": "", "under": ""',
      T + "test_i19_a_hold_a_swap_and_a_plain_dish_move_the_right_stock"),
@@ -160,9 +160,9 @@ CANARIES = [
     ("every short part is named", B, "        if have + 1e-9 < num(p[\"qty\"]):\n            out.append((p[\"item_code\"], num(p[\"qty\"]), have))",
      "        if have + 1e-9 < num(p[\"qty\"]):\n            out.append((p[\"item_code\"], num(p[\"qty\"]), have))\n            break",
      T + "test_i7_short_names_every_part_and_takes_nothing"),
-    ("short at the sales' time is tried at the press", S, "                if e.kind == SHORT and not now:\n                    continue\n",
+    ("short at the sales' time is tried at the press", S, "                if e.kind in (SHORT, *TOO_EARLY) and not now:\n                    continue\n",
      "", T + "test_i8_short_at_the_sales_time_is_booked_at_the_press_once_stock_is_in"),
-    ("a short issue later is booked at the press", S, '        for now in ([True] if issue.get("status") == "Short" else [False, True]):',
+    ("a short issue later is booked at the press", S, '        for now in ([True] if late else [False, True]):',
      "        for now in [False]:", T + "test_i9_a_short_issue_is_issued_by_a_later_press_once_the_delivery_is_in"),
     ("an entry at the press carries no date", B, '    when = {} if now else {"posting_date"', '    when = {"posting_date"',
      T + "test_i8_short_at_the_sales_time_is_booked_at_the_press_once_stock_is_in"),
@@ -257,8 +257,8 @@ CANARIES = [
     ("an entry named by an issue is the app's at any date", S, '        named = {r.get("stock_entry") for r in door.rows_in(bo.dt("Issue"), ["stock_entry"], "stock_entry",',
      '        named = {r.get("stock_entry") for r in door.rows_in(bo.dt("Issue"), ["stock_entry"], "posting_date",',
      T + "test_f1c_an_issue_booked_long_after_its_sales_is_still_the_apps"),
-    ("a retry works the parts out again", S, '        door.update(bo.dt("Issue"), name, dict(sold, parts=parts, issue_from=issue_from))\n        return self._book(door, company, dict(issue, parts=parts, issue_from=issue_from))',
-     '        return self._book(door, company, issue)', T + "test_i16c_a_refused_issue_is_tried_again_with_the_recipe_as_it_is_now"),
+    ("a retry works the parts out again", S, '        door.update(bo.dt("Issue"), name, dict(sold, parts=parts, issue_from=issue_from))\n        return self._book(door, company, dict(issue, lines=lines, parts=parts, issue_from=issue_from),',
+     '        return self._book(door, company, issue,', T + "test_i16c_a_refused_issue_is_tried_again_with_the_recipe_as_it_is_now"),
     ("an issue left out is never tried again", S, '                                                                    ["status", "in", ["Short", "Refused"]]])',
      '                                                                    ["status", "in", ["Short", "Refused", "Left out"]]])',
      T + "test_i16d_an_issue_left_out_is_never_tried_again"),
@@ -319,7 +319,7 @@ CANARIES = [
     ("a retry takes off what was taken at the order too", S, "        if visits and self._taken_at_the_order(door, visits, went):", "        if False:",
      O + "test_p9_a_hand_over_on_an_old_issue_still_short_counts_what_was_taken_at_the_order"),
     ("an issue left pending lets its orders go", S, '            out[self._retry(door, company, s, old["name"], items, boms)] += 1\n            touched.add(old["name"])',
-     '            out[self._book(door, company, door.doc(bo.dt("Issue"), old["name"]))] += 1\n            touched.add(old["name"])',
+     '            out[self._book(door, company, door.doc(bo.dt("Issue"), old["name"]), lambda some: {})] += 1\n            touched.add(old["name"])',
      O + "test_p7_an_old_issue_left_pending_lets_its_orders_go_too"),
     ("a paid sale an old issue counted is given back", S, '            left |= {r["row"] for r in self._counted(door, "row", set(back) - left)}\n', "",
      O + "test_p8_a_paid_sale_an_old_issue_counted_and_given_back_before_its_hand_over_gives_back_its_sale"),
@@ -334,6 +334,27 @@ CANARIES = [
     ("an old issue is filled from its checks", S,
      '                    door.update(issue, name, {"covers": c, "turns": t, "tips": round(tip, 2)})',
      "                    pass", T + "test_i20c_issues_written_before_1_2_3_get_their_days_figures_from_their_checks"),
+    ("a part counted since is taken again", B, "        qty = min(num(p[\"qty\"]), after[at].get(p[\"item_code\"], 0.0)) if at else num(p[\"qty\"])",
+     '        qty = num(p["qty"])', N + "test_c1_short_counted_after_the_sales_and_pressed_again"),
+    ("nothing sold after a count is taken", B, "ln.get('sold_at') or close}\") > at])", "ln.get('sold_at') or close}\") > 'z'])",
+     N + "test_c5_counted_between_two_sales_takes_what_sold_after"),
+    ("the first count holds, not the last", B, "        at = max((m for m in counts", "        at = min((m for m in counts", N + "test_c6_the_last_count_is_the_one_that_holds"),
+    ("a count after the sales shortens an entry dated before it", B, "if now or m <= last), default", "if True), default", N + "test_c4_an_entry_dated_before_the_count_is_whole"),
+    ("a hold is forgotten after a count", S, "issue, lambda some: bo.need_of({\"lines\": some}, items, boms, holds)[0])", "issue, lambda some: bo.need_of({\"lines\": some}, items, boms)[0])",
+     N + "test_c13_a_hold_rung_after_the_count_still_leaves_its_ingredient_out"),
+    ("the short message names a part already counted", S, "short = bo.short_of(parts, {", 'short = bo.short_of(issue["parts"], {', N + "test_c8_one_of_two_counted_and_the_other_still_short"),
+    ("an entry with no rows", S, "            if not parts:\n", "            if False:\n", N + "test_c2_every_ingredient_counted_books_no_entry_and_says_so"),
+    ("the issue does not say what a count left out", S, '{"note": "; ".join(x for x in (known, issue.get("note")) if x)[:500]} if known else {}', "{}",
+     N + "test_c1_short_counted_after_the_sales_and_pressed_again"),
+    ("a cost put right counts as a count", S, 'of = counts if bo.num(r.get("qty")) != bo.num(r.get("current_qty")) else kept', "of = counts", N + "test_c9_no_count_of_it"),
+    ("another store's count holds here", S, '["Stock Reconciliation Item", "warehouse", "=", issue["issue_from"]]', '["Stock Reconciliation Item", "warehouse", "!=", ""]', N + "test_c9_no_count_of_it"),
+    ("a draft counts", S, '["docstatus", "=", 1], ["purpose"', '["docstatus", "<", 2], ["purpose"', N + "test_c9_no_count_of_it"),
+    ("a canceled count counts", S, '["docstatus", "=", 1], ["purpose"', '["docstatus", ">", 0], ["purpose"', N + "test_c9_no_count_of_it"),
+    ("an adjustment of the value counts", S, '["purpose", "!=", "Adjustment Entry"], ', "", N + "test_c9_no_count_of_it"),
+    ("an entry too early stays refused", S, "                if e.kind in (SHORT, *TOO_EARLY) and not now:", "                if e.kind == SHORT and not now:", N + "test_c11_an_entry_too_early_for_the_site_is_booked_at_the_press"),
+    ("a cost put right swallows the issue", S, 'late = issue.get("status") == "Short" or any(', 'late = issue.get("status") == "Short" or False and any(', N + "test_c14_a_cost_put_right_after_the_sales_does_not_swallow_the_issue"),
+    ("a retry forgets a hold after a count", S, 'lambda some: bo.need_of({"lines": some}, items, boms, holds)[0])\n\n', 'lambda some: bo.need_of({"lines": some}, items, boms)[0])\n\n',
+     N + "test_c13_a_hold_rung_after_the_count_still_leaves_its_ingredient_out"),
 ]
 
 

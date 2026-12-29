@@ -659,7 +659,7 @@ class Stores(Base):
         r = self.door.request("Store Approved", 110.0)
         self.assertEqual(self.app.handle(r), "held")
         self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: SELL is also the price at 2 other stores "
-                                                           "(WB, WC). Head office approves it.")
+                                                           "(WB, WC). Head office approves it. A change of 10.00% from 100.00.")
         self.assertEqual(len(self.door.rows_of("SELL")), 1)               # no price written
 
     def test_a_held_request_saved_again_by_anyone_still_waits(self):
@@ -767,6 +767,279 @@ class Stores(Base):
         self.app.handle(r)
         self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: a change of 10.00% is above Dennis "
                                                            "Kamau's limit of 5%. Head office approves it.")
+
+
+class WhileAnOfferRuns(Base):
+    """An offer is a dated price that ends while an older one runs on. The change is measured from the shelf price on the day
+    the new price starts, never from the offer's, and the request says which offer it ends."""
+    shape = APS
+    AFTER = "2026-12-21"
+
+    def setUp(self):
+        super().setUp()
+        self.offer = self.door.price("SELL", 80.0, frm="2026-12-05", upto="2026-12-20")
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "level": "Store", "limit_pct": 5}
+
+    def asked(self, rate, **k):
+        r = self.door.request("Requested", rate, **k)
+        self.app.handle(r)
+        return self.door.req(r)["service_note"]
+
+    def yes(self, rate, **k):
+        r = self.door.request("Store Approved", rate, **k)
+        return self.app.handle(r), self.door.req(r).get("service_note")
+
+    def test_a_deep_cut_for_the_day_after_waits(self):
+        self.assertEqual(self.yes(84.0, effective_from=self.AFTER), (
+            "held", f"Waiting for head office: a change of 16.00% from 100.00, the price on {self.AFTER}, is above manager@x's limit of 5%. Head office approves it."))
+
+    def test_a_small_change_for_the_day_after_is_set_and_the_offer_runs_to_its_end(self):
+        self.assertEqual(self.asked(96.0, effective_from=self.AFTER), f"A change of 4.00% from 100.00, the price on {self.AFTER}.")
+        self.assertEqual(self.yes(96.0, effective_from=self.AFTER)[0], "set")
+        self.assertEqual(self.door.data["Item Price"][self.offer]["valid_upto"], "2026-12-20")
+
+    def test_a_price_that_ends_the_offer_says_so_before_the_yes(self):
+        ends = "It ends the offer of 80.00 (until 2026-12-20). To let it finish, do not approve this yet: ask for Takes effect on to be 2026-12-21."
+        self.assertEqual(self.asked(96.0), f"A change of 4.00% from 100.00, the price without the offer. {ends}")
+        self.assertEqual(self.asked(96.0, effective_from="2026-12-15"), f"A change of 4.00% from 100.00, the price without the offer. {ends}")
+        self.assertEqual(self.yes(96.0)[0], "set")
+
+    def test_the_waiting_words_name_the_offer_for_head_office_too(self):
+        what, note = self.yes(84.0)
+        self.assertEqual((what, note), ("held", "Waiting for head office: a change of 16.00% from 100.00, the price without the offer, is above manager@x's limit "
+                                                "of 5%. Head office approves it. It ends the offer of 80.00 (until 2026-12-20). To let it finish, do not approve "
+                                                "this yet: ask for Takes effect on to be 2026-12-21."))
+
+    def test_an_offer_inside_an_offer(self):
+        self.door.price("SELL", 70.0, frm="2026-12-08", upto="2026-12-12")
+        self.assertIn("A change of 4.00% from 100.00, the price without the offer. It ends the offer of 70.00 (until 2026-12-12) and of 80.00 "
+                      "(until 2026-12-20). To let them finish, do not approve this yet: ask for Takes effect on to be 2026-12-21.", self.asked(96.0))
+
+    def test_a_price_dated_for_that_day_is_the_one_it_replaces(self):
+        self.door.data["Item Price"].pop(self.offer)
+        self.door.price("SELL", 120.0, frm="2026-12-15")
+        for rate, what in ((104.0, "held"), (118.0, "set")):
+            got = self.yes(rate, effective_from="2026-12-15")
+            self.assertEqual(got[0], what, got)
+        self.assertIn("A change of 4.00% from 100.00.", self.asked(104.0, effective_from="2026-12-14"))      # the day before, 100.00 still holds
+
+    def test_the_shelf_price_with_an_end_day_of_its_own_is_no_offer(self):
+        for r in self.door.rows_of("SELL"):
+            del self.door.data["Item Price"][r["name"]]
+        self.door.price("SELL", 60.0, frm="2025-01-01", upto="2026-12-15")
+        self.door.price("SELL", 100.0, frm="2026-12-01", upto="2026-12-31")
+        self.assertEqual(self.asked(104.0), "A change of 4.00% from 100.00.")
+
+    def test_where_nothing_is_in_force_that_day_the_last_price_counts(self):
+        for r in self.door.rows_of("SELL"):
+            del self.door.data["Item Price"][r["name"]]
+        self.door.price("SELL", 100.0, upto="2026-12-20")
+        self.assertEqual(self.yes(60.0, effective_from=self.AFTER)[0], "held")
+        self.assertEqual(self.yes(104.0, effective_from=self.AFTER)[0], "set")
+
+    def test_a_price_set_for_after_the_offer_leaves_the_offer_an_offer(self):
+        """Setting a price for a later day ends the shelf price the day before too: on the offer's own last day, in the middle of
+        the offer, or before the last day of an offer added afterwards."""
+        for eff, upto in ((self.AFTER, "2026-12-20"), ("2026-12-15", "2026-12-20"), (self.AFTER, "2026-12-26")):
+            self.setUp()
+            if upto != "2026-12-20":
+                del self.door.data["Item Price"][self.offer]
+            self.assertEqual(self.app.handle(self.door.request("Head Office Approved", 104.0, effective_from=eff)), "set")
+            if upto != "2026-12-20":
+                self.door.price("SELL", 80.0, frm="2026-12-05", upto=upto)
+            what, note = self.yes(84.0)
+            self.assertEqual(what, "held", (eff, upto))
+            self.assertIn("a change of 16.00% from 100.00, the price without the offer, is above", note)
+            self.assertIn("It ends the offer of 80.00", note)
+            self.assertEqual(self.yes(96.0)[0], "set", (eff, upto))
+
+    def test_a_lowered_price_whose_old_one_nobody_ended_is_no_offer(self):
+        for r in self.door.rows_of("SELL"):
+            del self.door.data["Item Price"][r["name"]]
+        old, now = self.door.price("SELL", 120.0, frm="2025-01-01"), self.door.price("SELL", 100.0, frm="2026-06-01")
+        self.assertEqual(self.asked(96.0), "A change of 4.00% from 100.00.")
+        self.app.handle(self.door.request("Head Office Approved", 110.0, effective_from="2026-12-15"))
+        got = self.door.data["Item Price"]
+        self.assertEqual((got[old]["valid_upto"], got[now]["valid_upto"]), ("2026-05-31", "2026-12-14"))
+        self.assertEqual((self.asked(96.0), self.yes(114.0)[0]), ("A change of 4.00% from 100.00.", "held"))
+
+    def test_a_last_day_years_away_is_no_end(self):
+        for first, then in ((100.0, 110.0), (120.0, 110.0)):
+            for end in ("2099-12-31", "9999-12-31"):
+                for r in self.door.rows_of("SELL"):
+                    del self.door.data["Item Price"][r["name"]]
+                self.door.price("SELL", first, frm="2025-01-01", upto=None if first == 100.0 else end)
+                self.door.price("SELL", then, frm="2026-06-01", upto=end)
+                self.assertEqual(self.asked(121.0), "A change of 10.00% from 110.00.", (first, end))
+
+    def test_which_price_is_the_shelf_price(self):
+        def rows(*r):
+            return [{"name": str(i), "price_list_rate": rate, "valid_from": frm, "valid_upto": upto} for i, (rate, frm, upto) in enumerate(r)]
+        NEXT = (130.0, "2026-12-21", None)                                              # the next price: whatever ran then ends on the 20th
+        for want, offers, why, *r in (
+                (100.0, [80.0], "an offer over a price with no end", (100.0, "2026-01-01", None), (80.0, "2026-12-05", "2026-12-20")),
+                (100.0, [80.0], "both end where the next price starts", (100.0, "2026-01-01", "2026-12-20"), (80.0, "2026-12-05", "2026-12-20"), NEXT),
+                (110.0, [], "a raised price, its old one never ended", (100.0, "2026-01-01", "2026-12-20"), (110.0, "2026-06-01", "2026-12-20"), NEXT),
+                (100.0, [80.0], "a sale to the end of a dated list", (100.0, "2026-01-01", "2026-12-31"), (80.0, "2026-12-05", "2026-12-31")),
+                (110.0, [], "a dated list, its price raised in June", (100.0, "2026-01-01", "2026-12-31"), (110.0, "2026-06-01", "2026-12-31")),
+                (110.0, [], "one season runs into the next", (120.0, "2026-01-01", "2026-12-15"), (110.0, "2026-12-01", "2027-03-31")),
+                (100.0, [], "a price with no end is no offer", (120.0, "2026-01-01", "2026-12-20"), (100.0, "2026-12-01", None), NEXT),
+                (100.0, [70.0, 80.0], "two offers", (100.0, "2026-01-01", None), (80.0, "2026-12-05", "2026-12-20"), (70.0, "2026-12-08", "2026-12-12"))):
+            base, over = A.shelf(rows(*r), TODAY)
+            self.assertEqual((base["price_list_rate"], [x["price_list_rate"] for x in over]), (want, offers), why)
+        self.assertEqual(A.shelf([], TODAY), ({}, []))
+
+    def test_a_price_that_has_run_out_still_counts(self):
+        for r in self.door.rows_of("SELL"):
+            del self.door.data["Item Price"][r["name"]]
+        self.door.price("SELL", 90.0, frm="2026-01-01", upto="2026-06-30")
+        self.door.price("SELL", 100.0, frm="2026-07-01", upto="2026-12-09")
+        self.door.price("SELL", 70.0, frm="2026-12-20", upto="2026-12-25")                  # an offer still to come
+        what, note = self.yes(60.0)
+        self.assertEqual(what, "held")
+        self.assertIn("a change of 40.00% from 100.00, the price until 2026-12-09, is above", note)
+
+    def test_the_margin_change_is_measured_from_the_same_price(self):
+        self.asked(96.0)
+        (r,) = self.door.data[APS.request].values()
+        self.assertEqual((r["price_now"], r["margin_change"]), ("80.00", "-180.00"))       # 45 units at 4.00 less, never 16.00 more
+
+    def test_a_price_for_a_later_day_whose_last_save_was_lost_keeps_its_margin_change(self):
+        r = self.door.request("Requested", 96.0, effective_from=self.AFTER)
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["margin_change"], "-180.00")
+        self.door.req(r).update(workflow_state="IVENDNEXT APS Head Office Approved", modified_by="ho@x")
+        real = self.door.update
+        with mock.patch.object(self.door, "update", side_effect=lambda dt, *a: real(dt, *a) if dt == "Item Price" else (_ for _ in ()).throw(RuntimeError("lost"))):
+            with self.assertRaises(RuntimeError):
+                self.app.handle(r)
+        self.assertEqual((self.app.handle(r), self.door.req(r)["margin_change"], self.door.req(r)["price_now"]), ("set", "-180.00", "80.00"))
+
+    def test_the_offer_it_ended_stays_on_the_request(self):
+        for rate, eff, more in ((96.0, None, " It ended the offer of 80.00 (until 2026-12-20)."), (96.0, self.AFTER, "")):
+            self.setUp()
+            note = self.yes(rate, effective_from=eff)[1]
+            self.assertTrue(note.startswith("Price 96.00 written on SELL from ") and note.endswith(")." + more), note)
+
+    def test_a_waiting_request_saved_again_still_names_the_offer(self):
+        self.door.price("SELL", 90.0, frm="2026-01-01", packing_unit=10)
+        self.yes(84.0)
+        (r,) = self.door.data[APS.request]
+        held = self.door.req(r)["service_note"]
+        self.assertTrue("It ends the offer of 80.00" in held and "also prices by quantity" in held)
+        self.door.req(r).update(modified_by="other@x")
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], held)
+        self.door.req(r).update(effective_from=self.AFTER, modified_by="other@x")          # as the note asks: the offer runs on
+        self.app.handle(r)
+        self.assertNotIn("It ends", self.door.req(r)["service_note"])
+
+    def test_the_company_app_says_the_same(self):
+        door = FakeDoor(APR)
+        door.price("SELL", 100.0), door.price("BUY", 70.0), door.price("SELL", 80.0, frm="2026-12-05", upto="2026-12-20")
+        r = door.request("Requested", 110.0)
+        A.Applier(door, APR, APP_USER).handle(r)
+        self.assertEqual(door.req(r)["service_note"], "A change of 10.00% from 100.00, the price without the offer. It ends the offer of 80.00 (until "
+                                                      "2026-12-20). To let it finish, do not approve this yet: ask for Takes effect on to be 2026-12-21.")
+
+
+class TheApproversRule(Base):
+    """What one manager may approve: the rule's store, and what its limit of 0 means."""
+    shape = APS
+
+    def yes(self, rate=101.0, **rule):
+        self.door.data[APS.rule]["manager@x"] = {"name": "manager@x", "user": "manager@x", "user_name": "Ana Ruiz", **{"level": "Store", **rule}}
+        r = self.door.request("Store Approved", rate)
+        return self.app.handle(r), self.door.req(r).get("service_note") or ""
+
+    def test_a_limit_of_0_is_what_the_rule_says_it_is(self):
+        self.assertEqual(self.yes(limit_pct=0.0, zero_limit="Nothing"), ("held", "Waiting for head office: Ana Ruiz's approval rule allows no price change. "
+                                                                                 "Head office approves it. A change of 1.00% from 100.00."))
+        self.assertEqual(self.yes(limit_pct=0.0, zero_limit="Any change", rate=60.0)[0], "set")
+
+    def test_a_rule_saved_before_it_asked_has_no_limit_as_it_had(self):
+        for rule in ({}, {"limit_pct": 0.0}, {"limit_pct": 0.0, "zero_limit": None}, {"limit_pct": 0.0, "zero_limit": ""}):
+            self.setUp()
+            self.assertEqual(self.yes(rate=60.0, **rule)[0], "set", rule)
+
+    def test_a_limit_above_0_counts_whatever_was_answered_once(self):
+        self.assertEqual(self.yes(rate=105.0, limit_pct=5.0, zero_limit="Nothing")[0], "set")          # at the limit is within it
+        self.assertEqual(self.yes(rate=150.0, limit_pct=5.0, zero_limit="Any change")[0], "held")
+
+    def test_the_rules_store_is_the_one_store(self):
+        self.door.data["POS Profile"] = {n: {**TILL, "name": n, "selling_price_list": pl, "warehouse": w} for n, pl, w in (
+            ("Store A", "SELL", "WA"), ("Store A fresh", "SELL", "WA"), ("Store B", "OTHER", "WB"))}
+        self.assertEqual(self.yes(limit_pct=0.0)[0], "set")          # a rule with no store: as it was
+        rule = lambda at: self.door.data[APS.rule]["manager@x"].update(store=at)                       # noqa: E731
+        for at, what in (("Store A", "set"), ("Store A fresh", "set"), ("Store B", "held"), ("Gone", "held")):
+            rule(at)
+            r = self.door.request("Store Approved", 102.0)
+            self.assertEqual(self.app.handle(r), what, at)
+        self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: Ana Ruiz approves for Gone, not for Store A. Head office approves it. A change of 0.00% from 102.00.")
+
+    def test_a_head_office_row_limits_no_store(self):
+        self.assertEqual(self.yes(level="Head Office", limit_pct=0.0, zero_limit="Nothing", rate=60.0)[0], "set")
+
+    def test_a_price_by_the_box_alone_is_no_first_price(self):
+        del self.door.data["Item Price"]["p001"]
+        self.assertEqual(self.yes(limit_pct=5.0)[0], "set")                                            # a true first price
+        self.setUp()
+        del self.door.data["Item Price"]["p001"]
+        self.door.price("SELL", 1200.0, uom="Box")
+        self.assertEqual(self.yes(limit_pct=5.0), ("held", "Waiting for head office: the item has a price by the Box only, so the change in percent is not known. "
+                                                           "Head office approves it."))
+        self.setUp()
+        del self.door.data["Item Price"]["p001"]
+        self.door.price("SELL", 1200.0, uom="Box", upto="2026-11-30")                                  # the box's own is over
+        self.assertEqual(self.yes(limit_pct=5.0)[0], "set")
+        self.setUp()
+        self.door.price("SELL", 1200.0, uom="Box")                                                     # beside a price of one it changes nothing
+        self.assertEqual(self.yes(rate=104.0, limit_pct=5.0)[0], "set")
+
+    def test_a_price_of_0_is_nothing_to_compare_with(self):
+        self.door.data["Item Price"]["p001"]["price_list_rate"] = 0.0
+        self.door.price("SELL", 1200.0, uom="Box")
+        self.assertEqual(self.yes(limit_pct=5.0)[0], "set")
+
+    def test_a_waiting_request_gives_the_change_as_it_is_now(self):
+        self.yes(rate=120.0, limit_pct=5.0)
+        (r,) = self.door.data[APS.request]
+        held = "Waiting for head office: a change of 20.00% is above Ana Ruiz's limit of 5%. Head office approves it."
+        self.assertEqual(self.door.req(r)["service_note"], held)
+        for rate, more in ((130.0, " As it stands now: a change of 30.00% from 100.00."), (125.0, " As it stands now: a change of 25.00% from 100.00."), (120.0, "")):
+            self.door.req(r).update(new_rate=rate, modified_by="manager@x")
+            self.assertEqual((self.app.handle(r), self.door.req(r)["service_note"]), ("waiting", held + more))
+            n = len(self.door.writes)
+            self.app.handle(r)
+            self.assertEqual(len(self.door.writes), n)                                                 # said once
+        self.assertEqual(len(self.door.rows_of("SELL")), 1)
+
+    def test_a_waiting_request_below_the_floor_gives_the_margin_as_it_is_now(self):
+        self.door.data[APS.floor]["Milk"] = {"name": "Milk", "item_group": "Milk", "min_margin_pct": 40}
+        r = self.door.request("Store Approved", 110.0)
+        self.app.handle(r)
+        self.door.req(r).update(new_rate=140.0, modified_by="manager@x")
+        self.app.handle(r)
+        self.assertEqual(self.door.req(r)["service_note"], "Waiting for head office: the margin 36.36% is below the 40% floor for Milk. Head office approves it. "
+                                                           "As it stands now: the margin 50.00%. A change of 40.00% from 100.00.")
+
+
+class AStyle(Base):
+    """An item with variants: the site refuses it a price, so the request says so and nothing is tried again and again."""
+
+    def test_it_is_said_before_the_yes_and_after_it_and_no_price_is_tried(self):
+        for shape, states in ((APR, ("Requested", "Approved")), (APS, ("Requested", "Store Approved", "Head Office Approved"))):
+            door = FakeDoor(shape)
+            door.data["Item"]["MILK"]["has_variants"] = 1
+            app = A.Applier(door, shape, APP_USER)
+            r = door.request("Requested", 110.0)
+            for state in states:
+                door.req(r).update(workflow_state=f"{shape.prefix} {state}", modified_by="x@x")
+                app.handle(r)
+                self.assertEqual(door.req(r)["service_note"], "No price can be set for MILK: it comes in variants, and iVendNext keeps a price for each variant. "
+                                                              "Reject this request and raise one for each.", state)
+                self.assertEqual((door.rows_of("SELL"), door.req(r)["workflow_state"]), ([], f"{shape.prefix} {state}"))
+                self.assertEqual(app.handle(r), "unchanged")
 
 
 class CompanyRollout(Base):
@@ -1364,7 +1637,7 @@ class TaxAtTheFloor(TaxInThePrice):
         self.assertEqual(self.app.handle(r), "held")
         self.assertEqual((self.door.req(r)["margin_pct"], self.door.req(r)["service_note"]),
                          ("23.35", "Waiting for head office: the margin 23.35% is below the 25% floor for Dairy. Head office "
-                                   "approves it. The margin is without the 15% tax in the price."))
+                                   "approves it. A change of 8.03% from 24.90. The margin is without the 15% tax in the price."))
         self.assertEqual(len(self.door.rows_of("SELL")), 1)
 
     def test_a_tax_that_cannot_be_read_goes_to_head_office_where_there_is_a_floor(self):
@@ -1624,7 +1897,7 @@ class _WhatLeaves:
 
     def test_an_item_with_no_other_unit_and_one_the_site_does_not_give(self):
         self.door.data["Item"]["MILK"]["uoms"] = []
-        self.assertEqual(self.app.item("MILK"), {"stock_uom": "Nos", "item_group": "Milk", "uoms": [{"uom": None, "conversion_factor": None}]})
+        self.assertEqual(self.app.item("MILK"), {"stock_uom": "Nos", "item_group": "Milk", "has_variants": None, "uoms": [{"uom": None, "conversion_factor": None}]})
         self.assertEqual((self.app.item("GONE"), self.app.store(None), self.app.store("Gone")), ({}, {}, {}))
         self.assertEqual(self.raised()["cost"], "70.00")
 
