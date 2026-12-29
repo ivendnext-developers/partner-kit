@@ -28,8 +28,8 @@ from shop import ShopError
 SALE, INVOICE, ORDER, HAND_OVER = "POS Invoice", "Sales Invoice", "Order", "Delivery"
 PAYMENT = "AR-SO"           # money taken on an order or a layaway by itself: a till document with no goods, naming the same Sales Order
 SO = "custom_sale_order_reference_number"
-SPENT, GIVEN = "custom_gift_certificate_no", "custom_store_credit_gift_certificate_no"  # on a payment: the card it was paid with; the card a return's store credit went on, when it had one already
-SWAP_HOURS = 24
+SPENT = "custom_gift_certificate_no"         # on a payment: the card it was paid with
+SWAP = datetime.timedelta(hours=24)
 HEAD = ("name", "creation", "docstatus", "is_return", "return_against", "transaction_mode", "currency", "customer", "customer_name",
         "customer_group", "grand_total", "outstanding_amount", "loyalty_amount", "conversion_rate", "custom_tender_discount_amount",
         "custom_deliver_against", SO)
@@ -49,7 +49,7 @@ def read_sale(t, name: str, s: gcs.Settings | None = None) -> dict | None:
     doc["items"] = [{f: r.get(f"line_{f}") for f in LINE} for r in rows]
     if s and gcs.why_no_card(doc, s, doc["customer_group"]):
         return doc
-    doc["payments"] = t.list(SALE, [["name", "=", name]], ["payments.type as type", "payments.amount as amount", f"payments.{SPENT} as card", f"payments.{GIVEN} as given"])
+    doc["payments"] = t.list(SALE, [["name", "=", name]], ["payments.type as type", "payments.amount as amount", f"payments.{SPENT} as card"])
     if any(i["transaction_mode"] in gcs.GIFT_CARD_LINES for i in doc["items"]):
         doc["item_wise_tax_details"] = t.list(SALE, [["name", "=", name]], ["item_wise_tax_details.item_row as item_row",
                                                                             "item_wise_tax_details.amount as amount"])
@@ -63,11 +63,9 @@ def swapped_from(t, sale: dict) -> list[dict]:
     if not cards or sale.get("transaction_mode") != gcs.PLAIN_SALE:
         return []
     notes = {g["pos_invoice"] for some in parts(cards) for g in t.list("Gift Card", [["name", "in", some]], ["name", "pos_invoice"]) if g.get("pos_invoice")}
-    notes |= {r["name"] for some in parts(cards) for r in t.list(SALE, [["customer", "=", sale["customer"]], ["is_return", "=", 1],
-                                                                        ["Sales Invoice Payment", GIVEN, "in", some]], ["name", f"payments.{GIVEN} as given"])}
     found = [r for some in parts(notes) for r in t.list(SALE, [["name", "in", some], ["is_return", "=", 1], ["docstatus", "=", 1], ["customer", "=", sale["customer"]]],
                                                         ["name", "creation", "return_against"])
-             if r.get("return_against") and datetime.timedelta() <= _at(sale) - _at(r) <= datetime.timedelta(hours=SWAP_HOURS)]
+             if r.get("return_against") and datetime.timedelta() <= _at(sale) - _at(r) <= SWAP]
     last = max(found, key=_at, default=None)
     return [r for r in found if r["return_against"] == last["return_against"]]
 
@@ -86,28 +84,28 @@ def first_sale(t, sale: dict) -> dict:
 
 def swaps(t, notes: list[dict]) -> list[tuple]:
     """``[(a new sale, what it was paid with the store credit of these returns)]``: what a customer took instead of the goods. ``notes``:
-    the returns of one sale, read whole (``read_sale``)."""
-    on = {n["name"]: -sum((gcs.D(p["amount"]) for p in n["payments"] if p["type"] == "Store Credit"), D(0)) for n in notes}
-    on = {name: credit for name, credit in on.items() if credit > 0}
-    if not on:
+    the returns of one sale. The till makes a card for each part of a return that it keeps as store credit."""
+    cards = {g["name"] for some in parts(n["name"] for n in notes) for g in t.list("Gift Card", [["pos_invoice", "in", some]], ["name"])}
+    if not cards:
         return []
-    cards = {p["given"] for n in notes for p in n["payments"] if p.get("given")}
-    cards |= {g["name"] for some in parts(on) for g in t.list("Gift Card", [["pos_invoice", "in", some]], ["name"])}
-    names = {r["name"] for some in parts(cards) for r in t.list(SALE, [["customer", "=", notes[0]["customer"]], ["docstatus", "=", 1], ["is_return", "=", 0],
-                                                                       ["Sales Invoice Payment", SPENT, "in", some]], ["name", f"payments.{SPENT} as card"])}
-    out = []
-    for new in (read_sale(t, n) for n in sorted(names)):
-        mine = {r["name"] for r in swapped_from(t, new)} & set(on)
-        if mine:                    # a card can hold older credit too: no more than these returns put on it
-            out.append((new, min(sum((D(p["amount"]) for p in new["payments"] if p.get("card") in cards), D(0)), sum((on[n] for n in mine), D(0)))))
-    return out
+    when = [_at(n) for n in notes]
+    names = {r["name"] for some in parts(cards) for r in t.list(SALE, [
+        ["customer", "=", notes[0]["customer"]], ["docstatus", "=", 1], ["is_return", "=", 0], ["creation", ">=", str(min(when))], ["creation", "<=", str(max(when) + SWAP)],
+        ["Sales Invoice Payment", SPENT, "in", some]], ["name", f"payments.{SPENT} as card"])}
+    mine, new = {n["name"] for n in notes}, [read_sale(t, n) for n in sorted(names)]
+    return [(n, sum((D(p["amount"]) for p in n["payments"] if p.get("card") in cards), D(0))) for n in new if mine & {r["name"] for r in swapped_from(t, n)}]
 
 
 def in_the_end(t, sale: dict, credit=0) -> D:
     """What the customer has paid for a sale in the end: its spend, less what came back, and what they took instead, with whatever came
     back or was exchanged of that. ``credit``: what of the sale the store credit of an earlier exchange paid."""
     notes = [read_sale(t, r["name"]) for r in t.list(SALE, [["return_against", "=", sale["name"]], ["is_return", "=", 1], ["docstatus", "=", 1]], ["name"])]
-    return gcs.spend(sale, credit) - sum((gcs.return_spend(n) for n in notes), D(0)) + sum((in_the_end(t, new, paid) for new, paid in swaps(t, notes)), D(0))
+    return gcs.spend(sale, credit) - came_back(t, notes)
+
+
+def came_back(t, notes: list[dict]) -> D:
+    """What the returns of one sale take off its spend, less what the customer took instead."""
+    return sum((gcs.return_spend(n) for n in notes), D(0)) - sum((in_the_end(t, new, paid) for new, paid in swaps(t, notes)), D(0))
 
 
 def store_walk_ins(t) -> frozenset:
@@ -170,10 +168,12 @@ def orders(t, sales_orders) -> dict:
         for p in t.list(SALE, [["name", "in", some]], ["name", "payments.type as type", "payments.amount as amount"]):
             if p["type"] in gcs.NO_EARN_TENDERS:
                 out[of[p["name"]]]["spend"] -= max(D(p["amount"]), D(0))
+        back = {}
         for r in t.list(SALE, [["return_against", "in", some], ["is_return", "=", 1], ["docstatus", "=", 1], ["transaction_mode", "!=", ORDER]],
                         ["name", "return_against"]):             # an order's cancellation is a return too: its goods never left
-            note = read_sale(t, r["name"])
-            out[of[r["return_against"]]]["spend"] += sum((in_the_end(t, new, paid) for new, paid in swaps(t, [note])), D(0)) - gcs.return_spend(note)
+            back.setdefault(r["return_against"], []).append(read_sale(t, r["name"]))
+        for name, notes in back.items():
+            out[of[name]]["spend"] -= came_back(t, notes)
     return out
 
 

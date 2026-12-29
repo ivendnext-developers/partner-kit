@@ -66,7 +66,7 @@ ivn try
 ### 1.5.0
 
 - **A coupon no longer counts against its own minimum where tax is added on top of the prices.** The check added the line discounts back to the total without the tax they took off. An article of 47.00 with 8% tax comes to 50.76; with a coupon of 15.00, a rule of 50.00 refused it at *this sale is USD 49.56*. `with_tax` in `coupons.py` now brings that tax back at the sale's own rate. Prices with the tax in them are answered as before.
-- The check is sent one tax for the whole sale. Where a sale mixes rates, the figure can be a little off: the coupon's tax comes back at the sale's average.
+- The check is sent one tax for the whole sale, and a delivery charge or a bottle deposit is in it. Where a sale mixes rates or has such a charge, and the tax is added on top, the figure can be a little off: the coupon's tax comes back at the sale's average.
 - **The help under *Once for each customer* says whose use a sale with no name is:** the store's own walk-in customer's, so once in each store that has its own.
 - Manifest 0.4.1: the help under two fields. No new right. In a copy, take `coupons.py`, `tests/` and `manifest.json` again.
 

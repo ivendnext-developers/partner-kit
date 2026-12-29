@@ -160,13 +160,15 @@ def lines_rung(ctx: dict) -> int:
 
 def to_pay(ctx: dict) -> int:
     """What the customer pays: the sale's total, less, on an exchange the till names (``exchange_of``), what the goods coming back
-    were sold at. Their amounts come without the tax where it is added on top of the prices; it is then taken at this sale's own rate."""
+    were sold at. Their amounts come without the tax where it is added on top of the prices; it is then taken at this sale's own rate.
+    The lines say which it is: less the sale's own discount they come to the net, or, with the tax in them, to more (by over a unit a
+    line, the most that rounding makes). A delivery charge is in the till's tax too, and nothing sets it apart."""
     t, back = ctx["totals"], -sum(line.get("amount_minor") or 0 for line in (ctx.get("exchange_of") or {}).get("lines") or [])
     if back <= 0:
         return t["grand_minor"]
     lines = sum(line.get("amount_minor") or 0 for line in ctx["lines"]) - (t.get("discount_minor") or 0)
     net, tax = t.get("net_minor") or 0, t.get("tax_minor") or 0
-    if net > 0 and tax > 0 and abs(lines - net) < abs(lines - net - tax):
+    if net > 0 and tax > 0 and lines - net <= len(ctx["lines"]):
         back = round(back * (net + tax) / net)
     return t["grand_minor"] - back
 
@@ -283,7 +285,7 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: str 
             if not why and not unchecked:
                 return {"verdict": "approve", "reason": plain(
                     f"{'Exchanges where the customer pays' if swap else 'Sales of'} {amount} or more need a manager's approval.")}
-            why.append(this if swap else f"The sale is {amount} or more.")
+            why.append(f"The {'customer pays' if swap else 'sale is'} {amount} or more.")
     if why and unchecked:
         why.append(f"{unchecked} could not be checked.")
     return _approval(rules, " ".join(why)) if why else {"verdict": "allow"}
@@ -536,8 +538,8 @@ def walk_in_question(ctx: dict, rules: dict, walk_in: bool) -> dict:
 
 
 def on_scan(ctx: dict, rules: dict) -> dict:
-    """A flagged item (the product filtered by the item's own tick): a beep and the shop's question."""
-    item = plain(ctx["line"].get("item_name") or ctx["line"].get("item_code") or "", 40)
+    """A flagged item (the product filtered by the item's own tick): a beep and the shop's question, whole: a long name is cut for it."""
+    item = plain(ctx["line"].get("item_name") or ctx["line"].get("item_code") or "", max(15, min(40, TEXT_MAX - len(rules["question"]) - 2)))
     return {"verdict": "confirm", "question": plain(f"{item}: {rules['question']}")}
 
 

@@ -120,6 +120,28 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.check(context())[0], 200)
         self.assertEqual(len(asked), 1, "a check carries its items' names")
 
+    def test_a_refused_name_is_not_asked_for_at_every_scan(self):
+        asked = []
+
+        def called(*a):
+            asked.append(a)
+            raise app.KeyRefused("the shop answered 403")
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, called=called)
+        for wait, n in ((0, 1), (300, 1), (301, 2)):
+            self.clock.t += wait
+            self.assertTrue(self.scan(scan("100234"))[1]["question"].startswith("100234: "))
+            self.assertEqual(len(asked), n)
+
+    def test_the_warning_names_the_item_and_never_waits_for_its_name(self):
+        for wait, name in ((0, "Milk 1 L"), (3, "MILK-1")):
+            self.shelf_service()
+            self.svc.called = lambda *a, wait=wait: time.sleep(wait) or "Milk 1 L"
+            t0 = time.monotonic()
+            if not wait:
+                self.svc.item_name("-", {"url": "u", "key": "k"}, "MILK-1")
+            self.assertEqual(self.scan(scan("MILK-1"))[1]["message"], f"{name}: sell batch B-SOON first. It expires 2026-11-02.")
+            self.assertLess(time.monotonic() - t0, 0.5)
+
     def test_a_name_that_cannot_be_read_leaves_the_code(self):
         for bad in (app.KeyRefused("the shop answered 403"), app.ShopUnreadable("down")):
             def called(*a, bad=bad):

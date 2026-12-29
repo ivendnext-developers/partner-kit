@@ -202,8 +202,10 @@ CANARIES = [
      "test_rules.BeforeDiscounts.test_tax_on_top_comes_back_with_the_coupons_cut"),
     ("a sale at its amount is not refused for a cent", "coupons.py", "    return -(-amount * (2 * (net + tax) + 1) // (2 * net))", "    return amount * (net + tax) // net",
      "test_rules.BeforeDiscounts.test_a_sale_of_exactly_its_amount_is_never_refused_for_the_rounding"),
-    ("tax inside the price is not added again", "coupons.py", " or abs(lines - net - tax) <= abs(lines - net):", ":",
+    ("tax inside the price is not added again", "coupons.py", ' or lines - net > len(ctx["lines"]):', ":",
      "test_rules.BeforeDiscounts.test_tax_inside_the_price_is_in_the_cut_already"),
+    ("a charge does not turn the tax around", "coupons.py", 'lines - net > len(ctx["lines"]):', "abs(lines - net - tax) <= abs(lines - net):",
+     "test_rules.BeforeDiscounts.test_a_delivery_charge_or_a_deposit_does_not_turn_the_tax_around"),
     ("a discount on the whole sale is not taken for tax", "coupons.py", ' for ln in ctx["lines"]) - t["discount_minor"]', ' for ln in ctx["lines"])',
      "test_rules.BeforeDiscounts.test_a_discount_on_the_whole_sale_with_tax_on_top"),
 ]

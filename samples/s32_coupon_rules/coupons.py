@@ -164,11 +164,13 @@ def before_discounts(ctx: dict) -> int:
 def with_tax(ctx: dict, amount: int) -> int:
     """``amount`` off the lines' prices as it moves the total. Prices with their tax in them: the same amount. Tax added on top: the
     amount and its tax, at the sale's own rate (its tax over its net; the check is sent no line's own). The tax is a rounded
-    figure: it counts as half a unit more, and the result is rounded up, so a sale at its amount is never refused for a cent. Which of the two it is shows in the lines: less the sale's own discount they come to the total, or to the net."""
+    figure: it counts as half a unit more, and the result is rounded up, so a sale at its amount is never refused for a cent. Which of the two it is shows in the lines: less the sale's own discount they come to the net, or, with
+    the tax in them, to more (by over a unit a line, the most that rounding makes). A delivery charge or a bottle deposit is in the
+    till's tax too, and nothing sets it apart."""
     t = ctx["totals"]
     lines = sum(ln.get("amount_minor") or 0 for ln in ctx["lines"]) - t["discount_minor"]
     net, tax = t.get("net_minor") or 0, t.get("tax_minor") or 0
-    if net <= 0 or tax <= 0 or abs(lines - net - tax) <= abs(lines - net):
+    if net <= 0 or tax <= 0 or lines - net > len(ctx["lines"]):
         return amount
     return -(-amount * (2 * (net + tax) + 1) // (2 * net))
 

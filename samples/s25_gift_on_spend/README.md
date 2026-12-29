@@ -70,6 +70,10 @@ An exchange made from its receipt counts as one purchase with the first sale: th
 - The card belongs to the first sale, and stands in Desk under that sale's *Gift cards*.
 - The return may be read before the new sale is booked. It then takes the card, and the new sale gives the same card back (`cards.give_back`).
 - The same holds when the cashier returns the goods for store credit and rings the new ones as a sale of their own with it, for the same customer, within 24 hours of the return. Store credit spent later is shopping: it earns nothing, and what is paid beside it counts by itself.
+- Goods of two receipts brought back for one new sale: the new sale counts with the receipt that came back last, and the other card is judged on its return alone.
+- New goods that are ordered with the store credit, and not handed over, are an order: the return counts, and the part of the order that store credit paid earns nothing.
+- Store credit that the cashier puts on a card the customer already had is not followed: its new sale counts as shopping.
+- The line at the till (*Say it at the till*, below) says nothing on an exchange, also when a dearer swap has just earned a card.
 - A swap never earns what the first sale did not: when the first sale reached the threshold but was rung before the app was switched on, the new sale counts by itself.
 - Goods brought back without a receipt, in the same basket as the new ones, count against that sale, as before.
 

@@ -75,8 +75,8 @@ ivn try
 - **A walk-in's exchange is not asked the walk-in question,** from release 27.1.0. An exchange keeps the customer of its first sale, so *No* led nowhere.
 - **On release 26.12.0 nothing in the call tells an exchange from a sale,** and the service does not guess: both are answered as before. The two settings' help says so.
 - **Most lines on one sale counts the lines the cashier sees** (`lines_rung`). A promotion on two of five units books the line as two rows, and a pricing rule's free item is a row too: a sale of 20 lines was refused at a limit of 20 with *This sale has 21 lines.*
-- **The scan's question names the item.** The till sends a scanned item's code alone, and the cashier read *100234: Check this item …*. The service now reads the item's name, that field alone, beside the settings, and keeps it for a day. When it cannot be read in time, the question names the code.
-- The tax where it is added on top of the prices: the check is sent no tax for each line, so the goods coming back carry the new sale's own rate. With one rate it is exact.
+- **The scan's question names the item.** The till sends a scanned item's code alone, and the cashier read *100234: Check this item …*. The service now reads the item's name, that field alone, beside the settings, and keeps it for a day. When it cannot be read in time, the question names the code. A long name is cut so that the retailer's own question is whole.
+- Where tax is added on top of the prices, the goods coming back carry the new sale's own rate, because the check is sent no tax for each line. With one rate and no delivery charge it is exact; a charge is in the till's tax too, and moves the difference a little.
 - Manifest 0.9.1: the help under four settings. No new right. In a copy, take `guard.py`, `service/app.py`, `tests/` and `manifest.json` again.
 
 ### 1.8.2

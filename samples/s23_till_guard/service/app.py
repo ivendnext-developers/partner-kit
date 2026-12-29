@@ -94,6 +94,7 @@ import testcall  # noqa: E402
 SETTINGS_TTL, SETTINGS_STALE, READ_TIMEOUT = 60, 600, 1.0   # each step of the read inside the scan's 1.5 s (per step, not a wall clock)
 WALK_TTL = 60                                 # the store's walk-in names, kept a minute
 SCAN_BUDGET, EXPIRY_TTL, EXPIRY_MAX = 1.0, 86400, 5000       # the shelf-life answer's whole time; a batch's expiry, kept a day
+NAME_BUDGET = 0.7                             # how long a scan's question waits for its item's name, from the call's arrival
 PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto", "packing_unit"]
 ZONE = "custom_mpos_time_zone"                # the store's time zone on its Warehouse (*Time Zone*); blank: a price's dates are read in UTC
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
@@ -580,19 +581,23 @@ class Service:
             return lowest[0]
 
     def item_name(self, name: str, shop: dict | None, item: str) -> str:
-        """The name the cashier knows a scanned item by, kept a day: that one field of it. ``ShopUnreadable`` when it cannot be read (a
-        site updated from before 1.5.0 may not have given the app Read on Item)."""
+        """The name the cashier knows a scanned item by, kept a day: that one field of it. A site that has not updated since the app reads
+        items refuses it: no name, asked again after ten minutes."""
         with self.lock:
             hit = self.names.get((name, item))
         if hit and self.clock() - hit[0] < EXPIRY_TTL:
             return hit[1]
         if not shop:
             raise KeyRefused("the shop has not handed over its integration user's key")
-        called = self.called(shop["url"], shop["key"], "Item", item, "item_name", READ_TIMEOUT)
+        at = self.clock()
+        try:
+            called = self.called(shop["url"], shop["key"], "Item", item, "item_name", READ_TIMEOUT)
+        except KeyRefused:
+            called, at = "", at - EXPIRY_TTL + SETTINGS_STALE
         with self.lock:
             if len(self.names) >= EXPIRY_MAX:
                 self.names.clear()
-            self.names[(name, item)] = (self.clock(), called)
+            self.names[(name, item)] = (at, called)
         return called
 
     def walk_ins(self, name: str, shop: dict | None, ctx: dict, t0: float) -> tuple[str, str]:
@@ -624,7 +629,15 @@ class Service:
             print(json.dumps({"route": "/tgr/check", "walk_in": "unread", "error": type(e).__name__}), flush=True)
             return {"verdict": "allow"}
 
-    def shelf(self, name: str, shop: dict, ctx: dict, t0: float) -> dict:
+    @staticmethod
+    def named(ctx: dict, called, left: float):
+        """Puts the scanned item's name on its line (the till sends its code alone). One not read in time leaves the code."""
+        try:
+            ctx["line"]["item_name"] = called.result(max(0.0, left))
+        except (ShopUnreadable, TooLate):
+            pass
+
+    def shelf(self, name: str, shop: dict, ctx: dict, t0: float, called) -> dict:
         """*Warn of a shorter-dated batch*: read the store's batches and their expiry dates inside SCAN_BUDGET, counted
         from ``t0``; when the shop cannot be read in time the answer is allow (the item goes on, nothing is shown)."""
         def left():
@@ -651,6 +664,7 @@ class Service:
                     dated.append((hit[1], batch))
             if left() <= 0:                         # the answer would come too late to show: never a late warning
                 return {"verdict": "allow"}
+            self.named(ctx, called, 0.0)            # read beside all this, and never waited for
             return guard.on_scan_shelf(ctx, dated)
         except Exception:                           # any failure of the read (an answer of the wrong shape included): a plain allow
             return {"verdict": "allow"}
@@ -701,13 +715,10 @@ class Service:
             return 503, {"error": "the shop's settings cannot be read"}
         finally:
             pool.shutdown(wait=False)
-        if called:                                       # the till sends a scan's item by its code alone
-            try:
-                ctx["line"]["item_name"] = called.result(max(0.0, SCAN_BUDGET - (self.clock() - t0)))
-            except (ShopUnreadable, TooLate):
-                pass                                     # the question names the code
         if path == "/tgr/scan" and rules["shelf_warning"]:
-            return 200, self.shelf(name, shop, ctx, t0)
+            return 200, self.shelf(name, shop, ctx, t0, called)
+        if path == "/tgr/scan":
+            self.named(ctx, called, NAME_BUDGET - (self.clock() - t0))
         if path == "/tgr/check":
             refused = guard.refusal(ctx, rules)          # first, and from the settings alone: never lost to a price read
             if refused:

@@ -191,6 +191,25 @@ class CheckRules(unittest.TestCase):
         ctx["totals"].update(net_minor=636364, tax_minor=63636)
         self.assertEqual(guard.to_pay(ctx), 450000)
 
+    def test_the_difference_with_a_discount_on_the_whole_new_sale(self):
+        """7,000.00 less 700.00 on the sale, 630.00 tax on top: 6,930.00, for goods sold at 2,500.00 and 250.00 tax."""
+        ctx = self.swap(250000, [line(1, "TV-65", 1, 700000)])
+        ctx["totals"].update(net_minor=630000, tax_minor=63000, discount_minor=70000, grand_minor=693000)
+        self.assertEqual(guard.to_pay(ctx), 418000)
+
+    def test_a_delivery_charge_does_not_turn_the_tax_around(self):
+        """The till's tax holds the charge too: 7,000.00 with its 5% inside and 500.00 for the delivery."""
+        ctx = self.swap(250000, [line(1, "TV-65", 1, 700000)])
+        ctx["totals"].update(net_minor=666667, tax_minor=83333, grand_minor=750000)
+        self.assertEqual(guard.to_pay(ctx), 500000)
+
+    def test_a_dear_exchange_below_a_lowest_price_is_one_whole_sentence(self):
+        rules = guard.settings_of(dict(SETTINGS, lowest_price_list="Lowest", approval_answer="ask"))
+        ctx = self.swap(100000, [line(1, "TV-65", 1, 900000)])
+        said = guard.on_check(ctx, rules, {("TV-65", "Nos"): [(9001.0, 0)]})["question"]
+        self.assertTrue(said.endswith("The customer pays 5,000.00 AED or more. Has a manager agreed to it?"), said)
+        self.assertLessEqual(len(said), 140)
+
     def test_what_an_exchange_is_asked_names_the_difference(self):
         ctx = self.swap(100000, [line(1, "TV-65", 1, 700000)])
         self.assertEqual(guard.on_check(ctx, self.rules)["reason"], "Exchanges where the customer pays 5,000.00 AED or more need a manager's approval.")
@@ -374,6 +393,14 @@ class ScanRule(unittest.TestCase):
     def test_a_flagged_item_beeps_and_asks_the_default_question(self):
         self.assertEqual(guard.on_scan(scan(), guard.settings_of(SETTINGS)),
                          {"verdict": "confirm", "question": "PEN-01: Check this item before it goes on the sale. Add it?"})
+
+    def test_a_long_name_is_cut_and_never_the_question(self):
+        q = "Alcohol. Is the customer 21 or over, have you seen a photo ID, is it in date, and is the ID theirs and not a friend's?"
+        ctx = scan("100234")
+        ctx["line"]["item_name"] = "Glenmorrow single malt whisky 12 years old 70 cl"
+        said = guard.on_scan(ctx, guard.settings_of(dict(SETTINGS, confirm_question=q)))["question"]
+        self.assertTrue(said.endswith(q), said)
+        self.assertLessEqual(len(said), 140)
 
     def test_the_shops_own_question(self):
         rules = guard.settings_of(dict(SETTINGS, confirm_question="Fragile. Has it been checked for damage?"))

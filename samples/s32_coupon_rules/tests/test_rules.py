@@ -521,6 +521,16 @@ class BeforeDiscounts(unittest.TestCase):
         ctx["totals"].update(net_minor=2963, tax_minor=237, grand_minor=3200)
         self.assertEqual(coupons.before_discounts(ctx), 4700)
 
+    def test_a_delivery_charge_or_a_deposit_does_not_turn_the_tax_around(self):
+        """The till's tax holds the charge too. 105.00 with its 5% inside, a coupon of 21.00 and 15.00 for the delivery: 120.00 before the
+        coupon. Six bottles at 4.80 with 19% inside, 5.00 off, 1.50 of deposits: 28.80 and the deposits."""
+        ctx = walked([(8400, 2100)])
+        ctx["totals"].update(net_minor=8000, tax_minor=1900, grand_minor=9900)
+        self.assertEqual(coupons.before_discounts(ctx), 12000)
+        ctx = walked([(2380, 500)])
+        ctx["totals"].update(net_minor=2000, tax_minor=530, grand_minor=2530)
+        self.assertEqual(coupons.before_discounts(ctx), 3030)
+
     def test_a_discount_on_the_whole_sale_with_tax_on_top(self):
         """100.00 of goods, a coupon's 20.00 off a line and 10.00 off the sale, 10% on top: 77.00, and 99.00 without the coupon."""
         ctx = walked([(8000, 2000)], sale_discount=1000, tax=700)

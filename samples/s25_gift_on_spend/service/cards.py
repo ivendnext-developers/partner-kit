@@ -256,7 +256,7 @@ def void_one(t, rec: dict, why: str) -> str:
     if zeroed and not used and D(gc.get("balance")) == 0:   # this void landed before its record was updated (a
         # restart): never used, so the zero entry can only have removed unspent value. A card used and then zeroed by
         # staff is Review below, never taken for this app's own void.
-        _set(t, rec, status="Voided", void_entry=zeroed[0]["name"], note=f"{why}; set to 0"[:300])
+        _set(t, rec, status="Voided", void_entry=zeroed[-1]["name"], note=f"{why}; set to 0"[:300])
         return "Voided"
     if used or D(gc.get("balance")) != value:
         return _review(t, rec, f"{why}; {USED} (balance {gc.get('balance')} of {rec.get('card_value')})")
@@ -283,9 +283,10 @@ def give_back(t, rec: dict) -> str:
 
 
 def _taken_back(rec: dict, why: str) -> bool:
-    """Whether a return alone took this card, or would have taken it but for its use at the till."""
+    """Whether a return alone took this card, or would have taken it but for its use at the till. (``why`` is an order's words; a release
+    writes a sale's for both.)"""
     note = str(rec.get("note") or "")
-    return note.startswith(why) and (rec.get("status") == "Voided" or rec.get("status") == "Review" and USED in note)
+    return note.startswith((why, RETURNED)) and (rec.get("status") == "Voided" or rec.get("status") == "Review" and USED in note)
 
 
 def _cards_of(t, sale: str) -> list[dict]:

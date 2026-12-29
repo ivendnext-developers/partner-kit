@@ -18,7 +18,7 @@ from fake_shop import sale, shop  # noqa: E402
 
 T0 = dt.datetime(2026, 10, 15, 8, 0, tzinfo=dt.timezone.utc)
 HOUR = dt.timedelta(hours=1)
-SPENT, GIVEN = sales.SPENT, sales.GIVEN
+SPENT = sales.SPENT
 
 
 def at(hours: float) -> str:
@@ -117,6 +117,38 @@ class Swap(unittest.TestCase):
         t.db["Gift Card"][t.card("S1:1")["card_number"]]["balance"] = 5.0         # she has spent 10 of it since
         read(t, "S2")
         self.assertEqual((held(t), balance(t, "S1:1")), ({"S1:1": "Released"}, 5.0))
+
+    def test_a_second_void_cut_short_is_still_given_back(self):
+        """Swapped twice, a card released: the second void's entry lands and its answer is lost. The card then has its value again, not 0."""
+        t = store()
+        bought(t, "S1", 200)
+        read(t, "S1")
+        cards.release_due(t, T0 + 25 * HOUR)
+        brought_back(t, "R1", "S1", 200, 30)
+        read(t, "R1")
+        taken(t, "S2", "R1-SC1", 200, 200, 30.01)
+        read(t, "S2")
+        brought_back(t, "R2", "S2", 200, 40)
+        t.fail_after_insert = "Gift Card Balance"
+        with self.assertRaises(SystemExit):
+            read(t, "R2")
+        read(t, "R2")
+        taken(t, "S3", "R2-SC1", 200, 200, 40.01)
+        read(t, "S3")
+        self.assertEqual((held(t), balance(t, "S1:1")), ({"S1:1": "Released"}, 15.0))
+
+    def test_what_was_kept_on_a_card_and_spent_the_same_day_counts(self):
+        """200.00 for 164.00, the 36.00 kept on a card of its own and spent an hour later: 200.00 paid in the end."""
+        t = store(threshold=190)
+        bought(t, "S1", 200)
+        read(t, "S1")
+        brought_back(t, "R1", "S1", 200, 1, kept=36)
+        taken(t, "S2", "R1-SC1", 164, 164, 1.01)
+        read(t, "R1", "S2")
+        self.assertEqual(held(t), {})
+        taken(t, "S3", "R1-SC2", 36, 36, 2)
+        read(t, "S3")
+        self.assertEqual(list(held(t)), ["S1:1"])
 
     def test_a_card_used_before_the_exchange_leaves_the_managers_list(self):
         t = store()
@@ -228,16 +260,29 @@ class NoSwap(unittest.TestCase):
         cards.release_due(t, T0 + 25 * HOUR)
         self.assertEqual(held(t), {"S2:1": "Released"})
 
-    def test_a_card_that_held_older_credit_counts_what_the_return_put_on_it(self):
+    def test_a_sale_that_stood_alone_loses_its_card_when_its_goods_come_back(self):
         t = store()
-        t.put("Gift Card", "OLD", pos_invoice="R0", balance=250, total=100)      # 100.00 from a return last month, 150.00 more today
-        sale(t, "S0", grand_total=100, creation=at(-900))
-        sale(t, "R0", grand_total=-100, is_return=1, return_against="S0", creation=at(-800), payments=[{"type": "Store Credit", "amount": -100}])
-        bought(t, "S1", 200)
-        sale(t, "R1", grand_total=-150, is_return=1, return_against="S1", creation=at(1), payments=[{"type": "Store Credit", "amount": -150, GIVEN: "OLD"}])
-        taken(t, "S2", "OLD", 250, 250, 1.01)
-        read(t, "S1", "R1", "S2")
-        self.assertEqual((held(t), sales.in_the_end(t, sales.read_sale(t, "S1"))), ({"S1:1": "Held"}, 200))
+        bought(t, "S1", 200)                       # before the app was on
+        brought_back(t, "R1", "S1", 200, 1)
+        taken(t, "S2", "R1-SC1", 360, 200, 1.01)
+        read(t, "R1", "S2")
+        cards.release_due(t, T0 + 25 * HOUR)
+        self.assertEqual(held(t), {"S2:1": "Released"})
+        brought_back(t, "R2", "S2", 360, 30, how="Cash")
+        read(t, "R2")
+        self.assertEqual((held(t), balance(t, "S2:1")), ({}, 0.0))
+
+    def test_a_walk_ins_sale_paid_with_a_gift_card_and_returned_reads_no_history(self):
+        t = store()
+        t.put("Gift Card", "BOUGHT", pos_invoice="S0", balance=100, total=100)
+        taken(t, "S1", "BOUGHT", 300, 100, 1, customer="Walk-in — Demo")
+        brought_back(t, "R1", "S1", 300, 2, how="Cash", customer="Walk-in — Demo")
+        asked, real = [], t.list
+        t.list = lambda dt, filters=None, *a, **k: (asked.append((dt, filters)), real(dt, filters, *a, **k))[1]
+        read(t, "R1")
+        for dt, filters in asked:
+            if dt == "POS Invoice":
+                self.assertTrue(any(f[0] in ("name", "return_against") for f in filters), filters)
 
     def test_store_credit_on_a_gift_card_is_not_goods(self):
         t = store()
@@ -249,11 +294,14 @@ class NoSwap(unittest.TestCase):
 
 
 class Order(unittest.TestCase):
-    def goods(self, t, new, credit):
+    def order(self, t):
         head = {"custom_sale_order_reference_number": "SO1"}
         bought(t, "O1", 200, transaction_mode="Order", **head)
         bought(t, "D1", 200, 1, transaction_mode="Delivery", custom_deliver_against="O1", payments=[], **head)
         t.put("Sales Invoice", "I1", customer="C1", docstatus=1, is_consolidated=0, is_return=0, grand_total=200, outstanding_amount=0, items=[{"sales_order": "SO1", "net_amount": 200}])
+
+    def goods(self, t, new, credit):
+        self.order(t)
         read(t, "D1")
         brought_back(t, "R1", "D1", 200, 2)
         read(t, "R1")
@@ -266,6 +314,53 @@ class Order(unittest.TestCase):
         self.assertEqual(held(t), {"O1:1": "Held"})
         cards.release_due(t, T0 + 25 * HOUR)
         self.assertEqual((held(t), balance(t, "O1:1")), ({"O1:1": "Released"}, 15.0))
+
+    def test_a_hold_that_ends_in_the_middle_of_the_exchange_loses_nothing(self):
+        """The release reads the return before the return's own event is handled, and writes its own words on the card."""
+        t = store()
+        real = cards.on_return
+        cards.on_return = lambda t, n, now: [cards.release_due(t, T0 + 25 * HOUR), real(t, n, now)]
+        try:
+            self.goods(t, 200, 200)
+        finally:
+            cards.on_return = real
+        self.assertEqual(held(t), {"O1:1": "Held"})
+
+    def test_brought_back_in_two_goes_and_bought_once_counts_the_new_money_once(self):
+        t = store()
+        self.order(t)
+        brought_back(t, "R1", "D1", 100, 2)
+        brought_back(t, "R2", "D1", 100, 2.1)
+        bought(t, "S2", 250, 2.2, payments=[{"type": "Gift Certificate", "amount": 100, SPENT: "R1-SC1"}, {"type": "Gift Certificate", "amount": 100, SPENT: "R2-SC1"}, {"type": "Cash", "amount": 50}])
+        read(t, "D1", "R1", "R2", "S2")
+        self.assertEqual(sales.orders(t, ["SO1"])["SO1"]["spend"], 250)
+        self.assertEqual(held(t), {"O1:1": "Held"})
+
+    def test_an_order_from_before_the_app_was_on_earns_nothing_by_a_swap(self):
+        t = store()
+        self.order(t)
+        brought_back(t, "R1", "D1", 200, 2)
+        taken(t, "S2", "R1-SC1", 210, 200, 2.01)
+        read(t, "R1", "S2")
+        self.assertEqual(held(t), {})
+
+    def test_with_the_app_switched_off_an_orders_card_stays_and_nothing_is_earned(self):
+        t = store()
+        self.order(t)
+        read(t, "D1")
+        t.db["PP GCS Settings"]["Default"]["enabled"] = 0
+        brought_back(t, "R1", "D1", 200, 2)
+        read(t, "R1")
+        taken(t, "S2", "R1-SC1", 400, 200, 2.01)
+        read(t, "S2")
+        self.assertEqual(held(t), {"O1:1": "Held"})
+
+    def test_an_order_paid_with_the_store_credit_is_an_order(self):
+        t = store()
+        bought(t, "S1", 200)
+        brought_back(t, "R1", "S1", 200, 1)
+        taken(t, "O2", "R1-SC1", 200, 200, 1.01, transaction_mode="Order")
+        self.assertEqual(sales.swapped_from(t, sales.read_sale(t, "O2")), [])
 
     def test_swapped_for_less_they_lose_it(self):
         t = store()
