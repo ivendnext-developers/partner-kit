@@ -8,7 +8,8 @@ also run on sites where that task does not (v15), and which date a price and cou
 For one request, read through ``door`` (``app.Door``, or a test's fake), in its state:
 
   REQUESTED                  the figures: price now, cost from a buying list, margin at the new price, units sold in the
-                             last four weeks and the margin change at those units, and the change in percent; in the
+                             last four weeks and the margin change at those units, and the change in percent from the
+                             shelf price on the day the new price starts (``shelf``), with any offer it ends; in the
                              store app, a price below its item group's margin floor, or on a price list another store
                              also sells from, says it goes to head office. The margin and its change are without the
                              tax in the price (``Applier.tax``): the cost has none. Where that tax cannot be read they
@@ -17,13 +18,16 @@ For one request, read through ``door`` (``app.Door``, or a test's fake), in its 
   APPROVED (company app),    the price written on its list from the day it takes effect (a new Item Price row; the row
   HEAD OFFICE APPROVED,      in force before ends the day before; a row already dated that day is updated), then the
   STORE APPROVED (store app) request moved to Price set. A store-approved price below the floor, on a list another store
-                             sells from, or a change beyond the approver's limit (the approver named as their user record
-                             names them), waits for head office instead, and says why; once waiting, it waits for head
-                             office whoever saves it. From Store Approved the move takes two writes: the price and the
-                             figures with the mark ``checked_move`` (``MARK``), then the step, which clears it. The store
-                             app's two Store Approved -> Price set steps need that mark and the request last saved by an
-                             installed app's own user (``SET_FROM_STORE``), so no person's step skips the check, the
-                             minute before the first pass included. Every other write clears a mark left behind.
+                             sells from, or outside the approver's own rule (another store than the rule's, or a change
+                             beyond its limit; the approver named as their user record names them), waits for head office
+                             instead, and says why; once waiting, it waits for head office whoever saves it. From Store
+                             Approved the move takes two writes: the price and the figures with the mark ``checked_move``
+                             (``MARK``), then the step, which clears it. The store app's two Store Approved -> Price set
+                             steps need that mark and the request last saved by an installed app's own user
+                             (``SET_FROM_STORE``), so no person's step skips the check, the minute before the first pass
+                             included. Every other write clears a mark left behind.
+
+An item with variants takes no price on the site: its request says so, before the yes and after it, and none is written.
 
 The price approved last for an item, a list, a unit and a day is the one that stands, whatever order the saves and their
 retries come in (``Applier.replaced``): each price row the service writes says in its note which request set it and when that
@@ -50,6 +54,10 @@ import urllib.parse
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 WAIT = "Waiting for head office"
+DECIDES = "Head office approves it."
+STYLE = ("No price can be set for {}: it comes in variants, and iVendNext keeps a price for each variant. Reject this request "
+         "and raise one for each.")
+NOTHING = "Nothing"                # the approval rule's ``zero_limit`` (ivendnext_aps 1.6.0): what a limit of 0 lets the manager approve
 MARK = "Price set"                 # checked_move: the check found nothing to hold, and the price is written
 # The condition on both of the store app's Store Approved -> Price set steps (ivendnext_aps 1.4.0): read on the request as
 # it was before the save, so only the service's second write meets it (the first wrote the mark, as the app's own user).
@@ -88,7 +96,7 @@ COSTS = [["customer", "is", "not set"], ["batch_no", "is", "not set"]]
 GENERAL = [*COSTS, ["supplier", "is", "not set"]]
 # Of an item and of a store, these fields alone: their whole records name customers (Item: Customer Items; POS Profile: its
 # customer) and the store's users
-ITEM_FIELDS = ["stock_uom", "item_group", "uoms.uom", "uoms.conversion_factor"]
+ITEM_FIELDS = ["stock_uom", "item_group", "has_variants", "uoms.uom", "uoms.conversion_factor"]
 STORE_FIELDS = ["name", "company", "taxes_and_charges", "tax_category", "warehouse", "selling_price_list"]
 
 
@@ -131,6 +139,11 @@ def parts(names) -> list[list[str]]:
         out[-1].append(n)
         size += more
     return out
+
+
+def before(v) -> str:
+    """The day before."""
+    return str(_dt.date.fromisoformat(day(v)) - _dt.timedelta(days=1))
 
 
 def pct(v: Decimal) -> str:
@@ -180,6 +193,24 @@ def in_force(rows: list[dict], on: str) -> list[dict]:
     """The rows in force on a day, newest start first (as the engine prices a sale)."""
     ok = [r for r in rows if day(r.get("valid_from")) <= on and (not r.get("valid_upto") or day(r["valid_upto"]) >= on)]
     return sorted(ok, key=lambda r: (day(r.get("valid_from")), r["name"]), reverse=True)
+
+
+def shelf(rows: list[dict], on: str) -> tuple[dict, list[dict]]:
+    """The shelf price in force on a day, and the offers running over it, newest first ({} and none for no price). An offer has
+    an end day of its own while an older price runs on past it, or while a dearer one ends the same day (a sale to the end of a
+    dated list) or only because the next price starts the day after (``write_price`` ends all that run then). A last day over a
+    year away is how some retailers write *no end*."""
+    never = str(_dt.date.fromisoformat(on) + _dt.timedelta(days=366))
+    eves = {before(r["valid_from"]) for r in rows if r.get("valid_from")}
+
+    def end(r):
+        return day(r.get("valid_upto")) or never
+    then = in_force(rows, on)
+    at = then[0] if then else {}
+    for r in then[1:]:
+        if end(at) < never and (end(at) < end(r) or end(r) in {end(at), *eves} and D(at["price_list_rate"]) < D(r["price_list_rate"])):
+            at = r
+    return at, then[:then.index(at)] if at else []
 
 
 def packed(row: dict) -> bool:
@@ -268,7 +299,7 @@ class Applier:
         """The item's stock unit, its group and its other units ({} for one the site does not give): one answer row a unit,
         or one with a blank unit."""
         got = self.door.rows("Item", ITEM_FIELDS, [["name", "=", code]])
-        return {"stock_uom": got[0].get("stock_uom"), "item_group": got[0].get("item_group"),
+        return {"stock_uom": got[0].get("stock_uom"), "item_group": got[0].get("item_group"), "has_variants": got[0].get("has_variants"),
                 "uoms": [{"uom": r.get("uom"), "conversion_factor": r.get("conversion_factor")} for r in got]} if got else {}
 
     def store(self, name: str | None) -> dict:
@@ -385,27 +416,30 @@ class Applier:
             raise why
         return max(got)
 
-    def figures(self, req: dict, item: dict, today: str, approved: bool = False) -> tuple[dict, str]:
+    def figures(self, req: dict, item: dict, today: str, approved: bool = False, sell: list[dict] | None = None,
+                was: Decimal | None = None) -> tuple[dict, str]:
         """Price now, cost, margin, units in the last four weeks and the margin change at those units, both margins
-        without the tax in the price, and which of the two is not known; and what the request says of that tax, or of a
-        missing cost ("" when there is nothing to say)."""
+        without the tax in the price (the change from ``was``, what the new price is measured from: today's price when not
+        given), and which of the two is not known; and what the request says of that tax, or of a missing cost ("" when there
+        is nothing to say)."""
         rate = D(req.get("new_rate"))
         plist = req["price_list"]
         currency = (self.door.doc("Price List", plist) or {}).get("currency")
-        sell = self.selling(req)
+        sell = self.selling(req) if sell is None else sell
         unit = item.get("stock_uom")
         now_rows = [r for r in in_force(sell, today) if not packed(r) and (not unit or r.get("uom") == unit)]
         now = D(now_rows[0]["price_list_rate"]) if now_rows else None
+        was = now if was is None else was
         buy = [r for r in self.door.rows("Item Price", PRICE_FIELDS, [["item_code", "=", req["item"]], ["buying", "=", 1], *COSTS])
                if not currency or r.get("currency") == currency]
         cost = per_unit(in_force(buy, today), unit, item.get("uoms") or [])
         units = self.units(req, today)
-        net, net_now, says = None, None, ""
-        if rate is not None and not (cost is None and now is None):
+        net, net_was, says = None, None, ""
+        if rate is not None and not (cost is None and was is None):
             try:
                 tax = self.tax(req, rate, approved)
-                tax_now = tax if now in (None, rate) else self.tax(req, now, approved)       # a tax may go by the price
-                net, net_now = without_tax(rate, tax), without_tax(now, tax_now)
+                tax_was = tax if was in (None, rate) else self.tax(req, was, approved)       # a tax may go by the price
+                net, net_was = without_tax(rate, tax), without_tax(was, tax_was)
                 says = f"The margin is without the {pct(tax)}% tax in the price." if tax else ""
             except Unread as e:
                 says = f"{UNREAD}: {e}. Check it by hand before you approve."
@@ -413,7 +447,7 @@ class Applier:
             says = NO_COST.format(f" in {currency}" if currency else "")
         out = {"price_now": price(now), "cost": price(cost), "margin_pct": money(margin_pct(net, cost)),
                "units_4w": money(units, 3),
-               "margin_change": money((net - net_now) * units) if net is not None and net_now is not None else None}
+               "margin_change": money((net - net_was) * units) if net is not None and net_was is not None else None}
         return out | {k: int(out[f] is None) for k, f in NOT_KNOWN.items() if k in req}, says
 
     def units(self, req: dict, today: str) -> Decimal:
@@ -472,13 +506,32 @@ class Applier:
             units[r["return_against"]] += D(r.get("stock_qty")) or Decimal(0)                                      # below 0
         return sum((q for n, q in units.items() if since <= placed[n] < today), Decimal(0))
 
-    def by_the_pack(self, req: dict, item: dict, eff: str, sure: bool) -> str:
+    def moves(self, req: dict, item: dict, sell: list[dict], today: str, eff: str) -> tuple[Decimal | None, str, list[dict]]:
+        """What the new price is measured from: the shelf price on the day it starts, never an offer's (the day after the offer
+        customers pay the shelf price); where none is in force that day, the last there was. Its rate, its words, and the offers
+        that the new price ends."""
+        rows = [r for r in sell if not packed(r) and r.get("uom") == (item.get("stock_uom") or r.get("uom"))]
+        base, offers = shelf(rows, eff)
+        last = "" if base else max((day(r["valid_upto"]) for r in rows if r.get("valid_upto") and day(r["valid_upto"]) < eff), default="")
+        if last:
+            base = shelf(rows, last)[0]
+        rate, now = D(base.get("price_list_rate")), in_force(rows, today)[:1]
+        words = price(rate) or ""
+        if words and not (now and D(now[0]["price_list_rate"]) == rate):
+            words += f", the price until {last}" if last else ", the price without the offer" if offers or eff == today else f", the price on {eff}"
+        return rate, words, offers
+
+    @staticmethod
+    def named(offers: list[dict]) -> str:
+        return "the offer of " + " and of ".join(f"{price(D(r['price_list_rate']))} (until {day(r['valid_upto'])})" for r in offers)
+
+    def by_the_pack(self, req: dict, item: dict, sell: list[dict], eff: str, sure: bool) -> str:
         """What the request says when its list also has a price by the pack for the same unit, in force on the day the new
         price starts (``eff``; not ``sure`` yet while a request without a day waits for its yes). The till takes the newest
         price that fits the quantity, so the new one then counts for a pack too. The pack's own row is left as it is: it is
         not this request's to change."""
         rows: dict[Decimal, dict] = {}
-        for r in in_force(self.selling(req), eff):           # the newest for each size of pack
+        for r in in_force(sell, eff):           # the newest for each size of pack
             if packed(r) and r.get("uom") == item.get("stock_uom"):
                 rows.setdefault(D(r["packing_unit"]), r)
         if not rows:
@@ -528,16 +581,29 @@ class Applier:
             why.append(f"{plist} is also the price at {len(others)} other {'store' if len(others) == 1 else 'stores'} ({shown})")
         return "; ".join(why) or None
 
-    def over_limit(self, req: dict, figures: dict, pack: str) -> str | None:
-        """The approver's own limit (the Approval Rule of the person who approved for the store)."""
+    def over_rule(self, req: dict, item: dict, sell: list[dict], change: Decimal | None, words: str, eff: str) -> str | None:
+        """What the approver's own rule (the Approval Rule of the person who approved for the store) leaves to head office:
+        another store than the rule's, or a change beyond its limit. A limit left blank is a 0 on the site, so the rule's form
+        asks what a 0 means (``zero_limit``); a rule saved before it asked has no answer, and no limit, as it had."""
         rules = self.door.rows(self.shape.rule, ["*"], [["user", "=", req.get("modified_by") or ""]])   # "*": a site on 1.3.0
-        lim = D(rules[0].get("limit_pct")) if rules and rules[0].get("level") == "Store" else None   # has no user_name
-        change = change_pct(D(req.get("new_rate")), D(figures.get("price_now")))
-        if lim and pack and figures.get("price_now") is None:      # not a first price: the item sells by the pack alone
-            return "the item has a price for packs only, so the change in percent is not known"
-        if lim and change is not None and change > lim:
-            who = rules[0].get("user_name") or req["modified_by"]       # the name the user record holds, fetched on the rule
-            return f"a change of {change}% is above {who}'s limit of {pct(lim)}%"
+        if not rules or rules[0].get("level") != "Store":                                              # has no user_name
+            return None
+        rule = rules[0]
+        who = rule.get("user_name") or req["modified_by"]           # the name the user record holds, fetched on the rule
+        at, lim = rule.get("store"), D(rule.get("limit_pct"))
+        if at and at != req.get("store"):                           # a store is its warehouse: its other till is the same store
+            own, asked = self.store(at).get("warehouse"), self.store(req.get("store")).get("warehouse")
+            if not own or own != asked:
+                return f"{who} approves for {at}, not for {req.get('store')}"
+        if not lim:
+            return f"{who}'s approval rule allows no price change" if rule.get("zero_limit") == NOTHING else None
+        if not words:                                               # a first price has nothing to compare with; these two are none
+            sold = in_force(sell, eff)
+            other = sorted({r["uom"] for r in sold if not packed(r) and r.get("uom") and r["uom"] != item.get("stock_uom")})
+            if other or any(packed(r) for r in sold):
+                return f"the item has a price {'by the ' + ' and the '.join(other) if other else 'for packs'} only, so the change in percent is not known"
+        if change is not None and change > lim:
+            return f"a change of {change}%{f' from {words},' if ',' in words else ''} is above {who}'s limit of {pct(lim)}%"
         return None
 
     def handle(self, name: str) -> str:
@@ -557,26 +623,36 @@ class Applier:
             newer = None if self.waits(req) else self.replaced(req, item, eff)
             if newer:
                 return self._applied(req, {"service_note": newer}, "replaced")
-        pack = self.by_the_pack(req, item, eff, bool(req.get("effective_from")) or state != self.shape.requested)
-        figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head")
+        sell = self.selling(req)
+        pack = self.by_the_pack(req, item, sell, eff, bool(req.get("effective_from")) or state != self.shape.requested)
+        was, words, offers = self.moves(req, item, sell, today, eff)
+        figs, says = self.figures(req, item, today, self.shape.apply_from.get(state) == "head", sell, was)
+        change = change_pct(D(req.get("new_rate")), was)
+        moves = f"A change of {change}% from {words}." if change is not None else ""
+        ends = (f"It ends {self.named(offers)}. To let {'it' if len(offers) == 1 else 'them'} finish, do not approve this yet: ask for Takes effect on to be "
+                f"{_dt.date.fromisoformat(max(day(r['valid_upto']) for r in offers)) + _dt.timedelta(days=1)}.") if offers else ""
+
+        def note(*said) -> str:
+            return " ".join(x for x in said if x)
+
+        if int(item.get("has_variants") or 0):                      # the site refuses it a price: nothing to write, or to try again
+            return self._write(req, dict(figs, service_note=STYLE.format(req["item"])), "worked out" if state == self.shape.requested else "held")
         if state == self.shape.requested:
             why = "; ".join(w for w in (self.below_floor(req, item, figs), self.other_stores(req)) if w)
-            change = change_pct(D(req.get("new_rate")), D(figs.get("price_now")))
-            moves = f" A change of {change}% from {figs['price_now']}." if change is not None else ""
-            note = (f"{GOES}: {why}. Head office approves it." if why else "") + moves + (f" {says}" if says else "") + (f" {pack}" if pack else "")
-            return self._write(req, dict(figs, service_note=note.strip()), "worked out")
+            return self._write(req, dict(figs, service_note=note(f"{GOES}: {why}. {DECIDES}" if why else "", moves, ends, says, pack)), "worked out")
         if self.shape.apply_from[state] == "store":
             if self.waits(req):                                      # held for head office: a later save by anyone sets
-                self._write(req, figs, "waiting")                   # nothing; head office reads the figures as they are
-                return "waiting"
-            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_limit(req, figs, pack)
+                self._write(req, dict(figs, service_note=note(*self.decide_by(self.since(req, figs, change, words), moves), ends, says, pack)), "waiting")
+                return "waiting"                                     # nothing; head office reads the figures as they are
+            why = self.below_floor(req, item, figs) or self.other_stores(req) or self.over_rule(req, item, sell, change, words, eff)
             if why:
-                return self._write(req, dict(figs, service_note=" ".join(x for x in (f"{WAIT}: {why}. Head office approves it.", says, pack) if x)), "held")
+                return self._write(req, dict(figs, service_note=note(*self.decide_by(f"{WAIT}: {why}. {DECIDES}", moves), ends, says, pack)), "held")
         row = self.write_price(req, item, eff)
-        if D(req.get("price_now")) and same(figs["price_now"], req["new_rate"]):
+        if D(req.get("price_now")) and D(req["new_rate"]) == was:
             figs = {}                                        # written by an earlier pass, its last save lost: as the approver read them
         done = dict(figs, price_set_on=row.get("modified"),
                     service_note=f"Price {price(D(req['new_rate']))} written on {req['price_list']} from {eff} ({row['name']})."
+                                 + (f" It ended {self.named(offers)}." if offers else "")
                                  + (f" {pack}" if pack else ""))
         return self._applied(req, done)
 
@@ -587,6 +663,22 @@ class Applier:
     def waits(self, req: dict) -> bool:
         """A store's yes that waits for head office (store app only)."""
         return self.shape.apply_from.get(req["workflow_state"]) == "store" and (req.get("service_note") or "").startswith(WAIT)
+
+    @staticmethod
+    def decide_by(why: str, moves: str) -> tuple[str, str]:
+        """Why a request waits, and the change in percent where that does not say it: head office decides by it."""
+        return why, "" if "a change of" in why else moves
+
+    @staticmethod
+    def since(req: dict, figures: dict, change: Decimal | None, words: str) -> str:
+        """Why a waiting request waits, as it was said when it was held; and the percent now, where a change since (of its
+        price, most often) has made it another one."""
+        held = req["service_note"].partition(DECIDES)[0] + DECIDES
+        said = re.search(r"(a change of|the margin) (-?[\d.]+)%", held)
+        now = {"a change of": change, "the margin": D(figures.get("margin_pct"))}[said[1]] if said else None
+        if now is None or now == D(said[2]):
+            return held
+        return f"{held} As it stands now: {said[1]} {now}%{f' from {words}' if said[1] == 'a change of' else ''}."
 
     def _applied(self, req: dict, done: dict, what: str = "set") -> str:
         """The request finished: ``done`` written on it, and the step to Price set."""
@@ -644,8 +736,9 @@ class Applier:
 
     def write_price(self, req: dict, item: dict, eff: str) -> dict:
         """The price on its list from ``eff``: a new row (or the row already dated that day), and the row in force before
-        ended the day before. Only general rows of the item's unit are touched (no customer, supplier or lot, and no price
-        by the pack)."""
+        ended the day before. A price that the shelf price replaced long ago, and that nobody ended, ends where the shelf price
+        started, so that it is never taken for one an offer runs over (``shelf``). Only general rows of the item's unit are
+        touched (no customer, supplier or lot, and no price by the pack)."""
         mine = self.mine(self.selling(req), item, eff)
         uom = mine[0]["uom"] if mine else item.get("stock_uom")
         dated = [r for r in mine if day(r.get("valid_from")) == eff]
@@ -656,10 +749,11 @@ class Applier:
         else:
             row = self.door.insert("Item Price", dict(body, item_code=req["item"], price_list=req["price_list"], uom=uom,
                                                       valid_from=eff))
-        upto = str(_dt.date.fromisoformat(eff) - _dt.timedelta(days=1))
-        for r in mine:
-            if r["name"] != row["name"] and day(r.get("valid_from")) < eff and (not r.get("valid_upto") or day(r["valid_upto"]) >= eff):
-                self.door.update("Item Price", r["name"], {"valid_upto": upto})
+        base = shelf(mine, eff)[0]
+        for r in in_force(mine, eff):
+            if day(r.get("valid_from")) < eff:
+                stale = day(r.get("valid_from")) < day(base.get("valid_from")) < eff
+                self.door.update("Item Price", r["name"], {"valid_upto": before(base["valid_from"] if stale else eff)})
         return row
 
     # -- every pass: the tills that have taken each price set lately
