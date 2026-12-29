@@ -141,7 +141,7 @@ def summary(came, record: int, back: int = 0) -> Summary:
     """A supplier's line: what its orders took over all its goods, and what that says of the record most of its items hold. ``back``: how many
     of its items would be proposed a shorter lead time but for an overdue order; said where the field has room for it."""
     s = _summary(came, record)
-    more = f"; {many(back, 'shorter lead time')} held back: an order is overdue"
+    more = f"; {many(back, 'shorter lead time')} {'waits' if back == 1 else 'wait'}: an order is overdue"
     return s._replace(took=s.took + more) if back and len(s.took + more) <= TOOK else s
 
 
