@@ -3,7 +3,7 @@
 A **check before payment** (``check/1``): when the cashier taps Checkout, the retailer's server sends its own priced basket,
 whose ``customer_group`` is the sale's customer's group, whose ``pos_profile`` is the till's, and whose ``sale_attributes``
 are the sale's details as the cashier filled them (``[{"name": <Sale Attribute>, "value": <text>}]``). The retailer keeps
-one rule record per customer group (``<prefix> Rule``, named by the group): the sale details that group's customers must
+one rule record per customer group (``<prefix> Rule``, found by its group, never by its name): the sale details that group's customers must
 give (a table of Sale Attribute) and, optionally, the POS Profiles the rule holds on (none: every till). ``on_check`` finds
 the rule that decides (the customer's own group's, else the nearest group above it that has one, by the retailer's group
 tree) and answers:

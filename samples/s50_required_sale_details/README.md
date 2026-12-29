@@ -57,6 +57,12 @@ ivn try
 
 ## Versions
 
+### 1.2.2
+
+- **A rule and a list of buyers stay with their customer group and their customer when either is renamed in Desk.** iVendNext moves the record's *Customer group* or *Customer* to the new name and leaves the record's own name. A record type named by a field (`"autoname": "field:customer"`) writes its own name back into that field at each save. So the first save after a rename pointed the record at a name that no longer existed: the till asked that group for no detail, and anybody could buy on that customer's account, with no word to anyone. Property setters in the manifest now name each new record by a number (`format:RULE-{#####}`, `format:BUYERS-{#####}`), and `title_field` heads it with its group or customer. Records that a site already has keep their names.
+- **Put right a record that was lost:** its *Customer group* or *Customer* names one that is gone. After the update, open it, pick the right one and save.
+- The manifest alone (manifest 0.3.2): the service is unchanged. In a copy, take the property changes, and never read a record by its name.
+
 ### 1.2.1
 
 - **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the rules, the customer groups and the setting, and, where the retailer lists its account buyers, what those lists ask for, with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a sale is answered has not changed.

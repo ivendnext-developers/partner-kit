@@ -2,7 +2,7 @@
 
 A **capture on customer select** (``capture/1``, event ``customer_select``): when the cashier puts an existing customer on
 a sale, the shop's server sends the customer (with their customer group), the till's store and its POS Profile. The shop
-keeps one rule record per customer group (``<prefix> Rule``, named by the group) with a table of the places its customers
+keeps one rule record per customer group (``<prefix> Rule``, found by its group, never by its name) with a table of the places its customers
 may buy at: each row a store, a POS Profile, or both (that POS Profile at that store). ``on_select`` finds the rule that
 decides (the customer's own group's, else the nearest group above it that has one, by the shop's group tree) and answers
 ``allow`` when a row names this till, else ``refuse`` with the rule's words: the till takes the customer off the sale, and

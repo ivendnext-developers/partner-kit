@@ -3,7 +3,7 @@
  "app": "pp_rsd",
  "prefix": "PP RSD",
  "title": "Required sale details",
- "version": "0.3.1",
+ "version": "0.3.2",
  "publisher": "Partner Programme sample",
  "description": "Sale details a customer group must give before paying, such as an account customer's purchase order number, and who may buy on a customer's account. A check before payment: when the cashier taps Checkout, the retailer's server sends its priced basket with the customer, the customer's group, the till's POS Profile and the sale's details as filled. While a detail the group's rule needs is empty, the sale is refused in the rule's words; the cashier fills it under the sale's details and taps Checkout again. There is one rule per customer group: the details needed and the POS Profiles it holds on (none: every till). A group with no rule takes the rule of the nearest group above it, and a group's own rule replaces that one. The store's walk-in customer is in a group too. Account buyers: a list for each customer of the people who may buy on its account, by name or number, with a last day and a largest sale if wanted. Once the settings name the sale detail the buyer is typed in, a sale to a customer with a list keeps the On Account payment methods only for a person on that list; every other method stays, and a customer with no list sells as before. Refunds are not judged. The service reads the rules, the customer groups, the lists of buyers, the On Account payment methods and the time zones with the app's own user, and writes nothing. The install gives that user read on Customer Group, Mode of Payment and Warehouse, and makes a role for the clerk who keeps the lists. The check is on from the install. When the service is down the sale goes on and is flagged for review. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -41,6 +41,7 @@
   {
    "name": "PP RSD Rule",
    "autoname": "field:customer_group",
+   "title_field": "customer_group",
    "track_changes": 1,
    "fields": [
     {
@@ -51,7 +52,7 @@
      "reqd": 1,
      "unique": 1,
      "in_list_view": 1,
-     "description": "One rule per group, named by it. A group below this one takes this rule until it has its own."
+     "description": "One rule per group. A group below this one takes this rule until it has its own."
     },
     {
      "fieldname": "enabled",
@@ -162,6 +163,7 @@
   {
    "name": "PP RSD Account Buyers",
    "autoname": "field:customer",
+   "title_field": "customer",
    "track_changes": 1,
    "description": "The people who may buy on a customer's account.",
    "fields": [
@@ -299,6 +301,18 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/required_sale_details.html#account-buyers"
+  },
+  {
+   "doc_type": "PP RSD Rule",
+   "property": "autoname",
+   "property_type": "Data",
+   "value": "format:RULE-{#####}"
+  },
+  {
+   "doc_type": "PP RSD Account Buyers",
+   "property": "autoname",
+   "property_type": "Data",
+   "value": "format:BUYERS-{#####}"
   }
  ],
  "save_rules": [

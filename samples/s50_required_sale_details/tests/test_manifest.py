@@ -33,10 +33,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sub["key"], app.KEY)
         self.assertEqual(MANIFEST["allowed_urls"], [sub["endpoint_url"]])
 
-    def test_one_rule_per_group_named_by_it_with_the_fields_the_service_reads(self):
+    def test_one_rule_per_group_with_the_fields_the_service_reads(self):
         import details
         rule = TYPES[MANIFEST["prefix"] + " Rule"]
-        self.assertEqual(rule["autoname"], "field:customer_group")
+        self.assertEqual(rule["autoname"], "field:customer_group")     # as first listed: see the rename test
         fields = {f["fieldname"]: f for f in rule["fields"]}
         g = fields["customer_group"]
         self.assertEqual((g["options"], g["unique"], g["reqd"]), ("Customer Group", 1, 1))
@@ -65,11 +65,21 @@ class ManifestTest(unittest.TestCase):
         (reg,) = MANIFEST["registered_applications"]
         self.assertLessEqual(len(reg["description"]), 140)
 
+    def test_a_group_or_customer_renamed_in_desk_keeps_its_record(self):
+        """A type named by a field writes the record's own name back over that field at each save: after a rename, the first save would point
+        the record at the old name, and the till would stop asking for it. An update cannot change ``autoname`` on the type, so a property
+        setter does. The screen shows the group or the customer, never the number."""
+        for kind, field, number in (("Rule", "customer_group", "RULE"), ("Account Buyers", "customer", "BUYERS")):
+            kind = f"{MANIFEST['prefix']} {kind}"
+            (ps,) = [x for x in MANIFEST["property_setters"] if x["doc_type"] == kind and x["property"] == "autoname"]
+            self.assertEqual((ps["value"], ps["property_type"], TYPES[kind]["title_field"]), (f"format:{number}-{{#####}}", "Data", field))
+
     def test_the_rule_record_type_opens_its_help(self):
         p = MANIFEST["prefix"]
-        self.assertEqual([(ps["doc_type"], ps["value"].split("#")[1]) for ps in MANIFEST["property_setters"]],
+        pages = [ps for ps in MANIFEST["property_setters"] if ps["property"] != "autoname"]
+        self.assertEqual([(ps["doc_type"], ps["value"].split("#")[1]) for ps in pages],
                          [(p + " Rule", "rules"), (p + " Account Buyers", "account-buyers"), (p + " Account Buyers Settings", "account-buyers")])
-        self.assertTrue(all(ps["property"] == "documentation" and ps["value"].startswith("https://") for ps in MANIFEST["property_setters"]))
+        self.assertTrue(all(ps["property"] == "documentation" and ps["value"].startswith("https://") for ps in pages))
 
     def test_the_mark_an_older_site_lacks_is_on_the_rule_and_nobody_sees_it(self):
         import details
