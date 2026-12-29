@@ -17,7 +17,7 @@ When **Lasts** is changed on the item, the next pass dates again every *Waiting*
 
 A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Refill reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
 
-Staff also call from the list, so a due record says what its customer **Said no to**: the channels, *Phone call* first, on which they withdrew *Repeat purchase reminders* in Consent. The service looks each hour. Blank is not a yes: the customer may never have been asked. For a customer who says *do not call me*, record a consent for *Repeat purchase reminders* on the channel *Phone call*, at *Withdrawn*, whether or not they had one.
+Staff also call from the list, so a due record says what its customer **Said no to**: the channels, *Phone call* first, on which they withdrew *Repeat purchase reminders* in Consent. The service looks each hour. Blank is not a yes: the customer may never have been asked. For a customer who says *do not call me*, record a consent for *Repeat purchase reminders* on the channel *Phone call*, at *Withdrawn*, whether or not they had one (on a new one, clear *Given on* after the first save, which fills it).
 
 **Industries:** Pharmacy, Optical
 

@@ -36,7 +36,7 @@ One **Consent** for each customer, purpose and channel:
 | Purpose | One of the retailer's purposes (below). |
 | Channel | Email, SMS, WhatsApp, Phone call, Post, App notification, or Data sharing (for a purpose that shares the customer's details, not a message). |
 | Status | **Given** or **Withdrawn**. It starts empty: choose what the customer said. A customer with no record has not given it. |
-| Given on · Withdrawn on | The date of each. *Given on* starts as today: change it to the day the customer gave it, and clear it on a record of a customer who never gave it. A withdrawal asks for its date. |
+| Given on · Withdrawn on | The date of each. *Given on* starts as today: change it to the day the customer gave it, and on a record of a customer who never gave it, clear it after the first save, which fills it. A withdrawal asks for its date. |
 | Source | In store, App, Website, Phone call, Email, Paper form, Import, Other. |
 | Evidence | The signed form, a screenshot, a recording's reference: an attachment, kept private. |
 | What the customer saw and did | For example *ticked Offers by SMS on the loyalty sign-up form, version 3*. |
