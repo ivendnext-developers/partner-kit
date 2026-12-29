@@ -27,6 +27,26 @@ class TillEventsTest(unittest.TestCase):
         self.assertEqual([e["kind"] for e in ev], [lpc.REFUND, lpc.NO_RECEIPT])
         self.assertEqual(len({e["event_key"] for e in ev}), 2)
 
+    def test_goods_taken_back_with_no_sale_are_a_refund_without_receipt(self):
+        """The till books them as a sale (``is_return`` 0) whose lines are *Item Return*."""
+        two = lambda ev: [(e["kind"], e["amount"]) for e in ev]  # noqa: E731
+        alone = dict(SALE, transaction_mode="Item Return", grand_total=-108.25)                  # with the tax on top
+        self.assertEqual(two(lpc.refund_events(alone, PROFILES, [{"amount": -60}, {"amount": -40}])),
+                         [(lpc.REFUND, 108.25), (lpc.NO_RECEIPT, 108.25)])
+        for total in (-36, 0, 36):                      # beside goods the customer buys, the sale's total is the difference
+            mixed = dict(SALE, transaction_mode="Sale", grand_total=total)
+            self.assertEqual(two(lpc.refund_events(mixed, PROFILES, [{"amount": -100}])), [(lpc.REFUND, 100.0), (lpc.NO_RECEIPT, 100.0)])
+
+    def test_a_canceled_order_counts_what_was_paid_back(self):
+        gone = dict(SALE, is_return=1, transaction_mode="Order", return_against="ORD-1", grand_total=-200)
+        [e] = lpc.refund_events(dict(gone, custom_ar_payment_total=-50), PROFILES)
+        self.assertEqual((e["kind"], e["amount"], e["detail"]), (lpc.REFUND, 50.0, "Paid back on canceled ORD-1: KES 50.00"))
+        self.assertEqual(lpc.refund_events(dict(gone, custom_ar_payment_total=0), PROFILES), [])     # nothing was paid, nothing went back
+
+    def test_money_paid_back_on_an_order_is_a_refund_and_never_without_receipt(self):
+        [e] = lpc.refund_events(dict(SALE, transaction_mode="AR-SO", grand_total=0, custom_ar_payment_total=-110), PROFILES)
+        self.assertEqual((e["kind"], e["amount"], e["detail"]), (lpc.REFUND, 110.0, "Paid back on an order or a layaway plan: KES 110.00"))
+
     def test_each_void_line_in_the_remark_is_one_event_with_its_list_amount(self):
         remarks = ("Paid in cash\nVoid: MILK-1L ×2.0 (list KES 130.0): Wrong item; by ana@x; within authority\n"
                    "Void: BREAD ×1.0 (unpriced): Damaged; by ana@x; ROR-2026-00001; comment: torn bag\n"
@@ -250,6 +270,16 @@ class StockTest(unittest.TestCase):
 class RuleTest(unittest.TestCase):
     RULE = {"name": "Refunds by one cashier", "title": "Refunds by one cashier", "kind": lpc.REFUND, "per": "Cashier",
             "at_least": 3, "within_hours": 8, "score": 3, "enabled": 1, "amount_at_least": 0}
+
+    def test_a_rule_on_stock_losses_counts_whole_days(self):
+        """A write-off of yesterday at 09:05 is read at 02:05: a rule of 8 hours counts yesterday."""
+        now = datetime.datetime(2026, 12, 10, 2, 5)
+        for hours, want in ((8, "2026-12-09 00:00:00"), (24, "2026-12-09 00:00:00"), (25, "2026-12-08 00:00:00"), (168, "2026-12-03 00:00:00")):
+            self.assertEqual(lpc.rule_start({"kind": lpc.WRITE_OFF, "within_hours": hours}, now), want)
+        self.assertEqual(lpc.rule_start({"kind": lpc.REFUND, "within_hours": 8}, now), "2026-12-09 18:05:00")
+        line = lambda kind, hours: lpc.rule_line({"name": "R", "kind": kind, "within_hours": hours, "score": 1}, 2, 0)  # noqa: E731
+        self.assertEqual([line(lpc.COUNT, 8), line(lpc.COUNT, 168), line(lpc.VOID, 8)],
+                         ["R: 2 in 1 day (+1)", "R: 2 in 7 days (+1)", "R: 2 in 8 h (+1)"])
 
     def test_a_rule_is_met_at_its_count_and_amount(self):
         self.assertFalse(lpc.met(self.RULE, 2, 500))

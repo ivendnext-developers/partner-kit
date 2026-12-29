@@ -107,15 +107,22 @@ class ManifestTest(unittest.TestCase):
             self.assertTrue(p["write"] and p["create"], t)
         self.assertIn(lpc.CASE_EVENT, own)
 
-    def test_an_outside_system_creates_and_reads_events_only(self):
+    def test_an_outside_system_creates_events_and_reads_none(self):
         out = f"{lpc.PREFIX} Outside System"
         for t, d in self.types.items():
             p = [x for x in d["permissions"] if x["role"] == out]
             if t == lpc.EVENT:
-                self.assertEqual((p[0]["read"], p[0]["create"], p[0]["write"], p[0]["delete"]), (1, 1, 0, 0))
+                self.assertEqual({k for k, v in p[0].items() if v and k != "role"}, {"create"})       # an event names its cashier and its customer
             else:
                 self.assertEqual(p, [], t)
         self.assertTrue(self.fields[lpc.EVENT]["event_key"].get("unique"))
+
+    def test_the_owner_of_a_case_is_written_to_when_it_opens_and_when_they_are_picked_later(self):
+        new, given = self.m["notifications"]
+        self.assertEqual([(n["event"], n.get("value_changed"), n["recipients"]) for n in (new, given)],
+                         [("New", None, [{"receiver_by_document_field": "case_owner"}]),
+                          ("Value Change", "case_owner", [{"receiver_by_document_field": "case_owner"}])])
+        self.assertEqual({n["document_type"] for n in (new, given)}, {lpc.CASE})
 
     def test_the_button_is_on_a_submitted_sale_sends_only_its_name_and_asks_why(self):
         [a] = self.m["desk_actions"]

@@ -60,6 +60,8 @@ OWN_KIND = {SALE_VOIDED: ("capability", "void-sale"), REPRINT: ("verb", "reprint
 A_QUANTITY = ("check-comp", "void-sent-line")   # approvals whose amount field holds a quantity: never money
 JAM_MIN = 30                     # a receipt printed again this soon after its sale is an empty roll or a jam
 ORDER, HANDOVER = "Order", "Delivery"           # a till order is judged when it is placed, never at its hand-over
+ITEM_RETURN = "Item Return"      # goods taken back with no sale named: lines of an ordinary sale, never a return to the site
+PAY_BACK = "AR-SO"               # a payment on an order or a layaway plan; below 0 it is money paid back
 # a stock loss's reason (a write-off with a type of its own takes the type's name)
 COUNTED, DISPOSAL, OLD_STOCK, SEE_NOTE, NOT_GIVEN = "Count", "Disposal", "Old stock", "See note", "Not given"
 CANCELED, NOT_A_LOSS = "Canceled", "Not a loss"
@@ -193,15 +195,32 @@ def without_walk_in(sale: dict, walk_ins: set) -> dict:
     return dict(sale, customer="") if sale.get("customer") in walk_ins else sale
 
 
-def refund_events(sale: dict, profiles: dict) -> list[dict]:
-    """A submitted return: one *Refund*, and a *Refund without receipt* beside it when it names no sale."""
-    amount = as_number(abs(money(sale.get("grand_total"))))
-    v = _sale_values(sale, profiles)
-    cur = sale.get("currency") or ""
+def refund_events(sale: dict, profiles: dict, lines: list[dict] | None = None) -> list[dict]:
+    """The money or the goods' value a cashier gave back: one *Refund*, and a *Refund without receipt* beside it when no sale
+    is named. ``sale``: a submitted return; a sale with ``lines`` taken back with no sale (``ITEM_RETURN``: beside goods the
+    customer buys, the sale's own total is the difference, so the lines count); or a payment on an order below 0
+    (``PAY_BACK``). A canceled order or layaway plan is a return of all its goods, whatever was paid: it counts what was
+    paid back, and nothing where nothing was."""
+    mode, against = sale.get("transaction_mode"), sale.get("return_against") or ""
+    canceled = bool(sale.get("is_return")) and mode == ORDER
+    if canceled or mode == PAY_BACK:
+        amount = as_number(abs(money(sale.get("custom_ar_payment_total"))))
+        if not amount:
+            return []
+    elif lines and mode != ITEM_RETURN:
+        amount = as_number(sum((abs(money(ln.get("amount"))) for ln in lines), ZERO))
+    else:
+        amount = as_number(abs(money(sale.get("grand_total"))))
+    v, paid = _sale_values(sale, profiles), f"{sale.get('currency') or ''} {amount:.2f}".strip()
+    if canceled:
+        detail = f"Paid back on canceled {against}: {paid}"
+    elif mode == PAY_BACK:
+        detail = f"Paid back on an order or a layaway plan: {paid}"
+    else:
+        detail = f"Refund of {paid}" + (f" against {against}" if against else "")
     out = [_event(REFUND, f"POS Invoice/{sale['name']}/refund", sale_at(sale), sale.get("modified"), amount=amount,
-                  detail=f"Refund of {cur} {amount:.2f}".replace("  ", " ")
-                  + (f" against {sale['return_against']}" if sale.get("return_against") else ""), **v)]
-    if not sale.get("return_against"):
+                  detail=detail, **v)]
+    if not against and mode != PAY_BACK:
         out.append(_event(NO_RECEIPT, f"POS Invoice/{sale['name']}/no-receipt", sale_at(sale), sale.get("modified"),
                           amount=amount, detail="Returned with no receipt", **v))
     return out
@@ -582,8 +601,22 @@ def window_start(now: datetime.datetime, hours) -> str:
     return fmt(now - datetime.timedelta(hours=int(hours or 0)))
 
 
+def stock_days(rule: dict) -> int:
+    """A rule on stock losses counts whole days: they are read the night after, when a shift's hours are long over."""
+    return -(-int(rule.get("within_hours") or 0) // 24)
+
+
+def rule_start(rule: dict, now: datetime.datetime) -> str:
+    """From when a rule counts: its hours back from now; on stock losses, from the start of the day so many days ago."""
+    if rule.get("kind") in STOCK_KINDS:
+        return f"{(now - datetime.timedelta(days=stock_days(rule))).date().isoformat()} 00:00:00"
+    return window_start(now, rule.get("within_hours"))
+
+
 def rule_line(rule: dict, count: int, total) -> str:
-    line = f"{rule.get('title') or rule['name']}: {count} in {int(rule.get('within_hours') or 0)} h"
+    days = stock_days(rule)
+    line = f"{rule.get('title') or rule['name']}: {count} in " + (f"{days} day{'s' if days != 1 else ''}"
+                                                                  if rule.get("kind") in STOCK_KINDS else f"{int(rule.get('within_hours') or 0)} h")
     if money(rule.get("amount_at_least")) > 0:
         line += f", {money(total):.2f} in all"
     return line + f" (+{int(rule.get('score') or 0)})"

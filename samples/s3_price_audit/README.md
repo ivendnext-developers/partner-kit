@@ -21,7 +21,7 @@ ivn new acme_audit --from s3
 What a partner usually changes:
 
 - **The default threshold:** `DEFAULT_THRESHOLD` in `outside/service.py` (10 percent). The service uses it when the retailer has made no settings record. When you run the service alone, `PP_THRESHOLD` sets it.
-- **What counts as a deviation:** the check in `outside/service.py`. The service compares each line with that line's list price. It does not check a discount on the whole sale, or an item with no list price.
+- **What counts as a deviation:** the check in `outside/service.py`. The service compares each line with that line's list price, and a price typed at the till with the list price it replaced (`list_price`): the till writes the typed price as the line's own list price and keeps the real one in `custom_mpos_list_rate`. It does not check a discount on the whole sale, or an item with no list price.
 - **What it reads of a sale:** `HEAD` and `LINE` in `outside/service.py`, field by field. A field your rule needs is added there. Never open the sale by its name: the whole record holds the customer's phone, e-mail and address, and each item's cost.
 - **What counts once:** `judged_before` in `outside/service.py`. A till order is judged when it is placed. Its hand-over at the till, a line of its invoice and a line of a changed order are not judged again while the item's price is still the order's. A price that head office changes on the invoice is a second price, and is recorded. Two limits: an order changed to more units at the same low price keeps its first record, with the first quantity; and an order placed before the app was connected is not recorded, nor its invoice at the same price.
 - **The record types:** `PP PDO Deviation` and `PP PDO Settings` and the *PP PDO Deviations This Month* report in `outside/manifest.json`; `PDO_PREFIX` renames both record types.
@@ -31,7 +31,7 @@ More: the [event feed recipe](../../recipes/event_feed.md).
 
 **Who needs a licence:** a Desk user for each person who uses it.
 
-**The customer sets:** the threshold, as the *Below list price settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs POS build `2.1.0.691` or later:** on an earlier site, the install gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
+**The customer sets:** the threshold, as the *Below list price settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs POS build `3.0.0.791` or later** (release 26.12.0): an earlier site lacks the field that keeps a typed price's list price, or gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
 
 ## Run it
 
@@ -41,6 +41,11 @@ ivn try
 ```
 
 ## Versions
+
+### 1.3.0
+
+- **A price typed at the till is recorded.** The till writes a typed price as the line's list price, so the service compared it with itself: 70 typed over 80 was never recorded, and 75 typed, then marked down to 60, was judged against 75. It now reads the list price that the till keeps beside a typed price, and records that one as the list price. A price typed above the list and marked down to more than the list is no longer recorded.
+- Only a till sale's line has that field (from release 26.12.0), so a Sales Invoice is judged as before. No new right, no change of the manifest: the change is the service's. In a copy, take `outside/service.py` again.
 
 ### 1.2.0
 

@@ -3,7 +3,7 @@
  "app": "pp_lpc",
  "prefix": "PP LPC",
  "title": "Loss prevention",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
  "description": "Rules over the day's till events (refunds, items voided, sales voided whole, manual discounts, typed prices, no-sale drawer opens, manager approvals, receipts printed again, items given free, loyalty points redeemed and earned) score them by cashier, till, store or customer and open a case with an owner, followed to its finding. Once a night the stock counts and write-offs of this month and the last become the report and the dashboard Stock losses, by store and reason. A CCTV, alarm or EAS system writes its own events with the clip's address. Reads after the sale; writes nothing to a sale or to stock.",
  "allowed_urls": [
@@ -187,7 +187,7 @@
      "default": "8",
      "reqd": 1,
      "in_list_view": 1,
-     "description": "The window, counted back from each pass (8: about one shift)."
+     "description": "The window, counted back from each pass (8: about one shift). Count differences and write-offs are read the night after and counted by whole days: 8 or 24 is yesterday, 168 the last 7 days."
     },
     {
      "fieldname": "amount_at_least",
@@ -212,7 +212,7 @@
      "fieldtype": "Link",
      "options": "User",
      "label": "Cases go to",
-     "description": "Who owns a case this rule opens (blank: the team picks it from the list). They are e-mailed when it opens."
+     "description": "Who owns a case this rule opens (blank: the team picks it from the list). They are e-mailed when the case is theirs."
     },
     {
      "fieldname": "store",
@@ -251,7 +251,7 @@
     },
     {
      "role": "PP LPC Outside System",
-     "read": 1,
+     "read": 0,
      "write": 0,
      "create": 1,
      "delete": 0,
@@ -521,7 +521,8 @@
      "options": "User",
      "label": "Case owner",
      "in_list_view": 1,
-     "in_standard_filter": 1
+     "in_standard_filter": 1,
+     "description": "Who follows it up. They are e-mailed when they are picked."
     },
     {
      "fieldname": "why",
@@ -666,6 +667,21 @@
    "channel": "Email",
    "subject": "Loss-prevention case {{ doc.name }}: {{ doc.cashier or doc.till or doc.customer or doc.store }}, score {{ doc.score }}",
    "message": "<p>Case {{ doc.name }} was opened for {{ doc.cashier or doc.till or doc.customer or doc.store }}{% if doc.store %} at {{ doc.store }}{% endif %}, score {{ doc.score }}.</p><p style=\"white-space: pre-line\">{{ doc.why }}</p><p>Open it in iVendNext to follow it up; close it with your finding.</p>",
+   "recipients": [
+    {
+     "receiver_by_document_field": "case_owner"
+    }
+   ]
+  },
+  {
+   "name": "PP LPC Case given",
+   "document_type": "PP LPC Case",
+   "event": "Value Change",
+   "value_changed": "case_owner",
+   "condition": "doc.case_owner and doc.status != 'Closed'",
+   "channel": "Email",
+   "subject": "Loss-prevention case {{ doc.name }} is yours: {{ doc.cashier or doc.till or doc.customer or doc.store }}, score {{ doc.score }}",
+   "message": "<p>You are now the owner of case {{ doc.name }} for {{ doc.cashier or doc.till or doc.customer or doc.store }}{% if doc.store %} at {{ doc.store }}{% endif %}, score {{ doc.score }}.</p><p style=\"white-space: pre-line\">{{ doc.why }}</p><p>Open it in iVendNext to follow it up; close it with your finding.</p>",
    "recipients": [
     {
      "receiver_by_document_field": "case_owner"
@@ -1234,6 +1250,7 @@
     "PP LPC Integration": "Loss prevention service",
     "PP LPC Loss prevention feed": "Loss prevention feed",
     "PP LPC Case opened": "Loss-prevention case opened",
+    "PP LPC Case given": "Loss-prevention case given to its owner",
     "PP LPC Rule": "Loss-prevention rule",
     "PP LPC Event": "Loss-prevention event",
     "PP LPC Case": "Loss-prevention case",

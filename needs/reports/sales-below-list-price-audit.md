@@ -10,14 +10,14 @@ blocked-by: -
 recipe: recipes/event_feed.md
 sample: samples/s3_price_audit
 request: -
-verified: read 2026-12-27 · sample S3's README (version 1.2.0, *Below list price* in the App library), its service and its manifest; not run again
+verified: 2026-12-29 · bench (sample S3 1.3.0: markdowns, prices typed at the till, orders and back-office invoices, each recorded once at the percentage worked out by hand)
 ---
 ## What you build
 Your own service reads each booked sale from the event feed and records every line charged below its price-list rate by more than the retailer's threshold. A store manager reads the findings in Desk, largest first, in a list and a report; filter by date for one month. Start from sample S3.
 
 ## Limits
 - It judges a sale after it is booked, so it audits and never stops a sale; to stop one, use the card *minimum-selling-price-approval*.
-- A line is compared with its own list price: a discount on the whole sale, and an item with no list price, are not checked.
+- A line is compared with its own list price, and a price typed at the till with the list price it replaced: a discount on the whole sale, and an item with no list price, are not checked.
 - A till order is checked once, when it is placed; its hand-over or invoice is recorded again only if the price changed.
 - The threshold is the retailer's own setting, one record a System Manager makes; it is 10 per cent until then.
 

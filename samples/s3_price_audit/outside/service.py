@@ -13,6 +13,9 @@ address. A field its key may not read is left out of the answer without a word, 
 A till order is judged when it is placed. Its hand-over at the till (mode *Delivery*) is not judged again, nor is a line of
 the invoice that bills it, nor a line of a changed order, while the item's price is still the order's (``judged_before``).
 
+A price typed at the till (*Open price*) is judged against the list price it replaced: the till writes the typed price as
+the line's own list price and keeps the real one beside it (``REPLACED``, ``list_price``).
+
 The threshold is the shop's own: its ``PP PDO Settings`` record ``Default``, read with the same key at the first sale of
 each pass, so a change applies on the next pass. A shop with no such record yet is judged at PP_THRESHOLD (10 unless
 set). A shop that refuses the read fails the event, which stays not done and is tried again: never a silent default.
@@ -40,6 +43,8 @@ TILL, DESK = "POS Invoice", "Sales Invoice"
 HEAD = {TILL: ("name", "docstatus", "posting_date", "pos_profile", "transaction_mode", "is_return", "custom_pos_recall_reference"),
         DESK: ("name", "docstatus", "posting_date", "pos_profile", "is_consolidated")}
 LINE = ("name", "item_code", "qty", "price_list_rate", "rate", "pricing_rules")
+REPLACED = "custom_mpos_list_rate"              # on a till sale's line alone: the list price a typed price took the place of
+MORE = {TILL: (REPLACED,), DESK: ("sales_order",)}
 TILL_ORDER = "custom_sale_order_reference_number"       # on a till order: the Sales Order it made
 LIST_BYTES = 2000                               # a long ``in`` list is cut: a site refuses an address over about 4,000 bytes
 
@@ -93,6 +98,11 @@ def _same(a, b) -> bool:
     return abs(float(a or 0) - float(b or 0)) < 0.005
 
 
+def list_price(line) -> dict:
+    """The line with its real list price: the one the till kept beside a typed price, else the line's own."""
+    return {**line, "price_list_rate": float(line.get(REPLACED) or 0) or line["price_list_rate"]}
+
+
 def judged_before(api, doc_type, sale, found) -> list:
     """Of the lines ``found`` below list, those at the price of the till order they come from: judged when it was placed.
     A changed order names the one it replaces; an invoice's line names the Sales Order the till's order made."""
@@ -128,7 +138,7 @@ def handler_for(api, threshold, trace=None):
             note(ev, "not a sale")
             return                                          # not a sale: nothing to judge (the event is still done)
         doc_type = ev["doc_type"]
-        fields = LINE + ("sales_order",) * (doc_type == DESK)
+        fields = LINE + MORE[doc_type]
         rows = rows_of(api, doc_type, [["name", "=", ev["doc_name"]]], HEAD[doc_type], fields)
         if not rows:                                        # the feed calls a deleted sale *deleted*, never booked: this one is hidden
             raise F.FeedError(f"the site does not show this {doc_type} to this key: give the role read on it")
@@ -139,7 +149,7 @@ def handler_for(api, threshold, trace=None):
         if sale.get("transaction_mode") == "Delivery" and not sale["is_return"]:
             note(ev, "skipped: an order's hand-over")
             return                                          # the order was judged when it was placed
-        lines = [{f: r[f"line_{f}"] for f in fields} for r in rows
+        lines = [list_price({f: r[f"line_{f}"] for f in fields}) for r in rows
                  if float(r["line_qty"] or 0) > 0]          # an exchange's sold lines too
         threshold = limit()
         found = deviations(lines, threshold)

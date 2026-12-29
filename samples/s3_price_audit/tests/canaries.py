@@ -72,6 +72,15 @@ CANARIES = [
      T + "Writes.test_a_sale_the_site_hides_stays_not_done_and_a_deleted_one_never_blocks_the_feed"),
     ("only named fields are asked for", S, "HEAD[doc_type], fields)", 'HEAD[doc_type] + ("customer_name",), fields)',
      T + "Writes.test_only_the_named_fields_of_a_sale_are_asked_for"),
+    # a price typed at the till
+    ("a typed price is judged against the list it replaced", S, 'float(line.get(REPLACED) or 0) or line["price_list_rate"]', 'line["price_list_rate"]',
+     T + "TypedPrices.test_a_low_price_typed_is_recorded_beside_the_list_price_it_replaced"),
+    ("a typed price above the list is no low price", S, 'float(line.get(REPLACED) or 0) or line["price_list_rate"]', 'max(float(line.get(REPLACED) or 0), line["price_list_rate"])',
+     T + "TypedPrices.test_a_price_typed_near_or_above_the_list_is_not_recorded"),
+    ("a line with no typed price keeps its list price", S, 'float(line.get(REPLACED) or 0) or line["price_list_rate"]', 'float(line.get(REPLACED) or 0)',
+     T + "TypedPrices.test_a_line_with_no_typed_price_keeps_its_own_list_price"),
+    ("a Sales Invoice is not asked for the till's field", S, 'DESK: ("sales_order",)', 'DESK: ("sales_order", REPLACED)',
+     T + "Writes.test_only_the_named_fields_of_a_sale_are_asked_for"),
     # an order is judged once
     ("a hand-over is not judged again", S, 'if sale.get("transaction_mode") == "Delivery" and', 'if False and',
      T + "Orders.test_an_order_its_hand_over_and_its_invoice_are_written_up_once"),
