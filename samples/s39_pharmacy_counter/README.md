@@ -87,7 +87,9 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
-### 1.5.0 (manifest 0.5.0)
+### 1.5.0
+
+With manifest 0.5.0.
 
 - **A schedule that only sets a limit no longer hides the medicine's class.** Give a prescription medicine a second schedule with *Most per sale (stock unit)* alone. Up to 1.4.6, that limit took the class's place in two cases, and any cashier sold the medicine with no prescription: where it had the class's own *Classification axis*, and where it was on an item group below the class's group. Now a schedule that does not say who may sell the medicine is added to the class, whatever its axis. The pharmacist has nothing to tick.
 - **Each site gets this with the update of the app** (1.3.0 in the App library). The service asks whether the site has the new tick, and answers a site without it as 1.4.6 did. Until a site updates, leave the axis of a limit blank and put the limit on the item, never on an item group.
