@@ -20,7 +20,7 @@ A manifest is one file that adds **your record types and fields** to a retailer'
 
    | Kind | What it is | Example (S2) |
    |---|---|---|
-   | `doctypes` | your record types; child tables allowed | `PP BLN Bin`, `PP BLN Item In Bin`, the child `PP BLN Bin Movement` |
+   | `doctypes` | your record types; child tables allowed. Never name a type by a link (`"autoname": "field:customer"`): after a retailer renames that customer, the next save puts the old name back. Number the records (`format:RULE-{#####}`), head them with `title_field`, and find them by the link | `PP BLN Bin`, `PP BLN Item In Bin`, the child `PP BLN Bin Movement` |
    | `custom_fields` | fields on your types, or on the retailer's, where the field's name starts with your prefix; a field may carry `write_roles` and `read_roles`, so only named roles change or read it ([more on this](#a-field-only-named-roles-read-or-change)) | `Item.pp_bln_default_bin` |
    | `property_setters` | display changes on a record type or a field, the retailer's included: relabel, hide or require a field | `PP BLN Bin.bin_code` bold |
    | `print_formats` | templates for your records or the retailer's; a format may declare `default_print_language`, the language it prints in (a language the site has; `ar` prints right to left) | `PP BLN Bin Label` |

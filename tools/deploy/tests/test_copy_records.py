@@ -40,7 +40,7 @@ class FakeSite:
     """The four calls copy_records makes, over dicts. ``renames`` gives a record type whose copies the site names itself."""
 
     def __init__(self, renames=()):
-        self.renames, self.seq, self.writes = set(renames), 0, []
+        self.renames, self.seq, self.writes, self.setters = set(renames), 0, [], {}
         self.meta = {**types("IVENDNEXT BLN", "IVENDNEXT BLN Bin Movement"),
                      **types("ACME BINS", "ACME BINS Bin Movement")}
         self.meta["ACME BINS Bin"].append({"fieldname": "zone", "fieldtype": "Data"})     # the partner's own field
@@ -79,6 +79,8 @@ class FakeSite:
         return copylib.deepcopy(r) if r else None
 
     def names(self, doctype, filters=None, fields=("name",)):
+        if doctype == "Property Setter":             # a type listed as field:… and numbered since by a setter
+            return [{"value": self.setters[filters[0][2]]}] if filters[0][2] in self.setters else []
         rows = list(self.rec[doctype].values())
         for f in filters or []:
             rows = [r for r in rows if r.get(f[0])] if f[1] == "is" else rows
@@ -190,6 +192,15 @@ class Safety(unittest.TestCase):
         with self.assertRaises(C.Refused) as e:
             run(s)
         self.assertIn("ACME BINS Bin already holds records", str(e.exception))
+
+    def test_a_record_type_numbered_by_a_property_setter_is_not_copied_twice(self):
+        """Its type still says ``field:…``: read alone, a second run would take every copy for one not made yet."""
+        s = FakeSite()
+        s.setters["ACME BINS Location"] = "format:PLACE-{#####}"
+        s.rec["ACME BINS Location"]["PLACE-00001"] = {"name": "PLACE-00001", "location_name": "Floor", "docstatus": 0}
+        with self.assertRaisesRegex(C.Refused, "ACME BINS Location already holds records"):
+            run(s)
+        self.assertEqual(s.writes, [])
 
     def test_a_link_is_mapped_in_its_own_record_types_names_only(self):
         s = FakeSite(renames={"ACME BINS Bin", "ACME BINS Aisle"})
