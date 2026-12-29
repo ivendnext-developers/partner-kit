@@ -2,8 +2,8 @@
 no outside address and holds no money, and its one field on a retailer's record (Stock Entry's Donation) is optional;
 a given receipt is cancelled by a manager only; the receipt, the report and the retailer's e-mail read the donation's
 step, never a tick box (a read-only box is a screen rule, and Duplicate copies a box but never the step); the save rule
-locks every field the receipt prints once it is given, the customer's own name excepted; a customer's name and e-mail are read-only copies, a donor who is not
-one is typed; the report lists donations not cancelled, newest first; the receipt reads only fields that exist, skips a
+locks every field the receipt prints once it is given, the customer's own name among them, which is copied once and never
+again; a customer's name and e-mail are read-only copies, a donor who is not one is typed; the report lists donations not cancelled, newest first; the receipt reads only fields that exist, skips a
 blank row and states no value; the rights, the help page and the receipt as the print default. Data only: no service.
 
     python3 -m unittest discover -s samples/s57_donation_intake/tests -p 'test_*.py'
@@ -89,14 +89,16 @@ class ManifestTest(unittest.TestCase):
     def test_the_lock_holds_every_field_the_receipt_prints_once_it_is_given(self):
         self.assertEqual((LOCK["record_type"], LOCK["kind"], LOCK["mode"]), (DONATION, "locked_in_state", "refuse"))
         self.assertEqual(set(LOCK["states"]), {f"{P} Receipt given", f"{P} Cancelled"})
-        # the customer's own name is fetched again at each save: locking it would refuse every later save after the
-        # customer is renamed, so the customer link is locked and the name follows the customer (README, bounds)
-        printed = set(re.findall(r"\bdoc\.(\w+)", PF["html"])) - {"get_formatted", "name", "workflow_state", "finished_as", "customer_name", "store_name"}
+        printed = set(re.findall(r"\bdoc\.(\w+)", PF["html"])) - {"get_formatted", "name", "workflow_state", "finished_as", "store_name"}
         self.assertLessEqual(printed | {"goods", "customer"}, set(LOCK["locked_fields"]))
-        self.assertNotIn("customer_name", LOCK["locked_fields"])
+        # a locked copy must never be fetched again: the lock would refuse every save once the customer is renamed or
+        # erased, the manager's Cancel too (measured, 0.4.0)
+        f = fields(DONATION)
+        for name in LOCK["locked_fields"]:
+            self.assertTrue(not f[name].get("fetch_from") or f[name].get("fetch_if_empty") == 1, name)
         self.assertEqual(fields(DONATION)["store_name"]["fetch_from"], "store.warehouse_name")
         self.assertIn("doc.store_name or doc.store", PF["html"])
-        self.assertNotIn("store_name", LOCK["locked_fields"])   # follows the store, as the customer's name follows the customer
+        self.assertNotIn("store_name", LOCK["locked_fields"])   # follows the store: the same place under its new name
         self.assertLessEqual(set(LOCK["locked_fields"]), set(fields(DONATION)))
         self.assertLessEqual(len(LOCK["message"]), 140)
         self.assertNotIn("enabled", LOCK)   # a manifest installs every rule switched off: the README's set-up switches it on
@@ -104,7 +106,11 @@ class ManifestTest(unittest.TestCase):
     def test_a_customers_details_are_read_only_copies_and_a_walk_up_donor_is_typed(self):
         f = fields(DONATION)
         for name, src in (("customer_name", "customer.customer_name"), ("customer_email", "customer.custom_email")):
-            self.assertEqual((f[name]["fetch_from"], f[name].get("read_only")), (src, 1), name)   # fetched again at each save
+            self.assertEqual((f[name]["fetch_from"], f[name].get("read_only")), (src, 1), name)
+        # the name is the one on the receipt, so it is copied once (0.4.0); the e-mail follows the customer, for the retailer's
+        # own notification, and goes with an erase
+        self.assertEqual((f["customer_name"].get("fetch_if_empty"), f["customer_email"].get("fetch_if_empty")), (1, None))
+        self.assertEqual(f["customer_name"].get("no_copy"), 1)   # a duplicate takes the customer's name of its own day
         # typed, never fetched: a fill from the customer would change a given 1.0 receipt's locked donor at its next save
         # (the manager's Cancel refused) and keep a wrongly picked customer's name; the list shows the customer's name instead
         for name in ("donor_name", "donor_phone", "donor_email", "donor_address"):

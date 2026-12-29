@@ -49,7 +49,8 @@ The record type `PP DON Donation`, numbered `format:DON-{#####}`, tracked (its h
 | Field | What |
 |---|---|
 | `customer` | the customer, when the donor is one; optional |
-| `customer_name`, `customer_email` | read only, `fetch_from` the customer's `customer_name` and `custom_email` (the field the till's new-customer sheet and customer edit write) |
+| `customer_name` | read only, `fetch_from` the customer's `customer_name`, copied once (`fetch_if_empty`): choosing another customer on the form brings that one's name, and nothing else changes it. `no_copy`, so a duplicate takes the name of its own day |
+| `customer_email` | read only, `fetch_from` the customer's `custom_email` (the field the till's new-customer sheet and customer edit write); it follows the customer |
 | `donor_name` | **Donor**, first on the form: typed, never fetched (a fill from the customer would change a given receipt's locked donor at its next save); never required |
 | `donor_phone`, `donor_email` | typed; none required |
 | `donor_address` | text, printed on the receipt |
@@ -75,7 +76,9 @@ The actions: **Give receipt** (Received to Receipt given, Sales User), **Cancel*
 
 The mark says that a donation has finished whatever step the retailer adds after ([below](#when-the-retailer-changes-the-steps)). On the form, each field that the lock names is read only once the mark is there (`"read_only_depends_on": "eval:doc.finished_as"`), so nobody types a change that the save refuses.
 
-A **save rule** of kind `locked_in_state` (`save_rules`) locks the donation once it was saved as **Receipt given** or **Cancelled**. From then on it refuses any change to `customer`, `donor_name`, `donor_address`, `store`, `received_on` and the `goods` rows. (The save that moves the donation into that state may still change them.) The rule runs at every save, from Desk's form, an import and the record API alike, with the message *"The receipt was given: the donor, the store, the day and the goods stay as on it. Cancel it and take a new donation instead."* (A workflow's *who edits* and a read-only field are only the browser's rules; the lock is the save's. `customer_name` is not locked: it is fetched again at each save, so a lock on it would refuse every later save after the customer is renamed.)
+A **save rule** of kind `locked_in_state` (`save_rules`) locks the donation once it was saved as **Receipt given** or **Cancelled**. From then on it refuses any change to `customer`, `customer_name`, `donor_name`, `donor_address`, `store`, `received_on` and the `goods` rows. (The save that moves the donation into that state may still change them.) The rule runs at every save, from Desk's form, an import and the record API alike, with the message *"The receipt was given: the donor, the store, the day and the goods stay as on it. Cancel it and take a new donation instead."* (A workflow's *who edits* and a read-only field are only the browser's rules; the lock is the save's.)
+
+**To lock a field that is copied from another record, copy it once.** A field with `fetch_from` is copied again at every save. Until sample version 0.4.0 the customer's name was: after the customer was renamed or erased, the next save of a given donation, a word in **Notes** included, changed the name that its receipt prints. A lock alone is worse: every later save is then refused, the manager's **Cancel** too (measured on our bench). With `fetch_if_empty` the name stays and nothing is refused.
 
 ## The receipt
 
@@ -120,7 +123,7 @@ The area manager finds the donations in the **Donation** list. (The **Donations*
 
 1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** *Sales User*, as on *Receipt given*. Set **Update Field** *finished_as* and **Update Value** *Receipt given*, so that a receipt given before this version (0.3.0) is marked as it moves on.
 2. **Transitions**, **Add row**: from *Receipt given* to the new state, with an **Action** and the role that takes it. For a manager to cancel a receipt from there too, add a row for *Cancel* to *Cancelled*. **Save.**
-3. Then add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*, one state a line) and save it. The rule goes by the names of states. Without this line the form is closed, but a cell of the report, the list's **Edit**, an import or the API can still change the donation.
+3. Then add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*, one state a line) and save it. The rule goes by the names of states. Without this line the form is closed, but a cell of the report, the list's **Edit**, an import or the API can still change the donation. An update that changes the rule, as 0.4.0 does, writes its states again: add yours once more after it.
 
 Add no state after *Cancelled*: today's count goes by that state. (An update refuses a number card whose filters changed. To change a count, ship it under a new name and put that one on the page.) A donation at the check has no *Cancel*: reject it first. A step back from the check goes to *Received*, which clears the mark.
 
@@ -138,9 +141,11 @@ Add no state after *Cancelled*: today's count goes by that state. (An update ref
 - **The letter head is chosen in the print window**, as before: a donation does not yet carry its own company's letter head, nor a heading that follows it (on release 26.12.0 an update cannot add a field that reads a field the same update adds to Company or Letter Head; from release 27.1.0 it can, so this is a version you can build).
 - **On release 26.12.0 an update keeps the form's old order:** it leaves an installed form's fields where they are and adds new ones at the end, so on a site updated there the donor is not first (a fresh install has it first). From release 27.1.0 an update lays the form in the manifest's order.
 - **The donation is written in Desk**, at the donation door; a till key that takes it at the till is your version to build.
-- **Some fields stay editable** after the receipt: the donor's phone, the e-mails and the notes. The receipt prints none of them. **A customer's name follows the customer:** a receipt reprinted after the customer is renamed prints the new name; the customer itself cannot change.
+- **Some fields stay editable** after the receipt: the donor's phone, the e-mails and the notes. The receipt prints none of them. The customer's e-mail follows the customer, at the next save.
 - **A duplicate copies the donation.** When you duplicate a Material Receipt, clear its Donation on the copy (a manifest's field cannot carry `no_copy`).
 - **The link goes one way.** The stock entry names the donation, but the donation does not list its stock entries (a manifest's link may only list the app's records under a retailer's record). Filter the Stock Entry list by **Donation**.
 - **Desk shows the prefix** on the states and buttons (*PP DON Give receipt*).
 - **Before removing the app,** delete the retailer's Notifications on the donation.
+- **A customer's name corrected before the receipt is given** does not reach the donation by itself: clear **Customer** on the form and choose it again. Change a customer on the form only: the list's **Edit**, an import and the API leave the first name standing. (Through the API, send `customer_name` empty with the new `customer`.)
+- **A donation keeps the name of a customer who was erased since,** at every step. On a receipt that was given it is the charity's record. On a donation still at *Received*, clear **Customer** to take the name off: **Give receipt** would print it. When the retailer no longer needs a donation, a **System Manager** deletes it, once no stock entry names it (clear **Donation** there first).
 - **The donor's details are personal data** the retailer keeps under its policy. Uninstalling removes the donations and the Stock Entry field; the install's export keeps a copy.

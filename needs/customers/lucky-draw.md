@@ -20,6 +20,7 @@ verified: run on our test bench 2026-10-23 · the retailer's own till sales and 
 ## Limits
 - Each sale is counted alone: small sales do not add up.
 - An order counts on the day it is placed, at its whole total, a deposit paid or all of it.
+- A customer disabled or erased after their sale can still be drawn: the prize goes to the first reserve.
 - Till sales only: a Desk sale or a web order does not count.
 - A sale counts only when the cashier has added the customer; a sale on a store's walk-in customer is never an entry.
 - Draw once every till has sent its sales: a sale that arrives after the draw is not in it.
