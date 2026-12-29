@@ -2,7 +2,7 @@
 ledger and the Stock Entries. The ledger keeps its balances as the site's does: rows ordered by ``posting_datetime`` then
 ``creation``, each row's ``qty_after_transaction`` its item's balance in its warehouse after it, and a stock count
 (Stock Reconciliation of an item without batches) written with ``actual_qty`` 0 and the counted balance. Reads honour the
-filters the service sends (=, !=, <, <=, >, >=, in, not in, is set) and add up with ``group_by`` (``sum(f) as a``,
+filters the service sends (=, !=, <, <=, >, >=, in, not in, is set, Timespan) and add up with ``group_by`` (``sum(f) as a``,
 ``max(f) as a``) as the site's list API does; a write carrying a stale ``modified`` is refused as the site does. The step
 to *Filed* is taken only from a state that ``flow`` has the app's row for, on a record already saved with the service's
 mark, by the app's user last, and a filed return's figures are locked, as the manifest's workflow and save rule say. A
@@ -12,6 +12,7 @@ return read on its own leaves its empty fields out, as the site does; a site not
 from __future__ import annotations
 
 import copy
+import datetime
 import re
 
 import exr
@@ -23,9 +24,13 @@ class Refused(Exception):
     pass
 
 
-def _match(row: dict, flt) -> bool:
+def _match(row: dict, flt, today: str) -> bool:
     f, op, v = flt[-3:]
     got = row.get(f)
+    if op == "Timespan":            # the site's own today and the seven days after it
+        assert v == "next 7 days", v
+        first = datetime.date.fromisoformat(today)
+        return first <= datetime.date.fromisoformat(got) <= first + datetime.timedelta(days=7)
     if op == "=":
         return got == v
     if op == "!=":
@@ -48,6 +53,7 @@ class FakeShop:
     USER = "pp_exr@integration.invalid"       # the app's own user, the last saver of every write here
 
     def __init__(self):
+        self.today = "2026-11-02"     # by the site's own clock
         self.before_write = None      # called with (name, body) before each write: another save, or an answer lost
         self.flow = [{"state": exr.DRAFT, "action": "File", "next_state": exr.FILED, "allowed": "app"},
                      {"state": exr.DRAFT, "action": "Drop", "next_state": exr.DROPPED, "allowed": "Stock User"}]
@@ -151,7 +157,7 @@ class FakeShop:
             src = self.rules
         else:
             raise AssertionError(doctype)
-        out = [r for r in src if all(_match(r, f) for f in filters)]
+        out = [r for r in src if all(_match(r, f, self.today) for f in filters)]
         if not group_by:
             for f in fields:
                 assert not AGG.match(f), f"{f} without group_by"

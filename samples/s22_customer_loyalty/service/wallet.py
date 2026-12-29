@@ -137,7 +137,7 @@ class Wallet:
     def member(self, s, customer: str) -> dict | None:
         if not customer or s.is_walk_in(customer):
             return None
-        e = self.t.get(loyalty.MEMBER, customer)
+        e = loyalty.member_of(self.t, customer)
         return e if e and e.get("status") == "Active" else None
 
     def preview(self, req: dict, s) -> dict:

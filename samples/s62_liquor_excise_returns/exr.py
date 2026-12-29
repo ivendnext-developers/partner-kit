@@ -150,6 +150,22 @@ def period(start, end) -> tuple[str, str] | str:
     return f"{a.isoformat()} 00:00:00", f"{(b + datetime.timedelta(days=1)).isoformat()} 00:00:00"
 
 
+def ended(to, utc: datetime.datetime) -> bool | None:
+    """Whether the day ``to`` is over: True once it is over at every clock on earth, False while it is over at none, and None
+    between the two (about a day), when only the site's own clock can say."""
+    day = date_of(to)
+    if day < (utc - datetime.timedelta(hours=12)).date():
+        return True
+    return None if day < (utc + datetime.timedelta(hours=14)).date() else False
+
+
+def not_over(to) -> str:
+    """Why a return whose period is still running is not filed, and the first day it can be."""
+    day = date_of(to)
+    return (f"Not filed: the period runs to the end of {day.isoformat()}, and a sale made until then belongs on this return. Close "
+            f"every till of the store before midnight that day, then press Check and file on {(day + datetime.timedelta(days=1)).isoformat()} or later.")
+
+
 def item_of(row: dict) -> dict:
     """An item's class and measures: litres per stock unit (its millilitres, above 0, over 1,000) and strength (above 0,
     at most 100), or None. Millilitres keep a miniature exact (37.5 ml) at a site's usual three places."""

@@ -31,6 +31,17 @@ class Manifest(unittest.TestCase):
         for r in MANIFEST["records"]:
             self.assertEqual([v for v in r["values"].values() if str(v).startswith("All ")], [], r["name"])
 
+    def test_a_new_install_rounds_to_cents_and_the_report_leaves_netted_rows_out(self):
+        """An empty number is kept as 0: a sale of 20.00 at 2% earned nothing until somebody typed the 2. A netted row's amount is already
+        off its Earn row, so a total with both takes it off twice. Two members can be merged only once one member record is gone."""
+        s = next(r["values"] for r in MANIFEST["records"] if r["doctype"] == "PP LYL Settings")
+        self.assertEqual(s["currency_precision"], 2)
+        cash = next(r for r in MANIFEST["reports"] if r["name"] == "PP LYL Cash Back")
+        self.assertEqual((cash["filters"], cash["add_total_row"]), ([["status", "!=", "Netted"]], 1))
+        can = {d["name"].split()[-1]: [p["role"] for p in d["permissions"] if p["delete"]] for d in MANIFEST["doctypes"]}
+        self.assertEqual({k: v for k, v in can.items() if v}, {"Member": ["System Manager"]})
+        self.assertIn({"doc_type": "PP LYL Member", "property": "autoname", "property_type": "Data", "value": "prompt"}, MANIFEST["property_setters"])
+
     def test_the_tiers_the_settings_and_the_roles_rights_are_the_manifests(self):
         by_type = {}
         for r in MANIFEST["records"]:
@@ -51,7 +62,7 @@ class Manifest(unittest.TestCase):
                                   "Supplier": ("PP LYL Integration", ("read",))})
         # what is per retailer stays out of the manifest
         values = [v for r in MANIFEST["records"] if r["doctype"] == "PP LYL Settings" for v in r["values"]]
-        self.assertFalse({"currency", "currency_precision", "walk_in_customers", "wallet_mode_of_payment"} & set(values))
+        self.assertFalse({"currency", "walk_in_customers", "wallet_mode_of_payment"} & set(values))
 
     def test_the_feed_and_the_key_install_switched_off(self):
         (ra,) = MANIFEST["registered_applications"]

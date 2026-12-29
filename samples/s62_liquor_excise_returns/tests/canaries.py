@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-F, Q = "test_service.FileTest.", "test_service.ClosingTest."
+F, Q, P = "test_service.FileTest.", "test_service.ClosingTest.", "test_service.PeriodTest."
 T, M, R, S, C = "test_service.ServiceTest.", "test_many_shops.ManyShops.", "test_rules.", "service/app.py", "exr.py"
 J, MT = "manifest.json", "test_manifest.ManifestTest."
 W = "test_retailer_steps.Steps."
@@ -63,6 +63,18 @@ CANARIES = [
      MT + "test_only_the_service_takes_the_step_to_filed_and_a_stock_user_drops_a_draft"),
     ("only the Stock Manager may press Check and file", J, '"service": "file",\n   "roles": [\n', '"service": "file",\n   "roles": [\n    "Stock User",\n',
      MT + "test_the_buttons_are_on_a_return_until_it_has_finished_and_send_only_its_name"),
+    # a period still running is never filed (1.4.0)
+    ("a return filed before its period is over", S, "if sub == FILE and dated and not self.over(door, r, t0):", "if False:",
+     P + "test_p1_filed_on_the_day_after_by_the_sites_own_clock_never_before"),
+    ("the site's own clock, not one far to the west", C, "    return None if day < (utc + datetime.timedelta(hours=14)).date() else False",
+     "    return False", P + "test_p1_filed_on_the_day_after_by_the_sites_own_clock_never_before"),
+    ("the site's own clock, not one far to the east", C, "    if day < (utc - datetime.timedelta(hours=12)).date():",
+     "    if day < (utc + datetime.timedelta(hours=14)).date():", P + "test_p1_filed_on_the_day_after_by_the_sites_own_clock_never_before"),
+    ("the last day itself is still in the period", S, '"Timespan", "next 7 days"', '">", "2026-10-31"',
+     P + "test_p1_filed_on_the_day_after_by_the_sites_own_clock_never_before"),
+    ("a running period is still worked out", S, "if sub == FILE and dated and not", "if dated and not", P + "test_p3_the_period_is_worked_out_while_it_runs"),
+    ("dates that make no sense are named first", S, "if sub == FILE and dated and not", "if sub == FILE and not",
+     P + "test_p5_a_period_that_makes_no_sense_is_named_first"),
     # Check and file (1.2.0): what is filed is what the stock ledger says at that moment
     ("other figures are never filed", S, '        if not r.get("worked_out_at") or diffs:', '        if not r.get("worked_out_at"):',
      F + "test_f3_a_late_receipt_a_count_and_a_late_till_day_each_keep_the_draft_with_both_figures"),
