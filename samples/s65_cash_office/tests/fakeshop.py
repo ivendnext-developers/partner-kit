@@ -20,6 +20,8 @@ def _match(row: dict, flt) -> bool:
         return got == v
     if op == "!=":
         return got != v
+    if op == ">":
+        return got is not None and str(got) > str(v)
     if op == "<":
         return got is not None and str(got) < str(v)
     if op == ">=":
@@ -50,6 +52,7 @@ class FakeShop:
                                     ("K50", 50.0), ("K20", 20.0), ("K10", 10.0), ("K5", 5.0), ("K1", 1.0))]
         self.openings, self.opening_rows, self.moves = [], [], []
         self.closes, self.close_rows, self.spot = [], [], []
+        self.defaults = [{"parent": p, "mode_of_payment": "Cash", "default": 1} for p in ("Till 1", "Till 2", "Other till")]
         self.expenses: list[dict] = []          # 0.2: the till's store expenses, one row a line
         self.own: dict[str, dict[str, dict]] = {}       # the cash office's records: {doctype: {name: record}}
         self.writes: list[tuple[str, str, dict]] = []
@@ -135,6 +138,9 @@ class FakeShop:
             return self.denoms
         if doctype == "Retail Drawer Spot Count":
             return self.spot
+        if doctype == "POS Payment Method":
+            assert parent == "POS Profile", parent
+            return self.defaults
         if doctype == "Store Expense":
             return self.expenses
         if doctype == cof.SLINE:
@@ -150,7 +156,10 @@ class FakeShop:
         if self.lacks & ({*fields} | {f[-3] for f in filters}):
             from app import TenantError
             raise TenantError("no such field", 417, "DataError")
-        out = [r for r in self._source(doctype, parent) if all(_match(r, f) for f in filters)]
+        source = self._source(doctype, parent)
+        if doctype == cof.SAFE and any(f"`tab{cof.SLINE}`" in f for f in fields):       # a safe day's lines read through it
+            source = [dict(r, **{k: d.get(k) for k in ("name", "store", "date")}) for d in source for r in d.get("lines") or []]
+        out = [r for r in source if all(_match(r, f) for f in filters)]
         if order_by:
             field, _, way = order_by.partition(" ")
             out.sort(key=lambda r: str(r.get(field) or ""), reverse=way.strip() == "desc")

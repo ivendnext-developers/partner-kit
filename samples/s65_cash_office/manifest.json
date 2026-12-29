@@ -3,9 +3,9 @@
  "app": "pp_cof",
  "prefix": "PP COF",
  "title": "Cash office",
- "version": "0.6.0",
+ "version": "0.7.0",
  "publisher": "Partner Programme sample",
- "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. Since 0.6, for a store that ticks Keep shortages as owed (a field on Warehouse; off), a new review of a till that closed short also says what is owed: the close's own difference less the store's Forgive the first, never typed and never changed after; a manager names who owes it and keeps it (the workflow's step), and Shortages owed lists it until it is marked paid; for that it reads whether the till day was a team's and the day's cancelled closes. Nothing is taken from pay. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Since 0.5, every five minutes the service works out each open till's cash as the till does for its own warning (the opening float, the cash payments of the day's sales as one total a till day and their change as another, the cash movements; POS Shift Profile's Warning Level and Lock Out Level) and keeps a Cash limit alert for each time a till is over: the people named on the store (Cash alerts go to) get an e-mail and a Desk notification, once each time. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "The store's cash office in Desk: the safe's day, the banking and its hand-over to the cash-in-transit crew, cash audits and a review of every till close with a difference. A Safe day for a store and date has Work out the safe (Accounts User, Retail Manager, Accounts Manager): the service reads the store's till days and closes since its last closed safe day (POS Opening Entry with its cash movements and opening amounts, POS Closing Entry with its counted methods), the store's POS Profiles, the cash-out and cash-in reasons ticked Cash to or from the safe (a field on Reason Code Master), the Mode of Payment types, the store's handed-over bankings and its last closed safe day, and writes the day's lines (floats issued, pick-ups, till closes, bankings; the clerk's own lines kept), the expected, the difference, what to bank and the other methods' totals; since 0.7 what is bagged and still waits for the crew is off what to bank, a handed-over banking goes out of the safe once, on the first safe day that has not counted it, whatever its date, a till close counted again after it was cancelled adds nothing to the safe a second time, and cash in another currency is listed with the other methods; since 0.2 also the till's store expenses of those till days (Store Expense) against the store's Till expenses above (a field on Warehouse). Close (the workflow's step, Accounts User, Retail Manager or Accounts Manager) is offered once the safe is worked out since its count and its lines last changed and a difference, or expenses over the limit, has its reason. Work out the safe also makes a Variance review for each close with a difference (titled by its till); one above the store's Treasury above (a field on Warehouse) is treasury's to accept, and the store manager sends it there. Since 0.6, for a store that ticks Keep shortages as owed (a field on Warehouse; off), a new review of a till that closed short also says what is owed: the close's own difference less the store's Forgive the first, never typed and never changed after; a manager names who owes it and keeps it (the workflow's step), and Shortages owed lists it until it is marked paid; for that it reads whether the till day was a team's and the day's cancelled closes. Nothing is taken from pay. A Banking from a safe day has Work out the banking: the cash method's notes and coins (Mode of Payment denominations) and, once counted, the prepared total; its Hand over (the workflow's step, for the same three roles) is offered once it is worked out and counted with the crew's name, ID, date, time and signed receipt; since 0.3 only while each note's count times its value is the amount the work-out wrote, so a count changed afterwards is worked out again first. A Cash audit (Auto Repeat schedules it) has Work out the audit: the till's spot counts (Retail Drawer Spot Count) of the day and the safe day's expected. Since 0.5, every five minutes the service works out each open till's cash as the till does for its own warning (the opening float, the cash payments of the day's sales as one total a till day and their change as another, the cash movements; POS Shift Profile's Warning Level and Lock Out Level) and keeps a Cash limit alert for each time a till is over: the people named on the store (Cash alerts go to) get an e-mail and a Desk notification, once each time. The steps are the retailer's to change in each workflow's form: a day or a banking in a step they added before the last one still waits, and one moved on after it stays finished. Nothing posts to the ledger. The install makes the role and the app's own user (named on the feed registration) and gives the role the reads above (role_rights). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/cof/safe",
   "https://host.docker.internal:8125/cof/banking",
@@ -346,7 +346,7 @@
      "fieldtype": "Currency",
      "label": "Counted",
      "options": "currency",
-     "description": "Count the safe, type the total, save, then press Work out the safe."
+     "description": "Count the safe, with the bags that wait for the crew. Type the total, save, then press Work out the safe."
     },
     {
      "fieldname": "float_kept",
@@ -417,6 +417,33 @@
      "label": "To bank",
      "options": "currency",
      "description": "Counted less Float kept. Close the day (Actions), then make its Banking: press + beside Banking at the top of the form.",
+     "read_only": 1,
+     "depends_on": "eval:doc.waiting==0 || doc.waiting==null"
+    },
+    {
+     "fieldname": "sb_bags",
+     "fieldtype": "Section Break",
+     "label": "Bags that wait for the crew",
+     "depends_on": "waiting"
+    },
+    {
+     "fieldname": "waiting",
+     "fieldtype": "Currency",
+     "label": "Bagged already",
+     "options": "currency",
+     "description": "In bankings that the crew has not taken yet. It is still in the safe, so it is part of Counted.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb_bags",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "bank_now",
+     "fieldtype": "Currency",
+     "label": "To bank now",
+     "options": "currency",
+     "description": "Counted less Float kept and Bagged already. Close the day (Actions), then make its Banking: press + beside Banking at the top of the form.",
      "read_only": 1
     },
     {
@@ -791,7 +818,8 @@
      "fieldname": "handed_over_on",
      "fieldtype": "Date",
      "label": "Handed over on",
-     "default": "Today"
+     "default": "Today",
+     "description": "The day the crew takes the money. It starts at the day you make the banking."
     },
     {
      "fieldname": "handed_over_at",
