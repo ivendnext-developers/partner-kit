@@ -55,7 +55,7 @@ class Api:
     def __init__(self, docs=None):
         self.docs = docs if docs is not None else {"https://shop.example": DOC}
         self.calls, self.down, self.fails = [], False, None
-        self.sales, self.refunds, self.paybacks, self.requests = {}, [], [], []
+        self.sales, self.refunds, self.payments, self.requests = {}, [], [], []
 
     def rows(self, url, key, doctype, fields, filters, timeout):
         self.calls.append((doctype, tuple(fields)))
@@ -64,10 +64,14 @@ class Api:
         assert 0 < timeout <= app.READ_TIMEOUT
         by = {f[-3]: f[-1] for f in filters}
         if "name" in by:
-            return [self.sales[by["name"]]] if by["name"] in self.sales else []
-        if "pos_invoice" in by:
-            assert (doctype, by["transaction_mode"], by["docstatus"]) == ("POS Invoice", "AR-SO", 1)
-            return [{k: r.get(k) for k in fields} for r in self.paybacks if r["order"] in by["pos_invoice"] and r["customer"] == by["customer"]]
+            return [{k: self.sales[by["name"]].get(k) for k in fields}] if by["name"] in self.sales else []
+        if "custom_sale_order_reference_number" in by:
+            assert by["transaction_mode"] == "Order"
+            return [{"name": n} for n, r in self.sales.items() if r["transaction_mode"] == "Order" and r.get("custom_sale_order_reference_number") == by["custom_sale_order_reference_number"]]
+        if "pos_invoice" in by:         # as a site answers: the table is named, and a payment taken on the order comes too unless it is left out
+            assert ["AR Payment", "pos_invoice", "in", by["pos_invoice"]] in filters and (doctype, by["transaction_mode"], by["docstatus"]) == ("POS Invoice", "AR-SO", 1)
+            only = (lambda r: r["paid_amount"] < 0) if ["paid_amount", "<", 0] in filters else (lambda r: True)
+            return [{k: r.get(k) for k in fields} for r in self.payments if r["order"] in by["pos_invoice"] and r["customer"] == by["customer"] and only(r)]
         if doctype == "POS Invoice":
             assert (by["is_return"], by["docstatus"]) == (1, 1)
             return [{k: r.get(k) for k in fields} for r in self.refunds if r["return_against"] in by["return_against"]]
@@ -256,11 +260,23 @@ class Limits(unittest.TestCase):
     def test_an_orders_pay_back_counts(self):
         self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
         self.api.refunds = [refund(100, against="ORD-1", mode="Order", paid=0, held=100)]        # canceled in Desk with nothing paid out
-        self.api.paybacks = [payback(100), payback(500, order="ORD-2")]                          # then paid back at the till
+        self.api.payments = [payback(100), payback(500, order="ORD-2"), payback(-60)]            # then paid back at the till; 60 was an instalment
         self.assertEqual(self.both(14999, channel="order", invoice="DLV-1"), ["allow", "approve"])
         self.assertEqual(self.both(15000, channel="order", invoice="DLV-1"), ["refuse", "approve"])
-        self.api.paybacks = [payback(240, key="r-1")]                                            # this one, asked again after it was booked
+        self.api.refunds, self.api.payments = [], [payback(240)]
+        self.assertEqual(self.both(1000, channel="layaway", invoice="ORD-1"), ["refuse", "approve"])
+        self.api.payments = [payback(240, key="r-1")]                                            # this one, asked again after it was booked
         self.assertEqual(self.both(9999, channel="layaway", invoice="ORD-1"), ["allow", "allow"])
+
+    def test_a_changed_order_is_one_order(self):            # each change is a new document on the same Sales Order; Desk may pay back on the first
+        self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1B", "custom_sale_order_reference_number": "SO-1"},
+                          "ORD-1": {"transaction_mode": "Order", "custom_sale_order_reference_number": "SO-1"},
+                          "ORD-1B": {"transaction_mode": "Order", "custom_sale_order_reference_number": "SO-1"},
+                          "ORD-2": {"transaction_mode": "Order", "custom_sale_order_reference_number": "SO-2"}}
+        self.api.payments = [payback(100), payback(500, order="ORD-2")]
+        self.assertEqual(self.both(14999, channel="order", invoice="DLV-1"), ["allow", "approve"])
+        self.assertEqual(self.both(15000, channel="order", invoice="DLV-1"), ["refuse", "approve"])
+        self.assertEqual(self.both(15000, channel="layaway", invoice="ORD-1B"), ["refuse", "approve"])
 
     def test_only_an_order_is_asked_for_pay_backs(self):
         self.both(9999)
