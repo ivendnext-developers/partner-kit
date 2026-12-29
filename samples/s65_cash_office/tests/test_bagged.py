@@ -332,6 +332,15 @@ class Collected(Story):
         self.safe_day(3, 4500.0, close=False)
         self.assertIn("short by 2,000.00. 2,000.00 is bagged: if the crew took a bag, set the day and time on its banking and hand it over. Fill in", self.said)
 
+    def test_c18_the_crew_came_the_same_evening_after_the_safe_day_closed(self):
+        self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+        self.safe_day(0, 3000.0, opening=1000.0)
+        self.bag(0, 2000)
+        self.safe_day(1, 4500.0)
+        self.crew("BANK-0", 1, on=1)
+        self.assertEqual(self.bag(1, 1500)["expected"], 1500.0)      # Saturday's count held Friday's bag
+        self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
+
     def test_c14_bags_made_after_their_safe_days_closed(self):
         """Monday morning, all three safe days closed: each banking is for its own day's money."""
         self.till(0, 2000), self.till(1, 1500), self.till(2, 800)

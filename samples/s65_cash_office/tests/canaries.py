@@ -294,6 +294,8 @@ CANARIES = [
      B + "Bagged.test_w1_what_is_bagged_is_not_asked_for_again"),
     ("the next banking expects what is not bagged, on a site not yet updated too", C, "max(money(to_bank) - waiting, ZERO)", "money(to_bank)",
      B + "NotYetUpdated.test_u1_a_site_on_the_listed_version_keeps_its_to_bank_and_is_told"),
+    ("nor one the crew took the evening the day closed", C, "for b in waits + [b for b in out if b.get(\"name\") in seen]), ZERO)", "for b in waits), ZERO)",
+     B + "Collected.test_c18_the_crew_came_the_same_evening_after_the_safe_day_closed"),
     ("a cancelled banking waits for nobody", C, '        if banking_cancelled(b) or not money(', "        if not money(",
      B + "Bagged.test_w2_a_cancelled_banking_is_to_bank_again"),
     ("a site not yet updated is sent no field it lacks", S, ' if cof.SINCE_0_7 in d else {})})', " if True else {})})",
