@@ -129,7 +129,7 @@ Pressed again, the button says *Already with its store* and changes nothing. Wit
 
 ### A store's free stock
 
-If your app decides by what a store has to sell, copy `held_by_tills` from `service/app.py` (sample version 1.3.0). It is the engine's own rule for what a till may still sell, in the record API's list reads. Free stock is the store's Bin row, `actual_qty` less `reserved_qty` (what submitted orders hold), less what the function returns.
+If your app decides by what a store has to sell, copy `held_by_tills` from `service/app.py` (sample version 1.3.0). It is the engine's own rule for what a till may still sell, in the record API's list reads. Free stock is the store's Bin row, `actual_qty` less `reserved_qty` (what submitted orders hold), less what the function returns. **At a chain with very many sales,** look for the sales not booked yet from a recent day only, as S74 does (`till_rows` in its `service/app.py`): among a million sales a best-seller's read took over 30 seconds without it, and under one with it.
 
 | At the till | Is it still on the shelf? | Counted by |
 |---|---|---|

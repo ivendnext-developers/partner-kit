@@ -43,7 +43,7 @@ What the app's role may do, and no more:
 - on the app's record types, read and write the runs, and read, write, make and delete the lines (`permissions` in `manifest.json`). A Stock Manager may delete a wrong run and its lines; a Stock User deletes nothing;
 - from `role_rights`, read POS Invoice, POS Opening Entry, POS Profile, Warehouse, Item, Bin and System Settings (the site's first day of the week and time zone).
 
-It reads each sale's date, till, mode, return mark and lost-sale items, each POS day's date, till and lost-sale items, the asked items' name and group, the stores' stock of them, and the quantities of them that the tills sold and the stock record still holds. It reads no customer and no amount, and posts nothing.
+It reads each sale's date, till, mode, return mark and lost-sale items, each POS day's date, till and lost-sale items, the asked items' name and group, the stores' stock of them, and the quantities of them that the tills sold and the stock record still holds (a sale not booked yet: of the last 14 days). It reads no customer and no amount, and posts nothing.
 
 ## Run it
 

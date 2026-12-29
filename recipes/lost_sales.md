@@ -53,7 +53,7 @@ Before a store is worked out, every line of that store in the run's weeks is del
 ## Limits
 
 - **Taps, not units:** the till saves one row per tap with no quantity.
-- **Stock is today's,** not the week's. *On hand now* is what the store could still sell, as the till counts it: the stock record less its `reserved_stock` and less what `held_by_tills` reads ([the recipe](call_centre_orders.md) says what is in it), so an item that sold out this morning reads 0 at a company that posts its till sales at the day's close.
+- **Stock is today's,** not the week's. *On hand now* is what the store could still sell, as the till counts it: the stock record less its `reserved_stock` and less what `held_by_tills` reads ([the recipe](call_centre_orders.md) says what is in it), so an item that sold out this morning reads 0 at a company that posts its till sales at the day's close. A sale not booked yet is looked for in the last 14 days alone: in every sale ever rung, a best-seller's read took over 30 seconds among a million sales, and the run never ended.
 - **A quote converted in several passes** puts its taps on each sale made from it.
 - **A site whose POS days have no lost-sale table** counts the taps on sales only, and the run says so.
 

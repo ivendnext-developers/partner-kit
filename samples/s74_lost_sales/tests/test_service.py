@@ -66,11 +66,11 @@ WANT = {(A, W1, "TV"): (4, 1, 0.0, 1), (A, W2, "TV"): (1, 0, 0.0, 1), (A, W2, "R
         (A, W2, "Kettle"): (2, 2, 0.0, 1), (B, W2, "Lamp"): (2, 1, 2.0, 0)}
 
 
-def rung(item, qty, store=A, mode="Sale", line_mode=None, posted="", credit="", delivered=0, part_of=None, docstatus=1):
+def rung(item, qty, store=A, mode="Sale", line_mode=None, posted="", credit="", delivered=0, part_of=None, docstatus=1, day="2026-12-16"):
     """A till sale's line as the site keeps it: its header, the line, and the set's part where the item is one."""
     line = {"item_code": part_of or item, "warehouse": store, "stock_qty": qty, "name": f"{item}-{mode}-{qty}", "transaction_mode": line_mode or mode,
             "custom_is_fulfillment_delivered": delivered, "custom_is_fulfillment_returned": 0}
-    return {"head": {"docstatus": docstatus, "transaction_mode": mode, "consolidated_invoice": posted, "custom_consolidated_credit_note": credit}, "POS Invoice Item": line,
+    return {"head": {"posting_date": day, "docstatus": docstatus, "transaction_mode": mode, "consolidated_invoice": posted, "custom_consolidated_credit_note": credit}, "POS Invoice Item": line,
             "Packed Item": {"item_code": item, "warehouse": store, "qty": qty, "parent_detail_docname": line["name"]} if part_of else None}
 
 
@@ -80,6 +80,8 @@ def _keep(row, filters):
         field, op, value = (f[1], f[2], f[3]) if len(f) == 4 else f
         v = row.get(field)
         if op == "=" and v != value:
+            return False
+        if op == ">=" and not (v or "") >= value:
             return False
         if op == "in" and v not in value:
             return False
@@ -258,6 +260,10 @@ class StockTest(Base):
             rung("TV", 3, mode="FulFillment", posted="SI-1", delivered=1), rung("TV", 3, mode="Order"), rung("TV", 3, store=B),
             rung("TV", 3, docstatus=0)), {(10, 0)})
 
+    def test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone(self):
+        """In every sale ever rung, a best-seller's read outlasts the pass (a million sales, bench, 30 Dec). Goods paid for and not collected count however old."""
+        self.assertEqual(self.on_hand(rung("TV", 4, day="2026-12-02"), rung("TV", 5, day="2026-12-01"),
+                                      rung("TV", 2, mode="FulFillment", posted="SI-1", day="2026-06-01")), {(4, 0)})
 
     def test_a_set_reads_none_never_less_than_none(self):
         """A set has no stock record of its own; the till sold two of the kettle set today, one kettle in each."""
@@ -281,12 +287,14 @@ class StockTest(Base):
         def seen(method, url, what, body, timeout):
             u = app.urllib.parse.urlsplit(url)
             longest.append(len(f"{method} {u.path}?{u.query} HTTP/1.1"))
-            return {"data": []}
+            taps = [{"posting_date": "2026-12-13", "item_code": c, "taps": 1} for c in codes] if "as taps" in app.urllib.parse.unquote_plus(u.query) and u.path.endswith("Invoice") else []
+            return {"data": {} if body else taps}
         door._open = seen
+        day = datetime.date(2026, 12, 13)
         for digits in (4, 5, 6, 7, 13):
-            for c in lsr.chunks([str(10 ** (digits - 1) + i) for i in range(400)]):
-                for read in app.held_by_tills(door.rows, c, ["Westgate Mall Store in a long street - ABC"]):
-                    read()
+            codes = [str(10 ** (digits - 1) + i) for i in range(400)]
+            n, _ = self.svc.work_store(door, "LSR-1", "Westgate Mall Store in a long street - ABC", ["Till 1"], day, day, 6, app.Clock(None, 5))
+            self.assertEqual(n, 400)
         self.assertLess(max(longest), 4094)
 
 

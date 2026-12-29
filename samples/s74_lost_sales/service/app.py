@@ -77,6 +77,9 @@ SITE_DEFAULT_ZONE = "Asia/Kolkata"   # the zone a site keeps its clock in when i
 TAP_FIELDS = ["posting_date", "custom_lost_sale.item_code as item_code", "count(`tabLost Sale`.name) as taps"]
 TAP_GROUP = "posting_date, item_code"
 TAPPED = ["Lost Sale", "item_code", "is", "set"]
+# a till sale not booked yet is from a day still open or just closed. Looked for in every sale a chain ever rang, a best-seller
+# took over 30 seconds among a million (bench, 30 Dec) and the run never ended; from this many days back it takes under one
+NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
 # the run's totals once it is done; never an alias that is one of the database's own words (LINES is: the customers'
 # release passes an alias unquoted, S68's lesson)
 TOTAL_FIELDS = ["count(name) as line_count", "sum(times_asked) as tap_count", "sum(no_sale_open) as day_count"]
@@ -348,13 +351,18 @@ class Service:
         counts = lsr.count(sales, day_rows, first, start, end)
         items = sorted({item for _, item in counts})
         parts = lsr.chunks(items)
+        lately = ["posting_date", ">=", (datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date()
+                                         - datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]
+
+        def till_rows(doctype, fields, filters, **more):
+            return door.rows(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), timeout=t.left(), **more)
+
         got = together([lambda c=c: door.rows("Item", ["name", "item_name", "item_group"], [["name", "in", c]],
                                                timeout=t.left()) for c in parts]
                        + [lambda c=c: door.rows("Bin", ["item_code", "actual_qty", "reserved_stock", "ordered_qty", "indented_qty"],
                                                 [["warehouse", "=", store], ["item_code", "in", c]], timeout=t.left())
                           for c in parts]
-                       + [read for c in parts for read in held_by_tills(
-                           lambda *a, **k: door.rows(*a, timeout=t.left(), **k), c, [store])])
+                       + [read for c in parts for read in held_by_tills(till_rows, c, [store])])
         item_rows, bins, sold = ([r for part in some for r in part] for some in (
             got[:len(parts)], got[len(parts):2 * len(parts)], got[2 * len(parts):]))
         new = lsr.lines(run, store, counts, item_rows, bins, sold)
