@@ -21,7 +21,7 @@ This recipe makes some customer groups give sale details before they pay. A Sale
 ## Rules
 
 1. **Declare the rule and the check** in your manifest (`samples/s50_required_sale_details/manifest.json`):
-   - a record type `<PREFIX> Rule`, one record for each customer group (a **Link** to *Customer Group*, unique). Number the records and head them with their group (`"title_field": "customer_group"`, and in `property_setters` an `autoname` of `format:RULE-{#####}`), and find a rule by its *Customer Group*, never by its name: a record type named by a field writes its own name back into that field at each save, so after a retailer renames a group, the next save would take the rule off it. Its fields:
+   - a record type `<PREFIX> Rule`, one record for each customer group (a **Link** to *Customer Group*, unique). Number the records and head them with their group (`"title_field": "customer_group"`, and in `property_setters` an `autoname` of `format:RULE-{#####}`; in the sample the type still says `field:customer_group`, because an update cannot change what a type was first installed with, and the setter wins), and find a rule by its *Customer Group*, never by its name: a record type named by a field writes its own name back into that field at each save, so after a retailer renames a group, the next save would take the rule off it. Its fields:
      - *Switched on*;
      - the sale details needed (a **Table** of `<PREFIX> Rule Detail`, each a **Link** to *Sale Attribute*);
      - the POS Profiles where it applies (a **Table** of `<PREFIX> Rule Profile`, each a **Link** to *POS Profile*);
