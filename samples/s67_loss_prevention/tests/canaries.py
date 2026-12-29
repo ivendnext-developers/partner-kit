@@ -22,7 +22,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S, R = "service/app.py", "lpc.py"
+S, R, M = "service/app.py", "lpc.py", "manifest.json"
 T = "test_service."
 RU = "test_rules."
 
@@ -43,8 +43,23 @@ CANARIES = [
     ("a sale that is gone is said", S, "        if not found:\n            return lpc.message(GONE", "        if False:\n            return lpc.message(GONE",
      T + "PressTest.test_a_missing_sale_and_a_refused_read_answer_in_words"),
     # the till's records
-    ("a return with no receipt is marked", R, '    if not sale.get("return_against"):\n        out.append', "    if False:\n        out.append",
+    ("a return with no receipt is marked", R, '    if not against and mode != PAY_BACK:\n        out.append', "    if False:\n        out.append",
      RU + "TillEventsTest.test_a_return_is_a_refund_and_one_with_no_receipt_is_both"),
+    ("goods taken back with no sale are read", S, "            back += [(s, lines) for s, lines in self.sales_with_lines(door, \"transaction_mode\", lpc.ITEM_RETURN, start, [\"amount\"])\n                     if not s.get(\"is_return\")]\n", "",
+     T + "MoneyBackTest.test_refunds_with_no_sale_at_one_till_open_a_case"),
+    ("money paid back on an order is read", S, "            if kind == lpc.REFUND:\n                back += ", "            if False:\n                back += ",
+     T + "MoneyBackTest.test_money_given_back_each_way_counts_once"),
+    ("money taken in on an order is no refund", S, ', ["paid_amount", "<", 0]])]', "])]", T + "MoneyBackTest.test_money_given_back_each_way_counts_once"),
+    ("a canceled order counts what was paid back", R, "    if canceled or mode == PAY_BACK:", "    if mode == PAY_BACK:", RU + "TillEventsTest.test_a_canceled_order_counts_what_was_paid_back"),
+    ("an order canceled with nothing paid is no refund", R, "        if not amount:\n            return []\n", "", RU + "TillEventsTest.test_a_canceled_order_counts_what_was_paid_back"),
+    ("beside goods bought, the goods taken back count", R, "    elif lines:\n        goods", "    elif False:\n        goods", RU + "TillEventsTest.test_goods_taken_back_with_no_sale_are_a_refund_without_receipt"),
+    ("a plan's fee is not paid back", R, 'abs(money(sale.get("paid_amount")))', 'abs(money(sale.get("custom_ar_payment_total")))', RU + "TillEventsTest.test_a_canceled_order_counts_what_was_paid_back"),
+    ("goods taken back alone count with their tax", R, "max(goods, back) if mode == ITEM_RETURN else goods", "goods", RU + "TillEventsTest.test_goods_taken_back_with_no_sale_are_a_refund_without_receipt"),
+    ("a case closed as old as the rule stays closed", S, "max(hours, lpc.EVIDENCE_H_MAX) + 24)", "max(hours, lpc.EVIDENCE_H_MAX))", T + "NightTest.test_a_case_closed_as_old_as_the_rule_never_opens_again_on_the_same_loss"),
+    ("money paid back on an order is never without receipt", R, "    if not against and mode != PAY_BACK:", "    if not against:", RU + "TillEventsTest.test_money_paid_back_on_an_order_is_a_refund_and_never_without_receipt"),
+    ("a rule on stock losses counts whole days", R, "    if rule.get(\"kind\") in STOCK_KINDS:\n        return f", "    if False:\n        return f", T + "NightTest.test_a_rule_of_a_shift_counts_the_write_off_of_the_day_before"),
+    ("an outside system reads no event", M, '"role": "PP LPC Outside System",\n     "read": 0', '"role": "PP LPC Outside System",\n     "read": 1', "test_manifest.ManifestTest.test_an_outside_system_creates_events_and_reads_none"),
+    ("an owner picked later is written to", M, '"event": "Value Change"', '"event": "New"', "test_manifest.ManifestTest.test_the_owner_of_a_case_is_written_to_when_it_opens_and_when_they_are_picked_later"),
     ("a void line is read from the remark", R, "        if not m:\n            continue", "        if True:\n            continue",
      RU + "TillEventsTest.test_each_void_line_in_the_remark_is_one_event_with_its_list_amount"),
     ("a basket promotion is no manual discount", R, '    total = abs(money(sale.get("discount_amount"))) if stamped else ZERO',
@@ -72,8 +87,8 @@ CANARIES = [
      '[["source", "=", lpc.TILL],', T + "PassTest.test_a_rule_switched_on_mid_day_reads_its_kind_from_a_day_back"),
     ("one refused event never stops the pass", S, '                failed[e["event_key"]] = str(err)', "                raise",
      T + "PassTest.test_one_refused_event_never_stops_the_rest"),
-    ("a rule's From counts only that system", S, '                 ["at", ">=", lpc.window_start(now, rule["within_hours"])]]\n            if rule.get("source"):',
-     '                 ["at", ">=", lpc.window_start(now, rule["within_hours"])]]\n            if False:', T + "OutsideTest.test_an_eas_rule_never_scores_an_open_store_case_on_cctv_events"),
+    ("a rule's From counts only that system", S, '                 ["at", ">=", lpc.rule_start(rule, now)]]\n            if rule.get("source"):',
+     '                 ["at", ">=", lpc.rule_start(rule, now)]]\n            if False:', T + "OutsideTest.test_an_eas_rule_never_scores_an_open_store_case_on_cctv_events"),
     ("a rule for one store counts that store only", S, '            if rule.get("store"):\n                f.append(["store", "=", rule["store"]])\n            if rule["kind"] in',
      '            if rule["kind"] in', T + "PassTest.test_a_rule_for_one_store_never_scores_an_open_case_from_another_store"),
     ("a store case gathers nothing more", S, '            if per == "Store" or not hours:', "            if not hours:",

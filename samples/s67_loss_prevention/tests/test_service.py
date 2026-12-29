@@ -249,6 +249,38 @@ class PassTest(Base):
         self.assertEqual((out["events"], list(out["failed"])), (2, ["POS Invoice/RET-0/refund"]))
 
 
+class MoneyBackTest(Base):
+    """Every way a till gives money back, each once."""
+
+    def test_money_given_back_each_way_counts_once(self):
+        self.shop.rule("Refunds without receipt at one till", lpc.NO_RECEIPT, per="Till", at_least=99)
+        back = lambda amount: {"item_code": "A", "transaction_mode": "Item Return", "amount": -amount, "qty": -1}  # noqa: E731
+        bought = {"item_code": "B", "transaction_mode": "Sale", "amount": 64, "qty": 1}
+        self.shop.refund("RET", against="SALE-1", total=-30.0, transaction_mode="Sale Return")
+        self.shop.sale("NO-SALE", total=-160.0, transaction_mode="Item Return", items=[back(100), back(60)])
+        self.shop.sale("BESIDE", total=-36.0, transaction_mode="Sale", items=[back(100), bought])
+        self.shop.sale("PAID-BACK", total=0, transaction_mode="AR-SO", paid_amount=-110)
+        self.shop.sale("INSTALMENT", total=0, transaction_mode="AR-SO", paid_amount=60)     # money in, not back
+        self.shop.sale("CANCEL", total=-200.0, is_return=1, transaction_mode="Order", return_against="ORD", paid_amount=-50)
+        self.shop.sale("CANCEL-0", total=-300.0, is_return=1, transaction_mode="Order", return_against="ORD-0", paid_amount=0)
+        self.shop.sale("PLAIN", items=[bought])
+        want = [(lpc.REFUND, "BESIDE", 100.0), (lpc.REFUND, "CANCEL", 50.0), (lpc.REFUND, "NO-SALE", 160.0), (lpc.REFUND, "PAID-BACK", 110.0),
+                (lpc.REFUND, "RET", 30.0), (lpc.NO_RECEIPT, "BESIDE", 100.0), (lpc.NO_RECEIPT, "NO-SALE", 160.0)]
+        for _ in range(2):                                      # the second pass writes nothing more
+            self.run_pass()
+            self.assertEqual(sorted((e["kind"], e["sale"], e["amount"]) for e in self.shop.events()), sorted(want))
+            self.later(15)
+
+    def test_refunds_with_no_sale_at_one_till_open_a_case(self):
+        self.shop.rule("Refunds without receipt at one till", lpc.NO_RECEIPT, per="Till", at_least=2, score=3)
+        for i in range(2):
+            self.shop.sale(f"NO-SALE-{i}", total=-100.0, transaction_mode="Item Return", at=self.at(1),
+                           items=[{"transaction_mode": "Item Return", "amount": -100}])
+        self.run_pass()
+        [case] = self.shop.cases()
+        self.assertEqual((case["per"], case["till"], case["score"], len(case["events"])), ("Till", fs.TILL1, 3, 2))
+
+
 class OrderTest(Base):
     def test_an_order_changed_handed_over_and_canceled_counts_what_was_given_once(self):
         self.shop.rule("Discounts", lpc.DISCOUNT, at_least=99)
@@ -260,12 +292,13 @@ class OrderTest(Base):
         self.shop.sale("ORD-2", transaction_mode="Order", custom_pos_recall_reference="ORD-1", items=[off(10), typed])
         self.shop.sale("ORD-3", transaction_mode="Order", custom_pos_recall_reference="ORD-2", items=[off(15), typed])
         self.shop.sale("DEL-3", transaction_mode="Delivery", items=[off(15), typed])
-        self.shop.sale("CAN-3", transaction_mode="Order", is_return=1, return_against="ORD-3", items=[off(15), typed])
+        self.shop.sale("CAN-3", transaction_mode="Order", is_return=1, return_against="ORD-3", items=[off(15), typed],
+                       paid_amount=-40)              # a deposit of 40 paid back
         self.shop.sale("QUO-1", transaction_mode="Order", custom_pos_recall_reference="A-QUOTE", items=[off(7)])
         self.run_pass()
         self.assertEqual(sorted((e["kind"], e["sale"], e["amount"]) for e in self.shop.events()),
                          [(lpc.DISCOUNT, "ORD-1", 10.0), (lpc.DISCOUNT, "ORD-3", 5.0), (lpc.DISCOUNT, "QUO-1", 7.0),
-                          (lpc.PRICE, "ORD-1", 20.0), (lpc.REFUND, "CAN-3", 100.0)])
+                          (lpc.PRICE, "ORD-1", 20.0), (lpc.REFUND, "CAN-3", 40.0)])
 
     def test_a_price_typed_on_a_return_with_no_receipt_counts(self):
         self.shop.rule("Prices", lpc.PRICE, at_least=99)
@@ -470,6 +503,15 @@ class NightTest(Base):
         self.assertEqual(self.run_pass()["stock"], {"done": True, "new": 3, "put_right": 0, "failed": ["POST -> HTTP 417"]})
         self.assertEqual(len(self.stock()), 2)
 
+    def test_a_rule_of_a_shift_counts_the_write_off_of_the_day_before(self):
+        self.shop.rule("Write-offs", lpc.WRITE_OFF, per="Store", at_least=1, within_hours=8)
+        self.shop.stock_entry("OLD", [(fs.STORE, 9)], day="2026-12-07")
+        self.shop.stock_entry("STE-1", [(fs.STORE, 5)])                       # booked at 09:05, read from 02:00 the night after
+        self.next_night()
+        self.run_pass()
+        [case] = self.shop.cases()
+        self.assertEqual(([r["amount"] for r in case["events"]], case["why"]), ([5.0], "Write-offs: 1 in 1 day (+1)"))
+
     def test_a_loss_booked_before_a_stores_case_was_closed_and_read_after_counts_for_a_new_one(self):
         self.shop.rule("Write-offs", lpc.WRITE_OFF, per="Store", at_least=1, within_hours=168)
         self.shop.stock_entry("STE-1", [(fs.STORE, 10)])
@@ -481,6 +523,19 @@ class NightTest(Base):
         self.next_night()
         self.run_pass()
         self.assertEqual([[r["amount"] for r in c["events"]] for c in self.shop.cases()], [[10.0], [7.0]])
+
+    def test_a_case_closed_as_old_as_the_rule_never_opens_again_on_the_same_loss(self):
+        self.shop.rule("Write-offs", lpc.WRITE_OFF, per="Store", at_least=1, within_hours=168)
+        self.t[0] += 9 * 3600                                                  # 03:00 of the 11th
+        self.shop.stock_entry("STE-1", [(fs.STORE, 10)])                       # of that day, at 09:05
+        self.run_pass()
+        [case] = self.shop.cases()
+        self.later(30)
+        self.shop.update("PP LPC Case", case["name"], {"status": "Closed", "finding": "x"})
+        self.run_pass()                                                        # the close is stamped at 03:30
+        self.t[0] += 7 * 86400 + 5 * 3600                                      # seven days on, at 08:00: that whole day still counts
+        self.run_pass()
+        self.assertEqual(len(self.shop.cases()), 1)
 
     def test_a_night_that_runs_out_of_time_goes_on_at_the_next_pass(self):
         for i in range(90):

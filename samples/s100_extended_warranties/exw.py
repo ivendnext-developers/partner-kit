@@ -23,6 +23,7 @@ RECORD, ROLE, MONTHS, FROM = "", "", "", ""
 
 COVERED, EXPIRED, UNKNOWN, UNIT_BACK, ENDED, CANCELED = (
     "Covered", "Expired", "Unit not known", "Unit returned", "Plan returned", "Sale canceled")
+UNDATED = "Last day not known"                   # its unit is known; the product's own warranty days are no number yet
 WAITING = (UNKNOWN, UNIT_BACK)                   # a person says which unit, in the record's field for it
 RUNNING = (COVERED, *WAITING)                    # what its last day ends
 SALE_DAY, MAKERS_END = "Sale day", "End of maker's warranty"
@@ -32,6 +33,8 @@ KEY = "custom_mpos_idempotency_key"               # a till sale's own key
 EXCHANGE = "custom_mpos_exchange_key"             # on an exchange's return: the key of the new sale
 TODAY = "today:"                                  # what stands before that key when the new sale was priced as of today (27.1.0)
 REF, SENT = "custom_mpos_sale_ref", "sent:"          # an exchange sent from a phone to a till: that till's sale has the key here
+DAYS = "days:"                                    # in ``waits_for``, before the product whose warranty days a plan waits for
+LONGEST = 36500                                   # days: more than that is no period, but a date or a serial number typed in the wrong box
 NOT_YET = ("Order", "Quotation", "AR-SO", "AR / Advance Payment")    # a till document that no goods left the store with
 STEPS = 20                                        # exchanges of one unit followed, one after another
 
@@ -52,6 +55,8 @@ NOT_SOLD = ("{pick} is not a unit you have sold, or it has come back since, or i
 OTHERS = "This unit was sold to another customer, or to nobody by name. If it is the wrong one, a store manager changes Covers this serial number and saves."
 CHOSEN = "A person said which unit this plan covers. To correct it, a store manager changes Covers this serial number and saves."
 NO_UNIT = "Not known yet"
+NOT_DAYS = ('This plan starts when the maker\'s warranty ends, and {unit} has "{text}" in Warranty Period (in days), which is not a number of days. Someone with the '
+            "role Item Manager opens the product's item ({item}), types digits only there, such as 365, and saves. The app then fills in the dates by itself, within 5 minutes.")
 
 
 def use_prefix(prefix: str) -> None:
@@ -162,22 +167,34 @@ def follow(book, at: dict, plans: set) -> tuple[dict, dict | None, dict | None]:
     return at, moved, None
 
 
-def makers_end(book, at: dict, sold: datetime.date | None) -> datetime.date | None:
+def period(item: dict) -> int | None:
+    """The maker's warranty days on an item, whose field takes any text: 365 and 365.0 are days, nothing is none. None for what is no number of
+    days (12 months): iVendNext reads that as 0, but a plan that did would keep the wrong start for good."""
+    try:
+        days = int(float(str(item.get("warranty_period") or "").strip() or 0))
+    except (ValueError, OverflowError):
+        return None
+    return days if days <= LONGEST else None
+
+
+def makers_end(book, at: dict, sold: datetime.date | None) -> datetime.date | str | None:
     """The last day of the maker's warranty: the item's own days from the day the unit was sold, as iVendNext writes it on the
-    serial number when the stock is booked (which can be a day later); else the date the serial number holds."""
-    days = int(book.item(at["item"]).get("warranty_period") or 0)
+    serial number when the stock is booked (which can be a day later); else the date the serial number holds. "": the item holds no number of days."""
+    days = period(book.item(at["item"]))
     if days and sold:
         return sold + datetime.timedelta(days=days)
     held = book.serial(at["serial"]).get("warranty_expiry_date") if at["serial"] else None
-    return day(held) if held else None
+    return day(held) if held else "" if days is None else None
 
 
-def dates(book, at: dict | None, counts: str, months: int, plan_sold: datetime.date) -> dict:
-    """The plan's first and last day. It never starts before the day it was sold."""
+def dates(book, at: dict | None, counts: str, months: int, plan_sold: datetime.date) -> dict | None:
+    """The plan's first and last day. It never starts before the day it was sold. None while the maker's days are not known."""
     start = plan_sold
     if counts == MAKERS_END and at:
         unit_sale = book.sale(at["sale"]) if at.get("sale") else None
         end = makers_end(book, at, day(unit_sale["posting_date"]) if unit_sale else None)
+        if end == "":
+            return None
         start = max(start, end + datetime.timedelta(days=1)) if end else start
     return {"starts": start.isoformat(), "last_day": add_months(start, months).isoformat()}
 
@@ -246,7 +263,8 @@ def settle(book, new: dict, rec: dict, at: dict | None, plan_back: dict | None, 
         new.update(status=UNKNOWN, note=ALONE if not parent else UNEVEN if numbers(parent.get("serial_no")) else NO_SERIAL)
     if new["status"] in WAITING:
         by_hand = new["status"] == UNKNOWN
-        first = chosen(book, new, plans) or first
+        picked = chosen(book, new, plans)
+        first = first or picked                      # the unit it was sold with dates it, never the one that took its place
     if sale["docstatus"] != 1:
         new.update(status=CANCELED, note="", waits_for="")
     elif plan_back:
@@ -256,7 +274,12 @@ def settle(book, new: dict, rec: dict, at: dict | None, plan_back: dict | None, 
         return
     # a plan keeps its dates once a unit is known; only a person who corrects their answer sets them again, never the unit it moved to
     corrected = by_hand and rec.get("status") == COVERED and new["chosen"] != (rec.get("chosen") or "")
-    new.update(held if held and not corrected else dates(book, first, new["counts_from"], new["months"], sold))
+    known = held if held and not corrected else dates(book, first, new["counts_from"], new["months"], sold)
+    new.update(known or {"starts": "", "last_day": ""})
+    if not known and new["status"] == COVERED:
+        it = book.item(first["item"])
+        new.update(status=UNDATED, waits_for=DAYS + first["item"], note=(new["note"] + " " if new["note"] else "") + NOT_DAYS.format(
+            unit=it.get("item_name") or first["item"], item=first["item"], text=str(it["warranty_period"]).strip()[:40]))
     # what the counter reads out: a plan that came back covered until that day, one whose sale was canceled never did
     new["covered_until"] = "" if new["status"] == CANCELED else str(plan_back["posting_date"])[:10] if new["status"] == ENDED else new["last_day"]
 
@@ -273,7 +296,7 @@ def chosen(book, new: dict, plans: set) -> dict | None:
     new.update(pick_seen=pick, chosen="")
     if not pick:
         return None
-    at = book.unit_of(pick, new["sale"])
+    at = left = book.unit_of(pick, new["sale"])         # ``left``: as it was sold, before any exchange: the plan's dates are its
     if at:
         theirs = at["customer"] == new["customer"]
         at, moved, unit_back = follow(book, at, plans) if at.get("line") else (at, None, None)
@@ -282,11 +305,11 @@ def chosen(book, new: dict, plans: set) -> dict | None:
             new.update(status=COVERED, waits_for="", chosen=pick, note=MOVED.format(old=at.get("from") or "the unit", new=at["serial"] or "another one", **spoken(moved)) if moved else CHOSEN if theirs else OTHERS)
             if moved:
                 new.update(moved_from=at.get("from") or "", changed_by=moved["name"])
-            return at
+            return left
         if before == pick:                              # it was theirs, and has come back since
             new["chosen"] = pick
             put(new, at, book)
             new.update(status=UNIT_BACK, changed_by=unit_back["name"], waits_for=still_open(book, unit_back), note=CAME_BACK.format(**spoken(unit_back)) + WHICH_NEW)
-            return None
+            return left
     new.update(pick_seen="", note=NOT_SOLD.format(pick=pick) + " " + new["note"])      # looked at again at each pass: its sale may not be here yet
     return None

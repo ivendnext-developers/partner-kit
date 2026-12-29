@@ -232,7 +232,7 @@ class PdfTests(unittest.TestCase):
             build_pdfs.measure(text, self.stage)
             self.assertEqual(build_pdfs.print_pdf(text, self.stage), b"")
             self.assertEqual(build_pdfs.print_pdf(text, self.stage), b"")
-        self.assertEqual(len(set(ran)), 3, ran)
+        self.assertEqual((len(ran), len(set(ran))), (5, 5), ran)            # a measure that says nothing is run three times
         self.assertIn("Chrome wrote no PDF (exit 21): the profile is in use", said.getvalue())
 
     def test_a_link_to_another_host_or_to_a_file_is_red_and_ours_are_green(self):
@@ -266,6 +266,14 @@ class PdfTests(unittest.TestCase):
     def test_a_cut_short_pdf_or_one_that_is_not_a_pdf_is_red(self):
         self.assertIn("it does not end with %%EOF (cut short)", build_pdfs.pdf_problems(self.guide[:-40], 1, exact=True))
         self.assertIn("it does not start with %PDF-", build_pdfs.pdf_problems(b"<html>" + self.guide, 1, exact=True))
+
+    def test_a_measure_that_did_not_run_is_run_again_and_never_passes_as_clean(self):
+        empty, seen = subprocess.CompletedProcess([], 0, "<html></html>", ""), subprocess.CompletedProcess([], 0, '<pre id="ivn-probe">["p runs past"]</pre>', "")
+        page = build_pdfs.page("A test", "<p>x</p>")
+        with mock.patch.object(build_pdfs, "headless", side_effect=[empty, empty, seen]):
+            self.assertEqual(build_pdfs.measure(page, self.stage), ["p runs past"])
+        with mock.patch.object(build_pdfs, "headless", return_value=empty):
+            self.assertIn("did not run", build_pdfs.measure(page, self.stage)[0])
 
     # the box measure
     def test_a_table_wider_than_the_page_is_red_portrait_and_landscape(self):
