@@ -57,6 +57,8 @@ More: the [recipe](../../recipes/bill_payments.md).
 
 What the app's role may do, and no more: read POS Invoice, Item, Account, POS Profile and System Settings, write Item (the button), and keep its own records. A right covers the whole record; the service asks only for named fields. The till sends the customer's id and the cashier's login with some calls, and the service does not read them (on an app installed on release 27.1.0 or later the check is sent the login empty; the page is still sent it with the sale).
 
+**A sale cancelled in Desk does not wait for the biller.** The biller is asked for the money back once, after the cancel. If it keeps the payment, the retailer still owes the biller, for a sale that is out of the books. So press **Cancel code** in **Returns** first, and cancel the sale once the biller gave the payment back. If the sale is already cancelled, head office answers the query: *Biller does not have it* closes the payment within a quarter of an hour.
+
 **At the till, when the biller does not answer:** the receipt waits. The cashier presses **Try again**, or **Print without it**, and the app goes on trying. Later: **Find a sale**, the sale, **Finish the receipt**, **Try again**. If the till says that the biller could not issue it, the cashier refunds the line in **Returns**.
 
 ## Run it
@@ -105,6 +107,11 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 The app's prefix is a setting (`BIL_PREFIX`); `tools/manifest/rename.py` makes your copy in one step.
 
 ## Versions
+
+### 0.1.4
+
+- **A bill whose sale was cancelled in Desk closes by itself.** The site asks the biller once, after the cancel is booked. When the biller kept the payment, *Bills by day* went on counting it in **To pay**, also after head office had recorded that the biller does not have it: only **Cancel code** on the sale's *Retail Partner Code* in Desk took it off. The next pass now closes it. A sale that stands still waits for the press at the till.
+- The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
 
 ### 0.1.3
 

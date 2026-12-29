@@ -230,7 +230,7 @@ class ServiceTest(unittest.TestCase):
         out = self.press(self.svc(shop), "/press/seat", RES, "R1")
         (args, check) = shop.keys["key-1"]
         self.assertEqual(args, {"store": fs.STORE, "pos_profile": fs.REG, "place": fs.T12, "covers": 4,
-                                "label": "R1 · 4 · deposit 50.00", "source": "front_of_house", "source_ref": "R1"})
+                                "label": "R1 · 4 · deposit on file", "source": "front_of_house", "source_ref": "R1"})
         self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"]), ("Seated", "CHK-0001"))
         self.assertIn("seated at Table 12: its check CHK-0001 is open on the till for 4 guests", self.said(out))
         sent = json.dumps(shop.sent)
@@ -293,6 +293,48 @@ class ServiceTest(unittest.TestCase):
                              settings_=fs.settings(second_check=1))
         self.press(self.svc(shop), "/press/seat", RES, "R1")
         self.assertEqual(shop.res["R1"]["status"], "Seated")
+
+    def phones(self, *checks, **kw):
+        """A shop whose Table 12 has the checks a guest's phone opened: (its number, the minutes ago, more)."""
+        at = lambda m: str(datetime.datetime(2026, 10, 29, 19, 0) - datetime.timedelta(minutes=m)) + ".000001"  # noqa: E731
+        return fs.FakeTenant([fs.booking("R1", "19:00:00", party=10, **kw.pop("booked", {}))], **kw,
+                             open_checks=[dict({"check": c, "place": fs.T12, "source": "guest_ordering", "covers": 4, "opened_at": at(m)}, **more) for c, m, more in checks])
+
+    def test_s14_a_check_a_phone_opened_is_kept_as_the_partys_own(self):
+        shop = self.phones(("CHK-0900", 8, {}), booked={"deposit_sale": "ACC-PSINV-0007", "deposit_amount": 100})
+        out = self.press(self.svc(shop), "/press/seat", RES, "R1")
+        self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"], shop.res["R1"]["seat_key"]), ("Seated", "CHK-0900", ""))
+        self.assertEqual(self.said(out), "R1 is seated at Table 12. Its check was opened from a phone at 18:52. At a till, press Change the guests on it: it says 4, not 10. "
+                                         "Tell the cashier that a deposit was taken.")
+        self.assertNotIn("CALL check_open", shop.calls)
+        self.assertEqual(len(shop.checks), 1)
+        self.assertIsNone(shop.places[fs.T12]["held_to"])                       # the floor moves on, as for any party seated
+        self.assertIn("already seated", self.said(self.press(self.svc(shop), "/press/seat", RES, "R1")))
+        shop = self.phones(("CHK-0900", 8, {"covers": 10}))
+        self.assertEqual(self.said(self.press(self.svc(shop), "/press/seat", RES, "R1")), "R1 is seated at Table 12. Its check was opened from a phone at 18:52.")
+
+    def test_s15_any_other_open_check_still_refuses(self):
+        for what, shop in (("a till's", self.phones(("C1", 8, {"source": "till"}))), ("the last party's", self.phones(("C1", 31, {}))), ("two", self.phones(("C1", 8, {}), ("C2", 5, {}))),
+                           ("being paid", self.phones(("C1", 8, {"status": "paying"}))), ("one it may not read", self.phones(("C1", 8, {}), check_refuse=403))):
+            out = self.press(self.svc(shop), "/press/seat", RES, "R1")
+            self.assertIn("Table 12 has an open check", self.said(out), what)
+            self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"]), ("Booked", ""), what)
+
+    def test_s16_a_phones_check_is_one_partys(self):
+        for other in ({"reservations": [fs.booking("R0", "17:00:00", status="Seated", check_name="CHK-0900"), fs.booking("R1", "19:00:00")]},
+                      {"reservations": [fs.booking("R1", "19:00:00")], "waitlist": [fs.waiting("W0", place=fs.T12, status="Seated", check_name="CHK-0900")]}):
+            shop = fs.FakeTenant(**other, open_checks=[{"check": "CHK-0900", "place": fs.T12, "source": "guest_ordering", "covers": 4, "opened_at": "2026-10-29 18:52:00"}])
+            self.assertIn("has an open check", self.said(self.press(self.svc(shop), "/press/seat", RES, "R1")))
+            self.assertEqual(shop.res["R1"]["status"], "Booked")
+
+    def test_s17_a_walk_in_keeps_it_too_and_the_time_said_is_the_stores(self):
+        shop = fs.FakeTenant(waitlist=[fs.waiting("W1", place=fs.T12)], zone="America/New_York", clock="2026-10-29 23:00:00",
+                             open_checks=[{"check": "CHK-0900", "place": fs.T12, "source": "guest_ordering", "covers": 2, "opened_at": "2026-10-29 22:55:00"}])
+        svc = self.svc(shop)
+        svc.now = lambda: datetime.datetime(2026, 10, 29, 23, 0, tzinfo=datetime.timezone.utc).timestamp()     # the site keeps UTC
+        out = self.press(svc, "/press/seat", WAIT, "W1")
+        self.assertEqual((shop.wait["W1"]["status"], shop.wait["W1"]["check_name"]), ("Seated", "CHK-0900"))
+        self.assertIn("opened from a phone at 18:55.", self.said(out))
 
     def test_s7_a_walk_in_is_never_seated_on_a_table_booked_within_its_stay(self):
         shop = fs.FakeTenant([fs.booking("R0", "20:00:00", place=fs.T14, party=6)], [fs.waiting("W1")])
@@ -409,12 +451,12 @@ class ServiceTest(unittest.TestCase):
         shop = fs.FakeTenant([fs.booking("R1", "19:00:00", deposit_sale="ACC-PSINV-0007", deposit_amount=50)])
         out = self.press(self.svc(shop), "/press/noshow", RES, "R1")
         self.assertEqual(shop.res["R1"]["status"], "No-show")
-        self.assertIn("keep it", shop.res["R1"]["app_note"])
-        self.assertIn("ACC-PSINV-0007, 50.00", self.said(out))
+        self.assertIn("keeps the deposit", shop.res["R1"]["app_note"])
+        self.assertIn("The guest paid 50.00 on ACC-PSINV-0007: the deposit, and any bill it settled.", self.said(out))
         shop = fs.FakeTenant([fs.booking("R1", "19:00:00", deposit_sale="ACC-PSINV-0007", deposit_amount=50)],
                              settings_=fs.settings(no_show_deposit="Return it"))
         self.press(self.svc(shop), "/press/noshow", RES, "R1")
-        self.assertIn("return it", shop.res["R1"]["app_note"])
+        self.assertIn("returns the deposit", shop.res["R1"]["app_note"])
 
     def test_n3_an_unfinished_seat_is_never_closed_over(self):
         shop = fs.FakeTenant([fs.booking("R1", "19:00:00")], lose_open=1)

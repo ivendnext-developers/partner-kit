@@ -50,14 +50,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(foh.days_around(D(2026, 11, 1, 0, 30)), ["2026-10-31", "2026-11-01", "2026-11-02"])
 
     def test_r5_the_check_carries_the_booking_never_the_guest(self):
-        req = foh.seat_request("S", "R1", "k", "FP-1", "FOH-RES-00042", 4, 50)
+        req = foh.seat_request("S", "R1", "k", "FP-1", "FOH-RES-00042", 4, True)
         self.assertEqual(req, {"store": "S", "pos_profile": "R1", "key": "k", "place": "FP-1", "covers": 4,
-                               "label": "FOH-RES-00042 · 4 · deposit 50.00", "source": "front_of_house",
+                               "label": "FOH-RES-00042 · 4 · deposit on file", "source": "front_of_house",
                                "source_ref": "FOH-RES-00042"})
         self.assertNotIn("suggested_customer", req)
         self.assertNotIn("server", req)
-        self.assertEqual(foh.label_of("W1", 2, None), "W1 · 2")
-        self.assertEqual(foh.label_of("W1", 2, "0"), "W1 · 2")
+        self.assertEqual(foh.label_of("W1", 2, False), "W1 · 2")
         self.assertLessEqual(len(foh.seat_request("S", "R", "k", "P", "N" * 300, 1)["source_ref"]), 140)
         self.assertLessEqual(len(foh.SOURCE), 20)
 
@@ -68,13 +67,16 @@ class Rules(unittest.TestCase):
 
     def test_r7_the_deposit_words(self):
         self.assertEqual(foh.deposit_note("Keep it", "", 50), "")
-        self.assertIn("keep it", foh.deposit_note("Keep it", "SALE-1", 50))
-        self.assertIn("return it", foh.deposit_note("Return it", "SALE-1", 50))
+        self.assertIn("keeps the deposit", foh.deposit_note("Keep it", "SALE-1", 50))
+        self.assertIn("returns the deposit", foh.deposit_note("Return it", "SALE-1", 50))
         self.assertIn("as your booking terms say", foh.deposit_note("Keep it", "SALE-1", 50, cancelled=True))
-        self.assertIn("SALE-1, 50.00", foh.deposit_note("Keep it", "SALE-1", "50"))
+        for kw in ({}, {"cancelled": True}):                 # 40.00 settled an older bill: 100.00 is never called the deposit
+            self.assertIn("The guest paid 100.00 on SALE-1: the deposit, and any bill it settled.", foh.deposit_note("Return it", "SALE-1", "100", **kw))
+        longest = f"IVN-FOH-RES-00012 is a no-show; its table is free again. {foh.deposit_note('Keep it', 'ACC-PSINV-2026-25703', 11000)} The till's floor was not told: update Reservations in the App library."
+        self.assertLessEqual(len(longest), foh.BODY_WORDS)
 
     def test_r8_an_answer_fits_the_desk(self):
-        out = foh.message("Front of house", "x " * 400, "warning", refresh=False)
+        out = foh.message("Reservations", "x " * 400, "warning", refresh=False)
         self.assertLessEqual(len(out["message"]["body"]), 280)
         self.assertNotIn("refresh", out)
 

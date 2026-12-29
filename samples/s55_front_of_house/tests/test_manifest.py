@@ -137,7 +137,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_w1_desk_shows_the_host_plain_words(self):   # F-HOSP-4
         (en,) = [t["words"] for t in self.m["translations"] if t["language"] == "en"]
-        seen = set(self.dt) | {HOST} | {a["name"] for a in self.m["registered_applications"]}
+        seen = set(self.dt) | {HOST, INT} | {a["name"] for a in self.m["registered_applications"]}
         self.assertEqual(sorted(seen - set(en)), [])
         self.assertTrue(all(w and not w.startswith(self.m["prefix"]) for w in en.values()))
 
