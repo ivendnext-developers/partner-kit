@@ -55,12 +55,25 @@ def _match(row, flt):
     return row.get(field) == value
 
 
+def _laid_out(shop):
+    """The shop with its aisles and bins, and each row's linked fields beside its own, as the record API reads them. A shop that
+    names no aisle has one for each location, and each bin stands where a record in it says."""
+    prefix = next(k for k in shop if k.endswith(" Location"))[:-len(" Location")]
+    places = {r["name"]: r for r in shop[f"{prefix} Location"]}
+    held = shop.get(f"{prefix} Item In Bin", [])
+    aisles = shop.get(f"{prefix} Aisle") or [{"name": f"Aisle of {n}", "location": n} for n in places]
+    bins = shop.get(f"{prefix} Bin") or [{"name": r["bin"], "aisle": f"Aisle of {r['location']}"} for r in held if r.get("location")]
+    aisle_of = {b["name"]: b["aisle"] for b in bins}
+    return {**shop, f"{prefix} Aisle": [{**a, "location.kind": places[a["location"]]["kind"], "location.store": places[a["location"]]["store"]} for a in aisles],
+            f"{prefix} Item In Bin": [{**r, "bin.aisle": aisle_of.get(r["bin"])} for r in held]}
+
+
 class Reader:
     """A stand-in for the shop's record API: lists rows from a dict per shop address, counts its reads, can go down."""
 
     def __init__(self, by_url=None, lax=False):
-        self.by_url, self.calls, self.filters, self.down = by_url or {"https://shop.example": SHOP}, [], {}, False
-        self.timeouts, self.refuse = [], None
+        self.by_url, self.calls, self.filters, self.down = {u: _laid_out(s) for u, s in (by_url or {"https://shop.example": SHOP}).items()}, [], {}, False
+        self.timeouts, self.refuse, self.old = [], None, False       # ``old``: a version whose role reads no aisle and no bin
         self.lax = lax          # a shop that answers more than it was asked: ignores every filter but the items
 
     def __call__(self, url, key, doctype, fields, filters, timeout=None):
@@ -69,11 +82,11 @@ class Reader:
         self.filters[doctype] = filters
         if self.down:
             raise where.ShopUnreadable("down")
-        if self.refuse:
-            raise where.ShopUnreadable("refused", self.refuse)
+        if self.refuse or self.old and (doctype.endswith(" Aisle") or any("." in f for f in fields)):
+            raise where.ShopUnreadable("refused", self.refuse or 403)
         rows = [r for r in self.by_url[url].get(doctype, [])
                 if all(_match(r, f) for f in filters if not self.lax or f[0] == "item")]
-        return [{k: r.get(k) for k in fields} for r in rows]
+        return [{k.split(" as ")[-1]: r.get(k.split(" as ")[0]) for k in fields} for r in rows]
 
 
 def ctx(*codes, store=STORE):
@@ -125,14 +138,48 @@ class OneShop(unittest.TestCase):
         self.assertEqual(lacks(body(self.press(ctx("PHONE"))), [("PHONE", None, None)]), [])
         self.assertNotIn("F1-01", body(self.press(ctx("PHONE"))))   # its bin holds none
 
-    def test_the_reads_ask_only_for_held_items_and_this_stores_locations(self):
+    def test_the_reads_ask_only_for_held_items_and_this_stores_aisles(self):
         self.press(ctx("CASE", "CABLE"))
+        self.assertEqual(self.reader.filters["IVENDNEXT BLN Item In Bin"],
+                         [["item", "in", ["CABLE", "CASE"]], ["qty", ">", 0], ["bin.aisle", "in", ["Aisle of Back 1", "Aisle of Floor 1"]]])
+        self.assertEqual(self.reader.filters["IVENDNEXT BLN Aisle"], [["location.store", "=", STORE]])
+
+    def test_a_bin_or_an_aisle_that_moves_takes_what_is_in_it_along(self):
+        """The records keep the Location they were last saved with; the bin, or its aisle, has moved since."""
+        def said(bins, aisles):
+            moved = {**SHOP, "IVENDNEXT BLN Bin": [{"name": b, "aisle": a} for b, a in bins.items()], "IVENDNEXT BLN Aisle": [{"name": a, "location": at} for a, at in aisles.items()]}
+            raw = raw_of(ctx("CASE"))
+            return body(where.Service(ONE, reader=Reader({"https://shop.example": moved})).handle("POST", where.ROUTE, signed(raw, SECRET), raw))
+        aisles = {"F": "Floor 1", "B": "Back 1", "F2": "Floor 2"}
+        self.assertEqual(said({"F1-01": "F", "B1-07": "B"}, aisles), "CASE: shop floor F1-01 (4)")
+        self.assertEqual(said({"F1-01": "B", "B1-07": "F"}, aisles), "CASE: shop floor B1-07 (2)")      # the two bins change places
+        self.assertEqual(said({"F1-01": "F", "B1-07": "B"}, {**aisles, "F": "Back 1"}), "CASE: back room F1-01 (4), fetch it")
+        self.assertEqual(said({"F1-01": "F2", "B1-07": "B"}, aisles), "CASE: back room B1-07 (2), fetch it")      # at another store now
+
+    def test_a_site_that_has_not_updated_is_answered_as_before(self):
+        self.reader.old = True
+        code, out = self.press(ctx("CASE", "CABLE"))
+        self.assertEqual((code, lacks(out["message"]["body"], [("CASE", "F1-01", 4), ("CABLE", "B1-07", 12)])), (200, []))
         self.assertEqual(self.reader.filters["IVENDNEXT BLN Item In Bin"],
                          [["item", "in", ["CABLE", "CASE"]], ["qty", ">", 0], ["location", "in", ["Back 1", "Floor 1"]]])
         self.assertEqual(self.reader.filters["IVENDNEXT BLN Location"], [["store", "=", STORE]])
 
-    def test_a_record_with_no_location_yet_is_not_named(self):
-        self.assertEqual(lacks(body(self.press(ctx("CASE"))), [("CASE", "F1-01", 4)]), [])   # not the location-less row
+    def test_a_store_of_many_aisles_is_read_in_addresses_the_site_takes(self):
+        aisles = [f"Austin floor aisle {i:03d}" for i in range(300)]
+        shop = {"IVENDNEXT BLN Location": [{"name": "Floor", "kind": "Shop floor", "store": STORE}], "IVENDNEXT BLN Aisle": [{"name": a, "location": "Floor"} for a in aisles],
+                "IVENDNEXT BLN Bin": [{"name": "Z-1", "aisle": aisles[-1]}], "IVENDNEXT BLN Item In Bin": [{"item": "I00", "bin": "Z-1", "location": "Floor", "qty": 7}]}
+        reader, longest = Reader({"https://shop.example": shop}), []
+
+        def measured(url, key, doctype, fields, filters, timeout=None):
+            q = where.urllib.parse.urlencode({"fields": json.dumps(fields), "filters": json.dumps(filters), "limit_page_length": "1001"})
+            longest.append(len(f"GET /api/resource/{where.urllib.parse.quote(doctype)}?{q} HTTP/1.1"))
+            return reader(url, key, doctype, fields, filters, timeout)
+        raw = raw_of(ctx(*[f"I{i:02d}-A-LONG-ITEM-CODE" for i in range(29)], "I00"))
+        out = where.Service(ONE, reader=measured).handle("POST", where.ROUTE, signed(raw, SECRET), raw)
+        self.assertIn("I00", {i for f in [reader.filters["IVENDNEXT BLN Item In Bin"]] for i in f[0][2]})
+        self.assertEqual(out[0], 200)
+        self.assertEqual(where.bin_rows(lambda *a: reader("https://shop.example", "k", *a), "IVENDNEXT BLN", ctx("I00")), [{"item": "I00", "bin": "Z-1", "qty": 7, "kind": "Shop floor"}])
+        self.assertLess(max(longest), 4094)
 
     def test_a_chain_is_read_only_at_the_tills_store(self):
         """Forty stores, thirty items, a bin for each item in each store: one store's rows come back, never 1,200."""
@@ -151,7 +198,7 @@ class OneShop(unittest.TestCase):
         said = body(self.press(ctx("CASE", store="Store 9 - DR")))
         self.assertEqual(lacks(said, [("CASE", None, None)]), [])
         self.assertNotIn("F1-01", said)
-        self.assertEqual([c[2] for c in self.reader.calls], ["IVENDNEXT BLN Location", "Item"])   # the name, for its line
+        self.assertEqual([c[2] for c in self.reader.calls], ["IVENDNEXT BLN Aisle", "Item"])   # the name, for its line
 
     def test_more_rows_than_one_answer_takes_is_said_never_cut(self):
         big = dict(SHOP, **{"IVENDNEXT BLN Item In Bin": SHOP["IVENDNEXT BLN Item In Bin"] +
@@ -194,7 +241,7 @@ class OneShop(unittest.TestCase):
 
     def test_a_slow_site_is_still_answered_while_the_press_has_time(self):  # F-HD-29: 956 ms on the first read, hosted
         t, reader = [100.0], Reader()
-        took = iter([0.96, 0.6, 0.5])           # the locations, what is in each bin, the item names: 2.06 s of the 2.2
+        took = iter([0.96, 0.6, 0.5])           # the aisles, what is in each bin, the item names: 2.06 s of the 2.2
         def slow(url, key, doctype, fields, filters, timeout=None):
             d = next(took)
             if d > timeout:                      # a site slower than the read may wait: given up, as the wire would
@@ -234,7 +281,7 @@ class OneShop(unittest.TestCase):
 
     def test_the_shop_is_read_with_the_apps_key_and_only_read(self):
         self.press(ctx("CASE"))
-        self.assertEqual(self.reader.calls, [("https://shop.example", "k:s", "IVENDNEXT BLN Location"),
+        self.assertEqual(self.reader.calls, [("https://shop.example", "k:s", "IVENDNEXT BLN Aisle"),
                                              ("https://shop.example", "k:s", "IVENDNEXT BLN Item In Bin"),
                                              ("https://shop.example", "k:s", "Item")])
         self.assertEqual(self.reader.filters["Item"], [["name", "in", ["CASE"]]])     # only the sale's items

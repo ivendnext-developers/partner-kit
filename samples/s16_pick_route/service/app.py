@@ -7,10 +7,11 @@
 On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "function"; ``lambda_handler`` below): it only
 answers presses.
 
-For each Sales Order in the press it creates ONE pick task over the record API, with the app's own integration user's
+For each Sales Order in the press with something left to deliver it creates ONE pick task over the record API, with the app's own integration user's
 key (that user's rights, never the pressing user's), then answers. A retry of the same press (the same
 ``idempotency_key``, which the shop keeps for a retry from the same dialog) finds the task it already made and makes no
-second one: the key is stored on the task, so this holds across a restart.
+second one: the key is stored on the task, so this holds across a restart. A new press makes a new task (part of the order
+may have gone since), and says so when the order still has an open one.
 
 ONE SHOP (an env file):
     PP_BASE, PP_KEY, PP_SECRET (the integration user), PP_POINT_SECRET (handed back at install as pp_pck:sub:route),
@@ -90,13 +91,16 @@ class Tenant:
         except (OSError, ValueError, http.client.HTTPException) as e:     # OSError holds URLError, timeouts, TLS
             raise TenantError(f"{method} {path} -> {type(e).__name__}") from None     # no status: the outcome is unknown
 
-    def find_tasks(self, sales_orders: list[str], key: str) -> dict:
-        """The tasks this press already made, by Sales Order: one read for the whole press."""
+    def find_tasks(self, sales_orders: list[str], key: str) -> tuple[dict, dict]:
+        """(the tasks this press already made, by Sales Order; the name of another task of the order that is still open):
+        one read for the whole press."""
         try:
-            rows = self._call("GET", route.TASK, {"filters": [["sales_order", "in", sales_orders], ["press_key", "=", key]],
-                                                  "fields": ["name", "sales_order", "picker", "priority"],
+            rows = self._call("GET", route.TASK, {"filters": [["sales_order", "in", sales_orders]],
+                                                  "fields": ["name", "sales_order", "picker", "priority", "press_key", "status"],
                                                   "limit_page_length": 0})["data"]     # every row: never cut one off
-            return {r["sales_order"]: r for r in rows}
+            return ({r["sales_order"]: r for r in rows if r["press_key"] == key},
+                    {r["sales_order"]: r["name"] for r in sorted(rows, key=lambda r: r["name"])
+                     if r["press_key"] != key and r["status"] == "Open"})
         except (KeyError, TypeError):
             raise TenantError(f"GET {route.TASK} -> an answer with no rows") from None
 
@@ -162,9 +166,10 @@ class Service:
             return 200, _warning(NOT_SET_UP)
         if len(tasks) > ORDERS_MAX:
             return 200, _warning(TOO_MANY)
-        names = []
+        nothing = [t["sales_order"] for t in tasks if not t["lines"]]
+        tasks, names, already = [t for t in tasks if t["lines"]], [], {}
         try:
-            found = door.find_tasks([t["sales_order"] for t in tasks], key)
+            found, already = door.find_tasks([t["sales_order"] for t in tasks], key) if tasks else ({}, {})
             for t in tasks:
                 row = found.get(t["sales_order"])
                 if row:    # a retry: answer about the task that exists, even if the dialog's inputs changed
@@ -176,7 +181,7 @@ class Service:
             # the shop tells the user "did not answer in time. Check the record before you try again": true, because
             # a task may already exist; the same key's retry finds it
             return 502, {"error": str(e)}
-        return 200, route.answer(tasks, names)
+        return 200, route.answer(tasks, names, already, nothing)
 
     def handle(self, method: str, path: str, headers, raw: bytes) -> tuple[int, dict]:
         """One call: (status, answer). The web server below and the function entry both call this."""

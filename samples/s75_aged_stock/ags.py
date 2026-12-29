@@ -12,7 +12,7 @@ drafted as a Stock Entry (Material Transfer) per destination store, a write-off 
 review: both stay drafts for a person to submit, and submitting moves the stock. A transfer is owned by whoever approved it
 (head office submits it), every other action by the store's reviewer. An action closes when its draft is
 submitted, or when its owner takes *Done*; a cancelled one's item comes off its draft (``taken_off``). What an open transfer or write-off takes is left off the review by quantity
-(GOES): the rest of the item is listed. On a finished transfer the action says what the receiving store sold of the item since it
+(GOES), and so is what customers have ordered from the store and not had yet: the rest of the item is listed. On a finished transfer the action says what the receiving store sold of the item since it
 arrived, on a finished markdown what the store sold since (``since_then``). An item with an open markdown or return, one done in the last DONE_DAYS days (it
 takes time to clear the stock) or a *Keep* still in date is left off whole.
 
@@ -100,15 +100,16 @@ def days_of(groups: list) -> dict:
     return out
 
 
-def candidates(by_days: dict, days: dict, skip: set, going: dict | None = None) -> list:
+def candidates(by_days: dict, days: dict, skip: set, going: dict | None = None, ordered: dict | None = None) -> list:
     """The store's aged items, oldest first, at most MAX_LINES: ``by_days`` {days: the report's rows run with that one
     boundary}; an item counts in the run of its own group's days, with its quantity past them (``range2``), less what an open
-    transfer or write-off takes (``going`` {item: units}: the oldest units leave first)."""
+    transfer or write-off takes (``going`` {item: units}: the oldest units leave first), and never one that a customer has
+    ordered (``ordered`` {item: units}: newer stock serves the orders first, where there is some)."""
     out = {}
     for d, rows in by_days.items():
         for r in rows:
             item, group = r.get("item_code"), r.get("item_group")
-            aged = round(num(r.get("range2")) - (going or {}).get(item, 0), ROUND)
+            aged = round(min(num(r.get("range2")), num(r.get("qty")) - (ordered or {}).get(item, 0)) - (going or {}).get(item, 0), ROUND)
             if not item or item in skip or days.get(group) != d or aged <= 0:
                 continue
             out[item] = {"item": item, "item_group": group, "stock": round(num(r.get("qty")), ROUND),
@@ -301,12 +302,13 @@ def stale(line: dict) -> bool:
 
 
 def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | None = None, day: str = "", going: dict | None = None,
-               approver: str = "") -> tuple:
+               approver: str = "", ordered: dict | None = None) -> tuple:
     """(the actions an approved review makes, {line: why it makes none}): one per line that needs doing, owned by the
     store's reviewer, a transfer by the ``approver`` (blank on a site that has no place to keep who approved), with the line's
     note and act-by date. ``blanks``: a blank quantity or store is worked out (0.2.0's rule; on
     0.1.0 a line with no quantity made nothing). ``stock`` {item: on hand now}: a transfer or a write-off is for no more
-    than that, less what another open action already takes (``going`` {item: units}), and for none left there is no action."""
+    than that, less what another open action already takes (``going`` {item: units}) and what customers have ordered
+    (``ordered`` {item: units}), and for none left there is no action."""
     out, gone, taken = [], {}, dict(going or {})
     for ln in review.get("lines") or []:
         if ln.get("treatment") not in ACTIONABLE:
@@ -316,19 +318,30 @@ def actions_of(review: dict, owner: str, blanks: bool = False, stock: dict | Non
             continue
         note = ""
         if stock is not None and ln["treatment"] in (TRANSFER, WRITE_OFF):
-            other = taken.get(ln["item"], 0)
-            now = max(0.0, num(stock.get(ln["item"])) - other)
+            other, sold = taken.get(ln["item"], 0), (ordered or {}).get(ln["item"], 0)
+            now = max(0.0, num(stock.get(ln["item"])) - other - sold)
+            theirs = " and ".join(w for w, units in (("what another draft takes", other), ("what customers have ordered", sold)) if units)
             if now <= 0:
-                gone[ln.get("name")] = f"None left on {day}." if not other else f"What is left on {day} is on another draft."
+                gone[ln.get("name")] = (f"None left on {day}." if not theirs else f"What is left on {day} is on another draft." if not sold
+                                        else f"None left on {day} besides {theirs}.")
                 continue
             if now < qty:
-                note, qty = f"{qty:g} approved, {now:g} in stock on {day}{' besides what another draft takes' if other else ''}.", now
+                note, qty = f"{qty:g} approved, {now:g} in stock on {day}{f' besides {theirs}' if theirs else ''}.", now
             add(taken, ln["item"], qty)                    # the item's next line, when it was split
         out.append({"store": review["store"], "review": review["name"], "line": ln.get("name"), "item": ln["item"],
                     "treatment": ln["treatment"], "qty": qty, "to_store": to, "note": noted(ln.get("note"), note),
                     "action_owner": approver if approver and ln["treatment"] == TRANSFER else owner, "act_by": ln.get("act_by") or "",
                     "workflow_state": A_OPEN, **({"approved_by": approver} if approver else {})})
     return out, gone
+
+
+def due_again(lines: list, today: datetime.date) -> bool:
+    """A decided line approved after its act-by date is due a fortnight from today: its owner has not had a day to do it, and
+    a *Keep* whose date has passed would hold nothing. Whether there was one."""
+    late = [ln for ln in lines if ln.get("treatment") and str(ln.get("act_by") or today.isoformat())[:10] < today.isoformat()]
+    for ln in late:
+        ln["act_by"] = (today + datetime.timedelta(days=ACT_BY_DAYS)).isoformat()
+    return bool(late)
 
 
 def drafts_of(store: str, company: str, review: str, actions: list, today: str) -> list:

@@ -26,13 +26,13 @@ A Desk action is a button on a record in iVendNext Desk. When a user presses it,
                      "on_draft": 0, "on_submitted": 1, "states": ["To Deliver and Bill", "To Deliver"],
                      "inputs": [{"fieldname": "picker", "label": "Picker", "fieldtype": "Link", "options": "User", "reqd": 1},
                                 {"fieldname": "priority", "label": "Priority", "fieldtype": "Select", "options": "Normal\nUrgent"}],
-                     "send_fields": "name, customer, set_warehouse, delivery_date, items(item_code, item_name, qty, uom, warehouse)"}],
+                     "send_fields": "name, customer, set_warehouse, delivery_date, items(item_code, item_name, qty, delivered_qty, uom, warehouse, delivered_by_supplier)"}],
    "links": [{"doctype": "Sales Order", "link_doctype": "PP PCK Pick Task", "link_fieldname": "sales_order", "group": "Picking"}]
    ```
 
    - `placement`: `form`, `list` (the list's Actions menu, on several records at once) or `both`. A bulk press needs `list` or `both`.
    - `inputs`: up to 10, each of one of eight types: `Data`, `Int`, `Float`, `Date`, `Select`, `Link`, `Check`, `Small Text` ([the library page](../contracts/pages/desk_action.md) has the list at the product's head). Any other type, `Currency` included, is refused at install (*"Input 1: choose one of the listed types."*). **An amount is typed as a `Float`.** It reaches your service as a JSON number, so read it with `Decimal(str(value))` and never add amounts up in float (S22's `money.py` does this).
-   - `send_fields` **is the retailer's consent.** iVendNext shows it at install: name exactly what you need, and nothing more. Money leaves as whole minor units with its currency; **a quantity leaves in thousandths** (2 units arrive as `2000`).
+   - `send_fields` **is the retailer's consent.** iVendNext shows it at install: name exactly what you need, and nothing more. **An order's line keeps its quantity after part of it is delivered,** so for work on what is left send `delivered_qty` too, and leave out a line marked `delivered_by_supplier`: that is what Desk's own delivery note takes (`left` in S16's `route.py`). Send them from the first version, because a field added later asks the retailer again. Money leaves as whole minor units with its currency; **a quantity leaves in thousandths** (2 units arrive as `2000`).
    - The service and the button are on from the install. The service's signing secret is handed back **once**, at install.
 
    The Connections link is what puts your record under the retailer's record. Here the pick task is listed under *Picking* on the order:

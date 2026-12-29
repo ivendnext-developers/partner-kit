@@ -68,6 +68,7 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import slt  # noqa: E402
 import testcall  # noqa: E402
+from asked import left_out  # noqa: E402
 
 PASS, SUB, ROUTE = "pass", "use", "/slt/use"
 READ_S = 60.0                        # one call of a pass
@@ -175,7 +176,10 @@ class Site:
         """Every row unless ``limit`` says how many (a list read gives 20 when it is asked for neither)."""
         asked = {"fields": json.dumps(fields), "filters": json.dumps(filters), "order_by": order_by, "limit_page_length": limit, "limit_start": start}
         address = urllib.parse.urlencode(asked)
-        return self._data("GET", doctype, list, asked=f"?{address}") if len(address) < ADDRESS else self._data("GET", doctype, list, asked)
+        got = self._data("GET", doctype, list, asked=f"?{address}") if len(address) < ADDRESS else self._data("GET", doctype, list, asked)
+        if gone := left_out(got, fields):          # a right the app has lost, never "no lead time" or "no stock item"
+            raise SiteError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def named(self, doctype: str, fields: list, names, more: list | None = None, field: str = "name") -> list:
         names = sorted({n for n in names if n})
@@ -391,7 +395,7 @@ class Look:
         now, today = self.now.strftime(STAMP), self.now.date()
         first = today - datetime.timedelta(days=slt.DAYS)
         live = [["docstatus", "=", 1], ["is_internal_supplier", "=", 0]]      # goods from another company of the chain are no supplier's
-        owing = [o for o in self.site.rows(ORDER, OWING_LINES, [*live, ["per_received", "<", 100], ["schedule_date", ">=", first.isoformat()]])
+        owing = [o for o in self.site.rows(ORDER, OWING_LINES, [*live, ["per_received", "<", 100], ["Purchase Order Item", "schedule_date", ">=", first.isoformat()]])     # each line's own day: an order's is its first line's
                  if o.get("line") and not o.get("direct") and came_in(o) < float(o.get("qty") or 0) - 1e-6
                  and (o["status"] == "Closed" or day(o["asked"]) < today)]
         every = self.changes()
@@ -427,6 +431,7 @@ class Look:
                         d.update(late=1, asked_by=min(d["asked_by"], asked.isoformat()))
         usual, typed = self.usual(), {i: int(x.get("lead_time_days") or 0) for i, x in items.items()}
         record = {i: n or usual for i, n in typed.items()}
+        overdue = {o["item_code"] for o in owing if o["status"] != "Closed"}      # still waited for: the days of those that came say nothing of it
         short: dict = {}
         for o in owing:
             if (items.get(o["item_code"]) or {}).get("stocked"):
@@ -446,11 +451,14 @@ class Look:
 
         names = {who: name for who, name in names.items() if who in theirs or who in short}
         did = {"suppliers": len(names), "to_correct": 0, "written": 0}
-        want: dict = {}
+        want, back = {}, {}                       # ``back``: {supplier: its shorter lead times that an overdue order holds back}
         for i in set(own) | set(rows):
             p = slt.proposal(record[i], own[i], all_goods, names) if i in own else None
             if p and not typed[i] and p.days < usual:
                 p = None                          # none typed: the usual one serves, and is long enough
+            if p and i in overdue and p.days < record[i]:
+                back[p.supplier] = back.get(p.supplier, 0) + 1
+                p = None                          # its supplier may be in trouble: no shorter one until the order has come whole or is closed
             if p and not typed[i]:
                 p = p._replace(why=f"{p.why} No lead time is typed on the item: {slt.many(usual, 'day')} {'is' if usual == 1 else 'are'} used.")
             row, style = rows.get(i), None
@@ -486,7 +494,7 @@ class Look:
         bodies = {}
         for who, name in names.items():
             rec = slt.most(record[i] for i in brought[who])
-            s = slt.summary(theirs.get(who, []), rec)
+            s = slt.summary(theirs.get(who, []), rec, back.get(who, 0))
             here = listed.get(who, {})
             for po, o in short.get(who, {}).items():
                 mine = [d for (p_, _, _), d in here.items() if p_ == po]
