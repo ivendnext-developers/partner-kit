@@ -50,6 +50,7 @@ The new sale of an exchange is booked after its return. Between the two the reco
 
 - **One for each plan.** `source` holds the sold line and the plan's place on it, and is unique on the site. Two passes at one moment then make one record.
 - **The serial number twice.** A plain text field, shown and searched: the counter types or scans it into the box above the list, and needs no right on *Serial No*. And a hidden link, so that the serial number lists its plans under Connections.
+- **The sale's number twice too.** The link to the sale shows its plans under the sale's Connections, but as a box above the list it asks for a right on *POS Invoice*, which a service counter has not. A plain text copy (`sale_no`) is searched by anybody who may read the record.
 - **One field for a person,** *Covers this serial number*. Everything else is read only. The service checks the answer: a unit that was sold and has not come back. Take one sold to another customer too, and say so on the record: a laptop is often sold with nobody named, and its plan later to the owner. *Serial No* holds its *Customer* once the stock is booked, which can be at the day's close, so look for the number on the till's sales first. A product with no serial number has one name only, its sale's number.
 - **The store fence stands.** The record links to its store, so a user who is held to one store sees that store's plans and no others.
 - **Never name a field `item_name` beside two links to *Item*.** Desk shows that field after every item link on the form, and the plan then reads as if it were the laptop.
@@ -58,6 +59,8 @@ The new sale of an exchange is booked after its return. Between the two the reco
 ## The maker's warranty
 
 iVendNext writes a serial number's *Warranty Expiry Date* when the stock is booked: the item's **Warranty Period (in days)** from the sale day. A store that books its stock at the close has no date yet when you read the sale. So work it out the same way, from the item; and read the serial number's own date only where the item has no days.
+
+**That field takes any text.** *12 months*, or a date, is no number of days (`period` in the sample). iVendNext reads such words as 0; a plan that did would start on the sale day and keep that date for good. So let the plan wait, say on its record which item to correct, and read that item again at each pass. Never let one item's text stop the pass: every plan sold after it would wait with it, and nobody would know. (On release 26.12.0 a till cannot sell a product that has serial numbers and words in that field, with or without an app.)
 
 ## Limits
 

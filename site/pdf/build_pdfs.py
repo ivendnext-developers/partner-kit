@@ -486,13 +486,16 @@ def measure(page_html: str, tmp: pathlib.Path) -> list[str]:
     """What runs past the content edge (170 mm, or 257 mm on the landscape page) or out of its cell, laid out on screen."""
     copy = tmp / "measure.html"
     copy.write_text(page_html.replace("</body>", PROBE + "</body>"), "utf-8")
-    try:
-        out = headless(["--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1200,1600", "--dump-dom",
-                        copy.as_uri()], tmp).stdout
-    except subprocess.TimeoutExpired:
-        return ["Chrome did not finish laying out the page in 120 s (the measure did not run)"]
-    m = re.search(r'<pre id="ivn-probe">(.*?)</pre>', out, re.S)
-    return json.loads(html.unescape(m.group(1))) if m else ["the measure did not run (no probe output from Chrome)"]
+    for _ in range(3):          # on a busy machine Chrome's budget can run out before the fonts are in: the page is printed with no measure on it
+        try:
+            out = headless(["--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1200,1600", "--dump-dom",
+                            copy.as_uri()], tmp).stdout
+        except subprocess.TimeoutExpired:
+            return ["Chrome did not finish laying out the page in 120 s (the measure did not run)"]
+        m = re.search(r'<pre id="ivn-probe">(.*?)</pre>', out, re.S)
+        if m:
+            return json.loads(html.unescape(m.group(1)))
+    return ["the measure did not run (no probe output from Chrome, three times)"]
 
 
 def print_pdf(page_html: str, tmp: pathlib.Path) -> bytes:
