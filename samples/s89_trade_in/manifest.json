@@ -3,7 +3,7 @@
  "app": "pp_trd",
  "prefix": "PP TRD",
  "title": "Trade-in",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "A customer's old phone or device taken in at the till against a new one. The cashier presses Trade-in on a sale, scans the device's IMEI or serial number and picks its condition; the value comes from the retailer's trade-in price list, or the cashier types another. The device goes into the store's trade-in location at that value, by its serial number, and the customer gets the value as one of the retailer's own gift cards, whose number goes on the sale. Above the store's limit, or above the price list, a store manager approves it in Desk first; those steps are the retailer's to change. When the key is pressed the till sends the service, outside your site, the store, the company, the POS Profile, the cashier's sign-in name and the sale: the till's own number for it, its currency, the customer's id, and its items, quantities, units and any day one is to be handed over. The service reads, as the app's own user, the trade-ins with the sign-in name of whoever approved each, the price list, the scanned serial number, items, warehouses, POS Profiles, Payment Templates and payment methods, one account, companies, Stock Settings, a trade-in's own stock receipt, gift card and balance records, whether a sale has used that card and which, and, once a day, the serial numbers on the last week's returned sales. Check setup sends it the sign-in name of whoever presses it. It writes the trade-in, one stock receipt with its serial number's record, and one gift card with its balance; its user can set the balance of any gift card, and make, submit and cancel stock entries. It reads no customer. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -348,6 +348,7 @@
   {
    "name": "PP TRD Price",
    "autoname": "field:item",
+   "title_field": "item",
    "track_changes": 1,
    "allow_import": 1,
    "search_fields": "item,stock_item",
@@ -1504,6 +1505,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/trade_in.html#setup"
+  },
+  {
+   "doc_type": "PP TRD Price",
+   "property": "autoname",
+   "property_type": "Data",
+   "value": "format:PRICE-{#####}"
   }
  ],
  "records": [

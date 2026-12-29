@@ -38,6 +38,8 @@ The service's own steps carry a condition that no person meets, the Administrato
 
 One row a model, with a value for each condition the retailer buys. An empty value is a condition they do not buy.
 
+Number the records and head them with their model (`"title_field": "item"`, and in `property_setters` an `autoname` of `format:PRICE-{#####}`; in the sample (`<PREFIX> Price`) the type still says `field:item`, because an update cannot change what a type was first installed with, and the setter wins), and find a price by its *Model*, never by its name: a record type named by a field writes its own name back into that field at each save, so after a retailer renames an item, the next save would take the price off it.
+
 ## Setup
 
 **Check setup** says, store by store, what would stop a trade-in. The page says one line to the cashier for all of them, because none is the cashier's to put right.

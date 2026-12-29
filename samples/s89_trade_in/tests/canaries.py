@@ -83,6 +83,8 @@ CANARIES = [
     ("the sale keeps the first device's number", S, "trd.on_the_sale(all_)", "trd.on_the_sale([t])", T + "test_two_devices_on_one_sale_both_numbers_on_it"),
     ("a number not on the sale is said", S, "flush=True)\n            return False", "flush=True)\n            return True", T + "test_the_number_that_could_not_be_put_on_the_sale_is_said"),
     # the manifest and the page
+    ("a renamed model keeps its price", J, '"property": "autoname"', '"property": "naming_rule"', M + "test_a_model_renamed_in_desk_keeps_its_price"),
+    ("the price is headed by its model", J, '"title_field": "item"', '"title_field": "stock_item"', M + "test_a_model_renamed_in_desk_keeps_its_price"),
     ("people do not make a trade-in", J, '"role": "Retail Manager",\n     "read": 1,\n     "write": 1,\n     "create": 0', '"role": "Retail Manager",\n     "read": 1,\n     "write": 1,\n     "create": 1', M + "test_only_the_app_makes_a_trade_in"),
     ("the agreed value is locked", J, '"locked_fields": [\n    "agreed_value",', '"locked_fields": [', M + "test_what_was_agreed_is_locked_in_every_state"),
     ("page: one press, one call", PJ, "    if (!state.grade || state.busy) return;", "    if (!state.grade) return;\n    state.busy = false;", P + "test_a_second_press_sends_nothing"),

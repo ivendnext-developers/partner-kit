@@ -321,6 +321,16 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual((n[dt]["event"], n[dt]["date_changed"]), ("Days Before", "valid_until"))
             self.assertEqual(n[dt]["recipients"], [{"receiver_by_role": f"{P} Pharmacist in Charge"}])
 
+    def test_a_user_renamed_in_desk_stays_a_pharmacist(self):
+        """A type named by a field writes the record's own name back over that field at each save: after a rename, the first save would point
+        the record at the old sign-in, and the till would refuse that pharmacist. An update cannot change ``autoname`` on the type, so a property
+        setter does. The screen shows the pharmacist's name, never the number."""
+        (ps,) = [p for p in MANIFEST["property_setters"] if p["property"] == "autoname"]
+        self.assertEqual((ps["doc_type"], ps["value"], ps["property_type"]), (f"{P} Pharmacist", "format:PHARMACIST-{#####}", "Data"))
+        kind = DT[f"{P} Pharmacist"]
+        (user,) = [f for f in kind["fields"] if f["fieldname"] == "user"]
+        self.assertEqual((kind["autoname"], kind["title_field"], user["unique"]), ("field:user", "full_name", 1))     # the type as first listed; still one record a user
+
     def test_each_record_type_opens_its_help(self):
         own = {d["name"] for d in MANIFEST["doctypes"] if not d.get("istable")}
         got = {p["doc_type"] for p in MANIFEST["property_setters"] if p["property"] == "documentation"}

@@ -63,6 +63,12 @@ ivn try
 
 ## Versions
 
+### 1.5.1
+
+- **A rule stays with its coupon when the coupon is renamed in Desk.** iVendNext moves the rule's *Coupon* to the new name and leaves the rule's own name. A record type named by a field (`"autoname": "field:coupon"`) writes its own name back into that field at each save, so the first save after a rename pointed the rule at a coupon that no longer existed, and anybody could use the coupon, with no word to anyone. A property setter in the manifest now names each new rule by a number (`format:RULE-{#####}`), and `title_field` heads it with its coupon. Rules that a site already has keep their names.
+- **Put right a rule that was lost:** its *Coupon* names one that is gone. After the update, open it, pick the coupon and save.
+- The manifest alone (manifest 0.4.2): the service is unchanged. In a copy, take the title and the property setter, and never read a rule by its record name.
+
 ### 1.5.0
 
 - **A coupon no longer counts against its own minimum where tax is added on top of the prices.** The check added the line discounts back to the total without the tax they took off. An article of 47.00 with 8% tax comes to 50.76; with a coupon of 15.00, a rule of 50.00 refused it at *this sale is USD 49.56*. `with_tax` in `coupons.py` now brings that tax back at the sale's own rate. Prices with the tax in them are answered as before.

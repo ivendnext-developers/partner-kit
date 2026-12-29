@@ -3,7 +3,7 @@
 A **capture on customer select** (``capture/1``, event ``customer_select``) that answers **challenge**: when the cashier
 puts an existing customer on a sale, the shop's server sends the customer (with their phone and customer group, read by
 the server from the customer record), the store, the POS Profile, the cashier and a ``challenge_id``. The shop keeps one
-rule record per customer group (``<prefix> Rule``, named by the group): *Ask for a code* or *Never ask*, and what to do
+rule record per customer group (``<prefix> Rule``, found by its group, never by its name): *Ask for a code* or *Never ask*, and what to do
 when the customer has no mobile number. ``on_select`` finds the rule that decides (the customer's own group's, else the
 nearest group above it that has one, by the shop's group tree) and answers:
 

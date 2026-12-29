@@ -99,6 +99,12 @@ The tests: `python3 -m unittest discover -s samples/s89_trade_in/tests -p 'test_
 
 ## Versions
 
+### 0.1.1
+
+- **A trade-in price stays with its model when the item is renamed in Desk.** iVendNext moves the price's *Model* to the new name and leaves the price's own name. A record type named by a field (`"autoname": "field:item"`) writes its own name back into that field at each save, so the first save after a rename pointed the price at an item that no longer existed, and the page stopped offering it for that model, with no word to anyone. A property setter in the manifest now names each new price by a number (`format:PRICE-{#####}`), and `title_field` heads it with its model. Prices that a site already has keep their names.
+- **Put right a price that was lost:** its *Model* names an item that is gone. After the update, open it, pick the model and save.
+- The manifest alone (manifest 0.1.1): the service is unchanged. In a copy, take the title and the property setter, and never read a price by its record name.
+
 ### 0.1.0
 
 - First version in the kit: a device valued and taken into stock at the till, its value given as a gift card, and a manager's approval above a limit.

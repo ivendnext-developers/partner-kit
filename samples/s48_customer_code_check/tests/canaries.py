@@ -109,6 +109,8 @@ CANARIES = [
      S + "ShopApi.test_a_right_code_is_spent_with_the_sites_own_time_where_it_has_one"),
     ("the code's record is titled by the customer", "manifest.json", '"title_field": "customer_name"', '"title_field": "challenge"',
      M + "test_a_person_reads_a_name_and_a_time_never_the_codes_id"),
+    ("a renamed group keeps its rule", "manifest.json", '"property": "autoname"', '"property": "naming_rule"', M + "test_a_group_renamed_in_desk_keeps_its_rule"),
+    ("the rule is headed by its group", "manifest.json", '"title_field": "customer_group"', '"title_field": "words"', M + "test_a_group_renamed_in_desk_keeps_its_rule"),
     ("the integration role carries the prefix", "manifest.json", '"role": "PP CCC Integration",\n     "read": 1,\n     "write": 0',
      '"role": "PP Integration",\n     "read": 1,\n     "write": 0', M + "test_the_integration_role_only_reads_the_rules"),
     ("no other role reads a code", "manifest.json", '"permissions": [\n    {\n     "role": "PP CCC Integration",\n     "read": 1,\n     "write": 1',
