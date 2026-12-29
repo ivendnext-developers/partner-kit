@@ -137,8 +137,8 @@ def pass_all(store, state: str, last_daily: dict, now=None, log=sys.stdout, open
             out[site] = {"error": type(e).__name__}
         said = {k: (v if k == "error" else F.said(v) if k == "feed" else "done") for k, v in out.get(site, {}).items()}
         refused = [r["refused"] for r in out.get(site, {}).get("moved") or [] if "refused" in r]
-        if refused:      # a count and the shop's status codes, never a customer's name (403 on all: no write on Customer)
-            said["moved"] = f"{len(refused)} customer(s) refused ({', '.join(str(x) for x in sorted(set(refused)))})"
+        if refused:      # a count and the shop's status codes, or "locked", never a customer's name (403 on all: no write on Customer)
+            said["moved"] = f"{len(refused)} customer(s) refused ({', '.join(sorted({str(x) for x in refused}))})"
         walk_ins = [r["walk_in"] for r in out.get(site, {}).get("moved") or [] if "walk_in" in r]
         if walk_ins:     # walk-in customers named after they joined (loyalty._walk_ins)
             said["walk_ins"] = "; ".join(f"{walk_ins.count(x)} {x}" for x in sorted(set(walk_ins)))

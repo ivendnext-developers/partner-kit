@@ -18,7 +18,7 @@ ivn new acme_loyalty --from s22
 
 What a partner usually changes:
 
-- **The tiers and rules:** the `records` in `manifest.json`: a customer group and a plan per tier (rank, spend, discount, cash back) and the program's default settings (the return window, and the days of spend that count). The sample has Bronze, Silver from 1,000 and Gold from 2,500. The currency, the walk-in customers and Member cash's payment method differ per retailer, so they stay in `config.json`.
+- **The tiers and rules:** the `records` in `manifest.json`: a customer group and a plan per tier (rank, spend, discount, cash back) and the program's default settings (the return window, and the days of spend that count). The sample has Bronze, Silver from 1,000 and Gold from 2,500. The currency, the walk-in customers and Member cash's payment method differ per retailer, so they stay in `config.json`. The manifest sets *Decimal places* to 2. For a currency with 0 or 3 decimals, set `currency_precision` in `config.json`, which `apply_config.py` writes over the record.
 - **What earns:** `earn_base` and `goods_value` in `service/money.py`.
 - **The member key's answer:** `service/app.py`.
 - **Member cash:** `service/wallet.py` and `wallet_mode_of_payment` in `config.json`, which must be the exact name of the payment method.
@@ -60,6 +60,13 @@ A waiting order shows no pending cash back on the **Member** key until its goods
 - An order that the back office delivers with a Sales Invoice that has *Update Stock* ticked has no delivery note, so the app cannot tell when its goods left. It earns only if iVendNext closes the order later, when the till takes its balance.
 - Goods that the till handed over and the back office takes back with a return in Desk keep their cash back. Take them back at the till.
 - A layaway's later payments are till documents of their own. If a member pays one of them with Member cash, the goods still earn.
+- A return that the till makes without its sale (**Return items without the sale**) names no sale, so it takes back no cash back and no spend.
+
+## Renamed, merged, or kept in its group
+
+- **A customer renamed in Desk stays a member.** The member record keeps its first name, and iVendNext moves only its *Customer* field. So find a member by that field (`member_of` in `service/loyalty.py`), never by the record's name. The manifest sets the member record type's `autoname` property to `prompt`, because a record type named by a field writes its name back into that field at each save, and iVendNext then refuses every save of a renamed member. A new customer who takes the old name joins under a record name of its own.
+- **Two members can be merged.** A member record is unique for its customer, so iVendNext refuses the merge while both have one. A System Manager deletes the member record of the customer that goes, then merges. The ledger rows follow the customer, so the balance and the spend add up.
+- **A retailer may keep *Customer Group* for its managers**, with a permission level on the field. iVendNext then answers the app's save as done and keeps the old group. The service reads the group back: the member stays on its plan, and its record says so in *Customer group not set by the app*, until a later night moves it. A customer that iVendNext refuses to save gets the same tick: save it in Desk to see why. To let the app move groups, the retailer gives the app's role *Read* and *Write* at that level.
 
 ## A store's walk-in customer
 
@@ -79,6 +86,15 @@ While a customer is a store's own or on the list, the job takes it out of any ti
 The service asks for the fields that its rules use, never for a whole record: of a customer, the customer group; of a sale, its amounts, dates, lines, how it was paid (only where Member cash is taken) and the customer's name in iVendNext; of a delivery note, the same. A customer's phone, e-mail, address and tax number, and an item's cost, never reach it. It saves a customer's new group with a call that answers nothing of the customer (`Shop.save`). One exception, in the check on goods receipts that `config.json` leaves out: iVendNext answers the *Verify* step with the whole receipt, its supplier and costs in it.
 
 ## Versions
+
+### 1.8.0
+
+- **A new install rounds cash back to cents.** iVendNext keeps an empty number as 0, and 0 is also right for a currency with no cents. So an install where nobody typed *Decimal places* rounded to whole units, and a sale of 20.00 at 2% earned nothing (since 1.0.0). The manifest now sets it to 2, and the field says what 0 does. An update changes no figure that a retailer has saved: if yours says 0 and your currency has cents, set 2.
+- **A renamed member goes on earning.** After a rename in Desk, the member's sales earned nothing and the **Member** key said *Not a member yet* (since 1.0.0). A new customer who took the old name earned for the renamed one. A renamed member who was due to move stopped the night's moves of every member after it. Sales that failed for this reason earn when the event feed tries them again, less what was returned since. A newcomer with a renamed member's old name joins once the site is updated; what they bought before that does not earn.
+- **The total of the *Cash back* report is right after a return.** A return of pending cash back lowers its *Earn* row and has a *Netted* row of its own. The report added both, so it took the return off twice. It now leaves out the *Netted* rows; the ledger's list still shows them.
+- **A plan is never said to be changed when the customer's group did not change.** See *Renamed, merged, or kept in its group*. The member record has a new field, *Customer group not set by the app*.
+- **Two members can be merged,** once a System Manager deletes the member record of the one that goes. Until now nobody but the Administrator could.
+- Manifest 0.5.6. The app's own user gets no new right.
 
 ### 1.7.0
 

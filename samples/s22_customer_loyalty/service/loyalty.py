@@ -86,7 +86,8 @@ class Settings:
     in Desk and read fresh at every job."""
 
     def __init__(self, raw: dict, plans: list[dict]):
-        # 0 is a real precision (a currency with no decimals); only an absent setting takes the default of 2
+        # 0 is a real precision (a currency with no decimals), and the shop keeps a number left empty as 0 too, so the two read
+        # alike here: the manifest's settings record brings 2, and the field says what 0 does
         self.places = int(raw["currency_precision"]) if raw.get("currency_precision") is not None else 2
         self.currency = raw.get("currency") or ""
         self.return_days = int(raw.get("return_days") or 0)
@@ -173,7 +174,9 @@ def enrol(t, s: Settings, customer: str, today: str) -> str:
     doc = {"doctype": MEMBER, "customer": customer, "plan": s.default_plan, "status": "Active", "enrolled_on": today}
     if c.get("customer_group") and c["customer_group"] not in s.tier_groups:
         doc["group_before"] = c["customer_group"]            # for a walk-in customer named too late (_walk_ins)
-    made = insert_once(t, doc)
+    made = insert_once(t, {**doc, "name": customer})
+    if not made and member_of(t, customer) is None:       # the record of that name is somebody's who was renamed since: this one gets a name of its own
+        made = insert_once(t, {**doc, "name": f"{customer[:120]} · {today}"})
     group = s.plan(s.default_plan).get("customer_group")
     if group and c.get("customer_group") not in s.tier_groups:
         try:
@@ -184,12 +187,24 @@ def enrol(t, s: Settings, customer: str, today: str) -> str:
     return "enrolled" if made else "already enrolled"
 
 
+def member_of(t, customer: str) -> dict | None:
+    """The member record of a customer. It is named after the customer as it joined, and keeps that name when somebody renames the
+    customer in Desk, or merges it into another: only its ``customer`` moves. So one whose name says somebody else is not taken.
+    The manifest's ``autoname`` property lets the name stay behind; where it is missing (installed before 1.8.0 and not updated), the
+    shop puts the old name back into ``customer`` at any save, and refuses the save for it (417): such a record can be read only."""
+    m = t.get(MEMBER, customer)
+    if m and m.get("customer") == customer:
+        return m
+    named = t.list(MEMBER, [["customer", "=", customer]], ["name"], order_by="creation asc", limit=1)
+    return t.get(MEMBER, named[0]["name"]) if named else None
+
+
 def member(t, s: Settings, customer: str, today: str) -> dict | None:
     if not customer or s.is_walk_in(customer):
         return None
-    m = t.get(MEMBER, customer)
+    m = member_of(t, customer)
     if m is None and enrol(t, s, customer, today) != "skipped":
-        m = t.get(MEMBER, customer)
+        m = member_of(t, customer)
     return m
 
 
@@ -212,7 +227,12 @@ def on_sale(t, s: Settings, invoice: str, today: str) -> dict:
         _earns_at_the_hand_over(t, s, orders, today)
     elif _nothing_paid(inv):
         return {"result": "not paid yet"}
-    return _earn(t, s, inv, str(inv.get("posting_date"))[:10], today, orders)
+    got = _earn(t, s, inv, str(inv.get("posting_date"))[:10], today, orders)
+    if "row_made" in got:                # a sale that waited in the feed: its return was read before it, and found nothing to take back
+        for r in t.list(SALE, [["return_against", "in", [invoice, *(o["name"] for o in orders)]], ["docstatus", "=", 1], ["is_return", "=", 1],
+                               ["transaction_mode", "!=", "Order"]], ["name"]):
+            on_return(t, s, read_sale(t, s, r["name"]))
+    return got
 
 
 def _earn(t, s: Settings, inv: dict, posted: str, today: str, orders=(), back=0) -> dict:
@@ -637,57 +657,93 @@ def _walk_ins(t, s: Settings) -> tuple[set, list[dict]]:
     before it joined, when the member record says which (from 1.6.0 on) and the shop still takes it, else for the group of the plan
     with no spend, until a person puts its own back. A group that is no plan's is left as it is. The member is made Inactive, so a
     name lost from the list moves nobody up again."""
-    named = {r["name"] for some in without_till.parts([*s.walk_in, *s.stores]) for r in t.list(MEMBER, [["name", "in", some]], ["name"])}
+    named = {r["name"]: r["customer"] for some in without_till.parts([*s.walk_in, *s.stores])
+             for r in t.list(MEMBER, [["customer", "in", some]], ["name", "customer"])}
     groups = {p["customer_group"] for p in t.list(PLAN, [], ["customer_group"]) if p.get("customer_group")} if named else set()
     first, done = s.plan(tier_for(s, 0) or s.default_plan).get("customer_group"), []
-    for name in sorted(named):
+    for name, customer in sorted(named.items()):
         try:
             m = t.get(MEMBER, name) or {}
-            now, before = (t.row("Customer", name, ["customer_group"]) or {}).get("customer_group"), m.get("group_before")
+            now, before = (t.row("Customer", customer, ["customer_group"]) or {}).get("customer_group"), m.get("group_before")
             if now in groups:
-                if before and before not in groups and _takes_group(t, name, before):
-                    done.append({"customer": name, "walk_in": "group put back"})
+                if before and before not in groups and _takes_group(t, customer, before):
+                    done.append({"customer": customer, "walk_in": "group put back"})
                 else:
                     if first and first != now:
-                        t.save("Customer", name, {"customer_group": first})
-                    done.append({"customer": name, "walk_in": "put its group back by hand"})
+                        t.save("Customer", customer, {"customer_group": first})
+                    done.append({"customer": customer, "walk_in": "put its group back by hand"})
             if m.get("status") == "Active":
                 t.update(MEMBER, name, {"status": "Inactive"})
-                done.append({"customer": name, "walk_in": "taken off the plans"})
+                done.append({"customer": customer, "walk_in": "taken off the plans"})
         except ShopError as e:           # the shop refuses this one: the next night tries again, the others go on
-            done.append({"customer": name, "refused": e.status})
-    return named, done
+            done.append({"customer": customer, "refused": e.status})
+    return set(named), done
 
 
 def _takes_group(t, customer: str, group: str) -> bool:
-    """False when the shop refuses the customer in this group (417: renamed or deleted since)."""
+    """False when the shop refuses the customer in this group (417: renamed or deleted since), or keeps the one it has."""
+    why = _move_group(t, customer, group)
+    if why not in ("", 417, LOCKED):
+        raise ShopError(why, "on Customer")
+    return not why
+
+
+LOCKED = "locked"
+
+
+def _move_group(t, customer: str, group: str):
+    """Puts the customer in the group, unless it is there, and answers what stopped it: ``""`` nothing, the shop's status, ``"unreachable"``, or
+    ``LOCKED``. A retailer may keep **Customer Group** for its managers (a permission level on the field). The shop then answers
+    this app's save as done, puts the old group back, and leaves the field out of what this app reads: so read it back."""
+    def now():
+        return t.row("Customer", customer, ["customer_group"])
+    was = now()
+    if was is not None and "customer_group" not in was:
+        return LOCKED
+    if (was or {}).get("customer_group") == group:
+        return ""
     try:
         t.save("Customer", customer, {"customer_group": group})
-        return True
     except ShopError as e:
-        if e.status != 417:
-            raise
-        return False
+        return e.status or "unreachable"         # 0: the shop did not answer, which is not nothing
+    return "" if (now() or {}).get("customer_group") == group else LOCKED
+
+
+def _marked(t) -> set | None:
+    """The members whose record says that the shop kept their group. None on a site whose member record has no such field yet
+    (installed before 1.8.0 and not updated): nothing is marked there."""
+    try:
+        return {r["name"] for r in t.list(MEMBER, [["group_held", "=", 1]], ["name"])}
+    except ShopError:
+        return None
 
 
 def evaluate_tiers(t, s: Settings, today: str) -> list[dict]:
     """Upgrade or drop each member to what the spend window's spend reaches, by moving the customer's group first:
-    the plan moves only once the group has, so the till key's plan and the till's promotion never disagree."""
+    the plan moves only once the group has, so the till key's plan and the till's promotion never disagree. Where the shop keeps
+    the group, the member record says so (``group_held``) until a later night moves it. One exception: on a site not updated, a renamed
+    member's group moves and its plan waits for the update (``member_of``)."""
     walk_ins, moved = _walk_ins(t, s)                       # first: every anonymous sale of a store is priced by its walk-in customer's group
+    marked = _marked(t)
     for m in t.list(MEMBER, [["status", "=", "Active"]], ["name", "customer", "plan"]):
         if m["name"] in walk_ins:
             continue
         target = tier_for(s, spend(t, s, m["customer"], today)) or s.default_plan
         group = s.plan(target).get("customer_group")
-        if group and (t.row("Customer", m["customer"], ["customer_group"]) or {}).get("customer_group") != group:
-            try:
-                t.save("Customer", m["customer"], {"customer_group": group})
-            except ShopError as e:       # the shop refuses this customer: it stays as it is, the others still move
-                moved.append({"customer": m["customer"], "refused": e.status})
+        why = _move_group(t, m["customer"], group) if group else ""
+        try:
+            if marked is not None and why in ("", LOCKED, 403, 417) and bool(why) != (m["name"] in marked):     # not for a busy shop
+                t.update(MEMBER, m["name"], {"group_held": int(bool(why))})
+            if why:                      # the shop refuses this customer, or keeps its group: it stays as it is, the others still move
+                moved.append({"customer": m["customer"], "refused": why})
                 continue
-        if m["plan"] != target:
-            t.update(MEMBER, m["name"], {"plan": target})
-            moved.append({"customer": m["customer"], "from": m["plan"], "to": target})
+            if m["plan"] != target:
+                t.update(MEMBER, m["name"], {"plan": target})
+                moved.append({"customer": m["customer"], "from": m["plan"], "to": target})
+        except ShopError as e:
+            if e.status != 417:
+                raise
+            moved.append({"customer": m["customer"], "refused": e.status})        # a renamed member, on a site not updated (member_of)
     return moved
 
 

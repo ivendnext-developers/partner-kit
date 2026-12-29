@@ -80,7 +80,7 @@ def _plain(text: str, n: int) -> str:
 
 def member_key(t, s: loyalty.Settings, body: dict, today: str) -> dict:
     customer = ((body or {}).get("context") or {}).get("customer")
-    m = t.get(loyalty.MEMBER, customer) if customer and not s.names(customer) else None
+    m = loyalty.member_of(t, customer) if customer and not s.names(customer) else None
     if not customer or ((not m or m.get("status") == "Inactive") and s.is_walk_in(customer)):       # the stores are asked only for these
         return json.loads(json.dumps(NO_MEMBER))
     if not m:
@@ -92,6 +92,8 @@ def member_key(t, s: loyalty.Settings, body: dict, today: str) -> dict:
                 if (p.get("rank") or 0) > (plan.get("rank") or 0)), None)
     if m.get("status") == "Inactive":            # the daily moves skip an inactive member: promise none
         text += " Plan moves are stopped for this member."
+    elif int(m.get("group_held") or 0):          # nor one whose group the shop keeps: nothing moves it tomorrow either
+        text += " Plan moves are on hold for this member."
     elif nxt:
         gap = max(money.D(nxt.get("spend_threshold")) - loyalty.spend(t, s, customer, today), money.D(0))
         text += f" {s.money(gap)} more reaches {nxt['name']} (spend over the last {s.window_days} days)."

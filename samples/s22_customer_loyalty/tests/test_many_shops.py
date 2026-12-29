@@ -199,13 +199,13 @@ class Worker(unittest.TestCase):
         state = tempfile.mkdtemp(prefix="s22-refused-")
         store = shops.FileStore(os.path.join(state, "shops.json"))
         store.put(A, {"site": A, "url": f"https://{A}", "secrets": {"user:u": "k:s"}})
-        real, loyalty.evaluate_tiers = loyalty.evaluate_tiers, lambda t, s, today: [{"customer": "Ann Lee", "refused": 417}]
+        real, loyalty.evaluate_tiers = loyalty.evaluate_tiers, lambda t, s, today: [{"customer": "Ann Lee", "refused": 417}, {"customer": "Bo Hill", "refused": "locked"}]
         self.addCleanup(setattr, loyalty, "evaluate_tiers", real)
         log = io.StringIO()
         worker.pass_all(store, state, {}, now=datetime.datetime(2026, 10, 13, 3, 0, tzinfo=datetime.timezone.utc),
                         log=log, opener=lambda r: (shop(), self.Feed([])))
         line = json.loads(log.getvalue().splitlines()[0])
-        self.assertEqual(line["moved"], "1 customer(s) refused (417)")
+        self.assertEqual(line["moved"], "2 customer(s) refused (417, locked)")
         self.assertNotIn("Ann Lee", log.getvalue())
 
     def test_a_walk_in_customer_named_late_is_counted_in_the_log_never_named(self):
