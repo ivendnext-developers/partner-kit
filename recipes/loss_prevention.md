@@ -32,7 +32,7 @@ A rule (*PP LPC Rule*) counts one kind of event for one cashier, till, store or 
 
 - **Event:** *Refund*, *Refund without receipt*, *Void*, *Manual discount*, *Price typed*, *No-sale drawer open*, *Manager approval*, *Sale voided*, *Receipt reprint*, *Comp*, *Loyalty redemption*, *Loyalty points earned*, *Count difference*, *Write-off* or *Outside event* (and for outside events, optionally, **From**: *CCTV*, *EAS*, *Alarm* or *Other*).
 - **Per:** *Cashier*, *Till*, *Store* or *Customer*.
-- **At least** events **within hours** (8: about one shift; *Count difference* and *Write-off* are read the night after, so they count by whole days: 8 or 24 is yesterday), and optionally an **Amount at least** they reach together.
+- **At least** events **within hours** (8: about one shift; *Count difference* and *Write-off* are read the night after, so they count by whole days and by the document's own date: 8 or 24 is yesterday), and optionally an **Amount at least** they reach together.
 - **Score:** added to the case once when the rule is met. The cases list sorts by score.
 - **Cases go to:** who owns a case the rule opens (e-mailed when the case is theirs). **Store:** blank for every store, or one store to try it first.
 

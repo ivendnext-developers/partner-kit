@@ -97,6 +97,7 @@ POST /api/resource/PP%20LPC%20Event
 - A sale voided whole leaves nothing to read when *Save Voided Transaction* is off and the cashier may void it alone, when its last item is voided, or when it is voided at the Desk POS.
 - A stock loss names no person: *Detail* says who entered it. The ingredients that *Recipes and food cost* issues, and the parts that *Repairs* issues, are no losses.
 - A loss older than last month is not put right any more.
+- A rule on stock losses counts by the document's own date: a store that books a loss with an earlier date needs more hours on the rule.
 - A loyalty redemption is points taken out on a sale; a return taking back the points its sale earned is not one.
 - A sale to a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names) names no customer, so a rule per customer never counts the anonymous sales together.
 - A store's case lists the events that met its rules; a till's case those and the outside events at that till; a cashier's or a customer's case also gathers that person's other events of the window.
