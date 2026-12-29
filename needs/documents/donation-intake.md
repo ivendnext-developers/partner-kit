@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/donation_intake.md
 sample: samples/s57_donation_intake
 request: -
-verified: read 2026-12-13 · the help site's *What iVendNext offers a thrift chain* and the App library's Donation intake card (1.0.4), for the roles, the cancel and the letter head (not run on a site); run on a bench 2026-10-29 · the rest
+verified: read 2026-12-13 · the help site's *What iVendNext offers a thrift chain* and the App library's Donation intake card (1.0.4), for the roles, the cancel and the letter head (not run on a site); run on a bench 2026-10-29 · the rest; run on a bench 2026-12-30 · a given receipt after its customer is renamed and erased
 ---
 ## What you build
 The App library's *Donation intake* answers it as listed; sample S57 is the same app to copy and change. A donation in Desk: the donor (a customer, a name typed at the door, or no one named), the address, the store and the day, and the goods by kind, count and condition. *Give receipt* locks the donor, the store, the day and the goods on every door, so the receipt holds, although the customer is renamed or erased later; the donor receipt prints under the retailer's own Letter Head and states no value. The *Donations* list shows every donation not cancelled, and a Material Receipt's *Donation* field names the donation its goods came from.

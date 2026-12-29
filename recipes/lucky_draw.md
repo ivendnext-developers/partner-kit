@@ -89,7 +89,7 @@ An order at the till is more than one document, and each has real prices and a t
 
 A retailer marks a customer **Disabled**, and **Erase personal data** disables the customer it erases. Nobody can call such a winner. The sale does not say it, so ask for the campaign's sales by a field of their customer: a filter `["customer.disabled", "=", 1]` on **POS Invoice**, with `customer` as the only field. It needs *Select* on **Customer** and nothing more, and answers names alone. Without the right iVendNext answers 403: count as before, or the button stops on every site that has not updated.
 
-Leave these customers out of the pool, never out of the list. The list of entries, its numbers and its fingerprint are of the sales. So a customer who is disabled after the draw changes nothing in it, and a number names the same sale at every count (`draw` in `draw.py`). Say in the answer how many were left out, on *Count entries* too: a manager who presses it before the draw can look for a customer who was disabled by mistake.
+Leave these customers out of the pool, never out of the list. The list of entries, its numbers and its fingerprint are of the sales. So a customer who is disabled after the draw changes nothing in it (an erased winner's name and contacts go when somebody next saves the campaign, as the results copy them from the customer), and a number names the same sale at every count (`draw` in `draw.py`). Say in the answer how many were left out, on *Count entries* too: a manager who presses it before the draw can look for a customer who was disabled by mistake.
 
 ## Tell the winners
 
