@@ -28,7 +28,7 @@ It adds nothing to the till.
 ![The day on a flash, on a demo site: the sales before tax, the till and the invoices, the takings, the target and last year](../samples/s68_daily_flash/screenshots/01_flash.png)
 
 
-Each *PP FLS Report* covers one company and one day, and is named by them. Every morning the service makes yesterday's flash for each company that sold, in its first state, *Draft*. Every hour it works out each draft of the last four days again, so a till closed late is in the flash by the morning. The *Work out again* button does the same for one flash at once. The service writes, in one save:
+Each *PP FLS Report* covers one company and one day, and is named by them. Every morning the service makes yesterday's flash for each company that sold, in its first state, *Draft*. A day on which the whole company was shut has a flash too, when it sold on last year's same weekday (`shut_days`): without it, the week and the month lose that day's last year and read too high. Every hour it works out each draft of the last four days again. The *Work out again* button does the same for one flash at once. The service writes, in one save:
 
 - the day's **sales before tax**, the **till** against the **invoices** (a till order counts here once, on the day it is handed over or the back office bills it), the **takings** of every tender, and how many **stores** sold;
 - **by store:** sales, target and the share of it, last year and the change on it, *like-for-like* (sold on both days), the till and the invoices;
@@ -97,7 +97,7 @@ A week starts on the **First Day of the Week** in System Settings, which iVendNe
 
 **The same stores** are the flashes' like-for-like lines, so a store counts on each day it sold both this year and last. A day it was shut counts on neither side.
 
-**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts.
+**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts. A day the whole company was shut is the same: its flash is there by itself.
 
 ## Store notes
 

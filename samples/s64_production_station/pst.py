@@ -51,6 +51,7 @@ FIELD_STATION = "pp_pst_station"       # a fresh counter's entries: the station 
 FIELD_REQ = "pp_pst_req"               # and the tap that posted them, so a tap sent again posts once
 QTY_MAX = 99999.0                      # the most one tap makes, wastes or cuts
 WEEKS = 4                              # the plan reads this many same weekdays back
+BACK = 8                               # and looks for them among this many: one on which the store sold nothing at all is passed over
 DEPTH = 6                              # recipes nested deeper than this are refused (the restaurant sample's)
 
 
@@ -488,17 +489,27 @@ def carcass_of(bom: dict) -> str:
     return text(((bom.get("items") or [{}])[0] or {}).get("item_code"))
 
 
-def made_lines(bom: dict, made: float) -> list[tuple[str, float, str]]:
+def made_lines(bom: dict, made: float, items: dict | None = None, boms: dict | None = None) -> list[tuple[str, float, str]]:
     """[(ingredient, quantity in its stock unit, its stock unit)] for ``made`` of the recipe's item: each row's stock
-    quantity times made / the recipe's quantity (the engine's own sum when it checks a batch against its recipe)."""
+    quantity times made / the recipe's quantity (the engine's own sum when it checks a batch against its recipe). An ingredient that
+    is not stocked (``items``, as ``parts_of`` takes them) is opened through its own recipe, or left out where it has none, as the
+    requisition does: the engine refuses an entry that names one, and its own Manufacture leaves it out too."""
     per = made / float(bom["quantity"])
     out: dict = {}
     for r in bom.get("items") or []:
         code = text(r.get("item_code"))
         q = float(r.get("stock_qty") or r.get("qty") or 0) * per
-        if code and q > 0:
-            have = out.get(code)
-            out[code] = (have[0] + q if have else q, text(r.get("stock_uom")) or text(r.get("uom")))
+        if not code or q <= 0:
+            continue
+        meta = (items or {}).get(code)
+        if meta and not num(meta.get("is_stock_item")):
+            sub = dict(items, **{code: dict(meta, default_bom=text(r.get("bom_no")) or meta.get("default_bom"))})
+            rows = [(p, n, text((items.get(p) or {}).get("stock_uom"))) for p, n in parts_of(code, q, sub, boms or {}).items()]
+        else:
+            rows = [(code, q, text(r.get("stock_uom")) or text(r.get("uom")))]
+        for c, n, u in rows:
+            have = out.get(c)
+            out[c] = (have[0] + n if have else n, have[1] if have else u)
     return [(c, round(q, 6), u) for c, (q, u) in out.items()]
 
 
@@ -528,16 +539,17 @@ def _line(item: str, qty: float, uom: str, **more) -> dict:
     return dict({"item_code": item, "qty": qty, "uom": uom, "stock_uom": uom, "conversion_factor": 1}, **more)
 
 
-def manufacture(company: str, wh: str, station: str, req: str, worker: str, bom: dict, made: float, uom: str) -> dict:
+def manufacture(company: str, wh: str, station: str, req: str, worker: str, bom: dict, made: float, uom: str,
+                items: dict | None = None, boms: dict | None = None) -> dict:
     """A batch made at the counter: the engine's own Manufacture from the item's default recipe, the ingredients drawn
     from the counter's store and the batch put into it, submitted as it is made. No rate is set: the engine values the
     batch at its ingredients' stock value (``get_basic_rate_for_manufactured_item``). A recipe with a *Process Loss %*
     draws for the batch that makes ``made`` good units, as the engine's own flow does (``batch_of``)."""
     batch, loss = batch_of(made, bom.get("process_loss_percentage"))
-    items = [_line(c, q, u, s_warehouse=wh) for c, q, u in made_lines(bom, batch)]
-    items.append(_line(text(bom.get("item")), made, uom, t_warehouse=wh, is_finished_item=1, bom_no=bom["name"]))
+    lines = [_line(c, q, u, s_warehouse=wh) for c, q, u in made_lines(bom, batch, items, boms)]
+    lines.append(_line(text(bom.get("item")), made, uom, t_warehouse=wh, is_finished_item=1, bom_no=bom["name"]))
     more = {"process_loss_qty": loss} if loss else {}
-    return _entry("Manufacture", company, station, req, f"Production station {station}: {worker}", items,
+    return _entry("Manufacture", company, station, req, f"Production station {station}: {worker}", lines,
                   bom_no=bom["name"], fg_completed_qty=batch, from_bom=1, use_multi_level_bom=0, docstatus=1,
                   from_warehouse=wh, to_warehouse=wh, **more)
 
@@ -640,9 +652,16 @@ def cut_by_recipe(company: str, wh: str, station: str, req: str, worker: str, bo
 # ── the day: the plan, what was made and wasted, the requisition ──
 
 def same_weekdays(day: datetime.date, today: datetime.date) -> list[datetime.date]:
-    """The last ``WEEKS`` same weekdays before ``day`` that are over (before ``today`` too), newest first."""
+    """The last ``BACK`` same weekdays before ``day`` that are over (before ``today`` too), newest first."""
     skip = max(0, (day - today).days // 7)       # a day planned a week ahead: today is its weekday, and still selling
-    return [day - datetime.timedelta(days=7 * (k + skip)) for k in range(1, WEEKS + 1)]
+    return [day - datetime.timedelta(days=7 * (k + skip)) for k in range(1, BACK + 1)]
+
+
+def open_days(days: list, sold_on: set) -> tuple[list, list]:
+    """(the days the plan reads, the shut ones it passed over) of ``days``, newest first: the last ``WEEKS`` on which goods left the
+    store (``sold_on``). A store new enough to have fewer is planned from those it has."""
+    read = [d for d in days if d in sold_on][:WEEKS]
+    return read, [d for d in days if read and d > read[-1] and d not in sold_on]
 
 
 STILL_HERE = ("Order", "FulFillment", "Quotation")  # a till line's own transaction_mode while its goods are still in the store:
@@ -650,10 +669,10 @@ STILL_HERE = ("Order", "FulFillment", "Quotation")  # a till line's own transact
 # mode Delivery. S45's rule (samples/s45_restaurant_back_office/backoffice.py, ``handed_over`` and ``unreturned``)
 
 
-def plan_of(sold: dict) -> dict:
-    """{item: what to make}: the average of the ``WEEKS`` same weekdays' units (``sold``: their sum by item; a day with
-    none counts as 0), to one place; nothing for an item of which no more left than came back."""
-    return {i: round(q / WEEKS, 1) for i, q in sorted(sold.items()) if q > 0}
+def plan_of(sold: dict, days: int = WEEKS) -> dict:
+    """{item: what to make}: the average of the units of the ``days`` weekdays read (``sold``: their sum by item; a day the store was
+    open and sold none counts as 0), to one place; nothing for an item of which no more left than came back."""
+    return {i: round(q / days, 1) for i, q in sorted(sold.items()) if q > 0}
 
 
 def done_of(rows: list, counter_wh: str) -> tuple[dict, dict]:

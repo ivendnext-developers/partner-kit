@@ -27,6 +27,7 @@ V, PE, VP, PP_, WK = "test_visitors.Visitors.", "test_periods.Periods.", "visits
 CL = "test_calendar.Calendar."
 NT, TW = "test_notes.Notes.", "test_two_weeks.TwoWeeks."
 
+SD = "test_shut_days.ShutDays."
 CANARIES = [
     ("a report moved to the background is run now", S, ', "ignore_prepared_report": 1}', "}",
      "test_service.ShopApi.test_a_report_moved_to_the_background_is_run_now_and_one_too_slow_is_said_as_late"),
@@ -171,7 +172,7 @@ CANARIES = [
     ("the reads go side by side", S, "max_workers=min(READERS, len(calls))", "max_workers=1", T + "test_s13_the_reads_go_side_by_side"),
     ("the pass makes yesterday's flash once", S, '        for company in sorted(sold - {r.get("company") for r in have if str(r.get("flash_date"))[:10] == d}):',
      "        for company in sorted(sold):", T + "test_s10_the_pass_makes_yesterdays_flash_once_and_works_out_the_drafts"),
-    ("the pass leaves an approved flash", S, '        todo = [r for r in have if r.get("workflow_state") == fls.DRAFT]', "        todo = list(have)",
+    ("the pass leaves an approved flash", S, 'for r in have if r.get("workflow_state") == fls.DRAFT and (', "for r in have if (",
      T + "test_s10_the_pass_makes_yesterdays_flash_once_and_works_out_the_drafts"),
     ("the pass makes none for a day with no sales", S, '                if r.get("company") and fls._num(r.get("count")):', '                if r.get("company"):',
      T + "test_s10b_the_pass_makes_none_for_a_day_with_no_sales"),
@@ -310,6 +311,20 @@ CANARIES = [
     ("behind and ahead where it ends", PP_, "'ahead of' if gap > 0 else 'behind'", "'ahead of' if gap < 0 else 'behind'", TW + "test_g1_the_gap_where_it_ends_ahead_behind_and_on_it"),
     ("a new note shows no money", "manifest.json", '"fieldname": "against",\n     "fieldtype": "Currency",\n     "label": "Then",\n     "options": "currency",\n     "in_list_view": 0,', '"fieldname": "against",\n     "fieldtype": "Currency",\n     "label": "Then",\n     "options": "currency",\n     "in_list_view": 1,', MF + "test_0_8_a_note_not_filled_in_shows_no_figure_on_the_form_nor_in_the_list"),
     ("a note not filled in shows no figure on its form", "manifest.json", '"depends_on": "eval:doc.filed==1"', '"depends_on": ""', MF + "test_0_8_a_note_not_filled_in_shows_no_figure_on_the_form_nor_in_the_list"),
+    # 0.9.2: a day on which the whole company was shut
+    ("a shut day that sold a year before has a flash", S, "            for company, on in self.shut_days(door, have, sold, day, t):", "            for company, on in []:", SD + "test_a_chain_shut_on_25_december_reads_its_week_and_its_month_right"),
+    ("the days before the update are made too, 35 of them", S, "SHUT_DAYS = 35 ", "SHUT_DAYS = 2 ", SD + "test_the_first_pass_after_the_update_makes_the_shut_days_of_the_last_35"),
+    ("a day shut in both years has none", S, "        return sorted((bare & last) - now - billed)", "        return sorted(bare - now - billed)", SD + "test_a_day_shut_this_year_and_last_has_none"),
+    ("a company that no longer trades has none", S, '            if fls._num(r.get("sales")):\n                first', "            if True:\n                first", SD + "test_a_company_that_no_longer_trades_gets_none_and_a_sister_open_that_day_is_as_it_was"),
+    ("the last year a chain imported counts", S, "        if imported:\n", "        if False:\n", SD + "test_a_chain_in_its_first_year_counts_the_last_year_it_imported"),
+    ("another company's store is not this one's", S, '(of.get(r.get("store")), str(', '(next(iter(first)), str(', SD + "test_a_chain_in_its_first_year_counts_the_last_year_it_imported"),
+    ("none for the days before the app came", S, "for d in days if d.isoformat() > since}", "for d in days}", SD + "test_no_flash_is_made_for_the_days_before_the_app_came_nor_for_a_day_that_sold"),
+    ("a day that sold is not a shut one", S, "        return sorted((bare & last) - now - billed)", "        return sorted(bare & last)", SD + "test_no_flash_is_made_for_the_days_before_the_app_came_nor_for_a_day_that_sold"),
+    ("an order taken last year is no sale", S, 'sales("POS Invoice", sorted(before), [NOT_SOLD, some])', 'sales("POS Invoice", sorted(before), [some])', SD + "test_what_is_no_sale_never_counts_as_last_years"),
+    ("a closing's invoice last year is no sale of its own", S, 'sales("Sales Invoice", sorted(before), [*INVOICED, some])', 'sales("Sales Invoice", sorted(before), [some])', SD + "test_what_is_no_sale_never_counts_as_last_years"),
+    ("a flash never worked out is taken up again", S, ' or not r.get("worked_out_at"))]', ")]", SD + "test_a_shut_days_flash_never_worked_out_is_worked_out_by_a_later_pass_and_an_approved_one_is_left"),
+    ("a shut day never costs yesterday its flash", S, "        except TenantError as e:        # never in the way of a day that sold: the next pass looks again\n            out", "        except ValueError as e:\n            out", SD + "test_a_read_of_the_shut_days_that_fails_never_costs_yesterday_its_flash"),
+    ("a chain with no gap is not read again", S, "        if not bare:\n            return []\n", "", SD + "test_a_chain_with_no_gap_costs_no_read_more"),
 ]
 
 

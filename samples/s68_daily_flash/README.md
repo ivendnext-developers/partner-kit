@@ -1,6 +1,6 @@
 # S68: Daily flash report (`pp_fls`)
 
-This app makes a daily flash report: yesterday's sales against target, approved by finance first. A flash is a short report of yesterday's sales. A chain's head office reads one every morning: yesterday's sales by store against the day's target, last year and the like-for-like stores, with every till's close confirmed. Finance approves it before it reaches management. With this app, the flash is a record, **Daily flash**. iVendNext makes it by itself overnight for each company that sold. It works the flash out again every hour for four days until finance approves it, so a till that closed late is in by the morning. A flash shows:
+This app makes a daily flash report: yesterday's sales against target, approved by finance first. A flash is a short report of yesterday's sales. A chain's head office reads one every morning: yesterday's sales by store against the day's target, last year and the like-for-like stores, with every till's close confirmed. Finance approves it before it reaches management. With this app, the flash is a record, **Daily flash**. iVendNext makes it by itself overnight for each company that sold. A day on which the whole company was shut, but sold a year before, has one too (0.9.2). It works the flash out again every hour for four days until finance approves it. A flash shows:
 
 - sales before tax by store and till;
 - the till's sales against the invoices: till orders, on the day they are handed over or billed, and invoices made in Desk or by a connector;
@@ -16,7 +16,7 @@ Beside the flash, two lists that nobody approves (0.4):
 - **Store visitors:** how many of a store's visitors bought, by day and hour and over the last seven days, when a door counter's system sends its counts or someone loads its file;
 - **Sales against target:** each store's week and month, and any season you name: how far behind or ahead of its targets in money, the furthest behind first, with its area, where it ends at this rate and last year; printed for the meeting, and as a list to export (0.5). *PP FLS Stores week by week* shows one store's weeks in a row (0.6). Each store's line says its share of target in the last two whole weeks (0.8). A planner writes a **store note** against one store for one period (0.7): it keeps how far behind the store was when the note was written, shows beside it how far behind the store is now, and prints under the store's line; its writer ticks it done (0.8).
 
-Finance reads the flash, presses **Work out again** if a till has closed since, and **approves** it. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
+Finance reads the flash and **approves** it. **Work out again** takes a change at once, such as a target or a till that has closed since. iVendNext then locks its figures and e-mails the summary with the flash's PDF to everyone who receives it. A flash that finance reopens and works out again becomes its next version; the earlier figures stay in its history.
 
 ![By store, tills not closed and by till on a demo site: two airport stores against target and last year, one till still open](screenshots/02_stores.png)
 
@@ -126,6 +126,16 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - The branch's end-of-day mail is iVendNext's **Auto Email Report** of any report, set up in Desk: no app is needed for it.
 
 ## Versions
+
+### 0.9.2
+
+- **A day the whole company was shut has its flash.** The app made a flash only for a company that sold, so last year's sales on that weekday were left out of the week, the month and the season, and *On last year* read too high. A chain that sold 100.00 every day and was shut on 25 December read +7.1% for December where +3.4% was right. The pass now makes that day's flash when the company sold on last year's same weekday, or imported that day's last year with its targets (`shut_days`).
+- **For days already past:** the first pass after the service is updated makes the flashes of the shut days of the last 35 days, and the weeks and months that hold them are worked out again in that pass. For a day before that, make a *Daily flash* by hand and press **Work out again**.
+- It makes none for a day before the app's first flash, for a day shut in both years, or for a company with no sales in the last 35 days.
+- The shut day's flash is a draft like any other: approve it, or leave it. If a store's target for that day was left in, the store reads behind by it, as for a store shut alone: set it to 0.
+- The help under *Tills not closed* said that a till's sales may still change. They do not: a till's sales count on the day they are finished, whether or not its day is closed.
+- **Print** opens the flash's own sheet, with no format to choose.
+- No new right. In a copy of S68, take `service/app.py`, `app.json` and `manifest.json`.
 
 ### 0.9.1
 

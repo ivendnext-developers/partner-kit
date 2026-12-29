@@ -851,6 +851,23 @@ class Service:
                 self._keep(self._boms, (site, n), out[n])
         return {n: kept[0] for n, kept in out.items()}
 
+    def parts(self, door, site: str, made) -> tuple[dict, dict]:
+        """({item: its row}, {recipe: it}) for the items ``made`` and all that goes into them: their recipes and their parts, a level at
+        a time, as ``pst.parts_of`` opens them (a part that is not stocked has a recipe of its own, or none)."""
+        items, boms, todo = {}, {}, set(made)
+        for _ in range(pst.DEPTH + 1):
+            todo -= set(items)
+            if not todo:
+                break
+            got = door.rows_in("Item", ["name", "item_name", "is_stock_item", "default_bom", "stock_uom"], ["name"], todo)
+            items.update({r["name"]: r for r in got if isinstance(r.get("name"), str)})
+            mine = self.boms(door, site, [pst.text(r.get("default_bom")) for r in got if r.get("name") in made or not pst.num(r.get("is_stock_item"))])
+            rows = [row for b in mine.values() for row in (b or {}).get("items") or []]
+            mine.update(self.boms(door, site, {pst.text(row.get("bom_no")) for row in rows} - {""} - set(boms)))
+            boms.update({n: b or {} for n, b in mine.items()})
+            todo = {pst.text(row.get("item_code")) for b in mine.values() for row in (b or {}).get("items") or []} - {""}
+        return items, boms
+
     def recipes(self, door, site: str, counter: dict) -> tuple[dict, dict, dict, list]:
         """({item: its row}, {item: its recipe to make}, {recipe: carcass recipe}, reasons) for a counter."""
         rows, reasons = self.fresh_items(door, site, counter)
@@ -966,11 +983,15 @@ class Service:
         req = pst.req_of(body.get("req"))
         se = self._again(door, site, s, req)
         if se is None or pst.num(se.get("docstatus")) != 1:
+            kept = self._kept(self._boms, (site, "parts", make[item]["name"]), BOM_KEEP_S)
+            if kept is None:                # which ingredients are stocked, and what goes into one that is not
+                kept = self.parts(door, site, {item})
+                self._keep(self._boms, (site, "parts", make[item]["name"]), kept)
             se, why = self._post(door, pst.manufacture(pst.text(settings.get("company")), counter["warehouse"],
                                                        s["name"], req or "", worker, make[item], qty,
-                                                       pst.text(stocked[item].get("stock_uom"))), site=site)
+                                                       pst.text(stocked[item].get("stock_uom")), *kept), site=site)
             if why == "short":              # name the ingredient the counter is short of
-                part = self._short_part(door, counter["warehouse"], make[item], qty)
+                part = self._short_part(door, counter["warehouse"], make[item], qty, *kept)
                 if part:
                     return _refused("short_part", item=part)
             if why:
@@ -978,16 +999,15 @@ class Service:
                 return _refused(why, item=stocked[item].get("item_name") or item, **more)
         return self._posted_answer(se, "made", item=stocked[item].get("item_name") or item, qty=qty)
 
-    def _short_part(self, door, wh: str, bom: dict, made: float) -> str:
+    def _short_part(self, door, wh: str, bom: dict, made: float, items: dict, boms: dict) -> str:
         """The first ingredient the counter's store holds less of than the batch draws, by its name, or ""."""
-        lines = pst.made_lines(bom, pst.batch_of(made, bom.get("process_loss_percentage"))[0])
+        lines = pst.made_lines(bom, pst.batch_of(made, bom.get("process_loss_percentage"))[0], items, boms)
         have = {r.get("item_code"): float(r.get("actual_qty") or 0) for r in door.rows(
             "Bin", ["item_code", "actual_qty"], [["warehouse", "=", wh], ["item_code", "in", [c for c, _, _ in lines]]],
             limit=100)}
-        names = {pst.text(r.get("item_code")): pst.text(r.get("item_name"), 80) for r in bom.get("items") or []}
         for code, q, _ in lines:
             if have.get(code, 0.0) + 1e-9 < q:
-                return names.get(code) or code
+                return pst.text((items.get(code) or {}).get("item_name"), 80) or code
         return ""
 
     def waste_tap(self, door, site: str, s: dict, settings: dict, counter: dict, body: dict) -> dict:
@@ -1243,23 +1263,51 @@ class Service:
                               ["docstatus", "=", 1]], limit=TAGS_MAX)
         return pst.done_of(rows, counter["warehouse"])
 
+    def sold_on(self, door, store: str, days: list) -> set:
+        """Which of ``days`` goods left ``store``, whatever they were: handed over at a till, or on a delivery note. An order taken, a
+        quotation and a return are not a day's trade. A site that has not updated lets the app read no delivery note."""
+        fields, by = ["posting_date as day"], "posting_date"
+        asked = [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", "in", [d.isoformat() for d in days]]]
+
+        def noted():
+            try:
+                return door.rows(without_till.NOTE, fields, [*asked, [without_till.NOTE_LINE, "warehouse", "=", store]], group_by=by)
+            except TenantError as e:
+                if e.code != 403:
+                    raise
+                return []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            rung = pool.submit(door.rows, TILL, fields, [*asked, [TILL_LINE, "warehouse", "=", store], [TILL_LINE, "transaction_mode", "not in", list(pst.STILL_HERE)]],
+                               group_by=by)
+            notes = pool.submit(noted)
+            return {pst.day_of(r.get("day")) for r in rung.result() + notes.result()}
+
     def work_day(self, door, site: str, doc: dict, settings: dict, counter: dict, t0: float, stop=None) -> tuple[list, str] | None:
         """(the day's lines, its summary) worked out now and written to the day: what to make (the average of what left
-        the counter's store on the last four same weekdays that are over), and what its stations made and wasted that day. None when
+        the counter's store on the last four same weekdays that are over and on which that store sold anything), and what its stations
+        made and wasted that day. None when
         someone changed the day meanwhile, or when ``stop`` (asked just before the write) answers something."""
         day = pst.day_of(doc.get("day")) or self.site_now(door, site).date()
-        _, make, cuts, _ = self.recipes(door, site, counter)
-        mine = set(make) | {o["item"] for b in cuts.values() for o in pst.outputs_of(b)}
-        days = [d.isoformat() for d in pst.same_weekdays(day, self.site_now(door, site).date())]
+        back = pst.same_weekdays(day, self.site_now(door, site).date())
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-            sold = pool.submit(self.left_store, door, [["posting_date", "in", days]], [counter["warehouse"]], mine, t0)
+            opened = pool.submit(self.sold_on, door, counter["warehouse"], back)
+            _, make, cuts, _ = self.recipes(door, site, counter)
+            days, shut = pst.open_days(back, opened.result())
+            days = days or back[:pst.WEEKS]             # nothing sold in all of them: the summary says so
+            mine = set(make) | {o["item"] for b in cuts.values() for o in pst.outputs_of(b)}
+            sold = pool.submit(self.left_store, door, [["posting_date", "in", [d.isoformat() for d in days]]], [counter["warehouse"]], mine, t0)
             done = pool.submit(self.done_on, door, settings, counter, day)
             due = pool.submit(self.promised, door, site, counter, day, t0) if counter["orders"] else None
             sold, (made, wasted), due = sold.result(), done.result(), due.result() if due else None
-        lines = pst.day_lines(pst.plan_of(sold), made, wasted, due)
+        lines = pst.day_lines(pst.plan_of(sold, len(days)), made, wasted, due)
         self.left(t0)
         summary = (f"{self.site_day(door, site, day)} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
-                   f"the plan is the average sold or handed over on the last {pst.WEEKS} {day.strftime('%A')}s.")
+                   f"the plan is the average sold or handed over on the last {f'{len(days)} ' if len(days) > 1 else ''}{day.strftime('%A')}"
+                   f"{'s' if len(days) > 1 else ''}{' the store was open' if shut or len(days) < pst.WEEKS else ''}.")
+        if shut:
+            named = [self.site_day(door, site, d) for d in reversed(shut)]
+            summary += (f" Nothing was sold there on {', '.join(named[:-1])}{' and ' if named[1:] else ''}{named[-1]}, so "
+                        f"{'that day is' if not named[1:] else 'those days are'} passed over.")
         if not mine and counter["orders"]:
             summary += " No item of this counter has a recipe, so nothing is planned."
         elif not mine:
@@ -1327,20 +1375,7 @@ class Service:
         short = pst.short_of(lines)
         if not short:
             return pst.message("Nothing is left to make: " + ("the day's plan is made." if any(r["planned"] or r["made"] or r["wasted"] for r in lines) else summary), "warning")
-        items, boms, todo = {}, {}, set(short)
-        for _ in range(pst.DEPTH + 1):          # the recipes and their parts, a level at a time
-            todo -= set(items)
-            if not todo:
-                break
-            got = door.rows_in("Item", ["name", "is_stock_item", "default_bom", "stock_uom"], ["name"], todo)
-            items.update({r["name"]: r for r in got if isinstance(r.get("name"), str)})
-            todo = set()
-            mine = self.boms(door, site, [pst.text(r.get("default_bom")) for r in got if r.get("name") in short or not pst.num(r.get("is_stock_item"))])
-            rows = [row for b in mine.values() for row in (b or {}).get("items") or []]
-            mine.update(self.boms(door, site, {pst.text(row.get("bom_no")) for row in rows} - {""} - set(boms)))
-            boms.update({n: b or {} for n, b in mine.items()})
-            todo |= {pst.text(row.get("item_code")) for b in mine.values() for row in (b or {}).get("items") or []}
-            todo.discard("")
+        items, boms = self.parts(door, site, short)
         others = OTHER_CUTS if any(not pst.text((items.get(i) or {}).get("default_bom")) for i in short) else ""
         want = pst.need_of(short, items, boms, {})
         if not want:

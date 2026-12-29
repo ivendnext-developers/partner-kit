@@ -7,6 +7,7 @@ tagging station is unchanged (``test_service.py``).
     python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'
 """
 
+import datetime
 import json
 import os
 import random
@@ -314,6 +315,44 @@ class Made(Fresh):
         self.shop.fail["insert:Stock Entry"] = (0, "refuse")
         a = self.call("/pst/make", worker="Dee", item="LOAF", qty=5, req="make-0702")
         self.assertEqual((a["why"], a.get("whole")), ("engine", None))
+
+    def cream(self, bom="BOM-CREAM-002"):
+        """The loaf's recipe with 3 Kg of water, which is not stocked and has no recipe, and 1 Kg of cream, which is not stocked and has
+        one: 2 Kg of sugar and 1 of water a Kg."""
+        for code, default in (("CREAM", ""), ("WATER", ""), ("SUGAR", "")):
+            self.shop.put("Item", code, item_name=code.title(), item_group="Ingredients", stock_uom="Kg", is_stock_item=int(code == "SUGAR"), default_bom=default, disabled=0)
+        self.shop.put("BOM", "BOM-CREAM-002", item="CREAM", quantity=1, docstatus=1, is_active=1, scrap_items=[], secondary_items=[],
+                      items=[{"item_code": "SUGAR", "stock_qty": 2, "stock_uom": "Kg"}, {"item_code": "WATER", "stock_qty": 1, "stock_uom": "Kg"}])
+        self.shop.db["BOM"]["BOM-LOAF-001"]["items"] += [{"item_code": "WATER", "stock_qty": 3, "stock_uom": "Kg", "item_name": "Water"},
+                                                        {"item_code": "CREAM", "stock_qty": 1, "stock_uom": "Kg", "item_name": "Cream", "bom_no": bom}]
+        self.shop.receive(BAKERY, "SUGAR", 5, 1.0)
+
+    def test_an_ingredient_that_is_not_stocked_is_left_out_or_opened_as_the_requisition_does(self):
+        self.cream()
+        a = self.call("/pst/make", worker="Dee", item="LOAF", qty=20, req="make-0801")
+        self.assertEqual(a["state"], "posted", a)
+        (e,) = self.entries("Manufacture")
+        drawn = {r["item_code"]: (r["qty"], r["uom"]) for r in e["items"] if r.get("s_warehouse")}
+        self.assertEqual(drawn, {"FLOUR": (10.0, "Kg"), "BUTTER": (1.0, "Kg"), "SUGAR": (4.0, "Kg")})
+        items, boms = self.svc.parts(self.shop, F.SITE, {"LOAF"})
+        self.assertEqual({k: q for k, (q, _) in drawn.items()}, pst.need_of({"LOAF": 20}, items, boms, {}))        # the same as is asked for
+
+    def test_a_batch_short_of_what_goes_into_an_unstocked_part_names_it(self):
+        self.cream()
+        a = self.call("/pst/make", worker="Dee", item="LOAF", qty=50, req="make-0802")       # 10 Kg of sugar, 5 here
+        self.assertEqual((a["state"], a["why"], a["item"]), ("refused", "short_part", "Sugar"))
+
+    def test_a_recipe_of_stocked_ingredients_draws_what_it_always_did(self):
+        bom = self.shop.db["BOM"]["BOM-LOAF-001"]
+        items, boms = self.svc.parts(self.shop, F.SITE, {"LOAF"})
+        self.assertEqual(pst.made_lines(bom, 7, items, boms), pst.made_lines(bom, 7))
+        self.assertEqual(pst.made_lines(bom, 7), [("FLOUR", 3.5, "Kg"), ("BUTTER", 0.35, "Kg")])
+
+    def test_the_ingredients_are_looked_up_once_for_many_batches(self):
+        for n in range(3):
+            self.call("/pst/make", worker="Dee", item="LOAF", qty=1, req=f"make-081{n}")
+        reads = [f for kind, dt, f, _ in (c for c in self.shop.calls if c[0] == "rows") if dt == "Item" and any(x[-1] == ["BUTTER", "FLOUR"] for x in f)]
+        self.assertEqual(len(reads), 1)
 
     def test_the_same_tap_sent_again_posts_once(self):
         self.shop.fail["insert:Stock Entry:lose"] = (0, "lose")
@@ -782,6 +821,67 @@ class Day(Fresh):
             self.assertLessEqual(len(body), 279)
             self.assertEqual({r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}.get("LOAF", 0), want, day)
 
+    # ── 0.7.2: a weekday on which the store sold nothing at all is passed over ──
+    WED = ("2026-10-28", "2026-10-21", "2026-10-14", "2026-10-07", "2026-09-30", "2026-09-23", "2026-09-16", "2026-09-09")     # newest first
+
+    def shut(self, *days, sold=40, item="LOAF"):
+        """The bakery sold ``sold`` on each Wednesday but ``days``, and nothing else anywhere: what the plan says, and its words."""
+        self.shop.busy, self.shop.sales = False, [(d, BAKERY, item, sold) for d in self.WED if d not in days]
+        self.press("PST-D-00001")
+        d = self.shop.db["PP PST Production Day"]["PST-D-00001"]
+        return {r["item"]: r["planned"] for r in d["lines"]}.get("LOAF", 0), d["summary"]
+
+    def test_two_weekdays_the_store_was_shut_are_passed_over_and_the_plan_is_the_usual_one(self):
+        self.shop.db["System Settings"]["System Settings"]["date_format"] = "dd/mm/yyyy"
+        self.assertEqual(self.shut("2026-10-28", "2026-10-21"), (40.0, (
+            "04/11/2026 at Store 12 Bakery: 1 item; the plan is the average sold or handed over on the last 4 Wednesdays the store was open. "
+            "Nothing was sold there on 21/10/2026 and 28/10/2026, so those days are passed over. Customers' orders still waiting are not in it.")))
+        self.assertIn("Nothing was sold there on 21/10/2026, so that day is passed over.", self.shut("2026-10-21")[1])
+        self.assertIn("on 07/10/2026, 21/10/2026 and 28/10/2026, so those", self.shut("2026-10-28", "2026-10-21", "2026-10-07")[1])
+        plain = self.shut("2026-09-09", "2026-09-16", "2026-09-23", "2026-09-30")          # shut before the four that are read: nothing to say
+        self.assertEqual(plain, (40.0, "04/11/2026 at Store 12 Bakery: 1 item; the plan is the average sold or handed over on the last 4 Wednesdays. "
+                                       "Customers' orders still waiting are not in it."))
+
+    def test_the_requisition_after_a_shut_day_asks_for_the_usual_plan(self):
+        self.shut("2026-10-28", "2026-10-21")
+        self.shop.stock[("FLOUR", BAKERY)] = 0
+        self.press("PST-D-00001", {"needed_by": "2026-11-05"})
+        (mr,) = self.shop.db["Material Request"].values()
+        self.assertEqual({r["item_code"]: r["qty"] for r in mr["items"]}["FLOUR"], 20.0)      # 40 loaves
+
+    def test_an_item_not_sold_on_a_day_the_store_was_open_counts_as_nothing(self):
+        self.shop.busy, self.shop.sales = False, [(d, BAKERY, "LOAF" if d != "2026-10-28" else "ROLL", 40) for d in self.WED]
+        self.press("PST-D-00001")
+        self.assertEqual({r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}, {"LOAF": 30.0})
+
+    def test_a_new_store_is_planned_from_the_weekdays_it_has(self):
+        self.assertEqual(self.shut(*self.WED[3:])[0], 40.0)
+        self.assertIn("on the last 3 Wednesdays the store was open. Customers'", self.shut(*self.WED[3:])[1])
+        self.assertIn("on the last Wednesday the store was open. Customers'", self.shut(*self.WED[1:])[1])
+
+    def test_a_sister_store_open_that_day_does_not_open_this_one(self):
+        self.shop.sales = [(d, BAKERY, "LOAF", 40) for d in self.WED[2:]] + [(d, BUTCHERY, "LOAF", 40) for d in self.WED[:2]]
+        self.shop.busy = False
+        self.press("PST-D-00001")
+        self.assertEqual({r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}, {"LOAF": 40.0})
+
+    def test_an_order_taken_or_a_return_on_a_shut_day_does_not_open_it_and_a_delivery_does(self):
+        self.shop.busy = False
+        usual = [(d, BAKERY, "LOAF", 40) for d in self.WED[1:]]
+        back = (self.W, BAKERY, "LOAF", -4, {"transaction_mode": "Sale Return", "custom_original_transaction_mode": "Sale", "header": {"is_return": 1}})
+        self.assertEqual(self.loaves([*usual, self.order(8)]), 40.0)
+        self.assertEqual(self.loaves([*usual, back]), 40.0)
+        self.assertEqual(self.loaves([*usual, self.order(8)], (("N1", ("SO1", 8)), {})), 32.0)          # 8 left on a note that day: 128 over 4
+        self.assertEqual(self.loaves([*usual, self.order(8)], (("N1", ("SO1", 8)), {"back": "N0"})), 40.0)      # goods brought back on a note
+        self.shop.note_right = False                # a site that has not updated: its till's days alone
+        self.assertEqual(self.loaves([*usual, self.order(8)], (("N1", ("SO1", 8)), {})), 40.0)
+
+    def test_a_store_that_sold_nothing_for_eight_weeks_is_told_so(self):
+        self.shut(*self.WED)
+        d = self.shop.db["PP PST Production Day"]["PST-D-00001"]
+        self.assertEqual(d["lines"], [])
+        self.assertIn("on the last 4 Wednesdays. No sales of these items were found at Bakery - GW", d["summary"])
+
     # ── 0.6.0: an order the back office delivers, or a Handheld ──
     W, W2, TH = "2026-10-28", "2026-10-21", "2026-10-29"      # two Wednesdays of the plan's, and a Thursday
 
@@ -891,7 +991,7 @@ class Day(Fresh):
         self.assertEqual(self.loaves([paid, back, (self.W, BAKERY, "LOAF", 8, {})], (("N1", ("INV1", 4)), {"by": "against_sales_invoice"})), 2)
 
     def notes_read(self):
-        return sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls)
+        return sum(c[:2] == ("rows", "Delivery Note") and not c[3] for c in self.shop.calls)          # but for the one that asks which days it was open
 
     def test_a_sale_with_one_item_taken_now_is_explained_without_a_lookup_by_invoice(self):
         """The till makes a note of the item taken now, at once: the plan's own days explain it, so no sale is looked up by its invoice."""
@@ -932,22 +1032,23 @@ class Day(Fresh):
     def test_a_delivery_note_read_that_fails_never_writes_a_low_plan(self):
         self.press("PST-D-00001")
         before = dict(self.shop.db["PP PST Production Day"]["PST-D-00001"])
-        self.shop.fail["rows:Delivery Note"] = (0, "down")
-        self.press("PST-D-00001")
-        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before)
+        for nth in (0, 1):                      # which days the store was open; what the notes took
+            self.shop.fail["rows:Delivery Note"] = (nth, "down")
+            self.press("PST-D-00001")
+            self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before, nth)
 
     def test_orders_the_till_handed_over_whole_take_two_reads_and_hundreds_fit_a_request_line(self):
         O, D = self.order, self.hand_over  # noqa: E741
         many = [x for i in range(400) for x in (O(4, so=f"COMMANDE-ÉTÉ-{i:05d}", name=f"O{i}"), D(4, so=f"COMMANDE-ÉTÉ-{i:05d}", name=f"D{i}", of=f"O{i}"))]
         notes = [((f"N{i}", (f"COMMANDE-ÉTÉ-{i:05d}", 4)), {"at": "12:00:01"}) for i in range(400)]
         self.assertEqual(self.loaves(many, *notes), 400)
-        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 1)
+        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") and not c[3] for c in self.shop.calls), 1)
         self.shop.calls.clear()
         for _day, _wh, _item, _q, line in many:         # a till that writes no Sales Order on its hand-over: the order says which
             if line["transaction_mode"] == "Delivery":
                 line["header"]["custom_sale_order_reference_number"] = None
         self.assertEqual(self.loaves(many, *notes), 400)
-        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 1)
+        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") and not c[3] for c in self.shop.calls), 1)
         self.shop.calls.clear()
         self.assertEqual(self.loaves([x for x in many if x[4]["transaction_mode"] == "Order"], *notes), 400)       # all by the back office
         self.assertGreater(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 2)
@@ -998,6 +1099,17 @@ class Split(unittest.TestCase):
 
     def test_a_plan_is_the_units_of_four_days_over_four_never_below_none(self):
         self.assertEqual(pst.plan_of({"A": 8, "B": 2, "C": 0, "D": -4}), {"A": 2.0, "B": 0.5})
+        self.assertEqual(pst.plan_of({"A": 9}, 3), {"A": 3.0})
+
+    def test_a_bakery_shut_on_two_holiday_fridays_reads_the_four_before_them(self):
+        D = datetime.date
+        fridays = [D(2026, 11, 13) + datetime.timedelta(days=7 * i) for i in range(12)]
+        shut = {D(2026, 12, 25), D(2027, 1, 1)}
+        for day, want in ((D(2027, 1, 8), [D(2026, 12, 18), D(2026, 12, 11), D(2026, 12, 4), D(2026, 11, 27)]),
+                          (D(2027, 1, 22), [D(2027, 1, 15), D(2027, 1, 8), D(2026, 12, 18), D(2026, 12, 11)]),
+                          (D(2027, 1, 29), [D(2027, 1, 22), D(2027, 1, 15), D(2027, 1, 8), D(2026, 12, 18)])):
+            read, over = pst.open_days(pst.same_weekdays(day, day), set(fridays) - shut)
+            self.assertEqual((read, over), (want, [D(2027, 1, 1), D(2026, 12, 25)]), day)
 
 
 if __name__ == "__main__":
