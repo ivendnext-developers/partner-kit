@@ -241,11 +241,11 @@ def together(calls: list, most: int = READERS) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
+# S35's (*Call-center orders*), word for word (a test holds them together): a defect there is a defect here
 def held_by_tills(rows, items: list, stores: list | None = None) -> list:
     """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
     the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
-    ``get_pos_reserved_qty``), in the record API's list reads. S35's ``held_by_tills`` (*Call-center orders*), word for word: a
-    defect there is a defect here.
+    ``get_pos_reserved_qty``), in the record API's list reads. Copy it into any app that decides by a store's free stock.
 
     A till sale holds its units until it is booked (its day's close, or at once), and after that only the lines paid for and
     not collected yet. A till ORDER is not counted here: its Sales Order already reserves it (Bin's ``reserved_qty``). Its

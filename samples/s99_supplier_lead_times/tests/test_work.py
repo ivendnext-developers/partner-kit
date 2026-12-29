@@ -148,6 +148,15 @@ class NightTest(unittest.TestCase):
         look(s).work_out()
         self.assertIsNone(s.change("roll"))
 
+    def test_an_order_in_stages_counts_by_each_lines_own_day(self):
+        """Rolls on call: the first line was due 120 days ago and came; the second was due last week and has not."""
+        s = dairy()
+        n = s.order("Corran", 134, {"loaf": 4, "roll": 4}, asked=14)
+        s.receive(n, 14, {"loaf": 4})
+        s.t[app.ORDER][n]["items"][1]["schedule_date"] = on(7)
+        look(s).work()
+        self.assertEqual((s.line("Corran")["short"], s.change("roll")), (1, None))
+
     def test_a_right_the_app_has_lost_stops_the_night_and_deletes_nothing(self):
         s = dairy()
         look(s).work()

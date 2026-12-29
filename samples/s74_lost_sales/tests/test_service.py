@@ -265,6 +265,15 @@ class StockTest(Base):
         self.press()
         self.assertEqual({(x["on_hand"], x["none_here"]) for x in self.shop.lines.values() if x["item"] == "Kettle"}, {(0, 1)})
 
+    def test_the_tills_reads_are_s35s_word_for_word(self):
+        sample = os.path.dirname(HERE)
+        other = os.path.join(sample, "..", "s35_call_centre_orders", "service", "app.py")
+        if not os.path.exists(other):
+            self.skipTest("a copy of this sample alone")
+        with open(other, encoding="utf-8") as f, open(os.path.join(sample, "service", "app.py"), encoding="utf-8") as g:
+            theirs, ours = f.read(), g.read()
+        self.assertIn(theirs[theirs.index("def held_by_tills("):].split("\n\n\n", 1)[0] + "\n\n\n", ours)
+
     def test_every_address_stays_under_the_sites_limit(self):
         """A store with 400 different items asked for: short codes make the longest addresses, since each costs its quotes and comma."""
         door, longest = app.Tenant("https://a-retailer-with-a-long-name.ivendnext.com", "k", "s"), []

@@ -395,7 +395,7 @@ class Look:
         now, today = self.now.strftime(STAMP), self.now.date()
         first = today - datetime.timedelta(days=slt.DAYS)
         live = [["docstatus", "=", 1], ["is_internal_supplier", "=", 0]]      # goods from another company of the chain are no supplier's
-        owing = [o for o in self.site.rows(ORDER, OWING_LINES, [*live, ["per_received", "<", 100], ["schedule_date", ">=", first.isoformat()]])
+        owing = [o for o in self.site.rows(ORDER, OWING_LINES, [*live, ["per_received", "<", 100], ["Purchase Order Item", "schedule_date", ">=", first.isoformat()]])     # each line's own day: an order's is its first line's
                  if o.get("line") and not o.get("direct") and came_in(o) < float(o.get("qty") or 0) - 1e-6
                  and (o["status"] == "Closed" or day(o["asked"]) < today)]
         every = self.changes()
