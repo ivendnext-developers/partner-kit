@@ -75,7 +75,9 @@ Every save carries the `modified` of the service's last read, so iVendNext refus
 
 Made when a person has to ask the biller: the customer wants the money back and the biller's service keeps the payment, the biller has not settled a payment for a day, or it paid one after it was closed.
 
-Head office asks the biller and records the answer under **Actions**: *Biller does not have it* or *Biller keeps it* (with the biller's reference). A refund waits for the next **Cancel code** at the till, so head office tells the store. The pass acts on the other two.
+Head office asks the biller and records the answer under **Actions**: *Biller does not have it* or *Biller keeps it* (with the biller's reference). A refund waits for the next **Cancel code** at the till, so head office tells the store. The pass acts on the other two, and on a sale that was cancelled in Desk.
+
+- **A sale cancelled in Desk asks the biller once, and does not wait for the answer.** The site sends `void` after the cancel is booked. If the biller keeps the payment, the sale is out of the books and the biller is still owed. Nobody stands at a till to press **Cancel code** again, and the till no longer opens that sale in **Returns**. So once head office records *Biller does not have it*, the next pass closes the payment and *Bills by day* takes it off **To pay** (`called_off`). A wrong answer can be put back until then, not after. A sale that stands is left for the till.
 
 - **The workflow writes a mark** (`finished_as`) on its two ended states and empties it on the first. The service reads the mark and never a state's name, so the retailer can add a step before or after. A state with no **Update Field** keeps the mark it arrived with.
 - **A person who takes a step you gave to another role** also needs *Bill payments manager*, or that role needs Read and Write on *Bill payment query* at level 0 and Read at level 1.

@@ -1,4 +1,4 @@
-"""S55 — *Front of house*: the pure core (no framework, no network), shared by the service and its tests.
+"""S55 — *Reservations*: the pure core (no framework, no network), shared by the service and its tests.
 
 Five Desk buttons send one signed POST per press each (the Desk action extension point, ``desk_action/1``):
 
@@ -29,6 +29,9 @@ SKEW_S = 300                # a request stamped further than this from our clock
 TEXT_MAX = 140              # the door keeps 140 characters of a label and a reference
 BODY_WORDS = 280            # a Desk answer's body
 SOURCE = "front_of_house"   # the door's own name for a front-of-house app (20 characters at most)
+PHONE = "guest_ordering"    # the source of a check that a guest's first order opened from a phone (S56's ``gor.SOURCE``)
+TELL = " The till does not show the deposit: tell the cashier."     # a till names a check by its table, not by its label
+SAT_DOWN = 30               # minutes: an older check from a phone may be the last party's, so Seat leaves it alone
 LENGTH = 90                 # a booking's length in minutes when neither the booking nor its store's row says
 HOLDING = ("Booked",)               # the bookings that hold their table (a seated party holds it by its open check)
 OPEN_STATES = ("Requested", "Booked")   # a booking that may still be booked, seated, marked a no-show or cancelled
@@ -234,24 +237,20 @@ def days_around(start: datetime.datetime) -> list[str]:
     return [(d + datetime.timedelta(days=k)).isoformat() for k in (-1, 0, 1)]
 
 
-def label_of(name: str, party: int, deposit) -> str:
-    """The check's label: the booking's number and its size, and its deposit when it took one. Never a name."""
-    text = f"{name} · {party}"
-    try:
-        amount = float(deposit or 0)
-    except (TypeError, ValueError):
-        amount = 0
-    if amount > 0:
-        text += f" · deposit {amount:.2f}"
-    return text[:TEXT_MAX]
+def label_of(name: str, party: int, deposit: bool) -> str:
+    """The check's label: the booking's number and its size, and that a deposit was taken. Never a name, and never an amount: what
+    the guest paid on the deposit's sale may have settled an older bill too, and the till shows what is left as *Money on file*. A till
+    lists labels only where a table has two checks, so Seat's answer says it too (``TELL``)."""
+    return (f"{name} · {party}" + (" · deposit on file" if deposit else ""))[:TEXT_MAX]
 
 
-def seat_request(store: str, register: str, key: str, place: str, name: str, party: int, deposit=None) -> dict:
+def seat_request(store: str, register: str, key: str, place: str, name: str, party: int, deposit: bool = False, alone: bool = False) -> dict:
     """The one call that opens the party's check, sent exactly so again on a retry (the door returns its first answer
     for the same key and arguments; other arguments are refused). No server (the first till to write serves it), no
-    customer (the guest's details stay in the shop)."""
+    customer (the guest's details stay in the shop). ``alone``: the door refuses it when a phone's order has opened the table's check
+    meanwhile, so the table never has two."""
     return {"store": store, "pos_profile": register, "key": key, "place": place, "covers": party,
-            "label": label_of(name, party, deposit), "source": SOURCE, "source_ref": name[:TEXT_MAX]}
+            "label": label_of(name, party, deposit), "source": SOURCE, "source_ref": name[:TEXT_MAX], **({"only_if_free": True} if alone else {})}
 
 
 def place_busy(floor: dict, place: str) -> bool:
@@ -262,17 +261,52 @@ def place_busy(floor: dict, place: str) -> bool:
     return False
 
 
+def only_check(floor: dict, place: str) -> str:
+    """The place's one open check that nobody is paying, else ``""``."""
+    for p in (floor or {}).get("places") or []:
+        if isinstance(p, dict) and p.get("place") == place:
+            checks = [c for c in p.get("checks") or [] if isinstance(c, dict)]
+            if len(checks) == 1 and checks[0].get("status") != "paying":
+                return checks[0].get("check") or ""
+    return ""
+
+
+def from_a_phone(check: dict, now: datetime.datetime | None) -> datetime.datetime | None:
+    """When a guest's phone opened this check, if it did within ``SAT_DOWN`` minutes of ``now`` (both the site's clock)."""
+    opened = stamp((check or {}).get("opened_at"))
+    if (check or {}).get("source") != PHONE or opened is None or now is None:
+        return None
+    return opened if now - opened <= datetime.timedelta(minutes=SAT_DOWN) else None
+
+
+def ask_words(where: str, opened: datetime.datetime, covers: int) -> str:
+    """The first press: only the host can see whose check it is. The second press finds these words on the record and keeps it."""
+    return (f"{where} has a check that a phone opened at {opened:%H:%M}, for {covers}. If it is this party's, press Seat again to keep it. "
+            "If not, seat the party at another table.")
+
+
+def kept_words(opened: datetime.datetime, party: int, covers: int, deposit: bool) -> str:
+    """What the host does with a check that a phone had opened. ``opened``: the store's clock."""
+    text = f"Its check was opened from a phone at {opened:%H:%M}."
+    if covers != party:
+        text += f" At a till, press Change the guests on it: it says {covers}, not {party}."
+    if deposit:
+        text += TELL
+    return text
+
+
 def deposit_note(rule: str, deposit_sale: str, amount, cancelled: bool = False) -> str:
-    """What the store's rule says to do with a no-show's (or a cancellation's) deposit. The app moves no money."""
+    """What the store's rule says to do with a no-show's (or a cancellation's) deposit. The app moves no money. ``amount``: all the
+    guest paid on that sale, never called the deposit: one payment may settle an older bill too, and only the rest is the deposit."""
     if not deposit_sale:
         return ""
     try:
         sum_ = f"{float(amount or 0):.2f}"
     except (TypeError, ValueError):
         sum_ = str(amount)
-    on_file = f"The deposit ({deposit_sale}, {sum_}) is on the guest's money on file."
+    paid = f"The guest paid {sum_} on {deposit_sale}: the deposit, and any bill it settled."
     if cancelled:
-        return on_file + " Return it or keep it as your booking terms say."
+        return paid + " Return or keep the deposit as your booking terms say."
     if (rule or "").startswith("Return"):
-        return on_file + " Your store's rule is to return it: pay it back to the guest from there."
-    return on_file + " Your store's rule is to keep it: your accountant books it to income from there."
+        return paid + " Your store returns the deposit from the guest's money on file."
+    return paid + " Your store keeps the deposit: your accountant books it to income."

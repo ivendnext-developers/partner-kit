@@ -8,8 +8,8 @@ library only).
     POST /bil/fulfil         the till's call once the sale is paid (extension point *fulfil*): ``issue`` pays the biller,
                              ``void`` asks for the money back before the line is refunded
     POST /bil/setup          the button **Set up and check** on a *Biller*
-    a schedule ``pass`` (every 15 minutes): payments a till stopped asking for, queries head office answered, each biller's
-                             readiness, *Bills by day*; each night at two on the site's clock, the payments against the sales
+    a schedule ``pass`` (every 15 minutes): payments a till stopped asking for, queries head office answered (a sale that
+                             was cancelled in Desk among them), each biller's readiness, *Bills by day*; each night at two on the site's clock, the payments against the sales
     GET  /health             200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
 
@@ -430,9 +430,16 @@ class Payment:
             return self.close(rec, was_paid=True)
         return {**rec, "says": bills.KEPT_FOR_GOOD if mark == bills.KEEPS else bills.KEPT_ASK}
 
-    def close(self, rec: dict, was_paid: bool) -> dict | None:
+    def close(self, rec: dict, was_paid: bool, **more) -> dict | None:
         day = rec.get("paid_day")
-        return save(self.door, bills.PAYMENT, rec, {"state": bills.CANCELLED, **({"paid_day": day or self.today, "back_day": self.today} if was_paid or day else {})})
+        return save(self.door, bills.PAYMENT, rec, {"state": bills.CANCELLED, **({"paid_day": day or self.today, "back_day": self.today} if was_paid or day else {}), **more})
+
+    def called_off(self, sale: str) -> bool:
+        """Was the sale cancelled in Desk? Asked only as a query is made; no answer says nothing."""
+        try:
+            return bool(self.door.rows("POS Invoice", ["name"], [["name", "=", sale], ["docstatus", "=", 2]], "name asc", 1))
+        except TenantError:
+            return False
 
     def query(self, rec: dict, why: str, reference: str = "") -> dict:
         """The payment's query of one kind, read or made. The service never moves it: its steps are people's."""
@@ -445,6 +452,8 @@ class Payment:
         if not got:
             told = reference or rec.get("biller_reference") or ""
             says = f"It has the payment, under its reference {told}." if told else "Nothing clear since the sale."
+            if why == bills.REFUND and self.called_off(rec["sale"]):
+                says += bills.OFF_IN_DESK
             try:
                 got = self.door.insert(bills.QUERY, {"asked_about": about, "payment": rec["name"], "why": bills.WHY[why], "biller": rec["biller"], "store": rec.get("store"), "sale": rec.get("sale"),
                                                      "amount": rec["amount"], "currency": rec["currency"], "last_four": rec["last_four"], "asked_on": self.now.strftime(bills.STAMP), "service_said": says})
@@ -512,8 +521,13 @@ class Pass:
     def count(self, what: str) -> None:
         self.did[what] = self.did.get(what, 0) + 1
 
+    def cancelled(self, sales) -> set:
+        """Those of ``sales`` that were cancelled."""
+        return {s["name"] for s in named(self.door, "POS Invoice", ["name"], "name", sales, ["docstatus", "=", 2])}
+
     def quarter(self) -> None:
         self.finish()
+        self.called_off()
         ticked = [i["name"] for i in self.door.rows("Item", ["name"], [[bills.TICK, "=", 1]], "name asc")]      # before the billers: one added since has its item
         found = billers_of(self.door)
         self.missed({b["item"]: str(b["creation"]) for b in found.values() if b["item"] in ticked})
@@ -567,7 +581,7 @@ class Pass:
         """The payments a till stopped asking for: paid, or given back, as soon as the biller answers. In no order: a few that wait
         long must not stand before the rest at every pass."""
         waiting = payments(self.door, ["state", "in", [bills.POSTING, bills.CANCEL_ASKED]], ["modified", "<", self.ago(STILL_S)])
-        gone = {s["name"] for s in named(self.door, "POS Invoice", ["name"], "name", {r["sale"] for r in waiting}, ["docstatus", "=", 2])}
+        gone = self.cancelled({r["sale"] for r in waiting})
         silent: dict = {}
         random.shuffle(waiting)
         for rec in waiting:
@@ -615,6 +629,16 @@ class Pass:
             if rec and rec["state"] == bills.CANCELLED and not gone:
                 save(self.door, bills.PAYMENT, rec, {"needs_look": 1, "what_differs": bills.OWED_BACK})
 
+    def called_off(self) -> None:
+        """A sale cancelled in Desk asks the biller once, and no cashier presses **Cancel code** for it again: when head office then
+        records that the biller does not have the payment, it closes here. A sale that stands waits for that press."""
+        said = {q["payment"] for q in self.door.rows(bills.QUERY, ["payment"], [["why", "=", bills.WHY[bills.REFUND]], ["finished_as", "=", bills.MONEY_BACK], ["modified", ">=", self.day(DAYS_BACK)]], "name asc")}
+        kept = [r for part in chunks(said) for r in payments(self.door, ["name", "in", part], ["state", "=", bills.PAID])]
+        gone = self.cancelled({r["sale"] for r in kept})
+        for rec in kept:
+            if rec["sale"] in gone and self.bill.close(rec, was_paid=True, needs_look=0, what_differs=""):
+                self.count("closed_with_its_sale")
+
     def late(self) -> None:
         """A payment the biller took after it was closed, and head office says it keeps: it counts as paid."""
         kept = {q["payment"]: q for q in self.door.rows(bills.QUERY, ["payment", "biller_reference"], [["why", "=", bills.WHY[bills.LATE]], ["finished_as", "=", bills.KEEPS]], "name asc")}
@@ -646,7 +670,7 @@ class Pass:
         rows = {r["name"]: r for more in ([["sale_day", ">=", self.day(NIGHT_DAYS)]], [["needs_look", "=", 1]])
                 for r in payments(self.door, ["line", "is", "set"], ["state", "in", [bills.PAID, *bills.CLOSED]], *more)}
         sales = {r["sale"] for r in rows.values()}
-        gone = {s["name"] for s in named(self.door, "POS Invoice", ["name"], "name", sales, ["docstatus", "=", 2])}
+        gone = self.cancelled(sales)
         back = {r["line"] for r in named(self.door, "POS Invoice", ["name", "items.pos_invoice_item as line"], "return_against", sales, ["docstatus", "=", 1], ["is_return", "=", 1])}
         for r in rows.values():
             returned = r["sale"] in gone or r["line"] in back
