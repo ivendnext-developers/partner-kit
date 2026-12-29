@@ -154,7 +154,7 @@
      "fieldtype": "Table",
      "label": "Rates",
      "options": "PP GLD Gold Rate Line",
-     "description": "Type every rate, then save. Confirm appears within a minute, once each rate is checked. If it has not after five minutes, refresh the page, then see the guide. Type each rate the way your tills ring prices: with tax if your prices include tax, without it if tax is added at the till."
+     "description": "Type every rate, then save. Within a minute, What to do says what to look at, or Confirm appears. If neither has after five minutes, refresh the page, then see the guide. Type each rate the way your tills ring prices: with tax if your prices include tax, without it if tax is added at the till."
     },
     {
      "fieldname": "change_is_right",

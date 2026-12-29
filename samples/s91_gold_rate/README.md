@@ -95,7 +95,7 @@ python3 service/app.py --pass service/.env.local    # every minute
 - **A purity's first rate no longer passes unseen.** With no last rate to compare it with, 7.25 typed for 72.50 was offered for **Confirm**, on the first day and each time a purity was added, and a coin of 740.00 sold at 87.50. The record now says that there is nothing to compare it with and what one real item would sell at, and asks for the tick *This change is right*. It also says so when the rate is more than one twentieth from what the record's finest other rate makes it by the karats in their names (22K is 22/24 of 24K: `beside` in `gold.py`). That is a hint: every first rate asks for the tick.
 - **A rate of today that is being corrected is held against the last rate before today,** not against the slip in it (`last` in `service/app.py`). Putting a slip right took a tick, and gold went on selling at the wrong price until somebody found it. On a purity's first day there is no earlier rate, so its correction asks for the tick as its first rate did. ⚠ After a true jump of more than one twentieth, a second change on the same day asks for the tick again.
 - A rate already checked by the version before stays checked.
-- **Manifest 0.1.1:** the help under *This change is right* says to tick it when *What to do* asks. In a copy, take `gold.py`, `service/` and `tests/` again, and that one line of the manifest. The service works with the manifest you have.
+- **Manifest 0.1.1:** the help under **Rates** and under *This change is right* says to look at *What to do*. In a copy, take `gold.py`, `service/` and `tests/` again, and those two lines of the manifest. The service works with the manifest you have.
 
 ### 0.1.3
 
