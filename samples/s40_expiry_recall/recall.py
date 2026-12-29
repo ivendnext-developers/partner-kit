@@ -36,7 +36,7 @@ CLASSES = ("Class I", "Class II", "Class III")
 DEPTHS = ("Consumer", "Retail", "Wholesale")
 WITNESS = ("Items with a listed schedule", "Every disposal", "No disposal")
 NO_WITNESS = "No disposal"            # the rule until a chain chooses one
-DEFAULT_SCHEDULE_FIELD = "pp_rxc_schedules"    # Pharmacy counter rules' table of schedules on Item
+DEFAULT_SCHEDULE_FIELD = "pp_rxc_schedules"    # Pharmacy counter's table of schedules on Item
 
 
 def use_prefix(prefix: str):
@@ -610,7 +610,7 @@ class NoScheduleField(Exception):
 
 def schedules_of(item_doc: dict, field: str, on: datetime.date | None) -> list[str]:
     """The item's schedules on ``on``: the field may be a table of rows (``schedule``, optional ``effective_from``;
-    Pharmacy counter rules') or a field naming one schedule. ``NoScheduleField`` when the item carries no such field."""
+    Pharmacy counter's) or a field naming one schedule. ``NoScheduleField`` when the item carries no such field."""
     if not isinstance(item_doc, dict) or field not in item_doc:
         raise NoScheduleField(field)
     v = item_doc[field]

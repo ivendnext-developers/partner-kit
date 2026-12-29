@@ -200,13 +200,14 @@ class PageTest(unittest.TestCase):
         steps, got = self.phone([row("a"), row("b")], ("net", "off"), ("photo", 0, "pic"), ("close",), ("photo", 1, "two"), ("net", "on"), ("resend",))
         self.assertEqual((steps[-1]["bar"], steps[-1]["note"], got), ("", "Take the photo again, this phone no longer has it: Pre-opening, a.", [["photo", "b", "two"]]))
 
-    def test_a_photo_on_its_way_is_not_said_to_be_unsent_and_done_waits_for_it(self):
+    def test_a_photo_on_its_way_is_not_said_to_be_unsent_and_never_holds_done(self):
         ready = row("a", result="In order", answer="Yes")
-        steps, got = self.phone([ready, row("b", required=0)], ("net", "slow"), ("photo", 0, "pic"), ("done",), ("net", "on"), ("tap", 1, "Yes"), ("arrive",), ("done",))
-        self.assertEqual([s["bar"] for s in steps], [""] * 7)
-        self.assertEqual((steps[2]["note"], steps[2]["run_hidden"]), ("A photo is still being sent. Tap Done again in a moment.", False))
-        self.assertEqual((steps[4]["left"], got), (["", ""], [["answer", "b", "Yes"], ["photo", "a", "pic"]]))        # another item answered meanwhile
-        self.assertNotIn("being sent", steps[6]["note"])
+        steps, got = self.phone([ready, row("b", required=0)], ("net", "slow"), ("photo", 0, "pic"), ("net", "on"), ("tap", 1, "Yes"), ("arrive",))
+        self.assertEqual([s["bar"] for s in steps], [""] * 5)
+        self.assertEqual((steps[3]["left"], got), (["", ""], [["answer", "b", "Yes"], ["photo", "a", "pic"]]))        # another item answered meanwhile
+        steps, _ = self.phone([ready], ("net", "slow"), ("photo", 0, "pic"), ("net", "on"), ("done",), ("arrive", "off"))        # Done, then the photo fails
+        self.assertEqual((steps[3]["run_hidden"], steps[4]["run_hidden"]), (True, True))
+        self.assertEqual((steps[4]["bar"], steps[4]["note"]), ("1 photo is not sent yet.", "iVendNext did not answer. Tap Send again."))
         steps, _ = self.phone([ready], ("net", "slow"), ("photo", 0, "pic"), ("arrive", "off"))
         self.assertEqual(steps[-1]["bar"], "1 photo is not sent yet.")
         steps, _ = self.phone([ready], ("net", "slow"), ("photo", 0, "pic"), ("close",))                 # closed before the send returned

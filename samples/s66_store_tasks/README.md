@@ -91,7 +91,7 @@ The site opens the page with a context that it signs with the page's secret, and
 - **A figure typed in its box stays there** when a photo of the same item is added, or **Done** tapped, before **Save**.
 - **An answer corrected on a slow line is the one that counts.** The reply to the first tap, or **Send again**, could delete or overwrite the correction. What **Send again** could not save is said at the end.
 - **Send again** on the list of checklists stays there; it opened the checklist. When all has gone, the list shows the new counts.
-- **A photo that could not be sent is counted in *not sent yet*,** and **Send again** sends it. The picture is kept while the page stays open. If the page was closed meanwhile, the count is still there, and **Send again** names the checklist and the question to take the photo again for. A photo on its way is not counted, and **Done** waits for it.
+- **A photo that could not be sent is counted in *not sent yet*,** and **Send again** sends it. The picture is kept while the page stays open. If the page was closed meanwhile, the count is still there, and **Send again** names the checklist and the question to take the photo again for. A photo on its way is not counted until it fails; **Done** does not wait for it, and the list then says that it was not sent.
 - **A night checklist is due the next morning.** *Due by* earlier than *Opens at* is the next day's time (`due_at` in `tsk.py`); until now it was the morning before the checklist opened. The page's list says the day. Checklists opened before the change keep the time they have.
 
 The service alone: the manifest is unchanged. **In a copy of S66,** take `tsk.py` and `service/page.js` again.

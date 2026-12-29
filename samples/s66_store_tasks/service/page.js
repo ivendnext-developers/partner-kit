@@ -431,7 +431,6 @@
     }
     var unsent = unsentWords();
     if (unsent) { note(unsent + " Tap Send again."); return; }
-    if (Object.keys(going).length) { note("A photo is still being sent. Tap Done again in a moment."); return; }
     var store = run.store || state.store;
     var done = run.template + " is done. Your answers are saved, and your supervisor can see them.";
     if (store) openStore(store, done); else { pickStore(); note(done, true); }
