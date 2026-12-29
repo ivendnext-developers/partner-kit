@@ -83,6 +83,51 @@ class FeeTax(tf.Fee):
         self.says("Delivery fee 25.00 plus 1.25 tax (Zone A). Its total is now 446.25 (was 420.00).", title="Sent to store", level="success")
         self.assertEqual(self.site.tried[1], {"shipping_rule": "", "modified": "2026-10-21 10:00:01.000001"})        # one write, then the rule off
 
+    def test_t25_a_tax_set_since_goes_on_the_goods_and_on_the_fee_in_one_press(self):
+        o = order([{}, {}])
+        for ln in o["items"]:
+            ln["item_tax_template"] = None
+        self.press(o, t=says())
+        self.taxed(total=425.0)                                     # 400.00 + 25.00: no tax was set
+        self.site.taxes = {HOME: {"I0": ("W", {WEST: 5.0}), "I1": ("W", {WEST: 5.0})}}
+        self.press(again=True)
+        self.taxed((WEST, 1.25), total=446.25)
+        self.says("Its total is now 446.25 (was 425.00).", "Delivery fee 25.00 plus 1.25 tax (Zone A).", title="Sales tax added", level="warning")
+        self.press(again=True)
+        self.taxed((WEST, 1.25), total=446.25)
+
+    def test_t26_the_tax_typed_as_an_amount_beside_a_fee_is_named_as_one(self):
+        o = order([{}, {}], rows=[fixed(20.0, "VAT", account_head="VAT - S")])
+        for ln in o["items"]:
+            ln["item_tax_template"] = None
+        self.press(o, t=says())
+        self.says("It also carries VAT 20.00: delete it if it is a delivery fee too. ")
+        self.site.taxes = {HOME: {"I0": ("W", {WEST: 5.0}), "I1": ("W", {WEST: 5.0})}}
+        self.press(again=True)
+        self.says("It also carries VAT 20.00: delete it if it is a delivery fee too, or this tax typed by hand.")
+        for t, words in ((tf.tree(Cairo="Off"), "It carries VAT 20.00: check that it is the right delivery fee, and not this tax typed by hand"), (tf.tree(Giza=A), "and not this tax typed by hand")):
+            o = order([{}, {}], rows=[fixed(20.0, "VAT", account_head="VAT - S")], at=HOME)      # the fee's rule is off; no rule covers the district
+            for ln in o["items"]:
+                ln["item_tax_template"] = None
+            self.press(o, t=t, taxes={HOME: {"I0": ("W", {WEST: 5.0}), "I1": ("W", {WEST: 5.0})}})
+            self.says(words)
+
+    def test_t28_a_rule_the_site_refuses_while_the_tax_goes_on(self):
+        o = order([{}, {}], rows=[fixed(20.0, "VAT", account_head="VAT - S")], at=HOME)
+        for ln in o["items"]:
+            ln["item_tax_template"] = None
+        self.press(o, t=says(), no_rule=True, taxes={HOME: {"I0": ("W", {WEST: 5.0}), "I1": ("W", {WEST: 5.0})}})
+        self.assertEqual(self.o["grand_total"], 440.0)              # the goods' tax is on it all the same: 400.00 + 20.00 + the typed 20.00
+        self.says("would not take the rule Zone A", "or this tax typed by hand")
+
+    def test_t27_what_the_caller_must_hear_is_never_cut(self):
+        o = order([{}, {}], rows=[fixed(150.0, "Installation of the washing machine", account_head="Fitting - S")], at=HOME)
+        for ln in o["items"]:
+            ln["item_tax_template"] = None
+        self.press(o, t=says(), taxes={HOME: {"I0": ("W", {WEST: 5.0}), "I1": ("W", {WEST: 5.0})}})
+        self.assertLessEqual(len(self.said["body"]), 280)
+        self.says("Its total is now 596.25 (was 550.00). If this customer owes none, delete the tax rows.")
+
     def test_t2_pressed_again_the_tax_is_on_it_once(self):
         self.press(order([{WEST: 5.0}, {WEST: 5.0}]), t=says())
         first = self.rows()
