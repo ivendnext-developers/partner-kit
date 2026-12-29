@@ -12,7 +12,11 @@ One record a day, named by its day, so iVendNext refuses a second. It has a row 
 
 A person never confirms a figure the service has not seen. The service writes on each row the purity and the rate it checked, at permission level 1, where only the app's role writes. The condition on **Confirm** compares them with what the row says now, and the number of rows with the number checked. A figure changed after the check takes **Confirm** away at that same save, with no wait for the service. **Compare the figures, never who saved the record last:** a retailer who adds a step of their own before *Confirmed* saves the record under their own name.
 
-The service leaves a rate out of the check when it is blank or 0, when its purity is on two rows, or when it is more than one twentieth away from the last confirmed rate. A person can pass that last one with a tick, after the record has named the figure. The tick passes no other figure, and the service takes it off at every check.
+The service leaves a rate out of the check when it is blank or 0, when its purity is on two rows, when it is more than one twentieth away from the last confirmed rate, or when it is the purity's first and there is no last one. A person can pass those last two with a tick, after the record has named the figure. The tick passes no other figure, and the service takes it off at every check.
+
+**A first figure needs a check of its own.** A comparison with the last one says nothing on the first day, nor for a purity added later, and that is when a slip is likeliest. So the record says what one real item would sell at, and asks for the tick: 87.50 for a coin that sells at 740.00 is seen at once. It also holds the rate against the record's finest other one by the karats in their names, as a hint.
+
+**Hold a correction against the last rate before that day,** never against the figure being corrected. Otherwise putting a slip right looks like a far change, and the slip stands until somebody finds the tick.
 
 **Correct** on today's rate leaves the prices as they are until the corrected rate is confirmed: gold goes on selling. **Correct** on a later day's rate ends the prices written for that day.
 
