@@ -3,7 +3,7 @@
  "app": "pp_gld",
  "prefix": "PP GLD",
  "title": "Gold-rate pricing",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "Gold priced from the day's gold rate. Head office types the day's rate for each purity and confirms it; the app's service then writes each gold item's price for that day only (rate × weight + making charge, on the price lists you name). Two checks at Pay keep a gold line from selling at any other price at a connected till: one asks the service, and one runs on the till, offline too, and refuses a line with no price at all. Both arrive switched on at every till. The steps before a rate is confirmed are the retailer's to change.",
  "allowed_urls": [
@@ -154,7 +154,7 @@
      "fieldtype": "Table",
      "label": "Rates",
      "options": "PP GLD Gold Rate Line",
-     "description": "Type every rate, then save. Confirm appears within a minute, once each rate is checked. If it has not after five minutes, refresh the page, then see the guide. Type each rate the way your tills ring prices: with tax if your prices include tax, without it if tax is added at the till."
+     "description": "Type every rate, then save. Within a minute, What to do says what to look at, or Confirm appears. If neither has after five minutes, refresh the page, then see the guide. Type each rate the way your tills ring prices: with tax if your prices include tax, without it if tax is added at the till."
     },
     {
      "fieldname": "change_is_right",
@@ -162,7 +162,7 @@
      "label": "This change is right",
      "no_copy": 1,
      "depends_on": "eval:doc.says || doc.change_is_right",
-     "description": "Tick it only when you are told a rate is far from the last one and the rate is right. Then save."
+     "description": "Tick it only when What to do asks for it and the rate is right. Then save."
     },
     {
      "fieldname": "sec_says",

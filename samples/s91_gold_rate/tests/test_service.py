@@ -38,9 +38,11 @@ class Quiet(unittest.TestCase):
         self.assertLessEqual(len(answer["reason"]), 140)
 
 
-def shop(**kw):
-    """A jeweller before the first rate: old prices, and items the app cannot price."""
+def shop(last=None, **kw):
+    """A jeweller before the first rate: old prices, and items the app cannot price. ``last``: with a rate confirmed on an earlier day."""
     w = World(**kw)
+    if last:
+        w.store.put("gold|shop", {"last": last, "looked_back": 1})
     s = w.site
     s.item("COIN", 10, "24K", 15, price=700, uoms={"Box": 10})
     s.item("RING", 4.375, "22K", 40, price=350)
@@ -50,14 +52,22 @@ def shop(**kw):
     return w
 
 
+LAST = {"24K": "72", "22K": "66"}
+
+
 class DayTest(Quiet):
     def test_the_first_morning(self):
         w = shop()
         w.site.rate([("24K", 72.5), ("22K", 66.4)])
         self.assertFalse(w.site.offered())                      # nobody confirms what the service has not checked
         w.go()
+        self.assertFalse(w.site.offered())                      # nor a first rate, until the person has looked at a price and ticked
+        self.assertEqual(w.rec()["says"], "24K has no rate from an earlier day to compare 72.5 with. BAR would sell at 3,625.00.\n22K has no rate from an earlier day to compare 66.4 with. RING would sell at 330.50.\n"
+                         "If all these rates are right, tick This change is right and save. If not, fix the figure and save.")
+        w.site.rate([("24K", 72.5), ("22K", 66.4)], tick=1)
+        w.go()
         self.assertTrue(w.site.offered())
-        self.assertEqual([(r["items"], r["words"]) for r in w.rec()["rates"]], [(2, "The first rate"), (1, "The first rate")])
+        self.assertEqual([(r["items"], r["words"]) for r in w.rec()["rates"]], [(2, "The first rate, said to be right"), (1, "The first rate, said to be right")])
         self.assertEqual(w.rec()["progress"], "At these rates: BAR 3,625.00, RING 330.50.")
         self.assertEqual((w.site.rings("COIN"), w.site.rings("RING")), (700, 350))      # nothing moves before the yes
         self.assertEqual(w.pay(("COIN", 1), ("TEA", 1)), gold.ALLOW)
@@ -76,7 +86,7 @@ class DayTest(Quiet):
 
     def test_no_item_stands_at_nothing_at_any_moment(self):
         for at in ("first", "second", "correction", "tomorrow first"):
-            w = shop()
+            w = shop(LAST)
             if at != "first":
                 w.morning(offset=1 if at == "tomorrow first" else 0)
             if at == "second":
@@ -96,7 +106,7 @@ class DayTest(Quiet):
 
     def test_a_pass_cut_at_any_call_is_finished_by_the_next(self):
         for n in range(60):
-            w = shop()
+            w = shop(LAST)
             w.site.rate([("24K", 72.5), ("22K", 66.4)])
             w.go()
             w.site.press("Confirm")
@@ -176,7 +186,7 @@ class DayTest(Quiet):
         self.assertEqual((w.site.rings("COIN"), w.site.rings("COIN", on=w.site.day(1)), w.site.rings("COIN", on=w.site.day(9))), (740.0, 755, 755))
 
     def test_correct_keeps_todays_prices_until_the_next_yes(self):
-        w = shop()
+        w = shop(LAST)
         w.morning()
         w.site.press("Correct")
         w.go()
@@ -195,6 +205,81 @@ class DayTest(Quiet):
         w.site.press("Confirm")                                                      # nothing changed
         w.go()
         self.assertEqual((w.site.rings("COIN"), w.did["written"]), (745.0, 0))
+
+    def test_a_slip_of_the_first_day_and_its_correction(self):
+        w = shop()
+        w.site.rate([("24K", 7.25)])
+        w.go()
+        self.assertEqual((w.site.offered(), w.rec()["progress"] or ""), (False, ""))
+        self.assertIn("BAR would sell at 362.50.", w.rec()["says"])
+        w.site.rate([("24K", 72.5)], tick=1)                                         # mended and ticked in one save: this figure was not shown yet
+        w.go()
+        self.assertFalse(w.site.offered())
+        w.site.rate([("24K", 7.25)], tick=1)
+        w.go()
+        self.assertFalse(w.site.offered())                                           # back to the slip: shown again, not passed
+        w.site.rate([("24K", 7.25)], tick=1)
+        w.go()
+        w.site.press("Confirm")
+        w.go()
+        self.assertEqual(w.site.rings("COIN"), 87.5)
+        w.site.press("Correct")
+        w.site.rate([("24K", 72.5)])
+        w.go()
+        self.assertFalse(w.site.offered())                                           # still the first day: nothing confirmed before it
+        self.assertTrue(w.rec()["says"].startswith("24K has no rate from an earlier day to compare 72.5 with. BAR would sell at 3,625.00."))
+        w.site.rate([("24K", 72.5)], tick=1)
+        w.go()
+        w.site.press("Confirm")
+        w.go()
+        self.assertEqual((w.site.rings("COIN"), w.pay(("COIN", 1))), (740.0, gold.ALLOW))
+
+    def test_a_slip_put_right_the_same_day_needs_no_tick(self):
+        w = shop(LAST)
+        w.site.rate([("24K", 725), ("22K", 66.4)])
+        w.go()
+        w.site.rate([("24K", 725), ("22K", 66.4)], tick=1)
+        w.go()
+        w.site.press("Confirm")
+        w.go()
+        self.assertEqual(w.site.rings("COIN"), 7265.0)
+        w.site.press("Correct")
+        w.site.rate([("24K", 72.5), ("22K", 66.4)])
+        w.go()
+        self.assertEqual((w.site.offered(), w.rec()["rates"][0]["last_rate"], w.rec()["rates"][0]["words"]), (True, 72, "Up 0.69%"))
+        w.site.rate([("24K", 720), ("22K", 66.4)])                                   # a figure near the slip is as far as the slip was
+        w.go()
+        self.assertFalse(w.site.offered())
+        w.site.rate([("24K", 72.5), ("22K", 66.4)], offset=1)                        # tomorrow is held against today's confirmed rate
+        w.go()
+        self.assertIn("24K is about a tenth of the last confirmed rate, 725.", w.rec(1)["says"])
+
+    def test_a_purity_added_later(self):
+        w = shop()
+        w.morning()
+        w.site.tick(86400)
+        w.site.item("BAND", 2, "18K", 10)
+        w.go()
+        w.site.rate([("24K", 73), ("22K", 66.4), ("18K", 543)])
+        w.go()
+        self.assertFalse(w.site.offered())
+        self.assertEqual(w.rec()["says"], "18K has no rate from an earlier day to compare 543 with. It is about ten times 54.75, which this record's 24K rate makes it. BAND would sell at 1,096.00.\n"
+                         "If 543 is right, tick This change is right and save. If not, fix the figure and save.")
+        self.assertEqual(w.rec()["progress"], "At these rates: BAR 3,650.00, RING 330.50.")
+        w.site.rate([("24K", 73), ("22K", 66.4), ("18K", 54.3)])
+        w.go()
+        self.assertEqual((w.site.offered(), w.rec()["says"].split("\n")[0]), (False, "18K has no rate from an earlier day to compare 54.3 with. BAND would sell at 118.60."))
+        w.site.rate([("24K", 73), ("22K", 66.4), ("18K", 54.3)], tick=1)
+        w.go()
+        self.assertEqual((w.site.offered(), w.rec()["rates"][2]["words"]), (True, "The first rate, said to be right"))
+
+    def test_a_rate_checked_by_the_service_before_this_version_stands(self):
+        w = shop()
+        rec = w.site.rate([("24K", 72.5)])
+        rec["rates"][0].update(checked_rate=72.5, checked_purity="24K")
+        rec["checked_rows"] = 1
+        w.go()
+        self.assertTrue(w.site.offered())
 
     def test_a_later_day_is_written_at_once_and_taken_back_whole(self):
         w = shop()
@@ -248,13 +333,13 @@ class DayTest(Quiet):
         self.assertEqual((w.site.rings("COIN"), w.rec()["says"]), (0, A.CHANGED))
 
     def test_the_far_figure_the_tick_and_a_quick_second_save(self):
-        w = shop()
+        w = shop(LAST)
         w.morning()
         w.site.press("Correct")
         w.site.rate([("24K", 725), ("22K", 66.4)])
         w.go()
         self.assertFalse(w.site.offered())
-        self.assertIn("24K is about ten times the last confirmed rate", w.rec()["says"])
+        self.assertIn("24K is about ten times the last confirmed rate before today, 72.", w.rec()["says"])
         w.site.rate([("24K", 725), ("22K", 66.4)], tick=1)
         w.go()
         self.assertEqual((w.site.offered(), w.rec()["change_is_right"]), (True, 0))
@@ -270,7 +355,7 @@ class DayTest(Quiet):
     def test_a_save_that_crosses_the_services_own_is_kept(self):
         """The keeper saves another figure at each call of the pass in turn: it is never put back, and is checked at the next pass."""
         for n in range(40):
-            w = shop()
+            w = shop(LAST)
             w.morning()
             w.site.press("Correct")
             w.site.edit("RING", weight_per_unit=4.5)                                 # so that the pass writes prices, and the record more than once:
@@ -291,7 +376,7 @@ class DayTest(Quiet):
         self.assertGreaterEqual(left[0], 0, "more calls than the loop reaches")
 
     def test_a_correction_in_the_middle_of_the_write(self):
-        w = shop()
+        w = shop(LAST)
         for i in range(100):
             w.site.item(f"R{i:03d}", 1 + i, "24K")
         w.morning()
@@ -341,7 +426,7 @@ class DayTest(Quiet):
 
     def test_a_long_write_goes_on_at_the_next_pass(self):
         """The function's time ends before the write does: every call takes a second here, and a pass has 60."""
-        w = shop()
+        w = shop(LAST)
         for i in range(400):
             w.site.item(f"R{i:03d}", 1, "24K")
         w.site.rate([("24K", 72.5), ("22K", 66.4)])
@@ -363,7 +448,7 @@ class DayTest(Quiet):
         self.assertEqual(w.rec()["progress"], "No item to price: set Gold purity and Weight Per Unit, in grams, on your gold items.")
 
     def test_a_rate_confirmed_while_the_settings_are_wrong(self):
-        w = shop()
+        w = shop(LAST)
         w.morning()
         w.site.press("Correct")
         w.site.rate([("24K", 73), ("22K", 66.4)])
@@ -403,7 +488,7 @@ class DayTest(Quiet):
 class ItemTest(Quiet):
     def setUp(self):
         super().setUp()
-        self.w = shop()
+        self.w = shop(LAST)
         self.w.morning()
 
     def test_a_changed_item_is_priced_again_today_and_tomorrow(self):

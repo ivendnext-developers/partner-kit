@@ -412,10 +412,10 @@ class Pass:
         return set(self.book["back"])
 
     def last(self, on: str) -> dict[str, Decimal]:
-        """The last confirmed rate of each purity, for a rate dated ``on``."""
+        """The last rate of each purity confirmed for a day before ``on``: a rate being corrected is never measured against the slip in it."""
         out = dict(self.book.get("last") or {})
         for d in sorted(self.days):
-            if d <= on:
+            if d < on:
                 out.update(self.days[d]["rates"])
         return {p: Decimal(r) for p, r in out.items()}
 
@@ -428,7 +428,8 @@ class Pass:
             if r["day"] < self.today:
                 self.put(r, {"says": "This day is past: its prices are not changed. Add a Gold rate for today."})
                 continue
-            body = gold.check(r, self.last(r["day"]), self.book.get("count") or {})
+            costs = {} if self.terms.stop else self.costs({x["purity"]: gold.dec(x["rate"]) for x in r["rates"] if x.get("purity") and gold.dec(x["rate"]) > 0})
+            body = gold.check(r, self.last(r["day"]), self.book.get("count") or {}, costs, r["day"] in self.days)
             says = body.pop("problems")
             if self.terms.stop:
                 says, body = [self.terms.stop], {"checked_rows": 0, "rates": [{**x, "checked_rate": 0, "checked_purity": ""} for x in body["rates"]]}
@@ -437,22 +438,24 @@ class Pass:
                 says.append(KEEPS.format(at=now["at"]))
             elif r["day"] in self.book["taken_back"]:
                 says.append("The prices written for this day were taken back.")
-            self.put(r, {**body, "says": "\n".join(says), "progress": self.sample(body["rates"])})
+            shown = [costs[p] for p in (x["checked_purity"] for x in body["rates"]) if p in costs]
+            self.put(r, {**body, "says": "\n".join(says), "progress": "At these rates: " + ", ".join(f"{c} {price:,}" for c, price in shown) + "." if shown else ""})
 
-    def sample(self, rows: list[dict]) -> str:
-        """One item of each checked purity at its rate: a real price to look at before the yes."""
+    def costs(self, rates: dict[str, Decimal]) -> dict[str, tuple[str, Decimal]]:
+        """One item of each purity, and its price at the rate typed: a real price to look at before the yes."""
         first: dict = {}
         for c, e in sorted(self.entries().items()):
             if not e.get("why"):
                 first.setdefault(e["purity"], c)
-        rates = {r["checked_purity"]: gold.dec(r["checked_rate"]) for r in rows if r["checked_purity"] in first}
+        rates = {p: rate for p, rate in rates.items() if p in first}
         items = self.items([first[p] for p in rates]) if rates else {}
-        shown = {}
+        out = {}
         for p, rate in rates.items():
             item = items.get(first[p])
-            if item and item.purity == p and not item.why_not():
-                shown[item.code] = gold.prices(rate, item, self.terms).get(item.stock)
-        return "At these rates: " + ", ".join(f"{c} {price:,}" for c, price in shown.items() if price) + "." if any(shown.values()) else ""
+            price = gold.prices(rate, item, self.terms).get(item.stock) if item and item.purity == p and not item.why_not() else None
+            if price:
+                out[p] = (item.code, price)
+        return out
 
     def put(self, rec: dict, body: dict) -> None:
         """Write on a rate what differs from what it holds, unless a person saved it since it was read: a row is sent whole, so

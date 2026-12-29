@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from standin import condition  # noqa: E402 — it puts the sample on the path
 import gold  # noqa: E402
-from test_service import Quiet, shop  # noqa: E402
+from test_service import LAST, Quiet, shop  # noqa: E402
 
 CHECKED, PUBLISHED = "Area manager checked", "Sent to stores"
 
@@ -28,7 +28,7 @@ class StepsTest(Quiet):
         return {c: w.site.live(c) for c in ("COIN", "RING", "BAR")}
 
     def test_a_check_before_confirmed(self):
-        w = shop()
+        w = shop(LAST)
         w.site.rate([("24K", 72.5), ("22K", 66.4)])
         w.go()
         self.assertTrue(condition(w.rec()))                                          # their row's condition, copied from Confirm's
@@ -72,7 +72,7 @@ class StepsTest(Quiet):
         self.assertEqual((w.site.rings("COIN"), w.pay(("COIN", 1))), (745.0, gold.ALLOW))
 
     def test_a_state_after_confirmed_leaves_the_rate_in_force(self):
-        w = shop()
+        w = shop(LAST)
         w.morning()
         w.morning((("24K", 73), ("22K", 67)), offset=1)
         for offset in (0, 1):
