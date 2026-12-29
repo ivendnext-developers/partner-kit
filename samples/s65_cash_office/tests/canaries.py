@@ -298,6 +298,8 @@ CANARIES = [
      B + "Collected.test_c18_the_crew_came_the_same_evening_after_the_safe_day_closed"),
     ("nor one handed over after the day closed", C, ' in seen or after(b)]', " in seen]", B + "Collected.test_c19_made_and_taken_the_evening_after_its_safe_day_closed"),
     ("one gone before the day closed was not in its count", C, ' in seen or after(b)]', " in seen or True]", B + "Collected.test_c20_a_bag_gone_before_the_day_closed_is_no_part_of_its_count"),
+    ("unless its banking was only made after", C, " and not taken < closed < str(b.get(\"creation\") or \"\")", "", B + "Collected.test_c21_taken_before_a_day_closed_and_only_typed_in_after"),
+    ("the banking asks which safe day counted a bag", S, "day, later, self.held(door, store, \"\", names, t0))", "day, later, {})", B + "Collected.test_c22_the_day_saved_again_after_a_later_one_counted_the_bag_out"),
     ("a cancelled banking waits for nobody", C, '        if banking_cancelled(b) or not money(', "        if not money(",
      B + "Bagged.test_w2_a_cancelled_banking_is_to_bank_again"),
     ("a site not yet updated is sent no field it lacks", S, ' if cof.SINCE_0_7 in d else {})})', " if True else {})})",

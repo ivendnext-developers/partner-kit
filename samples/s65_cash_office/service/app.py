@@ -538,10 +538,11 @@ class Service:
                                          order_by="creation desc", limit=BANKINGS, timeout=t),
             later=lambda t: door.rows(cof.SAFE, ["name"], [["store", "=", store], ["date", ">", date]], timeout=t),
         )
-        denoms, later, waiting = more["denoms"], {r["name"] for r in more["later"]}, cof.ZERO
-        if cof.bagged(more["bankings"], day, later, {}):
-            held = self.held(door, store, "", [x["name"] for x in more["bankings"] if not cof.banking_cancelled(x) and x.get("safe_day") not in later], t0)
-            waiting = cof.bagged(more["bankings"], day, later, held)
+        denoms, later = more["denoms"], {r["name"] for r in more["later"]}
+        # one gone, and not saved since the day's date, left before the day's count
+        names = [x["name"] for x in more["bankings"] if not cof.banking_cancelled(x) and x.get("safe_day") not in later
+                 and (not cof.banking_gone(x) or str(x.get("modified") or "")[:10] >= date)]
+        waiting = cof.bagged(more["bankings"], day, later, self.held(door, store, "", names, t0))
         notes = cof.notes_of(denoms, b.get("notes") or [], day.get("currency") or "")
         if not notes:
             return {}, NO_NOTES
