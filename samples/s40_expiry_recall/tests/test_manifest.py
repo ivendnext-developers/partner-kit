@@ -131,7 +131,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(q["conditions"], [{"field": "status", "operator": "=", "value": "Blocked"}])
         self.assertEqual(a["Block these batches"]["conditions"], [{"field": "lots", "operator": "is set"}])   # no lot, nothing to block
         self.assertIn("lots(batch)", q["send_fields"])
-        rights = {r["doctype"]: set(r["rights"]) for r in self.m["role_rights"]}
+        rights = {r["doctype"]: set(r["rights"]) for r in self.m["role_rights"] if r["role"] == "PP RCL Integration"}
         for dt in ("Stock Entry", "Serial and Batch Bundle"):
             self.assertLessEqual({"create", "submit"}, rights[dt])
         self.assertIn("read", rights["Warehouse"])
@@ -201,6 +201,17 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(f["price"].get("in_list_view") and f["price"].get("read_only"))
         self.assertIn("After a Mark down, press Refresh to see the new price here.", f["price"]["description"])
         self.assertEqual(f["days_left"].get("in_list_view"), 0)       # said 0, never left out, so an update drops it
+
+    def test_the_recall_officer_alone_can_choose_what_the_forms_ask_for(self):
+        """1.3.12: with this role alone Desk refused the search for a lot, so nobody could put one on a notice."""
+        mine = {r["doctype"]: r["rights"] for r in self.m["role_rights"] if r["role"] == "PP RCL Recall Officer"}
+        self.assertEqual(mine, {"Batch": ["read"], "Warehouse": ["read"]})
+        records = {d["name"]: d for d in self.m["doctypes"]}
+        asked = {f["options"] for name in ("Recall Notice", "Recall Store Progress", "Disposal Record", "Expiry Worklist") for d in [records[f"PP RCL {name}"]]
+                 for f in [x for x in d["fields"] if x["fieldtype"] == "Link"] + [y for x in d["fields"] if x["fieldtype"] == "Table" for y in records[x["options"]]["fields"] if y["fieldtype"] == "Link"]
+                 if not f.get("read_only")}
+        # the site lets every Desk user search items and people by name; the customers' table is the app's own to fill
+        self.assertEqual({dt for dt in asked if not dt.startswith("PP RCL")} - set(mine), {"Item", "Customer", "User"})
 
     def test_the_one_origin_is_the_services(self):
         subs = self.m["extension_subscriptions"]
