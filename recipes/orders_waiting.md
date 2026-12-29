@@ -30,7 +30,7 @@ A store's stock for an item is what its tills may still sell, less what other or
 - what is paid for and to be collected later (*FulFillment* rows), merged but not yet delivered or returned;
 - the parts of sets (*Packed Item*) sold in either way. A part's row does not say how its set was sold, so match it to its line (`parent_detail_docname`).
 
-Take `held_by_tills` from S73's or S35's `service/app.py`: it makes these four reads and is the same in both. Then take away what other Sales Orders hold there: Bin `reserved_qty` beyond the till order lines you follow that are still to hand over (a web or Desk order). Leave out a line collected since your last pass and one whose order is *On Hold*: they reserve nothing, and counted they would make another order's unit look free. The open lines take what is left oldest order first.
+Take `held_by_tills` from S73's or S35's `service/app.py`: it makes these four reads and is the same in both; `till_rows`, beside its call, looks for the sales not yet merged in the last 14 days alone, where a till counts them however old: at a chain with a long history the read takes seconds longer without it, and can outlast a button's wait. Then take away what other Sales Orders hold there: Bin `reserved_qty` beyond the till order lines you follow that are still to hand over (a web or Desk order). Leave out a line collected since your last pass and one whose order is *On Hold*: they reserve nothing, and counted they would make another order's unit look free. The open lines take what is left oldest order first.
 
 ## Change the steps
 

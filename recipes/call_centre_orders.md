@@ -113,7 +113,7 @@ Pressed again, the button says *Already with its store* and changes nothing. Wit
 ## Limits
 
 - **The territory is the customer's.** For an order to another district, change its territory before the press.
-- **The stock is read at the press** (1.2.0): what is on the store's shelf less what submitted orders reserve, what its tills sold that the day's close has not yet booked, and what customers paid for and have not collected. The draft holds nothing until it is submitted, and an order is never split between stores. *Near* is the district tree, not the road distance: at each step out, a region's own store comes before a neighbouring district's, then by the territory's name.
+- **The stock is read at the press** (1.2.0): what is on the store's shelf less what submitted orders reserve, what its tills sold in the last 14 days that the day's close has not yet booked, and what customers paid for and have not collected. The draft holds nothing until it is submitted, and an order is never split between stores. *Near* is the district tree, not the road distance: at each step out, a region's own store comes before a neighbouring district's, then by the territory's name.
 - **A web or marketplace order** that a connector brings in is submitted with the warehouse the connector's settings name, so this button never sees it.
 - **The order must be saved first:** iVendNext reads the saved order, never the form's copy.
 - **Only drafts.** To send a submitted order elsewhere, cancel and amend it.
@@ -129,7 +129,7 @@ Pressed again, the button says *Already with its store* and changes nothing. Wit
 
 ### A store's free stock
 
-If your app decides by what a store has to sell, copy `held_by_tills` from `service/app.py` (sample version 1.3.0). It is the engine's own rule for what a till may still sell, in the record API's list reads. Free stock is the store's Bin row, `actual_qty` less `reserved_qty` (what submitted orders hold), less what the function returns. **At a chain with very many sales,** look for the sales not booked yet from a recent day only, as S74 does (`till_rows` in its `service/app.py`): among a million sales a best-seller's read took over 30 seconds without it, and under one with it.
+If your app decides by what a store has to sell, copy `held_by_tills` from `service/app.py` (sample version 1.3.0). It is the engine's own rule for what a till may still sell, in the record API's list reads. Free stock is the store's Bin row, `actual_qty` less `reserved_qty` (what submitted orders hold), less what the function returns. **At a chain with very many sales,** look for the sales not booked yet from a recent day only, as S35, S73 and S74 do (`till_rows` in their `service/app.py`: the last 14 days): among a million sales a best-seller's read could outlast a button's few seconds without it. A till counts such a sale however old, so a day left open for longer reads as free here.
 
 | At the till | Is it still on the shelf? | Counted by |
 |---|---|---|

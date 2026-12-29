@@ -39,6 +39,7 @@ CCO_PREFIX (default PP CCO; IVENDNEXT CCO for the library's app) · PORT (defaul
 from __future__ import annotations
 
 import concurrent.futures
+import datetime
 import http.client
 import json
 import os
@@ -249,7 +250,12 @@ class Tenant:
         where = [["warehouse", "in", few]] if few else []
         bins = [lambda its=its: self.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"],
                                           [["item_code", "in", its]] + where) for its in parts]
-        got = together(bins + [read for its in parts for read in held_by_tills(self.rows, its, few)])
+        lately = ["posting_date", ">=", (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]
+
+        def till_rows(doctype, fields, filters, **more):
+            return self.rows(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), **more)
+
+        got = together(bins + [read for its in parts for read in held_by_tills(till_rows, its, few)])
         out: dict = {}
         for r in (r for rows in got[:len(bins)] for r in rows):
             out[(r.get("item_code"), r.get("warehouse"))] = route._n(r.get("actual_qty")) - route._n(r.get("reserved_qty"))
@@ -320,6 +326,12 @@ def together(calls: list) -> list:
         return []
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(calls))) as pool:
         return list(pool.map(lambda f: f(), calls))
+
+
+# A till sale not booked yet is normally from a day still open or just closed. Looked for in every sale a chain ever rang, a best-seller's
+# read outlasts the 3 seconds a press gives it (a million sales, bench, 30 Dec); from this many days back it does not. S74's and
+# S73's, word for word (tests hold them together): a defect here is a defect there.
+NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
 
 
 def held_by_tills(rows, items: list, stores: list | None = None) -> list:

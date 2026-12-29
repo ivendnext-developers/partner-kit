@@ -156,6 +156,11 @@ def _chunks(names: list) -> list:
     return out + [part] if part else out
 
 
+# A till sale not booked yet is normally from a day still open or just closed, so it is looked for from this many days back alone, not in
+# every sale the chain ever rang. S35's and S74's, word for word (a test holds them together): a defect here is a defect there.
+NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
+
+
 def held_by_tills(rows, items: list, stores: list | None = None) -> list:
     """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
     the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
@@ -259,7 +264,13 @@ class Service:
         where = [["warehouse", "in", few]] if few else []
         bins = [lambda b=b: door.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"], [["item_code", "in", b]] + where)
                 for b in items]
-        got = self.together(bins + [read for b in items for read in held_by_tills(door.rows, b, few)])
+        lately = ["posting_date", ">=", (datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date()
+                                         - datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]
+
+        def till_rows(doctype, fields, filters, **more):
+            return door.rows(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), **more)
+
+        got = self.together(bins + [read for b in items for read in held_by_tills(till_rows, b, few)])
         return wfs.available([r for rows in got[:len(bins)] for r in rows], [r for rows in got[len(bins):] for r in rows], lines)
 
     def pass_site(self, door) -> dict:
