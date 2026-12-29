@@ -309,7 +309,7 @@ CANARIES = [
     ("a date left as it was is not the day the crew came", C, "(left or (b.get", "(False or (b.get",
      B + "Collected.test_c10_the_same_for_the_bag_of_the_day_before"),
     ("a time somebody typed keeps its date", C, ' and _clock(b.get("handed_over_at")) <= made[11:19]', "", B + "Collected.test_c16_made_and_taken_on_one_day_and_recorded_the_next"),
-    ("a time with no leading 0", C, '.rjust(8, "0")', "", B + "Collected.test_c16_made_and_taken_on_one_day_and_recorded_the_next"),
+    ("a time with no leading 0", C, '.rjust(8, "0")', "", B + "Collected.test_c17_a_time_the_site_sends_with_no_leading_0"),
     ("nor one typed before a day that still held the bag", C, ' or (b.get("name") in seen and on < since)):', "):",
      B + "Collected.test_c15_nor_for_sunday_where_an_older_date_was_typed"),
     ("one another safe day counted never goes out again", C, "        if counted - later:\n            continue\n", "",

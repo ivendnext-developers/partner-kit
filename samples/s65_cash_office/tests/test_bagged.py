@@ -292,6 +292,14 @@ class Collected(Story):
             self.assertEqual((sat["difference"], self.out(sat)), (0.0, [("BANK-0", 2000.0)]))
             self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
 
+    def test_c17_a_time_the_site_sends_with_no_leading_0(self):
+        """The form opened at 9:58, the banking saved at 10:05, and nobody touched the date or the time."""
+        self.till(0, 2000), self.till(1, 1500)
+        self.safe_day(0, 3000.0, opening=1000.0)
+        self.bag(0, 2000).update(creation=f"{date(0)} 10:05:00", handed_over_at="9:58:07")
+        self.crew("BANK-0", 2)
+        self.assertEqual(self.safe_day(1, 4500.0)["difference"], 0.0)
+
     def test_c11_a_wrong_older_date_somebody_typed(self):
         self.weekend()
         self.crew("BANK-0", 3, on=1)
