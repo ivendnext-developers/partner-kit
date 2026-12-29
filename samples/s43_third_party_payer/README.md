@@ -91,6 +91,16 @@ ivn try
 
 ## Versions
 
+### 0.7.3
+
+- **A sale is billed to its payer although its plan member was tidied away before the claim.** A claim links its member and its plan, and iVendNext refuses a link to a record that is not there. So when a clerk deleted, renamed or merged a *Plan member*, or an administrator renamed or deleted a *Payer plan*, after the sale and before **Build claims**, no claim was made: the press said *1 failed*, or, when nothing else was waiting, answered with an error (since 0.1.0). The claim is now made from the sale. A member renamed, or deleted because the customer was enrolled twice, is found again by the end of its number, on the same plan and day. When there is none, the claim has no member and no number, and its *Missing* says how the number ended. A plan that is gone is left empty.
+- **Sales already waiting are claimed at the next press.** The event feed kept them.
+- **A payer whose *Code* was changed is still billed.** The sale names the old code, so the service took it for another service's and never came back to it. It now finds the payer by its customer record. When two payers share that record and the sale's member is gone, or the payer's customer record was changed too, the sale waits and the press names it: rename the payer back to its old code and press **Build claims**. A return whose sale was passed over before 0.7.3 waits in the same way, and for good: its sale has no claim.
+- **Another payer service on the same site keeps its own sales,** also when both use the same payer code. A sale is this app's when its plan member is, or when the site names the same payer service on it as on this app's newest claim. A sale by one of your payer codes that is neither waits, and the press names it.
+- **Build claims names the sales** that it could not claim, and those whose claim has no member number: two of each, and how many more.
+- **What to check once:** if a payer's *Code* was changed before 0.7.3, the sales then waiting were passed over for good. Compare the payer's account with its claims. Change a payer's *Name* rather than its *Code*: the monthly allowance still counts by the code, so it starts again from nothing in the month of the change.
+- The service alone: in a copy, take `service/`, `claims.py` and `tests/` again. The manifest is unchanged.
+
 ### 0.7.2
 
 - **A line sold by the box is covered again, or the payer is not reached.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their stock unit. A line sold in another unit than its price on the plan's list then had no price, so the payer's share was the customer's to pay. A field that does not come back is now a right that is missing: the till says that the payer cannot be reached, and **Test connection** fails.
