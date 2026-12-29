@@ -348,8 +348,8 @@ class Service:
                     rows.setdefault(code, []).extend(xs)
                 if u:
                     units.update(rxrules.conversions_of(u.result()))
-            want = sorted({v["template"] for c, v in items.items() if v["template"] and c not in rows
-                           and v["template"] not in items})
+            # 1.4.6: every variant's template, one with rows of its own too: they never hide its template's class
+            want = sorted({v["template"] for v in items.values() if v["template"] and v["template"] not in items})
         return items, rows, units
 
     def patient(self, shop: dict, ctx: dict, refs: list, ids: list, today=None) -> dict:

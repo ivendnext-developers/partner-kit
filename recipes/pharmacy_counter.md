@@ -79,7 +79,9 @@ the state, so the service that answers presses keeps nothing.
 
 3. **Work out each line's rule.**
    - Read the schedules and item groups once a minute, and the walk-in customers in your every-minute job.
-   - Read the lines' items with `variant_of` and `stock_uom`.
+   - Read the lines' items with `variant_of` and `stock_uom`. Then read the template of every variant the
+     same way, its rows and units too, also where the variant has rows of its own: a limit on one strength must not hide
+     its medicine's class.
    - Read their schedule rows (`GET /api/resource/<PREFIX> Item Schedule?parent=Item`, filtered by `parent`) and units
      (`UOM Conversion Detail`, `parent=Item`).
    - An item's schedules are, per axis, the item's row effective most recently; else its template's; else the nearest
