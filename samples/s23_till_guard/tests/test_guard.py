@@ -66,6 +66,9 @@ class WalkIn(unittest.TestCase):
     def test_off_says_nothing(self):
         self.assertEqual(guard.walk_in_question(context(), guard.settings_of(SETTINGS), True), {"verdict": "allow"})
 
+    def test_an_exchange_the_till_names_is_not_asked(self):
+        self.assertEqual(guard.walk_in_question(dict(context(), exchange_of={"invoice": "S-1", "lines": []}), self.on, True), {"verdict": "allow"})
+
     def test_a_return_is_never_asked(self):
         self.assertEqual(guard.walk_in_question(context(stage="return"), self.on, True), {"verdict": "allow"})
 
@@ -161,6 +164,42 @@ class CheckRules(unittest.TestCase):
         even = context([line(1, "TV", qty=-1, rate=890000), line(2, "TV-2", rate=900000)], stage="return", grand=10000)
         self.assertEqual(guard.on_check(even, self.rules), {"verdict": "allow"})
 
+    def swap(self, back, lines, tax=0, grand=None, **k):
+        """An exchange made from its receipt, as the till names it from release 27.1.0: ``back`` what the goods coming back were sold at."""
+        ctx = context(lines, **k)
+        ctx["exchange_of"] = {"invoice": "S-1", "channel": "pos", "paid_by": ["Cash"], "lines": [dict(line(1, "TV-55", 1, back), qty_milli=-1000, amount_minor=-back)]}
+        if tax:
+            net = ctx["totals"]["grand_minor"]
+            ctx["totals"].update(tax_minor=tax, grand_minor=net + tax)
+        return ctx
+
+    def test_an_exchange_from_its_receipt_is_judged_on_the_difference(self):
+        for new, want in ((600000, "allow"), (620000, "allow"), (300000, "allow"), (1099900, "allow"), (1100000, "approve")):
+            ctx = self.swap(600000, [line(1, "TV-65", 1, new)])
+            self.assertEqual(guard.on_check(ctx, self.rules)["verdict"], want, new)
+            del ctx["exchange_of"]                      # release 26.12.0 does not say it is an exchange
+            self.assertEqual(guard.on_check(ctx, self.rules)["verdict"], "approve" if new >= 500000 else "allow", new)
+
+    def test_the_difference_with_tax_on_top(self):
+        """7,000.00 and 700.00 tax for goods sold at 2,500.00 and 250.00 tax: 4,950.00 to pay, under the 5,000.00; for 2,400.00: 5,060.00."""
+        self.assertEqual(guard.to_pay(self.swap(250000, [line(1, "TV-65", 1, 700000)], tax=70000)), 495000)
+        self.assertEqual(guard.on_check(self.swap(250000, [line(1, "TV-65", 1, 700000)], tax=70000), self.rules), {"verdict": "allow"})
+        self.assertEqual(guard.on_check(self.swap(240000, [line(1, "TV-65", 1, 700000)], tax=70000), self.rules)["verdict"], "approve")
+
+    def test_the_difference_with_tax_inside_the_price(self):
+        ctx = self.swap(250000, [line(1, "TV-65", 1, 700000)])
+        ctx["totals"].update(net_minor=636364, tax_minor=63636)
+        self.assertEqual(guard.to_pay(ctx), 450000)
+
+    def test_what_an_exchange_is_asked_names_the_difference(self):
+        ctx = self.swap(100000, [line(1, "TV-65", 1, 700000)])
+        self.assertEqual(guard.on_check(ctx, self.rules)["reason"], "Exchanges where the customer pays 5,000.00 AED or more need a manager's approval.")
+        self.assertEqual(guard.on_check(ctx, guard.settings_of(dict(SETTINGS, approval_answer="ask")))["question"],
+                         "On this exchange the customer pays 5,000.00 AED or more. Has a manager agreed to it?")
+
+    def test_the_line_rules_hold_on_an_exchange(self):
+        self.assertEqual(guard.on_check(self.swap(600000, [line(1, "PEN", 1, 1)]), self.rules)["verdict"], "refuse")
+
     def test_an_exchanges_returned_line_is_not_judged(self):
         returned = line(1, "WATER-24", qty=-60, rate=1)
         self.assertEqual(guard.on_check(context([returned, line(2)], grand=1250), self.rules), {"verdict": "allow"})
@@ -209,6 +248,20 @@ class LinesAndLowestPrices(unittest.TestCase):
         out = guard.on_check(context(three + [line(4)]), self.rules)
         self.assertEqual(out, {"verdict": "refuse",
                                "reason": "This sale has 4 lines. The most on one sale is 3. Ring the rest as a second sale."})
+
+    def test_the_lines_are_those_the_cashier_sees(self):
+        """Three lines rung, three the most: a line of five that a promotion on two of them split, and a pricing rule's free item."""
+        on = guard.settings_of(dict(SETTINGS, max_lines_per_sale=3))
+        tea = [dict(line(1, "TEA", 2, 900), promo_qty_milli=2000), line(2, "MILK"), line(3, "EGGS"), dict(line(4, "TEA", 3, 1000), promo_qty_milli=0),
+               dict(line(5, "CUP", 1, 0), is_free_item=1)]
+        self.assertEqual(guard.lines_rung(context(tea)), 3)
+        self.assertEqual(guard.on_check(context(tea), on), {"verdict": "allow"})
+        self.assertIn("This sale has 4 lines.", guard.on_check(context(tea + [line(6, "JAM")]), on)["reason"])
+
+    def test_a_promotions_line_the_cashier_rang_is_a_line(self):
+        """A free article scanned on a line of its own, the same item in another unit, and an item on two lines with no promotion."""
+        lines = [dict(line(1, "SOAP", 1, 0), promo_qty_milli=1000), line(2, "TEA"), dict(line(3, "TEA", 1, 9000), uom="Box", promo_qty_milli=1000), line(4, "PEN"), line(5, "PEN")]
+        self.assertEqual(guard.lines_rung(context(lines)), 5)
 
     def test_what_a_return_takes_back_is_not_counted(self):
         lines = [line(1), line(2), line(3), line(4, qty=-1)]

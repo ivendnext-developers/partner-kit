@@ -56,6 +56,23 @@ It counts by its Sales Invoices: what they come to, less what is still owed on t
 
 A delivery that nobody bills earns nothing. A held card is judged again when its waiting period ends, so a bill that the back office cancels and corrects meanwhile costs the customer nothing.
 
+## An exchange
+
+An exchange made from its receipt counts as one purchase with the first sale: the cards follow what the customer paid in the end. The till books it as two documents, a return on store credit and a new sale paid with that credit, and nothing on the new sale names the first one. So the service follows the money: the store-credit card that the new sale was paid with, the return that put the money there, and the sale that the return is against (`sales.swapped_from`, `sales.in_the_end`).
+
+| The customer | The card |
+|---|---|
+| swaps a jacket for another size at the same price | stays, with its number, and no second one is made |
+| swaps for something dearer | stays; a sale that was under the threshold and is now over it earns its card |
+| swaps for something cheaper | stays while what was paid in the end reaches the threshold, else it is voided |
+| brings the new goods back too | is judged again, on the first sale |
+
+- The card belongs to the first sale, and stands in Desk under that sale's *Gift cards*.
+- The return may be read before the new sale is booked. It then takes the card, and the new sale gives the same card back (`cards.give_back`).
+- The same holds when the cashier returns the goods for store credit and rings the new ones as a sale of their own with it, for the same customer, within 24 hours of the return. Store credit spent later is shopping: it earns nothing, and what is paid beside it counts by itself.
+- A swap never earns what the first sale did not: when the first sale reached the threshold but was rung before the app was switched on, the new sale counts by itself.
+- Goods brought back without a receipt, in the same basket as the new ones, count against that sale, as before.
+
 ## A sale to nobody
 
 A sale with no customer on it goes to the store's walk-in customer: the *Cash Customer* on the store's Warehouse. The till uses no other. The service reads that field and nothing else of a Warehouse, and makes no card for such a sale, because nobody could claim it. In the settings, name only another customer that stands for nobody (*Other walk-in customers*).
@@ -79,6 +96,13 @@ The manifest does not ask for it yet, because a site before release 27.1.0 refus
 If you run the service yourself, it checks the call with the secret the install or the update gives that row: set it as `PP_EARN_SECRET`. A hosted copy is handed it at connect. To see it, ring a sale for a named customer: the line shows on the screen after Pay and prints in the receipt footer. With the line at the till the receipt-footer rule is optional; keep it on a register that prints the receipt at once or sells offline, because that paper is printed before the answer and lacks the line (a reprint carries it).
 
 ## Versions
+
+### 1.4.0
+
+- **An exchange made from its receipt keeps the card.** A size swap at the same price voided it, because the service took the return off the first sale and did not count what store credit paid on the new one. The first sale, its return and the new sale now count as one purchase (*An exchange*, above). An order's goods are the same.
+- **Loyalty points given back on a return are not taken off twice.** What points paid never counted towards the threshold, so the part of a return that goes back as points no longer lowers it.
+- Cards that an earlier version voided stay voided, unless the same purchase is exchanged again. To give one back, make a *Gift Card Balance* in Desk with the card's number and its value.
+- The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged, and no new right is needed.
 
 ### 1.3.1
 

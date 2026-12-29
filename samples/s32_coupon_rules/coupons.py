@@ -153,11 +153,24 @@ def before_discounts(ctx: dict) -> int:
     added back. A coupon books its cut into its lines' discount and the check is never sent a coupon's own amount, so the
     line discounts are added back and a coupon never counts against its own minimum. Still counted off: a line a promotion
     marked as its own (``is_free_item`` 1, or ``promo_qty_milli`` above 0: a free article, a two-for-one) and the sale's
-    own discount (``totals.discount_minor``), which a coupon never writes. Tax stays in, as it is on the total; the tax a
-    line discount took off is not added back. A line priced above its list (a negative discount) adds nothing."""
+    own discount (``totals.discount_minor``), which a coupon never writes. Tax stays in, as it is on the total; where it is
+    added on top of the prices, the tax that the line discounts took off comes back with them (``with_tax``). A line priced
+    above its list (a negative discount) adds nothing."""
     cut = sum(max(0, ln["discount_minor"]) for ln in ctx["lines"]
               if not ln.get("is_free_item") and not ln.get("promo_qty_milli"))
-    return ctx["totals"]["grand_minor"] + cut
+    return ctx["totals"]["grand_minor"] + with_tax(ctx, cut)
+
+
+def with_tax(ctx: dict, amount: int) -> int:
+    """``amount`` off the lines' prices as it moves the total. Prices with their tax in them: the same amount. Tax added on top: the
+    amount and its tax, at the sale's own rate (its tax over its net; the check is sent no line's own). The tax is a rounded
+    figure: it counts as half a unit more, and the result is rounded up, so a sale at its amount is never refused for a cent. Which of the two it is shows in the lines: less the sale's own discount they come to the total, or to the net."""
+    t = ctx["totals"]
+    lines = sum(ln.get("amount_minor") or 0 for ln in ctx["lines"]) - t["discount_minor"]
+    net, tax = t.get("net_minor") or 0, t.get("tax_minor") or 0
+    if net <= 0 or tax <= 0 or abs(lines - net - tax) <= abs(lines - net):
+        return amount
+    return -(-amount * (2 * (net + tax) + 1) // (2 * net))
 
 
 def over_cap(ctx: dict, rules: dict, mine: list) -> dict | None:

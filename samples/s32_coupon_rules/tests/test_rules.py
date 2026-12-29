@@ -460,9 +460,10 @@ class BeforeDiscounts(unittest.TestCase):
         self.assertEqual(coupons.before_discounts(ctx), 3363)
 
     def test_a_basket_under_the_minimum_is_refused_with_its_figure_before_discounts(self):
-        """Towels 9.99, the coupon's 5.00 off, tax 0.41: the till shows Grand Total 5.40 and Discount 5.00."""
+        """Towels 9.99, the coupon's 5.00 off, tax 0.41 on top: the till shows Grand Total 5.40 and Discount 5.00. Without the
+        coupon the towels and their tax come to 10.81 (a cent more here: the tax was rounded)."""
         refused(self, coupons.on_check(walked([(499, 500)], tax=41), SAVE5, Shop()), coupons.ADD_TO_SALE, "LMKSAVE5",
-                amounts=("USD 30.00", "USD 10.40"))
+                amounts=("USD 30.00", "USD 10.82"))
 
     def test_exactly_the_minimum_before_discounts_is_allowed(self):
         self.assertEqual(coupons.on_check(walked([(2500, 500)]), SAVE5, Shop()), {"verdict": "allow"})
@@ -495,6 +496,36 @@ class BeforeDiscounts(unittest.TestCase):
 
     def test_tax_stays_in(self):
         self.assertEqual(coupons.on_check(walked([(2700, 0)], tax=300), SAVE5, Shop()), {"verdict": "allow"})
+
+    def test_tax_on_top_comes_back_with_the_coupons_cut(self):
+        """An article of 47.00 with 8% on top comes to 50.76. A coupon of 15.00 leaves 32.00 and 2.56: a sale of 50.00 is still there.
+        Refused before 1.5.0 (*this sale is USD 49.56*)."""
+        need = coupons.rules_of([{"coupon": "LMKSAVE5", "enabled": 1, "spend_per_use": 50}])
+        self.assertEqual(coupons.on_check(walked([(3200, 1500)], tax=256), need, Shop()), {"verdict": "allow"})
+        refused(self, coupons.on_check(walked([(3100, 1500)], tax=248), need, Shop()), coupons.ADD_TO_SALE, amounts=("USD 50.00", "USD 49.69"))
+
+    def test_a_sale_of_exactly_its_amount_is_never_refused_for_the_rounding(self):
+        """Every price from 10.00 to 60.00 at four rates of tax on top, less a coupon of a third or of nearly all of it."""
+        for price in range(1000, 6000, 7):
+            for rate in (0.05, 0.0725, 0.08, 0.2):
+                full = price + round(price * rate)
+                rule = coupons.rules_of([{"coupon": "LMKSAVE5", "enabled": 1, "spend_per_use": full / 100}])
+                for cut in (price // 3, price - 150):
+                    left = price - cut
+                    got = coupons.on_check(walked([(left, cut)], tax=round(left * rate)), rule, Shop())
+                    self.assertEqual(got, {"verdict": "allow"}, (price, rate, cut))
+
+    def test_tax_inside_the_price_is_in_the_cut_already(self):
+        """Prices with their tax in them: 47.00 less 15.00 is 32.00, 2.37 of it tax, and 47.00 before the coupon."""
+        ctx = walked([(3200, 1500)])
+        ctx["totals"].update(net_minor=2963, tax_minor=237, grand_minor=3200)
+        self.assertEqual(coupons.before_discounts(ctx), 4700)
+
+    def test_a_discount_on_the_whole_sale_with_tax_on_top(self):
+        """100.00 of goods, a coupon's 20.00 off a line and 10.00 off the sale, 10% on top: 77.00, and 99.00 without the coupon."""
+        ctx = walked([(8000, 2000)], sale_discount=1000, tax=700)
+        self.assertEqual(ctx["totals"]["grand_minor"], 7700)
+        self.assertIn(coupons.before_discounts(ctx), (9900, 9901))
 
     def test_two_coupons_need_twice_the_sale_before_both(self):
         both = ("LMKSAVE5", "SAVE10")

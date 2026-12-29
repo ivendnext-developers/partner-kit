@@ -36,7 +36,7 @@ The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team.
 
 5. **Answer.** At Pay, the first refusal wins (`refuse` + `reason`). Then a line below its lowest price, or a large sale, gets `ask` (a yes/no: S23's default, which needs nothing more) or `approve` (a manager who is not the cashier signs in). At the scan, answer `confirm` + `question`: the till beeps and asks.
 
-   The service never judges what a sale or a return takes back. The line rules judge what a return sells (an exchange rung without its sale: lines with a positive quantity). The large-sale rule reads the total that the customer pays (on an exchange, net of what it takes back), so an exchange cannot avoid it. On a return, the till shows the headline *This refund can't go ahead*. Every sentence is plain text of 1 to 140 characters.
+   The service never judges what a sale or a return takes back. The line rules judge what a return sells (an exchange rung without its sale: lines with a positive quantity). The large-sale rule reads what the customer pays: on an exchange rung without its sale the basket's total is already net of what it takes back; on one made from its receipt, the total less the lines in `exchange_of`, which the till sends from release 27.1.0 (before it, the new goods' full total: nothing says that it is an exchange). So an exchange cannot avoid the rule, and a fair swap does not meet it. On a return, the till shows the headline *This refund can't go ahead*. Every sentence is plain text of 1 to 140 characters.
 
    | Rule | Answer |
    |---|---|
@@ -61,13 +61,13 @@ The retailer's record `Default` of `<PREFIX> Settings`. Each rule is off until s
 
 - *a line priced at or below this is refused*: a placeholder price such as 0.01. A free line is never refused.
 - *lowest prices*: a price list of the retailer's, with one Item Price row for each item and unit, in the sale's currency. A row with a *Packing Unit* counts for whole packs only. Its dates are the store's own day, by *Time Zone* on the store's Warehouse; blank there, the site's own day. The service reads those rows for the sale's items after the refusals, so a list that cannot be read never stops a refusal. The integration role's read on Item Price is in the manifest's `role_rights`.
-- *most of one item on a line*.
-- *most lines on one sale*.
+- *most of one item on a line*, in the unit on the line.
+- *most lines on one sale*, as the cashier sees them: one row for each pair that a promotion split (the units it took, `promo_qty_milli` above 0, and the rest of the same item and unit), and none for a pricing rule's free item (`is_free_item`).
 - *sales of this amount or more need a manager*.
 - *question to ask at Pay for a walk-in sale*, in the retailer's words. At the check, when the customer is the store's walk-in, the store's cash customer or the till's default customer, the service answers `ask` with it. The first button goes on to payment, and the second goes back to the sale.
   - From POS build 2.1.0.749 (every release from 26.12.0), *Yes button* and *No button* (such as *Pay as walk-in* and *Add club number*) come with the `ask` as `buttons`. The question can then say where the member goes: *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*
   - With either blank, the till shows *Yes* / *No*, so the question names the answers: *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*
-  - The service never asks for a named customer, a return or an exchange.
+  - The service never asks for a named customer or a return, nor, from release 27.1.0, for an exchange. On 26.12.0 an exchange made from a walk-in's receipt looks like a sale and is asked.
   - A walk-in sale that needs a manager (a large sale, or a line below its lowest price) gets that question instead, with one answer for each press of Checkout.
   - If the service cannot read the walk-in, the sale goes on, because the question is a reminder and not a check.
 - *how a sale needing a manager is checked*: `ask` or `approve`, for a large sale and a line below its lowest price.
@@ -127,7 +127,7 @@ Whoever types a limit needs a role that sees items as well as the right to write
 
 **A site that has not updated.** Your hosted service changes for every site at once, before any of them updates. Asked for a record type it does not have, a site answers 403, the same as for one your user has no right to. So add a hidden field to a record type the site has already, and ask for that field beside it: a site without it answers 417 with `exc_type` *DataError* (`read_updated`). Go by that kind, never by the words, which are in the site's own language.
 
-**On each release.** From 27.1.0 the check says which sale an exchange gives back (`exchange_of`) and which order a change replaces (`changes_order`), so both are judged. On 26.12.0 neither is there: an exchange that would take the customer over is refused even when it is fair, so tell the store to take the return first and then ring the new sale; a change to an order is not judged. For a customer who is over already, that new sale is refused too: bring the piece back without its receipt in the same basket as the new one, or raise the number first.
+**On each release.** From 27.1.0 the check says which sale an exchange gives back (`exchange_of`) and which order a change replaces (`changes_order`), so both are judged by what they are. On 26.12.0 neither is there: an exchange that would take the customer over is refused even when it is fair, so tell the store to take the return first and then ring the new sale; a change to an order is not judged. For a customer who is over already, that new sale is refused too: bring the piece back without its receipt in the same basket as the new one, or raise the number first.
 
 **A customer who is over already.** Head office may set or lower a limit after a customer has bought, and a sale rung offline is not checked. Refuse only a sale that would leave the customer with more than they have: they may still exchange a faulty piece for a good one, or change the date of an order (from release 27.1.0, below).
 

@@ -14,9 +14,12 @@ A card's life, every step a record in the shop:
 4. **Voided** — the sale was cancelled, or its returns took its spend below what earned the card: a held card is simply
    never released; a released card still at its full value and never used at the till (the engine's own *redeemed*
    test) is set to 0 by a Gift Card Balance. A card already used is ``Review``: nothing is taken from it.
+5. **Given back** — an exchange made from its receipt is a return, then a new sale a moment later. When the return was read
+   before the new sale was booked, what it did to the first sale's cards is undone (``give_back``).
 
-Every decision reads the sale's NET spend (its spend less every return booked against it), whichever event arrives
-first, so a sale handled after its return (a failed event retried) earns only what the net still earns.
+Every decision reads the sale's NET spend (``sales.in_the_end``: its spend, less every return booked against it, and what the customer took
+instead), whichever event arrives first, so a sale handled after its return (a failed event retried) earns only what the
+net still earns. The cards of an exchange belong to the sale it began with; the new sale has none of its own.
 
 Handlers take ``t`` (the shop: ``get``, ``list``, ``insert``, ``update``, ``method``), ``s`` (``gcs.Settings``) and
 ``now`` (an aware UTC datetime, so the tests own the clock).
@@ -39,7 +42,10 @@ GIFT_CARD, BALANCE, SALE = "Gift Card", "Gift Card Balance", sales.SALE
 NIGHTS = 3          # the nightly look at orders goes this many days back: a night that failed is made good by the next
 CARD_STATUS = "ivendnext_mpos.api.v1.get_gift_card_status"   # the till's own (its iVendNext name): balance, expired, redeemed
 CARD_FIELDS = ["name", "sale", "position", "status", "card_number", "card_value", "card_item", "threshold", "gift_card",
-               "creation", "release_after_utc"]
+               "creation", "release_after_utc", "note", "void_entry"]
+CANCELED, RETURNED = "the sale was cancelled", "a return took the sale's spend below what earned this card"
+USED = "already used at the till"
+ALONE = ["the first sale earned no card when it could: the new sale stands alone"]
 
 
 def use_prefix(prefix: str):
@@ -89,38 +95,56 @@ def _balances(t, number: str) -> list[dict]:
 
 
 def net_spend(t, sale: dict):
-    """The sale's spend less every return booked against it, at the currency's precision: a gift card line's tax is
+    """What the customer paid for the sale in the end (``sales.in_the_end``), at the currency's precision: a gift card line's tax is
     stored unrounded, and the issue and the release must judge the same figure. An order's: what its invoices came to."""
     if sale.get("transaction_mode") == sales.ORDER:
         so = sale.get(sales.SO)
         return gcs.rnd((sales.orders(t, [so]).get(so) or {}).get("spend") or 0, load_settings(t).places)
-    rets = t.list(SALE, [["return_against", "=", sale["name"]], ["is_return", "=", 1], ["docstatus", "=", 1]],
-                  fields=["name"])
-    net = gcs.spend(sale) - sum((gcs.return_spend(sales.read_sale(t, r["name"]) or {}) for r in rets), D(0))
-    return gcs.rnd(net, load_settings(t).places)
+    return gcs.rnd(sales.in_the_end(t, sale), load_settings(t).places)
 
 
 # ---------- 1-2 · issue ----------------------------------------------------------------------------------------------
 
 def on_sale(t, s: gcs.Settings, name: str, now: _dt.datetime) -> dict:
-    """``sale.booked``: the cards this sale's net spend earns, each issued held."""
-    why = s.why_not_ready()
-    if why:
-        return {"result": why}
-    sale = sales.read_sale(t, name, s)
+    """``sale.booked``: the cards this sale's net spend earns, each issued held. The new sale of an exchange: what the sale it began with
+    earns now, its cards given back if its return had taken them, with the app switched off too, as a return takes them."""
+    why, sale = s.why_not_ready(), sales.read_sale(t, name, s)
     if not sale:
         return {"result": "the sale is not in the shop"}
+    first = sales.first_sale(t, sale)
+    if first["name"] != sale["name"]:
+        done = judge_first(t, s, first, now, own=gcs.spend(sale))
+        if ALONE not in (done, *(done.values() if isinstance(done, dict) else ())):
+            return {"result": "an exchange", "cards": done}
+    if why:
+        return {"result": why}
     order = sales.order_of(t, sale)
     if order and sale.get("transaction_mode") != sales.ORDER:
         return {"result": "an order handed over or paid", "orders": judge_orders(t, s, [order], now)}
-    group = sale.get("customer_group")
-    if group is None and sale.get("customer"):
-        group = (t.row("Customer", sale["customer"], ["customer_group"]) or {}).get("customer_group")
-    why = gcs.why_no_card(sale, s, group) or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
+    why = gcs.why_no_card(sale, s, _group(t, sale)) or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
     if why:
         return {"result": why}
     n = gcs.cards_for(net_spend(t, sale), s)
     return {"result": f"{n} card(s)", "cards": [issue_one(t, s, sale, pos, now) for pos in range(1, n + 1)]}
+
+
+def _group(t, sale: dict) -> str | None:
+    group = sale.get("customer_group")
+    if group is None and sale.get("customer"):
+        group = (t.row("Customer", sale["customer"], ["customer_group"]) or {}).get("customer_group")
+    return group
+
+
+def judge_first(t, s: gcs.Settings, first: dict, now, own=None):
+    """The cards of the sale an exchange began with, by what the customer paid in the end. ``own``: the new sale is booked, and this is the
+    money paid on it, so a card that only the return had taken is given back, and a dearer swap can earn one. Without it cards are
+    only taken."""
+    order = sales.order_of(t, first)
+    if order:
+        return judge_orders(t, s, [order], now, back=own is None or bool(s.why_not_ready()), own=own)
+    why = "nothing is issued" if own is None else s.why_not_ready() or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
+    o = {"first": first, "last": dict(first, customer_group=_group(t, first)), "spend": sales.in_the_end(t, first)}
+    return _judge(t, s, o, t.list(CARD, [["sale", "=", first["name"]]], fields=CARD_FIELDS), now, bool(why), ("Issuing", "Held", "Released"), own, gcs.PLAIN_SALE, RETURNED)
 
 
 def issue_one(t, s: gcs.Settings, sale: dict, pos: int, now: _dt.datetime) -> str:
@@ -183,10 +207,10 @@ def _still_earned(t, rec: dict) -> str:
     """``""`` when the card's sale still earns it; else why not (read now, never from the events)."""
     sale = sales.read_sale(t, rec["sale"]) or {}
     if int(sale.get("docstatus") or 0) != 1:
-        return "the sale was cancelled"
+        return CANCELED
     issued = len(t.list(CARD, [["sale", "=", rec["sale"]]], fields=["name"]))
     if int(rec.get("position") or 0) > gcs.kept(net_spend(t, sale), rec.get("threshold"), issued):
-        return "a return took the sale's spend below what earned this card"
+        return RETURNED
     return ""
 
 
@@ -235,10 +259,33 @@ def void_one(t, rec: dict, why: str) -> str:
         _set(t, rec, status="Voided", void_entry=zeroed[0]["name"], note=f"{why}; set to 0"[:300])
         return "Voided"
     if used or D(gc.get("balance")) != value:
-        return _review(t, rec, f"{why}; already used at the till (balance {gc.get('balance')} of {rec.get('card_value')})")
+        return _review(t, rec, f"{why}; {USED} (balance {gc.get('balance')} of {rec.get('card_value')})")
     entry = t.insert({"doctype": BALANCE, "gift_card": number, "balance": "0", "docstatus": 1})
     _set(t, rec, status="Voided", void_entry=entry, note=f"{why}; set to 0"[:300])
     return "Voided"
+
+
+def give_back(t, rec: dict) -> str:
+    """Undoes what a return did to a card, once its exchange is booked: a card on hold waits again, a released one gets its value back,
+    and one the customer had used, from which nothing was taken, leaves the manager's list."""
+    number, value = rec.get("gift_card") or rec["card_number"], str(D(rec["card_value"]))
+    if rec.get("status") == "Review":
+        _set(t, rec, status="Released", note="")
+        return "Released"
+    if not rec.get("void_entry"):
+        _set(t, rec, status="Held", note="")
+        return "Held"
+    entries = [b["name"] for b in _balances(t, number)]
+    entry = entries[-1] if entries and entries[-1] != rec["void_entry"] else None       # given back already: by this before a restart, or by hand
+    entry = entry or t.insert({"doctype": BALANCE, "gift_card": number, "balance": value, "docstatus": 1})
+    _set(t, rec, status="Released", balance_entry=entry, void_entry="", note="")
+    return "Released"
+
+
+def _taken_back(rec: dict, why: str) -> bool:
+    """Whether a return alone took this card, or would have taken it but for its use at the till."""
+    note = str(rec.get("note") or "")
+    return note.startswith(why) and (rec.get("status") == "Voided" or rec.get("status") == "Review" and USED in note)
 
 
 def _cards_of(t, sale: str) -> list[dict]:
@@ -247,12 +294,17 @@ def _cards_of(t, sale: str) -> list[dict]:
 
 
 def on_cancel(t, name: str) -> dict:
-    """``sale.cancelled``: every card the sale earned. A cancelled RETURN gives no card back (a voided card stays so)."""
-    doc = t.row(SALE, name, ["is_return"]) or {}
+    """``sale.cancelled``: every card the sale earned. A cancelled RETURN gives no card back (a voided card stays so). The new
+    sale of an exchange canceled: the first sale's cards are judged without it."""
+    doc = sales.read_sale(t, name) or {}
     if int(doc.get("is_return") or 0):
         return {"result": "a cancelled return: no card is given back"}
-    out = [(r["name"], void_one(t, r, "the sale was cancelled")) for r in _cards_of(t, name)
+    out = [(r["name"], void_one(t, r, CANCELED)) for r in _cards_of(t, name)
            if r.get("status") not in ("Voided", "Review")]
+    s = load_settings(t)
+    first = sales.first_sale(t, doc) if doc else doc
+    if first and first["name"] != name:
+        return {"result": "an exchange", "cards": out, "first": judge_first(t, s, first, None)}
     return {"result": f"{len(out)} card(s)", "cards": out}
 
 
@@ -260,26 +312,32 @@ def on_return(t, name: str, now: _dt.datetime | None = None) -> dict:
     """``return.booked``: the cards the sale no longer earns, once all its returns are taken off its spend (the threshold
     the cards were earned under, written on each card)."""
     ret = t.row(SALE, name, ["is_return", "return_against"]) or {}
-    orig, order = ret.get("return_against"), sales.order_of(t, ret)
+    orig, order, s = ret.get("return_against"), sales.order_of(t, ret), load_settings(t)
     if order:                                       # it names the order or its hand-over; the card is the first order's
-        return {"result": "goods of an order", "orders": judge_orders(t, load_settings(t), [order], now, back=True)}
-    cards = _cards_of(t, orig) if orig else []
+        return {"result": "goods of an order", "orders": judge_orders(t, s, [order], now, back=True)}
+    sale = sales.read_sale(t, orig) if orig else None
+    if not sale:
+        return {"result": "no card on that sale"}
+    first = sales.first_sale(t, sale)
+    if first["name"] != orig:                       # goods of an exchange brought back: the first sale's cards
+        return {"result": "an exchange", "cards": judge_first(t, s, first, now), "own": judge_first(t, s, sale, now)}
+    cards = _cards_of(t, orig)
     if not cards:
         return {"result": "no card on that sale"}
-    keep = gcs.kept(net_spend(t, sales.read_sale(t, orig) or {"name": orig}), cards[-1].get("threshold"), len(cards))
-    out = [(r["name"], void_one(t, r, "a return took the sale's spend below what earned this card"))
+    keep = gcs.kept(net_spend(t, sale), cards[-1].get("threshold"), len(cards))
+    out = [(r["name"], void_one(t, r, RETURNED))
            for r in cards if int(r.get("position") or 0) > keep and r.get("status") not in ("Voided", "Review")]
     return {"result": f"keeps {keep} of {len(cards)}", "cards": out}
 
 
 # ---------- 5 · an order ---------------------------------------------------------------------------------------------
 
-def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime, back: bool = False, nightly: bool = False) -> dict:
+def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime, back: bool = False, nightly: bool = False, own=None) -> dict:
     """What each of these orders earns by its invoices so far: the cards it has not been given are issued, held; those it no longer
     earns are voided. Asked again, it changes nothing. ``back``: goods came back, so nothing is issued, and the cards are
     judged with the app switched off too, as a sale's are. ``nightly``: an order the
     shop refuses stops no other, and a held card is left to its release, which judges it again: a bill canceled to be corrected may
-    be back by then. An event that fails is raised, so the feed brings it again."""
+    be back by then. An event that fails is raised, so the feed brings it again. ``own``: goods of the order were exchanged (``judge_first``)."""
     why = "" if back else s.why_not_ready() or gcs.why_not_item(t.row("Item", s.card_item, sales.ITEM), s)
     if why:
         return {"result": why}
@@ -297,20 +355,24 @@ def judge_orders(t, s: gcs.Settings, sales_orders, now: _dt.datetime, back: bool
     out = {}
     for name, o in ((o["first"]["name"], o) for o in got.values()):
         def act(o=o, mine=have.get(name) or []):
-            return _judge(t, s, o, mine, now, back, ("Released",) if nightly else ("Issuing", "Held", "Released"))
+            return _judge(t, s, o, mine, now, back, ("Released",) if nightly else ("Issuing", "Held", "Released"), own)
         out[name] = _alone(act) if nightly else act()
     return {name: done for name, done in out.items() if done}
 
 
-def _judge(t, s: gcs.Settings, o: dict, mine: list[dict], now: _dt.datetime, back: bool, voids: tuple) -> list[str]:
+def _judge(t, s: gcs.Settings, o: dict, mine: list[dict], now: _dt.datetime, back: bool, voids: tuple, own=None, mode: str = gcs.ORDER,
+           short: str = "the order's invoices no longer reach what earned this card") -> list[str]:
     spent, done = gcs.rnd(o["spend"], s.places), []
+    if own is not None and not mine and gcs.cards_for(spent - own, s):      # rung before the app was switched on, or at a higher threshold: a
+        return ALONE                                                        # swap never earns what the first sale did not
     mine = sorted(mine, key=lambda r: -int(r.get("position") or 0))
     under = mine[-1].get("threshold") if mine else None      # the threshold its first card was earned with, as a sale's are
     if mine:
         keep = gcs.kept(spent, under, len(mine))
-        done += [void_one(t, r, "the order's invoices no longer reach what earned this card") for r in mine
+        done += [void_one(t, r, short) for r in mine
                  if int(r.get("position") or 0) > keep and r.get("status") in voids]
-    if not back and not gcs.why_no_card(o["last"], s, o["last"].get("customer_group"), gcs.ORDER):
+        done += [give_back(t, r) for r in mine if own is not None and int(r.get("position") or 0) <= keep and _taken_back(r, short)]
+    if not back and not gcs.why_no_card(o["last"], s, o["last"].get("customer_group"), mode):
         made = {int(r.get("position") or 0) for r in mine if r.get("status") != "Issuing"}
         done += [issue_one(t, s, dict(o["last"], name=o["first"]["name"]), n, now) for n in range(1, gcs.cards_for(spent, s, under) + 1) if n not in made]
     return done

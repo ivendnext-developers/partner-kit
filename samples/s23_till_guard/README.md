@@ -69,6 +69,16 @@ ivn try
 
 ## Versions
 
+### 1.9.0
+
+- **An exchange is judged on the difference the customer pays.** The till sends the new goods of an exchange made from its receipt as a sale of their own, so a swap that cost 20.00 called a manager when the new item reached the approval amount. From release 27.1.0 the till names the exchange (`exchange_of`); `to_pay` in `guard.py` takes off what the goods coming back were sold at. The question says *On this exchange the customer pays 500.00 AED or more.*
+- **A walk-in's exchange is not asked the walk-in question,** from release 27.1.0. An exchange keeps the customer of its first sale, so *No* led nowhere.
+- **On release 26.12.0 nothing in the call tells an exchange from a sale,** and the service does not guess: both are answered as before. The two settings' help says so.
+- **Most lines on one sale counts the lines the cashier sees** (`lines_rung`). A promotion on two of five units books the line as two rows, and a pricing rule's free item is a row too: a sale of 20 lines was refused at a limit of 20 with *This sale has 21 lines.*
+- **The scan's question names the item.** The till sends a scanned item's code alone, and the cashier read *100234: Check this item …*. The service now reads the item's name, that field alone, beside the settings, and keeps it for a day. When it cannot be read in time, the question names the code.
+- The tax where it is added on top of the prices: the check is sent no tax for each line, so the goods coming back carry the new sale's own rate. With one rate it is exact.
+- Manifest 0.9.1: the help under four settings. No new right. In a copy, take `guard.py`, `service/app.py`, `tests/` and `manifest.json` again.
+
 ### 1.8.2
 
 - **With no settings saved yet, a limit per customer works, and a ticked item asks the standard question.** Every rule in the settings is off. The site names the missing record by the record type's plain name (*Checkout limits settings Default not found*), and the service looked for the code name. So until someone saved the settings, it took the site for unreadable: every sale was answered as *When the service is down* says (as listed, it went on and was flagged for review), no limit was held and no question was asked.

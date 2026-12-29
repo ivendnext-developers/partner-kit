@@ -334,7 +334,7 @@ READS = {"limits": read_limits, "updated": read_updated, "sizes": read_sizes, "u
 class Service:
     def __init__(self, conf: dict, store=None, reader=read_settings, clock=time.monotonic,
                  batches=read_batches, expiry=read_expiry, prices=read_lowest, now=utc_now, zone=read_zone, walk=read_walk_in,
-                 reads=None):
+                 reads=None, called=read_field):
         self.prefix = (conf.get("TGR_PREFIX") or "PP TGR").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.reader, self.clock, self.cache, self.lock = reader, clock, {}, threading.Lock()
@@ -344,6 +344,7 @@ class Service:
         self.walk, self.walk_cache = walk, {}
         self.reads = {**READS, **(reads or {})}         # *Limit per customer*'s reads
         self.limits_cache, self.units_cache, self.day_cache = {}, {}, {}
+        self.called, self.names = called, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
@@ -578,6 +579,22 @@ class Service:
         except (ShopUnreadable, ValueError):            # a site that has not updated gives the app no right to a sale
             return lowest[0]
 
+    def item_name(self, name: str, shop: dict | None, item: str) -> str:
+        """The name the cashier knows a scanned item by, kept a day: that one field of it. ``ShopUnreadable`` when it cannot be read (a
+        site updated from before 1.5.0 may not have given the app Read on Item)."""
+        with self.lock:
+            hit = self.names.get((name, item))
+        if hit and self.clock() - hit[0] < EXPIRY_TTL:
+            return hit[1]
+        if not shop:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        called = self.called(shop["url"], shop["key"], "Item", item, "item_name", READ_TIMEOUT)
+        with self.lock:
+            if len(self.names) >= EXPIRY_MAX:
+                self.names.clear()
+            self.names[(name, item)] = (self.clock(), called)
+        return called
+
     def walk_ins(self, name: str, shop: dict | None, ctx: dict, t0: float) -> tuple[str, str]:
         """The store's walk-in names (``read_walk_in``), kept a minute for each store and POS Profile."""
         store, profile, now = ctx.get("store") or "", ctx.get("pos_profile") or "", self.clock()
@@ -675,14 +692,20 @@ class Service:
             return 400, {"error": str(e)}
         if path == "/tgr/check" and ctx["stage"] != "sale" and not guard.sold_lines(ctx):
             return 200, {"verdict": "allow"}            # a plain return sells nothing: no need to read the shop
-        pool = ThreadPoolExecutor(max_workers=1)        # the limits are read beside the settings, for a check alone
+        pool = ThreadPoolExecutor(max_workers=1)        # beside the settings: a check's limits, or the name of a scan's item
         try:
             limits = pool.submit(self.limits, name, shop, t0) if path == "/tgr/check" else None
+            called = pool.submit(self.item_name, name, shop, ctx["line"]["item_code"]) if path == "/tgr/scan" else None
             rules = self.rules(name, shop)
         except ShopUnreadable:
             return 503, {"error": "the shop's settings cannot be read"}
         finally:
             pool.shutdown(wait=False)
+        if called:                                       # the till sends a scan's item by its code alone
+            try:
+                ctx["line"]["item_name"] = called.result(max(0.0, SCAN_BUDGET - (self.clock() - t0)))
+            except (ShopUnreadable, TooLate):
+                pass                                     # the question names the code
         if path == "/tgr/scan" and rules["shelf_warning"]:
             return 200, self.shelf(name, shop, ctx, t0)
         if path == "/tgr/check":
@@ -703,7 +726,7 @@ class Service:
             out = guard.on_check(ctx, rules, lowest, unchecked="Its " + " and ".join(unread) if unread else "")
             if unread:                                   # a large sale still goes to its approval, saying so
                 return (200, out) if out["verdict"] != "allow" else (503, {"error": f"the shop's {' and '.join(unread)} cannot be read"})
-            if out["verdict"] == "allow" and rules["walk_in_question"] and ctx["stage"] == "sale":
+            if out["verdict"] == "allow" and rules["walk_in_question"] and ctx["stage"] == "sale" and not ctx.get("exchange_of"):
                 return 200, self.reminder(name, shop, ctx, rules, t0)     # last: after every refusal and approval
             return 200, out
         return 200, decide(ctx, rules)
