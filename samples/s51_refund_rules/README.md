@@ -53,7 +53,7 @@ ivn try
 
 - **Money paid back on an order that now costs less counts too.** Two cables ordered and paid, 200; one taken off, its 100 paid back at the till; then the other brought back. The sale has had 200 back. Until now the refund was judged at 100, so it passed a limit of 150 with nobody asked. An order changed more than once, and a layaway plan's credit, count the same way.
 - **A canceled order or layaway plan counts for the money that went back,** not for all that was held for its goods. A cancel booked outside the till that paid out less than it held made the next refund ask a manager too early.
-- The service alone, with two reads more on an order's or a plan's refund (*POS Invoice*, both). No new right, and the manifest is unchanged. In a copy, take `went_back` in `refunds.py` and `standing` in `service/app.py`, with their tests.
+- The service alone, with two reads more on an order's refund and three on a plan's, all of *POS Invoice*. No new right, and the manifest is unchanged. In a copy, take `went_back` in `refunds.py` and `standing` in `service/app.py`, with their tests.
 
 ### 1.1.0
 
