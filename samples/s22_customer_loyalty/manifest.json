@@ -3,7 +3,7 @@
  "app": "pp_lyl",
  "prefix": "PP LYL",
  "title": "Cash-back loyalty",
- "version": "0.5.6",
+ "version": "0.5.7",
  "publisher": "Partner Programme sample",
  "description": "A customer's own loyalty programme, run by the partner's service OUTSIDE the shop, with its records kept INSIDE the shop: plans, settings, members and a cash-back ledger whose every row is named by its unique key, so the shop itself refuses a duplicate. Tiers are customer groups, made with their plans and the programme's settings by the install (each tier's promotion is set by configuration). The service reads the event feed with one integration user (its own role, which the install makes), answers the member till key and, once the shop registers it as a remote wallet, lets a member spend the cash back at the till (Member cash). The role's read on what the feed follows is the install's; its write on Customer and its reads of Delivery Note (an order's goods delivered in Desk or on a Handheld earn too), Warehouse (the Cash Customer of each store, and nothing else of it: that walk-in customer is kept out of the plans), Purchase Order and Supplier are in role_rights. It reads a customer, a sale and a delivery note by the fields it uses, never a customer's phone, e-mail or address. The feed and the till key are on from the install. Every right a role has is written out (read, write, create, delete, report, export, share, print, email). allowed_urls is an example address; a partner writes its own.",
  "allowed_urls": [
@@ -236,6 +236,7 @@
      "fieldname": "group_held",
      "fieldtype": "Check",
      "label": "Customer group not set by the app",
+     "depends_on": "group_held",
      "description": "The app could not change this customer's group, so the plan stays as it is. Let the app change Customer Group (the guide says how), or save the customer in Desk to see why it is refused.",
      "read_only": 1
     }
