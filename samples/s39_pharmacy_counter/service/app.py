@@ -282,22 +282,10 @@ class Service:
             self.kept[name] = (now, key, out)
         return out
 
-    SCHEDULE_FIELDS = ["name", "axis", "needs_prescription", "pharmacist_only", "dispensary_only", "validity_days", "max_fills",
-                       "qty_cap", "freq_qty", "freq_days", "needs_id_number", "needs_birth_date", "needs_authority",
-                       "needs_consent", "returnable", "return_gives_back", "needs_directions", "own_sale_without_rx",
-                       "max_occasions", "one_drug_per_rx"]
-    NEW_SCHEDULE_FIELDS = ["register_books_rx_date"]      # 0.1.3's
-
     def _schedules(self, shop) -> list:
-        """The drug schedules. A shop still on 0.1.2 leaves 0.1.3's tick out of its answer (measured on our bench), so
-        no schedule there books the date; one that refuses a list naming it is asked again without it. Either way this
-        service can move before every shop it answers has updated."""
-        try:
-            return self._list(shop, self.dt("Drug Schedule"), self.SCHEDULE_FIELDS + self.NEW_SCHEDULE_FIELDS)
-        except ShopUnreadable as e:
-            if not str(e).startswith("the shop answered") or "401" in str(e) or "403" in str(e):
-                raise
-            return self._list(shop, self.dt("Drug Schedule"), self.SCHEDULE_FIELDS)
+        """The drug schedules, every field of each: a site still on an earlier version has no field for a newer tick, and may
+        refuse a list that names one. So this service can move before every site it answers has updated, in one read."""
+        return self._list(shop, self.dt("Drug Schedule"), ["*"])
 
     def walk_ins(self, name: str, shop: dict, ahead: bool = False) -> tuple[set, bool]:
         """(the customers that stand for nobody, whether every store's was read). The till puts a sale nobody is named on

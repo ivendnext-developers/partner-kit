@@ -140,7 +140,7 @@ class Owed(T.Base):
             asked = {f for r in self.s.reads if r[0] == "rows" for f in r[2]}
             self.assertFalse(asked & {"difference", "custom_currency", "custom_is_counted", "custom_team", "amount_owed"})
             self.assertEqual([len([r for r in self.s.reads if r[:2] == ("rows", dt)]) for dt in ("POS Closing Entry", "Mode of Payment")],
-                             [1, 1])                              # neither the cancelled closes nor the uncounted methods
+                             [2, 1])                              # since 0.7 the cancelled closes too; not the uncounted methods
             bodies.append((said, sorted(self.s.inserts, key=str), self.safe()["summary"], self.safe()["expected"]))
             reads.append(sorted(map(str, self.s.reads)))
         self.assertEqual(bodies[0], bodies[1])

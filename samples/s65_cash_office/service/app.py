@@ -74,6 +74,8 @@ READ_S = 6                           # one read may take this long, within BUDGE
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 SIDE = 8                             # reads (and the reviews' writes) made side by side
 CHUNK = 100                          # names a read: the address stays short
+RECOUNT_DAYS = 7                     # 0.7: a till day counted again up to a week after its safe day is still that day's
+BANKINGS = 200                       # 0.7: the store's newest bankings, months of them: whether each is out is worked out here
 # 0.5, the cash limit pass: nobody waits for it, so a read may take longer
 PASS_READ_S = 30
 DAYS_A_READ = 60                     # till days a read (a site refuses an address over 4,094 bytes)
@@ -265,16 +267,22 @@ class Service:
     def _in(self, door, doctype, fields, field, names, t0, filters=(), parent=None) -> list:
         """``rows`` for a list of names, ``CHUNK`` a read, in turn (a store's day rarely needs two)."""
         names, out = sorted(set(n for n in names if n)), []
-        for i in range(0, len(names), CHUNK):
-            out += door.rows(doctype, fields, list(filters) + [[field, "in", names[i:i + CHUNK]]], parent=parent,
+        for i in range(0, len(names), CHUNK):       # ``field``: [its table, its name] for a table's
+            out += door.rows(doctype, fields, list(filters) + [[*([field] if isinstance(field, str) else field), "in",
+                                                               names[i:i + CHUNK]]], parent=parent,
                              timeout=self.left(t0))
         return out
+
+    def held(self, door, store: str, but: str, names: list, t0: float) -> dict:
+        """0.7: which of the store's safe days, ``but`` one, counted each of these records (``cof.held_in``)."""
+        return cof.held_in(self._in(door, cof.SAFE, ["name", *(f"`tab{cof.SLINE}`.{f} as {f}" for f in ("kind", "source", "source_row"))],
+                                    [cof.SLINE, "source"], names, t0, filters=[["store", "=", store], ["name", "!=", but]]))
 
     # ── the store's day: what Work out the safe, Close the safe day and Work out the audit read ──
 
     def store_day(self, door, store: str, date: str, t0: float, with_closes: bool = True, since: str = "") -> dict:
-        """The store's POS Profiles, and its submitted till days and closes dated from ``since`` (that date alone when
-        none) to ``date``."""
+        """The store's POS Profiles, and its submitted till days dated from ``since`` (that date alone when none) to ``date``;
+        its closes to a week after, since one counted again carries that day's date (``cof.closes_of`` leaves the others out)."""
         profiles = door.rows("POS Profile", ["name", "currency"], [["warehouse", "=", store]], timeout=self.left(t0))
         names = [p["name"] for p in profiles if p.get("name")]
         out = {"currency": next((p.get("currency") for p in profiles if p.get("currency")), "") or "",
@@ -282,14 +290,15 @@ class Service:
                "openings": [], "closes": []}
         if not names:
             return out
-        when = [["pos_profile", "in", names], ["posting_date", ">=", since or date], ["posting_date", "<=", date],
-                ["docstatus", "=", 1]]
+        last = cof.date_of(date)
+        when = [["pos_profile", "in", names], ["posting_date", ">=", since or date], ["docstatus", "=", 1]]
+        to = lambda days: [["posting_date", "<=", str(last + datetime.timedelta(days)) if last else date]]
         calls = {"openings": lambda t: door.rows("POS Opening Entry", ["name", "pos_profile", "posting_date",
-                                                                       "custom_active_pos_terminal"], when, timeout=t)}
+                                                                       "custom_active_pos_terminal"], when + to(0), timeout=t)}
         if with_closes:
             calls["closes"] = lambda t: door.rows("POS Closing Entry", ["name", "pos_profile", "posting_date",
-                                                                        "custom_pos_terminal", "user", "pos_opening_entry"], when,
-                                                  timeout=t)
+                                                                        "custom_pos_terminal", "user", "pos_opening_entry"],
+                                                  when + to(RECOUNT_DAYS), timeout=t)
         out.update(self.side(t0, **calls))
         return out
 
@@ -314,7 +323,7 @@ class Service:
         first = self.side(
             t0,
             # the last earlier day, in whatever state: used only when no earlier day is unfinished
-            prev=lambda t: door.rows(cof.SAFE, ["name", "date", "counted"], [["store", "=", store], ["date", "<", date]],
+            prev=lambda t: door.rows(cof.SAFE, ["name", "date", "counted", "modified"], [["store", "=", store], ["date", "<", date]],
                                      order_by="date desc", limit=1, timeout=t),
             # never a list of the open states: one the retailer added is open too, until the day is closed
             unclosed=lambda t: door.rows(cof.SAFE, ["name", "date", "workflow_state"],
@@ -325,6 +334,7 @@ class Service:
             opened=lambda t: door.rows(cof.SAFE, ["name", "date", "workflow_state"],
                                        [["store", "=", store], ["date", "<", date], ["workflow_state", "=", cof.S_OPEN]],
                                        order_by="date asc", limit=1, timeout=t) if marked else [],
+            later=lambda t: door.rows(cof.SAFE, ["name"], [["store", "=", store], ["date", ">", date]], timeout=t),
             pickups=lambda t: door.rows("Reason Code Master", ["name"], [[cof.FIELD + "pickup", "=", 1]], timeout=t),
             modes=lambda t: door.rows("Mode of Payment", ["name", "type"], [], timeout=t),
             wh=lambda t: self.store_settings(door, store, new, t),
@@ -341,6 +351,8 @@ class Service:
         day = self.store_day(door, store, date, t0, since=since)
         opening_names = [o["name"] for o in day["openings"]]
         close_names = [c["name"] for c in day["closes"]]
+        cash = cof.cash_modes(first["modes"])
+        several = len(cash) > 1         # 0.7: a second cash method may be in another currency
         rows = self.side(
             t0,
             balance=lambda t: self._in(door, "POS Opening Entry Detail", ["parent", "mode_of_payment", "opening_amount"],
@@ -350,28 +362,58 @@ class Service:
                                      "parent", opening_names, t0, parent="POS Opening Entry"),
             counted=lambda t: self._in(door, "POS Closing Entry Detail",
                                        ["parent", "mode_of_payment", "expected_amount", "closing_amount"]
-                                       + (["difference", "custom_currency", "custom_is_counted"] if keep else []),
+                                       + (["difference", "custom_currency", "custom_is_counted"] if keep else
+                                          ["custom_currency"] if several else []),
                                        "parent", close_names, t0, parent="POS Closing Entry"),
             reviewed=lambda t: self._in(door, cof.REV, ["name", "close", "route", "workflow_state", "modified"],
                                         "close", close_names, t0),
-            bankings=lambda t: [b for b in door.rows(
-                cof.BANK, ["name", "prepared", "deposit_reference", "workflow_state"] + mark,
-                [["store", "=", store], ["handed_over_on", ">=", since], ["handed_over_on", "<=", date]], timeout=t)
-                if cof.banking_gone(b)],
+            bankings=lambda t: door.rows(cof.BANK, ["name", "prepared", "deposit_reference", "workflow_state", "safe_day",
+                                                    "handed_over_on", "handed_over_at", "modified", "creation"] + mark, [["store", "=", store]],
+                                         order_by="creation desc", limit=BANKINGS, timeout=t),
+            # by till day, never by date: a close may be cancelled and counted again days later, after another safe day closed
+            cancelled=lambda t: self._in(door, "POS Closing Entry", ["name", "pos_opening_entry", "posting_date"], "pos_opening_entry",
+                                         opening_names + [c.get("pos_opening_entry") for c in day["closes"]], t0,
+                                         filters=[["docstatus", "=", 2]]),
             before=lambda t: door.rows(cof.SLINE, ["kind", "source", "source_row"], [["parent", "=", prev["name"]]],
                                        parent=cof.SAFE, timeout=t) if prev else [],
-            **({"uncounted": lambda t: door.rows("Mode of Payment", ["name"], [["custom_counted", "=", 0]], timeout=t),
-                # by till day, never by date: a close may be cancelled and counted again days later, after another safe day closed
-                "cancelled": lambda t: self._in(door, "POS Closing Entry", ["name", "pos_opening_entry"], "pos_opening_entry",
-                                                opening_names + [c.get("pos_opening_entry") for c in day["closes"]], t0,
-                                                filters=[["docstatus", "=", 2]])} if keep else {}),
+            **({"uncounted": lambda t: door.rows("Mode of Payment", ["name"], [["custom_counted", "=", 0]], timeout=t)} if keep
+               else {}),
+            **({"defaults": lambda t: door.rows("POS Payment Method", ["parent", "mode_of_payment"],
+                                                [["default", "=", 1], ["parent", "in", sorted(day["currencies"])]],
+                                                parent="POS Profile", timeout=t)} if several and day["currencies"] else {}),
         )
+        later = {r["name"] for r in first["later"]}
+        judge = lambda held: cof.bankings_of(          # noqa: E731
+            rows["bankings"], d["name"], later, since, date, str((prev or {}).get("modified") or ""),
+            {r.get("source") for r in rows["before"] if r.get("source_row") == cof.WAITS}, held)
+        # 0.7: which safe day counted each banking, and each close of a till day that was counted again; on an older day opened
+        # again, every record of it, since a later one may have counted a late one. Beside it the till's expenses: an expense
+        # follows its till's close, so it is this day's when this day counts that close for the first time (never lost, never
+        # twice; a till still trading brings its expenses with its close)
+        twice = {c.get("pos_opening_entry") for c in rows["cancelled"]}
+        names = [b["name"] for b in sum(judge({}), [])] + [c["name"] for c in rows["cancelled"]] + [
+            c["name"] for c in day["closes"] if later or c.get("pos_opening_entry") in twice] + (opening_names if later else [])
+        last = {r.get("source") for r in rows["before"] if r.get("kind") == cof.CLOSE}
+        more = self.side(
+            t0,
+            held=lambda t: self.held(door, store, d["name"], names, t0),
+            spent=lambda t: self._in(door, "Store Expense", EXPENSE_FIELDS, "pos_opening_entry",
+                                     [c.get("pos_opening_entry") for c in day["closes"] if c.get("name") not in last], t0,
+                                     filters=[["docstatus", "=", 1]]) if new else [],
+        )
+        held = more["held"]
+        before = {cof.key_of(r) for r in rows["before"]} | set(held)      # a line another safe day counted is never counted again
+        day["closes"], again = cof.closes_of(day["closes"], rows["cancelled"], held, date)
+        bankings, waits = judge(held)
+        other = cof.other_cash(rows["counted"], day["closes"], cash, day["currencies"],
+                               {(r.get("parent"), r.get("mode_of_payment")) for r in rows.get("defaults") or []}) if several else {}
         cur = day["currency"]
         worked, methods = cof.safe_lines(day["openings"], rows["balance"], rows["moves"],
                                          {r["name"] for r in first["pickups"] if r.get("name")}, day["closes"],
-                                         rows["counted"], cof.cash_modes(first["modes"]), rows["bankings"], cur,
-                                         counted={cof.key_of(r) for r in rows["before"]})
-        out = cof.work_safe(d, cof.money(prev.get("counted")) if prev else None, worked, methods)
+                                         rows["counted"], cash - set(other), bankings, cur, counted=before, waits=waits,
+                                         again=again, other=other)
+        out = cof.work_safe(d, cof.money(prev.get("counted")) if prev else None, worked, methods,
+                            sum((cof.money(b.get("prepared")) for b in waits), cof.ZERO))
         reviews = cof.reviews_of(day["closes"], rows["counted"], {r.get("close") for r in rows["reviewed"]},
                                  wh.get(cof.FIELD + "treasury_above"), store, cur)
         said = ""
@@ -381,12 +423,8 @@ class Service:
         stuck = [] if new else [r for r in rows["reviewed"]
                                 if r.get("route") == "Treasury" and r.get("workflow_state") == cof.R_OPEN]
         if new:
-            # an expense follows its till's close: it is this day's when this day counts that close for the first time
-            # (never lost, never twice; a till still trading brings its expenses with its close)
-            counted = {r.get("source") for r in rows["before"] if r.get("kind") == cof.CLOSE}
-            days = [c.get("pos_opening_entry") for c in day["closes"] if c.get("name") not in counted]
-            spent = self._in(door, "Store Expense", EXPENSE_FIELDS, "pos_opening_entry", days, t0,
-                             filters=[["docstatus", "=", 1]]) if days else []
+            mine = {c.get("pos_opening_entry") for c in day["closes"] if c.get("name") not in again and (cof.CLOSE, c["name"], "") not in before}
+            spent = [r for r in more["spent"] if r.get("pos_opening_entry") in mine]
             out.update(cof.expenses_of(spent, wh.get(cof.FIELD + "expenses_above"), cur))
             for r in reviews:
                 r["move"] = False
@@ -441,7 +479,8 @@ class Service:
                                "to_bank": out["to_bank"], "company": out["company"], "currency": out["currency"],
                                "worked_out_by": user,   # worked_out_at: hidden from 1.0.1, the service cannot know the site's zone
                                "modified": d.get("modified"),
-                               **({k: out[k] for k in EXPENSE_OUT} if cof.SINCE_0_2 in d else {})})
+                               **({k: out[k] for k in EXPENSE_OUT} if cof.SINCE_0_2 in d else {}),
+                               **({k: out[k] for k in ("waiting", "bank_now")} if cof.SINCE_0_7 in d else {})})
 
     def safe(self, door, d: dict, user: str, t0: float, close: bool = False) -> dict:
         state = d.get("workflow_state") or cof.S_OPEN
@@ -486,14 +525,28 @@ class Service:
         day = got["day"]
         if not cof.day_finished(day):
             return {}, SAFE_OPEN.format(day.get("name") or b["safe_day"])
-        cash = [m["name"] for m in got["modes"] if m.get("name")]
-        denoms = self._in(door, "Currency Denomination", ["parent", "code", "description", "value"], "parent", cash,
-                          t0, parent="Mode of Payment")
+        # the store's own cash alone: one in another currency is listed on the safe day with the other methods (0.7)
+        apart = {r.get("mode_of_payment") for r in day.get("methods") or []}
+        cash = [m["name"] for m in got["modes"] if m.get("name") and m["name"] not in apart]
+        store, date = day.get("store"), str(day.get("date") or "")[:10]
+        more = self.side(
+            t0,
+            denoms=lambda t: self._in(door, "Currency Denomination", ["parent", "code", "description", "value"], "parent", cash, t0,
+                                      parent="Mode of Payment"),
+            bankings=lambda t: door.rows(cof.BANK, ["name", "prepared", "workflow_state", "safe_day", "handed_over_on", "handed_over_at", "modified", "creation"]
+                                         + ([cof.MARK] if cof.SINCE_0_4 in day else []), [["store", "=", store], ["safe_day", "!=", day["name"]]],
+                                         order_by="creation desc", limit=BANKINGS, timeout=t),
+            later=lambda t: door.rows(cof.SAFE, ["name"], [["store", "=", store], ["date", ">", date]], timeout=t),
+        )
+        denoms, later, waiting = more["denoms"], {r["name"] for r in more["later"]}, cof.ZERO
+        if cof.bagged(more["bankings"], day, later, {}):
+            held = self.held(door, store, "", [x["name"] for x in more["bankings"] if not cof.banking_cancelled(x) and x.get("safe_day") not in later], t0)
+            waiting = cof.bagged(more["bankings"], day, later, held)
         notes = cof.notes_of(denoms, b.get("notes") or [], day.get("currency") or "")
         if not notes:
             return {}, NO_NOTES
-        out = cof.work_banking(day.get("to_bank"), got["others"], notes)
-        out.update(store=day.get("store"), company=day.get("company"), currency=day.get("currency") or "",
+        out = cof.work_banking(day.get("to_bank"), got["others"], notes, waiting)
+        out.update(waiting=waiting, store=day.get("store"), company=day.get("company"), currency=day.get("currency") or "",
                    new=cof.SINCE_0_2 in day)
         return out, ""
 
@@ -508,11 +561,12 @@ class Service:
         refused = cof.handover_refusal(b, out) if hand_over else ""
         cur = out["currency"]
         counted = sum(1 for r in out["notes"] if r["count"])
+        less = f" ({cof._amt(out['waiting'])} is bagged already)" if out["waiting"] else ""
         if not counted:
-            words = (f"Expected {cof._amt(out['expected'], cur)}. Type the count of each note and coin, save, then "
+            words = (f"Expected {cof._amt(out['expected'], cur)}{less}. Type the count of each note and coin, save, then "
                      f"press Work out the banking again.")
         else:
-            words = (f"Expected {cof._amt(out['expected'], cur)}; prepared {cof._amt(out['prepared'], cur)} in "
+            words = (f"Expected {cof._amt(out['expected'], cur)}{less}; prepared {cof._amt(out['prepared'], cur)} in "
                      f"{cof._n(counted, 'kind of note or coin', 'kinds of notes and coins')}"
                      + ("." if not out["difference"] else
                         f", {'over' if out['difference'] > 0 else 'short'} by {cof._amt(abs(out['difference']), cur)}."))
@@ -549,18 +603,20 @@ class Service:
                                                              "expected_amount", "counted_by", "counted_at"],
                           "pos_opening_entry", list(days), t0)
         safe = safe_rows[0] if safe_rows else None
-        expected = safe.get("expected") if safe else None
+        expected, why = safe.get("expected") if safe else None, ""
         if safe and safe.get("workflow_state") != cof.S_CLOSED:   # an open day: what it holds now, never written
             d = door.doc(cof.SAFE, safe["name"], timeout=self.left(t0))
             if not cof.day_finished(d):          # moved on since it closed: its figure stands
                 worked, _, why, _ = self.work_safe(door, d, t0)
-                expected = worked["expected"] if not why else expected
+                expected = worked["expected"] if not why else None        # 0.7: an earlier day is open, so nobody can tell
         out = cof.audit_of(counts, days, expected, a.get("safe_counted"), day["currency"])
         cur = day["currency"]
         words = (f"{cof._n(len(out['tills']), 'spot count', 'spot counts')} of the tills, "
                  f"{'adding up' if not out['tills_difference'] else 'a difference of ' + cof._amt(out['tills_difference'], cur)}.")
         if not safe:
             words += " No safe day for this store and date: the safe is not compared."
+        elif why:
+            words += " The safe is not compared yet. " + why
         elif cof.money(a.get("safe_counted")):
             d = out["safe_difference"]
             words += " The safe " + ("adds up." if not d else f"is {'over' if d > 0 else 'short'} by {cof._amt(abs(d), cur)}.")

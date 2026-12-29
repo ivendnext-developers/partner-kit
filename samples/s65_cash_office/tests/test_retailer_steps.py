@@ -148,6 +148,7 @@ class Steps(T.Base):
         self.right()
 
     def test_d4_a_state_after_closed_leaves_the_day_finished(self):
+        self.s.own[cof.BANK].pop("BANK-PREP")
         self.days.after(cof.S_CLOSED)
         self.days.take("SAFE-0", "Close", CLERK)
         self.days.take("SAFE-0", "File", AREA)
@@ -178,6 +179,7 @@ class Steps(T.Base):
         self.right()
 
     def test_d7_a_site_not_yet_updated_is_answered_the_same_with_no_read_of_the_new_field(self):
+        self.s.own[cof.BANK].pop("BANK-PREP")
         for d in list(self.s.own[cof.SAFE].values()) + list(self.s.own[cof.BANK].values()):
             d.pop(cof.MARK)
             d.pop(cof.SINCE_0_4, None)
@@ -256,13 +258,14 @@ class Steps(T.Base):
         self.assertEqual(self.safe()["expected"], 54128.0)        # 54,350 less the 222 handed over now
 
     def test_b3_a_cancelled_banking_moved_on_is_never_expected(self):
+        self.s.own[cof.BANK].pop("BANK-PREP")
         self.yesterday.update(to_bank=30000.0)
         self.days.take("SAFE-0", "Close", CLERK)
         self.banks.after(cof.B_CANC)
         for n, amount in (("BANK-A", 500.0), ("BANK-B", 0.0)):
             self.s.record(cof.BANK, n, store=self.s.store, safe_day="SAFE-0", workflow_state=cof.B_PREP, prepared=amount,
                           **{cof.MARK: None})
-        self.s.own[cof.BANK]["BANK-0"]["safe_day"] = "another"
+        self.s.own[cof.BANK].pop("BANK-0")
         self.banks.take("BANK-A", "Cancel", CLERK)
         self.banks.take("BANK-A", "File", AREA)
         self.says("banking", name="BANK-B")

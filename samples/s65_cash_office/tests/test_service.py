@@ -55,7 +55,8 @@ def shop():
     s.till_day("OPE-NEXT", "Till 1", day="2026-12-20", close={"Cash": (1.0, 5.0)})   # after the safe day's date
     s.till_day("OPE-OPEN", "Till 2", float_=2000.0)                        # opened today, not closed yet
     s.opening_rows.append({"parent": "OPE-1", "mode_of_payment": "M-Pesa", "opening_amount": 1000.0})   # not cash
-    s.denoms.append({"parent": "M-Pesa", "code": "MP", "description": "M-Pesa 1", "value": 3.0})        # not cash
+    s.modes.append({"name": "Voucher", "type": "Custom", "custom_counted": 1})
+    s.denoms.append({"parent": "Voucher", "code": "V", "description": "Voucher 3", "value": 3.0})       # not cash
     s.record(cof.SAFE, "SAFE-0", store=s.store, date="2026-12-08", workflow_state=cof.S_CLOSED, counted=40000.0,
              to_bank=30000.0, lines=[{"kind": "Float issued", "source": "OPE-OLD", "source_row": ""},     # counted then
                                      {"kind": "Pick-up", "source": "OPE-OLD", "source_row": "OPE-OLD-m0"},
@@ -93,6 +94,7 @@ class SafeTest02(Base):
 
     def setUp(self):
         super().setUp()
+        self.s.own[cof.BANK].pop("BANK-PREP")
         self.safe()[cof.SINCE_0_2] = 0                       # a 0.2 install's safe day carries the field
         self.s.warehouses[0]["pp_cof_expenses_above"] = 500.0
         for i, (opening, amount, typ) in enumerate((("OPE-1", 300.0, "Cleaning"), ("OPE-2", 350.0, "Fuel"),
@@ -251,7 +253,7 @@ class SafeTest(Base):
             ("Pick-up", "Till 1-T", 10000.0, 0.0), ("Pick-up", "Till 1-T", 10000.0, 0.0),
             ("Pick-up", "Till 2-T", 15000.0, 0.0),
             ("Till close", "Till 1-T", 11950.0, 0.0), ("Till close", "Till 2-T", 9600.0, 0.0),
-            ("Banking", "", 0.0, 30000.0), ("Petty cash", "", 0.0, 200.0)]))
+            ("Banking", "", 0.0, 30000.0), ("Banking", "", 0.0, 0.0), ("Petty cash", "", 0.0, 200.0)]))
         self.assertEqual((d["opening"], d["total_in"], d["total_out"], d["expected"]), (40000.0, 56550.0, 42200.0, 54350.0))
         self.assertEqual({m["mode_of_payment"]: (m["expected"], m["counted"], m["closes"]) for m in d["methods"]},
                          {"M-Pesa": (50000.0, 50000.0, 2), "Card": (8000.0, 8000.0, 1)})
@@ -314,7 +316,7 @@ class SafeTest(Base):
         self.safe().update(counted=54350.0, float_kept=10000.0)
         code, out = self.press("safe")
         self.assertEqual((out.get("refresh"), out["message"]["body"]), (True, "Worked out: expected 54,350.00, counted "
-                         "54,350.00, it adds up. To bank 44,350.00 once you close the day."))
+                         "54,350.00, it adds up. To bank 44,350.00 (222.00 of it is bagged already) once you close the day."))
 
     def test_s5b_a_close_with_nothing_to_bank_says_so(self):
         self.safe().update(counted=54350.0, float_kept=54350.0)
@@ -408,7 +410,8 @@ class BankingTest(Base):
         super().setUp()
         self.safe()["counted"] = 54350.0
         self.press("close")
-        self.s.record(cof.BANK, "BANK-1", safe_day="SAFE-1", workflow_state=cof.B_PREP, notes=[])
+        self.s.own[cof.BANK].pop("BANK-PREP")                # a bag of a day before would be off what this day has to bank
+        self.s.record(cof.BANK, "BANK-1", store=self.s.store, safe_day="SAFE-1", workflow_state=cof.B_PREP, notes=[])
 
     def bank(self):
         return self.s.own[cof.BANK]["BANK-1"]
@@ -442,7 +445,7 @@ class BankingTest(Base):
         code, out = self.press("handover", "BANK-1")
         self.assertIn("Type the count of each note and coin", out["message"]["body"])
         self.assertEqual(self.bank()["workflow_state"], cof.B_PREP)
-        self.assertNotIn("M-Pesa 1", [r["denomination"] for r in self.bank()["notes"]])
+        self.assertNotIn("Voucher 3", [r["denomination"] for r in self.bank()["notes"]])
 
     def test_b3_hand_over_needs_the_crew_the_time_and_the_signed_receipt(self):
         self.press("banking", "BANK-1")
