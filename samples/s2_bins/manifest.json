@@ -576,6 +576,8 @@
   {
    "language": "en",
    "words": {
+    "PP BLN": "Bin locations",
+    "PP BLN Integration": "Bin locations service",
     "PP BLN Bins": "Bin locations",
     "PP BLN Location": "Stock area",
     "PP BLN Aisle": "Aisle",

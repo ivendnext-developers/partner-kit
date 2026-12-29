@@ -83,6 +83,8 @@
   {
    "language": "en",
    "words": {
+    "PP PCK": "Pick route",
+    "PP PCK Integration": "Pick route service",
     "PP PCK Pick Task": "Pick task",
     "PP PCK Pick Task Line": "Pick task line",
     "PP PCK Pick feed": "Pick route feed",
