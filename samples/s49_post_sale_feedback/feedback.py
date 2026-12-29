@@ -9,7 +9,8 @@ The retailer's Desk button *Send feedback requests* on one or more rules (the De
 ``verify`` checks the signature the retailer puts on every press; ``rules_of_press`` takes the pressed rules;
 ``rule_of`` reads one rule (its words, its days, its POS Profiles); ``choose`` picks, from a rule's recent till sales,
 the ones to ask (one request per customer a press, never the walk-in customer, never a sale already asked, never a
-customer who asked to stop, never a sale with no mobile number or e-mail); ``request_of`` builds the request the service
+customer who asked to stop or whose record is disabled, never a sale with no mobile number or e-mail and, where the rule
+names a consent purpose, only a customer who gave it: ``consented``); ``request_of`` builds the request the service
 writes, with its signed ``link_of``; ``press_answer`` says what the press did. The customer's page calls carry the
 link's ``s`` and ``t``: ``sale_of_token`` checks the signature before anything is read, ``page_of`` says what the page
 shows and ``answer_of`` reads what the customer sent. ⛔ No answer writes anything: the service writes the requests
@@ -27,11 +28,13 @@ import time
 import urllib.parse
 
 PREFIX = "PP PSF"
-RULE, REQUEST = "PP PSF Rule", "PP PSF Request"
+RULE, REQUEST, STOP = "PP PSF Rule", "PP PSF Request", "PP PSF Stop"
 SKEW_S = 300                 # a press stamped further than this from our clock is refused (a replay window)
 MOST_RULES = 100             # the Desk action's own cap on ticked records
 ANSWERS = ("Satisfied", "Neutral", "Not satisfied")   # stored in English, whatever words the customer was shown
 COMMENT_MAX = 280
+STOPPED, AGAIN = "Stopped", "May be asked again"      # a stopped customer's status; the second is the staff's own step
+CHANNELS = ("SMS", "WhatsApp", "Email")               # the Consent app's names for the ways a request is sent
 SIG_LEN = 22                 # 22 base64url characters: 132 bits of the HMAC
 PHONE_CHARS = re.compile(r"[+(0-9][0-9 ()-]*")
 EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s.]+(\.[^@\s.]+)+")
@@ -44,8 +47,8 @@ NOT_A_SALE = ("Delivery", "AR-SO", "AR / Advance Payment", "Quotation")    # the
 
 def use_prefix(prefix: str):
     """The record types under another prefix: *IVENDNEXT PSF Rule* for the library's app."""
-    global PREFIX, RULE, REQUEST
-    PREFIX, RULE, REQUEST = prefix, f"{prefix} Rule", f"{prefix} Request"
+    global PREFIX, RULE, REQUEST, STOP
+    PREFIX, RULE, REQUEST, STOP = prefix, f"{prefix} Rule", f"{prefix} Request", f"{prefix} Stop"
 
 
 def verify(timestamp: str | None, signature: str | None, raw: bytes, secret: str, now: float | None = None) -> str:
@@ -91,9 +94,10 @@ def _text(v, most: int) -> str:
 
 
 class Rule:
-    def __init__(self, name, shown_name, question, answers, look_back, open_days, profiles, asked_up_to):
+    def __init__(self, name, shown_name, question, answers, look_back, open_days, profiles, asked_up_to, purpose="", channel=""):
         self.name, self.shown_name, self.question, self.answers = name, shown_name, question, answers
         self.look_back, self.open_days, self.profiles, self.asked_up_to = look_back, open_days, profiles, asked_up_to
+        self.purpose, self.channel = purpose, channel       # blank: no consent is asked for
 
 
 def rule_of(r: dict) -> Rule | str:
@@ -111,10 +115,13 @@ def rule_of(r: dict) -> Rule | str:
         return f"{name}: the days a link stays open must be 1 to 30."
     if look > days:                      # a sale older than its link's life would get a link already closed
         return f"{name}: the days back may not be more than the days a link stays open."
+    purpose, channel = _text(r.get("consent_purpose"), 140), r.get("consent_channel") or ""
+    if purpose and channel not in CHANNELS:
+        return f"{name}: choose the channel your customers gave consent on."
     answers = [_text(r.get(k), 40) or d for k, d in zip(("answer_good", "answer_ok", "answer_bad"), ANSWERS)]
     profiles = sorted({p for p in r.get("profiles") or [] if isinstance(p, str) and p})
     return Rule(name, shown, _text(r.get("question"), 140) or DEFAULT_QUESTION, answers, look, days, profiles,
-                r.get("asked_up_to") if isinstance(r.get("asked_up_to"), str) else "")
+                r.get("asked_up_to") if isinstance(r.get("asked_up_to"), str) else "", purpose, channel if purpose else "")
 
 
 def rules_from_rows(rows: list) -> dict:
@@ -155,8 +162,36 @@ def since(rule: Rule, today: datetime.date) -> datetime.date:
     return today - datetime.timedelta(days=rule.look_back)
 
 
+# S69's rule (samples/s69_consent/ask.py ``answer``, kit main 2026-12-29), over a list of customers: a defect here is a defect there
+def consented(purpose: dict, consents: list) -> set | None:
+    """The customers whose newest consent (``consents`` for the rule's one channel, newest first, as read) is Given; None for
+    everyone, where the purpose needs no consent. No record, or a withdrawn one, is no."""
+    if str(purpose.get("needs_no_consent")) == "1":
+        return None
+    newest: dict = {}
+    for c in consents:
+        newest.setdefault(c.get("customer"), c.get("status"))
+    return {cust for cust, status in newest.items() if cust and status == "Given"}
+
+
+def stops_of(kept: list | None, requests: list) -> tuple[set, list]:
+    """(the customers who asked to stop, with the numbers and e-mails they asked from; the stops still held by a request alone).
+
+    ``kept`` are the stopped customers' own records (None on a site not updated, which has none): where a customer has one, it
+    decides, so staff can lift a stop, and a stop outlives the request it was made on. A request's tick decides for a customer
+    with no record; the press then makes the record from it."""
+    known = {k.get("customer") for k in kept or []}
+    alone = {}
+    for q in requests:
+        if q.get("customer") and q["customer"] not in known:
+            alone[q["customer"]] = q
+    hold = [k for k in kept or [] if k.get("status") != AGAIN] + [q for q in requests if q.get("customer") not in known]
+    stopped = {v for q in hold for v in (q.get("customer"), q.get("mobile"), (q.get("email") or "").lower()) if v}
+    return stopped, [] if kept is None else [alone[c] for c in sorted(alone)]
+
+
 def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, customers: dict, taken: set,
-           today: datetime.date, changes: frozenset | set = frozenset()) -> tuple[list, dict]:
+           today: datetime.date, changes: frozenset | set = frozenset(), allowed: set | None = None) -> tuple[list, dict]:
     """(the sales to ask, each with its contact, and the counts of those not asked).
 
     ``stopped`` holds the customers who asked to stop, and the mobile numbers and e-mails (lower case) they asked from.
@@ -167,11 +202,15 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
     An order is asked about once, when it is placed: not at its hand-over or a payment on it (``NOT_A_SALE``, never read), and
     not when it is changed, which the till books as a new order (``changes``: the sales that replace an order).
 
+    The customer's own phone and e-mail as the till keeps them come first, then the sale's (a copy of the customer's Contact,
+    which a cashier's change does not reach), then the Contact's. ``allowed`` holds the customers who gave the consent the rule
+    asks for (None: everyone); the request then carries only the address of the rule's channel.
+
     A sale read at the last press is read again (the place is kept with ``>=``) and is not counted again: a sale
     already asked, and a sale at the kept place that is not asked now. A sale at the kept place that was not made
     (out of time, no answer) is still asked."""
     first = since(rule, today)
-    counts = {"no_contact": 0, "stopped": 0, "asked": 0}
+    counts = {"no_contact": 0, "stopped": 0, "asked": 0, "disabled": 0, "no_consent": 0}
     latest = {}
     for s in sales:
         if not isinstance(s, dict) or not isinstance(s.get("name"), str):
@@ -188,10 +227,17 @@ def choose(sales: list, rule: Rule, walk_ins: set, asked: set, stopped: set, cus
             counts["asked"] += seen
         else:
             c = customers.get(customer) or {}
-            mobile = phone_of(s.get("contact_mobile")) or c.get("mobile", "")
-            email = email_of(s.get("contact_email")) or c.get("email", "")
-            if (mobile and mobile in stopped) or (email and email.lower() in stopped):
+            mobile = c.get("till_mobile") or phone_of(s.get("contact_mobile")) or c.get("mobile", "")
+            email = c.get("till_email") or email_of(s.get("contact_email")) or c.get("email", "")
+            stop = (mobile and mobile in stopped) or (email and email.lower() in stopped)
+            if rule.channel:
+                mobile, email = ("", email) if rule.channel == "Email" else (mobile, "")
+            if c.get("disabled"):
+                counts["disabled"] += seen       # a customer the retailer switched off, or erased
+            elif stop:
                 counts["stopped"] += seen        # the same number or e-mail on another customer record
+            elif allowed is not None and customer not in allowed:
+                counts["no_consent"] += seen
             elif not (mobile or email):
                 counts["no_contact"] += seen
             else:
@@ -214,12 +260,13 @@ def mark_after(rule: Rule, sales: list, unmade: list) -> str:
 
 
 def contacts_of(rows: list) -> dict:
-    """The customers' own mobile number and e-mail, for a sale that carries none: the till's phone field first."""
+    """Each customer's own mobile number and e-mail: the till's fields, the Contact's, and whether the customer is disabled."""
     out = {}
     for r in rows:
         if isinstance(r, dict) and isinstance(r.get("name"), str):
-            out[r["name"]] = {"mobile": phone_of(r.get("custom_phone_no")) or phone_of(r.get("mobile_no")),
-                              "email": email_of(r.get("custom_email")) or email_of(r.get("email_id"))}
+            out[r["name"]] = {"till_mobile": phone_of(r.get("custom_phone_no")), "till_email": email_of(r.get("custom_email")),
+                              "mobile": phone_of(r.get("mobile_no")), "email": email_of(r.get("email_id")),
+                              "disabled": str(r.get("disabled")) == "1"}
     return out
 
 
@@ -265,6 +312,8 @@ def press_answer(made: int, counts: dict, failed: int, left: bool, problems: lis
     parts = [f"Made {made} feedback request{'' if made == 1 else 's'}." if made else "No new feedback requests."]
     why = [f"{counts[k]} {w}" for k, w in (("asked", "whose customer was already asked in the rule's days back"),
                                           ("stopped", "asked us to stop"),
+                                          ("no_consent", "who gave no consent for it"),
+                                          ("disabled", "whose customer is disabled"),
                                           ("no_contact", "with no mobile number or e-mail")) if counts.get(k)]
     if not (made or why or failed or left):      # every sale read since the last press was a walk-in's, or none came
         parts = ["No new feedback requests: no new customer sale to ask about."]

@@ -19,7 +19,7 @@ This recipe gives the retailer that record in iVendNext Desk, and gives every se
 
 ## What the care team sees
 
-- **On the customer:** the customer's form lists their consents under **Consent**. Press **+** there to add one: the customer is filled in; choose the purpose and the channel, the source, and attach the evidence. A sign-up form that covers several channels is one consent each: save the first, then **Duplicate** it and change the channel.
+- **On the customer:** the customer's form lists their consents under **Consent**. Press **+** there to add one: the customer is filled in; choose the purpose, the channel, the status and the source, and attach the evidence. A sign-up form that covers several channels is one consent each: save the first, then **Duplicate** it and change the channel.
 - **The customer changes their mind:** open the consent, set **Status** to *Withdrawn* and **Withdrawn on** to the day (Desk asks for it), and **Save**. When they give it again, set *Given*, **Given on** to that day, and clear **Withdrawn on**.
 
 ![A consent recorded from the customer's form, the signed form attached privately](../samples/s69_consent/screenshots/01_consent.png)
@@ -35,7 +35,7 @@ One **Consent** for each customer, purpose and channel:
 | Customer | The customer who gave the consent. iVendNext copies the customer's name beside it, read only. |
 | Purpose | One of the retailer's purposes (below). |
 | Channel | Email, SMS, WhatsApp, Phone call, Post, App notification, or Data sharing (for a purpose that shares the customer's details, not a message). |
-| Status | **Given** or **Withdrawn**. A customer with no record has not given it. |
+| Status | **Given** or **Withdrawn**. It starts empty: choose what the customer said. A customer with no record has not given it. |
 | Given on · Withdrawn on | The date of each. *Given on* starts as today: change it to the day the customer gave it, and clear it on a record of a customer who never gave it. A withdrawal asks for its date. |
 | Source | In store, App, Website, Phone call, Email, Paper form, Import, Other. |
 | Evidence | The signed form, a screenshot, a recording's reference: an attachment, kept private. |
@@ -66,7 +66,7 @@ A campaign reads its whole audience in one list read, a page at a time, just bef
 
 The chain's app writes the customer's choices over the record API, with its user (Sales User):
 
-- **Given:** read the customer's consent for that purpose and channel first. None: `POST /api/resource/PP CNS Consent` with `customer`, `purpose`, `channel`, `status: "Given"`, `source: "App"` and what the customer did (*Given on* is today unless sent). One already there (the customer gives it again): `PUT` it with `status: "Given"`, `given_on` and `withdrawn_on: null`; a second `POST` is refused.
+- **Given:** read the customer's consent for that purpose and channel first. None: `POST /api/resource/PP CNS Consent` with `customer`, `purpose`, `channel`, `status: "Given"` (always send it: since 0.5.0 a write without a status is refused), `source: "App"` and what the customer did (*Given on* is today unless sent). One already there (the customer gives it again): `PUT` it with `status: "Given"`, `given_on` and `withdrawn_on: null`; a second `POST` is refused.
 - **The evidence:** `POST /api/resource/File` with the file's `content` (base64, `decode: 1`), `is_private: 1`, `attached_to_doctype: "PP CNS Consent"`, `attached_to_name` and `attached_to_field: "evidence"`; then `PUT` the consent's `evidence` with the returned `file_url`. iVendNext refuses a private file to a caller with no key.
 - **Withdrawn:** `PUT /api/resource/PP CNS Consent/<name>` with `status: "Withdrawn"` and `withdrawn_on`. Without the date the site answers 417 *Fill in Withdrawn on, the date the customer withdrew this consent.*
 
@@ -74,9 +74,13 @@ The chain's app writes the customer's choices over the record API, with its user
 
 1. Install from the App library. Nothing to switch on: the three save rules are on from the install.
 2. Open **Consent purpose**: keep or add the purposes your sign-up form and app mention; tick *Needs no consent* only on service messages.
-3. A **System Manager** imports the consents you have today with **Data Import** on Consent: customer, purpose, channel, status, given on, withdrawn on, source, what the customer saw and did. Import **one row** per customer, purpose and channel, with the latest status (an old system that keeps one row per event exports the latest event only). iVendNext refuses a second row for the same customer, purpose and channel, so read the import's log for refused rows. Do this before any sender asks: until then, every answer is no. Once you have checked the import, delete the **Data Import** record from the *Data Import* list (tick it, then **Actions** → **Delete**: the import's own screen has no Delete). Its file has every imported customer's choices, and the file goes with the record.
+3. A **System Manager** imports the consents you have today with **Data Import** on Consent: customer, purpose, channel, status, given on, withdrawn on, source, what the customer saw and did. Import **one row** per customer, purpose and channel, with the latest status (an old system that keeps one row per event exports the latest event only). Leave out a customer who never answered: no record means no. A row with an empty **Status** is refused (*Value missing for Consent: Status*), and so is a second row for the same customer, purpose and channel, so read the import's log for refused rows. Fill **Given on** on every row too: an empty one becomes the day of the import. Do this before any sender asks: until then, every answer is no. Once you have checked the import, delete the **Data Import** record from the *Data Import* list (tick it, then **Actions** → **Delete**: the import's own screen has no Delete). Its file has every imported customer's choices, and the file goes with the record.
 4. Give the care team and the sign-up desk **Sales User**, and a care manager **Sales Manager** (deletes a customer's consents on a deletion request).
 5. For each system that sends (a WhatsApp app, a feedback or loyalty app, a partner's campaign tool), give its user **Consent reader** (`PP CNS Reader`) beside what it already reads to send, and switch the sender to ask before it sends.
+
+### Consents imported before 0.5.0
+
+Until 0.5.0 an imported row with an empty *Status* was kept as *Given*. To find those of one import, open the **Consent** list and filter on **Source** is *Import*, **Status** is *Given* and **Created On** is the day of the import. Compare them with the file you imported: one whose Status was empty there is no yes, so delete it (no record means no). If the file is gone, look first at those whose **Given on** is the day of the import: an empty date became that day too.
 
 ## Data requests
 

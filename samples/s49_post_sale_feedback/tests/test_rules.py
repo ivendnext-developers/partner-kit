@@ -28,6 +28,10 @@ def sale(name, customer, day="2026-10-24", **k):
     return s
 
 
+def said(counts):
+    return {k: v for k, v in counts.items() if v}
+
+
 class Rules(unittest.TestCase):
     def test_a_rule_is_read_with_its_defaults_or_named_in_a_sentence(self):
         r = rule(question="", answer_good="", profiles=["B", "A", "A", None])
@@ -56,7 +60,7 @@ class Choose(unittest.TestCase):
                  sale("S8", "C8", day="2026-10-25")]          # ahead of UTC's day (a store east of UTC): asked
         chosen, counts = fb.choose(sales, r, {"W"}, set(), set(), {}, set(), TODAY)
         self.assertEqual([c[0]["name"] for c in chosen], ["S1", "S8"])
-        self.assertEqual(counts, {"no_contact": 0, "stopped": 0, "asked": 0})
+        self.assertEqual(said(counts), {})
 
     def test_a_customer_is_asked_once_their_latest_sale(self):
         chosen, _ = fb.choose([sale("S1", "C1"), sale("S2", "C1")], rule(), set(), set(), set(), {}, set(), TODAY)
@@ -66,14 +70,14 @@ class Choose(unittest.TestCase):
         sales = [sale("S1", "C1"), sale("S2", "C2"), sale("S3", "C3", contact_mobile=""), sale("S4", "C4")]
         chosen, counts = fb.choose(sales, rule(), set(), {"S1", "C4"}, {"C2"}, {}, set(), TODAY)
         self.assertEqual(chosen, [])
-        self.assertEqual(counts, {"no_contact": 1, "stopped": 1, "asked": 1})     # S1 was asked: read, not counted
+        self.assertEqual(said(counts), {"no_contact": 1, "stopped": 1, "asked": 1})     # S1 was asked: read, not counted
 
     def test_a_sale_read_at_the_last_press_is_not_counted_again_and_one_not_made_is_asked(self):
         at = "2026-10-24 10:00:00"
         sales = [sale("S1", "C1"), sale("S2", "C2", contact_mobile=""), sale("S3", "C3", creation="2026-10-24 10:00:01")]
         chosen, counts = fb.choose(sales, rule(asked_up_to=at), set(), {"C1"}, set(), {}, set(), TODAY)
         self.assertEqual([c[0]["name"] for c in chosen], ["S3"])
-        self.assertEqual(counts, {"no_contact": 0, "stopped": 0, "asked": 0})   # S1 and S2 were said at the last press
+        self.assertEqual(said(counts), {})   # S1 and S2 were said at the last press
         chosen, _ = fb.choose([sale("S1", "C9")], rule(asked_up_to=at), set(), set(), set(), {}, set(), TODAY)
         self.assertEqual([c[0]["name"] for c in chosen], ["S1"])     # at the place, not made last time: asked now
 
@@ -83,6 +87,42 @@ class Choose(unittest.TestCase):
                                     "email_id": "a@b.co"}])
         chosen, _ = fb.choose([s], rule(), set(), set(), set(), contacts, set(), TODAY)
         self.assertEqual(chosen[0][1:], ("+971 55 222 3333", "a@b.co"))     # the till's phone field first
+
+    def test_the_tills_own_phone_and_email_come_first_then_the_sales_then_the_contacts(self):
+        own = {"name": "C1", "custom_phone_no": "+1 555 0999", "custom_email": "till@x.example", "mobile_no": "+1 555 0202", "email_id": "contact@x.example"}
+        s = sale("S1", "C1", contact_mobile="+1 555 0202", contact_email="sale@x.example")
+        got = lambda row: fb.choose([s], rule(), set(), set(), set(), fb.contacts_of([row]), set(), TODAY)[0][0][1:]  # noqa: E731
+        self.assertEqual(got(own), ("+1 555 0999", "till@x.example"))
+        self.assertEqual(got(dict(own, custom_phone_no="", custom_email=None)), ("+1 555 0202", "sale@x.example"))
+        s = sale("S1", "C1", contact_mobile="", contact_email="sale@x.example")       # each on its own: the sale has no number
+        self.assertEqual(got(dict(own, custom_phone_no="", custom_email="")), ("+1 555 0202", "sale@x.example"))
+
+    def test_a_disabled_customer_is_never_asked_and_is_counted(self):
+        chosen, counts = fb.choose([sale("S1", "C1"), sale("S2", "C2")], rule(), set(), set(), set(),
+                                   fb.contacts_of([{"name": "C1", "disabled": 1}, {"name": "C2", "disabled": 0}]), set(), TODAY)
+        self.assertEqual(([c[0]["name"] for c in chosen], said(counts)), (["S2"], {"disabled": 1}))
+
+    def test_a_rule_that_names_a_purpose_asks_only_who_agreed_and_holds_only_its_channels_address(self):
+        r = rule(consent_purpose="Feedback requests", consent_channel="Email")
+        sales = [sale("S1", "YES", contact_email="y@x.example"), sale("S2", "NO", contact_email="n@x.example"), sale("S3", "NOMAIL")]
+        taken = set()
+        chosen, counts = fb.choose(sales, r, set(), set(), set(), {}, taken, TODAY, allowed={"YES", "NOMAIL"})
+        self.assertEqual([(c[0]["name"], c[1], c[2]) for c in chosen], [("S1", "", "y@x.example")])
+        self.assertEqual((said(counts), taken), ({"no_consent": 1, "no_contact": 1}, {"YES"}))      # another rule may ask the rest
+        for channel in ("SMS", "WhatsApp"):
+            r = rule(consent_purpose="Feedback requests", consent_channel=channel)
+            self.assertEqual(fb.choose(sales[:1], r, set(), set(), set(), {}, set(), TODAY, allowed=None)[0][0][1:], ("+971501234567", ""))
+        chosen, counts = fb.choose(sales, rule(consent_purpose="  ", consent_channel="Email"), set(), set(), set(), {}, set(), TODAY)
+        self.assertEqual((len(chosen), chosen[0][1:]), (3, ("+971501234567", "y@x.example")))       # no purpose: no consent asked, both kept
+
+    def test_a_purpose_with_no_channel_is_said(self):
+        for channel in ("", None, "Phone call"):
+            self.assertIn("choose the channel", rule(consent_purpose="Feedback requests", consent_channel=channel))
+
+    def test_a_stop_from_a_number_holds_whatever_the_rules_channel(self):
+        r = rule(consent_purpose="Feedback requests", consent_channel="Email")
+        s = [sale("S1", "C1", contact_email="c@x.example")]
+        self.assertEqual(said(fb.choose(s, r, set(), set(), {"+971501234567"}, {}, set(), TODAY, allowed=None)[1]), {"stopped": 1})
 
     def test_a_customer_taken_by_another_rule_of_the_press_is_asked_by_that_rule_only(self):
         taken = {"C1"}
@@ -95,6 +135,39 @@ class Choose(unittest.TestCase):
         self.assertEqual(fb.mark_after(r, sales, []), "2026-10-24 11:00:00")
         self.assertEqual(fb.mark_after(r, sales, [sales[1], sales[0]]), "2026-10-24 10:00:00")
         self.assertEqual(fb.mark_after(r, [], []), "2026-10-24 09:00:00")
+
+
+class Consent(unittest.TestCase):
+    P = {"name": "Feedback requests", "needs_no_consent": 0}
+
+    def test_the_newest_consent_decides_and_no_record_is_no(self):
+        rows = [{"customer": "A", "status": "Withdrawn"}, {"customer": "A", "status": "Given"}, {"customer": "B", "status": "Given"},
+                {"customer": "B", "status": "Withdrawn"}, {"customer": None, "status": "Given"}, {"customer": "D", "status": ""}]
+        self.assertEqual(fb.consented(self.P, rows), {"B"})
+        self.assertEqual(fb.consented(self.P, []), set())
+
+    def test_a_purpose_that_needs_no_consent_is_everyone(self):
+        for yes in (1, "1"):
+            self.assertIsNone(fb.consented(dict(self.P, needs_no_consent=yes), [{"customer": "A", "status": "Withdrawn"}]))
+
+
+class Stops(unittest.TestCase):
+    OLD = {"customer": "A", "mobile": "111111", "email": "A@x.example"}
+
+    def test_a_request_alone_holds_a_stop_until_it_has_a_record(self):
+        self.assertEqual(fb.stops_of([], [self.OLD]), ({"A", "111111", "a@x.example"}, [self.OLD]))
+        self.assertEqual(fb.stops_of(None, [self.OLD]), ({"A", "111111", "a@x.example"}, []))        # a site not updated: nothing to make
+
+    def test_the_customers_record_decides_with_or_without_the_request(self):
+        kept = {"customer": "A", "mobile": "222222", "email": "", "status": "Stopped"}
+        self.assertEqual(fb.stops_of([kept], []), ({"A", "222222"}, []))
+        self.assertEqual(fb.stops_of([dict(kept, status="May be asked again")], [self.OLD]), (set(), []))
+        self.assertEqual(fb.stops_of([dict(kept, status="")], []), ({"A", "222222"}, []))            # anything else is a stop
+        self.assertEqual(fb.stops_of([dict(kept, status="May be asked again"), kept], [])[0], {"A", "222222"})   # two after a merge
+
+    def test_one_record_is_made_for_a_customer_with_two_old_stops(self):
+        _, alone = fb.stops_of([], [self.OLD, dict(self.OLD, mobile="333333"), {"customer": None}])
+        self.assertEqual([a["mobile"] for a in alone], ["333333"])
 
 
 class Contact(unittest.TestCase):

@@ -1,6 +1,6 @@
 # S49: Post-sale feedback (`pp_psf`)
 
-This app asks each customer how their visit was after a till sale. The retailer's message goes to the customer with a link to a one-page answer: three answers in the retailer's words, an optional comment, and *Stop these messages*. A manager presses *Send feedback requests* on a rule, and the app makes one request for each customer to ask. The app does not ask a customer again within the rule's *Days back a press reaches*; the press's answer counts those sales. The app saves each answer once, on the retailer's record of that request, and a report lists the answers by store. The app never asks a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names), and never asks about a return or a sale with no customer.
+This app asks each customer how their visit was after a till sale. The retailer's message goes to the customer with a link to a one-page answer: three answers in the retailer's words, an optional comment, and *Stop these messages*. A manager presses *Send feedback requests* on a rule, and the app makes one request for each customer to ask. The app does not ask a customer again within the rule's *Days back a press reaches*; the press's answer counts those sales. The app saves each answer once, on the retailer's record of that request, and a report lists the answers by store. The app never asks a store's walk-in customer (the *Cash Customer* of its Warehouse, or the customer a POS Profile names), and never asks about a return or a sale with no customer. It never asks a customer whose record is disabled, or one who asked to stop: each stop has a record of its own (*Stopped customer*), so it outlives the request it was made on. A rule can name a purpose of the Consent app ([S69](../s69_consent/README.md)) and a channel; it then asks only customers who gave that consent.
 
 ![What the install will change, read before you consent](screenshots/post-sale-feedback-install.png)
 
@@ -28,7 +28,7 @@ More: the [recipe](../../recipes/post_sale_feedback.md).
 
 **Who needs a licence:** none for customers; a Desk user for the managers who send the requests.
 
-**The customer sets:** the message: its SMS gateway in **SMS Settings** and one **Notification** on *PP PSF Request* (channel SMS, e-mail or WhatsApp, the link in the text); and a rule in *PP PSF Rule*: the name customers read, the question and three answers, the days back and days open, and the POS Profiles. Give **PP PSF Manager** to the managers.
+**The customer sets:** the message: its SMS gateway in **SMS Settings** and one **Notification** on *PP PSF Request* (channel SMS, e-mail or WhatsApp, the link in the text); and a rule in *PP PSF Rule*: the name customers read, the question and three answers, the days back and days open, the POS Profiles and, to ask only customers who agreed, the consent purpose and its channel. Give **PP PSF Manager** to the managers.
 
 ## Run it
 
@@ -45,6 +45,18 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.3.0
+
+Manifest 0.4.0. **A customer who said no is not asked.**
+
+- **A stop outlives its request.** The stop was a tick on the request, so deleting old requests asked the customer again. *Stopped customer* (`PP PSF Stop`) now keeps it: the page writes it, a press makes one for each stop that only an old request holds, and staff can record one for a customer who tells them, or set it to *May be asked again*. The app's role gets rights on this record type of the app's own, so the retailer agrees once at the update. A site not updated goes on with the request's tick.
+- **A disabled customer is never asked**, an erased one included: the till's sale keeps the number, so a press soon after the erase asked them once more.
+- **The till's own phone and e-mail come first** (`custom_phone_no`, `custom_email`), then the sale's, then the contact's, each on its own. The sale's are a copy of the customer's Contact, which a cashier's change does not reach, so the message went to the old number. A customer with both now gets both on the request: a retailer with an SMS and an e-mail Notification adds `doc.email and not doc.mobile` to the second.
+- **Consent, where a rule names a purpose** (`consent_purpose`, `consent_channel`). Only customers whose newest consent for that purpose and channel is *Given* are asked, and the request then holds only that channel's address. With no purpose nothing changes. If Consent cannot be read, the rule asks nobody, says so and keeps its place.
+- The customers are read by names cut to an address's length (`parts`): fifty long or non-Latin names were more than a site takes.
+
+The rows on disabled customers and on the till's phone need the service alone. For the rest, take `manifest.json`, `feedback.py` and `service/app.py` together.
 
 ### 1.2.0
 
