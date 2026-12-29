@@ -18,7 +18,7 @@ Only the service moves a line between *Waiting*, *In stock*, *Stock was there* a
 
 ![A line In stock: the customer, the phone the till keeps for them, the store that took the order, the order, and the Actions button](screenshots/02_line.png)
 
-Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales not yet booked in a day's close, and less what is paid for and not collected yet, a set's parts among them), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
+Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales of the last 14 days not yet booked in a day's close, and less what is paid for and not collected yet, a set's parts among them), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
 
 **Industries:** Electronics and phones, Fashion and footwear
 
@@ -97,7 +97,7 @@ The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes y
 ### 0.3.1
 
 - **A pass takes less time at a chain with a long history.** Units that the tills sold and that are not booked yet were looked for in every sale ever rung; now in the last 14 days alone. Goods paid for and not collected count however old.
-- A sale that is still not booked after 14 days, because its day's close failed, no longer comes off the store's free stock. Finish that close and the stock record is right again.
+- A sale that is still not booked after 14 days, because its day was never closed or the close failed, no longer comes off the store's free stock, though the till still counts it. Close such a day before you put this version in: a line that waits for those units turns *In stock*, and the store is e-mailed though nothing came in.
 - The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
 
 ### 0.3.0

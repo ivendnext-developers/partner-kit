@@ -47,8 +47,8 @@ ivn try
 
 ### 1.7.1
 
-- **An order with a best-seller in it is answered at a chain with a long history.** With *The nearest store with the stock*, a press looks for units that the tills sold and that are not booked yet. It looked through every sale ever rung, and among a million of them a best-seller's read outlasted the three seconds it has: the agent read that the service answered with an error, and the order stayed where it was. A sale not booked yet is now looked for in the last 14 days alone. Goods paid for and not collected count however old.
-- A sale that is still not booked after 14 days, because its day's close failed, no longer comes off the store's free stock. Finish that close and the stock record is right again.
+- **An order with a best-seller in it is answered at a chain with a long history.** With *The nearest store with the stock*, a press looks for units that the tills sold and that are not booked yet. It looked through every sale ever rung, and among a million of them a best-seller's read could outlast the three seconds it has: the agent read that the service answered with an error, and the order stayed where it was. A sale not booked yet is now looked for in the last 14 days alone. Goods paid for and not collected count however old.
+- A sale that is still not booked after 14 days, because its day was never closed or the close failed, no longer comes off the store's free stock, though the till still counts it. Close that day and the stock record is right again.
 - The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
 
 ### 1.7.0

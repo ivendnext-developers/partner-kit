@@ -156,7 +156,7 @@ def _chunks(names: list) -> list:
     return out + [part] if part else out
 
 
-# A till sale not booked yet is from a day still open or just closed, so it is looked for from this many days back alone, not in
+# A till sale not booked yet is normally from a day still open or just closed, so it is looked for from this many days back alone, not in
 # every sale the chain ever rang. S35's and S74's, word for word (a test holds them together): a defect here is a defect there.
 NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
 

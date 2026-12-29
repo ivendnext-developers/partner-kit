@@ -281,6 +281,7 @@ class PassTest(unittest.TestCase):
                 copies["S74"] = f.read()
         for name, text in copies.items():
             for rule in ('\nNOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14\n',
+                         '        lately = ["posting_date", ">=", ', "datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]\n",
                          "        def till_rows(doctype, fields, filters, **more):\n",
                          "(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), "):
                 self.assertEqual(text.count(rule), 1, (name, rule))

@@ -328,7 +328,7 @@ def together(calls: list) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
-# A till sale not booked yet is from a day still open or just closed. Looked for in every sale a chain ever rang, a best-seller's
+# A till sale not booked yet is normally from a day still open or just closed. Looked for in every sale a chain ever rang, a best-seller's
 # read outlasts the 3 seconds a press gives it (a million sales, bench, 30 Dec); from this many days back it does not. S74's and
 # S73's, word for word (tests hold them together): a defect here is a defect there.
 NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
