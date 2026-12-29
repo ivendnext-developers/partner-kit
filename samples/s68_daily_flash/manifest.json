@@ -3,7 +3,7 @@
  "app": "pp_fls",
  "prefix": "PP FLS",
  "title": "Daily flash report",
- "version": "0.9.0",
+ "version": "0.9.2",
  "publisher": "Partner Programme sample",
  "description": "Yesterday's sales flash for a chain's head office, approved by finance before it reaches management. One record a company and day, the daily flash, made by the app every morning and worked out again every hour while in Draft (and by its Desk button Work out again): sales before tax by store and till, the till against the invoices (a till order, once, on the day it is handed over or billed; and invoices made in Desk or by a connector, never an opening invoice), takings by store and tender (the retailer's own Tender Collection Report), against the store's day target (imported with Data Import), last year (or, in a first year on iVendNext, last year's sales imported with the target) (the same weekday 52 weeks back) and the like-for-like stores (those that sold on both days), and every till day not closed (still open, or its closing queued or failed) named with its till, store and cashier. Since 0.2: how many till sales named a customer (not the till's or the store's cash customer), by store and cashier, and the till use board: each store's sales and refunds by quarter hour, with how many tills rang them. The site's workflow: Accounts Manager approves it; the figures are then locked, and the site e-mails the summary with the PDF to everyone with the role Daily flash reader. The steps are the retailer's to change. Reopened and worked out again, it is the next version; the earlier figures stay in its history. The service reads, as the app's user, the day's submitted POS Invoices and Sales Invoices as totals (no lines), each till sale's till, cashier, time and customer (compared with the cash customers, then only counted: no customer is written on the flash), the till days and closings, the tills and stores (with their cash customers) and companies, the targets and the site's time zone. Since 0.4: Store visitors, one record a store and day, filled by a door counter's system or from its file, beside which the service writes how many bought (it reads each till sale's till, day, time and kind); and Sales against target, each store's month and any season the retailer names, added up from the flashes. Since 0.5 it says how far each store is behind or ahead in money, the furthest behind first, with its area, last year, the same stores on last year and where it ends at this rate; it prints on a page, and the report Stores against target lists every store's. Since 0.6 the app makes each week as it makes each month, from the First Day of the Week in System Settings, and the report Stores week by week shows a store's weeks in a row. Since 0.7 a planner writes a Store note against one store for one period: the app adds how far behind or ahead the store was then, and is now; only its writer changes it. Since 0.8 each store's line says its share of target in the last two whole weeks, and a note can be ticked Done. Nothing moves money. The install makes the app's own role and the roles Daily flash reader, Daily flash target import, Visitor counter and Visitor reader, gives the target import role Desk's Data Import (Read, Write and Create), and gives the app's role the Tender Collection Report and the reads it asks for (Read and Report on POS Invoice; Read on Sales Invoice, POS Opening Entry, POS Closing Entry, POS Profile, Warehouse, Company and System Settings; Select on Mode of Payment and User). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
@@ -809,7 +809,7 @@
      "label": "Tills not closed",
      "options": "PP FLS Open Till",
      "read_only": 1,
-     "description": "Till days still open, or closed with a closing still queued or failed. Their sales may still change."
+     "description": "Till days still open, or closed with a closing still queued or failed. Closing them does not change the sales here."
     },
     {
      "fieldname": "section_tills",
@@ -1450,7 +1450,7 @@
      "fieldtype": "Data",
      "label": "On last year",
      "read_only": 1,
-     "description": "All the sales so far against all of last year's, new stores and shut days included."
+     "description": "All the sales so far against all of last year's: new stores included, and the days on which some or all of your stores were shut."
     },
     {
      "fieldname": "cb_year",
@@ -2272,6 +2272,12 @@
    "property": "field_order",
    "property_type": "Data",
    "value": "[\"period\", \"store\", \"written_on\", \"note\", \"done\", \"sb_then\", \"against\", \"vs_target\", \"counted_to\", \"then_words\", \"cb_now\", \"against_now\", \"vs_target_now\", \"now_words\", \"filed\", \"sb_about\", \"period_name\", \"company\", \"currency\", \"cb_about\", \"warehouse\", \"writer\", \"writer_name\"]"
+  },
+  {
+   "doc_type": "PP FLS Report",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP FLS Daily flash"
   },
   {
    "doc_type": "PP FLS Period",

@@ -6,8 +6,9 @@
     GET  /health        200 {"ok": 1, "zones": …}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
     a schedule ``pass`` (every hour): for each connected retailer, makes yesterday's report (the site's own day) for each
-    company that sold, and works out again every report of the last four days still in Draft, so a till closed late is in
-    by the morning. An unchanged report is not written again. Then (0.4) *Store visitors*: who bought, beside each door
+    company that sold, and works out again every report of the last four days still in Draft, so a till closed late reads
+    closed by the morning. A day on which the whole company was shut has a report too, when it sold a year before (0.9.2):
+    ``shut_days``. An unchanged report is not written again. Then (0.4) *Store visitors*: who bought, beside each door
     count someone sent or changed, and the last four days' again (``visits.py``); and *Sales against target*: the weeks (0.6), the
     month and each season someone made, added up from the flashes (``periods.py``), with each store's share in the last two whole
     weeks (0.8) and what each planner's note on a store was written against (0.7). A site not yet updated has none of these record types.
@@ -73,6 +74,7 @@ SAVE_FROM = 1.0                      # seconds the save needs left: less, and no
 PASS_READ_S = 55.0                   # one read in the scheduled pass, where nobody waits: a hosted site lets a call go after 60 seconds
 READERS = 8                          # reads at once
 RECENT_DAYS = 4                      # the pass works out again the flashes still in Draft of the last four days (a long weekend)
+SHUT_DAYS = 35                       # a day the whole company was shut is looked for this far back, as long as a month over is worked out
 VISITS_S = 120.0                     # a pass's time for one site's door counts: a long file is finished by the next ones
 BATCH = 200                          # door counts worked out at once
 PERIOD_DAYS = 35                     # a month or season is worked out for this long after it ends, and later when a flash of it changes
@@ -102,7 +104,7 @@ INVOICE_FIELDS = ["set_warehouse as store", "return_against.set_warehouse as aga
 OPENING_FIELDS = ["name", "pos_profile", "user", "status", "period_start_date", "pos_closing_entry",
                   "custom_shift_start_on_terminal"]   # the till day's terminal: the till sets it with the active one and
 # never clears it (a suspend or a closing clears only the active one)
-REPORT_FIELDS = ["name", "flash_date", "company", "workflow_state"]
+REPORT_FIELDS = ["name", "flash_date", "company", "workflow_state", "sales", "worked_out_at"]
 NOT_SET_UP = ("The daily flash is not set up yet: no key from this site has reached it. Ask whoever looks after "
               "iVendNext to check that the app's user has its key and to press Connect again on the app.")
 REFUSED = ("The daily flash may not read the day's sales, tills or report, or write the flash. Ask whoever looks after "
@@ -483,12 +485,20 @@ class Service:
                 if r.get("company") and fls._num(r.get("count")):
                     sold.add(r["company"])
         since = (day - datetime.timedelta(days=RECENT_DAYS - 1)).isoformat()
-        have = door.rows(fls.REPORT, REPORT_FIELDS, [["flash_date", ">=", since]], timeout=t.left())
+        have = door.rows(fls.REPORT, REPORT_FIELDS, [["flash_date", ">=", (day - datetime.timedelta(days=SHUT_DAYS - 1)).isoformat()]], timeout=t.left())
         out = {"made": 0, "worked": 0, "unchanged": 0, "failed": 0}
-        todo = [r for r in have if r.get("workflow_state") == fls.DRAFT]
+        # an older one that was made and never worked out, since a read failed in that hour, is worked out too
+        todo = [r for r in have if r.get("workflow_state") == fls.DRAFT and (str(r.get("flash_date"))[:10] >= since or not r.get("worked_out_at"))]
         for company in sorted(sold - {r.get("company") for r in have if str(r.get("flash_date"))[:10] == d}):
             todo.append(door.insert(fls.REPORT, {"flash_date": d, "company": company}, timeout=t.left()))
             out["made"] += 1
+        try:
+            for company, on in self.shut_days(door, have, sold, day, t):
+                todo.append(door.insert(fls.REPORT, {"flash_date": on, "company": company}, timeout=t.left()))
+                out["made"] += 1
+        except TenantError as e:        # never in the way of a day that sold: the next pass looks again
+            out["failed"] += 1
+            print(json.dumps({"pass_failed": site, "report": "shut days", "error": str(e)}), flush=True)
         for r in todo:
             try:
                 what, level = self.work_out(door, site, r["name"], t)
@@ -508,6 +518,37 @@ class Service:
             except Exception as e:      # noqa: BLE001 — one site's odd record never costs the next retailer its flash
                 out[what] = f"failed: {type(e).__name__}"
         return out
+
+    def shut_days(self, door, have: list, sold: set, yesterday: datetime.date, t: Clock) -> list:
+        """[(company, day)]: each day of the last ``SHUT_DAYS`` with no flash on which the whole company sold nothing, and sold on last
+        year's same weekday (or imported that day's sales with its targets). Its flash holds last year's sales, which the week, the month
+        and the season would lose. Only after a flash with sales in those days: never before the app came, nor for a company that no
+        longer trades. ``have``: the flashes of those days; ``sold``: the companies that sold yesterday."""
+        held, first = {(r.get("company"), str(r.get("flash_date"))[:10]) for r in have}, {}
+        for r in have:
+            if fls._num(r.get("sales")):
+                first[r["company"]] = min(first.get(r["company"], "9"), str(r["flash_date"])[:10])
+        days = [yesterday - datetime.timedelta(days=i) for i in range(SHUT_DAYS)]
+        bare = {(c, d.isoformat()) for c, since in first.items() for d in days if d.isoformat() > since} - held - {(c, yesterday.isoformat()) for c in sold}
+        if not bare:
+            return []
+        on = sorted({d for _, d in bare})
+        before = {fls.last_year(datetime.date.fromisoformat(d)).isoformat(): d for d in on}
+
+        def sales(doctype, dates, more):
+            return lambda: {(r.get("company"), str(r.get("posting_date"))[:10]) for r in door.rows(
+                doctype, ["company", "posting_date", "count(name) as count"], [["docstatus", "=", 1], ["posting_date", "in", dates], *more],
+                timeout=t.left(), group_by="company, posting_date") if fls._num(r.get("count"))}
+        some = ["base_net_total", "!=", 0]
+        now, billed, ly, ly_billed, imported = self.together([
+            sales("POS Invoice", on, []), sales("Sales Invoice", on, INVOICED), sales("POS Invoice", sorted(before), [NOT_SOLD, some]),
+            sales("Sales Invoice", sorted(before), [*INVOICED, some]),
+            lambda: door.rows(fls.TARGET, ["store", "target_date"], [["target_date", "in", on], ["last_year", ">", 0]], timeout=t.left())])
+        last = {(c, before[d]) for c, d in ly | ly_billed}
+        if imported:
+            of = {w["name"]: w.get("company") for w in door.rows("Warehouse", ["name", "company"], [["is_group", "=", 0]], timeout=t.left())}
+            last |= {(of.get(r.get("store")), str(r.get("target_date"))[:10]) for r in imported}
+        return sorted((bare & last) - now - billed)
 
     # ---- store visitors (0.4) --------------------------------------------------------------------------------------
 

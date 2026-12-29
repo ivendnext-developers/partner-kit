@@ -418,7 +418,7 @@ def _money(x: float) -> str:
 def summary_of(f: dict) -> str:
     """The flash in one paragraph: the e-mail's words and the list's."""
     cur = f.get("currency") or ""
-    s = f"Sales {_money(f['sales'])} {cur}".rstrip() + f" in {f['stores']} store{'' if f['stores'] == 1 else 's'}"
+    s = f"Sales {_money(f['sales'])} {cur}".rstrip() + f" in {f['stores']} store{'' if f['stores'] == 1 else 's'}" if f["sales"] or f["stores"] else "Nothing was sold this day"
     if f["invoice_sales"]:
         s += f" (till {_money(f['till_sales'])}, invoices {_money(f['invoice_sales'])})"
     parts = []

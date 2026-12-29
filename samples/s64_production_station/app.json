@@ -1,6 +1,6 @@
 {
  "app": "production-station",
- "version": "0.7.0",
+ "version": "0.7.2",
  "port": 8080,
  "health": "/health",
  "size": "small",
