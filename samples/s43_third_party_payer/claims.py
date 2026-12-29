@@ -100,7 +100,7 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
     }
     missing = what_is_missing(claim, payer)
     claim["status"] = INCOMPLETE if missing else READY
-    gone = [] if member else [f"the sale's plan member, gone since (its number ended in {sale.get('member_label') or '?'})"]
+    gone = [] if member else [f"no plan member when the claim was made (its number ended in {sale.get('member_label') or '?'})"]
     claim["incomplete_reason"] = "; ".join(missing + gone)      # said on a Ready claim too: its payer may ask whose it is
     return claim
 

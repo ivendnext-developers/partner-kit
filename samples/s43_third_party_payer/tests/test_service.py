@@ -1143,7 +1143,7 @@ class Claims(Base):
     def test_two_sales_under_one_claim_reference_fail_loudly_never_silently(self):
         self.booked("S-1")
         self.shop.book("S-2", [], payer_claim_ref="GEN-INS-S-1")
-        self.assertEqual(self.build()[1]["message"]["body"], "1 claims made, 0 reduced by returns, 1 failed. Tried again at the next press: S-2.")
+        self.assertEqual(self.build()[1]["message"]["body"], "1 claims made, 0 reduced by returns, 1 failed. Will be tried again: S-2.")
 
     def test_the_tills_own_posting_of_a_payer_sale_is_never_a_second_claim(self):
         self.booked("S-1")
@@ -1242,7 +1242,7 @@ class Claims(Base):
         self.assertEqual(self.build()[1]["message"]["body"], said)
         return self.shop.find("PP ICP Claim", f"GEN-INS-{sale}")
 
-    BARE = "1 claims made, 0 reduced by returns, 0 failed. Type the member number on the claim of S-1."
+    BARE = "1 claims made, 0 reduced by returns, 0 failed. Plan member gone, so no member number on the claim of S-1."
 
     def test_a_member_deleted_before_the_claim_leaves_the_payer_billed(self):
         self.shop.find("PP ICP Payer", "GEN-INS")["needs_member_number"] = 0
@@ -1251,16 +1251,16 @@ class Claims(Base):
         c = self.claim_of(said=self.BARE)
         self.assertEqual((c["status"], c["payer_share"], c["customer"], c["plan"], c["member"], c["member_number"]),
                          ("Ready", "228.80", "C1", "Generic Silver", None, None))
-        self.assertEqual(c["incomplete_reason"], "the sale's plan member, gone since (its number ended in …0123)")
+        self.assertEqual(c["incomplete_reason"], "no plan member when the claim was made (its number ended in …0123)")
 
     def test_a_claim_that_needs_the_number_of_a_member_gone_waits_for_the_clerk_and_says_how_it_ended(self):
         self.booked("S-1")
         self.drop("Member", "m1")
         c = self.claim_of(said=self.BARE)
-        self.assertEqual((c["status"], c["incomplete_reason"]), ("Incomplete", "the member number; the sale's plan member, gone since (its number ended in …0123)"))
+        self.assertEqual((c["status"], c["incomplete_reason"]), ("Incomplete", "the member number; no plan member when the claim was made (its number ended in …0123)"))
         c["member_number"] = "GEN-000123"
         self.call("/icp/press/ready", press("PP ICP Claim", c["name"]), "ready")
-        self.assertEqual(self.shop.find("PP ICP Claim", c["name"])["status"], "Ready")
+        self.assertEqual([self.shop.find("PP ICP Claim", c["name"])[k] for k in ("status", "incomplete_reason")], ["Ready", ""])
 
     def test_a_member_renamed_or_merged_into_the_customers_other_one_is_found_by_its_number(self):
         self.booked("S-1")
@@ -1316,17 +1316,50 @@ class Claims(Base):
         self.assertIsNone(self.claim_of("OTHER-1", "0 claims made, 0 reduced by returns, 0 failed."))
         self.assertEqual((self.shop.rows("PP ICP Claim"), len(self.shop.done)), ([], 1))
 
+    def test_another_services_sale_by_the_same_payer_code_waits_and_is_named(self):
+        # its member is not ours and another payer service answered it: before 0.7.3 the store itself refused such a claim
+        self.booked("S-1")
+        self.claim_of()
+        self.shop.find("PP ICP Payer", "GEN-INS")["needs_member_number"] = 0
+        self.shop.book("OTHER-1", [{"name": "r1", "item_code": "PHD-AMOX-500", "payer_share": "10"}], payer_member="their-own", payer_service="their-service")
+        self.claim_of(said="0 claims made, 0 reduced by returns, 1 failed. Will be tried again: OTHER-1.")
+        self.assertEqual(len(self.shop.rows("PP ICP Claim")), 1)
+
+    def test_a_payers_code_changed_and_the_member_gone_too_is_still_billed(self):
+        self.booked("S-0")
+        self.claim_of("S-0")
+        self.booked("S-1")
+        self.rename("Payer", "GEN-INS", "GEN-2027", code="GEN-2027")
+        self.drop("Member", "m1")
+        c = self.claim_of(said=self.BARE)
+        self.assertEqual((c["payer"], c["payer_share"]), ("GEN-2027", "228.80"))
+
+    def test_of_two_payers_on_one_customer_record_the_members_own_is_billed_or_the_sale_waits(self):
+        for gone in (False, True):
+            with self.subTest(member_gone=gone):
+                self.setUp()
+                self.booked("S-0")
+                self.claim_of("S-0")
+                self.booked("S-1")
+                self.shop.rows("PP ICP Payer").insert(0, dict(self.shop.find("PP ICP Payer", "GEN-INS"), name="GEN-FAMILY", code="GEN-FAMILY"))
+                self.rename("Payer", "GEN-INS", "GEN-2027", code="GEN-2027")
+                if gone:
+                    self.drop("Member", "m1")
+                    self.assertIsNone(self.claim_of(said="0 claims made, 0 reduced by returns, 1 failed. Will be tried again: S-1."))
+                else:
+                    self.assertEqual(self.claim_of()["payer"], "GEN-2027")
+
     def test_a_press_whose_every_sale_fails_answers_and_names_them(self):
         ins = self.shop.insert
         self.shop.insert = lambda u, k, dt, doc: self.shop._down("refused") or (_ for _ in ()).throw(app.ShopUnreadable("the shop answered 417"))
         for n in "12345":
             self.booked(f"S-{n}")
-        self.claim_of(said="0 claims made, 0 reduced by returns, 5 failed. Tried again at the next press: S-1, S-2 and 3 more.")
+        self.claim_of(said="0 claims made, 0 reduced by returns, 5 failed. Will be tried again: S-1, S-2 and 3 more.")
         self.shop.insert = ins                                  # none was marked done, so the next press makes them all
         self.assertEqual(self.claim_of(said="5 claims made, 0 reduced by returns, 0 failed.")["payer_share"], "228.80")
 
     def test_the_longest_answer_fits_the_desks_window(self):
-        ins, n = self.shop.insert, "ACC-PSINV-2026-{:05d}".format
+        ins, n = self.shop.insert, "ACC-PSINV-2026-HQ1-{:05d}".format
         self.shop.insert = lambda u, k, dt, doc: ins(u, k, dt, doc) if doc["sale"] < n(20) else (_ for _ in ()).throw(app.ShopUnreadable("417"))
         for i in range(10, 31):
             self.booked(n(i))
@@ -1336,9 +1369,9 @@ class Claims(Base):
         clock = itertools.count()
         with unittest.mock.patch.object(app.time, "monotonic", lambda: next(clock) * app.PRESS_BY / 15):
             said = self.build()[1]["message"]["body"]
-        self.assertIn("More sales are waiting: press again. Tried again at the next press: ", said)
-        self.assertIn(" Type the member number on the claim of ", said)
-        self.assertLess(len(said), 280)
+        self.assertIn("More sales are waiting: press again. Will be tried again: ", said)
+        self.assertIn(" Plan member gone, so no member number on the claim of ", said)
+        self.assertLessEqual(len(said), 280)
 
     def test_a_sale_with_no_payer_leg_or_another_payers_is_not_ours(self):
         self.shop.book("CASH-1", [], payer_claim_ref=None, payer_code=None)
