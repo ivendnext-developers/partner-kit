@@ -33,7 +33,7 @@ import hmac
 import time
 
 PREFIX = "PP SPF"
-FUNDING, CLAIM = "PP SPF Funding", "PP SPF Claim"
+FUNDING, CLAIM, FUNDED_ITEM = "PP SPF Funding", "PP SPF Claim", "PP SPF Funded Item"
 DRAFT, SENT, AGREED = "PP SPF Draft", "PP SPF Sent", "PP SPF Agreed"
 PROPOSED, AGREED_TERMS, ENDED = "Proposed", "Agreed", "Ended"          # the funding's own status (a field, no workflow)
 SEND_MOVE = "Send"                      # 0.5: the claim's hidden checked_move, between a checked claim and its step to Sent
@@ -51,13 +51,14 @@ RESULTS = ("sales", "transactions", "units", "promo_units", "discount", "funding
            "promotion_title")
 CLAIM_FIGURES = ("units", "discount", "returned_units", "amount_before_cap", "claim_amount", "capped", "currency",
                  "period_from", "period_to", "basis", "rate", "cap", "summary")
+CLAIM_NOTES = ("loose_units", "also_claimed")       # 0.11: what to settle before the claim goes; no figure of it is in the amount
 CLAIM_TERMS = ("supplier", "promotion", "currency", "period_from", "period_to", "basis", "rate", "cap")     # 0.6: never other than checked
 
 
 def use_prefix(prefix: str):
     """The record types under another prefix: *IVENDNEXT SPF Funding* for the library's app."""
-    global PREFIX, FUNDING, CLAIM, DRAFT, SENT, AGREED
-    PREFIX, FUNDING, CLAIM = prefix, f"{prefix} Funding", f"{prefix} Claim"
+    global PREFIX, FUNDING, CLAIM, FUNDED_ITEM, DRAFT, SENT, AGREED
+    PREFIX, FUNDING, CLAIM, FUNDED_ITEM = prefix, f"{prefix} Funding", f"{prefix} Claim", f"{prefix} Funded Item"
     DRAFT, SENT, AGREED = f"{prefix} Draft", f"{prefix} Sent", f"{prefix} Agreed"
 
 
@@ -295,7 +296,7 @@ def put_right(lines: list, rows: list, out: set, late: dict, during: tuple, befo
         for w in where:
             if not stores or _text(x.get("store")) in stores:
                 ans[w].append({"item": x.get("item"), "store": x.get("store"), "units": sign * _num(x.get("qty")),
-                               "sales": sign * _num(x.get("sales"))})
+                               "stock": sign * _num(x.get("qty") if x.get("stock") is None else x["stock"]), "sales": sign * _num(x.get("sales"))})
                 if w == "during" and sold:
                     counted[name] = sign
             if w == "during" and sold:
@@ -405,6 +406,38 @@ def claim_of(terms: dict, sums: list, back: dict, items: list) -> dict:
             "capped": 1 if capped else 0, "basis": basis, "rate": rate, "cap": terms["cap"]}
 
 
+# ---- before the claim goes (0.11) ------------------------------------------------------------------------------------
+
+def notes_of(loose: list, fundings: list, mine: str, funded: list, stores: list, promoted_by: str) -> dict:
+    """What the buyer settles before the claim goes, never in its amount: ``loose_units``, the units that came back at the
+    promotion's stores in its days on a till sale that names no sale (*Return items without the sale*), so nobody can say
+    what they sold at; and ``also_claimed``, who else bills this promotion's goods: another funding of it whose supplier
+    agreed, and the till's own claims report where the promotion names a supplier itself (``promoted_by``).
+
+    ``loose``: the lines below 0 added up by ``store`` (``units``); ``fundings``: the promotion's fundings, a row for each of its
+    items (``name``, ``supplier``, ``basis``, ``status``, ``item``: none for every item); ``funded``: this funding's own items (none: all)."""
+    units = -sum(_num(r.get("units")) for r in loose if not stores or _text(r.get("store")) in stores)
+    by: dict = {}
+    for r in fundings:
+        if _text(r.get("name")) != mine and r.get("status") in (AGREED_TERMS, ENDED) and r.get("basis") in BASES:
+            by.setdefault((_text(r.get("name")), _text(r.get("supplier"))), set()).add(_text(r.get("item")))
+    names = [f"{name} ({supplier})" for (name, supplier), items in sorted(by.items())
+             if not funded or not items - {""} or items & set(funded)]
+    if promoted_by:
+        names.append(f"the report Supplier Promotion Claims ({promoted_by}, on the promotion itself)")
+    return {"loose_units": _r(max(units, 0.0)), "also_claimed": "; ".join(names)[:500]}
+
+
+def notes_words(notes: dict) -> str:
+    """The same in the press's answer, after the claim."""
+    n, said = notes.get("loose_units") or 0, ""
+    if notes.get("also_claimed"):
+        said = f"Billed twice? Also claimed by {notes['also_claimed'][:110]}. "
+    if n:
+        said += f"{_units(n)} unit{'' if n == 1 else 's'} came back without {'its' if n == 1 else 'their'} sale: not taken off. "
+    return said
+
+
 # ---- the results ---------------------------------------------------------------------------------------------------
 
 def _pct(now: float, before: float) -> float | None:
@@ -438,13 +471,15 @@ def costs_of(bins: list, items: list) -> dict:
 
 
 def cost_of(rows: list, costs: dict) -> tuple[float, bool]:
-    """(what the units of these sale lines cost, whether each unit has a cost)."""
+    """(what the units of these sale lines cost, whether each unit has a cost). A valuation rate is for one stock unit, so the
+    cost is on ``stock`` (0.11: a box of six is six), the units as sold where a row has none."""
     cost, priced = 0.0, True
     for r in rows:
         rate = costs.get((_text(r.get("item")), _text(r.get("store")))) or costs.get((_text(r.get("item")), ""))
+        n = _num(r.get("units") if r.get("stock") is None else r["stock"])
         if rate:
-            cost += _num(r.get("units")) * rate
-        elif _num(r.get("units")):
+            cost += n * rate
+        elif n:
             priced = False
     return cost, priced
 
@@ -452,8 +487,8 @@ def cost_of(rows: list, costs: dict) -> tuple[float, bool]:
 def results_of(during: list, before: list, transactions: int, costs: dict, claim: dict, like: dict | None, paid: float | None = None) -> dict:
     """The promotion's results for the funded items at its stores.
 
-    ``during``: the funded items' sale lines added up by item and store (``item``, ``store``, ``units``, ``sales``:
-    before tax), returns taken off, till and online together; ``before``: the same in as many days before (``units``);
+    ``during``: the funded items' sale lines added up by item and store (``item``, ``store``, ``units`` as sold, ``stock``: the
+    same in stock units, ``sales``: before tax), returns taken off, till and online together; ``before``: the same in as many days before (``units``);
     ``transactions``: the sales with a funded item; ``costs``: ``costs_of``'s answer (the cost of a unit is the
     store's valuation rate, else the item's, at the time of the press); ``claim``: ``claim_of``'s answer; ``like``: the
     last like promotion's funding (its ``units`` and ``funding``), or None; ``paid`` (0.10.1): what the supplier pays on

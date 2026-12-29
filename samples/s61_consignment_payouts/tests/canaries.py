@@ -27,7 +27,22 @@ B, D, E = "test_retailer_steps.AStepBeforePaid.", "test_retailer_steps.AStepAfte
 G = "test_retailer_steps.WhatWasPaidBefore."
 O, P, A = "test_orders.AnOrderIsPaidOnce.", "test_orders.WhatAnEarlierVersionPaid.", "test_orders.EveryAddress."
 
+N, Y = "test_return_as_paid.AReturnAsItsSaleWasPaid.", "test_return_as_paid.TheDayOfADraft."
+
 CANARIES = [
+    ("a return takes the share its sale was paid at", C, "            share = paid_share or share\n", "", N + "test_r1_paid_40_at_40_percent_the_return_takes_off_40_not_50"),
+    ("and the cost its sale was paid at", C, 'unit_cost, why = (paid_cost, "") if paid_cost else cost_on(', "unit_cost, why = cost_on(", N + "test_r1_paid_40_at_40_percent_the_return_takes_off_40_not_50"),
+    ("a sale paid at a share is taken back at it, on cost terms now", C, "if paid_cost or (cost and not paid_share):", "if paid_cost or cost:", N + "test_r7_paid_at_a_share_on_a_cost_now_and_the_other_way_round"),
+    ("a sale paid at a cost is taken back at it, on a share now", C, "if paid_cost or (cost and not paid_share):", "if cost and not paid_share:", N + "test_r7_paid_at_a_share_on_a_cost_now_and_the_other_way_round"),
+    ("an order's return is followed to its hand-over's invoice", S, "*sorted(sold_on.get((r.get(OF_ORDER), code), []))]", "]", N + "test_r4_an_order_is_taken_back_as_its_hand_over_was_paid_in_two_visits_too"),
+    ("every visit's invoice is looked at", S, "sold_on.setdefault((x.get(OF_ORDER), x.get(\"item_code\")), []).append(x.get(\"parent\"))", "sold_on[(x.get(OF_ORDER), x.get(\"item_code\"))] = [x.get(\"parent\")]", N + "test_r4_an_order_is_taken_back_as_its_hand_over_was_paid_in_two_visits_too"),
+    ("only a payout that stands paid counts as paid", S, "                if r.get(\"parent\") in all_paid} if all_paid else {}", "                }", N + "test_r6_a_payout_canceled_since_paid_nothing"),
+    ("a site on 1.1 is not asked for the cost", S, '(["unit_cost"] if "terms" in con else [])', '["unit_cost"]', N + "test_r10_a_site_still_on_1_1_reads_no_later_field"),
+    ("the button's own draft counts up to today", S, "        if consign.dated_by_the_button(p, APP_USERS):\n", "        if False:\n", Y + "test_d1_the_buttons_own_draft_counts_up_to_today_again"),
+    ("a day a person gave a draft is theirs", C, "asked_on(day) in str(payout.get(\"summary\") or \"\") or bool(", "bool(", Y + "test_d1_the_buttons_own_draft_counts_up_to_today_again"),
+    ("a person's own draft is never moved", C, ' and str(payout.get("owner") or "").lower().endswith(ours)', "", Y + "test_d4_a_draft_a_person_made_keeps_its_day"),
+    ("nor one the clerk dated", C, "made and abs((made - day).days) <= 1 and", "made and", Y + "test_d3_a_day_the_back_office_gave_it_stays_however_often_the_counter_asks"),
+    ("the answer calls an older day the draft's", S, "        if day and day < today:", "        if False:", Y + "test_d3_a_day_the_back_office_gave_it_stays_however_often_the_counter_asks"),
     ("a share that did not come is a right lost, never no share", S, "if gone := asked.left_out(got, fields):", "if gone := []:", "test_service.OweTest.test_o0_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the signature is checked", S, "        if not secrets or all(consign.verify(ts, sig, raw, s) for s in secrets):",
      "        if not secrets:", T + "test_s17_each_button_takes_only_its_own_secret_and_a_bad_signature_is_refused"),
@@ -125,12 +140,12 @@ CANARIES = [
     ("a work-out never writes over an edit", S, '"tax_total": float(tax), "modified": p.get("modified"),',
      '"tax_total": float(tax),', T + "test_s15_an_edit_meanwhile_is_never_written_over"),
     # 1.2.0: a supplier as consignor (test_supplier.py)
-    ("cost terms pay the agreed cost", C, "            part, qty = cost_amount(units, unit_cost), float(units)",
-     "            part, qty = payout_amount(amount, share), float(units)",
+    ("cost terms pay the agreed cost", C, "            part, qty, share = cost_amount(units, unit_cost), float(units), Decimal(0)",
+     "            part, qty, share = payout_amount(amount, share), float(units), Decimal(0)",
      U + "test_cost_terms_pay_the_units_at_the_price_valid_that_day"),
     ("the units in the stock unit", C, 'units = money(ln.get("stock_qty") if ln.get("stock_qty") not in (None, "") else ln.get("qty"))',
      'units = money(ln.get("qty"))', F + "test_a_case_of_24_is_paid_and_printed_as_24_units"),
-    ("the line shows the units paid", C, "            part, qty = cost_amount(units, unit_cost), float(units)",
+    ("the line shows the units paid", C, "            part, qty, share = cost_amount(units, unit_cost), float(units), Decimal(0)",
      "            part = cost_amount(units, unit_cost)", F + "test_a_case_of_24_is_paid_and_printed_as_24_units"),
     ("a cost to the cent, half away from zero", C, "    return (qty * unit_cost).quantize(CENT, rounding=ROUND_HALF_UP)",
      "    return (qty * unit_cost).quantize(CENT, rounding=ROUND_HALF_EVEN)", V + "CostOn.test_cost_amount_to_the_cent_half_away_from_zero"),
@@ -152,10 +167,6 @@ CANARIES = [
     ("a packing unit of one is a price each", C, "-pack if pack > 1 else 0", "-pack", V + "CostOn.test_a_packing_unit_of_one_is_a_price_each"),
     ("the packing unit is asked for", S, 'PRICE_READ = ["item_code", "uom", "packing_unit", ', 'PRICE_READ = ["item_code", "uom", ',
      V + "PackCosts.test_every_mix_of_prices_pays_the_price_each"),
-    ("a return takes back what its sale was paid at", C, '            if money(ln.get("paid_cost")):', "            if False:",
-     V + "PackCosts.test_a_return_takes_back_what_its_sale_was_paid_at"),
-    ("only a paid payout says what a sale was paid at", S, '                    filters=[["kind", "=", consign.SALE]], parent=consign.PAYOUT) if r.get("parent") in all_paid}',
-     '                    filters=[["kind", "=", consign.SALE]], parent=consign.PAYOUT)}', V + "PackCosts.test_a_return_takes_back_what_its_sale_was_paid_at"),
     ("a lot's own price is never read", S, ', ["batch_no", "is", "not set"]]):', "]):", V + "PackCosts.test_a_lots_own_price_stays_on_the_site"),
     ("a price past its valid upto does not count", C, " or (end and end < day):", ":",
      V + "CostOn.test_a_price_past_its_valid_upto_or_not_yet_valid_does_not_count"),

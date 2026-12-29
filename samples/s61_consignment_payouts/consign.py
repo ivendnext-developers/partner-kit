@@ -16,7 +16,8 @@ writes anything: the service writes the payout itself, with its own API key and 
 **A supplier as consignor** (1.2.0): a consignor may name a Supplier and take *Cost per unit sold* terms instead of *Share of
 the sale*. Its line is then paid at the agreed cost, the supplier's buying Item Price for the item in the item's stock unit
 and the company's currency, valid on the sale's date (the price for one unit; of those the latest *Valid from* wins), times the units sold in the stock unit
-(``stock_qty``); a return's units are negative. The sale line's tax (``tax_amount``, in the company's currency) is shown
+(``stock_qty``); a return's units are negative. **A return is taken back at what its sale was paid at** (a cost since
+1.6.1, a share since 1.6.3): paid 40.00 at 40%, the share now 50%, the return takes off 40.00. The sale line's tax (``tax_amount``, in the company's currency) is shown
 beside each line and is never part of what is owed. Terms left blank are a share, as before.
 
 A **sold line** is a line of a submitted till sale (POS Invoice) or of a submitted Desk invoice that is not the till
@@ -164,6 +165,24 @@ def date_of(v) -> datetime.date | None:
         return None
 
 
+def day_words(d: datetime.date) -> str:
+    return f"{d.day} {d.strftime('%b')} {d.year}"
+
+
+def asked_on(d: datetime.date) -> str:
+    """The end of the summary of a draft that *Work out a payout* dated itself."""
+    return f" Sales up to {day_words(d)}, the day it was last asked for."
+
+
+def dated_by_the_button(payout: dict, ours: tuple) -> bool:
+    """Whether *Sales up to* is still the day *Work out a payout* gave the draft (1.6.3), so its next press may move it to
+    today: the summary names that day, or (a draft of an earlier version) an installed app's user, ``ours``, made it and it has
+    the day it was made on, a day more or less for the site's clock. A day a person gave the draft is theirs."""
+    day, made = date_of(payout.get("up_to")), date_of(payout.get("creation"))
+    return bool(day) and (asked_on(day) in str(payout.get("summary") or "") or bool(
+        made and abs((made - day).days) <= 1 and str(payout.get("owner") or "").lower().endswith(ours)))
+
+
 def money(v) -> Decimal | None:
     """An amount as the site sent it, exactly (never through a float's rounding), or None when it is not one."""
     if isinstance(v, bool) or not isinstance(v, (int, float, str, Decimal)):
@@ -260,7 +279,9 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
     before which no sale is theirs (an item named to them later keeps its earlier sales off their payouts).
     ``terms``: the consignor's terms; at *Cost per unit sold*, ``prices`` is ``{item code: [the supplier's buying Item
     Prices]}``, each line's ``stock_qty`` counts the units and ``items`` carry ``stock_uom``; ``currency`` is the
-    company's; ``taxes``: ``{sale line: its tax in the company's currency}``, shown and never owed."""
+    company's; ``taxes``: ``{sale line: its tax in the company's currency}``, shown and never owed. A return's line carries
+    ``paid_share`` or ``paid_cost``: what a paid payout paid its sale at. A sale on no paid payout has neither, so it and its
+    return both take what is agreed now."""
     cost, prices, taxes = is_cost(terms), prices or {}, taxes or {}
     shares = {}
     if cost:
@@ -295,18 +316,19 @@ def work_out(consignor_share, items: dict, lines: list[dict], heads: dict, holds
         if key in holds or amount is None:
             continue
         share, unit_cost, qty = shares[code], None, ln.get("qty") or 0
-        if cost:                     # a return is priced on the day its units were sold (its sale's date)
+        # 1.6.3: a return takes back what its sale was PAID at, whatever the share, the price or the terms are now
+        paid_share, paid_cost = money(ln.get("paid_share")), money(ln.get("paid_cost"))
+        if paid_cost or (cost and not paid_share):     # a return is priced on the day its units were sold (its sale's date)
             units = money(ln.get("stock_qty") if ln.get("stock_qty") not in (None, "") else ln.get("qty"))
             uom = (items.get(code) or {}).get("stock_uom") or ""
             priced = date_of(ln.get("origin_date")) or date_of(head.get("origin_date")) or day
-            unit_cost, why = cost_on(prices.get(code) or [], priced, uom, currency)
-            if money(ln.get("paid_cost")):      # a return takes back what its sale was paid at, whatever the price is now
-                unit_cost = money(ln["paid_cost"])
+            unit_cost, why = (paid_cost, "") if paid_cost else cost_on(prices.get(code) or [], priced, uom, currency)
             if units is None or unit_cost is None:
                 missing.append((code, priced, uom, why))
                 continue
-            part, qty = cost_amount(units, unit_cost), float(units)
+            part, qty, share = cost_amount(units, unit_cost), float(units), Decimal(0)
         else:
+            share = paid_share or share
             part = payout_amount(amount, share)
         tax = money(taxes.get(key))
         out.append({"sale_type": typ, "sale": ln["parent"], "sale_row": key, "sale_line": key,

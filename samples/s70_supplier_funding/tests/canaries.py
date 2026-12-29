@@ -30,7 +30,26 @@ A9, X, Y, Z = "result.py", "test_result.ByStore.", "test_result.Uses.", "test_re
 L = "test_left_out.LeftOut.test_"
 O, P, Q, N, B = "offer.py", "test_offer.Price.", "test_offer.Sums.", "test_offer.Check.", "test_offer.Press."
 
+G, U, BG = "test_before_it_goes.WhatTheTillGave.", "test_before_it_goes.TheCost.", "test_before_it_goes.BeforeItGoes."
+
 CANARIES = [
+    ("an item that left the promotion stays in its claim", S, "        items = sorted(set(on_it) | left)", "        items = on_it", G + "test_g1_an_item_taken_off_the_promotion_stays_in_its_claim"),
+    ("one that moved out of its group too", S, "        items = sorted(set(on_it) | left)", "        items = on_it", G + "test_g2_an_item_moved_out_of_the_promotions_group_too"),
+    ("a funding that lists its items claims no other", S, 'left = (given & set(terms["items"]) if terms["items"] else given)', "left = given", G + "test_g3_a_funding_that_lists_its_items_claims_no_other"),
+    ("the results count what is on it", S, 'offer.offer_of(got["master"]), on_it or items, group_items)', 'offer.offer_of(got["master"]), items, group_items)', G + "test_g1_an_item_taken_off_the_promotion_stays_in_its_claim"),
+    ("the cost of what left is read", S, "        if left - set(item_rows):", "        if False:", G + "test_g4_every_item_gone_the_results_keep_them_and_nothing_sold_still_says_so"),
+    ("before the first day the sales are not asked", S, "lambda: set() if early else self.given(", "lambda: self.given(", G + "test_g5_before_the_first_day_the_sales_are_not_asked"),
+    ("a box costs its pieces", D, 'n = _num(r.get("units") if r.get("stock") is None else r["stock"])', 'n = _num(r.get("units"))', U + "test_u1_a_box_of_six_costs_six_pieces"),
+    ("a replaced order takes its pieces out", D, '"stock": sign * _num(x.get("qty") if x.get("stock") is None else x["stock"])', '"stock": sign * _num(x.get("qty"))', U + "test_u2_a_replaced_order_takes_its_pieces_out"),
+    ("goods back elsewhere are not this promotion's", D, 'for r in loose if not stores or _text(r.get("store")) in stores)', "for r in loose)", BG + "test_n1_goods_back_with_no_sale_named_are_said_and_not_taken_off"),
+    ("a funding is not named beside itself", D, 'if _text(r.get("name")) != mine and r.get("status")', 'if r.get("status")', BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),
+    ("one not agreed bills nobody", D, ' and r.get("status") in (AGREED_TERMS, ENDED)', "", BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),
+    ("our own promotion bills nobody", D, ' and r.get("basis") in BASES:', ":", BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),
+    ("other items are other goods", D, ' or items & set(funded)]', ' or True]', BG + "test_n3_who_does_not_bill_the_same_goods_is_not_named"),
+    ("the promotion's own supplier bills with a share alone", S, 'if spf._num(got["master"].get(PROMOTED_SHARE)) > 0 else ""', "", BG + "test_n4_the_promotions_own_supplier_and_share"),
+    ("a claim that left has nothing to settle", S, "            if not spf.finished(claim_doc):     #", "            if True:     #", BG + "test_n2_a_second_funding_of_the_same_items_is_named_where_the_claim_is_made"),
+    ("the note alone is written too", S, '(spf.CLAIM_NOTES if "loose_units" in have else ())', "()", BG + "test_n1_goods_back_with_no_sale_named_are_said_and_not_taken_off"),
+    ("a site not yet updated is not written for a note", S, '(spf.CLAIM_NOTES if "loose_units" in have else ())', "spf.CLAIM_NOTES", BG + "test_n6_a_site_not_yet_updated_writes_a_claim_once"),
     ("the press's signature is checked", S, "        if not secrets or all(spf.verify(ts, sig, raw, s.decode()) for s in secrets):",
      "        if not secrets:", T + "test_s1_a_press_signed_with_another_secret_or_too_old_is_refused_before_any_read"),
     ("a stale press is refused", D, " or abs((now or time.time()) - int(ts)) > SKEW_S:", ":",
@@ -102,8 +121,8 @@ CANARIES = [
      "        if False:", T + "test_s4_pressed_again_with_nothing_changed_writes_nothing"),
     ("a claim made with no time left says press again", S, "            if claim_doc:               # the claim is saved;",
      "            if False:               # the claim is saved;", T + "test_s15b_a_claim_made_with_no_time_left_for_the_funding_says_press_again"),
-    ("the outcome is said first", S, '        return claim_word + (f"Checked: it starts {promo[\'start\']}. " if check else "Worked out. ") + says, "success"',
-     '        return "Worked out. " + says + claim_word, "success"', T + "test_s15c_the_outcome_survives_the_280_character_cut"),
+    ("the outcome is said first", S, '        return claim_word + (f"Checked: it starts {promo[\'start\']}. " if check else "Worked out. ") + says, level',
+     '        return "Worked out. " + says + claim_word, level', T + "test_s15c_the_outcome_survives_the_280_character_cut"),
     # 0.2: our own promotion, no supplier
     ("our own promotion never makes a claim", S, '        if terms["basis"] == spf.OWN:', "        if False:",
      T + "test_s8b_our_own_promotion_has_its_results_and_never_a_claim"),

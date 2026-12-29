@@ -105,7 +105,7 @@ class ManifestTest(unittest.TestCase):
         (rule,) = self.m["save_rules"]
         self.assertEqual((rule["kind"], rule["record_type"], rule["states"], rule["mode"]),
                          ("locked_in_state", spf.CLAIM, [spf.SENT, spf.AGREED], "refuse"))
-        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note", "checked_move", "finished_as"}
+        figures = {k for k, f in self.claim.items() if f["fieldtype"] not in ("Section Break", "Column Break")} - {"credit_note", "checked_move", "finished_as", *spf.CLAIM_NOTES}
         self.assertEqual(set(rule["locked_fields"]), figures)
 
     def test_the_print_says_a_claim_not_sent_is_not_sent(self):

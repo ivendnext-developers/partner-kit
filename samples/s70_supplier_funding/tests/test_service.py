@@ -90,6 +90,7 @@ class FakeTenant:
         self.online = [{"item": MILK, "store": A, "units": 1, "sales": 90}]
         self.changes, self.placed, self.cancels, self.till_orders = [], [], [], []
         self.returns = []
+        self.loose, self.given = [], None       # goods back with no sale named; the items the till gave it on (None: the rows')
         self.sold_lines = []
         self.sold_rows = []
         self.others = [{"name": "P-DAIRY", "description": "Dairy week", "has_valid_date": 1, "start_date": "2026-12-05",
@@ -126,6 +127,10 @@ class FakeTenant:
         if doctype == spf.CLAIM:
             want = next(x[2] for x in filters if x[0] == "funding")
             return [{"name": n} for n, c in self.claims.items() if c.get("funding") == want]
+        if doctype == spf.FUNDING:              # the promotion's fundings, a row for each of their items (one with none where it lists none)
+            want = next(x[2] for x in filters if x[0] == "promotion")
+            return [{**{k: f.get(k) for k in ("name", "supplier", "basis", "status")}, "item": i.get("item")} for f in self.fundings.values()
+                    if f.get("promotion") == want for i in f.get("items") or [{}]]
         if doctype == "Item":
             return [{"name": MILK, "item_group": "Dairy", "valuation_rate": 50}, {"name": BREAD, "item_group": "Bakery"}]
         if doctype == "Bin":
@@ -136,6 +141,10 @@ class FakeTenant:
             table = next(t for t in self.other_rows if f"`tab{t}`" in text)
             return copy.deepcopy(self.other_rows[table])
         if doctype in ("POS Invoice", "Sales Invoice"):
+            if fields == [f"{app._c(app.ROW, 'item_code')} as item"]:
+                return [{"item": i} for i in (self.given if self.given is not None else sorted({r["item"] for r in self.rows_sold}))]
+            if [app.TILL_LINE, "qty", "<", 0] in filters:           # goods back with no sale named
+                return copy.deepcopy(self.loose)
             if " as previous" in text:                             # the orders that replace another
                 return copy.deepcopy(self.changes)
             if " as day" in text and len(fields) == 2:             # the day an order was first placed
