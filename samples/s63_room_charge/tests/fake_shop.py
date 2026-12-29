@@ -25,6 +25,7 @@ TYPES = {"Cash": "Cash", "Credit Card": "Credit Card"}      # a mode's type, as 
 class FakeShop:
     def __init__(self, url: str = "https://hotel.example"):
         self.url, self.db, self.lock, self.down = url, {}, threading.Lock(), False
+        self.site_time = "2026-12-28 07:15:00.123456"               # the site's own clock, on every record it writes
         self.unread, self.hidden, self.asked = set(), set(), []     # unread: fields the app may not read; hidden: sales
 
     def put(self, dt, name, **fields):
@@ -81,14 +82,14 @@ class FakeShop:
             dt, name = doc["doctype"], doc["sale"]
             if name in self.db.get(dt, {}):
                 raise Duplicate(409, f"{dt} {name} already exists")
-            self.db.setdefault(dt, {})[name] = dict(copy.deepcopy(doc), name=name)
-            return name
+            self.db.setdefault(dt, {})[name] = dict(copy.deepcopy(doc), name=name, modified=self.site_time)
+            return dict(self.db[dt][name])
 
     def update(self, dt, name, fields):
         with self.lock:
             if name not in self.db.get(dt, {}):
                 raise ShopError(404, f"{dt} {name} not found")
-            self.db[dt][name].update(copy.deepcopy(fields))
+            self.db[dt][name].update(copy.deepcopy(fields), modified=self.site_time)
             return self.db[dt][name]
 
 

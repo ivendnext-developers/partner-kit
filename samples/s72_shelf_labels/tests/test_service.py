@@ -83,6 +83,7 @@ class Shop:
         self.codes: dict = {"5000001": {"item_code": "A"}}      # the site's own lookup of a scanned code
         self.currency = "USD"
         self.checks = True              # False: a site on an earlier version, with no shelf checks
+        self.lists_say = True           # False: a site not updated yet, whose lists do not say their price list
         self.clock = None               # the site's clock, for a record's creation
         self.tills: dict = {}           # {POS Profile: {item: price}}: where a till rings its walk-in customer's own price
 
@@ -111,6 +112,8 @@ class Shop:
             doctype, app.Tenant.query(fields, filters, or_filters, parent, group_by))).query) + len(doctype) + 40)
         if doctype == "Warehouse" and not self.handheld and slp.HH_FORMAT in fields:
             raise app.TenantError("GET Warehouse -> HTTP 417", 417, "DataError")
+        if doctype == slp.LIST and slp.PRICE_LIST in fields and not self.lists_say:
+            raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
         if doctype in ("Item Barcode", "UOM Conversion Detail"):
             assert parent == "Item", "a child table is read through its parent"
         if doctype == slp.DETAIL:
@@ -152,6 +155,8 @@ class Shop:
                 raise app.TenantError(f"POST {doctype} -> HTTP 417", 417, "LinkValidationError")
             name = f"{'ILP' if doctype == slp.LIST else 'SLP'}-{len(self.db.get(doctype, {})) + 1:04d}"
             self.put(doctype, name, **{"creation": self.clock() if self.clock else ""}, **body)
+            if doctype == slp.LIST and not self.lists_say:
+                self.db[doctype][name].pop(slp.PRICE_LIST, None)      # a site drops a field it does not have
             if doctype == slp.LIST:
                 self.steps.append(("list", body["warehouse"]))
         return dict(body, name=name)
@@ -291,6 +296,92 @@ class ServiceTest(unittest.TestCase):
 
     def labels(self):
         return {m["warehouse"]: {(r["item"], r["uom"]): r["price"] for r in m[slp.ROWS]} for m in self.shop.lists()}
+
+    def moving_store(self, **was):
+        """Store 1, whose last list was made from *Retail* an hour ago, sells from *Airport* now: A 2.49 on both, B 1.10 and 1.35."""
+        self.shop.put(slp.LIST, "OLD", warehouse="Store 1", format="Shelf 40x30",
+                      **{slp.FIELD: "2026-12-15 08:00:00.000000", slp.PRICE_LIST: "Retail", **was})
+        for lst, a, b in (("Retail", 2.49, 1.10), ("Airport", 2.49, 1.35)):
+            for code, rate in (("A", a), ("B", b), ("Z", a + b)):
+                self.shop.put("Item Price", f"{lst}-{code}", item_code=code, uom="Nos", price_list=lst, price_list_rate=rate,
+                              modified="2026-11-01 08:00:00.000000")
+        self.shop.db["Warehouse"]["Store 1"]["custom_selling_price_list"] = "Airport"
+        self.shop.db["POS Profile"]["Store 1 POS"]["selling_price_list"] = "Airport"
+        self.shop.till = {"A": 2.49, "B": 1.35, "Z": 3.84}
+
+    def test_a_store_that_moved_to_another_price_list_gets_every_label_whose_price_is_not_the_same_on_both(self):
+        self.moving_store()
+        out = self.svc.pass_site(self.shop)
+        made = self.shop.lists()[-1]
+        self.assertEqual((out["lists"], made[slp.PRICE_LIST]), (1, "Airport"))
+        self.assertEqual({(r["item"], r["price"]) for r in made[slp.ROWS]}, {("B", 1.35)})   # A is the same, Z has no stock record
+        self.now = at("2026-12-15T10:00:00")
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)               # its last list says the new one
+
+    def test_a_moved_stores_label_from_before_the_old_lists_last_change_is_listed_too(self):
+        self.moving_store()                      # A went to 2.49 on Retail after the last list: the shelf still says the price before
+        self.shop.db["Item Price"]["Retail-A"]["modified"] = "2026-12-15 08:20:00.000000"
+        self.svc.pass_site(self.shop)
+        self.assertEqual({r["item"] for r in self.shop.lists()[-1][slp.ROWS]}, {"A", "B"})
+
+    def test_a_moved_store_lists_what_its_walk_in_customer_has_a_price_of_its_own_for_on_either_list(self):
+        for lst in ("Retail", "Airport"):
+            with self.subTest(lst):
+                self.setUp()
+                self.moving_store()
+                self.shop.db["Warehouse"]["Store 1"][slp.WALK_IN] = "Walk-in 1"
+                self.shop.put("Item Price", "own", item_code="A", uom="Nos", price_list=lst, price_list_rate=2.01, customer="Walk-in 1",
+                              modified="2026-11-01 08:00:00.000000")
+                self.shop.put("Item Price", "other", item_code="Z", uom="Nos", price_list=lst, price_list_rate=2.02, customer="Contract Foods",
+                              modified="2026-11-01 08:00:00.000000")
+                self.svc.pass_site(self.shop)
+                self.assertEqual({r["item"] for r in self.shop.lists()[-1][slp.ROWS]}, {"A", "B"})
+                self.assertNotIn("2.01", json.dumps(self.shop.received))
+                self.assertNotIn("Contract Foods", json.dumps(self.shop.received))
+
+    def test_a_store_that_stayed_gets_nothing_when_another_moves(self):
+        self.second_store()
+        self.shop.put(slp.LIST, "OLD-2", warehouse="Store 2", format="Peg 30x20",
+                      **{slp.FIELD: "2026-12-15 08:00:00.000000", slp.PRICE_LIST: "Retail"})
+        self.moving_store()
+        self.svc.pass_site(self.shop)
+        self.assertEqual([m["warehouse"] for m in self.shop.lists()[2:]], ["Store 1"])
+
+    def test_a_store_is_judged_by_its_last_list_never_an_older_one_whatever_comes_first(self):
+        self.moving_store(**{slp.PRICE_LIST: "Airport"})                          # it moved a week ago: its last list says the new one
+        lists = self.shop.db[slp.LIST]
+        self.shop.put(slp.LIST, "OLDER", warehouse="Store 1", format="Shelf 40x30",
+                      **{slp.FIELD: "2026-12-11 08:00:00.000000", slp.PRICE_LIST: "Retail"})     # answered after the last one
+        self.assertEqual(list(lists), ["OLD", "OLDER"])
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_the_stock_records_of_the_chains_other_stores_are_dropped_as_they_come(self):
+        self.moving_store()
+        for n in range(3, 40):
+            for code in ("A", "B"):
+                self.shop.put("Bin", f"{code}-S{n}", item_code=code, warehouse=f"Store {n}")
+        kept = []
+        real = app.together
+        app.together = lambda calls, most=app.READERS: kept.append(real(calls, most)) or kept[-1]
+        try:
+            self.svc.pass_site(self.shop)
+        finally:
+            app.together = real
+        self.assertNotIn("Store 39", repr(kept))                                  # nothing the pass holds names them
+        self.assertEqual({r["item"] for r in self.shop.lists()[-1][slp.ROWS]}, {"B"})
+
+    def test_a_last_list_that_does_not_say_its_price_list_is_no_move(self):
+        self.moving_store(**{slp.PRICE_LIST: None})                               # made by the version before
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_a_site_not_updated_is_read_without_the_price_list_and_its_lists_are_made_as_before(self):
+        self.shop.lists_say = False
+        self.moving_store()
+        self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")
+        self.shop.db["Item Price"]["row-1"]["price_list"] = "Airport"
+        out = self.svc.pass_site(self.shop)
+        self.assertEqual((out["lists"], out["failed"]), (1, 0))
+        self.assertEqual({r["item"] for r in self.shop.lists()[-1][slp.ROWS]}, {"A"})
 
     def test_no_customers_suppliers_or_lots_price_reaches_the_service(self):
         for n, (field, who) in enumerate((("customer", "Contract Foods"), ("supplier", "Orchard Co"), ("batch_no", "LOT-9"))):

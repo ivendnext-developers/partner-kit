@@ -48,6 +48,12 @@ ivn try
 
 ## Versions
 
+### 1.1.17
+
+- **A first markdown with a percent and no days is no step,** as its own help says. iVendNext keeps a blank number as 0, and the service took 0 for the expiry date itself. With 25% and no days, then 50% from 2 days before, a lot at 10.00 cost 5.00 the day before and **7.50 on its last day**. Two kinds of group change: one whose first markdown has a percent and no days, and one where somebody typed 0 there to start on the expiry date. For that, use the last markdown: its 0 or blank still means the date itself. A group with such a first markdown alone gets none until its days are filled in, never the steps of the group above it, which can be deeper, and **Mark down** says what is missing.
+- The help on the fields says both, and the description no longer says that a tile can show another lot's price: it shows the item's own.
+- In a copy, take `markdown.py`, `manifest.json` and `tests/` again.
+
 ### 1.1.16
 
 - **Mark down no longer takes off the prices it made when a right is gone.** When the app's role loses *Read* on Item Group, iVendNext gives no error: it lists the groups without their markdown steps. **Mark down** took that for *no steps* and deleted the markdown prices of the lots you ticked. A field that does not come back is now a right that is missing: the button says that it may not read or change prices, and every price stays. With *Read* on Item gone, the answer named a price in the wrong unit; it now says the same.

@@ -27,6 +27,15 @@ class ManifestTest(unittest.TestCase):
         spec.loader.exec_module(self.svc)
         self.fields = {n: {f["fieldname"]: f for f in d["fields"]} for n, d in self.types.items()}
 
+    def test_the_site_fills_in_the_company_and_its_currency_the_store_first(self):
+        fields = next(d for d in self.m["doctypes"] if d["name"] == cpc.CHECK)["fields"]
+        got = [(f["fieldname"], f["fieldtype"], f.get("options"), f.get("fetch_from"), f.get("hidden"), f.get("read_only")) for f in fields
+               if f["fieldname"] in ("store", "cost_company", "cost_currency")]
+        self.assertEqual([g[0] for g in got], ["store", "cost_company", "cost_currency"])      # a save fills them in this order
+        self.assertEqual(got[1:], [("cost_company", "Link", "Company", "store.company", 1, 1), ("cost_currency", "Data", None, "cost_company.default_currency", 1, 1)])
+        self.assertNotIn("company", {f["fieldname"] for f in fields})      # iVendNext refuses a record with a field of that name whose item is kept to other companies
+        self.assertNotIn("Company", {r["doctype"] for r in self.m["role_rights"]})
+
     def test_the_kits_copy_of_the_sites_checker_takes_the_whole_manifest(self):
         self.assertEqual(validate(self.m), [])
         self.assertEqual((self.m["app"], self.m["prefix"]), ("pp_cpc", cpc.PREFIX))

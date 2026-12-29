@@ -41,6 +41,8 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
      {"dt": "Item Group", "fieldname": "pp_exm_pct_2", "fieldtype": "Percent", "label": "Last markdown (% off)", "insert_after": "pp_exm_days_2"}]
    ```
 
+   iVendNext keeps a blank number as 0, so your service cannot tell a blank *days* from a typed 0. Say in the field's help what 0 does, and do that: here a first markdown with 0 days is no step, and the last one starts on the expiry date itself.
+
 2. **Add a settings record type** whose record *Default* names the selling price list the tills sell from, and the retailer's hours from UTC (the retailer's local day decides how many days a lot has left). See the sample's `manifest.json`.
 
 3. **Add the button on Batch**, on the form and the list, and the service that answers it ([Desk action recipe](desk_action.md)). Give the button to *Item Manager* (the engine's one role that reads Batch) and to a role of your app that `role_rights` gives read on Batch, for the stock officers who do the near-expiry check. At every press, iVendNext checks again that the user may read each ticked lot. The button sends each lot's name, item and expiry date:
@@ -102,12 +104,12 @@ Pressed again, the button writes nothing: *2 lots already marked down.* Pressed 
 - **A press, once a day.** There is no run without a press: the manager who prints the lot labels presses it.
 - **Lot-tracked items only.** An item with no lots has no expiry date.
 - **The till offline.** While any lot on the site has a lot price (expired ones included), the retailer's tills do not sell a lot-tracked item offline. The till's offline price list has no lot in it, so the till refuses the line rather than promise one price and book another. The next press removes expired prices, up to 20 a press; the tills sell lots offline again from their next start once none is left.
-- **Before the till prices the line,** the item's tile and a scan can show another lot's price; the line and the receipt carry the right one.
+- **The item's tile** shows the item's own price, never a lot's; the line and the receipt carry the lot's.
 - **A line from several lots** is priced once; scan each lot's label. **A customer with a price of their own**, for the item or for the lot, pays it on a scanned lot, not the markdown. On an item's barcode iVendNext picks the lot and every customer pays the lot's markdown: scan the lot's label for such a customer. A price list kept for one customer or payer is a selling list like the others: your service reads its prices and marks lots down on it.
 - **A price by the pack** (*Packing Unit*) does not apply to a marked-down lot: six ring at six times the lot's price, even where the item's price by the six is lower. An item with a price by the pack and no price each on any list keeps it on the lot.
 - **A price you edit on the app's row** (its note starts with the app's prefix) is the app's again at the next press: write a different note to keep it.
 - **Which lot rings.** A scanned lot label names its lot. An item's barcode lets iVendNext pick the lot (Stock Settings *Pick Serial / Batch Based On*): with *Expiry*, the lot nearest its date sells first.
-- **Regulated prices.** Put steps only on item groups whose every item may be sold below its price: a group below takes its parent's steps, and a step of 0 is no step, so a group of price-regulated medicines must not sit under one with steps.
+- **Regulated prices.** Put steps only on item groups whose every item may be sold below its price: a group below takes its parent's steps, and a percent of 0 is no step, so a group of price-regulated medicines must not sit under one with steps.
 - **The first press.** After the first press, restart the tills (or sign them in again) before they go offline: a till started before any lot had a lot price keeps selling lots offline at the item's price, above the markdown on the label. After the first press on version 1.1.2 of the sample (which marks down the other selling lists too), restart each store's tills again, so their offline price check knows the new lot prices.
 - **No answer in time.** If the service does not answer in time, some lots may already be marked down: press again, and a repeat writes nothing.
 - **One set of steps per item group,** one price list per site in the settings; every other selling list in its currency that prices the item is marked down from that list's price; up to 100 lots a press.

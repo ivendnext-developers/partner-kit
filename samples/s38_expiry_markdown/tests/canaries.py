@@ -21,6 +21,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T, M, S, R = "test_service.ServiceTest.", "test_many_shops.", "service/app.py", "markdown.py"
 
 CANARIES = [
+    ("a half-set group takes no parent's steps", R, "None if half_set(r) else steps_of(r)", "steps_of(r)", T + "test_s6b_a_first_step_with_no_days_is_no_step_and_a_last_step_may_start_on_the_date_itself"),
+    ("a first step with no days is no step", R, "zip(DAYS, PCT, (1, 0))", "zip(DAYS, PCT, (0, 0))", T + "test_s6b_a_first_step_with_no_days_is_no_step_and_a_last_step_may_start_on_the_date_itself"),
+    ("a last step may start on the date itself", R, "zip(DAYS, PCT, (1, 0))", "zip(DAYS, PCT, (1, 1))", T + "test_s6b_a_first_step_with_no_days_is_no_step_and_a_last_step_may_start_on_the_date_itself"),
     ("steps that did not come are a right lost, never no steps", S, "if gone := asked.left_out(got, fields):", "if gone := []:", T + "test_s16_without_the_groups_steps_no_price_is_taken_off"),
     ("Test connection asks for more than names", S, 'door.rows(kind, ["name", *fields], [], 1)', 'door.rows(kind, ["name"], [], 1)', "test_service.TestCall.test_what_comes_by_name_alone_is_a_right_lost"),
     ("the signature is checked", S, "        if not secrets or all(markdown.verify(ts, sig, raw, s) for s in secrets):",
@@ -48,7 +51,7 @@ CANARIES = [
      T + "test_s2_a_lot_in_its_last_step_takes_the_last_percent"),
     ("a lot past its date is never marked down", R, "    if days_left < 0:\n        return None\n", "",
      T + "test_s7b_a_lot_past_its_date_is_never_marked_down"),
-    ("the nearest group wins", R, "    return max(above)[1] if above else []", "    return min(above)[1] if above else []",
+    ("the nearest group wins", R, "    return max(above, key=lambda a: a[0])[1] or [] if above else []", "    return min(above, key=lambda a: a[0])[1] or [] if above else []",
      T + "test_s6_the_nearest_group_with_steps_wins"),
     ("rounded down, never up", R, "rounding=ROUND_FLOOR)", "rounding=ROUND_HALF_UP)",
      T + "test_s1_a_lot_in_its_first_step_gets_its_own_price_until_its_expiry_date"),

@@ -31,11 +31,14 @@
     var m = /^\s*(\d{1,9}([.,]\d{1,4})?)\s*$/.exec(s || "");
     return m ? parseFloat(m[1].replace(",", ".")) : null;
   }
+  /* a check the service kept but compared with nothing: the code was for another unit (cpc.not_compared) */
+  function apart(c) { return !c.unsent && +c.our_price > 0 && +c.their_price > 0 && c.item_index != null && !+c.item_index; }
   /* what a kept check says on the list under the scan box */
   function said(c) {
     var name = c.item_name || c.scanned || c.item || "";
     if (+c.not_stocked) return name + ": not stocked there";
     var theirs = "theirs " + money(c.their_price);
+    if (apart(c)) return name + ": " + theirs + ". " + c.note;
     if (!(+c.our_price > 0)) return name + ": " + theirs + (c.unsent ? " · ours when it is sent" : " · no price of ours");
     var gap = +c.our_price - +c.their_price, words;
     if (Math.abs(gap) < 0.005) words = "the same price";
@@ -226,7 +229,7 @@
                           price: c.price, promotion: c.promotion, not_stocked: c.not_stocked, at: c.at })
       .then(function (a) {
         delete sending[c.key];
-        if (a.state === "saved") { dropUnsent(c.key); addDone(said(a.check || c), false); return true; }
+        if (a.state === "saved") { dropUnsent(c.key); addDone(said(a.check || c), !!a.check && apart(a.check)); return true; }
         if (a.state === "refused") { dropUnsent(c.key); addDone("Not kept: " + (c.item_name || c.scanned) + ". " + a.why, true); return true; }
         unsentBar(); drawDone();
         trouble(a);             /* ran out, or not set up: the page says what to do; no signal says nothing more here */

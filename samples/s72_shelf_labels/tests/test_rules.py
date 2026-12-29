@@ -83,6 +83,12 @@ class ChangeTest(unittest.TestCase):
         self.assertEqual(slp.since_of(None, NOW), NOW - datetime.timedelta(days=1))
         self.assertEqual(slp.since_of("2026-12-14 18:00:00.000000", NOW), LAST)
 
+    def test_a_store_that_moves_looks_at_every_price_in_force_that_is_not_the_same_on_both_lists(self):
+        was = [row(), row("B"), row("GONE"), row("ENDED", rate=7), row("ENDED", rate=6, frm="2026-12-02", upto="2026-12-14"), row("PACK", uom="Case", rate=33)]
+        now = [row(), row("B", rate=11), row("CAME"), row("ENDED", rate=7), row("A", rate=12, frm="2026-12-16"),
+               row("PACK", uom="Case", rate=33), row("PACK", uom="Case", rate=29, packing_unit=5, frm="2026-12-10")]
+        self.assertEqual(slp.moved(was, now, TODAY), {("B", "Nos"), ("GONE", "Nos"), ("CAME", "Nos")})
+
 
 class PriceTest(unittest.TestCase):
     ITEM = {"name": "A", "stock_uom": "Nos", "sales_uom": None, "item_name": "Apple juice 1L"}
@@ -166,7 +172,7 @@ class ListTest(unittest.TestCase):
         self.assertEqual(slp.changes_for([row(modified="2026-12-15 08:55:00")], mark, TODAY), set())
 
     def test_the_list_carries_the_store_its_format_and_its_mark(self):
-        body = slp.new_list({"name": "S1", "format": "Shelf"}, [{"item": "A"}], NOW)
+        body = slp.new_list({"name": "S1", "format": "Shelf", "price_list": "Retail"}, [{"item": "A"}], NOW)
         self.assertEqual((body["warehouse"], body["format"], body["source"], body[slp.FIELD], body[slp.ROWS]),
                          ("S1", "Shelf", "None", "2026-12-15 09:00:00.000000", [{"item": "A"}]))
 

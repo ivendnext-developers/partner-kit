@@ -63,6 +63,116 @@ def save(svc, t, key, store=None, **check):
     return call(svc, "save", body)
 
 
+class OtherUnitTest(unittest.TestCase):
+    """A check made with no signal carries the code alone: when the code is another unit's, nobody asked for our unit's price."""
+
+    def setUp(self):
+        self.svc, self.shop, self.clock = service()
+        self.t = opened(self.svc, self.clock)["t"]
+
+    def save(self, key, **check):
+        code, a = save(self.svc, self.t, key, **check)
+        self.assertEqual((code, a["state"]), (200, "saved"), a)
+        self.clock.move(minutes=5)
+        return self.shop.db[cpc.CHECK][a["check"]["name"]], a["check"]
+
+    def test_a_check_for_another_unit_is_kept_out_of_the_index_and_says_so(self):
+        right, _ = self.save("k-right-0001", item="TEA-100", price="460")
+        wrong, said = self.save("k-wrong-0001", scanned="6001-NOS", price="130")
+        self.assertEqual((wrong["item"], wrong["unit"], wrong["our_price"], wrong["their_price"]), ("TEA-100", "Pack", 480, 130))
+        self.assertEqual([wrong[f] for f in ("gap", "item_index", "counted", "our_counted", "their_counted", "in_index", "margin_known", "margin_at_theirs")],
+                         [0, 0, 0, 0, 0, 0, 0, None])
+        self.assertEqual(wrong["note"], "Not compared: the code scanned is for another unit (Nos), and our price is for one Pack. To compare, scan "
+                                        "the item again with a signal and type their price for one Pack.")
+        self.assertEqual((said["note"], said["in_index"], right["in_index"]), (wrong["note"], 0, 1))    # the page is told, the right check stays
+        self.svc.pass_all()
+        row = self.shop.index(f"2026-12-14 · {fs.STORE} · FreshMart")
+        self.assertEqual((row["items_compared"], row["our_total"], row["their_total"]), (1, 480, 460))
+
+    def test_a_later_check_leaves_the_other_units_one_out_and_a_deleted_right_one_is_not_replaced_by_it(self):
+        self.save("k-wrong-0002", scanned="6001-NOS", price="130")
+        right, _ = self.save("k-right-0002", scanned="6001", price="455")
+        self.assertEqual([r["in_index"] for r in self.shop.checks()], [0, 1])
+        self.assertEqual(right["item_index"], 105.5)
+
+    def test_their_promotion_on_another_unit_is_kept_out_too_and_not_stocked_there_is_not(self):
+        promo, _ = self.save("k-promo-0001", scanned="6001-NOS", price="99", promotion=1)
+        none, _ = self.save("k-none-00001", scanned="6001-NOS", not_stocked=1)
+        self.assertEqual((promo["in_index"], promo["item_index"], none["in_index"], none["not_stocked"]), (0, 0, 1, 1))
+        self.assertNotIn("Not compared", none["note"])
+
+    def test_a_partners_row_that_names_the_item_too_is_judged_by_its_code_and_a_code_of_another_item_by_nothing(self):
+        for name, code in (("CPC-7", "6001-NOS"), ("CPC-8", "5012345678900")):          # a tea bag's code; the milk's
+            self.shop.put(cpc.CHECK, name, store=fs.STORE, competitor="FreshMart", item="TEA-100", scanned=code, their_price=450,
+                          worked_out=0, checked_at=f"2026-12-14 09:0{name[-1]}:00", source=cpc.ONLINE)
+        self.svc.pass_all()
+        got = self.shop.db[cpc.CHECK]
+        self.assertEqual([(got[n]["item"], got[n]["item_index"], got[n]["in_index"]) for n in ("CPC-7", "CPC-8")], [("TEA-100", 0, 0), ("TEA-100", 106.7, 1)])
+
+    def test_a_partners_row_with_another_units_code_is_kept_out_by_the_pass(self):
+        self.shop.put(cpc.CHECK, "CPC-9", store=fs.STORE, competitor="FreshMart", scanned="6001-NOS", their_price=125, worked_out=0,
+                      checked_at="2026-12-14 09:00:00", source=cpc.ONLINE)
+        self.svc.pass_all()
+        row = self.shop.db[cpc.CHECK]["CPC-9"]
+        self.assertEqual((row["worked_out"], row["in_index"], row["item_index"], row["item"]), (1, 0, 0, "TEA-100"))
+        self.assertIn("another unit (Nos)", row["note"])
+
+
+class CostCurrencyTest(unittest.TestCase):
+    """The cost is kept in the company's currency: beside a till that sells in another one there is no margin."""
+
+    def setUp(self):
+        self.svc, self.shop, self.clock = service()
+        self.shop.cost_currency = "USD"                     # the till's profile sells in KES
+        self.t = opened(self.svc, self.clock)["t"]
+
+    def test_a_till_in_another_currency_than_the_company_has_no_margin_and_says_why(self):
+        for key in ("k-first-0001", "k-second-001"):            # the second knows it before the check is saved
+            save(self.svc, self.t, key, item="MILK-1L", price="110")
+            self.clock.move(minutes=1)
+        for row in self.shop.checks():
+            self.assertEqual((row["our_margin"], row["margin_at_theirs"], row["margin_known"], row["cost"], row["gap"], row["counted"]),
+                             (None, None, 0, 0, -10, 1))
+            self.assertEqual(row["note"], "No margin worked out: the store's tills sell in KES and the cost is kept in USD.")
+        self.assertEqual([c[0] for c in self.shop.calls if c[1] == cpc.CHECK and c[0] in ("insert", "update")], ["insert", "update", "insert", "update"])
+        #                                                        … the last one takes the first check out of the index
+
+    def test_a_check_for_another_unit_there_shows_no_cost_either(self):
+        save(self.svc, self.t, "k-first-0002", item="MILK-1L", price="110")
+        self.clock.move(minutes=1)
+        _, a = save(self.svc, self.t, "k-other-0002", scanned="6001-NOS", price="130")
+        row = self.shop.db[cpc.CHECK][a["check"]["name"]]
+        self.assertEqual((row["cost"], row["margin_known"], row["in_index"]), (0, 0, 0))
+        self.assertIn("another unit (Nos)", row["note"])
+
+    def test_a_partners_row_there_too(self):
+        self.shop.put(cpc.CHECK, "CPC-9", store=fs.STORE, competitor="FreshMart", item="MILK-1L", their_price=110, worked_out=0,
+                      checked_at="2026-12-14 09:00:00", source=cpc.ONLINE)
+        self.svc.pass_all()
+        row = self.shop.db[cpc.CHECK]["CPC-9"]
+        self.assertEqual((row["our_margin"], row["margin_known"], row["cost"], row["in_index"]), (None, 0, 0, 1))
+        self.assertIn("the cost is kept in USD", row["note"])
+
+    def test_an_earlier_versions_margin_worked_out_again_there_is_left_out(self):
+        self.shop.put(cpc.CHECK, "CPC-1", store=fs.STORE, competitor="FreshMart", item="MILK-1L", our_price=120, their_price=110, cost=95, currency="KES",
+                      our_margin=30, margin_at_theirs=20, margin_known=0, worked_out=1, in_index=1, note="Seen on Sunday.", week="2026-12-14", checked_at="2026-12-14 09:00:00")
+        self.svc.pass_all()
+        row = self.shop.db[cpc.CHECK]["CPC-1"]
+        self.assertEqual((row["our_margin"], row["margin_at_theirs"], row["margin_known"], row["cost"]), (0, 0, 0, 0))
+        self.assertEqual(row["note"], "Seen on Sunday. No margin worked out: the store's tills sell in KES and the cost is kept in USD.")
+        before = len(self.shop.calls)
+        self.svc.pass_all()
+        self.assertEqual([c for c in self.shop.calls[before:] if c[0] == "update"], [])
+
+    def test_one_currency_or_a_site_not_updated_keeps_its_margins(self):
+        for n, kept_in in enumerate(("KES", None)):
+            self.svc, self.shop, self.clock = service()
+            self.shop.cost_currency = kept_in
+            self.t = opened(self.svc, self.clock)["t"]
+            save(self.svc, self.t, f"k-same-000{n}", item="MILK-1L", price="110")
+            self.assertEqual([(r["our_margin"], r["margin_known"], r["cost"]) for r in self.shop.checks()], [(20.83, 1, 95)])
+
+
 class OpenTest(unittest.TestCase):
     def test_the_handheld_opens_at_the_store_chosen_there_with_the_competitors_still_checked(self):
         svc, shop, clock = service()

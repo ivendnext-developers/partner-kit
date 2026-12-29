@@ -341,11 +341,23 @@ class ServiceTest(unittest.TestCase):
 
     def test_s5_a_lot_not_yet_due_or_with_no_steps_is_never_written(self):
         code, out = self.press("MILK-L3", "NAIL-L1", "BREAD-L2")
-        self.assertEqual((self.tenant.writes, out["message"]["body"], out["message"]["level"]), ([], '2 lots not yet due. 1 lot whose item group has no First markdown: ask whoever sets your prices to set one. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). And 2 more: press Mark down on one lot to read its price.', "warning"))
+        self.assertEqual((self.tenant.writes, out["message"]["body"], out["message"]["level"]), ([], '2 lots not yet due. 1 lot whose item group has no markdown, or a first one with no days: ask whoever sets your prices. MILK-L3 (Fresh milk 1 l): due on 26 Oct 2026 (25% off at 5 days left). And 2 more: press Mark down on one lot to read its price.', "warning"))
 
     def test_s6_the_nearest_group_with_steps_wins(self):
         self.press("BREAD-L1")     # Bakery's own 1 day 30%, not Food's 50%
         self.assertEqual([r["price_list_rate"] for r in self.tenant.lot_rows("BREAD-L1")], [1.75])
+
+    def test_s6b_a_first_step_with_no_days_is_no_step_and_a_last_step_may_start_on_the_date_itself(self):
+        d1, d2, p1, p2 = *markdown.DAYS, *markdown.PCT
+        for blank in (0, None):                          # the site keeps a Days left blank as 0
+            self.assertEqual(markdown.steps_of({d1: blank, p1: 25, d2: 2, p2: 50}), [(2, 50.0)])
+            self.assertEqual(markdown.steps_of({d1: blank, p1: 25}), [])
+        self.assertEqual(markdown.pct_for(markdown.steps_of({d1: 0, p1: 25, d2: 2, p2: 50}), 0), 50.0)      # never dearer again on its last day
+        self.assertEqual(markdown.steps_of({d1: 3, p1: 25, d2: 0, p2: 50}), [(3, 25.0), (0, 50.0)])
+        own = markdown.groups_of([{"name": "Food", "lft": 1, "rgt": 4, d1: 5, p1: 25, d2: 2, p2: 50}, {"name": "Bakery", "lft": 2, "rgt": 3, d1: 0, p1: 10}])
+        self.assertEqual(markdown.steps_for("Bakery", own), [])                          # never the group above's, which can be deeper
+        above = markdown.groups_of([{"name": "Food", "lft": 1, "rgt": 4, p1: 25}, {"name": "Bakery", "lft": 2, "rgt": 3}])
+        self.assertEqual(markdown.steps_for("Bakery", above), [])                        # nor what is half set above it
 
     def test_s7_a_lot_past_its_date_out_of_stock_or_out_of_every_step_has_the_apps_price_taken_off(self):
         for lot in ("MILK-L1", "MILK-L2"):

@@ -213,6 +213,29 @@ def stays(row: dict) -> str:
         "): settle that part."
 
 
+def left_on_bill(original: dict) -> str:
+    """What a posted return says when its sale put a tip or a round-up on the guest's bill: a return takes off neither. "" when
+    it put none there. The amounts are the sale's own row's, as its lines were posted (``lines_of``). What the till booked for
+    them (``clearing`` above the charge) is on the clearing account too; a tip typed on *Sale details* never was."""
+    def amount(v):                      # 20.00, and 1.255 where a currency has three decimals
+        text = f"{float(v):,.3f}"
+        return text[:-1] if text.endswith("0") else text
+    words = {"tip": "tip", "roundup": "round-up"}
+    kinds = [k for k in words if float(original.get(k) or 0)]
+    if not kinds:
+        return ""
+    booked = {"tip": float(original.get("clearing") or 0) - float(original.get("amount") or 0) - float(original.get("roundup") or 0) > 0.0005,
+              "roundup": True}
+    theirs = [k for k in kinds if booked[k]]
+    them = lambda ks: "it" if len(ks) == 1 else "them"          # noqa: E731
+    said = f"The sale's {' and '.join(f'{words[k]} of {amount(original[k])}' for k in kinds)} {'is' if len(kinds) == 1 else 'are'} still on the guest's " \
+           f"bill: a return does not take {them(kinds)} off. If the room was wrong, take {them(kinds)} off there"
+    if not theirs:
+        return said + "."
+    whose = f"the {words[theirs[0]]}'s" if len(theirs) < len(kinds) else "its" if len(kinds) == 1 else "their"
+    return said + f", cancel {whose} Journal Entry, and leave {them(theirs)} out of the day's clearing entry."
+
+
 def return_gate(original: dict | None) -> tuple[str, str]:
     """What a return may do while its sale's own post stands as it does: ("go", "") · ("Waiting", why) · ("Refused", why)."""
     if not original:            # its sale has no record: lost before 0.1.8, or rung before the app was installed
