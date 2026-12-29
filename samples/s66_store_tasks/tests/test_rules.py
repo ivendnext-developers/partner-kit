@@ -116,6 +116,10 @@ class OpensTest(unittest.TestCase):
         self.assertTrue(tsk.opens_now(dict(t, opens_at=None), at(0)))
         self.assertEqual(tsk.due_at({"due_by": "8:00"}, datetime.date(2026, 12, 10)), "2026-12-10 08:00:00")
         self.assertEqual(tsk.due_at({}, datetime.date(2026, 12, 10)), "2026-12-10 23:59:59")
+        # 0.5.1: a Due by earlier than Opens at is the next day's; the same time, or one blank, stays on the day
+        for opens, due, want in (("22:00:00", "06:00:00", "2027-01-01 06:00:00"), ("22:00", "8:00", "2027-01-01 08:00:00"), ("22:00:00", "22:00:00", "2026-12-31 22:00:00"),
+                                 ("05:00:00", "08:00:00", "2026-12-31 08:00:00"), ("22:00:00", None, "2026-12-31 23:59:59"), (None, "00:00:00", "2026-12-31 00:00:00")):
+            self.assertEqual(tsk.due_at({"opens_at": opens, "due_by": due}, datetime.date(2026, 12, 31)), want, (opens, due))
         self.assertEqual(tsk.run_key("Pre", "S1", datetime.date(2026, 12, 10)), "Pre|S1|2026-12-10")
 
     def test_the_names_follow_the_prefix(self):

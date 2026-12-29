@@ -19,6 +19,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RC, CK, M, S, C = "test_recall.Recall.", "test_checks.", "test_many_shops.ManyShops.", "service/app.py", "recall.py"
+OV = CK + "WhatStandsOverTheItem."
 W = "test_recall.Worklist."
 Q = "test_recall.Quarantine."
 D = "test_recall.Disposal."
@@ -123,6 +124,18 @@ CANARIES = [
      CK + "OnlyTheSchedule.test_s6_a_schedule_not_yet_in_force_and_two_on_one_item"),
     ("a site that does not answer is no missing field", S, "                if e.code not in (404, 417):\n                    raise\n                if columns", "                if columns",
      CK + "OnlyTheSchedule.test_s8_a_site_that_does_not_answer_the_second_read_is_no_missing_field"),
+    # what stands over the item: its template, its group and the groups above (1.3.12)
+    ("the template's class counts", C, "    if item_doc.get(TEMPLATE) and listed", "    if False and listed", OV + "test_o1_the_class_on_the_item_its_template_or_a_group_over_it"),
+    ("a limit of the item's own never hides its template's class", C, "    if item_doc.get(TEMPLATE) and listed", "    if item_doc.get(TEMPLATE) and not schedules_of(item_doc, field, on) and listed", OV + "test_o1_the_class_on_the_item_its_template_or_a_group_over_it"),
+    ("a group's class counts", C, 'has the schedule.)" if item_doc.get(GROUP) else ""', 'has the schedule.)" if False else ""', OV + "test_o1_the_class_on_the_item_its_template_or_a_group_over_it"),
+    ("a limit of the item's own never hides its group's class", C, 'has the schedule.)" if item_doc.get(GROUP) else ""', 'has the schedule.)" if item_doc.get(GROUP) and not schedules_of(item_doc, field, on) else ""', OV + "test_o1_the_class_on_the_item_its_template_or_a_group_over_it"),
+    ("a template that cannot be read is no answer", S, "read(columns, set(of.values()) - set(docs))", "read(columns, set(of.values()) - set(docs) - {'TRAM-ALL'})", OV + "test_o1c_what_cannot_be_read_is_never_no_schedule"),
+    ("a hidden schedule field is refused beside a listed group too", S, "                if docs:\n                    for code, group", "                if True:\n                    for code, group", OV + "test_o1c_what_cannot_be_read_is_never_no_schedule"),
+    ("the groups above count", S, '["item_group", "descendants of (inclusive)", g]', '["item_group", "=", g]', OV + "test_o1_the_class_on_the_item_its_template_or_a_group_over_it"),
+    ("only a group with a listed schedule", S, "listed, on=[field]) if listed else", "listed, on=[field]) if False else", OV + "test_o1_the_class_on_the_item_its_template_or_a_group_over_it"),
+    ("a template's schedule from its day", S, "for k in (\"schedule\", \"effective_from\")})", "for k in (\"schedule\",)})", OV + "test_o3_a_templates_schedule_counts_from_its_day"),
+    ("a lost right on the groups judges nothing", S, "            if e.code != 417:           # 417: the groups", "            if False:           # 417: the groups", OV + "test_o6_groups_with_no_such_field_are_as_before_and_a_lost_right_judges_nothing"),
+    ("a field of the shop's own has no group field", C, 'return field[:-1] if field.endswith("_schedules") else ""', "return field[:-1]", OV + "test_o5_a_plain_field_of_the_shops_own_follows_the_template_and_asks_nothing_of_a_group"),
     ("a hidden schedule is never no schedule", S, "            if not all(\"schedule\" in r for r in rows):\n                return {}\n", "",
      CK + "OnlyTheSchedule.test_s4c_a_field_the_apps_role_may_not_read_is_refused_in_words_never_let_through"),
     ("a hidden plain field is no error", S, "not in (404, 417):", "!= 417:",
@@ -187,7 +200,7 @@ CANARIES = [
      CK + "Disposal.test_d8f_records_not_locked_refuse_every_disposal"),
     ("quantities in the stock unit", C, '    for k in ("transfer_qty", "stock_qty"):', '    for k in ():',
      CK + "Disposal.test_d8g_quantities_are_compared_in_the_stock_unit"),
-    ("a count never disposes", C, "        out.append(f\"Row {i}: a count may not dispose of {code}: issue it naming its Disposal Record.\")", "        pass",
+    ("a count never disposes", C, "        out.append(f\"Row {i}: a count may not dispose of {code}: issue it naming its Disposal Record.{why}\".rstrip())", "        pass",
      CK + "Count.test_k1_a_count_never_disposes_of_witnessed_quarantined_or_blocked_stock"),
     ("a lot of an item without expiry tracking is blocked", C, ' and (item is None or item.get("has_expiry_date"))', "",
      RC + "test_r2b_a_lot_of_an_item_that_does_not_track_expiry_is_blocked"),
@@ -218,7 +231,7 @@ CANARIES = [
      CK + "Disposal.test_d8k_a_lock_rule_left_on_but_made_to_flag_or_emptied_or_bypassed_locks_nothing"),
     ("earlier draws in units", S, 'transfer_qty=(r.get("transfer_qty") or 0) * 1000)', 'transfer_qty=(r.get("transfer_qty") or 0))',
      CK + "Disposal.test_d8l_earlier_draws_are_read_in_units_and_this_entry_never_counts_against_itself"),
-    ("this entry never counts against itself", S, '                                 ["name", "!=", fields.get("name") or ""]])', "                                 ])",
+    ("this entry never counts against itself", S, '                             ["name", "!=", entry or ""]])', "                             ])",
      CK + "Disposal.test_d8l_earlier_draws_are_read_in_units_and_this_entry_never_counts_against_itself"),
     ("the ERP's stock entry is flagged", S, "        if not erp:\n            return recall.disposal_answer(problems)", "        if True:\n            return recall.disposal_answer(problems)",
      CK + "Disposal.test_d8m_the_erps_stock_entries_are_flagged_never_refused"),
@@ -289,7 +302,7 @@ CANARIES = [
      Q + "test_q2_a_second_press_moves_nothing_more_and_after_the_close_settles_the_store"),
     ("another depth never wipes customers", S, '        if depth == "Consumer":         # a press at another depth', '        if True:         # a press at another depth',
      RC + "test_r15_a_press_at_another_depth_never_wipes_customers_already_traced"),
-    ("only the listed schedules", C, "    return bool(have) and (not wanted or any(s in wanted for s in have))", "    return bool(have)",
+    ("only the listed schedules", C, "any(not wanted or s in wanted for s in", "any(True for s in",
      CK + "Disposal.test_d10_only_the_listed_schedules_need_the_visit"),
     ("an unreadable item is refused", C, '            out.append(f"Row {i}: the app could not read item {code}.")', "            pass",
      CK + "Receipt.test_c20_a_line_whose_item_is_not_known_is_never_let_through"),
@@ -311,7 +324,7 @@ CANARIES = [
      "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
     ("the test sees Read on Item taken away", S, """        if not all("has_expiry_date" in r for r in item.result()):""", "        if False:",
      "test_recall.TestCall.test_a_read_of_items_that_brings_names_alone_is_said"),
-    ("a record that is not there is refused", S, "                if e.code != 404:\n                    raise\n            # what earlier", "                raise\n            # what earlier",
+    ("a record that is not there is refused", S, "            if e.code != 404:\n                raise\n        ent = ", "            raise\n        ent = ",
      CK + "Disposal.test_d16_a_record_that_is_not_there_is_refused"),
     # the shop's secrets and keys
     ("each door has its own secret", S, '            return [s for s in [self.secrets.get(sub)] if s], self.tenant',

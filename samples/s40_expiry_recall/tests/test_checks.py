@@ -425,9 +425,8 @@ PRIVATE = {"valuation_rate": 41.5, "supplier_items": [{"supplier": "Dairy Co", "
            "customer_items": [{"customer_name": "Weaverbird Clinic", "ref_code": "WB-77"}]}
 
 
-class OnlyTheSchedule(unittest.TestCase):
-    """A stock entry and a count, where the visit is needed for items with a listed schedule: the item's schedule field is
-    all that leaves the site of it, whichever kind of field it is, and each is stopped or let through as before."""
+class Schedules(unittest.TestCase):
+    """The two checks that ask for the visit, on a shop whose items keep their schedules in a table or in a plain field."""
     KINDS = {"table": lambda s: [{"schedule": s, "effective_from": day(-9)}] if s else [], "plain": lambda s: s}
 
     def shop_with(self, kind, tram="CD Schedule 2"):
@@ -448,6 +447,11 @@ class OnlyTheSchedule(unittest.TestCase):
         return (self.ask(svc, "/check/disposal", "Stock Entry", entry(lines)),
                 self.ask(svc, "/check/count", "Stock Reconciliation", count([{k: v for k, v in ln.items() if k != "s_warehouse"} for ln in lines])))
 
+
+class OnlyTheSchedule(Schedules):
+    """A stock entry and a count, where the visit is needed for items with a listed schedule: the item's schedule field, and the
+    name of its template, are all that leaves the site of it, whichever kind of field it is, and each is stopped or let through as before."""
+
     def test_s1_a_listed_item_an_unlisted_one_and_both_together(self):
         plain = {"item_code": "PARA", "batch_no": "PARA-A"}
         for kind in self.KINDS:
@@ -465,7 +469,7 @@ class OnlyTheSchedule(unittest.TestCase):
             with self.subTest(kind):
                 shop, svc = self.shop_with(kind)
                 self.both(svc, [{}, {"item_code": "PARA", "batch_no": "PARA-A"}])
-                self.assertEqual({f for r in shop.item_answers for f in r}, fields)
+                self.assertEqual({f for r in shop.item_answers for f in r}, fields | {"variant_of"})
                 self.assertNotIn("Weaverbird", str(shop.item_answers))
 
     def test_s3_a_field_that_no_longer_exists_is_refused_in_words_never_left_waiting(self):
@@ -529,6 +533,109 @@ class OnlyTheSchedule(unittest.TestCase):
         lines = [{"item_code": c, "batch_no": None, "s_warehouse": DISP} for c in codes] + [{}]
         out = self.ask(svc, "/check/disposal", "Stock Entry", entry(lines))     # the stand-in refuses a line over 4,094 bytes
         self.assertIn("Row 301: TRAM", out["reason"])
+
+
+class WhatStandsOverTheItem(Schedules):
+    """1.3.12: a class given to the medicine (the template), to its item group or to a group above it needs the visit as one given to
+    the item does, and a limit of the item's own never hides it. Before, such stock left quarantine with no visit on record."""
+    CD, CAP = "CD Schedule 2", "No more than 20"
+
+    def set_up(self, own=(), template=None, group=None, over=(), listed=None):
+        """TRAM alone, as set up: its own schedules, its template's (None: no template), its group, and {group: schedule}."""
+        shop, svc = self.shop_with("table", tram=None)
+        table = lambda names: [{"schedule": n, "effective_from": None} for n in names]     # noqa: E731
+        shop.items["TRAM"].update(pp_rxc_schedules=table(own), item_group=group or "Toiletries")
+        if template is not None:
+            shop.items["TRAM"]["variant_of"] = "TRAM-ALL"
+            shop.items["TRAM-ALL"] = dict(copy.deepcopy(PRIVATE), pp_rxc_schedules=table(template), item_group="Toiletries")
+        for g, name in dict(over).items():
+            shop.groups[g]["pp_rxc_schedule"] = name
+        shop.settings["witness_schedules"] = self.CD if listed is None else listed
+        return shop, svc
+
+    def verdicts(self, *a, **kw):
+        return [o["verdict"] for o in self.both(self.set_up(*a, **kw)[1], [{}])]
+
+    NEEDED = {"the item": dict(own=[CD]), "its template": dict(template=[CD]), "its template, a limit on the strength": dict(own=[CAP], template=[CD]),
+              "its group": dict(group="Narcotics", over={"Narcotics": CD}), "a group above": dict(group="Narcotic Tablets", over={"Controlled Medicines": CD}),
+              "a group above, a limit on the item": dict(own=[CAP], group="Narcotic Tablets", over={"Narcotics": CD}),
+              "a group above, a limit on its own group": dict(group="Narcotic Tablets", over={"Narcotics": CD, "Narcotic Tablets": CAP}),
+              "a strength by its group": dict(template=[], group="Narcotics", over={"Narcotics": CD})}
+    NOT = {"nothing anywhere": {}, "a limit alone": dict(own=[CAP]), "a template with nothing": dict(template=[]), "a template with a limit": dict(template=[CAP]),
+           "a group beside it": dict(group="Sleeping Tablets", over={"Narcotics": CD}), "a group below its own": dict(group="Controlled Medicines", over={"Narcotics": CD}),
+           "a group with another schedule": dict(group="Narcotics", over={"Narcotics": "POM"})}
+
+    def test_o1_the_class_on_the_item_its_template_or_a_group_over_it(self):
+        for name, how in {**self.NEEDED, **self.NOT}.items():
+            with self.subTest(name):
+                self.assertEqual(self.verdicts(**how), ["refuse" if name in self.NEEDED else "allow"] * 2)
+
+    def test_o1b_the_refusal_says_where_the_schedule_is(self):
+        for name, words in (("the item", "Name its Disposal Record."), ("its template, a limit on the strength", "Name its Disposal Record. (Its template has the schedule.)"),
+                            ("a group above", "Name its Disposal Record. (Its group Controlled Medicines has the schedule.)")):
+            issue, count_ = self.both(self.set_up(**self.NEEDED[name])[1], [{}])
+            self.assertTrue(issue["reason"].endswith(words), issue)
+            self.assertTrue(count_["reason"].endswith(words.replace("Name", "naming").replace("naming its", "issue it naming its")), count_)
+
+    def test_o1c_what_cannot_be_read_is_never_no_schedule(self):
+        shop, svc = self.set_up(template=[self.CD])
+        del shop.items["TRAM-ALL"]                                              # a template the app is not shown
+        self.assertEqual(call(svc, "/check/count", check_body("Stock Reconciliation", count([{}])))[0], 403)
+        shop, svc = self.set_up(group="Narcotics", over={"Narcotics": self.CD})
+        shop.hidden = {"pp_rxc_schedules": None}                                # the field itself, beside a group with a listed schedule
+        for out in self.both(svc, [{}]):
+            self.assertIn("cannot read TRAM's schedules (no field pp_rxc_schedules)", out["reason"])
+
+    def test_o2_with_no_schedule_listed_any_schedule_over_the_item_counts(self):
+        for how in (dict(template=[self.CAP]), dict(group="Narcotic Tablets", over={"Controlled Medicines": "POM"})):
+            self.assertEqual(self.verdicts(listed="", **how), ["refuse"] * 2)
+        for how in ({}, dict(template=[]), dict(group="Toiletries", over={"Narcotics": self.CD})):
+            self.assertEqual(self.verdicts(listed="", **how), ["allow"] * 2)
+
+    def test_o3_a_templates_schedule_counts_from_its_day(self):
+        shop, svc = self.set_up(template=[self.CD])
+        shop.items["TRAM-ALL"]["pp_rxc_schedules"][0]["effective_from"] = day(9)
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["allow"] * 2)
+        shop.items["TRAM-ALL"]["pp_rxc_schedules"][0]["effective_from"] = day(0)
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+
+    def test_o4_the_visit_on_record_lets_it_through_as_it_does_the_items_own(self):
+        shop, svc = self.set_up(template=[self.CD], own=[self.CAP])
+        shop.put_own("Disposal Record", "DSP-1", VISIT)
+        self.assertEqual(self.ask(svc, "/check/disposal", "Stock Entry", entry([{}], pp_rcl_disposal_record="DSP-1")), {"verdict": "allow"})
+
+    def test_o5_a_plain_field_of_the_shops_own_follows_the_template_and_asks_nothing_of_a_group(self):
+        shop, svc = self.shop_with("plain", tram=None)
+        shop.items["TRAM"]["variant_of"] = "TRAM-ALL"
+        shop.items["TRAM-ALL"] = dict(copy.deepcopy(PRIVATE), pp_rxc_schedules=self.CD)
+        for item in shop.items.values():
+            item["ward_class"] = item.pop("pp_rxc_schedules")
+        shop.settings.update(schedule_field="ward_class", witness_schedules=self.CD)
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+        self.assertNotIn("Item Group", {what[1] for what in shop.reads})
+
+    def test_o6_groups_with_no_such_field_are_as_before_and_a_lost_right_judges_nothing(self):
+        shop, svc = self.set_up(own=[self.CD])
+        for g in shop.groups.values():
+            del g["pp_rxc_schedule"]
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{}])], ["refuse"] * 2)
+        self.assertEqual([o["verdict"] for o in self.both(svc, [{"item_code": "PARA", "batch_no": "PARA-A"}])], ["allow"] * 2)
+        shop, svc = self.set_up(group="Narcotics", over={"Narcotics": self.CD})
+        shop.no_read = {"Item Group"}
+        for route, dt, f in (("/check/disposal", "Stock Entry", entry([{}])), ("/check/count", "Stock Reconciliation", count([{}]))):
+            self.assertEqual(call(svc, route, check_body(dt, f))[0], 403)                # down: the retailer's own setting decides
+
+    def test_o7_a_long_entry_and_no_group_asked_where_every_disposal_needs_it(self):
+        shop, svc = self.set_up(group="Narcotic Tablets", over={"Narcotics": self.CD})
+        codes = [f"PARACETAMOL-500MG-TABLETS-BLISTER-{i:04d}" for i in range(300)]
+        shop.items.update({c: dict(copy.deepcopy(PRIVATE), pp_rxc_schedules=[], variant_of=f"PARACETAMOL-ALL-THE-STRENGTHS-{c[-4:]}", item_group="Toiletries") for c in codes})
+        shop.items.update({f"PARACETAMOL-ALL-THE-STRENGTHS-{c[-4:]}": dict(copy.deepcopy(PRIVATE), pp_rxc_schedules=[], item_group="Toiletries") for c in codes})
+        lines = [{"item_code": c, "batch_no": None, "s_warehouse": DISP} for c in codes] + [{}]
+        self.assertIn("Row 301: TRAM", self.ask(svc, "/check/disposal", "Stock Entry", entry(lines))["reason"])
+        for rule in ("Every disposal", "No disposal"):
+            shop.settings["witness_rule"], shop.reads = rule, []
+            self.both(svc, [{}])
+            self.assertFalse({"Item", "Item Group"} & {what[1] for what in shop.reads}, rule)
 
 
 class NothingJudged(unittest.TestCase):

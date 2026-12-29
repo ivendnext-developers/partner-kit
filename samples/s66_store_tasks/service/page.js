@@ -2,12 +2,14 @@
    address's fragment (#ctx=…), which the page sends once to its own server and takes out of the address bar; the
    server answers with a session of its own, kept for this tab only. Every answer is a call to the server, which grades
    it and writes it under the signed-in user's name. An answer that could not be sent is kept on this phone and sent
-   again with "Send again". */
+   again with "Send again"; so is a photo, for as long as this page stays open. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var KEY_T = "tsk:t", KEY_STORE = "tsk:store", KEY_UNSENT = "tsk:unsent";
   var state = { t: null, mode: "run", user: "", stores: [], store: null, run: null, msg: null };
+  /* 0.5.1: the pictures not sent yet, by their key in the list of what is not sent (too big for the phone's own store), and those on their way */
+  var photos = {}, going = {};
 
   function text(el, words) { el.textContent = words == null ? "" : String(words); return el; }
   function make(tag, cls, words) { var el = document.createElement(tag); if (cls) el.className = cls; if (words != null) text(el, words); el.dir = "auto"; return el; }
@@ -28,7 +30,7 @@
 
   /* 0.4.0 (the F229 walk): what a tap on a question answers is said on that question, never in the banner at the top,
      which moved the page away from the question */
-  function say(r, words) { state.msg = words ? { row: r.name, words: words } : null; }
+  function say(r, words, aside) { state.msg = words ? { row: r.name, words: words, aside: !!aside } : null; }   /* aside: about a photo, never about what is typed */
   function supervisor() { return state.mode === "certify"; }
 
   function post(verb, body) {
@@ -113,11 +115,11 @@
       a.runs.forEach(function (r) {
         var b = make("button", "ivn-btn tsk-item"); b.type = "button";
         b.appendChild(make("span", "tsk-item-title", r.template));
-        var due = (r.due || "").slice(11, 16);
+        var due = (r.due || "").slice(11, 16), next = (r.due || "").slice(0, 10) > (r.run_date || "") && due;   /* 0.5.1: a night checklist, due the next day */
         /* the colleague's list says how far each checklist is (the F229 walk), never a score */
         var state_ = r.status === "Certified" ? "certified" : r.total ? r.answered + " of " + r.total + " done" :
           r.total === 0 ? "not started" : "open";
-        var words = day(r.run_date) + (due ? " · due " + due : "") + " · " + state_ +
+        var words = day(r.run_date) + (due ? " · due " + (next ? day(r.due) + " " : "") + due : "") + " · " + state_ +
           (supervisor() ? " · score " + (r.score || 0) + " %" : "") +
           (r.findings ? " · " + r.findings + " not in order" : "");
         b.appendChild(make("span", "tsk-item-sub", words));
@@ -165,7 +167,7 @@
     else if (answered) words += " · The checklist is done.";
     text($("progress"), words);
     /* a figure typed and not yet saved stays in its box across a redraw of the same run (a photo taken of the gauge,
-       say): not on the item just answered or refused, whose box shows what is kept */
+       say, of this item or another): not on the item whose answer was just kept or refused, whose box shows what is kept */
     var typed = {};
     if (state.drawn === run.name)
       Array.prototype.forEach.call($("rows").children, function (li) {
@@ -176,7 +178,7 @@
     run.rows.forEach(function (r) {
       var li = list.appendChild(drawRow(run, r));
       var t = typed[r.name];
-      if (li.typed && t && t.answer === r.answer && !(state.msg && state.msg.row === r.name)) li.typed.value = t.value;
+      if (li.typed && t && t.answer === r.answer && !(state.msg && state.msg.row === r.name && !state.msg.aside)) li.typed.value = t.value;
     });
     var gaps = run.missing || [];
     if (state.mode === "certify" && run.status !== "Certified" && gaps.length)    /* the step is not offered yet: say why */
@@ -261,6 +263,7 @@
         "Still open" + code + ": Actions, Resolve on it once it is fixed." : "Still being fixed" + code + " by " + who + "."));
     }
     if (isUnsent(run.name, r.name)) li.appendChild(make("p", "tsk-q-unsent", "Not sent yet"));
+    if (unsentAll()[key(run.name, r.name, true)]) li.appendChild(make("p", "tsk-q-unsent", "Photo not sent yet"));
     if (state.msg && state.msg.row === r.name) {
       var m = make("p", "tsk-q-msg", state.msg.words); m.setAttribute("role", "status"); li.appendChild(m);
     }
@@ -270,13 +273,13 @@
   function send(run, r, value) {
     say(null);
     keepUnsent(run.name, r.name, value, true);   /* kept first, in case the send never returns; shown only if it fails */
-    return post("answer", { run: run.name, row: r.name, answer: value }).then(function (a) { answered(run, r, a); });
+    return post("answer", { run: run.name, row: r.name, answer: value }).then(function (a) { answered(run, r, a, value); });
   }
 
   /* the answer's outcome on its own question; a refused figure puts the kept answer back in the box */
-  function answered(run, r, a) {
-    if (a.state === "saved") { dropUnsent(run.name, r.name); note(""); drawRun(a.run); return; }
-    if (a.state === "refused") { dropUnsent(run.name, r.name); say(r, a.why); drawRun(a.run || state.run); return; }
+  function answered(run, r, a, value) {
+    if (a.state === "saved") { dropUnsent(run.name, r.name, value); note(""); drawRun(a.run); return; }
+    if (a.state === "refused") { dropUnsent(run.name, r.name, value); say(r, a.why); drawRun(a.run || state.run); return; }
     unsentBar();
     if (a.state === "late") { trouble(a); return; }
     say(r, a.why || "Not sent: iVendNext did not answer. Tap Send again below."); if (state.run) drawRun(state.run);
@@ -289,18 +292,41 @@
     input.onchange = function () {
       var f = input.files && input.files[0];
       if (!f) return;
-      say(r, "Sending the photo…"); drawRun(state.run);
+      say(r, "Sending the photo…", true); drawRun(state.run);
       shrink(f).then(function (b64) {
-        return post("photo", { run: run.name, row: r.name, image: b64 });
-      }).then(function (a) {
-        if (a.state === "unavailable") { say(r, "The photo was not sent. Take it again when you have a connection."); drawRun(state.run); return; }
-        answered(run, r, a);
-      }).catch(function () { say(r, "Take the photo again: it could not be read."); drawRun(state.run); });
+        var u = stored(), k = key(run.name, r.name, true);
+        /* written down first, in case the page is closed before the send returns; counted only once it failed */
+        u[k] = { user: state.user, run: run.name, row: r.name, photo: run.template + ", " + r.question }; keep(u);
+        photos[k] = b64;
+        return sendPhoto(k, u[k]);
+      }).catch(function () { say(r, "Take the photo again: it could not be read.", true); drawRun(state.run); });
     };
     /* a browser says nothing when no camera or file picker opens: say first what should open, on the question */
-    say(r, "Take a photo, or pick one from your files."); drawRun(state.run);
+    say(r, "Take a photo, or pick one from your files.", true); drawRun(state.run);
     input.click();
   }
+
+  /* 0.5.1: a photo sent, now or again. Its outcome never touches the item's answer that waits, nor what is typed in its box: only
+     the photo's own place in the list of what is not sent. A newer photo of the item taken meanwhile keeps that place */
+  function sendPhoto(k, e) {
+    var image = photos[k];
+    going[k] = image;
+    return post("photo", { run: e.run, row: e.row, image: image }).then(function (a) {
+      var here = showing(e.run), done = a.state === "saved" || a.state === "refused", words = "";
+      if (going[k] === image) delete going[k];
+      if (photos[k] === image && done) { var u = stored(); delete u[k]; keep(u); delete photos[k]; }
+      unsentBar();
+      if (a.state === "saved") note("");
+      else if (a.state === "refused") words = a.why;
+      else if (a.state === "late" || !here) trouble(a);
+      else words = a.state === "not_set_up" ? a.why : "The photo was not sent. Tap Send again below when you have a connection.";
+      if (words && !here) note(words);
+      if (here) { say({ name: e.row }, words, true); drawRun(a.run || state.run); }
+      return a.state === "refused" ? words : "";
+    });
+  }
+
+  function showing(run) { return !!state.run && state.run.name === run && !$("run").hidden; }
 
   /* at most 1,280 pixels on its longer side, then smaller until it is under 880,000 characters as sent: the hosting
      takes at most 1 MB a call */
@@ -325,34 +351,55 @@
     });
   }
 
-  /* ── answers not sent yet: kept on this phone, under the person who gave them, until they are ── */
+  /* ── answers and photos not sent yet: kept on this phone, under the person who gave them, until they are. A photo's picture
+     is in this page's memory alone: once the page was closed, its line still says that it was not sent, and to take it again ── */
   function stored() { try { return JSON.parse(localStorage.getItem(KEY_UNSENT) || "{}"); } catch (e) { return {}; } }
-  function unsentAll() {   /* this person's only: on a shared handheld the next person never sends them as theirs */
+  function unsentAll() {   /* this person's only: on a shared handheld the next person never sends them as theirs; not a photo on its way */
     var all = stored(), mine = {};
-    Object.keys(all).forEach(function (k) { if (all[k].user === state.user) mine[k] = all[k]; });
+    Object.keys(all).forEach(function (k) { if (all[k].user === state.user && !going[k]) mine[k] = all[k]; });
     return mine;
   }
-  function keepUnsent(run, row, v, quiet) { var u = stored(); u[state.user + "|" + run + "|" + row] = { user: state.user, run: run, row: row, answer: v }; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); if (!quiet) unsentBar(); }
-  function dropUnsent(run, row) { var u = stored(); delete u[state.user + "|" + run + "|" + row]; localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); unsentBar(); }
-  function unsentValue(run, row) { var e = unsentAll()[state.user + "|" + run + "|" + row]; return e ? e.answer : null; }
+  function key(run, row, photo) { return state.user + "|" + run + "|" + row + (photo ? "|photo" : ""); }
+  function keep(u) { localStorage.setItem(KEY_UNSENT, JSON.stringify(u)); }
+  function keepUnsent(run, row, v, quiet) { var u = stored(); u[key(run, row)] = { user: state.user, run: run, row: row, answer: v }; keep(u); if (!quiet) unsentBar(); }
+  /* the answer that was sent, never a newer one of the item that waits */
+  function dropUnsent(run, row, v) { var u = stored(), k = key(run, row); if (u[k] && u[k].answer === v) delete u[k]; keep(u); unsentBar(); }
+  function unsentValue(run, row) { var e = unsentAll()[key(run, row)]; return e ? e.answer : null; }
   function isUnsent(run, row) { return unsentValue(run, row) != null; }
-  function unsentBar() {
-    var n = Object.keys(unsentAll()).length;
-    text($("unsent-words"), n === 1 ? "1 answer is not sent yet." : n + " answers are not sent yet.");
-    show("unsent", n > 0);
+  /* "2 answers and 1 photo are not sent yet.", or "" */
+  function unsentWords() {
+    var u = unsentAll(), all = Object.keys(u), n = all.length, p = all.filter(function (k) { return u[k].photo; }).length;
+    var some = function (x, one) { return x ? x + " " + one + (x === 1 ? "" : "s") : ""; };
+    return n ? [some(n - p, "answer"), some(p, "photo")].filter(Boolean).join(" and ") + (n === 1 ? " is" : " are") + " not sent yet." : "";
   }
+  function unsentBar() { var words = unsentWords(); text($("unsent-words"), words); show("unsent", !!words); }
+  /* one after the other, each as it stands when its turn comes: a colleague may answer meanwhile. What went wrong is said once, at
+     the end, or the next one's success would wipe it */
   $("resend").addEventListener("click", function () {
-    var u = unsentAll();
-    Object.keys(u).reduce(function (p, k) {
+    var said = [], lost = [];
+    Object.keys(unsentAll()).reduce(function (p, k) {
       return p.then(function () {
-        return post("answer", { run: u[k].run, row: u[k].row, answer: u[k].answer }).then(function (a) {
-          if (a.state === "saved" || a.state === "refused") dropUnsent(u[k].run, u[k].row);
-          if (a.state === "saved" && state.run && a.run.name === state.run.name) drawRun(a.run);
-          else if (a.state === "refused") note(a.why);
+        var e = unsentAll()[k];
+        if (!e) return;                /* sent, or on its way, since the tap */
+        if (e.photo) {
+          if (photos[k]) return sendPhoto(k, e).then(function (why) { if (why) said.push(why); });
+          lost.push(e.photo);          /* the page was closed since: there is no picture left to send, so it is asked for once */
+          var all = stored(); delete all[k]; keep(all); unsentBar();
+          return;
+        }
+        return post("answer", { run: e.run, row: e.row, answer: e.answer }).then(function (a) {
+          if (a.state === "saved" || a.state === "refused") dropUnsent(e.run, e.row, e.answer);
+          if (a.state === "saved" && showing(a.run.name)) drawRun(a.run);
+          else if (a.state === "refused") said.push(a.why);
           else if (a.state !== "saved") trouble(a);
         });
       });
-    }, Promise.resolve());
+    }, Promise.resolve()).then(function () {
+      if (lost.length) said.push("Take the photo again, this phone no longer has it: " + lost.join("; ") + ".");
+      if (state.run && !$("run").hidden) drawRun(state.run);
+      else if (!$("today").hidden && !unsentWords() && !said.length) openStore(state.store);      /* the list's own counts */
+      if (said.length) note(said.join(" "));
+    });
   });
 
   /* ── certification: the run's own Certify step in Desk (0.2.0); on a retailer still on 0.1.2, here, as before ── */
@@ -376,14 +423,14 @@
     var i = -1;
     run.rows.some(function (r, k) { if (r.required && !r.result) { i = k; return true; } return false; });
     if (i >= 0) {
-      say(run.rows[i], "This question still needs an answer.");
+      say(run.rows[i], "This question still needs an answer.", true);
       drawRun(run);
       var li = $("rows").children[i];
       if (li && li.scrollIntoView) li.scrollIntoView({ block: "center" });
       return;
     }
-    var unsent = Object.keys(unsentAll()).length;
-    if (unsent) { note(unsent === 1 ? "1 answer is not sent yet. Tap Send again." : unsent + " answers are not sent yet. Tap Send again."); return; }
+    var unsent = unsentWords();
+    if (unsent) { note(unsent + " Tap Send again."); return; }
     var store = run.store || state.store;
     var done = run.template + " is done. Your answers are saved, and your supervisor can see them.";
     if (store) openStore(store, done); else { pickStore(); note(done, true); }
