@@ -2,7 +2,7 @@
 
 This app reminds customers when an item they buy on a cycle is due again, and gives each store its list of who is due. A monthly medicine, a box of daily contact lenses: on each such item the retailer sets **Lasts (days per unit)**, a field the app adds on Item. The cashier sells as always; nothing changes at the till.
 
-Every hour the app's service reads the till's sales of those items (never a store's walk-in customer) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record that waits, and every one that is due and on no reminder yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
+Every hour the app's service reads the till's sales of those items (never a store's walk-in customer, nor one whose record is disabled) and keeps one *Refill due* per customer and item, due on the sale's date plus the units bought times the days one unit lasts, to the nearest day (a half day counts as a day): three boxes last three times as long. A figure put right on the item reaches every record that waits, and every one that is due and on no reminder yet. The records move by a workflow the retailer can change ([the recipe](../../recipes/repeat_reminders.md#when-the-retailer-changes-the-steps)):
 
 | State | When |
 |---|---|
@@ -16,6 +16,8 @@ Every hour the app's service reads the till's sales of those items (never a stor
 When **Lasts** is changed on the item, the next pass dates again every *Waiting* record of it, and every *Due* one on no reminder yet: from the purchase day and the units left. One that is no longer due soon goes back to *Waiting*. A record already on a reminder, *Done* or *Closed* never changes.
 
 A newer sale of the item to the customer, at any store, moves the record back to *Waiting* with its new date. Between 09:00 and 18:00 on the site's clock the service makes one *Refill reminder* a day for each customer with an item due who agreed to **Repeat purchase reminders** in the Consent app ([S69](../s69_consent/README.md)), on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store. **The reminder carries no item**, so no medicine shows on a phone's locked screen; the retailer's own Notification on it sends the message.
+
+Staff also call from the list, so a due record says what its customer **Said no to**: the channels, *Phone call* first, on which they withdrew *Repeat purchase reminders* in Consent. The service looks each hour. Blank is not a yes: the customer may never have been asked. For a customer who says *do not call me*, record a consent for *Repeat purchase reminders* on the channel *Phone call*, at *Withdrawn*, whether or not they had one (on a new one, clear *Given on* after the first save, which fills it).
 
 **Industries:** Pharmacy, Optical
 
@@ -39,7 +41,7 @@ More: the [recipe](../../recipes/repeat_reminders.md).
 
 **Who needs a licence:** a Desk user for each person who uses it. Customers: none.
 
-![One store's list on a 26.12.0 demo site: two customers Due and four records Waiting, with the phone, the item's name, the store and the date it is due](screenshots/01_list.png)
+![The list on a 26.12.0 demo site: seven customers Due, with the phone, the item's name and the date; Said no to reads Phone call, SMS for one and Phone call for another](screenshots/01_list.png)
 
 ![A record Due: two units at 1.5 days each, due three days after the sale, on a reminder, with Actions open on Done](screenshots/02_record.png)
 
@@ -49,7 +51,7 @@ More: the [recipe](../../recipes/repeat_reminders.md).
 
    ![An item with Lasts (days per unit) set to 1.5](screenshots/04_lasts.png)
 
-2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email), as a user who may see customers (a **Sales User**): a System Manager alone cannot pick the customer.
+2. In the Consent app, add a purpose named exactly **Repeat purchase reminders** (*Needs no consent* off; Consent does not ship it), and record each customer's consent to it by channel (SMS, WhatsApp, Email, and Phone call where your staff ring customers), as a user who may see customers (a **Sales User**): a System Manager alone cannot pick the customer.
 3. In **Role Permissions Manager**, give the app's role **PP RPT Integration** (*Refill reminders service*) **Read** on **Consent** and on **Consent purpose**: pick the record type, press **Add A New Rule**, pick the role by the name the list shows, *Refill reminders service*, and **Add** (the rule comes with **Read** ticked). The app's own user keeps the one role its install gave it, so the grant goes on the role. Without it, or without the purpose, no reminder is made: the stores' lists still work.
 4. The role **PP RPT Staff** (*Refill reminders staff*) for the people who read the list and take *Done*. A user permission on their own store's warehouse shows them only their store's records; head office gets the role with none.
 5. A Notification on **Refill reminder** for each channel you send, on *New*, each with its channel's condition: an SMS to *Mobile* with `"SMS" in (doc.channels or "")`, an e-mail to *E-mail* with `"Email" in (doc.channels or "")`, or a WhatsApp Notification with an approved template and `"WhatsApp" in (doc.channels or "")`. Write the `or ""`: the site tries a condition on an empty reminder when you save, and refuses `"SMS" in doc.channels` as invalid. Without the condition, a customer who agreed to WhatsApp alone would also get an SMS. Write words that name no item, for example *"It may be time to restock your regular items at {{ doc.store_name }}."* (*Store name* is the store's own name; *Store* is its warehouse ID.) An e-mail Notification also needs a **Subject** that names no item. An e-mail goes out through the site's outgoing e-mail account (with none, it waits in the Email Queue); an SMS needs the site's gateway in **SMS Settings** (with none, nothing is sent and nothing says so).
@@ -100,7 +102,8 @@ The tests: `python3 -m unittest discover -s samples/s78_repeat_reminders/tests -
 - A return of an earlier sale than the last one does not move the date.
 - A sale cancelled after the pass read it keeps its record until the next sale or the lapse.
 - A customer's *stop* reply on WhatsApp withdraws nothing by itself: the care team withdraws the consent in Consent.
-- To erase a customer, delete their *Refill due* and *Refill reminder* records first; a System Manager then deletes their rows in **Deleted Document** (each deleted record leaves a full copy there, item included), as Consent's guide says; then the till's *Erase personal data* (version 16 sites).
+- To erase a customer, press the till's *Erase personal data* first: the customer is disabled from then on, so no pass makes a record again. A System Manager then deletes their *Refill due* and *Refill reminder* records, and their rows in **Deleted Document** (each deleted record leaves a full copy there, item included).
+- A record already *Due* when its customer is disabled stays on the list until it lapses; one still *Waiting* stays *Waiting*.
 
 ## A store's walk-in customer
 
@@ -111,6 +114,11 @@ A sale with no customer on it goes to the *Cash Customer* on the store's Warehou
 The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The service makes each record from the sales again, so a copy moves no records: its first pass reads 180 days of sales of the marked items.
 
 ## Versions
+
+### 0.5.0
+
+- **The due list says who said no.** Staff ring customers from it, and nothing on it showed that one had withdrawn. *Said no to* names the channels, *Phone call* first (`rpt.said_no`, `Service.say_no`), on each record that is due or at a step the retailer added. When Consent cannot be read, it is left as it stands. The column stands beside *Phone*. *Store* is no longer a column, only a filter above the list: with both, the last column was cut off on a 1440-pixel screen. On an updated 26.12.0 site the column comes last and is seen whole. An update asks for nothing new.
+- **A disabled customer gets no record, so an erased one does not come back.** Each pass reads the sales again from a week before the newest, so a record deleted for an erased customer was made again within the hour, with the customer and the item. A record they still have is not started again by a late sale, and one still *Waiting* does not turn *Due*. This needs the service alone: a site not updated has it too.
 
 ### 0.4.0
 

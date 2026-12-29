@@ -3,9 +3,9 @@
  "app": "pp_rpt",
  "prefix": "PP RPT",
  "title": "Refill reminders",
- "version": "0.4.0",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never a store's walk-in customer) and keeps one refill due per customer and item, due on the sale's date plus units times days; when Lasts is put right on the item, the records that wait, or are due and on no reminder yet, follow it. The records move by a workflow you can change: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed), every unit of the sale is returned (Returned), the order is changed at the till to one without the item (Order changed) or the record is a store's walk-in customer's (Walk-in customer). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one refill reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. The service reads the repeat items, the till's sales and returns of them, each store's walk-in customer (the Cash Customer on its Warehouse, and the till's own), customers' phone and e-mail, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
+ "description": "Remind customers when an item they buy on a cycle is due again, and give each store its list of who is due. On each item bought again (a monthly medicine, a box of daily lenses) the retailer sets Lasts (days per unit), a field the app adds on Item; on a variant's template it covers the variants. The service's hourly pass reads the till's sales of those items (never a store's walk-in customer, nor one whose record is disabled) and keeps one refill due per customer and item, due on the sale's date plus units times days; when Lasts is put right on the item, the records that wait, or are due and on no reminder yet, follow it. The records move by a workflow you can change: Waiting; Due within 3 days of the date; Done, the staff's own step once they have put stock aside or spoken to the customer; Closed when 30 days pass with no new sale (Lapsed), every unit of the sale is returned (Returned), the order is changed at the till to one without the item (Order changed) or the record is a store's walk-in customer's (Walk-in customer). A newer sale moves a record back to Waiting. Only the service moves a record to Due, back to Waiting or to Closed: no person, the Administrator included, is offered those steps. Between 09:00 and 18:00 on the site's clock it makes one refill reminder a day for each customer with an item due who agreed to Repeat purchase reminders in the Consent app, on SMS, WhatsApp or Email, with the customer's phone or e-mail and the store, never the item: the retailer's own Notification on it sends the message. A due record names the channels, a phone call among them, its customer said no to in Consent, so staff see it before they call. The service reads the repeat items, the till's sales and returns of them, each store's walk-in customer (the Cash Customer on its Warehouse, and the till's own), customers' phone and e-mail, whether they are disabled, and their consents, with the app's own user, keeps nothing, and writes only its own records.",
  "doctypes": [
   {
    "name": "PP RPT Item Due",
@@ -92,6 +92,15 @@
      "description": "The customer's mobile from their contact: where the till kept no phone, call this one."
     },
     {
+     "fieldname": "said_no",
+     "fieldtype": "Data",
+     "label": "Said no to",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The channels on which the customer withdrew Repeat purchase reminders in Consent, looked at each hour while the record is due. With Phone call here, do not call. Blank is not a yes: the customer may never have been asked."
+    },
+    {
      "fieldname": "item",
      "fieldtype": "Link",
      "label": "Item",
@@ -116,7 +125,7 @@
      "label": "Store",
      "read_only": 1,
      "options": "Warehouse",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "in_standard_filter": 1,
      "columns": 2,
      "description": "The store of the customer's last sale of the item: a sale at another store moves it there."

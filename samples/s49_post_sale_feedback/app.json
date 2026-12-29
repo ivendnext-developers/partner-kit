@@ -1,6 +1,6 @@
 {
  "app": "post-sale-feedback",
- "version": "1.2.0",
+ "version": "1.3.0",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -30,6 +30,13 @@
    "name": "PSF_PAGE_URL",
    "purpose": "Your service's web address, where customers open the feedback page",
    "required": true,
+   "together": []
+  },
+  {
+   "name": "PSF_CONSENT_PREFIX",
+   "about": "The prefix of the Consent app the retailers installed, in capitals: IVENDNEXT CNS for the App library's Consent (the default), or your own renamed copy's.",
+   "purpose": "The Consent app's prefix, IVENDNEXT CNS unless your retailers run a renamed copy",
+   "required": false,
    "together": []
   }
  ]

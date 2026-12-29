@@ -13,7 +13,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 MANIFEST = os.path.join(SAMPLE, "manifest.json")
-sys.path.insert(0, SAMPLE)
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service")]
 import feedback as fb  # noqa: E402
 
 
@@ -26,13 +26,17 @@ class ManifestTest(unittest.TestCase):
         self.req = {f["fieldname"]: f for f in self.types["PP PSF Request"]["fields"]}
 
     def test_three_record_types_one_a_table(self):
-        self.assertEqual(sorted(self.types), ["PP PSF Request", "PP PSF Rule", "PP PSF Rule Profile"])
+        self.assertEqual(sorted(self.types), ["PP PSF Request", "PP PSF Rule", "PP PSF Rule Profile", "PP PSF Stop"])
         self.assertEqual(self.rule["profiles"]["options"], "PP PSF Rule Profile")
         self.assertFalse(self.rule["profiles"].get("reqd"))          # none: every POS Profile (Desk drops a blank row)
 
     def test_the_rules_fields_are_the_ones_the_service_reads(self):
-        read = {f.split(".")[0] for f in __import__("app").RULE_FIELDS} - {"name"}
-        self.assertEqual(read, set(self.rule) - {"rule_name"})
+        app = __import__("app")
+        read = {f.split(".")[0] for f in app.RULE_FIELDS + app.CONSENT_FIELDS} - {"name"}
+        self.assertEqual(read, set(self.rule) - {"rule_name", "sec_consent"})
+        self.assertEqual(self.rule["consent_channel"]["options"].split("\n"), ["", *fb.CHANNELS])
+        self.assertEqual(self.rule["consent_channel"]["mandatory_depends_on"], "eval:doc.consent_purpose")
+        self.assertFalse(self.rule["consent_purpose"].get("default"))        # blank goes on as before
         self.assertFalse(self.rule["asked_up_to"].get("read_only"))      # a manager may clear it to read the days again
         self.assertEqual((self.rule["question"]["default"], self.rule["answer_good"]["default"],
                           self.rule["answer_ok"]["default"], self.rule["answer_bad"]["default"]),
@@ -54,6 +58,30 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted(k for k, v in perms["PP PSF Manager"].items() if v == 1), ["export", "read", "report"])
         rule = {p["role"]: p for p in self.types["PP PSF Rule"]["permissions"]}
         self.assertEqual(sorted(k for k, v in rule["PP PSF Integration"].items() if v == 1), ["read", "write"])
+
+    def test_a_stopped_customer_has_a_record_that_staff_keep_and_only_a_system_manager_deletes(self):
+        t = self.types["PP PSF Stop"]
+        f = {x["fieldname"]: x for x in t["fields"]}
+        body = __import__("app").stop_body({"customer": "C", "mobile": "1", "email": None})
+        self.assertLessEqual(set(body), set(f))
+        self.assertEqual((f["status"]["options"].split("\n"), f["status"]["default"], body["status"]), ([fb.STOPPED, fb.AGAIN], fb.STOPPED, fb.STOPPED))
+        self.assertFalse([x for x in t["fields"] if x["fieldtype"] == "Link" and x["options"] != "Customer"])     # a request it names could not be deleted
+        self.assertEqual((f["mobile"]["fetch_from"], f["email"]["fetch_from"]), ("customer.custom_phone_no", "customer.custom_email"))    # a stop told to staff holds them too
+        self.assertEqual((f["mobile"]["fetch_if_empty"], f["email"]["fetch_if_empty"]), (1, 1))      # and the page's own are kept
+        self.assertEqual(f["customer"]["set_only_once"], 1)                   # another customer picked later would keep the first one's number
+        self.assertFalse(f["customer"].get("unique"))                         # two customers with a stop each can be merged
+        perms = {p["role"]: sorted(k for k, v in p.items() if v == 1) for p in t["permissions"]}
+        self.assertEqual(perms["PP PSF Manager"], ["create", "read", "report", "write"])
+        self.assertEqual(perms["PP PSF Integration"], ["create", "read", "write"])
+        self.assertIn("delete", perms["System Manager"])
+
+    def test_the_customers_fields_are_asked_for(self):
+        self.assertEqual(__import__("app").CUSTOMER_FIELDS, ["name", "disabled", "mobile_no", "email_id", "custom_phone_no", "custom_email"])
+
+    def test_the_version_asks_for_no_new_right_on_the_retailers_own_records(self):
+        self.assertEqual(sorted((r["doctype"], r["role"].split()[-1], *r["rights"]) for r in self.m["role_rights"]),
+                         [("Customer", "Integration", "read"), ("POS Invoice", "Integration", "read"), ("POS Profile", "Integration", "read"),
+                          ("POS Profile", "Manager", "select"), ("Warehouse", "Integration", "read")])
 
     def test_the_button_is_on_the_rule_for_its_manager_and_sends_only_its_name(self):
         (a,) = self.m["desk_actions"]

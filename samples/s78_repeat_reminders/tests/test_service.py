@@ -229,18 +229,105 @@ class ServiceTest(unittest.TestCase):
     def test_no_reminder_without_consent_or_an_address_but_the_store_still_has_its_list(self):
         self.shop.customer("C2", phone="+1 555 0102")
         self.shop.customer("C3", phone="")
-        self.shop.customer("C4", phone="+1 555 0104", disabled=1)
+        self.shop.customer("C4", phone="+1 555 0104")
         for c in ("C1", "C2", "C3", "C4"):
             self.shop.sale(f"S{c}", c, "2026-11-17", [("PILLS", 1)])
         self.shop.consent("C1", "SMS", "Given", "2026-11-01 10:00:00")
         self.shop.consent("C1", "SMS", "Withdrawn", "2026-12-01 10:00:00")    # the newest decides
         self.shop.consent("C3", "WhatsApp")                                    # agreed, but no number
         self.shop.consent("C4", "SMS")
+        self.run_pass("2026-12-14", 20)                                        # after hours: the list alone
+        self.shop.customers["C4"]["disabled"] = 1                              # switched off once it was on the list
         out = self.run_pass("2026-12-15")
         self.assertEqual(self.shop.reminders(), [])
         self.assertEqual({k: out[k] for k in ("no_consent", "no_address", "disabled")},
                          {"no_consent": 2, "no_address": 1, "disabled": 1})
         self.assertTrue(all(r["workflow_state"] == rpt.DUE_STATE for r in self.shop.due().values()))
+
+    def test_a_disabled_customer_gets_no_record_and_an_erased_one_does_not_come_back(self):
+        s = self.shop
+        s.customer("C2", phone="+1 555 0102", disabled=1)
+        s.sale("S1", "C1", "2026-12-13", [("PILLS", 1)])
+        s.sale("S2", "C2", "2026-12-13", [("PILLS", 1)], store="Store B")
+        out = self.run_pass("2026-12-15")
+        self.assertEqual((sorted(s.due()), out["made"], out["disabled_customers"]), ([("C1", "PILLS")], 1, 1))
+        s.customers["C1"].update(disabled=1, custom_phone_no="", custom_email="")      # Erase personal data, and the record deleted
+        s.records.clear()
+        for hour in (11, 12):
+            self.run_pass("2026-12-15", hour)
+        self.assertEqual(s.due(), {})
+        s.customers["C1"]["disabled"] = 0
+        self.run_pass("2026-12-15", 13)
+        self.assertEqual(sorted(s.due()), [("C1", "PILLS")])
+
+    def test_a_disabled_customers_record_is_not_started_again_by_a_late_sale(self):
+        s = self.shop
+        s.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-10", 20)
+        s.sale("S2", "C1", "2026-12-09", [("PILLS", 1)])
+        s.customers["C1"]["disabled"] = 1
+        self.run_pass("2026-12-11", 20)
+        r = s.due()[("C1", "PILLS")]
+        self.assertEqual((r["last_sale"], r["due_on"]), ("S1", "2026-12-17"))
+
+    def test_a_customer_disabled_after_the_sale_never_reaches_the_call_list(self):
+        s = self.shop
+        s.customer("C2", phone="+1 555 0102")
+        s.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        s.sale("S2", "C2", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-01", 20)
+        s.customers["C1"]["disabled"] = 1
+        self.run_pass("2026-12-15", 20)
+        self.assertEqual({c: r["workflow_state"] for (c, _), r in s.due().items()}, {"C1": rpt.WAITING, "C2": rpt.DUE_STATE})
+
+    def test_the_due_list_says_what_each_customer_said_no_to(self):
+        s = self.shop
+        for c in ("C2", "C3", "C4", "C5"):
+            s.customer(c, phone="+1 555 0102")
+        for n, c in enumerate(("C1", "C2", "C3", "C4", "C5")):
+            s.sale(f"S{n}", c, "2026-11-17" if c != "C5" else "2026-12-10", [("PILLS", 1)], store="Store B" if c == "C2" else "Store A")
+        s.consent("C1", "SMS")                                                        # a yes, and no word on calls
+        s.consent("C2", "Phone call", "Withdrawn")
+        s.consent("C2", "SMS", "Withdrawn")
+        s.consent("C2", "Email", "Withdrawn", purpose="Offers and news")             # another purpose
+        s.consent("C3", "Phone call", "Withdrawn", "2026-11-01 10:00:00")
+        s.consent("C3", "Phone call", "Given", "2026-12-01 10:00:00")                # a newer yes, after a merge of two customers
+        s.consent("C5", "Phone call", "Withdrawn")                                    # waiting: not on the staff's list yet
+        out = self.run_pass("2026-12-15", 20)                                          # after the reminders' hours too
+        said = lambda: {c: r.get(rpt.SAID_NO) or "" for (c, _), r in s.due().items()}  # noqa: E731
+        self.assertEqual(said(), {"C1": "", "C2": "Phone call, SMS", "C3": "", "C4": "", "C5": ""})
+        self.assertEqual(out["said_no"], 1)
+        before = len(s.writes)
+        self.run_pass("2026-12-15", 21)
+        self.assertEqual(len(s.writes), before)                                       # nothing changed: nothing written
+        s.consents = [c for c in s.consents if c["customer"] != "C2"]                 # agreed again; C1 says no to calls
+        s.consent("C2", "Phone call")
+        s.consent("C1", "Phone call", "Withdrawn")
+        self.run_pass("2026-12-15", 22)
+        self.assertEqual((said()["C1"], said()["C2"]), ("Phone call", ""))
+        self.assertEqual({r["workflow_state"] for (c, _), r in s.due().items() if c != "C5"}, {rpt.DUE_STATE})
+
+    def test_a_record_at_a_step_the_retailer_added_says_it_too(self):
+        s = self.shop
+        s.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        self.run_pass("2026-12-15", 20)
+        s.due()[("C1", "PILLS")]["workflow_state"] = "Called once"
+        s.consent("C1", "Phone call", "Withdrawn")
+        self.run_pass("2026-12-15", 21)
+        self.assertEqual(s.due()[("C1", "PILLS")][rpt.SAID_NO], "Phone call")
+
+    def test_consent_not_readable_leaves_what_the_list_says_and_a_site_not_updated_goes_on(self):
+        s = self.shop
+        s.sale("S1", "C1", "2026-11-17", [("PILLS", 1)])
+        s.consent("C1", "Phone call", "Withdrawn")
+        s.no_said_no = True
+        out = self.run_pass("2026-12-15")
+        self.assertEqual((s.due()[("C1", "PILLS")]["workflow_state"], "said_no" in out), (rpt.DUE_STATE, False))
+        s.no_said_no = False
+        self.run_pass("2026-12-15", 11)
+        s.consent_missing = True
+        out = self.run_pass("2026-12-15", 12)
+        self.assertEqual((s.due()[("C1", "PILLS")][rpt.SAID_NO], out["said_no"]), ("Phone call", "unreadable (404)"))
 
     def test_a_purpose_needing_no_consent_reaches_every_channel_with_an_address(self):
         self.shop.purposes[rpt.PURPOSE]["needs_no_consent"] = 1

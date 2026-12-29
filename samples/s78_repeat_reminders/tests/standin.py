@@ -41,6 +41,7 @@ def _ok(v, op, want):
 class Shop:
     def __init__(self, zone="UTC"):
         self.zone = zone
+        self.no_said_no = False
         self.items, self.profiles, self.invoices, self.customers = [], [{"name": "Till 1", "customer": "Walk-in"}], [], {}
         # the till puts a sale nobody is named on, on its store's Cash Customer: Store B's is on no till, Store C has none
         self.warehouses = [{"name": "Store A", "custom_cash_customer": "Walk-in"}, {"name": "Store B", "custom_cash_customer": "Cash B"},
@@ -103,6 +104,8 @@ class Shop:
 
     def rows(self, doctype, fields, filters, order_by="", limit=0, group_by=""):
         self.calls.append(("rows", doctype, [list(f) for f in filters], group_by))
+        if doctype == rpt.DUE and self.no_said_no and rpt.SAID_NO in fields:
+            raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")     # a site still on 0.4.0
         if doctype == rpt.DUE and self.listed and rpt.MARK in fields:
             raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")     # a field the site lacks
         out, src = [], self._source(doctype)
