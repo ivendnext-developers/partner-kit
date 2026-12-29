@@ -16,7 +16,7 @@ import check  # noqa: E402
 @unittest.skipUnless(check.available(), "the contracts folder is missing from this copy of the kit")
 class ContractTest(unittest.TestCase):
     def test_every_answer_the_service_gives_holds(self):
-        every = {"issued": 3, "short": 2, "refused": 1, "nothing": 4, "sales": 300}
+        every = {"issued": 3, "counted": 2, "short": 2, "refused": 1, "nothing": 4, "sales": 300}
         cases = {"issued": app.Service._answer({"issued": 1, "short": 0, "refused": 0, "nothing": 0, "sales": 3}),
                  "every outcome, more left": app.Service._answer(every, left=True),
                  "nothing": app.Service._answer({"issued": 0, "short": 0, "refused": 0, "nothing": 0, "sales": 0}),

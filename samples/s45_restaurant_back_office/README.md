@@ -22,6 +22,7 @@ What a partner usually changes:
 - **The ingredients' rule:** `backoffice.py`: how a recipe opens into parts, the day part of a sale, the grouping per store and day.
 - **When food leaves stock:** `handed_over` and `unreturned` in `backoffice.py`: an order counts when it is handed over, and a paid sale given back before it is collected never does. Copy both into any app that counts goods when they leave the store.
 - **Orders delivered without the till:** `service/without_till.py`, with `_without_till` in `service/app.py`: a delivery note made in Desk or on a Handheld counts too, and the note a till's own hand-over makes is never counted a second time.
+- **An ingredient that was counted:** `less_counted` in `backoffice.py`: what a stock count already left out is never taken off again. Copy it into any app that books stock some time after the goods left.
 - **The buttons:** *Issue ingredients*, *Work out food cost* and *Check allergens* in `desk_actions` in `manifest.json`.
 - **The allergens field:** `pp_rbo_allergens` on Item in `custom_fields`.
 - **The service's address:** every `host.docker.internal` in `manifest.json` is a test address; put your service's address there.
@@ -58,6 +59,18 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.4.4
+
+Manifest 0.5.2: words only, no new right.
+
+- **A day marked *Short*, counted and pressed again, no longer takes its ingredients off twice.** The issue asks the manager to receive or count what is short. A count already leaves out what the kitchen used, and the next press took it off again: 100 coffees, 1.8 Kg of beans, a shelf counted at 3.0 and books that then read 1.2. **Issue ingredients** now reads the store's stock counts. Of an ingredient counted since the day began it takes only what was sold after the count, and the issue's *Recipe notes* name what the count had left out. An ingredient that nobody counted is taken as before.
+- The same holds for a count made before the day's first press, and for one made between two sales of a day that was never short.
+- **A count holds from its own date and time.** One typed in the next morning carries that moment unless the person ticks *Edit Posting Date and Time* and enters when the shelf was counted. Otherwise what sold in between is taken as counted too.
+- **An issue that iVendNext refuses because it is dated too early is booked at the time of the press.** It was *Refused* at every press: where Stock Settings keep back-dated entries to a role and an ingredient had a later stock entry in that store, and where an ingredient kept by lot had been counted since. The first presses after the update book the days that waited, on the day of the press: a manager who took such a day off by hand, and has not counted since, sets it to *Left out* first.
+- An ingredient whose cost was put right after the day's sales, on a *Stock Reconciliation* that left its quantity as it was, is taken off: the issue read *Issued* and the stock never moved.
+- What earlier versions took twice stays taken: count those ingredients, and the count puts the stock right.
+- To take this into a copy: `backoffice.py`, `service/app.py`, `manifest.json` and `tests/`.
 
 ### 1.4.3
 
