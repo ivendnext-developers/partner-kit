@@ -161,8 +161,9 @@ class Service:
         back, and, once this refund brings them to ``limit``, what is approved for it.
 
         A return of goods handed over later names the delivery, and the refund is booked against the order, or the sale they
-        were paid on. So both names are asked for, and a request may name either. The refund in hand is not counted twice when the till asks again after it was
-        booked (its own key, ``sale_ref``)."""
+        were paid on. So both names are asked for, and a request may name either. Money paid back on an order that now costs less
+        is a document of its own, which names the order: it counts too. The refund in hand is not counted twice when the till
+        asks again after it was booked (its own key, ``sale_ref``)."""
         def read(doctype, fields, filters):
             left = end - time.monotonic()
             if left <= 0:
@@ -179,8 +180,12 @@ class Service:
                 names += [row["custom_deliver_against"]] if row.get("custom_deliver_against") else []
         if limit is None:
             return sale
-        for row in read("POS Invoice", ["transaction_mode", "grand_total", "custom_ar_payment_total", "custom_mpos_idempotency_key"],
-                        [["return_against", "in", names], ["is_return", "=", 1], ["docstatus", "=", 1]]):
+        back, booked = ["transaction_mode", "grand_total", "paid_amount", "custom_mpos_idempotency_key"], ["docstatus", "=", 1]
+        rows = read("POS Invoice", back, [["return_against", "in", names], ["is_return", "=", 1], booked])
+        if ro["channel"] != "pos":      # an order's or a plan's pay-back names the order on its own line alone; by customer, for speed
+            rows += read("POS Invoice", back, [["AR Payment", "pos_invoice", "in", names], ["customer", "=", ctx.get("customer") or ""],
+                                               ["transaction_mode", "=", "AR-SO"], ["paid_amount", "<", 0], booked])
+        for row in rows:
             if row.get("custom_mpos_idempotency_key") != ctx.get("sale_ref"):
                 sale["refunded"] += refunds.went_back(row, ctx["currency_exponent"])
         if sale["refunded"] - ctx["totals"]["grand_minor"] >= limit:

@@ -73,7 +73,8 @@ Two limits, each blank until the retailer sets it:
 What the sample's service does, and why:
 
 - **It adds up the refunds the sale has had already,** so a large refund in parts meets the same limit: *POS Invoice* with `return_against` the sale, `is_return` 1, `docstatus` 1, each row's `grand_total`. Leave out the row whose `custom_mpos_idempotency_key` is the call's `sale_ref`: that is this refund, asked again after it was booked.
-- **A canceled order's credit note carries the goods' whole value.** What went back is in `custom_ar_payment_total`, on a row whose `transaction_mode` is *Order*.
+- **A canceled order's credit note carries the goods' whole value.** On a row whose `transaction_mode` is *Order*, what went back is `paid_amount`. Do not read `custom_ar_payment_total`: that is what was held for the canceled goods, with a layaway plan's fee, and any money that Desk did not pay out, still in it.
+- **Money paid back on an order that now costs less is a document of its own.** It has no `return_against` and no goods: its `transaction_mode` is *AR-SO*, its `paid_amount` is below 0, and its line in *AR Payment* names the order in `pos_invoice`. Ask for it by that line and by the customer, or the read looks through every payment on an order. A layaway plan's credit is booked the same way.
 - **Goods handed over later are refunded against the order, or the sale they were paid on,** while `return_of` names the delivery, on the channel `pos` too. Read the delivery's `custom_deliver_against`, and ask for both names. A request may name either.
 - **It knows an approved request by a mark, not by the state's name.** The workflow writes *Approved* into a hidden field, `finished_as`, so a state that the retailer adds after *Approved* keeps the yes, and one added before it is still waiting. Tell them that a state which takes a yes back needs its own *Update Value*, and that a state of theirs after *Approved* goes on the lock rule too: [your app must still work after the change](approvals.md#your-app-must-still-work-after-the-change).
 - **An approved request that covers the refund stands in for the manager's sign-in,** so nobody approves twice.
@@ -89,7 +90,7 @@ What the sample's service does, and why:
 - **The two limits are in one currency.** The call does not carry the amount in the company's currency, so a refund in another currency is not judged by them.
 - **At release 26.12.0** the amount is the total after rounding to the store's coin, from 27.1.0 the total before it: set the limits on round amounts.
 - **The amount judged can be more than the money paid back:** the call sends a canceled plan's refund before the plan's fee comes off. A refund near a limit is then asked about, never let through.
-- A credit paid back on a changed order is judged by itself: it is booked without `return_against`.
+- **An order changed again after its pay-back** is a new document, and the pay-back names the one before: that money is not counted.
 - The managers who approve at the till are the same for every check on that POS Profile.
 - Whole sales only (every line returned) is your version: read the sale's lines with the integration user.
 - Offline, the till does not call your service.

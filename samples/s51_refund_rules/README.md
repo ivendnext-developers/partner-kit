@@ -49,6 +49,12 @@ ivn try
 
 ## Versions
 
+### 1.1.1
+
+- **What a sale has had back is the money that went back.** An order or a layaway plan canceled in Desk with less paid out than it held counted for all that it held: the store kept 10 of 100 and Desk paid 50, and the till's refund of the last 40 was judged at 140, not 90. It counted too much, so a manager was asked too early.
+- **Money paid back at the till on an order that now costs less counts too.** An order of 200 changed to one of 100, its 100 paid back, then its goods returned: judged at 200, where it was 100 and passed a limit it should have met.
+- The service alone, with one read more on an order's or a plan's refund (*POS Invoice*, by its *AR Payment* line and its customer). No new right. In a copy, take `refunds.py`, `service/` and `tests/` again. The manifest is unchanged.
+
 ### 1.1.0
 
 - **No refund of a line sold at a discount** (a setting, off as shipped): a line discount, a coupon, a promotion or a share of a discount off the whole sale. An order or a layaway plan canceled before its goods were handed over is still paid back.

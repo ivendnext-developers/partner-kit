@@ -55,16 +55,19 @@ class Api:
     def __init__(self, docs=None):
         self.docs = docs if docs is not None else {"https://shop.example": DOC}
         self.calls, self.down, self.fails = [], False, None
-        self.sales, self.refunds, self.requests = {}, [], []
+        self.sales, self.refunds, self.paybacks, self.requests = {}, [], [], []
 
     def rows(self, url, key, doctype, fields, filters, timeout):
         self.calls.append((doctype, tuple(fields)))
         if self.fails and self.fails in (doctype, fields[0]):
             raise app.ShopUnreadable("down")
         assert 0 < timeout <= app.READ_TIMEOUT
-        by = {f: v for f, _, v in filters}
+        by = {f[-3]: f[-1] for f in filters}
         if "name" in by:
             return [self.sales[by["name"]]] if by["name"] in self.sales else []
+        if "pos_invoice" in by:
+            assert (doctype, by["transaction_mode"], by["docstatus"]) == ("POS Invoice", "AR-SO", 1)
+            return [{k: r.get(k) for k in fields} for r in self.paybacks if r["order"] in by["pos_invoice"] and r["customer"] == by["customer"]]
         if doctype == "POS Invoice":
             assert (by["is_return"], by["docstatus"]) == (1, 1)
             return [{k: r.get(k) for k in fields} for r in self.refunds if r["return_against"] in by["return_against"]]
@@ -162,8 +165,13 @@ class OneShop(unittest.TestCase):
         self.assertIn(("settings", "https://shop.example", "k:s", "IVENDNEXT RFR"), self.api.calls)
 
 
-def refund(amount, against="ACC-PSINV-1", key="other", mode="Sale Return", paid=0):
-    return {"return_against": against, "transaction_mode": mode, "grand_total": -amount, "custom_ar_payment_total": -paid, "custom_mpos_idempotency_key": key}
+def refund(amount, against="ACC-PSINV-1", key="other", mode="Sale Return", paid=0, held=0):
+    return {"return_against": against, "transaction_mode": mode, "grand_total": -amount, "paid_amount": -paid, "custom_ar_payment_total": -(held or paid), "custom_mpos_idempotency_key": key}
+
+
+def payback(amount, order="ORD-1", key="other"):
+    """Money paid back at the till on an order or a plan that now costs less: no goods, no ``return_against``."""
+    return {"order": order, "customer": context()["customer"], "transaction_mode": "AR-SO", "grand_total": 0, "paid_amount": -amount, "custom_mpos_idempotency_key": key}
 
 
 def request(amount, sale="ACC-PSINV-1", finished_as="Approved"):
@@ -235,6 +243,31 @@ class Limits(unittest.TestCase):
         self.api.refunds = [refund(400, against="ORD-1", mode="Order", paid=50)]
         self.assertEqual(self.both(4999, channel="order", invoice="DLV-1"), ["allow", "allow"])
         self.assertEqual(self.both(5000, channel="order", invoice="DLV-1"), ["allow", "approve"])
+
+    def test_money_the_store_kept_on_a_cancel_does_not_count(self):         # a plan's fee, or a cancel in Desk that paid out less than it held
+        for invoice, channel in (("ORD-1", "layaway"), ("ORD-1", "order")):
+            self.api.sales = {"ORD-1": {"transaction_mode": "Order", "custom_deliver_against": None}}
+            self.api.refunds = [refund(200, against="ORD-1", mode="Order", paid=50, held=100)]
+            self.assertEqual(self.both(4999, channel=channel, invoice=invoice), ["allow", "allow"])
+            self.assertEqual(self.both(5000, channel=channel, invoice=invoice), ["allow", "approve"])
+            self.api.refunds = [refund(200, against="ORD-1", mode="Order", paid=0, held=100)]
+            self.assertEqual(self.both(9999, channel=channel, invoice=invoice), ["allow", "allow"])
+
+    def test_an_orders_pay_back_counts(self):
+        self.api.sales = {"DLV-1": {"transaction_mode": "Delivery", "custom_deliver_against": "ORD-1"}}
+        self.api.refunds = [refund(100, against="ORD-1", mode="Order", paid=0, held=100)]        # canceled in Desk with nothing paid out
+        self.api.paybacks = [payback(100), payback(500, order="ORD-2")]                          # then paid back at the till
+        self.assertEqual(self.both(14999, channel="order", invoice="DLV-1"), ["allow", "approve"])
+        self.assertEqual(self.both(15000, channel="order", invoice="DLV-1"), ["refuse", "approve"])
+        self.api.paybacks = [payback(240, key="r-1")]                                            # this one, asked again after it was booked
+        self.assertEqual(self.both(9999, channel="layaway", invoice="ORD-1"), ["allow", "allow"])
+
+    def test_only_an_order_is_asked_for_pay_backs(self):
+        self.both(9999)
+        self.assertEqual(len([c for c in self.api.calls if c[0] == "POS Invoice"]), 4)
+        self.api.calls.clear()
+        self.both(9999, channel="order")
+        self.assertEqual(len([c for c in self.api.calls if c[0] == "POS Invoice"]), 6)
 
     def test_a_discounted_line_of_an_order_is_paid_back_only_before_its_goods_are_handed_over(self):
         self.api.docs["https://shop.example"] = dict(DOC, same_methods=0, no_discounted=1)
