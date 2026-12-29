@@ -87,6 +87,18 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.5.0 (manifest 0.5.0)
+
+- **A schedule that only sets a limit no longer hides the medicine's class.** Give a prescription medicine a second schedule with *Most per sale (stock unit)* alone. Up to 1.4.6, that limit took the class's place in two cases, and any cashier sold the medicine with no prescription: where it had the class's own *Classification axis*, and where it was on an item group below the class's group. Now a schedule that does not say who may sell the medicine is added to the class, wherever it is and whatever its axis. The pharmacist has nothing to tick.
+- **What says who may sell:** *Needs a prescription*, *Pharmacist only*, *Sold at the dispensary only*, or the new tick *Any cashier may sell it*. A schedule with one of them is a class: one class counts on each axis, and of the item groups' classes the nearest. A schedule with nothing filled in is still general sale. Everything else that a schedule holds (its limits, an ID, directions, a register's rule) is added.
+- ⚠ **After the update, a class of general sale that has a limit needs the new tick.** Such as a group *Supplements, no more than 20 in one sale* below a prescription group, or a medicine moved to general sale with a limit. Until someone ticks *Any cashier may sell it*, the medicine asks for a prescription. The form shows the tick, and says why, as soon as a schedule holds a limit and does not say who may sell.
+- **A limit has no say in a return.** On a schedule that holds limits alone, *Can be taken back once dispensed* and *A return gives the quantity back to its prescription* no longer count beside the medicine's other schedules. Where a medicine has only limits, their boxes still decide. A schedule that also ticks something, such as an ID, keeps its say.
+- **What a limit still gives way to:** a class or a limit nearer the item on the same axis, a newer row on the same axis, and the class of a nearer group.
+- ⚠ Beside *Drug register* (S41), still leave the axis of a limit blank. The till's register reads one schedule on the axis of its book, so a limit there keeps the sale out of the book.
+- The help of five fields says this. *Drug schedules* on the item no longer sends anyone to *Item Variant Settings*, where each save of a template replaces its variants' own rows.
+- **Nothing changes on a site that has not updated:** the service reads the drug schedules with every field (`["*"]`), and where the new tick is not among them it answers as 1.4.6 did.
+- In a copy, take `service/`, `rxrules.py` and `tests/` again, and `manifest.json` for the tick.
+
 ### 1.4.6
 
 - **A variant with a schedule of its own still follows its template.** Give the 500 mg strength of a prescription medicine a limit of its own, *no more than 20 in one sale*, and up to 1.4.5 any cashier sold that strength with no prescription: the service read a template only for a variant with no schedule. It now reads the template of every variant, so the prescription, the pharmacist and the limit all count. A pack unit that only the template converts counts too.

@@ -19,7 +19,7 @@ the state, so the service that answers presses keeps nothing.
 
 1. **Declare, in your manifest** (`samples/s39_pharmacy_counter/manifest.json`):
    - **record types the retailer fills:**
-     - `<PREFIX> Drug Schedule`: one class per axis, with its rules as fields;
+     - `<PREFIX> Drug Schedule`: one class per axis, or a limit added to a class, with its rules as fields;
      - `<PREFIX> Pharmacist`: user, license, *valid until*;
      - `<PREFIX> Prescription`, with an item table;
      - `<PREFIX> Premises Licence`;
@@ -36,7 +36,7 @@ the state, so the service that answers presses keeps nothing.
 
      the install makes any role the manifest names that the site lacks, with no one in it;
    - **fields on the retailer's record types:**
-     - a schedules table on Item (one row per axis, with *effective from*);
+     - a schedules table on Item (one class per axis and any limits, with *effective from*);
      - a schedule on Item Group;
      - ⭐ **not** the patient's identity and consent: a field on Customer is read by everyone who reads customers, and a
        permission level does not keep it from the form's change history, the list's group-by count or the link
@@ -84,9 +84,13 @@ the state, so the service that answers presses keeps nothing.
      its medicine's class.
    - Read their schedule rows (`GET /api/resource/<PREFIX> Item Schedule?parent=Item`, filtered by `parent`) and units
      (`UOM Conversion Detail`, `parent=Item`).
-   - An item's schedules are, per axis, the item's row effective most recently; else its template's; else the nearest
-     group's.
-   - The strictest applies: any need, the least limit, returnable only if all say so.
+   - Tell a class from an addition. A schedule that says who may sell (a prescription, a pharmacist, the dispensary, any
+     cashier) is a class. One that only sets a limit, or asks for an ID, is an addition.
+   - An item's classes are, per axis, the item's row effective most recently; else its template's; else the nearest group's
+     that has a class. Add every addition to them, on the item, its template or a group below that class: a limit must never
+     take a class's place, whatever axis someone typed on it.
+   - The strictest applies: any need, the least limit, returnable only if all say so (a schedule of limits alone has no say).
+   - Read the schedules with every field (`["*"]`), so the service can move before the sites have your new field.
    - Convert the till line's unit to the stock unit; on the Desk, use `stock_qty`.
 
 4. **Decide, in this order** (`rxrules.decide`):

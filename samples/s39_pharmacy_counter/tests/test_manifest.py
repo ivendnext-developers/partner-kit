@@ -163,6 +163,17 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue({t for t, _, _ in rxrules.IDENTITY} <= fields)
         self.assertIn("needs_consent", fields)
 
+    def test_the_form_says_that_a_schedule_is_added_exactly_when_the_service_adds_it(self):      # 0.5.0
+        import rxrules
+        fields = {f["fieldname"]: f for f in DT[f"{P} Drug Schedule"]["fields"]}
+        ticks = {n for n, f in fields.items() if f["fieldtype"] == "Check"} - {"returnable", "return_gives_back"}
+        self.assertEqual(ticks, set(rxrules.CLASS_TICKS) | set(rxrules.ADDED_TICKS), "a new tick is a class's or an addition's")
+        self.assertEqual({n for n, f in fields.items() if f["fieldtype"] in ("Int", "Float")}, set(rxrules.ADDED_LIMITS))
+        self.assertEqual(fields["added_section"]["depends_on"],
+                         "eval:" + " || ".join(f"doc.{k}" for k in ("any_cashier", *rxrules.ADDED_TICKS, *rxrules.ADDED_LIMITS)))
+        self.assertEqual(fields["any_cashier"]["depends_on"],
+                         "eval:" + " && ".join(f"doc.{k} != 1" for k in rxrules.CLASS_TICKS if k != "any_cashier"))
+
     def test_who_writes_what(self):
         self.assertEqual(perm(f"{P} Pharmacist", "System Manager") & {"write", "create", "delete"}, set())
         self.assertIn("write", perm(f"{P} Pharmacist", f"{P} Pharmacist in Charge"))

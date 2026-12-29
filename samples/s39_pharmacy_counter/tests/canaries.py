@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-R, S, M, X, V = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "test_changes.", "test_variants.Strengths."
+R, S, M, X, V, L = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "test_changes.", "test_variants.Strengths.", "test_variants.Limits."
 RX, SV = "rxrules.py", "service/app.py"
 
 CANARIES = [
@@ -86,19 +86,15 @@ CANARIES = [
      R + "Shapes.test_a_desk_check_reads_stock_qty_parents_and_the_apps_fields"),
     ("a number named for no line adds no date", RX, 'and any(it["item"] in items_here for it in x["items"])]', ']',
      R + "RxDate.test_a_number_named_for_no_line_here_never_adds_its_date"),
-    ("a 0.1.2 shop is asked again without the tick", SV, '            return self._list(shop, self.dt("Drug Schedule"), self.SCHEDULE_FIELDS)\n',
-     '            raise\n', S + "Register.test_a_0_1_2_shop_is_answered_as_before"),
-    ("a refused key is never asked again", SV,
-     'or "401" in str(e) or "403" in str(e):\n                raise\n            return self._list(shop, self.dt("Drug Schedule")',
-     ':\n                raise\n            return self._list(shop, self.dt("Drug Schedule")',
-     S + "Register.test_a_shop_that_refuses_the_key_is_not_asked_again_without_the_tick"),
+    ("no tick is named, so a 0.1.2 shop answers", SV, 'self.dt("Drug Schedule"), ["*"])', 'self.dt("Drug Schedule"), ["name", "axis", "any_cashier"])',
+     S + "Register.test_a_0_1_2_shop_is_answered_as_before"),
     ("a delegate is never named the pharmacist", RX, 'and not ph.get("delegate") and ph["valid_until"]', 'and ph["valid_until"]',
      S + "Register.test_only_a_licensed_pharmacist_is_named_never_a_delegate"),
     ("a long dose is kept whole", RX, '"directions": plain("; ".join(dict.fromkeys(dose)), 4000)}', '"directions": plain("; ".join(dict.fromkeys(dose)))}',
      R + "RxDate.test_a_long_dose_is_kept_whole"),
     ("a fill reserves as an allow does", SV, 'if answer["verdict"] in ("allow", "fill") and answer.get("record"):',
      'if answer["verdict"] == "allow" and answer.get("record"):', S + "Desk.test_the_chain_spends_one_fill"),
-    ("the service reads the schedule's date tick", SV, 'NEW_SCHEDULE_FIELDS = ["register_books_rx_date"]', 'NEW_SCHEDULE_FIELDS = []',
+    ("the service reads the schedule's date tick", SV, 'self.dt("Drug Schedule"), ["*"])', 'self.dt("Drug Schedule"), ["name", "axis", "needs_prescription"])',
      S + "Register.test_the_schedule_tick_is_read_and_the_till_asks_for_the_date"),
     # the prescriptions register (0.1.3, K1-c)
     ("the dispensing keeps the prescriber", SV, '"prescriber": record.get("prescriber") or "",', '',
@@ -119,7 +115,7 @@ CANARIES = [
      R + "Patient.test_a_controlled_sale_needs_the_customers_identity_fields"),
     ("a schedule may need the patient's consent", RX, '\n            ("needs_consent", "consent_date", "consent to keep their records"))', ")",
      R + "Patient.test_a_schedule_that_needs_consent_waits_for_the_patients_dated_consent"),
-    ("the service reads the consent tick", SV, '"needs_consent", "returnable"', '"returnable"',
+    ("the service reads the consent tick", SV, 'self.dt("Drug Schedule"), ["*"])', 'self.dt("Drug Schedule"), ["name", "axis", "needs_prescription", "pharmacist_only"])',
      S + "People.test_a_schedule_that_needs_consent_reads_only_whether_the_patients_consent_date_has_come"),
     ("a field answered both ways is unreadable", SV, '                if on_record and got["set"] == got["unset"]:\n', '                if False:\n',
      S + "People.test_a_shop_that_drops_a_filter_on_a_patient_field_is_unreadable_never_a_field_filled_in"),
@@ -141,8 +137,8 @@ CANARIES = [
      R + "Patient.test_directions_and_a_doctor_per_group_from_the_details_the_prescription_or_the_item"),
     ("the strictest validity", RX, "        return min(vals) if vals else 0\n", "        return max(vals) if vals else 0\n",
      R + "Schedules.test_the_strictest_of_two_axes_applies"),
-    ("give-back only when every schedule says so", RX, '"gives_back": all(r["gives_back"] for r in rules)',
-     '"gives_back": any(r["gives_back"] for r in rules)', R + "Schedules.test_the_strictest_of_two_axes_applies"),
+    ("give-back only when every schedule says so", RX, '"gives_back": all(r["gives_back"] for r in asked)',
+     '"gives_back": any(r["gives_back"] for r in asked)', R + "Schedules.test_the_strictest_of_two_axes_applies"),
     ("a reclassification waits for its date", RX, "if name and since <= today:", "if name:",
      R + "Schedules.test_an_items_own_rows_win_one_per_axis_the_latest_effective"),
     ("a strip counts in stock units", RX, 'return line["qty"] * f if f else None', 'return line["qty"] if f else None',
@@ -191,7 +187,7 @@ CANARIES = [
      S + "Desk.test_a_drafts_save_is_never_judged"),
     # the Tier-S reviews' folds
     ("a variant's own row never hides its template's class", RX,
-     '    for axis, n in own((items.get(item) or {}).get("template") or "").items():\n        per_axis.setdefault(axis, n)\n', "",
+     '(items.get(item) or {}).get("template") or "")', '"")',
      R + "Schedules.test_a_variants_own_row_never_hides_its_templates_class_on_another_axis"),
     # 1.4.6: a strength with a schedule of its own (the old line put back; the wrong mends: every row added up, every group above read)
     ("a strength with a row of its own follows its template", SV, 'for v in items.values() if v["template"] and v["template"] not in items})',
@@ -203,14 +199,41 @@ CANARIES = [
     ("a strength put in a lighter class follows its template", SV, 'for v in items.values() if v["template"] and v["template"] not in items})',
      'for c, v in items.items() if v["template"] and c not in rows and v["template"] not in items})',
      V + "test_a_strength_put_in_a_lighter_class_follows_its_medicine_too"),
-    *((f"rows are never added up: {t[5:].replace('_', ' ')}", RX, "    return [schedules[n] for n in sorted(per_axis.values())]\n",
+    *((f"rows are never added up: {t[5:].replace('_', ' ')}", RX, "    return [schedules[n] for n in sorted({*classes.values(), *added.values()})]\n",
        "    more = [n for c in (item, (items.get(item) or {}).get('template')) for n, _ in item_rows.get(c) or []]\n"
-       "    return [schedules[n] for n in sorted({*per_axis.values(), *more})]\n", V + t)
+       "    return [schedules[n] for n in sorted({*classes.values(), *added.values(), *more})]\n", V + t)
       for t in ("test_a_lighter_strength_on_its_medicines_axis_sells", "test_a_medicine_reclassified_follows_its_newer_row",
                 "test_the_cure_for_a_lighter_strength_frees_that_strength_alone", "test_with_two_classes_the_cure_needs_one_new_schedule_for_each")),
-    ("the groups above are never added up", RX, "    return [schedules[n] for n in sorted(per_axis.values())]\n",
+    ("the groups above are never added up", RX, "    return [schedules[n] for n in sorted({*classes.values(), *added.values()})]\n",
      "    more = [r[2] for r in groups.values() if group in groups and r[0] <= groups[group][0] <= r[1] and r[2] in schedules]\n"
-     "    return [schedules[n] for n in sorted({*per_axis.values(), *more})]\n", V + "test_a_free_group_under_a_prescription_group_stays_free"),
+     "    return [schedules[n] for n in sorted({*classes.values(), *added.values(), *more})]\n", V + "test_a_free_group_under_a_prescription_group_stays_free"),
+    # 1.5.0: a schedule that only sets a limit is added to the class (the old rule put back, on each way; each edge of the new one)
+    *((f"a limit hides no class: {t[5:].replace('_', ' ')}", RX, 'adds = "any_cashier" in r and', 'adds = False and', L + t)
+      for t in ("test_a_limit_on_the_classs_own_axis_keeps_the_class", "test_a_limit_on_an_item_keeps_its_groups_class_on_the_same_axis",
+                "test_a_limit_on_a_strength_keeps_its_medicines_class_on_the_same_axis", "test_a_limit_on_a_group_keeps_the_class_of_the_group_above")),
+    ("the first group with a limit is not the last one read", RX, '            if not schedules[row[2]]["adds"]:\n                break\n', "            break\n",
+     L + "test_a_limit_on_a_group_keeps_the_class_of_the_group_above"),
+    ("a limit above the nearest class stays there", RX, '            if not schedules[row[2]]["adds"]:\n                break\n', "",
+     L + "test_a_limit_above_the_nearest_class_does_not_reach_below_it"),
+    ("a site that has not updated is answered as it was", RX, 'adds = "any_cashier" in r and', 'adds =',
+     "test_variants.Before.test_a_site_that_has_not_updated_is_answered_as_it_was"),
+    *((f"general sale says so: {t[5:].replace('_', ' ')}", RX, '"dispensary_only", "any_cashier")', '"dispensary_only")', L + t)
+      for t in ("test_general_sale_with_a_limit_frees_a_group_once_it_says_so", "test_general_sale_with_a_limit_replaces_the_older_class_and_a_strengths")),
+    ("every other box is an addition", RX, 'more = any(_flag(r.get(k)) for k in ADDED_TICKS)', 'more = False', L + "test_every_box_that_does_not_say_who_may_sell_is_an_addition"),
+    ("a newer class replaces a limit on its axis", RX, "(axis not in latest[0] or since >= latest[0][axis][1])", "True",
+     L + "test_a_limit_older_than_the_class_on_its_axis_is_replaced"),
+    ("a nearer class replaces a limit on its axis", RX, "if axis not in classes and (axis", "if (axis",
+     L + "test_a_class_or_a_limit_nearer_the_item_replaces_a_limit_on_its_axis"),
+    ("a limit has no say in a return", RX, 'asked = [r for r in rules if not r["limit"]] or rules', "asked = rules",
+     L + "test_a_medicines_class_decides_a_return_and_its_limit_has_no_say"),
+    ("a limit alone decides its return", RX, 'asked = [r for r in rules if not r["limit"]] or rules', 'asked = [r for r in rules if not r["limit"]]',
+     L + "test_a_medicines_class_decides_a_return_and_its_limit_has_no_say"),
+    ("a schedule that asks for more than a limit keeps its say in a return", RX, 'asked = [r for r in rules if not r["limit"]] or rules', 'asked = [r for r in rules if not r["adds"]] or rules',
+     L + "test_a_medicines_class_decides_a_return_and_its_limit_has_no_say"),
+    ("a limit keeps no returned fill", RX, '"gives_back": all(r["gives_back"] for r in asked)', '"gives_back": all(r["gives_back"] for r in rules)',
+     L + "test_a_limit_does_not_keep_a_returned_fill_from_its_prescription"),
+    ("the form says what the service does", RX, '"own_sale_without_rx", "register_books_rx_date")\nADDED', '"own_sale_without_rx")\nADDED',
+     M + "test_the_form_says_that_a_schedule_is_added_exactly_when_the_service_adds_it"),
     ("a delegate is not a pharmacist", RX, 'and not ph.get("delegate") and ph["valid_until"]', 'and ph["valid_until"]',
      R + "WhoMaySell.test_a_delegate_is_not_a_pharmacist_until_the_rule_is_ruled"),
     ("a post-dated prescription is refused", RX, "        if written > today:\n", "        if False:\n",

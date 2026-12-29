@@ -2,7 +2,11 @@
 template), through the whole service: the front's till, the dispensary's and a Sales Invoice in Desk, for a cashier and for a
 pharmacist. Up to 1.4.5 the service read a template only for a variant with no row, so a limit given to one strength took its
 medicine's prescription check away. The other set-ups here are right as they were, and the wrong mend (adding up every row, or
-reading every group above) breaks them."""
+reading every group above) breaks them.
+
+``Limits`` (1.5.0): a schedule that only sets a limit is added to the medicine's class and never takes its place, on the class's own
+*Classification axis* and on an item group too; *Any cashier may sell it* makes one with a limit a class of general sale. On a site
+that has not updated (``Before``) every answer is the one it had."""
 import unittest
 
 from test_service import NOW, P, Base, desk_body, till_body
@@ -16,7 +20,7 @@ FREE = [SELLS] * 6
 PH_ONLY = [DISP, ONLY_PH, ONLY_PH, DISP, SELLS, SELLS]
 
 
-class Strengths(Base):
+class Medicines(Base):
     def setUp(self):
         super().setUp()
         self.schedule("Class", **CLASS)
@@ -54,6 +58,8 @@ class Strengths(Base):
     def same(self, got, want):
         self.assertEqual([w if w in g else g for g, w in zip(got, want)], want)
 
+
+class Strengths(Medicines):
     # ── the fault, and the set-up that was right ─────────────────────────────
 
     def test_a_limit_on_one_strength_keeps_its_medicines_prescription(self):
@@ -200,6 +206,178 @@ class Strengths(Base):
         self.under("MED", "Class")
         self.under("MED 500", "Class")
         self.same(self.answers(), REFUSED)
+
+
+class StrengthsBefore(Strengths):
+    """Each of the above, on a site that has not updated."""
+    def setUp(self):
+        super().setUp()
+        self.shop.lacks = {"any_cashier"}
+
+
+class Limits(Medicines):
+    def setUp(self):
+        super().setUp()
+        self.schedule("Act class", axis="Act", **CLASS)
+        self.schedule("Act cap", axis="Act", qty_cap=20)
+        self.group("Medicine", 60, 69, "Class")
+        self.group("Pain", 61, 66, "Cap")
+        self.group("Tablets", 62, 63)
+
+    def capped(self, code, **k):
+        self.assertTrue(all("No more than 20" in x or DISP in x or ONLY_PH in x for x in self.answers(code, qty=25, **k)), "the limit still counts")
+        self.assertIn("No more than 20", self.answers(code, qty=25, **k)[1 if self.answers(code, **k)[1] == SELLS else 4])
+
+    # ── the ways a limit hid the class ───────────────────────────────────────
+
+    def test_a_limit_on_the_classs_own_axis_keeps_the_class(self):
+        for code, rows in (("READ LAST", (("Act class", None), ("Act cap", None))), ("READ FIRST", (("Act cap", None), ("Act class", None))),
+                           ("NEWER", (("Act class", "2026-01-01"), ("Act cap", "2026-06-01")))):
+            self.item(code)
+            for n, since in rows:
+                self.under(code, n, since=since)
+            self.same(self.answers(code), REFUSED)
+            self.capped(code)
+        self.shop.prescription("RX1", "Ann", "NEWER", 1, fills=9)
+        self.same(self.answers("NEWER", rx="RX1"), PH_ONLY)
+
+    def test_a_limit_on_an_item_keeps_its_groups_class_on_the_same_axis(self):
+        self.group("Acts", 70, 73, "Act class")
+        self.item("PILL")
+        self.under("PILL", "Act cap")
+        self.same(self.answers("PILL", group="Acts"), REFUSED)
+        self.capped("PILL", group="Acts")
+
+    def test_a_limit_on_a_strength_keeps_its_medicines_class_on_the_same_axis(self):
+        self.under("MED", "Act class")
+        self.under("MED 500", "Act cap")
+        self.same(self.answers(), REFUSED)
+        self.capped("MED 500")
+
+    def test_a_limit_on_a_group_keeps_the_class_of_the_group_above(self):
+        self.item("PILL")
+        for group in ("Pain", "Tablets"):
+            self.same(self.answers("PILL", group=group), REFUSED)
+            self.capped("PILL", group=group)
+
+    def test_two_limits_below_the_class_both_count(self):
+        self.schedule("Cap 5", qty_cap=5)
+        self.shop.rows("Item Group")[-1]["pp_rxc_schedule"] = "Cap 5"             # Tablets
+        self.item("PILL")
+        self.same(self.answers("PILL", group="Tablets"), REFUSED)
+        self.assertIn("No more than 5 ", self.answers("PILL", qty=6, group="Tablets")[4])
+        self.assertEqual(self.answers("PILL", qty=6, group="Pain")[4], self.answers("PILL", group="Pain")[4])
+
+    def test_every_box_that_does_not_say_who_may_sell_is_an_addition(self):
+        for n, rule in enumerate((dict(needs_id_number=1), dict(needs_directions=1), dict(freq_qty=9), dict(validity_days=9), dict(own_sale_without_rx=1))):
+            self.schedule(f"More {n}", axis="Act", **rule)
+            self.item(f"M{n}")
+            self.under(f"M{n}", "Act class", f"More {n}")
+            self.same(self.answers(f"M{n}"), REFUSED)
+
+    # ── a class of general sale, with a limit ────────────────────────────────
+
+    def test_general_sale_with_a_limit_frees_a_group_once_it_says_so(self):
+        self.schedule("General sale, 20", qty_cap=20, any_cashier=1)
+        self.group("Vitamins", 67, 68, "General sale, 20")
+        self.item("VITC")
+        self.same(self.answers("VITC", group="Vitamins"), FREE)
+        self.capped("VITC", group="Vitamins")
+        self.shop.rows(f"{P} Drug Schedule")[-1]["any_cashier"] = 0
+        self.same(self.answers("VITC", group="Vitamins"), REFUSED)
+
+    def test_general_sale_with_a_limit_replaces_the_older_class_and_a_strengths(self):
+        self.schedule("Act general", axis="Act", qty_cap=20, any_cashier=1)
+        self.item("RECL")
+        self.under("RECL", "Act class", since="2026-01-01")
+        self.under("RECL", "Act general", since="2026-06-01")
+        self.under("MED", "Act class")
+        self.under("MED 500", "Act general")
+        for code in ("RECL", "MED 500"):
+            self.same(self.answers(code), FREE)
+            self.capped(code)
+
+    def test_an_empty_schedule_is_general_sale_as_it_was(self):
+        self.schedule("Free")
+        self.group("Vitamins", 67, 68, "Free")
+        self.item("VITC")
+        self.same(self.answers("VITC", group="Vitamins"), FREE)
+
+    # ── what a limit still gives way to ──────────────────────────────────────
+
+    def test_a_limit_older_than_the_class_on_its_axis_is_replaced(self):
+        self.schedule("Act free", axis="Act")
+        self.item("LIFTED")
+        self.under("LIFTED", "Act cap", since="2026-01-01")
+        self.under("LIFTED", "Act free", since="2026-06-01")
+        self.same(self.answers("LIFTED", qty=25), FREE)
+
+    def test_a_class_or_a_limit_nearer_the_item_replaces_a_limit_on_its_axis(self):
+        self.schedule("Cap 40", axis="Cap", qty_cap=40)
+        self.schedule("No cap", axis="Cap")
+        self.under("MED", "Cap")
+        self.item("MED 100", of="MED")
+        self.under("MED 500", "Cap 40")
+        self.under("MED 100", "No cap")
+        self.same(self.answers(qty=25), FREE)
+        self.assertTrue(all("40" in x for x in self.answers(qty=45)))
+        self.same(self.answers("MED 100", qty=45), FREE)
+
+    def test_a_limit_above_the_nearest_class_does_not_reach_below_it(self):
+        self.schedule("Free")
+        self.group("Food supplements", 80, 89, "Cap")
+        self.group("Vitamins", 81, 82, "Free")
+        self.item("VITC")
+        self.same(self.answers("VITC", qty=25, group="Vitamins"), FREE)
+
+    # ── its return boxes ─────────────────────────────────────────────────────
+
+    def back(self, code, group="Food"):
+        """A return of one, at the front, at the dispensary and on the Desk."""
+        self.svc.kept.clear()
+        note = desk_body("Sales Invoice", "SI-9", [{"item_code": code, "item_group": group, "stock_qty": -1000}], is_return=1, against="SI-1")
+        got = [self.sell((code, group, -1), route=r, stage="return", sale_ref="ret", return_of="INV-0") for r in ("/rxc/front", "/rxc/dispensary")]
+        return [g[1].get("reason") or SELLS for g in (*got, self.call("/rxc/desk/invoice", note))]
+
+    def test_a_medicines_class_decides_a_return_and_its_limit_has_no_say(self):
+        self.schedule("Comes back", needs_prescription=1, returnable=1, return_gives_back=1)
+        self.schedule("Cap back", qty_cap=20, returnable=1)
+        self.schedule("In the book", own_sale_without_rx=1, qty_cap=20)
+        for code, rows, want in (("A", ("Comes back", "Act cap"), [SELLS] * 3), ("B", ("Class", "Cap back"), ["cannot be taken back"] * 3),
+                                 ("C", ("Cap back",), [SELLS] * 3), ("D", ("Act cap",), ["cannot be taken back"] * 3),
+                                 ("E", ("Comes back", "In the book"), ["cannot be taken back"] * 3)):
+            self.item(code)
+            self.under(code, *rows)
+            self.same(self.back(code), want)
+
+    def test_a_limit_does_not_keep_a_returned_fill_from_its_prescription(self):
+        self.schedule("Comes back", needs_prescription=1, returnable=1, return_gives_back=1)
+        self.item("PILL")
+        self.under("PILL", "Comes back", "Act cap")
+        self.shop.prescription("RX1", "Ann", "PILL", 1)
+        self.assertEqual(self.sell(("PILL", "Food", 1), rx="RX1", sale_ref="s-1"), (200, {"verdict": "allow"}))
+        self.shop.booked("s-1", name="INV-1")
+        self.assertIn("nothing left", self.sell(("PILL", "Food", 1), rx="RX1", sale_ref="s-2")[1]["reason"])
+        self.assertEqual(self.sell(("PILL", "Food", -1), stage="return", sale_ref="r-1", return_of="INV-1"), (200, {"verdict": "allow"}))
+        self.shop.booked("", name="INV-2", is_return=1, key="r-1")
+        self.assertEqual(self.sell(("PILL", "Food", 1), rx="RX1", sale_ref="s-3"), (200, {"verdict": "allow"}))
+
+
+class Before(Medicines):
+    def test_a_site_that_has_not_updated_is_answered_as_it_was(self):
+        self.shop.lacks = {"any_cashier"}
+        self.schedule("Act class", axis="Act", **CLASS)
+        self.schedule("Act cap", axis="Act", qty_cap=20, returnable=1)
+        self.group("Medicine", 60, 69, "Class")
+        self.group("Pain", 61, 66, "Cap")
+        self.item("PILL")
+        self.item("BOTH")
+        self.under("BOTH", "Act class", "Act cap")
+        self.under("MED", "Act class")
+        self.under("MED 500", "Act cap")
+        for code, group in (("PILL", "Pain"), ("BOTH", "Food"), ("MED 500", "Food")):
+            self.same(self.answers(code, group=group), FREE)
+        self.same(self.answers("PILL", group="Medicine"), REFUSED)
 
 
 if __name__ == "__main__":

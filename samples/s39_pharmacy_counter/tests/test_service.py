@@ -585,22 +585,16 @@ class Register(Base):
         self.assertEqual(d["pharmacist_name"], "")
 
     def test_a_0_1_2_shop_is_answered_as_before(self):
-        # the 0.1.3 service may move first: a shop that refuses the new tick is asked again without it, and a Desk
+        # the service may move first: a shop without the newer ticks refuses a list that names one, so none is named, and a Desk
         # subscription that does not send the date is answered allow, never fill
-        real = self.shop.get_list
-
-        def old_shop(url, key, doctype, fields, *a, **k):
-            if "register_books_rx_date" in fields:
-                raise app.ShopUnreadable("the shop answered 417")
-            return real(url, key, doctype, fields, *a, **k)
-        self.shop.get_list = old_shop
+        self.shop.lacks = {"register_books_rx_date", "any_cashier"}
         self.shop.prescription("RX1", "Ann", "AMOX", 21)
         body = desk_body("Sales Invoice", "SI-1", [{"item_code": "AMOX", "item_group": "Rx", "stock_qty": 21000}], rx="RX1")
         del body["context"]["fields"]["pp_rxc_rx_date"]
         self.assertEqual(self.call("/rxc/desk/invoice", body), (200, {"verdict": "allow"}))
-        self.shop.get_list = real
+        self.assertEqual(len([c for c in self.shop.calls if c[1] == f"{P} Drug Schedule"]), 1)
 
-    def test_a_shop_that_refuses_the_key_is_not_asked_again_without_the_tick(self):
+    def test_a_shop_that_refuses_the_key_is_asked_once(self):
         asked = []
 
         def refused(url, key, doctype, fields, *a, **k):
