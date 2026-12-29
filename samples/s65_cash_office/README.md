@@ -66,6 +66,10 @@ ivn try
 
 ## Versions
 
+### 1.6.1
+
+- **A banking never expects a bag that the crew took after its safe day closed,** also where the bag was made that same evening. The service alone: no update for the retailer.
+
 ### 1.6.0
 
 - **Money that is bagged is not asked for again.** A store whose crew comes on Mondays and Thursdays has bags waiting in the safe. The safe day lists each one (*2,000.00 waits for the crew*, no amount in or out), shows their sum in **Bagged already**, and **To bank now** leaves it out. A banking expects its own safe day's money alone, also when the bags of three days are made on Monday morning. Before, 4,500.00 in the safe with 1,000.00 kept and 2,000.00 bagged said *To bank 3,500.00*; it says 1,500.00 now, and so does the next banking.

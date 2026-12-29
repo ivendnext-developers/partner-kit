@@ -86,6 +86,7 @@ SHARES_A_PRESS = 50                  # consignors given their list share by one 
 BUDGET_S = 7.0                       # the whole press: past it, the press stops before it writes anything
 LINE_READ = ["name", "parent", "item_code", "item_name", "qty", "stock_qty", "base_net_amount"]
 OF_LINE = "pos_invoice_item"         # on a till return's line and on a hand-over's: the sale's or the order's line it is of
+OF_ORDER = "so_detail"               # on a till return of an order, and on the invoice of its hand-over (the sale): the Sales Order's line
 HEAD_READ = {"POS Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against",
                              "transaction_mode"],
              "Sales Invoice": ["name", "docstatus", "company", "posting_date", "is_return", "return_against",
@@ -430,7 +431,7 @@ class Service:
             got = []
             if items:
                 rest = sorted(set(items) - late)
-                asked = LINE_READ + ([OF_LINE] if typ == "POS Invoice" and cost else [])
+                asked = LINE_READ + ([OF_ORDER] if typ == "POS Invoice" else []) + ([OF_LINE] if typ == "POS Invoice" and cost else [])
                 got = self._in(door, typ + " Item", asked, "item_code", rest, t0,
                                filters=[["docstatus", "!=", 0]] + window, parent=typ) if rest else []
                 got += self._in(door, typ + " Item", asked, "item_code", sorted(late), t0,
@@ -443,24 +444,34 @@ class Service:
                 heads[(typ, h.get("name"))] = h
             origins = {h.get("return_against") for (t, _), h in heads.items()
                        if t == typ and h.get("is_return") and h.get("return_against")}
-            if origins and cost:        # a return is priced on its sale's day
+            if not origins:
+                continue
+            # what each return's sale was PAID at (a cost since 1.6.1, a share since 1.6.3): never taken back higher or lower
+            against = {r["name"]: (heads.get((typ, r.get("parent"))) or {}).get("return_against") for r in lines if r["sale_type"] == typ}
+            back = [r for r in lines if against.get(r["name"]) and r["sale_type"] == typ]
+            handed = {r[OF_ORDER] for r in back if r.get(OF_ORDER)}         # an order's return names the order: the sale paid is its
+            sold_on: dict[tuple, list] = {}                                 # hand-over's own invoice, one a visit
+            for x in self._in(door, "Sales Invoice Item", ["parent", "item_code", OF_ORDER], OF_ORDER, handed, t0,
+                              filters=[["docstatus", "=", 1]], parent="Sales Invoice") if handed else []:
+                sold_on.setdefault((x.get(OF_ORDER), x.get("item_code")), []).append(x.get("parent"))
+            paid_at = {(r.get("sale"), r.get("item_code")): r for r in self._in(
+                door, consign.LINE, ["parent", "sale", "item_code", "share"] + (["unit_cost"] if "terms" in con else []), "sale",
+                origins.union(*sold_on.values()), t0, filters=[["kind", "=", consign.SALE]], parent=consign.PAYOUT)
+                if r.get("parent") in all_paid} if all_paid else {}
+            for r in back:
+                code = r.get("item_code")
+                was = next((paid_at[s, code] for s in [against[r["name"]], *sorted(sold_on.get((r.get(OF_ORDER), code), []))]
+                            if (s, code) in paid_at), {})
+                r["paid_cost"], r["paid_share"] = was.get("unit_cost"), was.get("share")
+            if cost:                    # a return of a sale not paid yet is priced on its sale's day
                 sold = {o.get("name"): o for o in self._in(
                     door, typ, ["name", "posting_date"] + (["transaction_mode"] if typ == "POS Invoice" else []), "name",
                     origins, t0)}
                 for (t, _), h in heads.items():
                     if t == typ and h.get("return_against") in sold:
                         h["origin_date"] = sold[h["return_against"]].get("posting_date")
-                # 1.6.1: and at the cost it was PAID at: a sale a version before paid too low is never taken back higher
-                paid_at = {(r.get("sale"), r.get("item_code")): r.get("unit_cost") for r in self._in(
-                    door, consign.LINE, ["parent", "sale", "item_code", "unit_cost"], "sale", origins, t0,
-                    filters=[["kind", "=", consign.SALE]], parent=consign.PAYOUT) if r.get("parent") in all_paid}
-                for r in lines:
-                    of_sale = (heads.get((typ, r.get("parent"))) or {}).get("return_against") if r["sale_type"] == typ else None
-                    if of_sale and (of_sale, r.get("item_code")) in paid_at:
-                        r["paid_cost"] = paid_at[(of_sale, r["item_code"])]
                 # the till's return of an order names the order: its units were sold the day they were handed over
-                back = [r for r in lines if r["sale_type"] == typ and (sold.get((heads.get((typ, r.get("parent"))) or {})
-                        .get("return_against")) or {}).get("transaction_mode") == consign.ORDER]
+                back = [r for r in back if (sold.get(against[r["name"]]) or {}).get("transaction_mode") == consign.ORDER]
                 days = self._in(door, typ, ["posting_date as day", f"`tab{typ} Item`.{OF_LINE} as line"], "item_code",
                                 {r["item_code"] for r in back}, t0, table=typ + " Item",
                                 filters=[["docstatus", "=", 1], ["transaction_mode", "=", consign.DELIVERY],      # since the first order
@@ -501,8 +512,11 @@ class Service:
         words = consign.summary_of(kept, left, p.get("currency") or "", cost, p.get("_supplier") or "")
         tax = sum((r["tax_amount"] for r in kept if r.get("tax_amount") is not None), consign.Decimal(0))
         self.left(t0)                   # out of time after the reads: nothing is written
+        dated = p.get("_asked") or consign.dated_by_the_button(p)
         door.update(consign.PAYOUT, p["name"], {"lines": consign.as_written(kept), "sales_total": float(sales),
-                                                "payout_total": float(part), "summary": words, "worked_out_by": user,
+                                                "payout_total": float(part), "worked_out_by": user,
+                                                "summary": words + (consign.asked_on(consign.date_of(p["up_to"])) if dated else ""),
+                                                **({"up_to": p["up_to"]} if p.get("_asked") else {}),
                                                 "supplier": p.get("_supplier") or None, "terms": p.get("_terms") or None,
                                                 "tax_total": float(tax), "modified": p.get("modified"),
                                                 **({"pay_refused": None} if "pay_refused" in p else {}),
@@ -629,6 +643,11 @@ class Service:
         p = door.doc(consign.PAYOUT, name, timeout=self.left(t0))
         if not p.get("company"):
             return _warning(NO_COMPANY)
+        # 1.6.3: a draft this button made and dated itself counts up to today again; a day a person gave it is theirs, and one
+        # with Paid with filled is what the consignor was handed: a sale since waits for the next payout
+        today = datetime.date.today()
+        if not drafts or (consign.dated_by_the_button(p) and not p.get("paid_with")):
+            p.update(up_to=max(str(p["up_to"])[:10], today.isoformat()), _asked=True)
         try:
             said = self.work(door, p, user, t0)
         except TenantError as e:
@@ -642,7 +661,9 @@ class Service:
         door.update(consign.CONSIGNOR, consignor, {"owed_sales": p.get("sales_total") or 0, "owed": p.get("payout_total") or 0,
                                                   "owed_on": up_to, "owed_payout": name})
         day = consign.date_of(up_to)
-        upto = f"{day.day} {day.strftime('%b')} {day.year}" if day else up_to
+        upto = consign.day_words(day) if day else up_to
+        if day and day < today:         # the counter reads the day first: a sale after it is not in the figure
+            upto += ", the day this draft is dated"
         if not float(p.get("payout_total") or 0) and not p.get("lines"):
             words = f"Nothing owed: nothing of theirs sold since the last payout, up to {upto}. Draft payout {name} is a draft."
         elif float(p.get("payout_total") or 0) < 0:

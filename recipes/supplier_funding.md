@@ -101,6 +101,7 @@ To copy into your own app: `offer.py` `deal_price` (what one full deal costs, as
 The till's own rule for what a supplier pays, which its *Supplier Promotion Claims* report also follows:
 
 - **An order counts once, when it is placed,** also before it is handed over. The till books the order, its delivery and the delivery's invoice; they are one sale. A changed order counts as it was last changed, and a cancelled one drops out.
+- **What the till gave counts, whatever the promotion holds now.** The service asks the sales which items the promotion was given on (`Service.given`), so an item taken off it, or moved out of its item group, stays in a claim not yet sent. The results are the goods that are on it.
 - **A line counts for the claim only at the promotion's own price.** A line that a markdown or the staff rate took lower stays in the units sold, but the supplier does not pay for it.
 
 ## The claim
@@ -109,6 +110,8 @@ There is one *Supplier claim* (`PP SPF Claim`) for each funding. The press makes
 
 - by store and item: the units the promotion gave less those returned, the discount less what returns took back, and the amount;
 - then the claim, with the cap applied to the whole.
+
+**Two things are said and never guessed into the amount** (`spf.notes_of`), in the answer and on the claim. *Came back without their sale*: units of the claim's items that the tills took back in the promotion's days with no sale named. *Billed twice?*: another funding of the same promotion on the same items, once its supplier agreed, or the promotion's own *Funded By Supplier* with a share. The buyer settles both with the supplier; the statement prints neither.
 
 The buyer (Purchase Manager) presses **Check and send**. Days can pass between *Work out* and the send, so the press works the claim out again first:
 
@@ -201,9 +204,10 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **A claim is per promotion,** over its whole dates. A monthly claim on a long promotion is a partner's version.
 - **The promotion needs its dates** (*Has Effective Date*): a promotion with none has no period to claim.
 - **A late return.** A return after the claim is sent does not come off the sent claim. *Work out* on the funding says what the sales give now; while the claim is still *Sent*, the buyer may reopen it, then check and send it again.
-- **Two suppliers on one promotion:** each funding lists only its supplier's items, or each supplier is claimed for every unit.
+- **Two suppliers on one promotion:** each funding lists only its supplier's items, or each supplier is claimed for every unit; the claim then says who else bills them.
+- **Goods back without their sale** are not taken off the claim: it says how many units the tills took back that way. A credit note made in Desk against a till day's combined Sales Invoice names no till line, and is not counted there.
 - **Units on the promotion** are what the till recorded the promotion gave on each line: one row a line, its units counting the bought unit and the discounted one together (two on a line of a buy-one-get-one, read on release 26.12.0).
-- **Goods the promotion leaves out** are not in the results. If an item was left out after some had sold on the offer, the claim keeps those units, because the till gave the discount on them, and the summary says how many.
+- **Goods the promotion leaves out** are not in the results. If an item was left out, taken off the promotion or moved out of its item group after some had sold on the offer, the claim keeps those units, because the till gave the discount on them, and the summary says how many.
 - **A coupon on top of the promotion:** the line claims nothing, because what the promotion took off is not told apart from the coupon.
 - **Margin** is at today's cost: each store's valuation rate when someone presses *Work out* (the till's lines carry no cost), else the item's. With no cost for a unit sold, the margin stays blank.
 - **One currency:** the press does not add up a promotion whose stores keep two currencies, and says so. Give the stores of each currency a separate promotion. A coupon result shows such stores' amounts by store, each in its own currency.
@@ -218,7 +222,8 @@ For a calendar of the promotions, use iVendFramework's **Calendar View**, made i
 - **The promotion's own price:** the line's list price (or a lower price typed at the till) less its `rate`, times its `qty`, is the row's `discount_amount` to a cent a unit. The staff rate leaves no mark on the line, so this sum is the test.
 - **Orders:** a delivery is a POS Invoice with `transaction_mode` *Delivery*. A changed order is a new one whose `custom_pos_recall_reference` names the order it replaced; both stay submitted. A cancelled order has a return in mode *Order* against it. The Sales Invoice that a delivery makes is not `is_consolidated`: its lines name a `sales_order`, which the till's order holds in `custom_sale_order_reference_number`.
 - **The returns:** the till's returns since the promotion began with their lines (`return_against`, the line's `pos_invoice_item`, `qty`), then, for the sales they return, the sold lines (`idx`, `qty`) and the promotion's rows (`item_row_reference` is the line's `idx`).
-- **The results:** the funded items' lines on POS Invoice and on Sales Invoice with `is_consolidated` 0 (a till's day close copies the till's sales into a separate invoice), added up by item and store (`sum(qty)`, `sum(base_net_amount)`, `group_by` the line's `item_code` and `warehouse`) and counted (`count(distinct name)`), at the promotion's stores, returns included, as they reduce the sum. The till's lines carry no cost (`incoming_rate` is 0 on a POS Invoice), and v16 refuses an expression inside a sum, so the cost is the store's *Bin* `valuation_rate` (else the Item's) times the units.
+- **Goods back without their sale** are lines below 0 on a till sale that is no return (`is_return` 0, `qty` < 0), at the promotion's stores in its days.
+- **The results:** the funded items' lines on POS Invoice and on Sales Invoice with `is_consolidated` 0 (a till's day close copies the till's sales into a separate invoice), added up by item and store (`sum(qty)`, `sum(stock_qty)` for the cost, `sum(base_net_amount)`, `group_by` the line's `item_code` and `warehouse`) and counted (`count(distinct name)`), at the promotion's stores, returns included, as they reduce the sum. The till's lines carry no cost (`incoming_rate` is 0 on a POS Invoice), and v16 refuses an expression inside a sum, so the cost is the store's *Bin* `valuation_rate` (else the Item's) times the units.
 - **The claim and the results count different goods:** the promotion's own rows are read for every item on it, the sale lines for those it does not leave out (`table_promotion_exclusion_list`, *Item* and *Item Group* rows; `offer.goods_of`). One list for both lowers a claim whose item was left out late.
 - **The clashes:** every active promotion, with its buy and get rows and its stores, through the promotion's list with each table's fields.
 - **A coupon's uses:** `GET /api/resource/POS Invoice` with the sale's own `name`, `posting_date`, `transaction_mode`, `custom_pos_recall_reference` and `base_net_total`, the coupon row's `store` and `serial_number`, and `` sum(`tabTransaction Coupon`.discount_amount) as cut ``, with `group_by` all but the sum: one line for each sale and serial number, so the sale's total is never multiplied by its rows. The row keeps the amount as text with a point, whatever the site's number format, and the sum adds it up. Filter by `["Transaction Coupon", "coupon_name", "=", <the coupon record's name, not the code typed>]` and as above for submitted sales that are not returns, deliveries or quotations.

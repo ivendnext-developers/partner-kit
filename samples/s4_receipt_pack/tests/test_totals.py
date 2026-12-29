@@ -57,8 +57,8 @@ class BuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("build.py", "receipt.html", "logo.png", "manifest.json"):
                 shutil.copy(SAMPLE / name, Path(tmp) / name)
-            self.assertIn("<td>Invoice No.</td>", HTML)                     # a word the receipt prints
-            (Path(tmp) / "receipt.html").write_text(HTML.replace("<td>Invoice No.</td>", "<td>Receipt No.</td>"), encoding="utf-8")
+            self.assertIn("<td>Customer</td>", HTML)                     # a word the receipt prints
+            (Path(tmp) / "receipt.html").write_text(HTML.replace("<td>Customer</td>", "<td>Receipt No.</td>"), encoding="utf-8")
             r = subprocess.run([sys.executable, "build.py"], cwd=tmp, capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)
             built = json.loads((Path(tmp) / "manifest.json").read_text(encoding="utf-8"))

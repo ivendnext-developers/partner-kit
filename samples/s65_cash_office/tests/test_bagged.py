@@ -341,6 +341,45 @@ class Collected(Story):
         self.assertEqual(self.bag(1, 1500)["expected"], 1500.0)      # Saturday's count held Friday's bag
         self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
 
+    def test_c19_made_and_taken_the_evening_after_its_safe_day_closed(self):
+        """Saturday closed, then Friday's bag made and taken that evening, and typed so: Saturday's own banking, on Sunday
+        morning and again once Sunday counted the bag out, is for Saturday's money."""
+        self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+        self.safe_day(0, 3000.0, opening=1000.0), self.safe_day(1, 4500.0)
+        self.bag(0, 2000, made=1).update(creation=f"{date(1)} 20:30:00", handed_over_at="21:00:00")
+        self.crew("BANK-0", 1)
+        self.assertEqual(self.bag(1, 1500)["expected"], 1500.0)
+        self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
+        self.press("banking", "BANK-1")
+        self.assertEqual(self.s.own[cof.BANK]["BANK-1"]["expected"], 1500.0)
+
+    def test_c20_a_bag_gone_before_the_day_closed_is_no_part_of_its_count(self):
+        """Closed short by it on the version before: its To bank is without the money already."""
+        self.weekend()
+        self.crew("BANK-0", 2)
+        sun = self.safe_day(2, 3300.0)
+        sun["lines"] = [x for x in sun["lines"] if x["kind"] != cof.BANKING]
+        self.assertEqual(self.bag(2, 2300)["expected"], 2300.0)
+
+    def test_c21_taken_before_a_day_closed_and_only_typed_in_after(self):
+        """The crew took Friday's money on Saturday at noon and Saturday closed without it; its banking is made that evening."""
+        self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+        self.safe_day(0, 3000.0, opening=1000.0), self.safe_day(1, 2500.0)
+        self.bag(0, 2000, made=1).update(creation=f"{date(1)} 20:30:00", handed_over_at="9:05:00")
+        self.crew("BANK-0", 1)
+        self.assertEqual(self.bag(1, 1500)["expected"], 1500.0)
+
+    def test_c22_the_day_saved_again_after_a_later_one_counted_the_bag_out(self):
+        self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+        self.safe_day(0, 3000.0, opening=1000.0), self.safe_day(1, 4500.0)
+        self.bag(0, 2000, made=1).update(creation=f"{date(1)} 20:30:00", handed_over_at="21:00:00")
+        self.crew("BANK-0", 1)
+        self.safe_day(2, 3300.0)
+        sat = self.s.own[cof.SAFE]["SAFE-1"]
+        sat["workflow_state"] = "Head office filed"
+        self.stamp(sat)
+        self.assertEqual(self.bag(1, 1500, made=2)["expected"], 1500.0)
+
     def test_c14_bags_made_after_their_safe_days_closed(self):
         """Monday morning, all three safe days closed: each banking is for its own day's money."""
         self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
