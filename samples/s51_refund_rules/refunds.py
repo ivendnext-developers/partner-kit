@@ -163,8 +163,9 @@ def _money(minor_units: int, ctx: dict) -> str:
 
 def went_back(row: dict, exponent: int) -> int:
     """What one booked refund gave the customer, in the smallest unit. The credit note of a canceled order or plan carries the
-    whole value of the goods; the money that went back stands in ``custom_ar_payment_total``."""
-    return -minor(row.get("custom_ar_payment_total" if row.get("transaction_mode") == "Order" else "grand_total"), exponent)
+    whole value of the goods, and its ``custom_ar_payment_total`` all that was held for them: a plan's fee, or money that Desk
+    did not pay out, is still in it. What went back is ``paid_amount``, there and on an order's pay-back (*AR-SO*)."""
+    return -minor(row.get("paid_amount" if row.get("transaction_mode") in ("Order", "AR-SO") else "grand_total"), exponent)
 
 
 def pays_back(ctx: dict) -> bool:
