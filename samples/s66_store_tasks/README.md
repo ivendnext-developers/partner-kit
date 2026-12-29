@@ -75,7 +75,7 @@ The site opens the page with a context that it signs with the page's secret, and
 - An answer the service could not send stays on the phone, marked *Not sent yet*, and the person sends it with **Send again**.
 - When two people answer the same checklist at once, both answers reach the run: when one write meets another, the service reads the run again and writes it again.
 - The page needs a connection.
-- The phone keeps unsent answers under the person who gave them: on a shared handheld, the next person never sends them as theirs.
+- The phone keeps unsent answers under the person who gave them: on a shared handheld, the next person never sends them as theirs. A photo is kept while the page stays open.
 
 ## What it does not do
 
@@ -85,6 +85,16 @@ The site opens the page with a context that it signs with the page's secret, and
 - Removing the app does not touch the to-dos it made: resolve or cancel the open findings and let a pass run first, or a to-do still open stays in its owner's list (the site then refuses to edit it, as its record type is gone).
 
 ## Versions
+
+### 0.5.1
+- **A photo never deletes an answer that waits.** An answer tapped with no signal is kept on the phone, *Not sent yet*. A photo of the same item, sent first once the signal was back, deleted it: a *No* made no finding, and nothing said so. A photo's reply, saved or refused, now touches only the photo.
+- **A figure typed in its box stays there** when a photo of the same item is added, or **Done** tapped, before **Save**.
+- **An answer corrected on a slow line is the one that counts.** The reply to the first tap, or **Send again**, could delete or overwrite the correction. What **Send again** could not save is said at the end.
+- **Send again** on the list of checklists stays there; it opened the checklist. When all has gone, the list shows the new counts.
+- **A photo that could not be sent is counted in *not sent yet*,** and **Send again** sends it. The picture is kept while the page stays open. If the page was closed meanwhile, the count is still there, and **Send again** names the checklist and the question to take the photo again for. A photo on its way is not counted until it fails; **Done** does not wait for it, and the list then says that it was not sent.
+- **A night checklist is due the next morning.** *Due by* earlier than *Opens at* is the next day's time (`due_at` in `tsk.py`); until now it was the morning before the checklist opened. The page's list says the day. Checklists opened before the change keep the time they have.
+
+The service alone: the manifest is unchanged. **In a copy of S66,** take `tsk.py` and `service/page.js` again.
 
 ### 0.5.0
 The app is now called *Store checklists*, its role *Checklist supervisor*; its id, record types and addresses stay.

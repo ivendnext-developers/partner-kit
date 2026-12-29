@@ -467,7 +467,7 @@ class RoutesTest(Base):
                       " is done. Your answers are saved, and your supervisor can see them.", "You need do nothing more.",
                       'r.answered_by_name ? " Answered by " + r.answered_by_name + "." : "";', '"the person who fixes it"',
                       'r.kind === "Text" ? "Saved."', 'r.kind === "Photo" ? "Photo kept."', "toNext(a.run);",
-                      '.replace(/[^0-9.,-]/g, "")', "function say(r, words)"):
+                      '.replace(/[^0-9.,-]/g, "")', "function say(r, words"):
             self.assertIn(words, js)
         self.assertNotIn('" is with "', js)        # the old words, which named no next step
         for gone in ("starred", '" Answered by " + r.answered_by + "."', "is on the to-do list of \" + who + \", who fixes it.\",",

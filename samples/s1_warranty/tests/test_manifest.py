@@ -18,6 +18,20 @@ class ManifestTest(unittest.TestCase):
                                ("Comment", ("create", "read"))})
         self.assertEqual([r for r in m["role_rights"] if r["role"] != role], [])   # no other role is given anything
 
+    def test_one_term_for_each_item_and_each_group_and_none_without(self):
+        """0.3.8: a second term was taken without a word, and the row read last won (service/hosted.py, terms_of)."""
+        m = json.load(open(MANIFEST, encoding="utf-8"))
+        rules = {(r["kind"], r["field"]): r for r in m["save_rules"]}
+        self.assertEqual(set(rules), {(k, f) for k in ("unique_across", "required_when") for f in ("item", "item_group")})
+        for r in rules.values():
+            self.assertEqual((r["record_type"], r["mode"], r.get("message")), ("PP WRC Warranty Term", "refuse", None))   # iVendNext's own words name the item
+        for f, value in (("item", "Item"), ("item_group", "Item Group")):
+            self.assertEqual(rules["unique_across", f]["scope_fields"], ["applies_to"])
+            self.assertEqual(rules["required_when", f]["conditions"], [{"field": "applies_to", "operator": "=", "value": value}])
+        fields = {f["fieldname"]: f for f in m["doctypes"][0]["fields"]}
+        self.assertIn("Item\nItem Group", fields["applies_to"]["options"])
+        self.assertTrue(fields["item"]["search_index"] and fields["item_group"]["search_index"])     # a long list of terms is looked up, never read whole
+
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json"), encoding="utf-8") as f:
             m = json.load(f)

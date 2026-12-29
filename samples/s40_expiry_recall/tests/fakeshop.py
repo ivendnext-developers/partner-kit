@@ -64,6 +64,13 @@ def items():
             "SOAP": {"has_expiry_date": 0, "shelf_life_in_days": 0, "item_group": "Toiletries", "pp_rxc_schedules": []}}
 
 
+def groups():
+    """The item groups as the site nests them (lft, rgt), with Pharmacy counter's own field on a group."""
+    return {n: {"lft": l, "rgt": r, "pp_rxc_schedule": s} for n, l, r, s in (
+        ("All Item Groups", 1, 20, None), ("Medicines", 2, 15, None), ("Prescription Medicines", 3, 4, None), ("Over-the-Counter Medicines", 5, 6, None),
+        ("Controlled Medicines", 7, 14, None), ("Narcotics", 8, 11, None), ("Narcotic Tablets", 9, 10, None), ("Sleeping Tablets", 12, 13, None), ("Toiletries", 16, 17, None))}
+
+
 def bundles():
     """The lot ledger. AMOX-A: 50 in; sold at the dispensary by a till sale whose day closed (its lot record now on the
     day's merged invoice, 3) and a Desk invoice (2), and by a till sale whose day is still open (its lot record on the POS
@@ -93,7 +100,7 @@ SALES_DOCS = {
     "Delivery Note": {"DN-1": {"customer": "CUST-4", "customer_name": "Westlands Clinic", "posting_date": day(-1)}}}
 
 
-def _match(row: dict, flt) -> bool:
+def _match(row: dict, flt, tree=None) -> bool:
     if len(flt) == 4:
         flt = flt[1:]
     f, op, v = flt
@@ -110,6 +117,9 @@ def _match(row: dict, flt) -> bool:
         return x is not None and x > v
     if op == "is":
         return (x in (None, "")) if v == "not set" else (x not in (None, ""))
+    if op == "descendants of (inclusive)":      # the site works the names out from the tree, then compares them
+        top = tree[v]
+        return x in tree and top["lft"] <= tree[x]["lft"] and tree[x]["rgt"] <= top["rgt"]
     raise AssertionError(f"the stand-in does not know {op}")
 
 
@@ -117,6 +127,7 @@ class FakeTenant:
     def __init__(self, settings_=None, refuse=None, stale_lot=None, prefix="pp_rcl"):
         self.settings = settings() if settings_ is None else (None if settings_ is False else settings_)
         self.lots, self.items, self.bundles, self.sales = lots(), items(), bundles(), copy.deepcopy(SALES_DOCS)
+        self.groups = groups()
         for v in self.lots.values():
             v["modified"] = STAMP
         self.own = {}                   # (record type, name) -> record
@@ -183,7 +194,15 @@ class FakeTenant:
             out = [dict(v, name=k) for k, v in self.lots.items()]
         elif doctype == "Item":
             out = self._item_rows([f for f in fields if f != "name"])
-            self.item_answers += [r for r in out if all(_match(r, flt) for flt in filters)]
+            for flt in filters:             # a filter may ask by a field that the answer does not show
+                out = [r for r in out if _match({**self.items[r["name"]], "name": r["name"]}, flt, self.groups)]
+            self.item_answers += out
+            return copy.deepcopy(out)
+        elif doctype == "Item Group":
+            # every app may list the groups' names and ask by any field of theirs, but is shown the name alone; a field that is not there is refused
+            if any(f != "name" and not any(f in g for g in self.groups.values()) for f, *_ in filters):
+                raise app.TenantError("GET Item Group -> HTTP 417", 417, "DataError")
+            return [{"name": n} for n, g in self.groups.items() if all(_match({**g, "name": n}, flt) for flt in filters)]
         elif doctype == "Serial and Batch Bundle":
             out = [dict({k: v for k, v in b.items() if k != "entries"}, **e) for b in self.bundles for e in b["entries"]]
         elif doctype in self.sales:
@@ -208,7 +227,7 @@ class FakeTenant:
                 out = [{k: v for k, v in r.items() if not isinstance(v, list)} for r in out]
         for flt in filters:
             out = [r for r in out if _match(r, flt)]
-        if fields != ["*"] and doctype != "Item":       # a list read answers with the fields it was asked for, no more
+        if fields != ["*"]:       # a list read answers with the fields it was asked for, no more
             out = [{f: r.get(f) for f in (x.split(".")[-1].strip("`") for x in fields)} for r in out]
         if doctype == "Item Price":
             self.received += out
@@ -220,7 +239,7 @@ class FakeTenant:
         the table does not have, and ``x.column`` where ``x`` is no table, are refused (417)."""
         if "Item" in self.no_read:          # every app may list the items' names: no error, and nothing but the name
             return [{"name": name} for name in self.items]
-        has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", f"{self.p}_min_shelf_days",
+        has = {f for v in self.items.values() for f in v} | {"has_expiry_date", "has_batch_no", "stock_uom", "variant_of", "item_group", f"{self.p}_min_shelf_days",
                                                              f"{self.p}_shelf_life_exempt"}
         tables = {f for v in self.items.values() for f, x in v.items() if isinstance(x, list)} | self.tables
         for f in self.hidden:

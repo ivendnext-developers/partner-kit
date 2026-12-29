@@ -36,7 +36,7 @@ CLASSES = ("Class I", "Class II", "Class III")
 DEPTHS = ("Consumer", "Retail", "Wholesale")
 WITNESS = ("Items with a listed schedule", "Every disposal", "No disposal")
 NO_WITNESS = "No disposal"            # the rule until a chain chooses one
-DEFAULT_SCHEDULE_FIELD = "pp_rxc_schedules"    # Pharmacy counter rules' table of schedules on Item
+DEFAULT_SCHEDULE_FIELD = "pp_rxc_schedules"    # Pharmacy counter's table of schedules on Item
 
 
 def use_prefix(prefix: str):
@@ -564,9 +564,9 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
             lou = whole(line.get(f("lou_days"))) or 0
             if lou > 0:
                 if left < lou:
-                    out.append(f"Row {i}: lot {lot} has {left} days left; the Letter of Undertaking accepts {lou}.")
+                    out.append(f"Row {i}: lot {lot} has {left} day{'' if abs(left) == 1 else 's'} left; the Letter of Undertaking accepts {lou}.")
                 continue
-            out.append(f"Row {i}: lot {lot} has {left} days left, under {least}: fill Letter of Undertaking (days), "
+            out.append(f"Row {i}: lot {lot} has {left} day{'' if abs(left) == 1 else 's'} left, under {least}: fill Letter of Undertaking (days), "
                        f"or reject.")
     return out + note
 
@@ -610,7 +610,7 @@ class NoScheduleField(Exception):
 
 def schedules_of(item_doc: dict, field: str, on: datetime.date | None) -> list[str]:
     """The item's schedules on ``on``: the field may be a table of rows (``schedule``, optional ``effective_from``;
-    Pharmacy counter rules') or a field naming one schedule. ``NoScheduleField`` when the item carries no such field."""
+    Pharmacy counter's) or a field naming one schedule. ``NoScheduleField`` when the item carries no such field."""
     if not isinstance(item_doc, dict) or field not in item_doc:
         raise NoScheduleField(field)
     v = item_doc[field]
@@ -626,19 +626,35 @@ def schedules_of(item_doc: dict, field: str, on: datetime.date | None) -> list[s
     return out
 
 
+OWN = " "
+TEMPLATE, GROUP = "its template", "its group"      # what stands over an item, beside its own field (a field's name holds no space)
+
+
+def group_field(field: str) -> str:
+    """The item group's own schedule beside the items' table of them: Pharmacy counter's ``x_schedules`` on Item is ``x_schedule`` on
+    Item Group. A field of the shop's own has none."""
+    return field[:-1] if field.endswith("_schedules") else ""
+
+
 def schedule_field(settings: dict) -> str:
     return (settings.get("schedule_field") or DEFAULT_SCHEDULE_FIELD).strip()
 
 
-def witnessed(item_doc: dict, settings: dict, on: datetime.date | None) -> bool:
+def witnessed(item_doc: dict, settings: dict, on: datetime.date | None) -> str:
+    """Why a disposal of the item needs the visit: ``OWN``, or in words what stands over the item, whose own form then shows no such
+    schedule; "" when it needs none."""
     rule = settings.get("witness_rule") or NO_WITNESS
     if rule == NO_WITNESS:
-        return False
+        return ""
     if rule == "Every disposal":
-        return True
-    have = schedules_of(item_doc, schedule_field(settings), on)
-    wanted = lines(settings.get("witness_schedules"))
-    return bool(have) and (not wanted or any(s in wanted for s in have))
+        return OWN
+    field, wanted = schedule_field(settings), lines(settings.get("witness_schedules"))
+    listed = lambda doc: any(not wanted or s in wanted for s in schedules_of(doc, field, on))       # noqa: E731
+    if listed(item_doc):
+        return OWN
+    if item_doc.get(TEMPLATE) and listed(item_doc[TEMPLATE]):
+        return " (Its template has the schedule.)"
+    return f" (Its group {item_doc[GROUP]} has the schedule.)" if item_doc.get(GROUP) else ""
 
 
 VISIT = "Visit recorded"
@@ -724,7 +740,8 @@ def judge_disposal(fields: dict, item_docs: dict, batches: dict, bundle_lots: di
         if line.get("t_warehouse") and any((batches.get(lot) or {}).get("disabled") for lot in lots):
             continue       # a recalled lot moved to a store: the till refuses it in its own words (only to quarantine)
         try:
-            if not witnessed(item_docs.get(code) or {}, settings, on):
+            why = witnessed(item_docs.get(code) or {}, settings, on)
+            if not why:
                 continue
         except NoScheduleField as e:
             out.append(f"Row {i}: the app cannot read {code}'s schedules (no field {e}). Install the schedules or "
@@ -734,7 +751,7 @@ def judge_disposal(fields: dict, item_docs: dict, batches: dict, bundle_lots: di
             out.append("Expiry and recall names no quarantine store: list them in its settings.")
             break
         if not rec_name:
-            out.append(f"Row {i}: {code} is disposed of only with the regulator's visit. Name its Disposal Record.")
+            out.append(f"Row {i}: {code} is disposed of only with the regulator's visit. Name its Disposal Record.{why}".rstrip())
             continue
         if not visit_recorded(record):
             own = stage(record) not in ("", VISIT)         # a step the customer added: its people take the next one
@@ -789,13 +806,14 @@ def judge_count(fields: dict, item_docs: dict, batches: dict, bundle_lots: dict,
             continue
         code = line.get("item_code")
         try:
-            if not witnessed(item_docs.get(code) or {}, settings, on):
+            why = witnessed(item_docs.get(code) or {}, settings, on)
+            if not why:
                 continue
         except NoScheduleField as e:
             out.append(f"Row {i}: the app cannot read {code}'s schedules (no field {e}). Install the schedules or "
                        f"change the witness rule.")
             continue
-        out.append(f"Row {i}: a count may not dispose of {code}: issue it naming its Disposal Record.")
+        out.append(f"Row {i}: a count may not dispose of {code}: issue it naming its Disposal Record.{why}".rstrip())
     return out
 
 

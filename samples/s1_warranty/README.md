@@ -47,6 +47,10 @@ ivn try
 
 ## Versions
 
+### 0.3.8
+
+- **One term for each item, and one for each item group.** A second term was taken without a word, and the row read last won. Now it is refused with the item's name (*Item PHONE-1 is already on another Warranty term.*): open that term and change its months. A term with no item, or no group, is refused too. Four save rules of the manifest do it (`unique_across` and `required_when`), so an import and an API write are held as well. Two terms from before both stay, and the service still takes the one it reads last: delete one of them (a System Manager can). **Item** and **Item group** are now filters above the list. Manifest 0.3.6; the service is unchanged.
+
 ### 0.3.7
 
 - **An order gets its warranty once, when the goods leave.** The app wrote a comment on an order (*no serial numbers on the line*), registered the warranty at its hand-over, and handled the hand-over's Sales Invoice again. It now skips an order, a payment and that invoice, and registers at the hand-over; a line paid for now and collected later waits for its hand-over too. An order that the back office delivers and bills gets its comment on that invoice, as before; if the till hands over part of the same order on the day of that invoice, the invoice is taken for the till's and gets none. No new right; the manifest is unchanged.
