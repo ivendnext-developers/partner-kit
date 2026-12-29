@@ -43,6 +43,10 @@ ivn try
 
 ## Versions
 
+### 1.2.0
+
+- **A bin that moves takes what is in it along.** *Where is it?* found each record by the **Location** it took from its bin when it was last saved, so after a bin or an aisle moved to the back room, or to another store, the key went on naming the old place until every record in it was changed and saved. It now reads the bin's own aisle, and that aisle's location, at each press, in as many reads as before. The app's role reads aisles and bins for it (the sample's manifest gave it that already; the App library's *Bin locations* adds it in 1.2.0, and a site that has not updated is answered as before). Manifest 0.2.0: a help text on the record's *Location* alone.
+
 ### 1.1.7
 
 - **An order takes its goods off the shop floor once, when they leave.** The local service (`service/bins.py`, on your own server) took an order's items off the bins when the order was placed and again at its hand-over. It now waits for the hand-over, also for a line paid for now and collected later. An order that the back office delivers with a Delivery Note is not taken off: the service reads no Delivery Notes. The *Where is it?* key and the manifest are unchanged.

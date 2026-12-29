@@ -9,7 +9,7 @@ THE FIGURE, in the buyer's words. Each line is one test.
   * TOO SHORT: the middle of three orders or more is over the record by more than a fifth. With one or two orders of the item, the supplier's other goods must say it
     too (three orders or more in all), and the smaller of the two middles is proposed.
   * TOO LONG: six orders or more, and even the slowest delivery came sooner than the record by more than a fifth. That slowest delivery's days are proposed, because a
-    lead time cut too far empties a shelf.
+    lead time cut too far empties a shelf. None is proposed while an order of the item is overdue: it is in none of these days (``service/app.py``).
   * An item with no lead time typed is measured against the usual one, and is never proposed a shorter one.
   * The buyer's answer stands: a figure they kept, or typed themselves, is proposed again only once the deliveries have moved by more than a fifth from what they answered.
 

@@ -1,6 +1,6 @@
 {
  "app": "aged-stock",
- "version": "0.6.1",
+ "version": "0.6.2",
  "port": 8080,
  "health": "/health",
  "size": "small",
@@ -11,6 +11,7 @@
  "package": [
   "tools/app_template/service/function.py",
   "tools/app_template/service/shops.py",
+  "tools/app_template/service/asked.py",
   "tools/app_template/service/oneshop.py",
   "tools/app_template/service/dynamo.py",
   "tools/app_template/service/ed25519.py",

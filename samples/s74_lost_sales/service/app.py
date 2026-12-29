@@ -241,6 +241,42 @@ def together(calls: list, most: int = READERS) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
+def held_by_tills(rows, items: list, stores: list | None = None) -> list:
+    """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
+    the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
+    ``get_pos_reserved_qty``), in the record API's list reads. S35's ``held_by_tills`` (*Call-center orders*), word for word: a
+    defect there is a defect here.
+
+    A till sale holds its units until it is booked (its day's close, or at once), and after that only the lines paid for and
+    not collected yet. A till ORDER is not counted here: its Sales Order already reserves it (Bin's ``reserved_qty``). Its
+    hand-over (*Delivery*) has left the shelf. A return that is booked has its credit note's name in a field of its own and
+    ``consolidated_invoice`` empty, so it is left out by the credit note: read as not booked it would add its units for good.
+    A set holds its parts; a part's row does not say how its set was sold, so it is matched to its line.
+
+    ``rows(doctype, fields, filters, group_by="")`` is the app's list read; ``stores`` None reads every store."""
+    line, part = "`tabPOS Invoice Item`", "`tabPacked Item`"
+    sale = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]]
+    not_booked = [["consolidated_invoice", "is", "not set"], ["POS Invoice Item", "transaction_mode", "!=", "Order"]]
+    to_collect = [["consolidated_invoice", "is", "set"], ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],
+                  ["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0],
+                  ["POS Invoice Item", "custom_is_fulfillment_returned", "=", 0]]
+
+    def of(child):
+        return [[child, "item_code", "in", items]] + ([[child, "warehouse", "in", stores]] if stores else [])
+
+    def lines(which):
+        return lambda: rows("POS Invoice", [f"{line}.item_code as item_code", f"{line}.warehouse as warehouse",
+                                            f"sum({line}.stock_qty) as qty"], sale + which + of("POS Invoice Item"),
+                            group_by=f"{line}.item_code, {line}.warehouse")
+
+    def parts(which):
+        return lambda: [r for r in rows("POS Invoice", [f"{part}.item_code as item_code", f"{part}.warehouse as warehouse",
+                                                        f"{part}.qty as qty", f"{part}.parent_detail_docname as of_line",
+                                                        f"{line}.name as line"], sale + which + of("Packed Item"))
+                        if r.get("of_line") == r.get("line")]
+    return [lines(not_booked), lines(to_collect), parts(not_booked), parts(to_collect)]
+
+
 class Service:
     def __init__(self, conf: dict, tenant=None, store=None, tenants=tenant_of, now=time.time, clock=time.monotonic):
         self.app = oneshop.value(conf, oneshop.MANY)
@@ -314,12 +350,14 @@ class Service:
         parts = lsr.chunks(items)
         got = together([lambda c=c: door.rows("Item", ["name", "item_name", "item_group"], [["name", "in", c]],
                                                timeout=t.left()) for c in parts]
-                       + [lambda c=c: door.rows("Bin", ["item_code", "actual_qty", "ordered_qty", "indented_qty"],
+                       + [lambda c=c: door.rows("Bin", ["item_code", "actual_qty", "reserved_stock", "ordered_qty", "indented_qty"],
                                                 [["warehouse", "=", store], ["item_code", "in", c]], timeout=t.left())
-                          for c in parts])
-        item_rows = [r for part in got[:len(parts)] for r in part]
-        bins = [r for part in got[len(parts):] for r in part]
-        new = lsr.lines(run, store, counts, item_rows, bins)
+                          for c in parts]
+                       + [read for c in parts for read in held_by_tills(
+                           lambda *a, **k: door.rows(*a, timeout=t.left(), **k), c, [store])])
+        item_rows, bins, sold = ([r for part in some for r in part] for some in (
+            got[:len(parts)], got[len(parts):2 * len(parts)], got[2 * len(parts):]))
+        new = lsr.lines(run, store, counts, item_rows, bins, sold)
         together([lambda b=b: door.insert(lsr.LINE, b, timeout=t.left()) for b in new], WRITERS)
         return len(new), no_day
 

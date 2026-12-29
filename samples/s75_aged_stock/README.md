@@ -140,6 +140,13 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 ## Versions
 
+### 0.6.2
+
+- **What customers have ordered is not offered to be sent away or written off.** The review counted every unit on the shelf, so a store with two grills, both ordered and not collected, was asked where to send them. A line is now for no more than the store has besides its open sales orders (**Reserved Qty** on the store's stock record), and so is a draft on the day it is made. Newer stock serves the orders first. Goods paid at the till and collected later, with no sales order, still count as stock.
+- **A line approved after its *Act by* is due a fortnight from the approval**, a *Keep* too. Until now its action was late at once and its owner got no e-mail.
+- Where a site no longer lets the app read items, companies or item groups, the pass stops and says so. It took each field that did not come for an empty one, and valued every line at 0.
+- The manifest is unchanged: in a copy of S75, take `ags.py`, `service/app.py` and `app.json` (it names one more file, `asked.py`).
+
 ### 0.6.1
 
 - **The night goes on when iVendNext moves *Stock Ageing* to the background.** It does so after one run of over 15 seconds, anyone's, and no store's review was then brought up to date. The app now asks for the rows at once (`ignore_prepared_report`, [the recipe](../../recipes/shop_reports.md#1-run-a-report)).

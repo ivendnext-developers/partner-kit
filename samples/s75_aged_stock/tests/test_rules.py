@@ -47,6 +47,12 @@ class CandidatesTest(unittest.TestCase):
         runs = {90: [row("A", "G", 5, 0, 60), row("B", "G", 5, 2, 100)]}
         self.assertEqual(ags.candidates(runs, {"G": 90}, {"B"}), [])
 
+    def test_what_customers_have_ordered_is_not_offered_and_newer_stock_serves_them_first(self):
+        runs = {90: [row("GRILL", "G", 2, 2, 400), row("LAMP", "G", 10, 10, 300), row("RUG", "G", 10, 6, 200), row("VASE", "G", 10, 10, 150)]}
+        got = ags.candidates(runs, {"G": 90}, set(), {"VASE": 3}, {"GRILL": 2, "LAMP": 3, "RUG": 2, "VASE": 2})
+        # both grills are ordered; 7 of 10 lamps are free; the rugs' 4 newer ones serve the 2 ordered; 3 vases are on a draft and 2 ordered
+        self.assertEqual({c["item"]: (c["stock"], c["aged_qty"]) for c in got}, {"LAMP": (10, 7), "RUG": (10, 6), "VASE": (10, 5)})
+
     def test_a_review_lists_at_most_two_hundred(self):
         runs = {30: [row(f"I{i:03d}", "G", 1, 1, 40 + i) for i in range(250)]}
         got = ags.candidates(runs, {"G": 30}, set())
@@ -178,6 +184,26 @@ class BlankTest(unittest.TestCase):
         self.assertEqual([(a["item"], a["qty"], a["to_store"], a["note"]) for a in acts],
                          [("I1", 22, "B", "30 approved, 22 in stock on 24 Dec 2026."), ("I3", 5, "B", ""), ("I4", 6, "", "")])
         self.assertEqual(gone, {"l2": "None left on 24 Dec 2026."})
+
+    def test_a_draft_leaves_what_customers_have_ordered_on_the_shelf_and_says_so(self):
+        review = {"name": "AGS-1", "store": "A", "lines": [
+            {"name": "l1", "item": "I1", "treatment": "Transfer", "aged_qty": 10, "qty": 10, "to_store": "B"},
+            {"name": "l2", "item": "I2", "treatment": "Write off", "aged_qty": 2},
+            {"name": "l3", "item": "I3", "treatment": "Write off", "aged_qty": 4},
+            {"name": "l4", "item": "I4", "treatment": "Transfer", "aged_qty": 9, "qty": 9, "to_store": "B"}]}
+        acts, gone = ags.actions_of(review, "m", blanks=True, stock={"I1": 10, "I2": 2, "I3": 9, "I4": 9}, day="24 Dec 2026", going={"I4": 3},
+                                    ordered={"I1": 3, "I2": 2, "I3": 5, "I4": 1})
+        self.assertEqual([(a["item"], a["qty"], a["note"]) for a in acts], [
+            ("I1", 7, "10 approved, 7 in stock on 24 Dec 2026 besides what customers have ordered."), ("I3", 4, ""),
+            ("I4", 5, "9 approved, 5 in stock on 24 Dec 2026 besides what another draft takes and what customers have ordered.")])
+        self.assertEqual(gone, {"l2": "None left on 24 Dec 2026 besides what customers have ordered."})
+
+    def test_a_line_approved_after_its_date_is_due_a_fortnight_from_that_day(self):
+        lines = [{"treatment": "Transfer", "act_by": "2026-12-15"}, {"treatment": "Keep", "act_by": "2026-12-28"}, {"treatment": "Mark down", "act_by": "2026-12-29"},
+                 {"treatment": "Write off", "act_by": None}, {"treatment": "", "act_by": "2026-12-01"}]
+        self.assertTrue(ags.due_again(lines, datetime.date(2026, 12, 29)))
+        self.assertEqual([ln["act_by"] for ln in lines], ["2027-01-12", "2027-01-12", "2026-12-29", None, "2026-12-01"])
+        self.assertFalse(ags.due_again(lines, datetime.date(2026, 12, 29)))
 
     def test_whoever_submits_a_draft_is_told_to_check_the_shelf_first(self):
         a = {"treatment": "Transfer", "qty": 5, "item": "I", "store": "A", "to_store": "B"}

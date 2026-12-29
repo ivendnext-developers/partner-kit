@@ -128,6 +128,34 @@ class NightTest(unittest.TestCase):
         look(s).work_out()
         self.assertIsNone(s.change("tea"))
 
+    def test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue(self):
+        """Corran's six orders of rolls took 3 to 5 days against 14; a seventh, due nine days ago, has not come."""
+        s = dairy()
+        late = s.order("Corran", 23, {"roll": 4}, asked=14)
+        milk = s.order("Brindle", 30, {"milk": 4})                                 # overdue too: a longer one is still proposed
+        look(s).work()
+        self.assertEqual({k: r["proposed"] for k, r in s.t[slt.CHANGE].items()}, {"milk": 16, "cream": 16})
+        self.assertEqual((s.line("Corran")["short"], s.line("Corran")["to_correct"]), (1, 0))
+        s.t[app.ORDER][late]["status"] = "Closed"                                  # the buyer waits no longer: the six stand
+        look(s).work_out()
+        self.assertEqual(s.change("roll")["proposed"], 5)
+        s.t[app.ORDER][late]["status"] = "To Receive and Bill"                     # one still to decide goes again
+        look(s).work_out()
+        self.assertIsNone(s.change("roll"))
+        s.receive(late, 23), s.receive(milk, 30)                                   # it came today, after 23 days: the slowest one counts
+        look(s).work_out()
+        self.assertIsNone(s.change("roll"))
+
+    def test_a_right_the_app_has_lost_stops_the_night_and_deletes_nothing(self):
+        s = dairy()
+        look(s).work()
+        was = len(s.t[slt.SUPPLIER]), len(s.t[slt.CHANGE])
+        whole = s.list
+        s.list = lambda dt, *a: [{k: v for k, v in r.items() if k in ("name", "item_name")} for r in whole(dt, *a)] if dt == app.ITEM else whole(dt, *a)
+        with self.assertRaises(app.SiteError) as e:                                # 200, the names alone: what a site answers without *Read* on Item
+            look(s).work_out()
+        self.assertEqual((e.exception.code, (len(s.t[slt.SUPPLIER]), len(s.t[slt.CHANGE]))), (403, was))
+
     def test_a_large_chain_is_read_in_pages(self):
         s, page = dairy(), app.PAGE
         want = {k: (r["proposed"], r["why"]) for k, r in (look(s).work(), s.t[slt.CHANGE])[1].items()}

@@ -66,6 +66,14 @@ WANT = {(A, W1, "TV"): (4, 1, 0.0, 1), (A, W2, "TV"): (1, 0, 0.0, 1), (A, W2, "R
         (A, W2, "Kettle"): (2, 2, 0.0, 1), (B, W2, "Lamp"): (2, 1, 2.0, 0)}
 
 
+def rung(item, qty, store=A, mode="Sale", line_mode=None, posted="", credit="", delivered=0, part_of=None, docstatus=1):
+    """A till sale's line as the site keeps it: its header, the line, and the set's part where the item is one."""
+    line = {"item_code": part_of or item, "warehouse": store, "stock_qty": qty, "name": f"{item}-{mode}-{qty}", "transaction_mode": line_mode or mode,
+            "custom_is_fulfillment_delivered": delivered, "custom_is_fulfillment_returned": 0}
+    return {"head": {"docstatus": docstatus, "transaction_mode": mode, "consolidated_invoice": posted, "custom_consolidated_credit_note": credit}, "POS Invoice Item": line,
+            "Packed Item": {"item_code": item, "warehouse": store, "qty": qty, "parent_detail_docname": line["name"]} if part_of else None}
+
+
 def _keep(row, filters):
     """Whether ``row`` passes the service's filters, as the record API applies them."""
     for f in filters:
@@ -77,7 +85,7 @@ def _keep(row, filters):
             return False
         if op == "between" and not (value[0] <= (v or "") <= value[1]):
             return False
-        if op == "is" and value == "set" and not v:
+        if op == "is" and (value == "set") != bool(v) or op == "!=" and v == value:
             return False
     return True
 
@@ -90,6 +98,7 @@ class FakeTenant:
         self.lines, self.calls, self.writes, self.refuse, self.slow, self.n = {}, [], [], None, {}, 0
         self.first_day, self.day_table, self.refuse_on, self.sale_taps = "Sunday", True, {}, list(SALE_TAPS)
         self.no_table = (500, "AttributeError")
+        self.rung, self.bins = [], [dict(b) for b in BINS]
         self.warehouses = [{"name": A, "is_group": 0, "disabled": 0}, {"name": B, "custom_is_retail_store": 1},
                            {"name": "Depot - CL"}, {"name": "Closed - CL", "disabled": 1, "custom_is_retail_store": 1}]
         self.profiles = [{"name": "A-1", "warehouse": A, "disabled": 0}, {"name": "A-2", "warehouse": A, "disabled": 1},
@@ -127,6 +136,10 @@ class FakeTenant:
         if doctype in ("POS Invoice", "POS Opening Entry"):
             if doctype == "POS Opening Entry" and not self.day_table:   # as the v16 site answers (bench, 16 Dec)
                 raise app.TenantError("no such table", *self.no_table)
+            if doctype == "POS Invoice" and "`.warehouse as warehouse" in fields[1]:      # what the tills hold (held_by_tills)
+                child = fields[0].split("`")[1][3:]
+                got = [r for r in self.rung if r[child] and all(_keep(r[f[0]] if len(f) == 4 else r["head"], [f]) for f in filters)]
+                return [{f.split(" as ")[1]: r[f.split("`tab")[1].split("`")[0]][f.split("`.")[1].split(")")[0].split(" as ")[0]] for f in fields} for r in got]
             if fields != app.TAP_FIELDS or group_by != app.TAP_GROUP:
                 raise AssertionError(f"an unexpected read of {doctype}: {fields} {group_by}")
             taps = self.sale_taps if doctype == "POS Invoice" else DAY_TAPS
@@ -146,7 +159,7 @@ class FakeTenant:
             return [{k: {"name": n, "item_name": ITEMS[n][0], "item_group": ITEMS[n][1]}[k] for k in fields}
                     for n in names if n in ITEMS]
         if doctype == "Bin":
-            return [{k: b[k] for k in fields} for b in BINS if _keep(b, filters)]
+            return [{k: b.get(k) for k in fields} for b in self.bins if _keep(b, filters)]
         if doctype == lsr.LINE:
             mine = [dict(v, name=k) for k, v in self.lines.items() if _keep(v, filters)]
             if fields == app.TOTAL_FIELDS:
@@ -221,6 +234,31 @@ class Base(unittest.TestCase):
         return self.shop.runs["LSR-1"]
 
 
+class StockTest(Base):
+    """*On hand now* as the till counts it: ten TVs in A's stock record, asked for five times over two weeks."""
+
+    def on_hand(self, *sales, **bin_):
+        self.shop.bins[0].update({"actual_qty": 10, **bin_})
+        self.shop.rung = list(sales)
+        self.press()
+        return {(x["on_hand"], x["none_here"]) for x in self.shop.lines.values() if x["item"] == "TV"}
+
+    def test_what_the_tills_sold_and_the_stock_record_still_holds_is_not_on_hand(self):
+        # by hand: 10, less 7 sold today, plus 1 brought back, less 2 paid for and collected later, less 2 in a set: 0
+        self.assertEqual(self.on_hand(rung("TV", 7), rung("TV", -1, mode="Sale Return"), rung("TV", 2, mode="FulFillment", posted="SI-1"),
+                                      rung("TV", 2, part_of="Cinema set")), {(0, 1)})
+
+    def test_units_held_for_orders_are_not_on_hand(self):
+        self.assertEqual(self.on_hand(reserved_stock=10), {(0, 1)})
+
+    def test_what_the_stock_record_already_shows_is_taken_off_once(self):
+        """Posted, booked back, handed over, an order (its units are reserved or free), another store's, a draft: none counts."""
+        self.assertEqual(self.on_hand(
+            rung("TV", 3, posted="SI-1"), rung("TV", -3, mode="Sale Return", credit="SI-2"), rung("TV", 3, mode="Delivery"),
+            rung("TV", 3, mode="FulFillment", posted="SI-1", delivered=1), rung("TV", 3, mode="Order"), rung("TV", 3, store=B),
+            rung("TV", 3, docstatus=0)), {(10, 0)})
+
+
 class ServiceTest(Base):
     def test_s1_a_blank_run_works_out_every_store_over_the_last_four_whole_weeks(self):
         code, ans = self.press()
@@ -243,7 +281,7 @@ class ServiceTest(Base):
 
     def test_s2_one_grouped_read_per_record_type_and_store_for_sales_in_sale_or_order_mode_not_returns(self):
         self.press()
-        reads = [(c[1], json.loads(c[2]), c[3]) for c in self.shop.calls if c[0] == "rows" and c[1] in ("POS Invoice", "POS Opening Entry")]
+        reads = [(c[1], json.loads(c[2]), c[3]) for c in self.shop.calls if c[0] == "rows" and c[1] in ("POS Invoice", "POS Opening Entry") and "tabPOS" not in c[3] and c[3]]
         self.assertEqual(len(reads), 4)                       # two stores, one read of each record type
         period = ["posting_date", "between", ["2026-11-15", "2026-12-12"]]
         sales_a = [f for d, f, g in reads if d == "POS Invoice" and ["pos_profile", "in", ["A-1", "A-2"]] in f]
