@@ -2,7 +2,7 @@
 ``service/app.py``'s ``ShopApi`` (``get_list``, ``insert``, ``update``, ``feed``, ``line_price``, ``bill_back``). Filters
 are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=" | "is", value]``, or the same after a child table; a
 blank in an ``in`` list also finds a field never set, as the store's read does. ``sent`` keeps every row a list read answered. An insert whose name exists answers the shop's
-duplicate. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
+duplicate, and a claim that links a record the store does not have is refused, as is an empty list of events done. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
 ``bill_back`` answer as a POS app with no payer door; ``refuse`` makes the door refuse it in those words; ``release`` is
 the release whose price ``line_price`` answers."""
 
@@ -20,7 +20,7 @@ TABLES = {app.LINE_DETAIL: app.LINE_DETAILS}        # a child record type → th
 SHORT = {"payer_code": app.DOOR["payer"], "payer_plan": app.DOOR["plan"], "payer_member": app.DOOR["member"],
          "payer_claim_ref": app.DOOR["claim_ref"], "payer_prescription": app.DOOR["prescription"],
          "payer_prescriber": app.DOOR["prescriber"], "payer_prescriber_licence": app.DOOR["prescriber_licence"],
-         "payer_journal": app.DOOR["journal"]}
+         "payer_journal": app.DOOR["journal"], "payer_customer": app.DOOR["payer_customer"], "payer_label": app.DOOR["member_label"]}
 LINE_SHORT = {"payer_share": app.DOOR["line_payer"], "patient_share": app.DOOR["line_patient"],
               "payer_covered_qty": app.DOOR["line_qty"], "payer_gtin": app.DOOR["line_gtin"],
               "payer_back": app.DOOR["line_back"]}
@@ -107,6 +107,8 @@ class FakeShop:
         name = doc.get("claim_ref") if doctype == f"{P} Claim" else doc.get("name") or f"{doctype[-5:]}-{next(self.seq)}"
         if self.find(doctype, name):
             return {"duplicate": True}
+        if doctype == f"{P} Claim" and any(doc.get(f) and not self.find(f"{P} {f.title()}", doc[f]) for f in ("payer", "plan", "member")):
+            raise app.ShopUnreadable("the shop answered 417")
         rec = dict(copy.deepcopy(doc), name=name, owner="mary@store.example", modified="2026-10-23 11:00:00.000000", creation=f"2026-10-23 11:00:00.{next(self.seq):06d}")
         for i, l in enumerate(rec.get("lines") or []):
             l.setdefault("name", f"{name}-row{i + 1}")
@@ -127,6 +129,8 @@ class FakeShop:
             limit = body.get("limit", 100)
             return {"events": waiting[:limit], "page": "more" if len(waiting) > limit else None}
         if call == "done":
+            if not body["ids"]:
+                raise app.ShopUnreadable("the shop answered 417")
             self.done.update(body["ids"])
             return {"done": len(body["ids"])}
         self.failed.append(body)
@@ -208,7 +212,8 @@ class FakeShop:
         doc = {"name": name, "docstatus": 1, "customer": "C1", "posting_date": "2026-10-23", "set_warehouse": "Pharmacy Dispensary",
                "is_return": 0, "payer_code": "GEN-INS", "payer_plan": "Generic Silver", "payer_member": "m1",
                "payer_claim_ref": f"GEN-INS-{name}", "payer_prescription": "RX-77", "payer_prescriber": "Dr A",
-               "payer_prescriber_licence": "L-1", "payer_journal": f"JV-{name}", "items": lines}
+               "payer_prescriber_licence": "L-1", "payer_journal": f"JV-{name}", "payer_customer": "Generic Insurer",
+               "payer_label": "…0123", "items": lines}
         doc.update(kw)
         rec = {"name": f"PR-{name}", "sale_doctype": doctype, "sale": name, "lines": []}
         rec.update({SHORT[k]: doc.pop(k) for k in list(doc) if k in SHORT})

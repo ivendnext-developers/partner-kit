@@ -91,6 +91,14 @@ ivn try
 
 ## Versions
 
+### 0.7.3
+
+- **A sale is billed to its payer although its plan member was tidied away before the claim.** A claim links its member and its plan, and iVendNext refuses a link to a record that is not there. So when a clerk deleted, renamed or merged a *Plan member*, or an administrator renamed or deleted a *Payer plan*, after the sale and before **Build claims**, no claim was made: the press said *1 failed*, or, when nothing else was waiting, that the service could not be reached (since 0.1.0). The claim is now made from the sale. A member renamed, or deleted because the customer was enrolled twice, is found again by the end of its number, on the same plan and day. When there is none, the claim has no member and no number, and its *Missing* says how the number ended. A plan that is gone is left empty.
+- **Sales already waiting are claimed at the next press.** The event feed kept them.
+- **A payer whose *Code* was changed is still billed.** The sale names the old code. The service took such a sale for another service's and never came back to it, and it left that sale's returns off the claim. It now goes by the payer's customer record and by the member, which must be this app's own. A sale missed this way before 0.7.3 is not found again: compare the payer's account with its claims. Change a payer's *Name* rather than its *Code*: the monthly allowance still counts by the code, so in the month of the change it starts again from nothing.
+- **Build claims names the sales** that it could not claim, and those whose claim has no member number, two of each.
+- The service alone: in a copy, take `service/`, `claims.py` and `tests/` again. The manifest is unchanged.
+
 ### 0.7.2
 
 - **A line sold by the box is covered again, or the payer is not reached.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their stock unit. A line sold in another unit than its price on the plan's list then had no price, so the payer's share was the customer's to pay. A field that does not come back is now a right that is missing: the till says that the payer cannot be reached, and **Test connection** fails.

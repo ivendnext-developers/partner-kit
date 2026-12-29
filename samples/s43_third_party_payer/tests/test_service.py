@@ -10,6 +10,7 @@ import csv
 import hashlib
 import hmac
 import io
+import itertools
 import json
 import os
 import sys
@@ -1142,7 +1143,7 @@ class Claims(Base):
     def test_two_sales_under_one_claim_reference_fail_loudly_never_silently(self):
         self.booked("S-1")
         self.shop.book("S-2", [], payer_claim_ref="GEN-INS-S-1")
-        self.assertEqual(self.build()[1]["message"]["body"], "1 claims made, 0 reduced by returns, 1 failed.")
+        self.assertEqual(self.build()[1]["message"]["body"], "1 claims made, 0 reduced by returns, 1 failed. Tried again at the next press: S-2.")
 
     def test_the_tills_own_posting_of_a_payer_sale_is_never_a_second_claim(self):
         self.booked("S-1")
@@ -1226,9 +1227,122 @@ class Claims(Base):
         self.call("/icp/press/settle", press("PP ICP Claim", "GEN-INS-S-1"), "settle")
         self.assertEqual(self.shop.find("PP ICP Claim", "GEN-INS-S-1")["status"], "Paid")
 
+    def drop(self, doctype, name):
+        self.shop.tables[f"PP ICP {doctype}"].remove(self.shop.find(f"PP ICP {doctype}", name))
+
+    def rename(self, doctype, name, to, **more):
+        """A record renamed in Desk: the links to it follow, the text on a booked sale's payer record does not."""
+        self.shop.find(f"PP ICP {doctype}", name).update(name=to, **more)
+        for table in ("Plan", "Member", "Claim"):
+            for r in self.shop.rows(f"PP ICP {table}"):
+                if r.get(doctype.lower()) == name:
+                    r[doctype.lower()] = to
+
+    def claim_of(self, sale="S-1", said="1 claims made, 0 reduced by returns, 0 failed."):
+        self.assertEqual(self.build()[1]["message"]["body"], said)
+        return self.shop.find("PP ICP Claim", f"GEN-INS-{sale}")
+
+    BARE = "1 claims made, 0 reduced by returns, 0 failed. Type the member number on the claim of S-1."
+
+    def test_a_member_deleted_before_the_claim_leaves_the_payer_billed(self):
+        self.shop.find("PP ICP Payer", "GEN-INS")["needs_member_number"] = 0
+        self.booked("S-1")
+        self.drop("Member", "m1")
+        c = self.claim_of(said=self.BARE)
+        self.assertEqual((c["status"], c["payer_share"], c["customer"], c["plan"], c["member"], c["member_number"]),
+                         ("Ready", "228.80", "C1", "Generic Silver", None, None))
+        self.assertEqual(c["incomplete_reason"], "the sale's plan member, gone since (its number ended in …0123)")
+
+    def test_a_claim_that_needs_the_number_of_a_member_gone_waits_for_the_clerk_and_says_how_it_ended(self):
+        self.booked("S-1")
+        self.drop("Member", "m1")
+        c = self.claim_of(said=self.BARE)
+        self.assertEqual((c["status"], c["incomplete_reason"]), ("Incomplete", "the member number; the sale's plan member, gone since (its number ended in …0123)"))
+        c["member_number"] = "GEN-000123"
+        self.call("/icp/press/ready", press("PP ICP Claim", c["name"]), "ready")
+        self.assertEqual(self.shop.find("PP ICP Claim", c["name"])["status"], "Ready")
+
+    def test_a_member_renamed_or_merged_into_the_customers_other_one_is_found_by_its_number(self):
+        self.booked("S-1")
+        self.rename("Member", "m1", "m1-new")
+        c = self.claim_of()
+        self.assertEqual((c["member"], c["member_number"], c["policy_number"]), ("m1-new", "GEN-000123", "POL-9"))
+
+    def test_only_the_same_cover_stands_in_for_a_member_gone(self):
+        # another number, a cover that starts after the sale, another plan, two alike: none is taken for the sale's
+        other = {"customer": "C1", "plan": "Generic Silver", "payer": "GEN-INS", "active": 1, "member_number": "GEN-000123"}
+        for i, more in enumerate(({"member_number": "GEN-000777"}, {"valid_from": "2026-10-24"}, {"plan": "Generic Gold"}, {"customer": "C2"}, None)):
+            with self.subTest(more):
+                self.setUp()
+                self.shop.add("PP ICP Plan", name="Generic Gold", title="Generic Gold", payer="GEN-INS", active=1)
+                self.booked("S-1")
+                self.drop("Member", "m1")
+                for n in ("a", "b")[:1 if more else 2]:
+                    self.shop.add("PP ICP Member", name=f"m-{n}", **other | (more or {}))
+                self.assertIsNone(self.claim_of(said=self.BARE)["member"])
+
+    def test_a_member_switched_off_or_ended_since_keeps_its_claim(self):
+        self.booked("S-1")
+        self.shop.find("PP ICP Member", "m1").update(active=0, valid_to="2026-10-01")
+        c = self.claim_of()
+        self.assertEqual((c["status"], c["member"], c["member_number"]), ("Ready", "m1", "GEN-000123"))
+
+    def test_a_plan_renamed_or_deleted_before_the_claim_leaves_the_payer_billed(self):
+        self.booked("S-1")
+        self.rename("Plan", "Generic Silver", "Generic Silver 2027", title="Generic Silver 2027")
+        c = self.claim_of()
+        self.assertEqual((c["status"], c["payer_share"], c["plan"], c["member"]), ("Ready", "228.80", None, "m1"))
+        self.setUp()
+        self.shop.find("PP ICP Payer", "GEN-INS")["needs_member_number"] = 0
+        self.booked("S-1")
+        self.drop("Member", "m1")
+        self.drop("Plan", "Generic Silver")
+        c = self.claim_of(said=self.BARE)
+        self.assertEqual((c["status"], c["payer_share"], c["plan"], c["member"]), ("Ready", "228.80", None, None))
+
+    def test_a_payer_whose_code_was_changed_since_the_sale_is_billed_and_its_return_counts(self):
+        self.booked("S-1")
+        self.rename("Payer", "GEN-INS", "GEN-2027", code="GEN-2027")
+        c = self.claim_of()
+        self.assertEqual((c["payer"], c["payer_share"]), ("GEN-2027", "228.80"))
+        self.shop.book("S-1-RET", [{"name": "x1", "item_code": "PHD-PARA-500", "qty": -2, "pos_invoice_item": "r2", "payer_back": "-45.60"}],
+                       is_return=1, return_against="S-1", payer_claim_ref="GEN-INS-S-1")
+        self.call("/icp/press/file", press("PP ICP Payer", "GEN-2027"), "file")
+        self.assertEqual(self.shop.find("PP ICP Claim", "GEN-INS-S-1")["payer_share"], "183.20")
+        self.assertEqual(self.shop.rows("PP ICP Claim Batch")[0]["payer_share"], "183.20")
+
+    def test_another_services_sale_for_the_same_insurer_is_never_claimed_here(self):
+        self.shop.book("OTHER-1", [{"name": "r1", "item_code": "PHD-AMOX-500", "payer_share": "10"}], payer_code="LINK-APP", payer_member="their-own")
+        self.assertIsNone(self.claim_of("OTHER-1", "0 claims made, 0 reduced by returns, 0 failed."))
+        self.assertEqual((self.shop.rows("PP ICP Claim"), len(self.shop.done)), ([], 1))
+
+    def test_a_press_whose_every_sale_fails_answers_and_names_them(self):
+        ins = self.shop.insert
+        self.shop.insert = lambda u, k, dt, doc: self.shop._down("refused") or (_ for _ in ()).throw(app.ShopUnreadable("the shop answered 417"))
+        for n in "12345":
+            self.booked(f"S-{n}")
+        self.claim_of(said="0 claims made, 0 reduced by returns, 5 failed. Tried again at the next press: S-1, S-2 and 3 more.")
+        self.shop.insert = ins                                  # none was marked done, so the next press makes them all
+        self.assertEqual(self.claim_of(said="5 claims made, 0 reduced by returns, 0 failed.")["payer_share"], "228.80")
+
+    def test_the_longest_answer_fits_the_desks_window(self):
+        ins, n = self.shop.insert, "ACC-PSINV-2026-{:05d}".format
+        self.shop.insert = lambda u, k, dt, doc: ins(u, k, dt, doc) if doc["sale"] < n(20) else (_ for _ in ()).throw(app.ShopUnreadable("417"))
+        for i in range(10, 31):
+            self.booked(n(i))
+        self.drop("Member", "m1")
+        page, app.FEED_PAGE = app.FEED_PAGE, 1000
+        self.addCleanup(setattr, app, "FEED_PAGE", page)
+        clock = itertools.count()
+        with unittest.mock.patch.object(app.time, "monotonic", lambda: next(clock) * app.PRESS_BY / 15):
+            said = self.build()[1]["message"]["body"]
+        self.assertIn("More sales are waiting: press again. Tried again at the next press: ", said)
+        self.assertIn(" Type the member number on the claim of ", said)
+        self.assertLess(len(said), 280)
+
     def test_a_sale_with_no_payer_leg_or_another_payers_is_not_ours(self):
         self.shop.book("CASH-1", [], payer_claim_ref=None, payer_code=None)
-        self.shop.book("OTHER-1", [], payer_code="SOMEONE-ELSE")
+        self.shop.book("OTHER-1", [], payer_code="SOMEONE-ELSE", payer_member="theirs")
         self.build()
         self.assertEqual(self.shop.rows("PP ICP Claim"), [])
         self.assertEqual(len(self.shop.done), 2)

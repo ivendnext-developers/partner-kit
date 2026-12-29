@@ -79,7 +79,8 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
       payer, plan, member, prescription, prescriber, prescriber_licence, is_return,
       lines: [{line_id, line_no, item_code, gtin, qty, uom, amount, payer_share, patient_share, dose?, frequency?}]}
       (line_id: the sale line's own row, which a return names; line_no: its position on the sale, which the file names)
-    payer: the payer record (its needs_* ticks); member: the member record.
+    payer: the payer record (its needs_* ticks); member: the member record, {} when it is gone since the sale (a link to a record that
+      is not there is refused, and the payer would never be billed).
     """
     lines = []
     for l in sale.get("lines") or []:
@@ -88,7 +89,7 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
         lines.append({k: l.get(k) for k in LINE_FIELDS})
     claim = {
         "name": sale["claim_ref"], "claim_ref": sale["claim_ref"], "payer": sale["payer"], "plan": sale.get("plan"),
-        "member": sale.get("member"), "customer": sale.get("customer"), "sale_doctype": sale["doctype"],
+        "member": member.get("name"), "customer": sale.get("customer"), "sale_doctype": sale["doctype"],
         "sale": sale["name"], "sale_date": sale.get("posting_date"), "store": sale.get("store"),
         "member_number": member.get("member_number"), "card_serial": member.get("card_serial"),
         "policy_number": member.get("policy_number"), "prescription": sale.get("prescription"),
@@ -99,7 +100,8 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
     }
     missing = what_is_missing(claim, payer)
     claim["status"] = INCOMPLETE if missing else READY
-    claim["incomplete_reason"] = "; ".join(missing)
+    gone = [] if member else [f"the sale's plan member, gone since (its number ended in {sale.get('member_label') or '?'})"]
+    claim["incomplete_reason"] = "; ".join(missing + gone)      # said on a Ready claim too: its payer may ask whose it is
     return claim
 
 
