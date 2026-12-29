@@ -200,15 +200,16 @@ def refund_events(sale: dict, profiles: dict, lines: list[dict] | None = None) -
     is named. ``sale``: a submitted return; a sale with ``lines`` taken back with no sale (``ITEM_RETURN``: beside goods the
     customer buys, the sale's own total is the difference, so the lines count); or a payment on an order below 0
     (``PAY_BACK``). A canceled order or layaway plan is a return of all its goods, whatever was paid: it counts what was
-    paid back, and nothing where nothing was."""
+    paid back (``paid_amount``, a plan's fee off it), and nothing where nothing was."""
     mode, against = sale.get("transaction_mode"), sale.get("return_against") or ""
     canceled = bool(sale.get("is_return")) and mode == ORDER
     if canceled or mode == PAY_BACK:
-        amount = as_number(abs(money(sale.get("custom_ar_payment_total"))))
+        amount = as_number(abs(money(sale.get("paid_amount"))))
         if not amount:
             return []
-    elif lines and mode != ITEM_RETURN:
-        amount = as_number(sum((abs(money(ln.get("amount"))) for ln in lines), ZERO))
+    elif lines:
+        goods, back = sum((abs(money(ln.get("amount"))) for ln in lines), ZERO), -money(sale.get("grand_total"))
+        amount = as_number(max(goods, back) if mode == ITEM_RETURN else goods)      # alone, the total has the tax on top
     else:
         amount = as_number(abs(money(sale.get("grand_total"))))
     v, paid = _sale_values(sale, profiles), f"{sale.get('currency') or ''} {amount:.2f}".strip()

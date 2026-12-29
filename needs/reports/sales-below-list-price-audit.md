@@ -18,6 +18,7 @@ Your own service reads each booked sale from the event feed and records every li
 ## Limits
 - It judges a sale after it is booked, so it audits and never stops a sale; to stop one, use the card *minimum-selling-price-approval*.
 - A line is compared with its own list price, and a price typed at the till with the list price it replaced: a discount on the whole sale, and an item with no list price, are not checked.
+- A price changed on the Desk POS screen is not recorded: that screen keeps no list price beside it.
 - A till order is checked once, when it is placed; its hand-over or invoice is recorded again only if the price changed.
 - The threshold is the retailer's own setting, one record a System Manager makes; it is 10 per cent until then.
 

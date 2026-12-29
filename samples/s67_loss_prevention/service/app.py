@@ -75,7 +75,7 @@ SALE = ["name", "owner", "posting_date", "posting_time", "pos_profile", "set_war
         "customer", "grand_total", "currency", "is_return", "modified", "creation"]
 STAMP = ["discount_amount", "custom_mpos_sale_discount_pct", "custom_mpos_sale_discount_amt"]
 ORDER = ["transaction_mode", "custom_pos_recall_reference", "return_against"]
-PAID = ["transaction_mode", "return_against", "custom_ar_payment_total"]
+PAID = ["transaction_mode", "return_against", "paid_amount"]
 ENTRY, ENTRY_LINE, STOCK_COUNT, COUNT_LINE = ("Stock Entry", "Stock Entry Detail", "Stock Reconciliation",
                                               "Stock Reconciliation Item")
 NOT_SET_UP = ("Loss prevention is not set up yet: no key from this site has reached it. Ask whoever looks after "
@@ -309,7 +309,7 @@ class Service:
                      if not s.get("is_return")]
             if kind == lpc.REFUND:
                 back += [(s, None) for s in door.rows("POS Invoice", SALE + PAID, booked + [
-                    ["transaction_mode", "=", lpc.PAY_BACK], ["custom_ar_payment_total", "<", 0]])]
+                    ["transaction_mode", "=", lpc.PAY_BACK], ["paid_amount", "<", 0]])]
             return [e for s, lines in back for e in lpc.refund_events(clean(s), profiles, lines) if e["kind"] == kind]
         if kind == lpc.VOID:
             line = [["remarks", "like", "% ×%"], ["modified", ">=", start]]       # the void line's shape, in any language

@@ -259,10 +259,10 @@ class MoneyBackTest(Base):
         self.shop.refund("RET", against="SALE-1", total=-30.0, transaction_mode="Sale Return")
         self.shop.sale("NO-SALE", total=-160.0, transaction_mode="Item Return", items=[back(100), back(60)])
         self.shop.sale("BESIDE", total=-36.0, transaction_mode="Sale", items=[back(100), bought])
-        self.shop.sale("PAID-BACK", total=0, transaction_mode="AR-SO", custom_ar_payment_total=-110)
-        self.shop.sale("INSTALMENT", total=0, transaction_mode="AR-SO", custom_ar_payment_total=60)     # money in, not back
-        self.shop.sale("CANCEL", total=-200.0, is_return=1, transaction_mode="Order", return_against="ORD", custom_ar_payment_total=-50)
-        self.shop.sale("CANCEL-0", total=-300.0, is_return=1, transaction_mode="Order", return_against="ORD-0", custom_ar_payment_total=0)
+        self.shop.sale("PAID-BACK", total=0, transaction_mode="AR-SO", paid_amount=-110)
+        self.shop.sale("INSTALMENT", total=0, transaction_mode="AR-SO", paid_amount=60)     # money in, not back
+        self.shop.sale("CANCEL", total=-200.0, is_return=1, transaction_mode="Order", return_against="ORD", paid_amount=-50)
+        self.shop.sale("CANCEL-0", total=-300.0, is_return=1, transaction_mode="Order", return_against="ORD-0", paid_amount=0)
         self.shop.sale("PLAIN", items=[bought])
         want = [(lpc.REFUND, "BESIDE", 100.0), (lpc.REFUND, "CANCEL", 50.0), (lpc.REFUND, "NO-SALE", 160.0), (lpc.REFUND, "PAID-BACK", 110.0),
                 (lpc.REFUND, "RET", 30.0), (lpc.NO_RECEIPT, "BESIDE", 100.0), (lpc.NO_RECEIPT, "NO-SALE", 160.0)]
@@ -293,7 +293,7 @@ class OrderTest(Base):
         self.shop.sale("ORD-3", transaction_mode="Order", custom_pos_recall_reference="ORD-2", items=[off(15), typed])
         self.shop.sale("DEL-3", transaction_mode="Delivery", items=[off(15), typed])
         self.shop.sale("CAN-3", transaction_mode="Order", is_return=1, return_against="ORD-3", items=[off(15), typed],
-                       custom_ar_payment_total=-40)              # a deposit of 40 paid back
+                       paid_amount=-40)              # a deposit of 40 paid back
         self.shop.sale("QUO-1", transaction_mode="Order", custom_pos_recall_reference="A-QUOTE", items=[off(7)])
         self.run_pass()
         self.assertEqual(sorted((e["kind"], e["sale"], e["amount"]) for e in self.shop.events()),
@@ -523,6 +523,19 @@ class NightTest(Base):
         self.next_night()
         self.run_pass()
         self.assertEqual([[r["amount"] for r in c["events"]] for c in self.shop.cases()], [[10.0], [7.0]])
+
+    def test_a_case_closed_as_old_as_the_rule_never_opens_again_on_the_same_loss(self):
+        self.shop.rule("Write-offs", lpc.WRITE_OFF, per="Store", at_least=1, within_hours=168)
+        self.t[0] += 9 * 3600                                                  # 03:00 of the 11th
+        self.shop.stock_entry("STE-1", [(fs.STORE, 10)])                       # of that day, at 09:05
+        self.run_pass()
+        [case] = self.shop.cases()
+        self.later(30)
+        self.shop.update("PP LPC Case", case["name"], {"status": "Closed", "finding": "x"})
+        self.run_pass()                                                        # the close is stamped at 03:30
+        self.t[0] += 7 * 86400 + 5 * 3600                                      # seven days on, at 08:00: that whole day still counts
+        self.run_pass()
+        self.assertEqual(len(self.shop.cases()), 1)
 
     def test_a_night_that_runs_out_of_time_goes_on_at_the_next_pass(self):
         for i in range(90):

@@ -34,17 +34,19 @@ class TillEventsTest(unittest.TestCase):
         self.assertEqual(two(lpc.refund_events(alone, PROFILES, [{"amount": -60}, {"amount": -40}])),
                          [(lpc.REFUND, 108.25), (lpc.NO_RECEIPT, 108.25)])
         for total in (-36, 0, 36):                      # beside goods the customer buys, the sale's total is the difference
-            mixed = dict(SALE, transaction_mode="Sale", grand_total=total)
-            self.assertEqual(two(lpc.refund_events(mixed, PROFILES, [{"amount": -100}])), [(lpc.REFUND, 100.0), (lpc.NO_RECEIPT, 100.0)])
+            for mode in ("Sale", "Item Return"):        # the Desk POS names the basket by the last mode pressed
+                mixed = dict(SALE, transaction_mode=mode, grand_total=total)
+                self.assertEqual(two(lpc.refund_events(mixed, PROFILES, [{"amount": -100}])), [(lpc.REFUND, 100.0), (lpc.NO_RECEIPT, 100.0)])
 
     def test_a_canceled_order_counts_what_was_paid_back(self):
-        gone = dict(SALE, is_return=1, transaction_mode="Order", return_against="ORD-1", grand_total=-200)
-        [e] = lpc.refund_events(dict(gone, custom_ar_payment_total=-50), PROFILES)
+        gone = dict(SALE, is_return=1, transaction_mode="Order", return_against="ORD-1", grand_total=-200,
+                    custom_ar_payment_total=-60)            # what was collected: a layaway plan's fee of 10 stays with the store
+        [e] = lpc.refund_events(dict(gone, paid_amount=-50), PROFILES)
         self.assertEqual((e["kind"], e["amount"], e["detail"]), (lpc.REFUND, 50.0, "Paid back on canceled ORD-1: KES 50.00"))
-        self.assertEqual(lpc.refund_events(dict(gone, custom_ar_payment_total=0), PROFILES), [])     # nothing was paid, nothing went back
+        self.assertEqual(lpc.refund_events(dict(gone, paid_amount=0), PROFILES), [])     # nothing was paid, nothing went back
 
     def test_money_paid_back_on_an_order_is_a_refund_and_never_without_receipt(self):
-        [e] = lpc.refund_events(dict(SALE, transaction_mode="AR-SO", grand_total=0, custom_ar_payment_total=-110), PROFILES)
+        [e] = lpc.refund_events(dict(SALE, transaction_mode="AR-SO", grand_total=0, paid_amount=-110), PROFILES)
         self.assertEqual((e["kind"], e["amount"], e["detail"]), (lpc.REFUND, 110.0, "Paid back on an order or a layaway plan: KES 110.00"))
 
     def test_each_void_line_in_the_remark_is_one_event_with_its_list_amount(self):

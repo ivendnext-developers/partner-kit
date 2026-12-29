@@ -44,7 +44,7 @@ ivn try
 
 ### 1.3.0
 
-- **A price typed at the till is recorded.** The till writes a typed price as the line's list price, so the service compared it with itself: 70 typed over 80 was never recorded, and 75 typed, then marked down to 60, was judged against 75. It now reads the list price that the till keeps beside a typed price, and records that one as the list price. A price typed above the list and marked down to more than the list is no longer recorded.
+- **A price typed at the till is recorded.** The till writes a typed price as the line's list price, so the service compared it with itself: 70 typed over 80 was never recorded, and 75 typed, then marked down to 60, was judged against 75. It now reads the list price that the till keeps beside a typed price, and records that one as the list price. (The Desk POS screen keeps no list price beside a changed one, so a price changed there is still not recorded.) A price typed above the list and marked down to more than the list is no longer recorded.
 - Only a till sale's line has that field (from release 26.12.0), so a Sales Invoice is judged as before. No new right, no change of the manifest: the change is the service's. In a copy, take `outside/service.py` again.
 
 ### 1.2.0

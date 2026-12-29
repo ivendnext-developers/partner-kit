@@ -24,7 +24,7 @@ This recipe reads them after the sale and scores them by rules that the team wri
 2. **Give *Loss-prevention investigator*** to the loss-prevention team and the store managers (it may also change the rules). The retailer may already limit a store manager to one store with a user permission. That manager sees the cases and events of that store, and those with no store.
 3. **Change the rules** (below) to your counts, windows and scores, set *Cases go to*, and tick *Enabled*. The first pass reads back about a day.
 4. **Stock losses:** finance types *Stock losses* in Desk's search bar, for the dashboard (the totals) or the report (the list), with *Accounts Manager*, a role they hold (to open a count or a write-off from there, a stock role too). Where stores book goods they use themselves as a *Material Issue*, make a Stock Entry Type for them and tick **Not a loss** on it.
-5. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *Security system* alone, and its API key (*Generate Keys*), as below. The role writes events and reads none; like any Desk user's key, this one can still list the site's users by sign-in name.
+5. **For each outside system**, a user (tick *Is Desk User*; it never signs in) with *Security system* alone, and its API key (*Generate Keys*), as below. The role writes events and reads none; like any Desk user's key, this one can still list the site's users by sign-in name and full name.
 
 ### Rules
 
@@ -34,7 +34,7 @@ A rule (*PP LPC Rule*) counts one kind of event for one cashier, till, store or 
 - **Per:** *Cashier*, *Till*, *Store* or *Customer*.
 - **At least** events **within hours** (8: about one shift; *Count difference* and *Write-off* are read the night after, so they count by whole days: 8 or 24 is yesterday), and optionally an **Amount at least** they reach together.
 - **Score:** added to the case once when the rule is met. The cases list sorts by score.
-- **Cases go to:** who owns a case the rule opens (e-mailed when it opens). **Store:** blank for every store, or one store to try it first.
+- **Cases go to:** who owns a case the rule opens (e-mailed when the case is theirs). **Store:** blank for every store, or one store to try it first.
 
 The pass reads only the kinds an enabled rule counts, except the two stock kinds, which it reads every night for the report. A stock loss names no person, so count those two per *Store*.
 
@@ -126,7 +126,7 @@ POST /api/resource/PP%20LPC%20Event
 ## Technical notes
 
 - The pass is a scheduled function (`app.json` `"schedule"`); `service/app.py` `pass_site` stamps closed cases, writes the events (`collect`), fills an outside event from its sale, then scores (`score`).
-- Goods taken back with no sale are no return to the site: the till books a sale (`is_return` 0) whose lines have the mode *Item Return* (`refund_events`). A canceled order's return carries the goods' whole value; what was paid back is in `custom_ar_payment_total`, below 0, as on a payment (`AR-SO`) that gives money back.
+- Goods taken back with no sale are no return to the site: the till books a sale (`is_return` 0) whose lines have the mode *Item Return* (`refund_events`). A canceled order's return carries the goods' whole value; what was paid back is in `paid_amount`, below 0, as on a payment (`AR-SO`) that gives money back. Its `custom_ar_payment_total` is what was collected, so a layaway plan's cancellation fee is still in it.
 - A void line is read by its shape, `<word> : <item> ×<qty> (<amount>) : <reason>…`, so the till's words in Spanish, French or Arabic read as in English.
 - The till marks the cashier's whole-sale discount in `custom_mpos_sale_discount_pct` or `custom_mpos_sale_discount_amt`. A promotion on the whole transaction sets the sale's discount, but never that mark.
 - `service/app.py` asks for the sale's fields by name (`SALE`), at a pass and at **Open a case**. The whole record would bring the customer's phone, e-mail and address.
