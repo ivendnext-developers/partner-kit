@@ -47,11 +47,17 @@ ivn try
 ## Try it at the till
 
 - Sell a bottle of an item with a duty class.
-- In Desk, make a return for this store and month and press Work out the return; the bottle is under Sold.
-- Book a goods receipt for the store, then press Check and file as a Stock Manager: the return stays a draft and the message gives both figures. Press it again: it is Filed.
+- In Desk, make a return for this store that ends today and press Work out the return; the bottle is under Sold. Press Check and file as a Stock Manager: the period is not over, so nothing is filed and the message names tomorrow.
+- Make a second return that ends yesterday and work it out. Book a goods receipt for the store dated yesterday, then press Check and file: the return stays a draft and the message gives both figures. Press it again: it is Filed.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.4.0
+
+- **A return is filed once its period is over.** Before this version **Check and file** also filed a return whose **To** was today or later, with no warning: what was sold after the press was missing from a return that is filed and locked. It now files nothing until the day after **To**, writes nothing, and says that day. The day is the site's own, which dates the sales of every store on it, one in another time zone too.
+- **Work out the return** still works while the period runs, from the books so far. A return already filed stays as it is: if it was filed early, make a new return for the same period and compare.
+- The service alone: in a copy, take `exr.py`, `service/` and `tests/` again. The manifest is unchanged, and no new right is needed: the service asks for the return itself, and only on the days when the answer depends on where the site is.
 
 ### 1.3.1
 
