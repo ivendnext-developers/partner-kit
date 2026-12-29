@@ -232,7 +232,7 @@ class PdfTests(unittest.TestCase):
             build_pdfs.measure(text, self.stage)
             self.assertEqual(build_pdfs.print_pdf(text, self.stage), b"")
             self.assertEqual(build_pdfs.print_pdf(text, self.stage), b"")
-        self.assertEqual(len(set(ran)), 3, ran)
+        self.assertEqual((len(ran), len(set(ran))), (5, 5), ran)            # a measure that says nothing is run three times
         self.assertIn("Chrome wrote no PDF (exit 21): the profile is in use", said.getvalue())
 
     def test_a_link_to_another_host_or_to_a_file_is_red_and_ours_are_green(self):
