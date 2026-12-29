@@ -13,9 +13,10 @@ A customer brings a laptop back in its second year. The maker's warranty is over
 | the unit comes back without its plan | **Unit returned**: a manager types the unit the customer has now |
 | the plan was sold by itself | **Unit not known**: a manager types its unit |
 | the sale is canceled | **Sale canceled** |
+| the plan counts from the end of the maker's warranty, and the product's **Warranty Period (in days)** holds words, such as *12 months* | **Last day not known**, with the reason; the dates come by themselves once the item is right |
 | the last day goes by | **Expired** |
 
-**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. So when a search by serial number finds nothing, clear the box and look for the customer, or for the sale on the receipt, before you say no. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
+**It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. So when a search by serial number finds nothing, clear the box and look for the customer, or type the sale's number from the receipt in **Sale number**, before you say no. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
 
 **Industries:** Electronics and phones, Hardware and DIY
 
@@ -45,7 +46,7 @@ More: the [recipe](../../recipes/extended_warranties.md).
 
 1. Each plan is a non-stock item, sold as an [item option or a cross-sell offer](../../needs/prices/extended-warranty-as-item.md) of the goods it covers. Tick it as returnable, or the till takes no plan back.
 2. On that item, *Extended warranty: months*. It needs the role *Item Manager*.
-3. *Extended warranty counts from*, where the plan starts when the maker's warranty ends. That is the product's own **Warranty Period (in days)**.
+3. *Extended warranty counts from*, where the plan starts when the maker's warranty ends. That is the product's own **Warranty Period (in days)**: digits only, such as 365.
 4. The counter holds *Sales User*. Whoever clears *Plans that need a unit* holds *Sales Manager* or *Retail Manager*.
 5. If staff should open a serial number and see its plans there, give their role *Read* on **Serial No** in Role Permissions Manager. Searching *Extended warranty* needs no such right.
 
@@ -86,6 +87,13 @@ The tests: `python3 -m unittest discover -s samples/s100_extended_warranties/tes
 Copy it with `ivn new`, give it your prefix, change what the section *What to change* names, and host it: [Copy one of our apps and adapt it](../../recipes/make_it_your_own.md). `EXW_PREFIX` carries the prefix to the service. Between passes the service keeps only how far it has read, so a move to your copy moves the records and the two fields on *Item*.
 
 ## Versions
+
+### 0.2.0
+
+- **A maker's warranty typed in words holds up one plan, not all of them.** iVendNext takes any text in **Warranty Period (in days)**. One product with *12 months* there, sold with a plan that counts from the end of the maker's warranty, stopped the whole pass, so no later plan, return or exchange was followed, and nothing said why. A date typed in that box (20271231) did the same. Now that one plan waits as **Last day not known**, with the reason in *What happened, and what to do*, and the pass goes on. It reads the item again at each pass, so the dates come within 5 minutes of the correction. The words are never read as 0: the plan would keep the sale day as its start for good.
+- **The counter finds a plan by the sale's number.** The box **Sale** above the list is a link, and Desk refuses it to a person who may not open till sales, as Sales User and Sales Manager may not. The new box **Sale number** is plain text: any part of the number will do, and it asks for no right. It takes the link's place above the list. The service fills it on the records made before, 500 at a pass.
+- The list *Plans that need a unit* shows the plans that wait for a last day too.
+- Manifest 0.2.0: one more status and one hidden field, no new right. The service serves a site on 0.1.0 as well: such a plan waits there as *Unit not known*, with the same reason. In a copy, take `exw.py`, `service/app.py` and the manifest again.
 
 ### 0.1.1
 

@@ -28,6 +28,16 @@ Q, C = "test_fee.Fee.", "test_fee.TheReads."
 Y = "test_fee_tax.FeeTax."
 
 CANARIES = [
+    # 1.7.0: a tax set since the order was entered
+    ("a tax set since is put on", S, "        tax = {} if lost else self.set_since(door, order, store)", "        tax = {}", X + "test_t22_a_tax_set_since_the_order_was_entered_is_on_it_at_the_next_press"),
+    ("a template taken off is no template never set", R, 'all(ln.get("item_tax_template") is None and not rates(ln) for ln in lines)', 'all(not ln.get("item_tax_template") and not rates(ln) for ln in lines)', X + "test_t23_an_order_whose_lines_have_a_tax_is_never_changed"),
+    ("one line with a tax and the order is left alone", R, 'all(ln.get("item_tax_template") is None and not rates(ln) for ln in lines)', 'any(ln.get("item_tax_template") is None and not rates(ln) for ln in lines)', X + "test_t23_an_order_whose_lines_have_a_tax_is_never_changed"),
+    ("a percentage typed is a tax", R, " for ln in lines) and not typed(order)", " for ln in lines)", X + "test_t24_a_tax_typed_by_hand_is_never_charged_beside_the_apps"),
+    ("an amount typed on the tax's account is that tax", S, " and not route.by_hand(order, tax) else {}", " else {}", X + "test_t24_a_tax_typed_by_hand_is_never_charged_beside_the_apps"),
+    ("a charge beside the new tax is said", S, '"" if words else route.carries(saved)', '""', X + "test_t24_a_tax_typed_by_hand_is_never_charged_beside_the_apps"),
+    ("a store that charges none writes nothing", S, "return tax if any(v for t in tax.values() for v in route.rates(t).values())", "return tax if tax", X + "test_t26_a_store_that_charges_none_an_exempt_order_and_a_read_that_fails"),
+    ("a line still with none is said", S, "(self.tills_tax(door, saved, store), \"\" if words", "(\"\", \"\" if words", X + "test_t25_a_line_that_still_has_no_tax_is_said"),
+    ("the agent is told to add the line again", S, "            if there and any(", "            if False and any(", X + "test_t23_an_order_whose_lines_have_a_tax_is_never_changed"),
     # 1.6.0: the sales tax on the fee
     ("the district's word on tax reaches the fee", S, '"tax": tax}', '"tax": ""}', Y + "test_t1_the_fee_is_taxed_as_the_goods_with_no_template"),
     ("a blank district adds no tax", R, "if says == GOODS and one and not own else []", "if says != UNTAXED and one and not own else []", Y + "test_t7_a_district_that_says_nothing_adds_none_and_takes_the_apps_own_off"),
@@ -71,7 +81,7 @@ CANARIES = [
     ("a save not read again still loses its rule", S, "                self.landed(door, name, order, put)\n", "                pass\n", Q + "test_f16_a_save_that_cannot_be_read_again_still_ends_with_the_rule_off"),
     ("an order at its store has its fee worked out again", S, "        if not route.with_fee(body, order, fee):", "        if not body:", Q + "test_f2_pressed_again_the_fee_is_worked_out_again_and_never_added_twice"),
     ("a refused rule does not stop the order", S, "if e.code == 417 and put: ", "if False: ", Q + "test_f12_a_save_the_site_refuses_with_the_rule_is_made_without_it"),
-    ("an edit meanwhile is not called unchanged", S, " and not (fee and route.routed(order, store)):", ":", Q + "test_f17_an_edit_before_the_first_save_is_never_written_over_and_never_called_unchanged"),
+    ("an edit meanwhile is not called unchanged", S, " and not ((fee or base.get(\"items\")) and route.routed(order, store)):", ":", Q + "test_f17_an_edit_before_the_first_save_is_never_written_over_and_never_called_unchanged"),
     ("a rule chosen meanwhile is theirs", S, "if put and now and now != put: ", "if False: ", Q + "test_f18_a_rule_someone_chose_meanwhile_is_theirs"),
     ("the store for its stock carries the fee", S, "return self.write(door, name, order, pick, named_by, why, asks)", "return self.write(door, name, order, pick, named_by, why)", Q + "test_f20_the_store_for_its_stock_carries_the_districts_fee"),
     ("the header names the order's rule", S, '"shipping_rule", "grand_total"', '"grand_total"', Q + "test_f8_another_rule_an_agent_chose_keeps_its_fee_once_and_comes_off"),
@@ -98,7 +108,7 @@ CANARIES = [
     ("a rule left by another press comes off", S, '                if put and now.get("shipping_rule") == put and fee["why"] == "set":', "                if False:", Q + "test_f17_an_edit_before_the_first_save_is_never_written_over_and_never_called_unchanged"),
     ("a look that fails is never read as off", S, "                except TenantError:\n                    return False\n                if now", "                except TenantError:\n                    return True\n                if now", Q + "test_f15_the_second_save_is_tried_again_and_a_rule_left_on_is_said"),
     ("two charges are never added up", R, "            if len(now) > 1:        # which", "            if False:        # which", Q + "test_f6_two_rows_on_the_fees_account_are_named_and_none_renamed"),
-    ("a repair says the fee too", S, "return route.put_right(order, store, saved, words)", "return route.put_right(order, store, saved)", Q + "test_f20a_a_lost_tax_and_the_fee_come_back_in_one_press"),
+    ("a repair says the fee too", S, "return route.put_right(order, store, saved, words, *(", "return route.put_right(order, store, saved, None, *(", Q + "test_f20a_a_lost_tax_and_the_fee_come_back_in_one_press"),
     ("the last wait is looked after", S, "WAIT_S = (1, 1, 2, 3, 4, 0)", "WAIT_S = (1, 1, 2, 3, 4)", Q + "test_f14_a_first_save_with_no_answer_still_ends_with_the_rule_off"),
     ("a second fee is a warning", R, "            if not was: ", "            if False: ", Q + "test_f5b_a_fee_typed_on_another_account_is_named"),
     ("the fee is not blamed on the store", R, 'if fee.get("moved") or not blame else blame', "if not blame else blame", Q + "test_f1_a_press_sends_the_order_and_puts_its_districts_fee_on_once"),

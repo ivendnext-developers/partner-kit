@@ -45,6 +45,12 @@ ivn try
 
 ## Versions
 
+### 1.7.0
+
+- **A tax set after the order was entered goes on at the next press.** Before, an order that was already at its store stayed without tax, and the button said again that the tax was not set. Now a press asks iVendNext for the items' tax once more and writes each line's template and the tax rows in one save, as Desk's form would for a line entered now, on the delivery fee too. The answer's title is *Sales tax added*, with the new total. On our test bench every such order came out equal to one entered after the tax was set, to the cent, with prices before tax and with tax in them.
+- **Only on an order whose lines never had a tax template.** iVendNext keeps a template that was never set apart from one that a person took off, and a save does not change that. Where one line has a tax, or a person took one off, nothing is written: the agent reads *There is no sales tax on ⟨item⟩, though it is set now. If the customer owes tax, delete that line and add it again.* An order that charges a percentage of its own, or an amount typed on the tax's own account, is left as it is too.
+- The service alone: the manifest is unchanged. In a copy, take `route.py` and `service/app.py` again.
+
 ### 1.6.0
 
 - **The delivery fee is taxed with no tax template.** A new field on Territory, **Tax on the delivery fee**, says *The same as the goods* or *No tax*; a district left empty takes the word of the territory above it, and with none the app adds no tax, as before. With *The same as the goods*, **Send to store** gives each tax row of the goods a second one, on the same account and worked out on the fee's row, in the write it already makes. iVendNext shares the fee between the lines by their value and takes each line's own rate, so an order of two rates taxes the fee at both. On our test bench 400.00 of goods at 5% with a fee of 25.00 came to 446.25, 1.25 of it the fee's tax. The invoices of two parts, made in Desk, came to 111.56 and 334.69, and a return gave its bill back.

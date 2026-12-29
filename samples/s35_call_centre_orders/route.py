@@ -275,6 +275,26 @@ def untaxed(order: dict) -> dict | None:
     return next((ln for ln in order.get("items") or [] if ln.get("item_code") and _n(ln.get("amount")) and not ln.get("item_tax_template")), None)
 
 
+def never_taxed(order: dict) -> bool:
+    """No line of the order has ever had a tax template, and no tax row charges a rate of its own: it was entered before the tax was set. A
+    template that a person took off is empty (""), not unset, on this save and every later one: that order is left as they made it."""
+    lines = [ln for ln in order.get("items") or [] if ln.get("item_code")]
+    return bool(lines) and all(ln.get("item_tax_template") is None and not rates(ln) for ln in lines) and not typed(order)
+
+
+def by_hand(order: dict, tax: dict) -> bool:
+    """The order has a charge of its own on an account that ``tax`` ({line: its template and rates}) would charge: somebody typed that tax."""
+    named = {a for t in tax.values() for a in rates(t)}
+    return any(t.get("account_head") in named and _n(t.get("tax_amount")) for t in charges(order))
+
+
+def carries(order: dict) -> str:
+    """The order's typed charges, named beside a tax that this press put on: one of them may be that tax, typed by hand while it was missing."""
+    left = [t for t in charges(order) if _n(t.get("tax_amount"))]
+    names = " and ".join(f"{t.get('description') or t.get('account_head')} {money(t.get('tax_amount'))}" for t in left)
+    return f"It also carries {names}: delete it if it is this tax, typed by hand. " if left else ""
+
+
 def plan(order: dict, store: str, tax: dict | None = None) -> dict:
     """The write that sends ``order`` to ``store``: the header's warehouse, and every line as it was read with its
     warehouse changed (and the old store's stock figures left out: the save fills them only when empty). A table is
@@ -531,6 +551,12 @@ def not_set(store: str, item: str) -> str:
             "manager before you submit this order. ")
 
 
+def left_off(item: str) -> str:
+    """The note for a line with no tax on an order that is not for this app to put it on: other lines have theirs, or a person took it off."""
+    return (f"There is no sales tax on {item}, though it is set now. If the customer owes tax, delete that line and add it again before you "
+            "submit this order. ")
+
+
 def _total(moved: tuple | None, fee: dict, blame: str = "") -> str:
     """The new total; ``blame`` says why it moved, and is left out when the fee moved it."""
     if not moved:
@@ -565,11 +591,12 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
                                          "level": "warning" if note or do or (moved and not fee.get("moved")) or why in (SHORT, OWN_OUT) else "success"}}
 
 
-def put_right(order: dict, store: str, saved: dict, fee: dict | None = None) -> dict:
-    """The reply when an order that already ships from its store had lost its tax, and has it again."""
-    fee, note, moved = fee or {}, _tax_note(saved), total_moved(order, saved)
+def put_right(order: dict, store: str, saved: dict, fee: dict | None = None, note: str = "", also: str = "") -> dict:
+    """The reply when an order that already ships from its store had lost its tax, or was entered before it was set, and has it now. ``note``:
+    what the agent must know of a line that still has none; ``also``: ``carries``."""
+    fee, note, moved = fee or {}, note or _tax_note(saved), total_moved(order, saved)
     body = note or "This store's sales tax was missing from the order, and it is on it now. "
-    body = fee.get("do", "") + body + fee.get("said", "") + _total(moved, fee) + f"It ships from {store}, as before."
+    body = fee.get("do", "") + body + fee.get("said", "") + _total(moved, fee) + also + f"It ships from {store}, as before."
     return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Check the delivery fee" if fee.get("do") else "Sales tax added", "body": _fit(body),
                                          "level": "warning"}}
 

@@ -5,6 +5,7 @@ returns, exchanges and cancels (standard library only).
     a schedule ``pass`` (every 5 minutes), for each connected retailer:
         1. which sales to look at: a till sale of a plan, any return, any canceled sale, booked or changed since the last pass; the
            records on which somebody has typed a serial number; the exchanges whose new sale was not booked yet
+           and the plans that wait for a product's warranty days, which hold a number now
         2. for each of them, what every plan's record should hold (``exw.wanted``), written where the record differs
         3. the plans whose last day has gone by
     GET  /health        200 {"ok": 1}
@@ -79,6 +80,7 @@ LINES = ["items.name as line", "items.idx as idx", "items.item_code as item_code
          "items.warehouse as warehouse", "items.pos_invoice_item as pos_invoice_item", f"items.{exw.LINK} as {exw.LINK}"]
 KEPT = ["status", "serial_no", "unit", "item", "unit_name", "plan", "plan_name", "months", "counts_from", "starts", "covered_until", "last_day", "customer", "sale", "sold_on", "store", "changed_by",
         "moved_from", "note", "source", "unit_sale", "waits_for", "pick_seen", "chosen"]
+NUMBER = "sale_no"                   # the sale's number as plain text (1.1): never among those, since a site on the version before has no such field
 
 
 class SiteError(Exception):
@@ -305,6 +307,7 @@ class Pass:
 
     def __init__(self, site: Site, marks: Marks, today: datetime.date, connected_s: float = 0):
         self.site, self.marks, self.today, self.connected_s = site, marks, today.isoformat(), connected_s
+        self.updated = False
         self.did = {"kept": 0, "changed": 0, "expired": 0}
 
     def records(self, *filters) -> list:
@@ -344,12 +347,27 @@ class Pass:
                 sales |= {r["sale"] for r in self.site.rows(exw.RECORD, ["sale"], [[field, "in", some]])}
         return sales
 
+    def fill(self) -> None:
+        """The sale's number on the records made before the box for it: once, a page at a pass. A site on the version before has no such field and
+        answers 417 (or 403, as for a right that is gone: the next read says that one)."""
+        try:
+            for r in self.site.rows(exw.RECORD, ["name", "sale"], [[NUMBER, "is", "not set"], ["sale", "is", "set"]], limit=PAGE):
+                self.write({NUMBER: r["sale"]}, r["name"], "numbered")
+            self.updated = True
+        except SiteError as e:
+            if e.code not in (403, 417):
+                raise
+
     def asked(self) -> set:
-        """The sales of the records a person has answered since, or answered again, and of those whose exchange has its new sale now."""
+        """The sales of the records a person has answered since, or answered again, of those whose exchange has its new sale now, and of those whose
+        product has its warranty days in digits now."""
         asks = ["name", "sale", "pick", "pick_seen", "waits_for"]
-        open_ = self.site.rows(exw.RECORD, asks, [["status", "in", list(exw.WAITING)]]) + self.site.rows(exw.RECORD, asks, [["status", "=", exw.COVERED], ["chosen", "is", "set"]])
+        open_ = self.site.rows(exw.RECORD, asks, [["status", "in", [*exw.WAITING, exw.UNDATED]]]) + self.site.rows(exw.RECORD, asks, [["status", "=", exw.COVERED], ["chosen", "is", "set"]])
         out = {r["sale"] for r in open_ if (r["pick"] or "").strip() != (r["pick_seen"] or "")}
-        keys = {r["waits_for"]: r["sale"] for r in open_ if r["waits_for"]}
+        late = [r for r in open_ if (r["waits_for"] or "").startswith(exw.DAYS)]
+        still = {r["name"] for some in parts(r["waits_for"].removeprefix(exw.DAYS) for r in late) for r in self.site.rows(ITEM, ["name", "warranty_period"], [["name", "in", some]]) if exw.period(r) is None}
+        out |= {r["sale"] for r in late if r["waits_for"].removeprefix(exw.DAYS) not in still}
+        keys = {r["waits_for"]: r["sale"] for r in open_ if r["waits_for"] and not r["waits_for"].startswith(exw.DAYS)}
         for some in parts(keys):
             out |= {keys[r[exw.KEY]] for r in self.site.rows(SALE, ["name", exw.KEY], [[exw.KEY, "in", some], ["is_return", "=", 0], ["docstatus", "=", 1]])}
             sent = {(exw.SENT + k).casefold(): keys[k] for k in some}
@@ -371,7 +389,11 @@ class Pass:
 
     def keep(self, want: dict, had: dict | None) -> None:
         """Written where it differs. One record the site refuses never stops the ones after it."""
+        if want["status"] == exw.UNDATED and not self.updated:       # a site on the version before has no such status; the reason is on the record all the same
+            want = {**want, "status": exw.UNKNOWN}
         body = {k: want[k] for k in KEPT if not had or plain(want[k]) != plain(had.get(k))}
+        if body and not had and self.updated:
+            body[NUMBER] = want["sale"]
         if body:
             self.write(body, had["name"] if had else "", "changed" if had else "kept")
 
@@ -381,7 +403,7 @@ class Pass:
                 self.site.update(exw.RECORD, name, body)
             else:
                 self.site.insert(exw.RECORD, body)
-            self.did[done] += 1
+            self.did[done] = self.did.get(done, 0) + 1
         except SiteError as e:
             if not e.said_no or e.code in (401, 403):       # a right that is missing stops the pass: the plan waits, it is not passed over
                 raise
@@ -396,6 +418,7 @@ class Pass:
 
     def work(self) -> dict:
         mark = self.begin()                     # first: where the first look starts is kept even when the items cannot be read yet
+        self.fill()
         plans = {r["name"]: r for r in self.site.rows(ITEM, ["name", "item_name", f"{exw.MONTHS} as months", f"{exw.FROM} as counts_from"], [[exw.MONTHS, ">", 0]])}
         self.settle(self.asked(), plans)
         look, more = max((stamp(mark["at"]) - OVERLAP).strftime(STAMP), mark["first"]), True

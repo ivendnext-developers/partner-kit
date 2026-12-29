@@ -170,7 +170,20 @@ class PassTest(unittest.TestCase):
         self.sell(40)
         self.s.calls.clear()
         self.s.later()
-        self.assertLess(len([c for c in self.s.calls if c[0] == "GET"]), 14)
+        self.assertLess(len([c for c in self.s.calls if c[0] == "GET"]), 15)
+
+    def test_plans_that_wait_for_the_days_cost_little(self):
+        """A whole item file typed in words: every plan waits, and a pass reads the products again, never the sales."""
+        self.s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        for _ in range(200):
+            self.s.sale((TV, 1), (standin.PLAN3, 1, None, 0))
+        self.assertEqual(self.s.later(minutes=30)["kept"], 200)
+        self.s.now += datetime.timedelta(minutes=30)
+        self.sell()
+        self.s.later()
+        self.s.calls.clear()
+        self.s.later()
+        self.assertLess(len(self.s.calls), 20)
 
     def test_it_reads_no_price_no_payment_and_no_name(self):
         asked = {x.partition(" as ")[0].removeprefix("items.") for x in app.HEAD + app.LINES}

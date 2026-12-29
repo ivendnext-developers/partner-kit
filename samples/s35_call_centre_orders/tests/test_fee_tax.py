@@ -83,6 +83,19 @@ class FeeTax(tf.Fee):
         self.says("Delivery fee 25.00 plus 1.25 tax (Zone A). Its total is now 446.25 (was 420.00).", title="Sent to store", level="success")
         self.assertEqual(self.site.tried[1], {"shipping_rule": "", "modified": "2026-10-21 10:00:01.000001"})        # one write, then the rule off
 
+    def test_t25_a_tax_set_since_goes_on_the_goods_and_on_the_fee_in_one_press(self):
+        o = order([{}, {}])
+        for ln in o["items"]:
+            ln["item_tax_template"] = None
+        self.press(o, t=says())
+        self.taxed(total=425.0)                                     # 400.00 + 25.00: no tax was set
+        self.site.taxes = {HOME: {"I0": ("W", {WEST: 5.0}), "I1": ("W", {WEST: 5.0})}}
+        self.press(again=True)
+        self.taxed((WEST, 1.25), total=446.25)
+        self.says("Delivery fee 25.00 plus 1.25 tax (Zone A). Its total is now 446.25 (was 425.00).", title="Sales tax added", level="warning")
+        self.press(again=True)
+        self.taxed((WEST, 1.25), total=446.25)
+
     def test_t2_pressed_again_the_tax_is_on_it_once(self):
         self.press(order([{WEST: 5.0}, {WEST: 5.0}]), t=says())
         first = self.rows()
