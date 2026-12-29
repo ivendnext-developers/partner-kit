@@ -22,7 +22,8 @@ check unless the store allows a second), THEN writes a fresh key and the exact c
 (a lost answer, a second press) finds the key and sends the same call again: the door returns its first check and
 writes nothing twice. A first send the till refuses opened nothing, so its key is cleared; a refused retry keeps its key
 (the first send may have opened the check). **A check that a guest's phone opened** at the table in the last half hour (S56,
-*Guest ordering*) is kept as the party's own: the booking takes its number, and the host reads what to put right on it.
+*Guest ordering*) may be the party's own. The first press asks the host, the second keeps it: the booking takes its number, and
+the host reads what to put right on it.
 
 **The till's floor.** After each press has written its booking, the service reads the store's tables and its booked
 reservations once, and writes each table's next *Booked* booking on the till's own table (*Retail Floor Place*
@@ -81,7 +82,7 @@ CONNECT_AGAIN = " Then press Connect again on the app."    # many shops: a new k
 BUSY = "Another press is booking or seating at this store now. Press again in a moment."
 PLACE = "Retail Floor Place"     # the till's table: the app writes its next booking's times there (held_from, held_to)
 FLOOR_REFUSED = f" The till's floor was not told: update {APP_NAME} in the App library."   # short: an answer keeps 280
-FLOOR_LOST = " The till's floor may not show this yet: iVendNext did not answer in time."
+FLOOR_LOST = " The till's floor may not show it yet: iVendNext did not answer."
 RES_FIELDS = ["name", "status", "store", "booking_date", "booking_time", "minutes", "party", "place", "place_label",
               "deposit_sale", "deposit_amount", "check_name", "seat_key", "seat_request", "modified"]
 WAIT_FIELDS = ["name", "status", "store", "party", "place", "place_label", "check_name", "seat_key", "seat_request",
@@ -424,7 +425,7 @@ class Service:
                                   "table.")
             key = self.new_key()
             req = foh.seat_request(r["store"], row["register"], key, r["place"], name, foh.num(r["party"]),
-                                   bool(r.get("deposit_sale")))
+                                   bool(r.get("deposit_sale")), alone=not foh.num(row.get("second_check")))
             try:                        # the key and the exact call, written only once the checks passed
                 door.update(doctype, name, {"seat_key": key, "seat_request": json.dumps(req, sort_keys=True),
                                             "modified": r.get("modified")})
@@ -437,8 +438,9 @@ class Service:
             self._unlock(door, row["name"], mine)
 
     def _phones(self, door, doctype: str, r: dict, row: dict, floor: dict, site_now) -> dict | None:
-        """The party ordered from a phone before the host pressed Seat: its table's one check is kept, and nothing is opened. None: the
-        check is not a phone's of the last half hour, or another party has it. The app's user may read a check, never change one."""
+        """The party ordered from a phone before the host pressed Seat: the first press asks whether the table's one check is theirs, the
+        second keeps it, and nothing is opened. None: the check is not a phone's of the last half hour, or another party has it. The app's
+        user may read a check, never change one."""
         check = foh.only_check(floor, r["place"])
         if not check:
             return None
@@ -448,16 +450,21 @@ class Service:
             if not e.refused:
                 raise
             return None
-        opened = foh.from_a_phone(c, site_now)
+        opened = foh.from_a_phone(c, site_now) if (c.get("status"), c.get("place")) == ("open", r["place"]) else None      # not paid or moved since the floor
         if opened is None or any(door.rows(foh.dt(t), ["name"], [["check_name", "=", check]]) for t in ("Reservation", "Waitlist Entry")):
             return None
-        words = foh.kept_words(self._clock(door, r["store"], site_now).store(opened), foh.num(r["party"]), foh.num(c.get("covers")), bool(r.get("deposit_sale")))
+        opened, covers = self._clock(door, r["store"], site_now).store(opened), foh.num(c.get("covers"))
+        asks = foh.ask_words(r.get("place_label") or r["place"], opened, covers)
+        words = foh.kept_words(opened, foh.num(r["party"]), covers, bool(r.get("deposit_sale")))
+        kept = r.get("app_note") == asks
         try:
-            w = door.update(doctype, r["name"], {"status": "Seated", "check_name": check, "app_note": words, "modified": r.get("modified")})
+            w = door.update(doctype, r["name"], {**({"status": "Seated", "check_name": check, "app_note": words} if kept else {"app_note": asks}), "modified": r.get("modified")})
         except TenantError as e:
             if e.kind == STALE:
                 raise Busy() from None
             raise
+        if not kept:
+            return _warning(asks, refresh=True)
         floor_words = self._floor(door, r["store"], row, w)
         return foh.message(APP_NAME, f"{r['name']} is seated at {r.get('place_label') or r['place']}. {words}{floor_words}", "warning" if floor_words else "success")
 
@@ -479,7 +486,7 @@ class Service:
         floor = self._floor(door, r["store"], row, w)
         where = (r.get("place_label") or place) if place == r.get("place") else place
         return foh.message(APP_NAME, f"{name} is seated at {where}: its check {check.get('check')} is open on the "
-                           f"till for {foh.num(req.get('covers'))} guests." + floor, "warning" if floor else "success")
+                           f"till for {foh.num(req.get('covers'))} guests." + (foh.TELL if r.get("deposit_sale") else "") + floor, "warning" if floor else "success")
 
     def _clear(self, door, doctype: str, name: str):
         """The key and the call off the record, so the next press starts afresh (only after a refusal: nothing opened)."""
@@ -501,6 +508,8 @@ class Service:
                     "Permission Open Checks: open a check and see the checks.")
         if e.kind == "DeviceRequiredError":
             return "Not seated: the app's user has a till device enrolled. Use a user that never signs in to a till."
+        if e.kind == "PlaceTakenError":
+            return f"Not seated: a check was opened at {r.get('place_label') or r['place']} just now. Press Seat again."
         if e.code == 404:
             return "Not seated: this iVendNext has no open checks yet (the till's train T19 or later)."
         return "Not seated: the till refused it" + (f": {e.said}" if e.said else f" ({e.kind or e.code}).")

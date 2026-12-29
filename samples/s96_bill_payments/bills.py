@@ -45,6 +45,7 @@ USED_UP, NOT_NEWEST, WAS_CANCELLED, SALE_CANCELLED = "its account was already pa
 # A cancel's sentence is shown alone, 140 characters at most.
 KEPT_ASK = "The biller has this payment and has not given it back. Head office has been told. Press Cancel code again later."
 KEPT_FOR_GOOD = "No refund: the biller keeps this payment. Tell the customer."
+OFF_IN_DESK = " The sale was cancelled in Desk: your answer is enough, and nobody has to press Cancel code."
 NOT_CLEAR = "The biller has not answered, so this payment may have gone through. Press Cancel code again later."
 # the check before payment: what to do next, 140 characters at most
 TWO_BILLS = "One bill a sale. Take the second bill on a sale of its own."

@@ -57,6 +57,9 @@ CANARIES = [
     ("a cancelled sale's payment closes on head office's word", S, "        self.called_off()\n", "", P + "a_sale_cancelled_in_desk_closes_on_head_offices_word_with_no_press"),
     ("a sale that stands waits for the till", S, 'if rec["sale"] in gone and self.bill.close(', "if self.bill.close(", P + "a_sale_cancelled_in_desk_closes_on_head_offices_word_with_no_press"),
     ("only head office's word that the biller does not have it", S, '["finished_as", "=", bills.MONEY_BACK], ["modified"', '["finished_as", "is", "set"], ["modified"', P + "a_sale_cancelled_in_desk_closes_on_head_offices_word_with_no_press"),
+    ("the word on another question closes nothing", S, '[["why", "=", bills.WHY[bills.REFUND]], ["finished_as", "=", bills.MONEY_BACK], ["modified"', '[["finished_as", "=", bills.MONEY_BACK], ["modified"', P + "only_the_word_on_the_refund_and_a_recent_one_closes_it"),
+    ("a pass reads the last weeks' answers", S, ', ["modified", ">=", self.day(DAYS_BACK)]], "name asc")}', '], "name asc")}', P + "only_the_word_on_the_refund_and_a_recent_one_closes_it"),
+    ("head office reads that the sale is off", S, "                says += bills.OFF_IN_DESK\n", "                pass\n", P + "a_sale_cancelled_in_desk_closes_on_head_offices_word_with_no_press"),
     ("a payment that closes needs no more looking at", S, 'was_paid=True, needs_look=0, what_differs="")', "was_paid=True)", P + "what_the_night_marked_is_cleared_as_the_payment_closes"),
     # the check before payment
     ("a bill needs its lookup", R, "    if not named:\n        return refuse(LOOK_FIRST)\n", "", H + "each_slip_is_stopped_in_words_that_say_what_to_do"),

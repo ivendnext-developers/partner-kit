@@ -9,7 +9,8 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SAMPLE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [SAMPLE, os.path.join(SAMPLE, "service")]
 import foh  # noqa: E402
 
 D = datetime.datetime
@@ -72,8 +73,11 @@ class Rules(unittest.TestCase):
         self.assertIn("as your booking terms say", foh.deposit_note("Keep it", "SALE-1", 50, cancelled=True))
         for kw in ({}, {"cancelled": True}):                 # 40.00 settled an older bill: 100.00 is never called the deposit
             self.assertIn("The guest paid 100.00 on SALE-1: the deposit, and any bill it settled.", foh.deposit_note("Return it", "SALE-1", "100", **kw))
-        longest = f"IVN-FOH-RES-00012 is a no-show; its table is free again. {foh.deposit_note('Keep it', 'ACC-PSINV-2026-25703', 11000)} The till's floor was not told: update Reservations in the App library."
-        self.assertLessEqual(len(longest), foh.BODY_WORDS)
+        import app
+        for rule in ("Keep it", "Return it"):
+            for floor in (app.FLOOR_REFUSED, app.FLOOR_LOST):               # the longest answer is never cut off
+                said = f"IVN-FOH-RES-00012 is a no-show; its table is free again. {foh.deposit_note(rule, 'ACC-PSINV-2026-25703', 11000)}{floor}"
+                self.assertLessEqual(len(said), foh.BODY_WORDS, said)
 
     def test_r8_an_answer_fits_the_desk(self):
         out = foh.message("Reservations", "x " * 400, "warning", refresh=False)

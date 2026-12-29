@@ -110,7 +110,7 @@ The app's prefix is a setting (`BIL_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.1.4
 
-- **A bill whose sale was cancelled in Desk closes by itself.** The site asks the biller once, after the cancel is booked. When the biller kept the payment, *Bills by day* went on counting it in **To pay**, also after head office had recorded that the biller does not have it: only **Cancel code** on the sale's *Retail Partner Code* in Desk took it off. The next pass now closes it. A sale that stands still waits for the press at the till.
+- **A bill whose sale was cancelled in Desk closes by itself.** The site asks the biller once, after the cancel is booked. When the biller kept the payment, *Bills by day* went on counting it in **To pay**, also after head office had recorded that the biller does not have it: only **Cancel code** on the sale's *Retail Partner Code* in Desk took it off. The next pass now closes it. A sale that stands still waits for the press at the till. The query says that its sale was cancelled, so nobody goes looking for it at the till. Head office has until that pass, a quarter of an hour at most, to put a wrong answer back: after it the payment stays closed. The till's own record of the bill, *Retail Partner Code*, goes on reading *Issued* until **Cancel code** is pressed there; no amount depends on it.
 - The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
 
 ### 0.1.3

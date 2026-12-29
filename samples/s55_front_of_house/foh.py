@@ -30,6 +30,7 @@ TEXT_MAX = 140              # the door keeps 140 characters of a label and a ref
 BODY_WORDS = 280            # a Desk answer's body
 SOURCE = "front_of_house"   # the door's own name for a front-of-house app (20 characters at most)
 PHONE = "guest_ordering"    # the source of a check that a guest's first order opened from a phone (S56's ``gor.SOURCE``)
+TELL = " The till does not show the deposit: tell the cashier."     # a till names a check by its table, not by its label
 SAT_DOWN = 30               # minutes: an older check from a phone may be the last party's, so Seat leaves it alone
 LENGTH = 90                 # a booking's length in minutes when neither the booking nor its store's row says
 HOLDING = ("Booked",)               # the bookings that hold their table (a seated party holds it by its open check)
@@ -238,16 +239,18 @@ def days_around(start: datetime.datetime) -> list[str]:
 
 def label_of(name: str, party: int, deposit: bool) -> str:
     """The check's label: the booking's number and its size, and that a deposit was taken. Never a name, and never an amount: what
-    the guest paid on the deposit's sale may have settled an older bill too, and the till shows what is left as *Money on file*."""
+    the guest paid on the deposit's sale may have settled an older bill too, and the till shows what is left as *Money on file*. A till
+    lists labels only where a table has two checks, so Seat's answer says it too (``TELL``)."""
     return (f"{name} · {party}" + (" · deposit on file" if deposit else ""))[:TEXT_MAX]
 
 
-def seat_request(store: str, register: str, key: str, place: str, name: str, party: int, deposit: bool = False) -> dict:
+def seat_request(store: str, register: str, key: str, place: str, name: str, party: int, deposit: bool = False, alone: bool = False) -> dict:
     """The one call that opens the party's check, sent exactly so again on a retry (the door returns its first answer
     for the same key and arguments; other arguments are refused). No server (the first till to write serves it), no
-    customer (the guest's details stay in the shop)."""
+    customer (the guest's details stay in the shop). ``alone``: the door refuses it when a phone's order has opened the table's check
+    meanwhile, so the table never has two."""
     return {"store": store, "pos_profile": register, "key": key, "place": place, "covers": party,
-            "label": label_of(name, party, deposit), "source": SOURCE, "source_ref": name[:TEXT_MAX]}
+            "label": label_of(name, party, deposit), "source": SOURCE, "source_ref": name[:TEXT_MAX], **({"only_if_free": True} if alone else {})}
 
 
 def place_busy(floor: dict, place: str) -> bool:
@@ -276,13 +279,19 @@ def from_a_phone(check: dict, now: datetime.datetime | None) -> datetime.datetim
     return opened if now - opened <= datetime.timedelta(minutes=SAT_DOWN) else None
 
 
+def ask_words(where: str, opened: datetime.datetime, covers: int) -> str:
+    """The first press: only the host can see whose check it is. The second press finds these words on the record and keeps it."""
+    return (f"{where} has a check that a phone opened at {opened:%H:%M}, for {covers}. If it is this party's, press Seat again to keep it. "
+            "If not, seat the party at another table.")
+
+
 def kept_words(opened: datetime.datetime, party: int, covers: int, deposit: bool) -> str:
     """What the host does with a check that a phone had opened. ``opened``: the store's clock."""
     text = f"Its check was opened from a phone at {opened:%H:%M}."
     if covers != party:
         text += f" At a till, press Change the guests on it: it says {covers}, not {party}."
     if deposit:
-        text += " Tell the cashier that a deposit was taken."
+        text += TELL
     return text
 
 
@@ -299,5 +308,5 @@ def deposit_note(rule: str, deposit_sale: str, amount, cancelled: bool = False) 
     if cancelled:
         return paid + " Return or keep the deposit as your booking terms say."
     if (rule or "").startswith("Return"):
-        return paid + " Your store returns the deposit: pay it back from the guest's money on file."
+        return paid + " Your store returns the deposit from the guest's money on file."
     return paid + " Your store keeps the deposit: your accountant books it to income."

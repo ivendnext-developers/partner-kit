@@ -434,6 +434,13 @@ class Payment:
         day = rec.get("paid_day")
         return save(self.door, bills.PAYMENT, rec, {"state": bills.CANCELLED, **({"paid_day": day or self.today, "back_day": self.today} if was_paid or day else {}), **more})
 
+    def called_off(self, sale: str) -> bool:
+        """Was the sale cancelled in Desk? Asked only as a query is made; no answer says nothing."""
+        try:
+            return bool(self.door.rows("POS Invoice", ["name"], [["name", "=", sale], ["docstatus", "=", 2]], "name asc", 1))
+        except TenantError:
+            return False
+
     def query(self, rec: dict, why: str, reference: str = "") -> dict:
         """The payment's query of one kind, read or made. The service never moves it: its steps are people's."""
         about = f"{rec['name']}-{why}"
@@ -445,6 +452,8 @@ class Payment:
         if not got:
             told = reference or rec.get("biller_reference") or ""
             says = f"It has the payment, under its reference {told}." if told else "Nothing clear since the sale."
+            if why == bills.REFUND and self.called_off(rec["sale"]):
+                says += bills.OFF_IN_DESK
             try:
                 got = self.door.insert(bills.QUERY, {"asked_about": about, "payment": rec["name"], "why": bills.WHY[why], "biller": rec["biller"], "store": rec.get("store"), "sale": rec.get("sale"),
                                                      "amount": rec["amount"], "currency": rec["currency"], "last_four": rec["last_four"], "asked_on": self.now.strftime(bills.STAMP), "service_said": says})

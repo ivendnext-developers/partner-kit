@@ -230,9 +230,9 @@ class ServiceTest(unittest.TestCase):
         out = self.press(self.svc(shop), "/press/seat", RES, "R1")
         (args, check) = shop.keys["key-1"]
         self.assertEqual(args, {"store": fs.STORE, "pos_profile": fs.REG, "place": fs.T12, "covers": 4,
-                                "label": "R1 · 4 · deposit on file", "source": "front_of_house", "source_ref": "R1"})
+                                "label": "R1 · 4 · deposit on file", "source": "front_of_house", "source_ref": "R1", "only_if_free": True})
         self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"]), ("Seated", "CHK-0001"))
-        self.assertIn("seated at Table 12: its check CHK-0001 is open on the till for 4 guests", self.said(out))
+        self.assertEqual(self.said(out), "R1 is seated at Table 12: its check CHK-0001 is open on the till for 4 guests. The till does not show the deposit: tell the cashier.")
         sent = json.dumps(shop.sent)
         for word in ("Ana", "Lima", "912", "CUST-ANA", "birthday"):
             self.assertNotIn(word, sent)
@@ -293,6 +293,7 @@ class ServiceTest(unittest.TestCase):
                              settings_=fs.settings(second_check=1))
         self.press(self.svc(shop), "/press/seat", RES, "R1")
         self.assertEqual(shop.res["R1"]["status"], "Seated")
+        self.assertNotIn("only_if_free", shop.keys["key-1"][0])
 
     def phones(self, *checks, **kw):
         """A shop whose Table 12 has the checks a guest's phone opened: (its number, the minutes ago, more)."""
@@ -302,16 +303,54 @@ class ServiceTest(unittest.TestCase):
 
     def test_s14_a_check_a_phone_opened_is_kept_as_the_partys_own(self):
         shop = self.phones(("CHK-0900", 8, {}), booked={"deposit_sale": "ACC-PSINV-0007", "deposit_amount": 100})
+        out = self.press(self.svc(shop), "/press/seat", RES, "R1")             # only the host sees whose check it is
+        self.assertEqual(self.said(out), "Table 12 has a check that a phone opened at 18:52, for 4. If it is this party's, press Seat again to keep it. If not, seat the party at another table.")
+        self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"], out[1]["message"]["level"]), ("Booked", "", "warning"))
         out = self.press(self.svc(shop), "/press/seat", RES, "R1")
         self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"], shop.res["R1"]["seat_key"]), ("Seated", "CHK-0900", ""))
         self.assertEqual(self.said(out), "R1 is seated at Table 12. Its check was opened from a phone at 18:52. At a till, press Change the guests on it: it says 4, not 10. "
-                                         "Tell the cashier that a deposit was taken.")
+                                         "The till does not show the deposit: tell the cashier.")
         self.assertNotIn("CALL check_open", shop.calls)
         self.assertEqual(len(shop.checks), 1)
         self.assertIsNone(shop.places[fs.T12]["held_to"])                       # the floor moves on, as for any party seated
         self.assertIn("already seated", self.said(self.press(self.svc(shop), "/press/seat", RES, "R1")))
         shop = self.phones(("CHK-0900", 8, {"covers": 10}))
+        self.press(self.svc(shop), "/press/seat", RES, "R1")
         self.assertEqual(self.said(self.press(self.svc(shop), "/press/seat", RES, "R1")), "R1 is seated at Table 12. Its check was opened from a phone at 18:52.")
+
+    def test_s14b_the_yes_is_for_that_check_alone(self):
+        shop = self.phones(("CHK-0900", 8, {}))
+        svc = self.svc(shop)
+        self.press(svc, "/press/seat", RES, "R1")
+        shop.checks[0].update(check="CHK-0901", opened_at="2026-10-29 18:58:00")         # that party paid; another's phone opened the next
+        self.assertIn("opened at 18:58, for 4", self.said(self.press(svc, "/press/seat", RES, "R1")))
+        self.assertEqual(shop.res["R1"]["status"], "Booked")
+        shop.checks.clear()                                                             # and with the table free, Seat opens the party's own
+        self.press(svc, "/press/seat", RES, "R1")
+        self.assertEqual((shop.res["R1"]["check_name"], shop.res["R1"]["app_note"]), ("CHK-0001", ""))
+
+    def test_s14c_a_phones_first_order_in_the_same_second_leaves_one_check(self):
+        shop = fs.FakeTenant([fs.booking("R1", "19:00:00", party=10)])
+        svc, real = self.svc(shop), shop.call
+
+        def call(verb, body=None, query=None):
+            if verb == "check_open" and not shop.checks:         # after the floor was read, before the check opens
+                shop.checks.append({"check": "CHK-0900", "place": fs.T12, "source": "guest_ordering", "covers": 4, "opened_at": "2026-10-29 19:00:00"})
+            return real(verb, body, query)
+        shop.call = call
+        self.assertEqual(self.said(self.press(svc, "/press/seat", RES, "R1")), "Not seated: a check was opened at Table 12 just now. Press Seat again.")
+        self.assertEqual((len(shop.checks), shop.res["R1"]["seat_key"], shop.res["R1"]["status"]), (1, "", "Booked"))
+        self.press(svc, "/press/seat", RES, "R1")
+        self.press(svc, "/press/seat", RES, "R1")
+        self.assertEqual((shop.res["R1"]["status"], shop.res["R1"]["check_name"]), ("Seated", "CHK-0900"))
+
+    def test_s14d_a_check_paid_or_moved_since_the_floor_was_read_is_left(self):
+        for now in ({"status": "closed"}, {"place": fs.T14}):
+            shop = self.phones(("CHK-0900", 8, {}))
+            real = shop.call
+            shop.call = lambda verb, body=None, query=None, now=now, real=real: {**real(verb, body, query), **(now if verb == "check_get" else {})}
+            self.assertIn("has an open check", self.said(self.press(self.svc(shop), "/press/seat", RES, "R1")))
+            self.assertEqual(shop.res["R1"]["app_note"], "")
 
     def test_s15_any_other_open_check_still_refuses(self):
         for what, shop in (("a till's", self.phones(("C1", 8, {"source": "till"}))), ("the last party's", self.phones(("C1", 31, {}))), ("two", self.phones(("C1", 8, {}), ("C2", 5, {}))),
@@ -332,6 +371,7 @@ class ServiceTest(unittest.TestCase):
                              open_checks=[{"check": "CHK-0900", "place": fs.T12, "source": "guest_ordering", "covers": 2, "opened_at": "2026-10-29 22:55:00"}])
         svc = self.svc(shop)
         svc.now = lambda: datetime.datetime(2026, 10, 29, 23, 0, tzinfo=datetime.timezone.utc).timestamp()     # the site keeps UTC
+        self.press(svc, "/press/seat", WAIT, "W1")
         out = self.press(svc, "/press/seat", WAIT, "W1")
         self.assertEqual((shop.wait["W1"]["status"], shop.wait["W1"]["check_name"]), ("Seated", "CHK-0900"))
         self.assertIn("opened from a phone at 18:55.", self.said(out))

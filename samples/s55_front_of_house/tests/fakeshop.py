@@ -172,7 +172,7 @@ class FakeTenant:
         if verb == "check_get":
             if self.check_refuse:
                 raise app.TenantError(f"{verb} -> HTTP {self.check_refuse}", self.check_refuse, "PermissionError")
-            return dict(next(c for c in self.checks if c["check"] == query["check"]))
+            return {**next(c for c in self.checks if c["check"] == query["check"]), "status": "open"}      # the check's own state, not its table's
         if verb != "check_open":
             raise app.TenantError("404", 404)
         if self.door_refuse:
@@ -185,6 +185,8 @@ class FakeTenant:
             if first_args != args:
                 raise app.TenantError(f"{verb} -> HTTP 417", 417, "CheckRequestError",
                                       "That key was already used for another request.")
+        elif body.get("only_if_free") and any(c["place"] == body["place"] for c in self.checks):
+            raise app.TenantError(f"{verb} -> HTTP 417", 417, "PlaceTakenError", "That table has an open check.")
         else:
             check = {"check": f"CHK-{next(self.n):04d}", "version": 1, "status": "open", "store": body["store"],
                      "place": body.get("place"), "covers": body.get("covers"), "lines": []}
