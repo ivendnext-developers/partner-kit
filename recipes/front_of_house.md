@@ -20,8 +20,8 @@ A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order
 
 | | |
 |---|---|
-| A reservation after **Book**: the table reserved from 20:00 to 21:30 for 4 | ![A booking after Book on a demo site](../samples/s55_front_of_house/screenshots/02_booked.png) |
-| A second booking for the same table, refused, naming the first | ![A clashing booking refused](../samples/s55_front_of_house/screenshots/03_refused.png) |
+| A reservation after **Book**: *Booked*, its time and table read-only | ![A booking after Book on a demo site](../samples/s55_front_of_house/screenshots/02_booked.png) |
+| A second booking for the same table, refused: *What the app says* names the first | ![A clashing booking refused](../samples/s55_front_of_house/screenshots/03_refused.png) |
 | After **Seat**: the booking seated, its check open on the till | ![A booking after Seat](../samples/s55_front_of_house/screenshots/04_seated.png) |
 | The till's floor: the seated party's table, its check open with the party's size | ![The till's floor on a counter screen](../samples/s55_front_of_house/screenshots/05_floor_counter.png) |
 | The waiting list: walk-ins in the order added; **Table ready** sends the guest an SMS; **Seat** | walked on the program bench (no SMS provider on the demo site) |
