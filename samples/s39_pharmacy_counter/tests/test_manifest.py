@@ -330,6 +330,8 @@ class ManifestTest(unittest.TestCase):
         kind = DT[f"{P} Pharmacist"]
         (user,) = [f for f in kind["fields"] if f["fieldname"] == "user"]
         self.assertEqual((kind["autoname"], kind["title_field"], user["unique"]), ("field:user", "full_name", 1))     # the type as first listed; still one record a user
+        (name,) = [f for f in kind["fields"] if f["fieldname"] == "full_name"]
+        self.assertEqual((name["fetch_from"], name["fetch_if_empty"]), ("user.full_name", 1))                         # never headed by a number
 
     def test_each_record_type_opens_its_help(self):
         own = {d["name"] for d in MANIFEST["doctypes"] if not d.get("istable")}

@@ -355,6 +355,8 @@
      "fieldname": "full_name",
      "fieldtype": "Data",
      "label": "Name",
+     "fetch_from": "user.full_name",
+     "fetch_if_empty": 1,
      "in_list_view": 1
     },
     {

@@ -20,9 +20,10 @@ the state, so the service that answers presses keeps nothing.
 1. **Declare, in your manifest** (`samples/s39_pharmacy_counter/manifest.json`):
    - **record types the retailer fills:**
      - `<PREFIX> Drug Schedule`: one class per axis, or a limit added to a class, with its rules as fields;
-     - `<PREFIX> Pharmacist`: user (a **Link** to *User*, unique), license, *valid until*. Number these records (in `property_setters`
-       an `autoname` of `format:PHARMACIST-{#####}`; in the sample the type still says `field:user`, because an update cannot change
-       what a type was first installed with, and the setter wins), and find a pharmacist by *User*, never by the record's name: a
+     - `<PREFIX> Pharmacist`: user (a **Link** to *User*, unique), license, *valid until*. Number these records and head them
+       with the person's name (`"title_field": "full_name"`, filled from the user where it is left blank, and in `property_setters`
+       an `autoname` of `format:PHARMACIST-{#####}`; the sample was listed with `field:user` on the type, which an update cannot
+       change, and the setter wins; a new app puts the `format:` on the type itself), and find a pharmacist by *User*, never by the record's name: a
        record type named by a field writes its own name back into that field at each save, so after a user is renamed, the next
        save would take the pharmacist off the list;
      - `<PREFIX> Prescription`, with an item table;
