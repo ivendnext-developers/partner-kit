@@ -40,6 +40,8 @@ class Manifest(unittest.TestCase):
         self.assertEqual((cash["filters"], cash["add_total_row"]), ([["status", "!=", "Netted"]], 1))
         can = {d["name"].split()[-1]: [p["role"] for p in d["permissions"] if p["delete"]] for d in MANIFEST["doctypes"]}
         self.assertEqual({k: v for k, v in can.items() if v}, {"Member": ["System Manager"]})
+        held = next(f for d in MANIFEST["doctypes"] for f in d["fields"] if f["fieldname"] == "group_held")
+        self.assertEqual(held["depends_on"], "group_held")              # its words would stand under an empty box on every other member
         self.assertIn({"doc_type": "PP LYL Member", "property": "autoname", "property_type": "Data", "value": "prompt"}, MANIFEST["property_setters"])
 
     def test_the_tiers_the_settings_and_the_roles_rights_are_the_manifests(self):

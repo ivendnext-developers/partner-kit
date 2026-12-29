@@ -61,6 +61,8 @@ def answer(t, context: dict) -> dict:
     sale = sales.read_sale(t, context.get("invoice") or "", s)
     if not sale:
         return NONE
+    if sales.swapped_from(t, sale):  # an exchange earns with the sale it began with, which this line cannot say in a few words
+        return NONE
     group = context.get("customer_group") or sale.get("customer_group")
     if group is None and sale.get("customer"):
         group = (t.row("Customer", sale["customer"], ["customer_group"]) or {}).get("customer_group")

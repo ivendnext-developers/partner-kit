@@ -94,6 +94,7 @@ import testcall  # noqa: E402
 SETTINGS_TTL, SETTINGS_STALE, READ_TIMEOUT = 60, 600, 1.0   # each step of the read inside the scan's 1.5 s (per step, not a wall clock)
 WALK_TTL = 60                                 # the store's walk-in names, kept a minute
 SCAN_BUDGET, EXPIRY_TTL, EXPIRY_MAX = 1.0, 86400, 5000       # the shelf-life answer's whole time; a batch's expiry, kept a day
+NAME_BUDGET = 0.7                             # how long a scan's question waits for its item's name, from the call's arrival
 PRICE_FIELDS = ["item_code", "uom", "price_list_rate", "currency", "valid_from", "valid_upto", "packing_unit"]
 ZONE = "custom_mpos_time_zone"                # the store's time zone on its Warehouse (*Time Zone*); blank: a price's dates are read in UTC
 PRICE_CHUNK = 2000                            # the item codes' bytes per read, as sent (a request line stays under 4 KB)
@@ -334,7 +335,7 @@ READS = {"limits": read_limits, "updated": read_updated, "sizes": read_sizes, "u
 class Service:
     def __init__(self, conf: dict, store=None, reader=read_settings, clock=time.monotonic,
                  batches=read_batches, expiry=read_expiry, prices=read_lowest, now=utc_now, zone=read_zone, walk=read_walk_in,
-                 reads=None):
+                 reads=None, called=read_field):
         self.prefix = (conf.get("TGR_PREFIX") or "PP TGR").strip()
         self.app = oneshop.value(conf, oneshop.MANY)
         self.reader, self.clock, self.cache, self.lock = reader, clock, {}, threading.Lock()
@@ -344,6 +345,7 @@ class Service:
         self.walk, self.walk_cache = walk, {}
         self.reads = {**READS, **(reads or {})}         # *Limit per customer*'s reads
         self.limits_cache, self.units_cache, self.day_cache = {}, {}, {}
+        self.called, self.names = called, {}
         if self.app:                                    # many shops: each connects itself
             self.store = store or shops.open_store(conf)
         else:                                           # one shop, from the settings
@@ -578,6 +580,26 @@ class Service:
         except (ShopUnreadable, ValueError):            # a site that has not updated gives the app no right to a sale
             return lowest[0]
 
+    def item_name(self, name: str, shop: dict | None, item: str) -> str:
+        """The name the cashier knows a scanned item by, kept a day: that one field of it. A site that has not updated since the app reads
+        items refuses it: no name, asked again after ten minutes."""
+        with self.lock:
+            hit = self.names.get((name, item))
+        if hit and self.clock() - hit[0] < EXPIRY_TTL:
+            return hit[1]
+        if not shop:
+            raise KeyRefused("the shop has not handed over its integration user's key")
+        at = self.clock()
+        try:
+            called = self.called(shop["url"], shop["key"], "Item", item, "item_name", READ_TIMEOUT)
+        except KeyRefused:
+            called, at = "", at - EXPIRY_TTL + SETTINGS_STALE
+        with self.lock:
+            if len(self.names) >= EXPIRY_MAX:
+                self.names.clear()
+            self.names[(name, item)] = (at, called)
+        return called
+
     def walk_ins(self, name: str, shop: dict | None, ctx: dict, t0: float) -> tuple[str, str]:
         """The store's walk-in names (``read_walk_in``), kept a minute for each store and POS Profile."""
         store, profile, now = ctx.get("store") or "", ctx.get("pos_profile") or "", self.clock()
@@ -607,7 +629,15 @@ class Service:
             print(json.dumps({"route": "/tgr/check", "walk_in": "unread", "error": type(e).__name__}), flush=True)
             return {"verdict": "allow"}
 
-    def shelf(self, name: str, shop: dict, ctx: dict, t0: float) -> dict:
+    @staticmethod
+    def named(ctx: dict, called, left: float):
+        """Puts the scanned item's name on its line (the till sends its code alone). One not read in time leaves the code."""
+        try:
+            ctx["line"]["item_name"] = called.result(max(0.0, left))
+        except (ShopUnreadable, TooLate):
+            pass
+
+    def shelf(self, name: str, shop: dict, ctx: dict, t0: float, called) -> dict:
         """*Warn of a shorter-dated batch*: read the store's batches and their expiry dates inside SCAN_BUDGET, counted
         from ``t0``; when the shop cannot be read in time the answer is allow (the item goes on, nothing is shown)."""
         def left():
@@ -634,6 +664,7 @@ class Service:
                     dated.append((hit[1], batch))
             if left() <= 0:                         # the answer would come too late to show: never a late warning
                 return {"verdict": "allow"}
+            self.named(ctx, called, 0.0)            # read beside all this, and never waited for
             return guard.on_scan_shelf(ctx, dated)
         except Exception:                           # any failure of the read (an answer of the wrong shape included): a plain allow
             return {"verdict": "allow"}
@@ -675,16 +706,19 @@ class Service:
             return 400, {"error": str(e)}
         if path == "/tgr/check" and ctx["stage"] != "sale" and not guard.sold_lines(ctx):
             return 200, {"verdict": "allow"}            # a plain return sells nothing: no need to read the shop
-        pool = ThreadPoolExecutor(max_workers=1)        # the limits are read beside the settings, for a check alone
+        pool = ThreadPoolExecutor(max_workers=1)        # beside the settings: a check's limits, or the name of a scan's item
         try:
             limits = pool.submit(self.limits, name, shop, t0) if path == "/tgr/check" else None
+            called = pool.submit(self.item_name, name, shop, ctx["line"]["item_code"]) if path == "/tgr/scan" else None
             rules = self.rules(name, shop)
         except ShopUnreadable:
             return 503, {"error": "the shop's settings cannot be read"}
         finally:
             pool.shutdown(wait=False)
         if path == "/tgr/scan" and rules["shelf_warning"]:
-            return 200, self.shelf(name, shop, ctx, t0)
+            return 200, self.shelf(name, shop, ctx, t0, called)
+        if path == "/tgr/scan":
+            self.named(ctx, called, NAME_BUDGET - (self.clock() - t0))
         if path == "/tgr/check":
             refused = guard.refusal(ctx, rules)          # first, and from the settings alone: never lost to a price read
             if refused:
@@ -703,7 +737,7 @@ class Service:
             out = guard.on_check(ctx, rules, lowest, unchecked="Its " + " and ".join(unread) if unread else "")
             if unread:                                   # a large sale still goes to its approval, saying so
                 return (200, out) if out["verdict"] != "allow" else (503, {"error": f"the shop's {' and '.join(unread)} cannot be read"})
-            if out["verdict"] == "allow" and rules["walk_in_question"] and ctx["stage"] == "sale":
+            if out["verdict"] == "allow" and rules["walk_in_question"] and ctx["stage"] == "sale" and not ctx.get("exchange_of"):
                 return 200, self.reminder(name, shop, ctx, rules, t0)     # last: after every refusal and approval
             return 200, out
         return 200, decide(ctx, rules)

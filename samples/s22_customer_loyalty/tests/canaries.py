@@ -32,6 +32,8 @@ CANARIES = [
      "test_service.Renamed.test_a_new_customer_with_the_old_name_joins_and_never_earns_for_the_renamed_one"),
     ("a member record that cannot be saved stops no other", "service/loyalty.py", '            if e.status != 417:\n                raise\n            moved.append', '            if e.status:\n                raise\n            moved.append',
      "test_service.Renamed.test_on_a_site_not_updated_a_renamed_member_due_a_move_stops_nobody_after_it"),
+    ("the words of the tick show with the tick alone", "manifest.json", '     "depends_on": "group_held",\n', "",
+     "test_config.Manifest.test_a_new_install_rounds_to_cents_and_the_report_leaves_netted_rows_out"),
     ("a member record keeps its name", "manifest.json", '{"doc_type": "PP LYL Member", "property": "autoname", "property_type": "Data", "value": "prompt"},', "",
      "test_config.Manifest.test_a_new_install_rounds_to_cents_and_the_report_leaves_netted_rows_out"),
     ("a renamed walk-in customer is found too", "service/loyalty.py", 't.list(MEMBER, [["customer", "in", some]], ["name", "customer"])', 't.list(MEMBER, [["name", "in", some]], ["name", "customer"])',
