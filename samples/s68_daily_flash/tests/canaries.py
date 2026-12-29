@@ -320,6 +320,7 @@ CANARIES = [
     ("another company's store is not this one's", S, '(of.get(r.get("store")), str(', '(next(iter(first)), str(', SD + "test_a_chain_in_its_first_year_counts_the_last_year_it_imported"),
     ("none for the days before the app came", S, "for d in days if d.isoformat() > since}", "for d in days}", SD + "test_no_flash_is_made_for_the_days_before_the_app_came_nor_for_a_day_that_sold"),
     ("a day that sold is not a shut one", S, "        return sorted((bare & last) - now - billed)", "        return sorted(bare & last)", SD + "test_no_flash_is_made_for_the_days_before_the_app_came_nor_for_a_day_that_sold"),
+    ("a day that Desk alone sold is not a shut one", S, "        return sorted((bare & last) - now - billed)", "        return sorted((bare & last) - now)", SD + "test_no_flash_is_made_for_the_days_before_the_app_came_nor_for_a_day_that_sold"),
     ("an order taken last year is no sale", S, 'sales("POS Invoice", sorted(before), [NOT_SOLD, some])', 'sales("POS Invoice", sorted(before), [some])', SD + "test_what_is_no_sale_never_counts_as_last_years"),
     ("a closing's invoice last year is no sale of its own", S, 'sales("Sales Invoice", sorted(before), [*INVOICED, some])', 'sales("Sales Invoice", sorted(before), [some])', SD + "test_what_is_no_sale_never_counts_as_last_years"),
     ("a flash never worked out is taken up again", S, ' or not r.get("worked_out_at"))]', ")]", SD + "test_a_shut_days_flash_never_worked_out_is_worked_out_by_a_later_pass_and_an_approved_one_is_left"),

@@ -97,7 +97,7 @@ A week starts on the **First Day of the Week** in System Settings, which iVendNe
 
 **The same stores** are the flashes' like-for-like lines, so a store counts on each day it sold both this year and last. A day it was shut counts on neither side.
 
-**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts. A day the whole company was shut is the same: its flash is there by itself.
+**A store that was shut** still has its targets, so it reads further behind than it trades. Finance sets the target of each shut day to 0 and works that day out again (an approved flash is reopened first, and mailed again once approved). Do not delete the row: it may hold last year's sales. The whole target goes down by the same amounts. A day the whole company was shut is the same: its flash is there by itself when the company sold a year before.
 
 ## Store notes
 

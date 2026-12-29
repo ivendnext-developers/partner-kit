@@ -132,8 +132,8 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 - **A day the whole company was shut has its flash.** The app made a flash only for a company that sold, so last year's sales on that weekday were left out of the week, the month and the season, and *On last year* read too high. A chain that sold 100.00 every day and was shut on 25 December read +7.1% for December where +3.4% was right. The pass now makes that day's flash when the company sold on last year's same weekday, or imported that day's last year with its targets (`shut_days`).
 - **For days already past:** the first pass after the service is updated makes the flashes of the shut days of the last 35 days, and the weeks and months that hold them are worked out again in that pass. For a day before that, make a *Daily flash* by hand and press **Work out again**.
 - It makes none for a day before the app's first flash, for a day shut in both years, or for a company with no sales in the last 35 days.
-- The shut day's flash is a draft like any other: approve it, or leave it. If a store's target for that day was left in, the store reads behind by it, as for a store shut alone: set it to 0.
-- The help under *Tills not closed* said that a till's sales may still change. They do not: a till's sales count on the day they are finished, whether or not its day is closed.
+- The shut day's flash is a draft like any other, and its summary says *Nothing was sold this day*: approve it, or leave it. A target left in for that day now counts against its store, as for a store shut alone: set it to 0, then press **Work out again** on that day's flash.
+- The help under *Tills not closed* said that a till's sales may still change. Closing a till does not change them: a sale counts on the day it reaches iVendNext, whether or not the till's day is closed.
 - **Print** opens the flash's own sheet, with no format to choose.
 - No new right. In a copy of S68, take `service/app.py`, `app.json` and `manifest.json`.
 

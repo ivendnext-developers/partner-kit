@@ -987,9 +987,12 @@ class Service:
             if kept is None:                # which ingredients are stocked, and what goes into one that is not
                 kept = self.parts(door, site, {item})
                 self._keep(self._boms, (site, "parts", make[item]["name"]), kept)
-            se, why = self._post(door, pst.manufacture(pst.text(settings.get("company")), counter["warehouse"],
-                                                       s["name"], req or "", worker, make[item], qty,
-                                                       pst.text(stocked[item].get("stock_uom")), *kept), site=site)
+            try:
+                entry = pst.manufacture(pst.text(settings.get("company")), counter["warehouse"], s["name"], req or "", worker, make[item], qty,
+                                        pst.text(stocked[item].get("stock_uom")), *kept)
+            except pst.RecipeError:         # unstocked parts nested too deep: iVendNext would refuse the entry too
+                return _refused("engine", item=stocked[item].get("item_name") or item)
+            se, why = self._post(door, entry, site=site)
             if why == "short":              # name the ingredient the counter is short of
                 part = self._short_part(door, counter["warehouse"], make[item], qty, *kept)
                 if part:
@@ -1304,10 +1307,6 @@ class Service:
         summary = (f"{self.site_day(door, site, day)} at {counter['name']}: {len(lines)} item{'' if len(lines) == 1 else 's'}; "
                    f"the plan is the average sold or handed over on the last {f'{len(days)} ' if len(days) > 1 else ''}{day.strftime('%A')}"
                    f"{'s' if len(days) > 1 else ''}{' the store was open' if shut or len(days) < pst.WEEKS else ''}.")
-        if shut:
-            named = [self.site_day(door, site, d) for d in reversed(shut)]
-            summary += (f" Nothing was sold there on {', '.join(named[:-1])}{' and ' if named[1:] else ''}{named[-1]}, so "
-                        f"{'that day is' if not named[1:] else 'those days are'} passed over.")
         if not mine and counter["orders"]:
             summary += " No item of this counter has a recipe, so nothing is planned."
         elif not mine:
@@ -1321,6 +1320,10 @@ class Service:
             summary += (" The day's orders could not be read: press again to see them." if due is None else
                         " Ordered is what customers have ordered for this day. The requisition does not add it."
                         + (" A usual day's orders are already in the plan." if sold else ""))
+        if shut:                        # last: a press answer is cut at 280 characters, and the day keeps the whole
+            named = [self.site_day(door, site, d) for d in reversed(shut)]
+            summary += (f" Nothing was sold there on {', '.join(named[:-1])}{' and ' if named[1:] else ''}{named[-1]}, so "
+                        f"{'that day is' if not named[1:] else 'those days are'} passed over.")
         if stop and stop():
             return None
         try:

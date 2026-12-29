@@ -809,7 +809,7 @@
      "label": "Tills not closed",
      "options": "PP FLS Open Till",
      "read_only": 1,
-     "description": "Till days still open, or closed with a closing still queued or failed. Their sales of the day are in the flash already."
+     "description": "Till days still open, or closed with a closing still queued or failed. Closing them does not change the sales here."
     },
     {
      "fieldname": "section_tills",

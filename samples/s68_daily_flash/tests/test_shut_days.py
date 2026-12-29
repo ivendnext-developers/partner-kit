@@ -96,7 +96,7 @@ class ShutDays(unittest.TestCase):
         f = self.held()["2026-12-25"]
         self.assertEqual((f["sales"], f["last_year"], f["vs_last_year"], f["stores"], f["workflow_state"] if "workflow_state" in f else None), (0, 100.0, -100.0, 0, None))
         self.assertEqual([(x["store"], x["sales"], x["last_year"], x["like_for_like"]) for x in f["store_lines"]], [(STORE, 0, 100.0, 0)])
-        self.assertEqual(f["summary"], "Sales 0.00 USD in 0 stores: -100% on last year. Every till was closed.")
+        self.assertEqual(f["summary"], "Nothing was sold this day: -100% on last year. Every till was closed.")
         p = self.s.t[fls.PERIOD]
         week, month = p[f"Week of 21 Dec 2026-{CO}"], p[f"December 2026-{CO}"]
         self.assertEqual([(x["sales"], x["last_year"], x["vs_last_year"], x["days_held"]) for x in (week, month)], [(600, 600, "+0.0%", 7), (3000, 2900, "+3.4%", 31)])
@@ -144,7 +144,8 @@ class ShutDays(unittest.TestCase):
         self.assertEqual(len(self.held()), 11)          # none for the 22nd, which imported nothing, nor for the 23rd, another company's store
 
     def test_no_flash_is_made_for_the_days_before_the_app_came_nor_for_a_day_that_sold(self):
-        self.trade(D(2026, 12, 14), D(2026, 12, 28), shut={D(2026, 12, 18)})
+        self.trade(D(2026, 12, 14), D(2026, 12, 28), shut={D(2026, 12, 18), D(2026, 12, 22)})
+        self.s.sale(D(2026, 12, 22), doctype="Sales Invoice")            # that day Desk alone sold
         self.pass_on(D(2026, 12, 21))                   # the first pass after the install: the 20th alone
         self.assertEqual(set(self.held()), {"2026-12-20"})
         self.pass_on(D(2026, 12, 24))                   # the service was away for two days that sold: finance makes those, as before
