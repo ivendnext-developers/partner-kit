@@ -261,6 +261,31 @@ class SoldMeanwhileTest(Chain):
                 self.assertEqual(self.line("Store A")["note"], f"None left on {DAY}. agreed by phone")
                 self.assertEqual(self.of("Store A")["actions_made"], 1)
 
+    def test_what_customers_ordered_is_listed_nowhere_and_leaves_with_no_draft(self):
+        self.shop.bins[("DRILL", "Store A")] = {"actual_qty": 30, "reserved_qty": 4}      # 4 of the 30 are ordered and not collected
+        self.reviewed()
+        self.assertEqual((self.line("Store A")["stock"], self.line("Store A")["aged_qty"]), (30, 26))
+        self.assertEqual(self.line("Store B")["aged_qty"], 60)
+        self.line("Store A").update(treatment=ags.WRITE_OFF, qty=30)                       # typed over it: every one of them
+        self.shop.bins[("DRILL", "Store A")]["reserved_qty"] = 6                           # two more ordered since
+        self.approve("Store A")
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.drafts(), {("Store A", None, "DRILL"): 24})
+        self.assertEqual(self.actions()["Store A"]["note"], f"30 approved, 24 in stock on {DAY} besides what customers have ordered.")
+
+    def test_a_review_approved_late_gives_its_lines_a_new_date(self):
+        self.reviewed()
+        self.line("Store A").update(treatment=ags.MARK_DOWN, act_by="2025-12-02")          # decided, then left waiting for two weeks
+        self.line("Store B").update(treatment=ags.KEEP, act_by="2025-12-10")
+        self.line("Store C").update(treatment=ags.MARK_DOWN, act_by="2025-12-20")
+        self.approve("Store A", "Store B", "Store C")
+        self.svc.pass_site(self.shop)
+        self.assertEqual({s: (a["act_by"], a.get("late") or 0) for s, a in self.actions().items()}, {"Store A": ("2025-12-30", 0), "Store C": ("2025-12-20", 0)})
+        self.assertEqual([self.line(s)["act_by"] for s in ("Store A", "Store B", "Store C")], ["2025-12-30", "2025-12-30", "2025-12-20"])
+        self.assertEqual(next(t["date"] for t in self.shop.all("ToDo").values() if t["reference_name"] == self.actions()["Store A"]["name"]), "2025-12-30")
+        self.reviewed()                                                                    # the Keep holds: Store B is asked nothing
+        self.assertEqual([r["store"] for r in self.shop.all(ags.REVIEW).values() if r["workflow_state"] == ags.R_DRAFT], [])
+
     def test_a_pass_that_got_no_answer_makes_no_second_draft(self):
         real, sent = self.shop.insert, []
 
@@ -326,6 +351,24 @@ class SoldMeanwhileTest(Chain):
         self.assertEqual(self.of("Store A")["actions_made"], 0)
         self.svc.pass_site(self.shop)
         self.assertEqual((len(self.shop.all("Stock Entry")), len({a["draft"] for a in self.shop.all(ags.ACTION).values()}), len(self.shop.all(ags.ACTION))), (1, 1, 2))
+
+
+class LostRightTest(Chain):
+    def test_without_read_on_item_the_night_goes_on_and_no_value_is_written_over(self):
+        self.shop.prices = [{"item_code": "DRILL", "uom": "Nos", "price_list_rate": 40, "price_list": "Retail", "currency": "USD", "valid_from": "2025-01-01"}]
+        self.shop.stores["Store A"]["custom_selling_price_list"] = "Retail"
+        self.shop.tills[0]["selling_price_list"] = "Retail"
+        self.reviewed()
+        was = self.line("Store A")["value"]
+        whole = self.shop.rows
+
+        def names_alone(doctype, *a, **k):                                    # what the door says of a list whose fields did not come
+            if doctype == "Item":
+                raise app.TenantError("GET Item -> no stock_uom: the app's role may not read it", 403)
+            return whole(doctype, *a, **k)
+        self.shop.rows = names_alone
+        out = self.reviewed()
+        self.assertEqual((was > 0, self.line("Store A")["value"], out["failed"]), (True, was, 0))
 
 
 class SentBackTest(Chain):
@@ -456,6 +499,7 @@ class AddressTest(Chain):
         self.svc.acting(door, 3, [["store", "=", "A store with a long name in a long street - Co"]])
         self.svc.blanks(door, {f"IVN-AGS-{i:05d}" for i in range(300)})
         self.svc.on_hand(door, "A store with a long name in a long street - Co", [dict(w[2], treatment=ags.TRANSFER) for w in lines])
+        self.svc.ordered(door, [f"A store with a long name in a long street {i} - Co" for i in range(200)])
         self.svc.drafts_submitted(door, True)
         self.assertEqual(set(longest) >= {"Stock Ledger Entry", "Bin", "Item", "Item Price", ags.REVIEW}, True, longest)
         self.assertLess(max(longest.values()), 4094, longest)

@@ -64,6 +64,7 @@ SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
 sys.path.insert(0, SAMPLE)
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
+import asked  # noqa: E402
 import function  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
@@ -153,7 +154,10 @@ class Tenant:
             query["order_by"] = order_by
         if group_by:
             query["group_by"] = group_by
-        return [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        got = [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
+        if gone := asked.left_out(got, fields):          # a right the app has lost, never "no price", "no unit" or "no store"
+            raise TenantError(f"GET {doctype} -> no {gone[0]}: the app's role may not read it", 403)
+        return got
 
     def insert(self, doctype: str, body: dict) -> dict:
         return self._data("POST", doctype, body)
@@ -363,6 +367,8 @@ class Service:
         for st, item in skip:
             left_off.setdefault(st, set()).add(item)
 
+        ordered = self.ordered(door, stores)
+
         def read(store):
             """The store's draft review and its lines for today; or why there are none."""
             def run():
@@ -378,7 +384,7 @@ class Service:
                             return "later"
                         runs[d] = door.report("Stock Ageing", {"company": stores[store]["company"], "to_date": today.isoformat(),
                                                                "warehouse": store, "range": str(d)})
-                    fresh = ags.candidates(runs, days, left_off.get(store) or set(), going.get(store))
+                    fresh = ags.candidates(runs, days, left_off.get(store) or set(), going.get(store), ordered.get(store))
                     doc = door.doc(ags.REVIEW, own[0]["name"]) if own else {}
                     first = new and bool(doc) and not doc.get("quantity_rule")
                     return doc, ags.refresh(doc.get("lines") or [], fresh, today, new, first), first
@@ -680,16 +686,30 @@ class Service:
         door.update(ags.REVIEW, name, {"lines": doc["lines"], "modified": doc["modified"], **head})   # refused if someone just saved it
         return 1
 
-    def on_hand(self, door, store: str, lines: list) -> dict | None:
-        """{item: the store's stock now} for the lines a draft is made for; None where the site refuses the read."""
+    def ordered(self, door, stores) -> dict:
+        """{store: {item: units}} that customers have ordered from the store and not had yet: still on its shelf, and not the
+        store's to send away. None where the site refuses the read (0.1.0 asked for no right to it)."""
+        out: dict = {}
         try:
-            return {b["item_code"]: ags.num(b.get("actual_qty")) for b in self.batched(lambda b: door.rows(
-                "Bin", ["item_code", "actual_qty"], [["warehouse", "=", store], ["item_code", "in", b]]),
-                [ln["item"] for ln in lines if ln.get("treatment") in (ags.TRANSFER, ags.WRITE_OFF)])}
+            for b in self.batched(lambda b: door.rows("Bin", ["item_code", "warehouse", "reserved_qty"],
+                                                      [["warehouse", "in", b], ["reserved_qty", ">", 0]]), stores):
+                out.setdefault(b["warehouse"], {})[b["item_code"]] = ags.num(b["reserved_qty"])
         except TenantError as e:
             if e.code not in REFUSED:
                 raise
-            return None
+        return out
+
+    def on_hand(self, door, store: str, lines: list) -> tuple:
+        """({item: the store's stock now}, {item: what customers have ordered of it}) for the lines a draft is made for; the
+        first is None where the site refuses the read."""
+        try:
+            rows = self.batched(lambda b: door.rows("Bin", ["item_code", "actual_qty", "reserved_qty"], [["warehouse", "=", store], ["item_code", "in", b]]),
+                                [ln["item"] for ln in lines if ln.get("treatment") in (ags.TRANSFER, ags.WRITE_OFF)])
+        except TenantError as e:
+            if e.code not in REFUSED:
+                raise
+            return None, {}
+        return ({b["item_code"]: ags.num(b.get("actual_qty")) for b in rows}, {b["item_code"]: max(0.0, ags.num(b.get("reserved_qty"))) for b in rows})
 
     def act_on(self, door, name: str, stores: dict, today: datetime.date, out: dict, new: bool) -> None:
         """One approved review: its actions, their to-dos and its drafts, each made once; then marked done. The stock may
@@ -708,9 +728,11 @@ class Service:
             if not a["gone"]:                  # the rest of a part move: another draft takes its share of the same stock
                 ags.add(going, a["item"], ags.num(a.get("qty")))
         company = s.get("company") or doc.get("company") or ""
+        late = ags.due_again(doc.get("lines") or [], today)
+        stock, ordered = self.on_hand(door, doc["store"], doc.get("lines") or []) if new else (None, {})
         whole = dict(doc, lines=ags.parts([dict(ln) for ln in doc.get("lines") or []])) if new else doc
         wanted, gone = ags.actions_of(whole, owner, blanks=bool(new), day=f"{today.day} {today:%b %Y}", going=going, approver=approver,
-                                      stock=self.on_hand(door, doc["store"], doc.get("lines") or []) if new else None)
+                                      stock=stock, ordered=ordered)
         for a in wanted:                       # made on an earlier pass that did not finish: as it was made
             a["qty"] = ags.num((have.get(a["line"]) or a)["qty"])
             a["company"] = company
@@ -748,7 +770,7 @@ class Service:
             if blank or not doc.get("currency") or any(ags.stale(ln) for ln in lines):
                 head = self.valued(door, dict(doc, lines=lines), today)
         # dated the day it was approved: one a store sat on for weeks is among this week's decisions
-        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, "review_date": today.isoformat(), **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank else {})})
+        door.update(ags.REVIEW, doc["name"], {"actions_made": 1, "review_date": today.isoformat(), **head, **({"lines": lines, "modified": doc["modified"]} if gone or head or blank or late else {})})
 
     def unfill(self, door, name: str) -> None:
         """A review sent back: the quantities the app wrote in are 0 again, so a line given another treatment is worked out anew."""

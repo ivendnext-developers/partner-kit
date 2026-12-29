@@ -20,6 +20,7 @@ import hmac
 import time
 
 TASK = "PP PCK Pick Task"
+BODY_MAX = 280        # the most a Desk message holds
 SKEW_S = 300          # a request stamped further than this from our clock is refused (a replay window, not a clock)
 
 
@@ -57,13 +58,19 @@ def context_of(body: dict) -> dict:
     return ctx
 
 
+def left(row: dict) -> int:
+    """What is still to pick of an order line, in thousandths: what Desk's own delivery note would take. A line the
+    supplier sends straight to the customer is never in the store. A site on 0.2 sends neither field: the whole line."""
+    return 0 if row.get("delivered_by_supplier") else max(0, (row.get("qty") or 0) - (row.get("delivered_qty") or 0))
+
+
 def plan(record: dict, inputs: dict, key: str) -> dict:
-    """The pick task for one Sales Order: its lines ordered by warehouse, then item. Quantities arrive in
+    """The pick task for one Sales Order: what is left to deliver, ordered by warehouse, then item. Quantities arrive in
     THOUSANDTHS (an integer, the extension points' one rule), so 2.5 units arrive as 2500."""
     f = record["fields"]
-    rows = sorted(f.get("items") or [], key=lambda r: (r.get("warehouse") or f.get("set_warehouse") or "",
-                                                     r.get("item_code") or ""))
-    lines = [{"item_code": r["item_code"], "item_name": r.get("item_name"), "qty": (r.get("qty") or 0) / 1000,
+    rows = sorted((r for r in f.get("items") or [] if left(r)),
+                  key=lambda r: (r.get("warehouse") or f.get("set_warehouse") or "", r.get("item_code") or ""))
+    lines = [{"item_code": r["item_code"], "item_name": r.get("item_name"), "qty": left(r) / 1000,
               "uom": r.get("uom"), "warehouse": r.get("warehouse") or f.get("set_warehouse"), "stop": i + 1}
              for i, r in enumerate(rows)]
     return {"doctype": TASK, "sales_order": record["name"], "customer": f.get("customer"),
@@ -77,10 +84,25 @@ def summary(tasks: list[dict]) -> str:
     return f"{lines} line{'s' if lines != 1 else ''} across {places} warehouse{'s' if places != 1 else ''}"
 
 
-def answer(tasks: list[dict], names: list[str]) -> dict:
+def named(names: list[str]) -> str:
+    """The first two names, and how many more: Desk's message holds 280 characters."""
+    return ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+
+
+def answer(tasks: list[dict], names: list[str], already: dict | None = None, nothing: list[str] | None = None) -> dict:
     """The reply. One order: the message, then its task opens. Several (the list's bulk press): the message only.
-    The message names no one: the person who pressed chose the picker in the dialog."""
-    if len(tasks) > 1:
-        return {"message": {"title": f"{len(tasks)} routes assigned", "body": f"{summary(tasks)}.", "level": "success"}}
-    msg = {"title": "Route assigned", "body": f"{summary(tasks)}.", "level": "success"}
-    return {"message": msg, "open_record": {"doctype": TASK, "name": names[0]}}
+    The message names no one: the person who pressed chose the picker in the dialog. ``already``: {an order: its other
+    task, still open}; ``nothing``: the orders with nothing left to pick, for which no task was made."""
+    already, nothing = already or {}, nothing or []
+    said = [f"{summary(tasks)}."] if tasks else []
+    if nothing:
+        said.append(f"Nothing to pick on {named(nothing)} (delivered, or the supplier's): no task.")
+    if len(already) == 1:
+        (order, task), = already.items()
+        said.append(f"{order} has another open task, {task}. Set the spare one to Picked, or goods may be picked twice.")
+    elif already:
+        said.append(f"Already had an open task: {named(list(already))}. Set the spare ones to Picked, or goods may be picked twice.")
+    title = "Nothing to pick" if not tasks else "Route assigned" if len(tasks) == 1 else f"{len(tasks)} routes assigned"
+    body = " ".join(said)
+    out = {"message": {"title": title, "body": body if len(body) <= BODY_MAX else body[:BODY_MAX - 1] + "…", "level": "warning" if already or nothing else "success"}}
+    return {**out, "open_record": {"doctype": TASK, "name": names[0]}} if len(tasks) == 1 and not nothing else out

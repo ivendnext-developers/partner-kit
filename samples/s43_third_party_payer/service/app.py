@@ -106,7 +106,8 @@ LINK = "custom_mpos_payer_record"
 DOOR = {"payer": "payer_code", "plan": "plan", "member": "member", "claim_ref": "claim_ref",
         "prescription": "prescription", "prescriber": "prescriber", "prescriber_licence": "prescriber_licence",
         "line_payer": "payer_share", "line_patient": "patient_share", "line_qty": "covered_qty", "line_gtin": "gtin",
-        "line_back": "back", "journal": "journal"}
+        "line_back": "back", "journal": "journal", "payer_customer": "payer_customer", "member_label": "member_label",
+        "service": "subscription"}
 # the till's line details on a sale (one row per detail, naming its line by position): the counter-rules app's *Dose*,
 # typed on the line for the dispensing label, and a *Frequency* where the store made one
 LINE_DETAILS, DOSE, FREQUENCY = "custom_pos_invoice_transaction_item_attribute", "Dose", "Frequency"
@@ -121,9 +122,9 @@ PAYER_FIELDS = ["name", "title", "customer", "active", "valid_from", "valid_to",
 FIELDS_OF_PLAN = ["name", "title", "payer", "active", "valid_from", "valid_to", "price_list", "covers", "formulary", "copay_percent",
                "invoice_upper_limit", "max_patient_amount", "discount_order", "copay_order", "no_partial_refund", "promotions_apply"]
 COVER_FIELDS = ["name", "customer", "plan", "active", "valid_from", "valid_to"]         # a member, as a press of *Payer* reads it
-MEMBER_FIELDS = [*COVER_FIELDS, "member_number", "card_serial", "policy_number"]        # and as a claim does
+MEMBER_FIELDS = [*COVER_FIELDS, "payer", "member_number", "card_serial", "policy_number"]       # and as a claim does
 FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "max_qty"]
-RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber", "prescriber_licence", "journal")]
+RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber", "prescriber_licence", "journal", "payer_customer", "member_label", "service")]
 RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
 # the app's own records that this service writes back, by every field it uses. A save clears a line's field that is sent without
 # its value, so a field you add to a claim's or a remittance's lines goes here too (test_manifest.py holds both lists).
@@ -587,14 +588,14 @@ class Service:
                 "customer": doc.get("customer"), "is_return": int(doc.get("is_return") or 0),
                 "lines": lines,
                 **{k: rec.get(DOOR[k]) for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber",
-                                                 "prescriber_licence")}}
+                                                 "prescriber_licence", "payer_customer", "member_label", "service")}}
 
     def build_claims(self, shop) -> dict:
         """One press: the feed's events, each handled once (a claim's name is its reference, so a second insert is a
         duplicate the shop refuses), then marked done."""
-        t0, made, reduced, skipped, failed = time.monotonic(), 0, 0, 0, 0
-        ours = {r["name"] for r in self._list(shop, self.dt("Payer"), ["name"])}
-        page, more = None, False
+        t0, made, reduced, skipped, failed, bare = time.monotonic(), 0, 0, 0, [], []
+        ours = {r["name"]: r["customer"] for r in self._list(shop, self.dt("Payer"), ["name", "customer"])}
+        page, more, seen = None, False, {}
         while True:
             got = self.api.feed(shop["url"], shop["key"], "events", {"limit": FEED_PAGE} | ({"page": page} if page
                                                                                               else {}))
@@ -609,19 +610,27 @@ class Service:
                 doctype = SALES.get(ev.get("event"))
                 try:
                     if doctype and ev.get("doc_type") == doctype and (doctype, ev.get("doc_name")) in payer_legs:
-                        r = self.handle_sale(shop, doctype, ev.get("doc_name"), ours)
-                        made, reduced, skipped = made + (r == "made"), reduced + (r == "reduced"), skipped + (r == "-")
+                        r = self.handle_sale(shop, doctype, ev.get("doc_name"), ours, seen)
+                        made, reduced, skipped = made + (r in ("made", "bare")), reduced + (r == "reduced"), skipped + (r == "-")
+                        bare += [ev.get("doc_name")] * (r == "bare")
                     done.append(ev["id"])
                 except (ShopUnreadable, KeyError, ValueError) as e:
-                    failed += 1
+                    failed.append(str(ev.get("doc_name")))
                     self.api.feed(shop["url"], shop["key"], "failed", {"id": ev.get("id"), "error": type(e).__name__})
-            self.api.feed(shop["url"], shop["key"], "done", {"ids": done})
+            if done:                                    # the feed refuses an empty list, and the press with it
+                self.api.feed(shop["url"], shop["key"], "done", {"ids": done})
             more = more or bool(page and time.monotonic() - t0 >= PRESS_BY)
             if more or not page:
                 break
-        return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": failed, "more": more,
-                "text": f"{made} claims made, {reduced} reduced by returns, {failed} failed."
-                        + (" More sales are waiting: press again." if more else "")}
+
+        def some(names):                                # two at most: the Desk's window takes 280 characters
+            names = [*dict.fromkeys(names)]
+            return ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+        return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": len(failed), "more": more,
+                "text": (f"{made} claims made, {reduced} reduced by returns, {len(failed)} failed."
+                        + (" More sales are waiting: press again." if more else "")
+                        + (f" Will be tried again: {some(failed)}." if failed else "")
+                        + (f" Plan member gone, so no member number on the claim of {some(bare)}." if bare else ""))[:280]}
 
     def payer_legs(self, shop, events) -> set:
         """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
@@ -649,13 +658,53 @@ class Service:
         return dict({f: got[0].get(f) for f in SALE_FIELDS + ["is_consolidated"] * desk}, **{LINE_DETAILS: said},
                     items=sorted((i for i in items if i["idx"]), key=lambda i: i["idx"])) if got else {}
 
-    def handle_sale(self, shop, doctype, name, ours) -> str:
+    def our_service(self, shop, seen) -> str:
+        """The payer service that answers for this app, as the site names it on the newest claim's sale, or "" before the first claim.
+        ``seen`` keeps it for one press."""
+        if not seen.get("service"):
+            for c in self._list(shop, self.dt("Claim"), ["sale_doctype", "sale"], limit=1, order="creation desc"):
+                got = self._list(shop, RECORD, [DOOR["service"]], [["sale_doctype", "=", c["sale_doctype"]], ["sale", "=", c["sale"]]])
+                seen["service"] = got[0][DOOR["service"]] if got else ""
+        return seen.get("service") or ""
+
+    def our_payer(self, shop, sale, ours, member, seen) -> str:
+        """The sale's payer by its code today, or "" for another service's sale. Another service on the site may bill the same insurer, by
+        the same code too, so a sale is this app's when its member is, or when this app's payer service answered it. A payer whose code
+        was changed since is found by its customer record. What cannot be told is an error: the sale waits, and the press names it."""
+        service = "" if member else self.our_service(shop, seen)
+        here = bool(member) or bool(service) and sale["service"] == service
+        if sale["payer"] in ours:
+            if service and not here:
+                raise ValueError("another payer service answered this sale")
+            return sale["payer"]
+        if not here:
+            return ""
+        same = [name for name, customer in ours.items() if customer == sale["payer_customer"]]
+        same = [name for name in same if name == member.get("payer")] or same
+        if len(same) != 1:
+            raise ValueError("a payer whose code was changed since the sale")
+        return same[0]
+
+    def same_cover(self, shop, sale) -> dict:
+        """The member that stands for one deleted, renamed or merged since the sale: this customer's on the same plan whose number ends
+        as the sale noted, on the sale's day. {} when there is none: the claim is made all the same."""
+        same = [m for m in self._list(shop, self.dt("Member"), MEMBER_FIELDS, [["customer", "=", sale["customer"]], ["plan", "=", sale["plan"]]])
+                if "…" + str(m.get("member_number") or "")[-4:] == sale["member_label"] and C._in_force(dict(m, active=1), str(sale["posting_date"]))]
+        return same[0] if len(same) == 1 else {}
+
+    def handle_sale(self, shop, doctype, name, ours, seen=None) -> str:
+        """One sale or return on its claim: *made* (*bare* with no member number), *reduced*, or *-*. ``ours``: each payer to bill, and its
+        customer record; ``seen``: what one press reads once."""
         doc = self.sale(shop, doctype, name)
         sale = self.payer_sale(doc, doctype, self.record(shop, doc))
-        if not sale or sale["payer"] not in ours:
+        if not sale:
+            return "-"
+        claim = self.claim(shop, sale["claim_ref"]) if sale["is_return"] else None
+        member = {} if claim else self.member(shop, sale["member"]) or {}
+        sale["payer"] = claim["payer"] if claim else self.our_payer(shop, sale, ours, member, {} if seen is None else seen)
+        if sale["payer"] not in ours:
             return "-"
         if sale["is_return"]:
-            claim = self.claim(shop, sale["claim_ref"])
             if not claim:                                   # its sale's claim is not made yet: the feed tries again
                 raise ValueError("the return's claim is not made yet")
             if name in (claim.get("returns") or "").split("\n"):
@@ -674,7 +723,9 @@ class Service:
                 "lines": K.rows(claim["lines"])})
             return "reduced"
         payer = self.payer(shop, sale["payer"]) or {}
-        member = self.member(shop, sale["member"]) or {}
+        member = member or self.same_cover(shop, sale)
+        if member.get("plan") != sale["plan"] and not self._fields(shop, self.dt("Plan"), sale["plan"], ["name"]):
+            sale["plan"] = None                             # renamed or deleted since: the site takes no claim that names it
         claim = K.build_claim(sale, payer, member)
         doc = {k: v for k, v in claim.items() if k != "name"}
         doc["lines"] = [{k: l.get(k) for k in K.LINE_FIELDS} for l in claim["lines"]]
@@ -684,7 +735,7 @@ class Service:
             if held.get("sale") != name:      # two sales, one reference: never filed silently under the first
                 raise ValueError("a claim reference another sale already holds")
             return "-"
-        return "made"
+        return "made" if claim["member_number"] else "bare"
 
     # ── the claims file, and a remittance ────────────────────────────────────
 
@@ -725,7 +776,7 @@ class Service:
         for i, (_, doctype, name) in enumerate(back):
             if i and time.monotonic() - t0 >= PRESS_BY / 2:       # one at least, so every press goes on
                 return {"text": f"No file yet: {i} returns were put on their claims and {len(back) - i} are left. Press again."}
-            self.handle_sale(shop, doctype, name, {payer_name})
+            self.handle_sale(shop, doctype, name, {payer_name: None})
         if gone or back:
             claims = [c for c in self.not_sent(shop, payer_name) if c["name"] in taken]
         claims = [c for c in claims if c["status"] == K.READY]
@@ -962,7 +1013,7 @@ class Service:
         all of it is right; else nothing is done, what can be put right on the claim is, and the answer says what to do."""
         was, again = dict(c), f"then press again if it is still to {to_do}."
         for _, doctype, name in self.booked(shop, [c])[1]:
-            self.handle_sale(shop, doctype, name, {c.get("payer")})
+            self.handle_sale(shop, doctype, name, {c.get("payer"): None})
             c.update(self.claim(shop, c["name"]))
         if self.put_right(shop, c, c["status"] == K.REJECTED):
             self.save(shop, c)

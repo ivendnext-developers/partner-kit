@@ -51,6 +51,12 @@ CANARIES = [
     ("its save comes first", A, '    if row["state"] == TO_SAVE:\n        return {} ', '    if False:\n        return {} ', W + "test_what_waits_to_be_saved_is_left_alone"),
     ("a message that fits", A, "if len(body) + len(s) + 1 <= BODY:", "if True:", W + "test_the_words_of_a_press"),
     # the night
+    ("an overdue order holds a shorter one back", S, "if p and i in overdue and p.days < record[i]:", "if False:", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
+    ("the supplier says what is held back", S, "back[p.supplier] = back.get(p.supplier, 0) + 1", "pass", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
+    ("an order in stages by each line's day", S, '["Purchase Order Item", "schedule_date", ">=", first.isoformat()]', '["schedule_date", ">=", first.isoformat()]', N + "test_an_order_in_stages_counts_by_each_lines_own_day"),
+    ("a longer one goes on", S, "if p and i in overdue and p.days < record[i]:", "if p and i in overdue:", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
+    ("a closed order is waited for no more", S, 'for o in owing if o["status"] != "Closed"}', "for o in owing}", N + "test_no_shorter_lead_time_is_proposed_while_an_order_of_the_item_is_overdue"),
+    ("a lost right stops the night", S, "if gone := left_out(got, fields):", "if gone := []:", N + "test_a_right_the_app_has_lost_stops_the_night_and_deletes_nothing"),
     ("none typed: never below the usual", S, "if p and not typed[i] and p.days < usual:", "if False:", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),
     ("a missing setting asked for quietly", S, "if e.code in (403, 404):\n                return", "if False:\n                return", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),
     ("the site's own usual", S, 'return int(self.site.single(AGENTS).get("usual_lead_time") or 0) or slt.USUAL', "return slt.USUAL", N + "test_an_item_with_none_typed_is_measured_against_the_usual_one"),

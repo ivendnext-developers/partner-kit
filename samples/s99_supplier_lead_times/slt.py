@@ -9,7 +9,7 @@ THE FIGURE, in the buyer's words. Each line is one test.
   * TOO SHORT: the middle of three orders or more is over the record by more than a fifth. With one or two orders of the item, the supplier's other goods must say it
     too (three orders or more in all), and the smaller of the two middles is proposed.
   * TOO LONG: six orders or more, and even the slowest delivery came sooner than the record by more than a fifth. That slowest delivery's days are proposed, because a
-    lead time cut too far empties a shelf.
+    lead time cut too far empties a shelf. None is proposed while an order of the item still owes goods after its day: what has not come is in none of these days (``service/app.py``).
   * An item with no lead time typed is measured against the usual one, and is never proposed a shorter one.
   * The buyer's answer stands: a figure they kept, or typed themselves, is proposed again only once the deliveries have moved by more than a fifth from what they answered.
 
@@ -28,6 +28,7 @@ DAYS = 90                            # how far back receipts are read
 ENOUGH, SURE = 3, 6                  # orders that call a lead time too short; and too long
 USUAL = 7                            # the lead time iVendNext's levels use for an item that has none
 SHOWN = 20                           # deliveries listed on a supplier
+TOOK = 140                           # the most *Took* holds
 
 PREFIX = SUPPLIER = CHANGE = DELIVERY = ""
 
@@ -136,8 +137,15 @@ def proposal(record: int, came, all_goods, names=None) -> Proposal | None:
     return Proposal(slowest, who, f"{in_words(everyone)}{more}. No delivery took longer than {many(slowest, 'day')}.")
 
 
-def summary(came, record: int) -> Summary:
-    """A supplier's line: what its orders took over all its goods, and what that says of the record most of its items hold."""
+def summary(came, record: int, back: int = 0) -> Summary:
+    """A supplier's line: what its orders took over all its goods, and what that says of the record most of its items hold. ``back``: how many
+    of its items would be proposed a shorter lead time but for an overdue order; said where the field has room for it."""
+    s = _summary(came, record)
+    more = f"; {many(back, 'shorter lead time')} {'waits' if back == 1 else 'wait'}: an order is overdue"
+    return s._replace(took=s.took + more) if back and len(s.took + more) <= TOOK else s
+
+
+def _summary(came, record: int) -> Summary:
     took = orders(came, record)
     if not took:
         return Summary("Received the day it was ordered: not counted" if came else f"No delivery in the last {DAYS} days", FEW)

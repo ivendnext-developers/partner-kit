@@ -31,8 +31,10 @@ class FakeTenant:
         self.tasks = {}
 
     def find_tasks(self, sos, key):
-        return {t["sales_order"]: {"name": n, "sales_order": t["sales_order"], "picker": t["picker"], "priority": t["priority"]}
-                for n, t in self.tasks.items() if t["sales_order"] in sos and t["press_key"] == key}
+        mine = {n: t for n, t in self.tasks.items() if t["sales_order"] in sos}
+        return ({t["sales_order"]: {"name": n, "sales_order": t["sales_order"], "picker": t["picker"], "priority": t["priority"]}
+                 for n, t in mine.items() if t["press_key"] == key},
+                {t["sales_order"]: n for n, t in mine.items() if t["press_key"] != key and t.get("status", "Open") == "Open"})
 
     def create_task(self, doc):
         name = f"PCK-{len(self.tasks) + 1:05d}"
@@ -40,10 +42,10 @@ class FakeTenant:
         return name
 
 
-def body(names=("SO-0001",), key="key-0001-abcdef", picker="pick@shop.example", **extra):
+def body(names=("SO-0001",), key="key-0001-abcdef", picker="pick@shop.example", items=None, **extra):
     recs = [{"doctype": "Sales Order", "name": n, "fields": {
         "name": n, "customer": "C1", "set_warehouse": "Main - S", "delivery_date": "2026-10-09",
-        "items": [{"item_code": "B", "item_name": "Bottled water", "qty": 2000, "uom": "Case", "warehouse": "Back - S"},
+        "items": (items or {}).get(n) or [{"item_code": "B", "item_name": "Bottled water", "qty": 2000, "uom": "Case", "warehouse": "Back - S"},
                   {"item_code": "A", "item_name": "Apple juice", "qty": 2500, "uom": "Nos", "warehouse": "Main - S"}]}}
         for n in names]
     ctx = {"v": 1, "action": "x", "label": "Assign pick route", "user": "u@shop.example", "lang": "en", "records": recs,
@@ -103,6 +105,54 @@ class ServiceTest(unittest.TestCase):
         again = self.post(raw, signed(raw))
         self.assertEqual(first, again)
         self.assertEqual(len(self.tenant.tasks), 1)
+
+    def order(self, *lines):
+        """An order's lines as a site on 0.3 sends them: (item, ordered, delivered, whether the supplier delivers it)."""
+        return [{"item_code": i, "item_name": i, "qty": q, "delivered_qty": d, "uom": "Nos", "warehouse": "Main - S", "delivered_by_supplier": s}
+                for i, q, d, s in lines]
+
+    def test_a_part_delivered_order_lists_what_is_left_to_deliver(self):
+        # 10 ordered and 4 delivered; one line delivered whole; one the supplier sends itself; one not started
+        raw = body(items={"SO-0001": self.order(("A", 10000, 4000, 0), ("B", 2000, 2000, 0), ("C", 5000, 0, 1), ("D", 1500, 0, 0))})
+        code, out = self.post(raw, signed(raw))
+        self.assertEqual((code, out["message"]["body"]), (200, "2 lines across 1 warehouse."))
+        self.assertEqual([(ln["item_code"], ln["qty"], ln["stop"]) for ln in self.tenant.tasks["PCK-00001"]["lines"]], [("A", 6.0, 1), ("D", 1.5, 2)])
+
+    def test_an_order_with_nothing_left_to_pick_makes_no_task_and_says_so(self):
+        sent = self.order(("C", 5000, 0, 1))
+        raw = body(items={"SO-0001": sent})
+        code, out = self.post(raw, signed(raw))
+        self.assertEqual((code, self.tenant.tasks, out["message"]), (200, {}, {
+            "title": "Nothing to pick", "level": "warning", "body": "Nothing to pick on SO-0001 (delivered, or the supplier's): no task."}))
+        raw = body(names=("SO-1", "SO-2"), items={"SO-1": sent})        # from the list: the other order's task is made
+        code, out = self.post(raw, signed(raw))
+        self.assertEqual((code, [t["sales_order"] for t in self.tenant.tasks.values()], out["message"]["body"]),
+                         (200, ["SO-2"], "2 lines across 2 warehouses. Nothing to pick on SO-1 (delivered, or the supplier's): no task."))
+        self.assertNotIn("open_record", out)
+        raw = body(names=("SO-1", "SO-2"), items={"SO-1": sent}, key="key-0002-abcdef")
+        self.assertIn("SO-2 has another open task, PCK-00001.", self.post(raw, signed(raw))[1]["message"]["body"])     # which of the two it means
+
+    def test_a_new_press_on_an_order_with_an_open_task_names_it(self):
+        raw = body()
+        self.post(raw, signed(raw))
+        raw = body(key="key-0002-abcdef")
+        code, out = self.post(raw, signed(raw))
+        self.assertEqual((code, len(self.tenant.tasks), out["open_record"]["name"], out["message"]["level"]), (200, 2, "PCK-00002", "warning"))
+        self.assertIn("SO-0001 has another open task, PCK-00001.", out["message"]["body"])
+        for t in self.tenant.tasks.values():
+            t["status"] = "Picked"
+        raw = body(key="key-0003-abcdef")                               # both picked: nothing to say
+        self.assertEqual(self.post(raw, signed(raw))[1]["message"]["body"], "2 lines across 2 warehouses.")
+
+    def test_a_list_press_names_the_orders_that_have_an_open_task_and_fits_desks_message(self):
+        names = tuple(f"SAL-ORD-2026-{i:05d}" for i in range(20))
+        raw = body(names=names)
+        self.post(raw, signed(raw))
+        raw = body(names=names, key="key-0002-abcdef")
+        code, out = self.post(raw, signed(raw))
+        self.assertEqual((code, len(self.tenant.tasks)), (200, 40))
+        self.assertIn("Already had an open task: SAL-ORD-2026-00000, SAL-ORD-2026-00001 and 18 more.", out["message"]["body"])
+        self.assertLessEqual(len(out["message"]["body"]), route.BODY_MAX)
 
     def test_a_retry_with_changed_inputs_answers_about_the_task_that_exists(self):
         raw = body()

@@ -10,8 +10,10 @@ taps and writes one record, *PP LSR Line*, per store, week and item, with the st
   not a sale; a return copies its sale's rows), plus the taps on its POS days (*Of which, no sale open*);
 - **the store** of a tap is its till's (its POS Profile's) store; **the week** is the week of the sale's or the POS day's
   date, starting on the site's own *First Day of the Week* (System Settings; Sunday when unset);
-- **On hand now**, **On order** and **Requested** are the store's stock record (Bin: ``actual_qty``, ``ordered_qty``,
-  ``indented_qty``) today; **None here** when on hand is 0 or less.
+- **On hand now** is what the store could still sell, as the till counts it: the store's stock record (Bin ``actual_qty``),
+  less the units held for orders (``reserved_stock``), less what its tills sold and the stock record does not show yet: a
+  company that posts at the day's close, goods paid for and collected later. **None here** when it is 0 or less;
+- **On order** and **Requested** are the stock record's (``ordered_qty``, ``indented_qty``) today.
 
 ``count`` turns the record API's grouped answers into counts by week and item, ``lines`` into the records to write;
 ``period`` and ``stores_of`` resolve a run left blank; ``verify``, ``run_of_press`` and ``message`` are the Desk
@@ -34,7 +36,7 @@ DRAFT, WORKING, DONE = "Draft", "Working", "Done"     # the run's Status, set on
 SALE_MODES = ["Sale", "Order"]  # a customer asking at the counter; a quote, a delivery or a return is not
 WEEKS = 4                       # a run with no dates: the last four whole weeks
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
-CHUNK_BYTES = 2000              # an `in` list's JSON stays under this, so a request line stays small (S72's)
+CHUNK_BYTES = 1500              # an `in` list's JSON stays under this: the longest read of what the tills hold then fits the site's 4,094 bytes
 DAYS = {"Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3, "Friday": 4, "Saturday": 5, "Sunday": 6}
 DEFAULT_FIRST_DAY = "Sunday"    # the site's own default when System Settings names no first day
 
@@ -175,14 +177,18 @@ def count(sale_rows: list, day_rows: list, first: int, start: datetime.date, end
     return out
 
 
-def lines(run: str, store: str, counts: dict, items: list, bins: list) -> list[dict]:
-    """The run's records for one store: by week, then most asked first, then the item. Stock is today's, for the store."""
+def lines(run: str, store: str, counts: dict, items: list, bins: list, sold: list | None = None) -> list[dict]:
+    """The run's records for one store: by week, then most asked first, then the item. Stock is today's, for the store.
+    ``sold``: the rows (``item_code``, ``qty``) that the store's tills hold; a return is a minus."""
     names = {r.get("name"): r for r in items if isinstance(r, dict)}
     stock = {r.get("item_code"): r for r in bins if isinstance(r, dict)}
+    off: dict = {}
+    for r in sold or []:
+        off[r.get("item_code")] = off.get(r.get("item_code"), 0) + _num(r.get("qty"))
     out = []
     for (week, item), (asked, no_sale) in sorted(counts.items(), key=lambda kv: (kv[0][0], -kv[1][0], kv[0][1])):
         it, b = names.get(item) or {}, stock.get(item) or {}
-        on_hand = _num(b.get("actual_qty"))
+        on_hand = round(_num(b.get("actual_qty")) - _num(b.get("reserved_stock")) - (off.get(item, 0) if b else 0), 6)     # a set has no stock record: its parts are what is held
         out.append({"run": run, "store": store, "week": week.isoformat(), "item": item,
                     "item_name": _text(it.get("item_name")) or item, "item_group": _text(it.get("item_group")) or None,
                     "times_asked": asked, "no_sale_open": no_sale, "on_hand": on_hand,

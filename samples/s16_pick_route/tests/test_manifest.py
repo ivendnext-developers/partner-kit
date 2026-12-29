@@ -31,7 +31,14 @@ class ManifestTest(unittest.TestCase):
         # the grid shows a column only while the widths add up to ten or less: every one of the six is shown
         self.assertLessEqual(sum(f["columns"] for f in line["fields"] if f.get("in_list_view")), 10)
         action, = self.m["desk_actions"]
-        self.assertIn("items(item_code, item_name, qty, uom, warehouse)", action["send_fields"])   # the service is sent both
+        self.assertIn("items(item_code, item_name, qty, delivered_qty, uom, warehouse, delivered_by_supplier)", action["send_fields"])   # the service is sent both
+
+    def test_the_list_says_which_tasks_are_open_and_the_picker_is_told(self):
+        task = next(d for d in self.m["doctypes"] if d["name"] == f"{self.m['prefix']} Pick Task")
+        self.assertEqual([f["fieldname"] for f in task["fields"] if f.get("in_list_view")], ["sales_order", "picker", "priority", "status"])
+        bell, = self.m["notifications"]
+        self.assertEqual((bell["document_type"], bell["event"], bell["channel"], bell["recipients"]),
+                         (task["name"], "New", "System Notification", [{"receiver_by_document_field": "picker"}]))
 
     def test_the_english_words_cover_every_name_the_store_sees(self):   # Desk shows people's words, never the code
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json"), encoding="utf-8") as f:

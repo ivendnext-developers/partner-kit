@@ -12,9 +12,9 @@ whole S2 service for your own server (sales take stock out of bins, putaway and 
 A press names the sale's items and the till's store (the warehouse its till profile sells from). The answer names, for
 each item, the bin the shop recorded for it: a shop-floor bin of that store first, else a back-room bin. The shop's
 records are read fresh on every press, with the app's integration user's key, in two reads, each bounded by the store:
-    <prefix> Location      the locations that serve the till's store
-    <prefix> Item In Bin   the items on the sale (the first CODES_MAX of them), with a quantity above 0, at those
-                           locations (its Location fills itself from its bin when the record is saved)
+    <prefix> Aisle         the aisles at the locations that serve the till's store, each with its location's kind
+    <prefix> Item In Bin   the items on the sale (the first CODES_MAX of them), with a quantity above 0, in a bin that
+                           stands in one of those aisles today: a bin or an aisle that moves takes what is in it along
 and a third for the items' names, as the basket shows them (the press carries only codes):
     Item                   the same items' item_name (the manifest's role_rights give the app's role read on Item)
 All share one deadline inside the till's 3 seconds. The names are a help, not the answer: when they cannot be read (a
@@ -22,8 +22,10 @@ shop on a version before the read was granted, or no time left), each item is na
 shop cannot be read in time, or there are more records than one answer can take, the cashier is told so in words (200, a
 warning message), never a guess. The till's message holds about ten items, so only the first CODES_MAX items of a sale
 are looked up; the rest are counted in the message's "and N more" (bound: such a sale is coloured as a warning).
-Bounds: a record saved before its Location field existed is found once it is saved again; the time limit is per socket
-operation, so a shop that trickles its answer can take longer (the till then says it did not answer in time).
+A shop on a version before 1.2.0 does not let the app read aisles and bins (403): its records are read by the Location each
+one took from its bin when it was last saved, as before.
+Bound: the time limit is per socket operation, so a shop that trickles its answer can take longer (the till then says it
+did not answer in time).
 
 ONE SHOP (env or an env file):
     IVN_POINT_SECRET   the till key's secret (handed back at install as <app>:where_is_it)
@@ -71,10 +73,11 @@ ROUTE, KEY = "/point/where_is_it", "where_is_it"       # the manifest's remote_k
 SKEW_S = 300
 READ_TIMEOUT, DEADLINE = 0.8, 2.2      # one read outside a press; a press's reads together, inside the till's 3 seconds
 CODES_MAX, ROWS_MAX = 30, 1000      # items looked up; rows one read may return
+PLACES_BYTES = 1800                 # aisles named in one read's address: a site refuses a request line over 4,094 bytes
 NOT_SET_UP = ("Bin locations is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
 REFUSED = "Bin locations cannot read your bins. Ask your manager to check the app's user and press Connect again."
-NO_RIGHTS = ("Bin locations' user may not read your bins. Ask your manager to let its role read Locations and "
+NO_RIGHTS = ("Bin locations' user may not read your bins. Ask your manager to let its role read Locations, Aisles, Bins and "
              "What is in each bin.")
 UNREADABLE = "The bins cannot be read right now. Try again in a moment."
 TOO_MANY = "There are too many bin records to answer here. Open What is in each bin in Desk."
@@ -124,6 +127,19 @@ def first_codes(context: dict) -> list[str]:
     return out[:CODES_MAX]
 
 
+def in_parts(names: list[str]) -> list[list[str]]:
+    """``names`` in groups that fit one read's address (``PLACES_BYTES``)."""
+    out, room = [], 0
+    for n in names:
+        size = len(urllib.parse.quote_plus(json.dumps(n))) + 4          # and the comma before it
+        if not out or size > room:
+            out.append([])
+            room = PLACES_BYTES
+        out[-1].append(n)
+        room -= size
+    return out
+
+
 def bin_rows(read, prefix: str, context: dict) -> list[dict]:
     """The rows ``core.where_answer`` reads, for the items on the sale, at the till's own store only. ``TooMany`` when a
     read returns more than ROWS_MAX rows: a cut list would say "no bin recorded" for an item that has one."""
@@ -137,6 +153,21 @@ def bin_rows(read, prefix: str, context: dict) -> list[dict]:
             raise TooMany(doctype)
         return got
 
+    try:
+        aisles = rows(f"{prefix} Aisle", ["name", "location.kind as kind", "location.store as store"], [["location.store", "=", store]])
+    except ShopUnreadable as e:
+        if e.code != 403:
+            raise
+        return by_location(rows, prefix, codes, store)          # a version before 1.2.0: no right to read an aisle
+    kind_of = {a["name"]: a.get("kind") for a in aisles if a.get("store") == store}      # the filter, held again here: never another store's bin
+    held = [r for part in in_parts(sorted(kind_of)) for r in rows(
+        f"{prefix} Item In Bin", ["item", "bin", "qty", "bin.aisle as aisle"], [["item", "in", codes], ["qty", ">", 0], ["bin.aisle", "in", part]])]
+    return [{"item": r["item"], "bin": r["bin"], "qty": r["qty"], "kind": kind_of[r["aisle"]]}
+            for r in held if r.get("aisle") in kind_of]     # held again: never another store's bin
+
+
+def by_location(rows, prefix: str, codes: list[str], store: str) -> list[dict]:
+    """The same rows on a site that has not updated: by the Location that each record took when it was last saved."""
     kind_of = {loc["name"]: loc.get("kind") for loc in rows(f"{prefix} Location", ["name", "kind", "store"], [["store", "=", store]])
                if loc.get("store") == store}           # the filter, held again here: never another store's bin
     if not kind_of:

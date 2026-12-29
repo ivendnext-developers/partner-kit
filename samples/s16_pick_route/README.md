@@ -1,6 +1,6 @@
 # S16: A Desk action that assigns a pick route (`pp_pck`)
 
-A Desk action is a button in iVendNext Desk that sends a record to your service. Your service does the work and sends an answer back. In this sample, a stock user presses **Warehouse → Assign pick route** on a submitted Sales Order and chooses a colleague and a priority. Your service then creates a pick task, which opens and is listed under the order. From the order list, the same button runs on up to 20 orders at once, with one task for each order. The Sales Order does not change.
+A Desk action is a button in iVendNext Desk that sends a record to your service. Your service does the work and sends an answer back. In this sample, a stock user presses **Warehouse → Assign pick route** on a submitted Sales Order and chooses a colleague and a priority. Your service then creates a pick task with what is left to deliver, which opens and is listed under the order; the colleague gets a bell in Desk. From the order list, the same button runs on up to 20 orders at once, with one task for each order. The Sales Order does not change.
 
 ![The Warehouse menu on a submitted Sales Order, with Assign pick route](screenshots/01_warehouse_menu.png)
 
@@ -37,6 +37,12 @@ ivn try
 ```
 
 ## Versions
+
+### 1.1.0
+
+- **The task lists what is left to deliver.** A press on a part-delivered order listed the whole quantity ordered, so the same goods could be picked twice. A line is now for its quantity less what was delivered, a line delivered whole is left out, and so is a line that the supplier sends straight to the customer. An order with nothing left makes no task, and the message says so. The button sends two more fields (`delivered_qty`, `delivered_by_supplier`), so a retailer who updates agrees to it again. Manifest 0.3.0. A site on an earlier manifest sends neither and gets the whole order, as before.
+- A press on an order that still has an open task says so and names the task.
+- The task list shows **Status**, and the picker gets a bell in Desk.
 
 ### 1.0.3
 

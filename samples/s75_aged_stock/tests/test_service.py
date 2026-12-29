@@ -392,6 +392,16 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(svc.handle("GET", "/health", {}, b"")[0], 200)
         self.assertEqual(svc.handle("GET", "/", {}, b"")[0], 404)
 
+    def test_a_right_the_app_has_lost_is_a_refusal_never_an_empty_field(self):
+        """Without *Read* on Item the site answers 200, the items' names and nothing else: no unit, so no shelf price fits."""
+        door = app.Tenant("https://shop.example", "k", "s")
+        door._open = lambda *a: {"data": [{"name": "SAW", "item_name": "Saw"}]}
+        with self.assertRaises(app.TenantError) as e:
+            door.rows("Item", ["name", "stock_uom"], [["name", "in", ["SAW"]]])
+        self.assertEqual((e.exception.code, "stock_uom" in str(e.exception)), (403, True))
+        door._open = lambda *a: {"data": [{"name": "SAW", "stock_uom": None}]}
+        self.assertEqual(door.rows("Item", ["name", "stock_uom"], []), [{"name": "SAW", "stock_uom": None}])
+
     def test_a_report_moved_to_the_background_is_run_now(self):
         """iVendNext moves a report to the background after one run of over 15 seconds, anyone's: ``run_report`` then answers no
         rows, unless the call asks for them now."""

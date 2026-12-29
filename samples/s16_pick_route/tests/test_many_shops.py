@@ -36,9 +36,10 @@ class Door:
     def find_tasks(self, sos, key):
         if self.refuse:
             raise app.TenantError("GET -> HTTP %d" % self.refuse, self.refuse)
-        return {t["sales_order"]: {"name": n, "sales_order": t["sales_order"], "picker": t["picker"], "priority": t["priority"]}
-                for n, t in self.tasks.items() if t["made_with"][0] == self.url and t["sales_order"] in sos
-                and t["press_key"] == key}
+        mine = {n: t for n, t in self.tasks.items() if t["made_with"][0] == self.url and t["sales_order"] in sos}
+        return ({t["sales_order"]: {"name": n, "sales_order": t["sales_order"], "picker": t["picker"], "priority": t["priority"]}
+                 for n, t in mine.items() if t["press_key"] == key},
+                {t["sales_order"]: n for n, t in mine.items() if t["press_key"] != key})
 
     def create_task(self, doc):
         name = f"IVN-PCK-{next(NUMBERS):05d}"      # the shop's own series: two shops racing never share a number
@@ -223,6 +224,16 @@ class ShopApi(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_the_orders_tasks_are_read_once_and_told_apart(self):
+        """This press's own task, another one still open, one already picked: one read, and only the open one is named."""
+        rows = [{"name": n, "sales_order": so, "picker": "p@x", "priority": "Normal", "press_key": key, "status": s} for n, so, key, s in (
+            ("PCK-3", "SO-1", "this press", "Open"), ("PCK-2", "SO-1", "older", "Open"), ("PCK-1", "SO-2", "older", "Picked"))]
+        door, asked = app.tenant_of(self.url, "k:s"), []
+        door._call = lambda method, path, params=None, body=None: asked.append((method, path, params["filters"])) or {"data": rows}
+        mine, still = door.find_tasks(["SO-1", "SO-2"], "this press")
+        self.assertEqual(({so: r["name"] for so, r in mine.items()}, still), ({"SO-1": "PCK-3"}, {"SO-1": "PCK-2"}))
+        self.assertEqual(asked, [("GET", route.TASK, [["sales_order", "in", ["SO-1", "SO-2"]]])])
 
     def test_a_refusal_keeps_the_shops_status(self):
         route.use_prefix("redirect")        # the stand-in answers this record type's address with 403
