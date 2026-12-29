@@ -9,6 +9,8 @@
   Every other line counts with its own sign: an *Item Return* line in an exchange is negative, so the customer earns on
   the net they paid. A return takes off the sale's spend what it refunded (its grand total, less its own gift card
   lines and its share of a tender discount; its lines are *Sale Return*), whatever it was refunded to.
+- **An exchange with its receipt** is a return on store credit and a new sale paid with that credit. The two are one purchase with
+  the first sale (``sales.in_the_end``): what the customer paid in the end earns its cards, and the new sale none of its own.
 - **Cards** a sale earns: none below the threshold; else one for each full threshold, at most the shop's *cards per
   sale* (1 = one card per sale).
 - **Who earns:** a submitted sale of transaction mode *Sale*, or an order once it is invoiced (``sales.orders``; a quotation, and
@@ -99,10 +101,11 @@ def _goods(doc: dict) -> Decimal:
     return D(doc.get("grand_total")) - _gift_card_lines(doc) - _gift_card_tax(doc)
 
 
-def spend(sale: dict) -> Decimal:
-    """What a booked sale counts towards the threshold (never below 0)."""
+def spend(sale: dict, credit=0) -> Decimal:
+    """What a booked sale counts towards the threshold (never below 0). ``credit``: how much of it was paid with the store credit of the
+    goods it replaces, which is no stored value here: its return is taken off beside it (``sales.in_the_end``)."""
     stored_value = sum((max(D(p.get("amount")), Decimal(0)) for p in sale.get("payments") or []
-                        if p.get("type") in NO_EARN_TENDERS), Decimal(0)) + D(sale.get("loyalty_amount"))
+                        if p.get("type") in NO_EARN_TENDERS), Decimal(0)) + D(sale.get("loyalty_amount")) - D(credit)
     owed = max(D(sale.get("outstanding_amount")), Decimal(0))
     tender_discount = (max(D(sale.get("custom_tender_discount_amount")), Decimal(0))
                        - _gift_card_lines(sale, "custom_tender_discount_apportioned"))     # the goods' share
@@ -111,9 +114,10 @@ def spend(sale: dict) -> Decimal:
 
 def return_spend(ret: dict) -> Decimal:
     """What a return takes off its sale's spend (a positive number): its whole value, whatever it was refunded to, less
-    its share of the sale's tender discount (the engine reverses it on the return as a negative discount)."""
-    reversed_discount = min(D(ret.get("custom_tender_discount_amount")), Decimal(0))
-    return max(-_goods(ret) + reversed_discount, Decimal(0))
+    its share of the sale's tender discount and the loyalty points given back (both negative on the return): the sale's spend
+    never held either."""
+    never_held = min(D(ret.get("custom_tender_discount_amount")), Decimal(0)) + min(D(ret.get("loyalty_amount")), Decimal(0))
+    return max(-_goods(ret) + never_held, Decimal(0))
 
 
 def kept(net, threshold, issued: int) -> int:

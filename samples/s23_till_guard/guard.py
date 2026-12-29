@@ -8,6 +8,8 @@ Two extension points, one app:
   lines), refuses a sale selling more lines than the shop allows, and asks the cashier (``ask``, the default) — or calls
   a manager (``approve``), if the shop chose it — for a line priced below its item's lowest price (the retailer's own
   price list of lowest prices, per item and unit: ``lowest_prices``) or a sale at or above the shop's approval amount.
+  An exchange is judged on the difference the customer pays (``to_pay``), where the till says that it is one: from release
+  27.1.0 (``exchange_of``). Before it the new goods of an exchange made from its receipt come as any sale, and are judged as one.
   Between the two comes *Limit per customer* (1.8.0): the most of each listed item that one customer may buy in so many days, at
   all the retailer's tills (``over_limit``; what the customer holds already is ``held``).
   Otherwise, if the shop set a question for the walk-in (``walk_in_question``) and the sale's customer is the store's walk-in,
@@ -145,6 +147,32 @@ def sold_lines(ctx: dict) -> list:
     return [line for line in ctx["lines"] if line["qty_milli"] > 0]
 
 
+def lines_rung(ctx: dict) -> int:
+    """The lines this sale sells as the cashier sees them. Not counted: a row that a pricing rule gave free, and the rest of a line that a
+    promotion split in two (the units it took on one row, the others, at full price, on another row of the same item and unit)."""
+    sold = [line for line in sold_lines(ctx) if not line.get("is_free_item")]
+    split: dict = {}
+    for line in sold:
+        took = split.setdefault((line.get("item_code"), line.get("uom")), [0, 0])
+        took[0 if line.get("promo_qty_milli") else 1] += 1
+    return len(sold) - sum(min(pair) for pair in split.values())
+
+
+def to_pay(ctx: dict) -> int:
+    """What the customer pays: the sale's total, less, on an exchange the till names (``exchange_of``), what the goods coming back
+    were sold at. Their amounts come without the tax where it is added on top of the prices; it is then taken at this sale's own rate.
+    The lines say which it is: less the sale's own discount they come to the net, or, with the tax in them, to more (by over a unit a
+    line, the most that rounding makes). A delivery charge is in the till's tax too, and nothing sets it apart."""
+    t, back = ctx["totals"], -sum(line.get("amount_minor") or 0 for line in (ctx.get("exchange_of") or {}).get("lines") or [])
+    if back <= 0:
+        return t["grand_minor"]
+    lines = sum(line.get("amount_minor") or 0 for line in ctx["lines"]) - (t.get("discount_minor") or 0)
+    net, tax = t.get("net_minor") or 0, t.get("tax_minor") or 0
+    if net > 0 and tax > 0 and lines - net <= len(ctx["lines"]):
+        back = round(back * (net + tax) / net)
+    return t["grand_minor"] - back
+
+
 def lowest_prices(rows: list, currency: str, today: str) -> dict:
     """The lowest prices of each item in each unit, ``{(item, unit): [(price, packing unit), ...]}``, from the retailer's Item
     Price rows of its *Lowest prices* list: rows in the sale's currency that name no customer, supplier or batch, valid on
@@ -204,9 +232,9 @@ def refusal(ctx: dict, rules: dict) -> dict | None:
             return {"verdict": "refuse", "reason": plain(
                 f"Line {n}: {_qty(line['qty_milli'])} of {item}. The most on one line is {_qty(most)}: "
                 f"take {_qty(line['qty_milli'] - most)} off.")}
-    if rules["max_lines"] and len(sold) > rules["max_lines"]:
+    if rules["max_lines"] and lines_rung(ctx) > rules["max_lines"]:
         return {"verdict": "refuse", "reason": plain(
-            f"This sale has {len(sold)} lines. The most on one sale is {rules['max_lines']}. Ring the rest as a second sale.")}
+            f"This sale has {lines_rung(ctx)} lines. The most on one sale is {rules['max_lines']}. Ring the rest as a second sale.")}
     return None
 
 
@@ -248,14 +276,16 @@ def on_check(ctx: dict, rules: dict, lowest: dict | None = None, unchecked: str 
                     f"{money(low, exp, cur)}.")
         why.append(head + (f" {more} more line{'s are' if more > 1 else ' is'} below theirs." if more else ""))
     if rules["approval_from"]:          # the total the customer pays: on an exchange, net of what it takes back
-        limit = _minor(rules["approval_from"], exp)
-        if ctx["totals"]["grand_minor"] >= limit:
+        limit, swap = _minor(rules["approval_from"], exp), bool(ctx.get("exchange_of"))
+        if to_pay(ctx) >= limit:
             amount = money(limit, exp, cur)
+            this = f"On this exchange the customer pays {amount} or more." if swap else f"This sale is {amount} or more."
             if not why and not unchecked and rules["approval_answer"] == "ask":
-                return {"verdict": "ask", "question": plain(f"This sale is {amount} or more. Has a manager agreed to it?")}
+                return {"verdict": "ask", "question": plain(f"{this} Has a manager agreed to it?")}
             if not why and not unchecked:
-                return {"verdict": "approve", "reason": plain(f"Sales of {amount} or more need a manager's approval.")}
-            why.append(f"The sale is {amount} or more.")
+                return {"verdict": "approve", "reason": plain(
+                    f"{'Exchanges where the customer pays' if swap else 'Sales of'} {amount} or more need a manager's approval.")}
+            why.append(f"The {'customer pays' if swap else 'sale is'} {amount} or more.")
     if why and unchecked:
         why.append(f"{unchecked} could not be checked.")
     return _approval(rules, " ".join(why)) if why else {"verdict": "allow"}
@@ -492,14 +522,14 @@ def is_walk_in(customer, cash_customer, profile_customer) -> bool:
 
 
 def walk_in_question(ctx: dict, rules: dict, walk_in: bool) -> dict:
-    """*Question to ask at Pay for a walk-in sale*: the shop's own question, once, when the sale is a sale (never a return)
-    and its customer is the walk-in. A reminder: it comes after every refusal and every approval, so a sale is asked one
+    """*Question to ask at Pay for a walk-in sale*: the shop's own question, once, when the sale is a sale (never a return, nor an
+    exchange the till names: it keeps the customer of its first sale) and its customer is the walk-in. A reminder: it comes after every refusal and every approval, so a sale is asked one
     question at a time and the manager's rule is never replaced. The cashier's *No* goes back to the basket, so the
     question carries the shop's own *Yes button* and *No button* when both are set (``buttons``: from POS build 2.1.0.749; an
     older till refuses the answer whole, so the shop sets them only once its tills run that build); else the till shows
     *Yes* / *No*, and the question spells its answers (*Walk-in sale. Yes: pay as walk-in. No: go back and add the
     member.*). Either way the first goes on and the second goes back."""
-    if rules["walk_in_question"] and walk_in and ctx["stage"] == "sale":
+    if rules["walk_in_question"] and walk_in and ctx["stage"] == "sale" and not ctx.get("exchange_of"):
         out = {"verdict": "ask", "question": rules["walk_in_question"]}
         if rules.get("walk_in_buttons"):
             out["buttons"] = dict(rules["walk_in_buttons"])
@@ -508,8 +538,8 @@ def walk_in_question(ctx: dict, rules: dict, walk_in: bool) -> dict:
 
 
 def on_scan(ctx: dict, rules: dict) -> dict:
-    """A flagged item (the product filtered by the item's own tick): a beep and the shop's question."""
-    item = plain(ctx["line"].get("item_name") or ctx["line"].get("item_code") or "", 40)
+    """A flagged item (the product filtered by the item's own tick): a beep and the shop's question, whole: a long name is cut for it."""
+    item = plain(ctx["line"].get("item_name") or ctx["line"].get("item_code") or "", max(15, min(40, TEXT_MAX - len(rules["question"]) - 2)))
     return {"verdict": "confirm", "question": plain(f"{item}: {rules['question']}")}
 
 

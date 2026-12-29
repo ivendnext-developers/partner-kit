@@ -88,7 +88,7 @@ def asked(path):
 class OneShop(unittest.TestCase):
     def setUp(self):
         self.reader, self.clock = Reader(), Clock()
-        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock)
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, called=lambda *a: "")
 
     def check(self, ctx, secret=CHECK, ts=None):
         raw = raw_of("check/1", ctx)
@@ -107,6 +107,55 @@ class OneShop(unittest.TestCase):
         self.assertEqual(self.scan(scan()), (200, {"verdict": "confirm",
                                                    "question": "PEN-01: Check this item before it goes on the sale. Add it?"}))
 
+    def test_the_scan_names_the_item_as_the_cashier_knows_it(self):
+        asked = []
+
+        def called(url, key, doctype, name, field, timeout):
+            asked.append((url, key, doctype, name, field))
+            return "Kitchen knife 20 cm"
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, called=called)
+        for _ in range(2):
+            self.assertEqual(self.scan(scan("100234"))[1]["question"], "Kitchen knife 20 cm: Check this item before it goes on the sale. Add it?")
+        self.assertEqual(asked, [("https://shop.example", ONE["IVN_SHOP_KEY"], "Item", "100234", "item_name")], "that one field, and kept")
+        self.assertEqual(self.check(context())[0], 200)
+        self.assertEqual(len(asked), 1, "a check carries its items' names")
+
+    def test_a_refused_name_is_not_asked_for_at_every_scan(self):
+        asked = []
+
+        def called(*a):
+            asked.append(a)
+            raise app.KeyRefused("the shop answered 403")
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, called=called)
+        for wait, n in ((0, 1), (300, 1), (301, 2)):
+            self.clock.t += wait
+            self.assertTrue(self.scan(scan("100234"))[1]["question"].startswith("100234: "))
+            self.assertEqual(len(asked), n)
+
+    def test_the_warning_names_the_item_and_never_waits_for_its_name(self):
+        for wait, name in ((0, "Milk 1 L"), (3, "MILK-1")):
+            self.shelf_service()
+            self.svc.called = lambda *a, wait=wait: time.sleep(wait) or "Milk 1 L"
+            t0 = time.monotonic()
+            if not wait:
+                self.svc.item_name("-", {"url": "u", "key": "k"}, "MILK-1")
+            self.assertEqual(self.scan(scan("MILK-1"))[1]["message"], f"{name}: sell batch B-SOON first. It expires 2026-11-02.")
+            self.assertLess(time.monotonic() - t0, 0.5)
+
+    def test_a_name_that_cannot_be_read_leaves_the_code(self):
+        for bad in (app.KeyRefused("the shop answered 403"), app.ShopUnreadable("down")):
+            def called(*a, bad=bad):
+                raise bad
+            self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, called=called)
+            self.assertEqual(self.scan(scan("100234"))[1]["question"], "100234: Check this item before it goes on the sale. Add it?")
+
+    def test_a_name_that_comes_too_late_leaves_the_code(self):
+        svc = app.Service(ONE, reader=self.reader, called=lambda *a: time.sleep(2) or "Late")
+        raw, t0 = raw_of("capture/1", scan("100234")), time.monotonic()
+        out = call(svc, "/tgr/scan", raw, signed(raw, SCAN))
+        self.assertTrue(out[1]["question"].startswith("100234: "))
+        self.assertLess(time.monotonic() - t0, 1.4)
+
     def shelf_service(self, slow=0.0, down=False):
         """A shop with the shelf-life warning on: two batches of MILK-1 in Main - S, the reads counted. ``slow`` moves the
         clock that far forward during the batch read (a shop slow to answer); ``down`` makes the read fail."""
@@ -124,7 +173,7 @@ class OneShop(unittest.TestCase):
             self.reads.append(("expiry", batch))
             return {"B-LATE": "2026-12-01", "B-SOON": "2026-11-02"}[batch]
 
-        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, batches=batches, expiry=expiry)
+        self.svc = app.Service(ONE, reader=self.reader, clock=self.clock, batches=batches, expiry=expiry, called=lambda *a: "")
 
     def test_the_shelf_warning_is_a_notice_and_the_expiry_dates_are_kept(self):
         self.shelf_service()
@@ -870,7 +919,7 @@ class Connections(unittest.TestCase):
         ctx["line"]["batch_no"] = "NEW"
         raw = raw_of("capture/1", ctx)
         out = svc.handle("POST", "/tgr/scan", signed(raw, SCAN), raw)
-        self.assertEqual((out[0], out[1]["verdict"], len(asked), len(lines)), (200, "notice", 4, 1), out)
+        self.assertEqual((out[0], out[1]["verdict"], len(asked), len(lines)), (200, "notice", 5, 2), out)     # the item's name is read beside the settings
 
 
 class TestCall(ReadingPoint, unittest.TestCase):
