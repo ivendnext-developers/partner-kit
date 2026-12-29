@@ -240,6 +240,102 @@ class PassTest(Quiet):
         self.w.quarter()
         self.assertEqual((self.w.rec(line)["state"], self.w.rec(line)["needs_look"], self.w.partner.seq), (bills.CANCELLED, 0, 0))
 
+    def cancelled_in_desk(self, when="after"):
+        """A bill whose sale is cancelled in Desk, *after* or *before* the biller's answer reached us; the biller keeps the payment."""
+        self.w.partner.mode = "up" if when == "after" else "lost"
+        line = self.w.line()
+        self.w.ask(line)
+        self.site.kept["POS Invoice"][line["sale"]]["docstatus"] = 2
+        self.w.partner.mode = "keeps"
+        self.assertEqual(self.w.cancel(line), ("refuse", bills.KEPT_ASK))
+        return line
+
+    def word(self, line, mark):
+        self.boss.update(bills.QUERY, self.w.query(line, bills.REFUND)["name"], {"finished_as": mark})
+
+    def at(self, *lines):
+        return [self.w.rec(x)["state"] for x in lines]
+
+    def test_a_sale_cancelled_in_desk_closes_on_head_offices_word_with_no_press(self):
+        for when in ("after", "before"):
+            self.setUp()
+            line, stands = self.cancelled_in_desk(when), self.w.line()
+            self.w.partner.mode = "up"
+            self.w.ask(stands)
+            self.w.partner.mode = "keeps"
+            self.w.cancel(stands)
+            self.assertEqual([bills.OFF_IN_DESK in self.w.query(x, bills.REFUND)["service_said"] for x in (line, stands)], [True, False], when)     # head office reads which
+            self.w.quarter()
+            self.assertEqual(self.at(line, stands), [bills.PAID] * 2, when)                   # nobody has answered yet
+            self.word(line, bills.KEEPS)
+            self.w.quarter()
+            self.assertEqual(self.at(line), [bills.PAID], when)
+            for x in (line, stands):
+                self.word(x, bills.MONEY_BACK)
+            did = self.w.quarter().did
+            self.assertEqual((self.at(line, stands), did["closed_with_its_sale"]), ([bills.CANCELLED, bills.PAID], 1), when)       # the one that stands waits for the till
+            rec, day = self.w.rec(line), next(iter(self.site.kept[bills.DAY].values()))
+            self.assertEqual((rec["paid_day"], rec["back_day"]), ("2026-12-24", "2026-12-24"), when)
+            self.assertEqual((day["amount_paid"], day["amount_back"], day["to_pay"]), (500.74, 250.37, 250.37), when)
+            self.assertNotIn("closed_with_its_sale", self.w.quarter().did)
+            self.assertEqual((self.w.cancel(line), self.w.cancel(stands)), (("voided", ""), ("voided", "")), when)
+
+    def test_only_the_word_on_the_refund_and_a_recent_one_closes_it(self):
+        line = self.cancelled_in_desk()
+        name = self.w.rec(line)["name"]
+        self.boss.insert(bills.QUERY, {"asked_about": f"{name}-{bills.UNSETTLED}", "payment": name, "why": bills.WHY[bills.UNSETTLED], "biller": "Kingsbury Power", "sale": line["sale"], "amount": 1, "currency": "AED", "last_four": "1234",
+                                       "asked_on": "2026-12-24 10:00:00", "service_said": "-", "finished_as": bills.MONEY_BACK})
+        self.w.quarter()
+        self.assertEqual(self.at(line), [bills.PAID])                                    # that word was about another question
+        self.word(line, bills.MONEY_BACK)
+        self.site.at += datetime.timedelta(days=app.DAYS_BACK + 1)
+        self.w.quarter()
+        self.assertEqual(self.at(line), [bills.PAID])                                    # one read a pass, however many years of answers there are
+        self.word(line, bills.MONEY_BACK)
+        self.w.quarter()
+        self.assertEqual(self.at(line), [bills.CANCELLED])
+
+    def test_a_site_that_does_not_say_whether_the_sale_was_cancelled_still_gets_its_query(self):
+        self.w.partner.mode = "up"
+        line, door = self.w.line(), self.w.service()
+        self.w.ask(line)
+        self.w.partner.mode, real = "keeps", door.rows
+
+        def rows(doctype, *a, **k):
+            if doctype == "POS Invoice":
+                raise app.TenantError("LIST POS Invoice -> TimeoutError")
+            return real(doctype, *a, **k)
+        door.rows = rows
+        self.assertEqual(self.w.say(lambda: self.w.bill(door).void(line)), ("refuse", bills.KEPT_ASK))
+        self.assertIsNotNone(self.w.query(line, bills.REFUND))
+
+    def test_what_the_night_marked_is_cleared_as_the_payment_closes(self):
+        line = self.cancelled_in_desk()
+        self.site.at += datetime.timedelta(hours=16)
+        app.Pass(self.w.service(), "standin", self.site.at).night()
+        self.assertEqual(self.w.rec(line)["what_differs"], bills.RETURNED)
+        self.word(line, bills.MONEY_BACK)
+        self.w.quarter()
+        rec = self.w.rec(line)
+        self.assertEqual((rec["state"], rec["needs_look"], rec["what_differs"] or "", rec["paid_day"], rec["back_day"]), (bills.CANCELLED, 0, "", "2026-12-24", "2026-12-25"))
+
+    def test_head_offices_word_on_a_cancelled_sale_needs_a_read_a_change_did_not_overtake(self):
+        line = self.cancelled_in_desk()
+        self.word(line, bills.MONEY_BACK)
+        door = self.w.service()
+        real = door.rows
+
+        def rows(doctype, *a, **k):
+            got = real(doctype, *a, **k)
+            if doctype == "POS Invoice" and self.w.rec(line)["state"] == bills.PAID:
+                self.boss.update(bills.PAYMENT, self.w.rec(line)["name"], {"needs_look": 1})     # somebody writes between the read and the save
+            return got
+        door.rows = rows
+        self.w.quarter(door)
+        self.assertEqual(self.at(line), [bills.PAID])
+        self.w.quarter()
+        self.assertEqual(self.at(line), [bills.CANCELLED])
+
     def test_a_silent_biller_does_not_use_up_the_pass(self):
         for _ in range(6):
             self.waiting()

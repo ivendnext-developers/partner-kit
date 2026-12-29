@@ -2,10 +2,10 @@
  "manifest_version": 2,
  "app": "pp_foh",
  "prefix": "PP FOH",
- "title": "Front of house",
- "version": "0.4.3",
+ "title": "Reservations",
+ "version": "0.5.0",
  "publisher": "Partner Programme sample",
- "description": "A restaurant's front of house in Desk: reservations and a waiting list, a double-booking guard, no-shows, the deposit's sale, and seating that opens the table's check on the till through the open-check door. Book, on a reservation, holds its table when no other booking overlaps it (each from its start for its length). Seat, on a reservation or a waiting party, refuses a table booked for someone else within the party's stay or one with an open check (unless the store's row allows a second check), then opens the check at the table with the party's size and the booking's number. No-show and Cancel booking close a booking and free its table when it held it; a no-show writes the store's deposit rule on it. Once booked, the time, the length and the table are read-only in the form: Change booking releases the hold so they can change, and Book holds them again. Each press writes every table's next booking (its start and end, never the guest) on its place where it changed, so the till's floor shows the store's booked tables; with none left, it clears them. A booking's time is the store's own, read in its time zone where the store has one. A guest's name, phone, customer and notes are read and written only by PP FOH Host and System Manager: the app's own user never reads them, so they never leave the retailer's iVendNext. Each press sends the record's name, the pressing user and the language. Table ready on a waiting party is the retailer's own SMS Notification, made in Desk. The install makes the roles PP FOH Host and PP FOH Integration and the app's own user and, from role_rights, gives PP FOH Host read on Retail Floor Place and select on Warehouse, POS Invoice and Customer, and PP FOH Integration read and write on Retail Floor Place (the table's next booking) and read on Warehouse (the store's time zone); from app_user_rights, the install gives that user its own Retail Permission with only open a check and see the checks, Is Device User, a row at every store and a Shift Profile; the feed PP FOH Front of house feed is on from the install. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Reservations and a waiting list for a restaurant, in Desk: no table booked twice, no-shows, the sale that took a deposit, and Seat, which opens the table's check on the till. Book, on a reservation, holds its table when no other booking overlaps it (each from its start for its length). Seat, on a reservation or a waiting party, refuses a table booked for someone else within the party's stay or one with an open check (unless the store's row allows a second check), then opens the check at the table with the party's size and the booking's number. A check that a guest's phone opened there in the last half hour can be kept as the party's own. No-show and Cancel booking close a booking and free its table when it held it; a no-show writes the store's deposit rule on it. The amount beside the deposit's sale is all the guest paid on it. Once booked, the time, the length and the table are read-only in the form: Change booking releases the hold so they can change, and Book holds them again. Each press writes every table's next booking (its start and end, never the guest) on its place where it changed, so the till's floor shows the store's booked tables; with none left, it clears them. A booking's time is the store's own, read in its time zone where the store has one. A guest's name, phone, customer and notes are read and written only by the role Host and System Manager: the app's own user never reads them, so they never leave the retailer's iVendNext. Each press sends the record's name, the pressing user and the language. When Seat finds a check open at the table, the service reads that check: its dishes and their kitchen notes arrive with it, no staff, and a customer's id only where a server put one on a check that the app opened. It uses only who opened the check, when, and for how many. Table ready on a waiting party is the retailer's own SMS Notification, made in Desk. The install makes the role Host, a role for the app and the app's own user. It gives Host read on Retail Floor Place and select on Warehouse, POS Invoice and Customer, and the app's role read and write on Retail Floor Place (the table's next booking) and read on Warehouse (the store's time zone). It gives the app's user its own Retail Permission with only open a check and see the checks, Is Device User, a row at every store and a Shift Profile. The app's feed is on from the install. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8155/press/book",
   "https://host.docker.internal:8155/press/seat",
@@ -210,12 +210,13 @@
      "fieldtype": "Link",
      "options": "POS Invoice",
      "label": "Deposit sale",
-     "description": "The sale that took the guest's deposit at the till (AR / Advance Payment). The deposit stays on the guest's money on file."
+     "description": "The sale that took the guest's deposit at the till (Customers, Take a payment). The deposit stays on the guest's money on file until a sale of theirs is put On account: it then comes off by itself."
     },
     {
      "fieldname": "deposit_amount",
      "fieldtype": "Currency",
-     "label": "Deposit",
+     "label": "Paid on that sale",
+     "description": "All the guest paid on that sale. If part of it settled an older bill, the deposit is less: the till shows it as Money on file, on the guest's card under Customers.",
      "read_only": 1,
      "fetch_from": "deposit_sale.paid_amount"
     }
@@ -496,7 +497,7 @@
    "dt": "PP FOH Reservation",
    "fieldname": "app_note",
    "fieldtype": "Small Text",
-   "label": "Front of house says",
+   "label": "What the app says",
    "insert_after": "check_name",
    "write_roles": [
     "PP FOH Integration",
@@ -543,7 +544,7 @@
    "dt": "PP FOH Waitlist Entry",
    "fieldname": "app_note",
    "fieldtype": "Small Text",
-   "label": "Front of house says",
+   "label": "What the app says",
    "insert_after": "check_name",
    "write_roles": [
     "PP FOH Integration",
@@ -761,12 +762,14 @@
   {
    "language": "en",
    "words": {
-    "PP FOH Settings": "Front of house settings",
-    "PP FOH Store": "Front of house store",
+    "PP FOH": "Reservations",
+    "PP FOH Settings": "Reservation settings",
+    "PP FOH Store": "Reservation store",
     "PP FOH Reservation": "Reservation",
     "PP FOH Waitlist Entry": "Waitlist entry",
     "PP FOH Host": "Host",
-    "PP FOH Front of house feed": "Front of house feed"
+    "PP FOH Integration": "Reservations app",
+    "PP FOH Front of house feed": "Reservations feed"
    }
   }
  ]

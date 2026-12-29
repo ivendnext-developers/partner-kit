@@ -275,11 +275,11 @@ Juniper Row Restaurants is a US restaurant group with one store for each way of 
 | Bartender | `jr.bartender` | `bartender@juniper-row.example` | Bartender, Austin Bar |
 | Hotel Server | `jr.hotelserver` | `server3@juniper-row.example` | Server, Las Vegas Hotel Restaurant |
 | Owner | `jr.admin` | `admin@juniper-row.example` | Owner (Desk) |
-| Host | `jr.host` | `host@juniper-row.example` | Host (Desk, front of house) |
+| Host | `jr.host` | `host@juniper-row.example` | Host (Desk, reservations) |
 | Back Office | `jr.backoffice` | `backoffice@juniper-row.example` | Back office (Desk and Handheld) |
 | Night Auditor | `jr.auditor` | `auditor@juniper-row.example` | Night auditor (Desk) |
 
-Its apps: recipes and food cost, front of house, guest ordering, kitchen screen, age check, post-sale feedback, loyalty, room charge, call-centre orders. Load takes about 5 minutes; Remove about 8 minutes.
+Its apps: recipes and food cost, reservations, guest ordering, kitchen screen, age check, post-sale feedback, loyalty, room charge, call-centre orders. Load takes about 5 minutes; Remove about 8 minutes.
 
 ## Pharmacy
 

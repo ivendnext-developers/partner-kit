@@ -1,4 +1,4 @@
-# Front of house: reservations, a waiting list and seating
+# Reservations, a waiting list and seating
 
 A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order, tells a party its table is ready and seats it. The till already keeps a table's running order (the open check) and the floor's tables. It does not keep the evening before the party sits down. This recipe gives the host these tools in iVendNext Desk:
 
@@ -12,16 +12,16 @@ A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order
 
 **When to use it.** A store with *Table Service* on its register (full service, a bar that takes bookings, a hotel's restaurant). The tables are the till's floor: *Retail Floor Section* and *Retail Floor Place*, set up in Desk. A deposit is the till's customer advance. A booking platform or a messaging provider that you choose comes on top (*Make it yours*, below).
 
-**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the host presses one of the buttons. The service opens a check only through the till's door (`check_open`), as the app's user, with the two rights front of house asks for: *open a check* and *see the checks*. A guest's name, phone, customer and notes are fields only the host role reads, so they never reach your service: the app's user can neither read them nor search on them.
+**The four rules, here.** No code runs inside the retailer's iVendNext. One address is called, your service, and only when the host presses one of the buttons. The service opens a check only through the till's door (`check_open`), as the app's user, with the two rights the app asks for: *open a check* and *see the checks*. A guest's name, phone, customer and notes are fields only the host role reads, so they never reach your service: the app's user can neither read them nor search on them.
 
-**Who needs a licence** for *Front of house*: the app itself needs none. Its people: a Desk user for hosts; cashiers need no licence beyond their till. Guests: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Reservations*: the app itself needs none. Its people: a Desk user for hosts; cashiers need no licence beyond their till. Guests: none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the host and the server see
 
 | | |
 |---|---|
-| A reservation after **Book**: the table reserved from 20:00 to 21:30 for 4 | ![A booking after Book on a demo site](../samples/s55_front_of_house/screenshots/02_booked.png) |
-| A second booking for the same table, refused, naming the first | ![A clashing booking refused](../samples/s55_front_of_house/screenshots/03_refused.png) |
+| A reservation after **Book**: *Booked*, its time and table read-only | ![A booking after Book on a demo site](../samples/s55_front_of_house/screenshots/02_booked.png) |
+| A second booking for the same table, refused: *What the app says* names the first | ![A clashing booking refused](../samples/s55_front_of_house/screenshots/03_refused.png) |
 | After **Seat**: the booking seated, its check open on the till | ![A booking after Seat](../samples/s55_front_of_house/screenshots/04_seated.png) |
 | The till's floor: the seated party's table, its check open with the party's size | ![The till's floor on a counter screen](../samples/s55_front_of_house/screenshots/05_floor_counter.png) |
 | The waiting list: walk-ins in the order added; **Table ready** sends the guest an SMS; **Seat** | walked on the program bench (no SMS provider on the demo site) |
@@ -52,8 +52,10 @@ A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order
    After each press, the service writes the next *Booked* booking of every table at the store on the till's table record (*Retail Floor Place* `held_from` and `held_to`, in the site's time, never the guest). It writes only where the booking changed, and clears it when the table has none. The till's floor then shows each booked table as *Booked*, with its time, from the start of that day (the site's calendar) until the booking ends, and the table still opens (POS build `2.1.0.697` or later). Three cases show correctly at the next press anywhere in the store: a booking that ends with no press, a booking moved to another table in the list, and the day you update.
 
    A booking's date and time are in the store's time. Where the store's Warehouse has a *Time Zone*, the service reads them in it (S55 1.3.0). The app manages the store's table reservations: reserve a table with a reservation, because the next press clears a reservation typed manually on the table.
-6. **Seat** opens the party's check at its table: the table must not be booked for someone else within the party's stay, and must have no open check (unless the store's row allows a second). The check carries the party's size, the booking's number as its reference (`source_ref`) and label, and the deposit's amount when it took one; it has no server until the first till writes to it. The reservation reads **Seated** with the check's number.
-7. **No-show** marks it a no-show and writes the store's deposit rule on it; **Cancel booking** frees the table. Before you remove the app, pay or close every check it opened: the uninstall removes the app's user, and a check it opened can then no longer be changed.
+6. **Seat** opens the party's check at its table: the table must not be booked for someone else within the party's stay, and must have no open check (unless the store's row allows a second). The check carries the party's size, the booking's number as its reference (`source_ref`) and label, and *deposit on file* when the booking names a deposit's sale; it has no server until the first till writes to it, and it opens in the register's default service mode, which a till can change until the first dish goes to the kitchen.
+
+   **If the party ordered from a phone first** ([Guest ordering](guest_ordering.md)), its table has a check already. When it is the table's only one, a phone opened it in the last half hour, nobody is paying it and no other booking has it, the first press asks the host whether it is this party's, and the second keeps it. (At a store that lets a table take a second check, **Seat** opens one beside it.) The service reads the check with `check_get`; it has no right to change one, so its answer tells the host to put the number of guests right at a till. The reservation reads **Seated** with the check's number.
+7. **No-show** marks it a no-show and writes the store's deposit rule on it; **Cancel booking** frees the table. Before you remove the app, pay or close every check it opened. The uninstall takes the app's user too, or leaves it switched off if a check still names it.
 
 ### Waiting list
 
@@ -61,7 +63,11 @@ A restaurant's host takes bookings on the phone, keeps walk-ins waiting in order
 
 ### A deposit
 
-9. The cashier takes the deposit at the till as the guest's advance (*Customers*, *Take a payment*; by default a guest who owes on account has that settled first and only the rest is the deposit; the cashier can set those bills aside); the host names that sale on the reservation, which shows its amount. Nothing applies an advance when the table pays: at the table's payment the cashier puts the guest on the sale and charges the deposit's part *On account* (the cashier needs *take a payment on account*, and the guest a buyer tax registration where the market asks for one), the rest as usual; when the day closes the sale joins the guest's invoice, and the accountant allocates the deposit's Payment Entry to it in **Payment Reconciliation**.
+9. The cashier takes the deposit at the till as the guest's advance (*Customers*, *Take a payment*; by default a guest who owes on account has that settled first and only the rest is the deposit; the cashier can set those bills aside); the host names that sale on the reservation, which shows **Paid on that sale**.
+
+   ⚠ **What was paid on a sale is not always the deposit.** The sale's `paid_amount` is the whole payment; the part that settled no older bill is its *Advance Payment* row, which another record cannot fetch. So the app never calls the amount a deposit, and the check's label says only *deposit on file*. The host tells the cashier: a till does not show the label at a table. The till shows the figure: **Left on file** as it takes the payment (**Paid on account** from release 27.1.0), then **Money on file** on the guest's card.
+
+   **The deposit comes off by itself.** When the table pays, the cashier puts the guest on the sale, the deposit's part *On account* (the cashier needs *take a payment on account*, and the guest a buyer tax registration where the market asks for one) and the rest as usual. iVendNext books a sale on account at once and takes the guest's money on file off it, up to what was put on account. Nobody matches anything in **Payment Reconciliation**. Any sale of the guest's that goes on account takes it, a lunch in between too, so the cashier charges no more than **Money on file** shows. (An order's bill takes only that order's own deposit.) What is put on account beyond it, the guest owes; a guest with no credit limit is refused it.
 
 ## What the retailer does
 
@@ -71,7 +77,7 @@ Day to day the host presses the five buttons and the server works the table at t
 
 - The guard runs when *Book* and *Seat* are pressed, never on a plain save: a booking changed after *Book* is checked again only when *Book* is pressed again.
 - Nothing marks a booking late by itself; the host presses *No-show*.
-- At a table the floor names a check by its place, so the booking's number and deposit are read on the check, not the floor tile.
+- At a table the till names a check by the table. It shows the check's label (the booking's number, *deposit on file*) only in the list of a table with two checks, so **Seat**'s answer tells the host to pass a deposit on to the cashier.
 - A check moved or merged at a till after *Seat* keeps its first number on the reservation.
 - Opening a check needs a connection: nothing here works offline.
 

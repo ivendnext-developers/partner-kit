@@ -102,6 +102,27 @@ class StepsTest(unittest.TestCase):
             self.take("File")
             self.assertEqual(self.press(), ("voided", ""), update)
 
+    def test_a_sale_cancelled_in_desk_closes_at_the_retailers_last_step(self):
+        """The same three changes, with nobody at the till: the pass closes the payment once the mark is there, and not before."""
+        def at(action, role=MANAGER):
+            self.assertTrue(self.flow.step(self.name, action, role), action)
+            self.w.quarter()
+            return self.w.rec(self.line)["state"]
+
+        def off():
+            self.setUp()
+            self.w.site.kept["POS Invoice"][self.line["sale"]]["docstatus"] = 2
+        off()
+        self.assertEqual([at(KEEPS_IT), at(P + "Ask again"), at(NOT_THEIRS)], [bills.PAID, bills.PAID, bills.CANCELLED])
+        off()
+        self.flow.steps[0]["next_state"] = "Finance checked"
+        self.flow.add("Finance checked", ("Finance checked", "Approve", BACK, FINANCE), ("Finance checked", "Reject", ASKED, FINANCE))
+        self.assertEqual([at(NOT_THEIRS), at("Reject", FINANCE), at(NOT_THEIRS), at("Approve", FINANCE)], [bills.PAID] * 3 + [bills.CANCELLED])
+        off()
+        self.flow.add("Filed", (BACK, "File", "Filed", MANAGER), update=bills.MONEY_BACK)
+        self.assertTrue(self.flow.step(self.name, NOT_THEIRS, MANAGER))                    # both steps before the next pass
+        self.assertEqual(at("File"), bills.CANCELLED)
+
 
 if __name__ == "__main__":
     unittest.main()

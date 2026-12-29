@@ -46,13 +46,14 @@ def waiting(name, place=T14, party=2, status="Waiting", **kw):
 class FakeTenant:
     def __init__(self, reservations=(), waitlist=(), settings_=None, clock="2026-10-29 19:00:00", refuse=None,
                  door_refuse=None, lose_open=0, stale_seat=0, open_checks=(), floor_refuse=None, place_right=True,
-                 zone="", store_right=True):
+                 zone="", store_right=True, check_refuse=None):
         self.settings = {CO: settings_ or settings()}
         self.other_store_saves = None
         self.res = {r["name"]: copy.deepcopy(r) for r in reservations}
         self.wait = {w["name"]: copy.deepcopy(w) for w in waitlist}
         self.clock = datetime.datetime.fromisoformat(clock)
         self.refuse, self.door_refuse, self.lose_open, self.stale_seat = refuse, door_refuse, lose_open, stale_seat
+        self.check_refuse = check_refuse     # the status the till refuses to read a check with
         self.floor_refuse = floor_refuse     # the floor read's own refusal (the till asks it first: is the caller assigned?)
         self.keys = {}                   # the door's memory: key → (arguments, check)
         self.checks = [dict(c) for c in open_checks]     # {"check", "place"} already open on the floor
@@ -163,11 +164,15 @@ class FakeTenant:
             for p in LABELS:
                 cs = [c for c in self.checks if c["place"] == p]
                 place = {"place": p, "label": LABELS[p], "status": "seated" if cs else "free",
-                         "checks": [{"check": c["check"]} for c in cs]}
+                         "checks": [{"check": c["check"], "status": c.get("status") or "seated", "covers": c.get("covers")} for c in cs]}     # never its source
                 if self.places[p]["held_to"]:                   # the till answers a hold only while one is set
                     place.update(held_from=self.places[p]["held_from"], held_to=self.places[p]["held_to"])
                 places.append(place)
             return {"store": query["store"], "sections": [], "places": places, "tabs": []}
+        if verb == "check_get":
+            if self.check_refuse:
+                raise app.TenantError(f"{verb} -> HTTP {self.check_refuse}", self.check_refuse, "PermissionError")
+            return {**next(c for c in self.checks if c["check"] == query["check"]), "status": "open"}      # the check's own state, not its table's
         if verb != "check_open":
             raise app.TenantError("404", 404)
         if self.door_refuse:
@@ -180,6 +185,8 @@ class FakeTenant:
             if first_args != args:
                 raise app.TenantError(f"{verb} -> HTTP 417", 417, "CheckRequestError",
                                       "That key was already used for another request.")
+        elif body.get("only_if_free") and any(c["place"] == body["place"] for c in self.checks):
+            raise app.TenantError(f"{verb} -> HTTP 417", 417, "PlaceTakenError", "That table has an open check.")
         else:
             check = {"check": f"CHK-{next(self.n):04d}", "version": 1, "status": "open", "store": body["store"],
                      "place": body.get("place"), "covers": body.get("covers"), "lines": []}
