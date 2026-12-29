@@ -14,14 +14,16 @@ library only).
 On a press it reads, with the app's own integration user's key (that user's rights, never the pressing user's): the
 pressed rules, every store's walk-in customer (the *Cash Customer* of its Warehouse, and each POS Profile's own), each POS Profile's store, each rule's submitted till sales of its last days
 received since its last press (oldest first; an order once, never its hand-over, a payment on it or a change of it), the requests already made for those days, the customers who asked to
-stop, and the mobile number and e-mail of the customers whose sale carries neither. It writes one request per sale to
+stop, and the mobile number, e-mail and *Disabled* of the customers it may ask; and, for a rule that names a consent purpose, that purpose and
+those customers' consents in the Consent app (once the retailer gives the app's role Read on them; not readable: that rule asks nobody). It writes one request per sale to
 ask, each holding the customer's signed link, several at once, until ``WRITE_UNTIL`` seconds into the press; then it
 moves each rule's *asked up to* so the next press starts where this one stopped. The retailer's own Notification on
 the request sends the message. A press that runs out of time before its writes writes nothing.
 
 The page holds no secret. Its calls carry the link's ``s`` and ``t``; the service checks ``t``'s signature with the
 retailer's press secret before it reads anything, so a guessed link never reaches the retailer's iVendNext. Then it
-reads that one request and its rule, and writes the answer once (with the request's ``modified`` as read).
+reads that one request and its rule, and writes the answer once (with the request's ``modified`` as read). *Stop these
+messages* is also kept on a record of the customer's own, so that it outlives the request.
 
 ONE RETAILER (env or an env file):
     IVN_SHOP_URL, IVN_SHOP_KEY ("<api key>:<api secret>" of the integration user), IVN_SEND_SECRET (handed back at
@@ -29,6 +31,7 @@ ONE RETAILER (env or an env file):
 MANY RETAILERS (the app template's handshake, tools/app_template/service/shops.py; guide chapter 1a):
     IVN_LIBRARY_APP    the App library's id (ivendnext_psf), with IVN_SHOPS_TABLE (CitiXsys hosting) or IVN_SHOPS_FILE.
 PSF_PREFIX (default PP PSF; IVENDNEXT PSF for the library's app)
+PSF_CONSENT_PREFIX (default IVENDNEXT CNS, the App library's Consent; PP CNS for the kit's sample S69)
 
     python3 service/app.py service/.env.local
 On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json "runs": "function"; ``lambda_handler`` below).
@@ -72,18 +75,27 @@ WRITE_UNTIL = 4.5                    # no new request is started after this many
 WRITE_S = 2.0                        # one request's save (the retailer's Notification sends inside it)
 WRITERS = 8                          # requests saved at once
 SALES_MAX = 500                      # sales read for one rule in one press; more wait for the next press
+BUYERS_MAX, BUYERS_LEAST = 300, 25   # customers looked up in one press, shared by its rules; each rule gets at least 25
 SALE_FIELDS = ["name", "customer", "customer_name", "contact_mobile", "contact_email", "pos_profile", "posting_date",
                "docstatus", "is_return", "creation", "transaction_mode", "custom_pos_recall_reference"]
 PREVIOUS = "custom_pos_recall_reference"     # on a changed order: the order it replaces (an order made from a quotation names that)
 RULE_FIELDS = ["name", "enabled", "shown_name", "question", "answer_good", "answer_ok", "answer_bad", "look_back_days",
                "open_days", "asked_up_to", "profiles.pos_profile"]
-CUSTOMER_FIELDS = ["name", "mobile_no", "email_id", "custom_phone_no", "custom_email"]
+CONSENT_FIELDS = ["consent_purpose", "consent_channel"]      # manifest 0.4.0's: a site not updated answers 417 to a read naming them
+CUSTOMER_FIELDS = ["name", "disabled", "mobile_no", "email_id", "custom_phone_no", "custom_email"]
+KEPT_A_PRESS = 80                    # stops held by an old request alone that one press gives a record of their own
+NAMES_BYTES = 1200                   # the names in one read's filter, as its address carries them: a site refuses a request line
+                                     # over 4,094 bytes, and one letter of a non-Latin name takes 8
 STATIC = {"/": ("page.html", "text/html; charset=utf-8"), "/page.js": ("page.js", "text/javascript; charset=utf-8"),
           "/page.css": ("page.css", "text/css; charset=utf-8")}
 NOT_SET_UP = ("Post-sale feedback is not set up yet: no key from this shop has reached it. Ask your manager to check that "
               "the app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
 REFUSED = ("Post-sale feedback may not read the sales or write the requests. Ask your manager to check the app's user, "
            "its role and its API key.")
+CONSENT_UNREAD = ("{0}: Consent could not be read ({1}), so nobody was asked. Ask whoever looks after iVendNext to install Consent "
+                  "and give the role Post-sale feedback service Read on Consent and Consent purpose.")
+CONSENT_SLOW = "{0}: Consent did not answer in time, so nobody was asked. Press again."
+NO_PURPOSE = "{0}: Consent has no purpose {1!r}, so nobody was asked. Type it as Consent purpose names it."
 CONNECT_AGAIN = " Then press Connect again on the app."    # many retailers: a new key reaches the service only that way
 
 
@@ -159,6 +171,19 @@ class Tenant:
         return self._data("PUT", f"{doctype}/{name}", body, timeout=timeout)
 
 
+def parts(names) -> list:
+    """The names, sorted, in lists of at most NAMES_BYTES in an address (S78's rule: a defect here is a defect there)."""
+    out, room = [], 0
+    for n in sorted({n for n in names if n}):
+        size = len(urllib.parse.quote_plus(json.dumps(n))) + 4          # and the comma before it
+        if not out or size > room:
+            out.append([])
+            room = NAMES_BYTES
+        out[-1].append(n)
+        room -= size
+    return out
+
+
 def tenant_of(url: str, key: str) -> Tenant:
     """A retailer's door from the key the retailer's site handed over ("<api key>:<api secret>")."""
     api_key, _, api_secret = key.partition(":")
@@ -176,6 +201,7 @@ class Service:
         if self.app and not prefix:      # the library's record types are not the sample's: every read would 404
             raise SystemExit("IVN_LIBRARY_APP is set but PSF_PREFIX is not (IVENDNEXT PSF for the App library's app)")
         fb.use_prefix(prefix or "PP PSF")
+        self.consent = (conf.get("PSF_CONSENT_PREFIX") or "IVENDNEXT CNS").strip().upper()
         self.page = (conf.get("PSF_PAGE_URL") or "").strip()
         if not self.page.startswith(("https://", "http://")):
             raise SystemExit("set PSF_PAGE_URL, where customers reach this service's page (its links point there)")
@@ -227,10 +253,41 @@ class Service:
                 raise
             return set()
 
+    def rules(self, door, names: list[str], t0: float) -> tuple[list, bool]:
+        """(the pressed rules' rows, whether the site has manifest 0.4.0: the rule's consent fields and the stopped customers)."""
+        try:
+            return door.rows(fb.RULE, RULE_FIELDS + CONSENT_FIELDS, [["name", "in", names]], timeout=self.left(t0)), True
+        except TenantError as e:
+            if e.code != 417:
+                raise
+            return door.rows(fb.RULE, RULE_FIELDS, [["name", "in", names]], timeout=self.left(t0)), False
+
+    def purpose(self, door, rule, t0: float) -> tuple[dict | None, str]:
+        """(the consent purpose a rule names, as Consent keeps it; why nobody can be asked)."""
+        try:
+            found = door.rows(f"{self.consent} Purpose", ["name", "needs_no_consent"], [["name", "=", rule.purpose]],
+                              timeout=self.left(t0))
+        except TenantError as e:            # Consent not installed, or the app's role not given Read on it
+            return None, unread(rule, e)
+        return (found[0], "") if found else (None, NO_PURPOSE.format(rule.name, rule.purpose))
+
+    def agreed(self, door, rule, purpose: dict, who: set, t0: float) -> tuple[set | None, str]:
+        """(which of these customers gave the rule's consent, None for everyone; why it could not be read)."""
+        if fb.consented(purpose, []) is None:
+            return None, ""
+        try:
+            rows = self.together([lambda c=c: door.rows(f"{self.consent} Consent", ["customer", "status"], [
+                ["purpose", "=", purpose["name"]], ["channel", "=", rule.channel], ["customer", "in", c]],
+                timeout=self.left(t0), order_by="modified desc") for c in parts(who)])
+        except TenantError as e:
+            return set(), unread(rule, e)
+        return fb.consented(purpose, [r for g in rows for r in g]), ""
+
     def run(self, door, names: list[str], site: str, secret: bytes) -> dict:
         t0 = self.clock()
         today = fb.today_utc(self.now)
-        found = fb.rules_from_rows(door.rows(fb.RULE, RULE_FIELDS, [["name", "in", names]], timeout=self.left(t0)))
+        rows, updated = self.rules(door, names, t0)
+        found = fb.rules_from_rows(rows)
         rules, problems = [], [f"{n} was not found." for n in names if n not in found]
         for n in names:
             if n in found:
@@ -250,42 +307,67 @@ class Service:
             return door.rows("POS Invoice", SALE_FIELDS, f, timeout=self.left(t0), order_by="creation asc", limit=SALES_MAX)
 
         # the reads that need only the rules, side by side: a far retailer pays one round of waits, not seven
+        asking = [r for r in rules if r.purpose]
         got = self.together(
             [lambda: door.rows("POS Profile", ["name", "customer", "warehouse"], [], timeout=self.left(t0)),
              lambda: door.rows(fb.REQUEST, ["name", "customer"], [["sale_date", ">=", first.isoformat()]], timeout=self.left(t0)),
              lambda: door.rows(fb.REQUEST, ["customer", "mobile", "email"], [["asked_to_stop", "=", 1]],
                                timeout=self.left(t0)),
-             lambda: self.store_walk_ins(door, t0)]
-            + [lambda r=r: sales(r) for r in rules])
-        tills, done, stops, sales_of = got[0], got[1], got[2], {r.name: s for r, s in zip(rules, got[4:])}
+             lambda: self.store_walk_ins(door, t0),
+             lambda: door.rows(fb.STOP, ["customer", "mobile", "email", "status"], [], timeout=self.left(t0)) if updated else None]
+            + [lambda r=r: sales(r) for r in rules] + [lambda r=r: self.purpose(door, r, t0) for r in asking])
+        tills, done, stops, sales_of = got[0], got[1], got[2], {r.name: s for r, s in zip(rules, got[5:])}
+        purposes = {r.name: p for r, p in zip(asking, got[5 + len(rules):])}
+        problems += [why for _, why in purposes.values() if why]
+        rules = [r for r in rules if not purposes.get(r.name, (None, ""))[1]]       # a rule whose consent is not known asks nobody
         walk_ins = {t.get("customer") for t in tills if isinstance(t, dict) and t.get("customer")} | got[3]
         store = {t.get("name"): t.get("warehouse") or "" for t in tills if isinstance(t, dict)}
         asked = set()                                   # the sales, and the customers, already asked in these days
         for q in done:
             asked.update(v for v in (q.get("name"), q.get("customer")) if v)
-        stopped = {v for q in stops for v in (q.get("customer"), q.get("mobile"), (q.get("email") or "").lower()) if v}
-        bare = sorted({s.get("customer") for ss in sales_of.values() for s in ss if isinstance(s, dict) and s.get("customer")
-                       and not (fb.phone_of(s.get("contact_mobile")) or fb.email_of(s.get("contact_email")))})
-        follow = {s["name"]: s[PREVIOUS] for ss in sales_of.values() for s in ss
+        stopped, alone = fb.stops_of(got[4], stops)
+        full = {r.name for r in rules if len(sales_of[r.name]) >= SALES_MAX}
+        buyers, share = {}, max(BUYERS_LEAST, BUYERS_MAX // max(1, len(rules)))
+        for r in rules:                                 # the first customers of each rule, as many as a press can look up; the rest wait
+            who = buyers[r.name] = set()
+            for i, s in enumerate(sales_of[r.name]):
+                c = s.get("customer") if isinstance(s, dict) else None
+                if not c or c in walk_ins or c in asked or c in stopped or c in who:
+                    continue
+                if len(who) == share:
+                    sales_of[r.name] = sales_of[r.name][:i]
+                    full.add(r.name)
+                    break
+                who.add(c)
+        who = parts(set().union(*buyers.values()))
+        follow = {s["name"]: s[PREVIOUS] for r in rules for s in sales_of[r.name]
                   if isinstance(s, dict) and s.get("transaction_mode") == "Order" and s.get(PREVIOUS)}
         named = sorted(set(follow.values()))
-        n = -(-len(bare) // 50)                                             # 50 names a read keeps the address short
-        got = self.together([lambda c=bare[i:i + 50]: door.rows("Customer", CUSTOMER_FIELDS, [["name", "in", c]],
-                                                                timeout=self.left(t0)) for i in range(0, len(bare), 50)]
+        n = len(who)
+        got = self.together([lambda c=c: door.rows("Customer", CUSTOMER_FIELDS, [["name", "in", c]], timeout=self.left(t0)) for c in who]
                             + [lambda c=named[i:i + 50]: door.rows("POS Invoice", ["name"], [["name", "in", c], ["transaction_mode", "=", "Order"]],
-                                                                   timeout=self.left(t0)) for i in range(0, len(named), 50)])
+                                                                   timeout=self.left(t0)) for i in range(0, len(named), 50)]
+                            + [lambda r=r: self.agreed(door, r, purposes[r.name][0], buyers[r.name], t0) for r in rules if r.purpose])
+        agreed = dict(zip([r.name for r in rules if r.purpose], got[n + -(-len(named) // 50):]))
+        got = got[:n + -(-len(named) // 50)]
+        problems += [why for _, why in agreed.values() if why]
+        rules = [r for r in rules if not agreed.get(r.name, (None, ""))[1]]
+        if not rules:
+            return fb.message(" ".join(problems), "warning")
         customers = {}
         for rows in got[:n]:
             customers.update(fb.contacts_of(rows))
         orders = {r.get("name") for rows in got[n:] for r in rows}
         changes = {name for name, previous in follow.items() if previous in orders}
         self.left(t0)                                    # out of time after the reads: nothing is written
-        taken, counts, plan = set(), {"asked": 0, "stopped": 0, "no_contact": 0}, []
+        taken, counts, plan = set(), dict.fromkeys(("asked", "stopped", "no_contact", "disabled", "no_consent"), 0), []
         for r in rules:
-            chosen, c = fb.choose(sales_of[r.name], r, walk_ins, asked, stopped, customers, taken, today, changes)
+            chosen, c = fb.choose(sales_of[r.name], r, walk_ins, asked, stopped, customers, taken, today, changes,
+                                  agreed.get(r.name, (None, ""))[0])
             for k in counts:
                 counts[k] += c[k]
             plan += [(r, s, m, e) for s, m, e in chosen]
+        self.keep_old(door, alone[:WRITERS], t0)         # one round before the requests: a full press leaves no time after them
         made, failed, unmade = self.write(door, plan, site, secret, store, t0)
         for r in rules:
             mark = fb.mark_after(r, sales_of[r.name], unmade.get(r.name, []))
@@ -294,10 +376,37 @@ class Service:
                     door.update(fb.RULE, r.name, {"asked_up_to": mark}, timeout=self.left(t0, WRITE_S))
                 except TenantError:
                     problems.append(f"{r.name}: where the next press starts could not be saved; it reads these days again.")
-        left = any(unmade.values()) or any(len(sales_of[r.name]) >= SALES_MAX for r in rules)
+        left = any(unmade.values()) or any(r.name in full for r in rules)
         if plan and not made and not failed:
             problems.append("Reading your sales took the press's time, so none was made yet.")
+        self.keep_old(door, alone[WRITERS:KEPT_A_PRESS], t0)
         return fb.press_answer(made, counts, failed, left, problems)
+
+    def keep_old(self, door, alone: list, t0: float) -> None:
+        """A record of its own for each stop that only a request holds (one made before 1.3.0), while the press has time. One not
+        kept now holds all the same: its request still says stop, and the next press tries again."""
+        def keep(q):
+            if self.clock() - t0 >= WRITE_UNTIL:
+                return
+            try:
+                door.insert(fb.STOP, stop_body(q), timeout=WRITE_S)
+            except TenantError as e:
+                print(json.dumps({"stop_not_kept": str(e)}), flush=True)
+        self.together([lambda q=q: keep(q) for q in alone])
+
+    def keep_stop(self, door, req: dict) -> None:
+        """The customer's stop, on a record of their own. A site not updated has no such record type, which it answers with a
+        403 (measured; a 404 is read the same): the request alone holds the stop, as before."""
+        try:
+            kept = door.rows(fb.STOP, ["name", "status"], [["customer", "=", req.get("customer")]], timeout=READ_S)
+        except TenantError as e:
+            if e.code not in (403, 404):
+                raise
+            return
+        if not kept:
+            door.insert(fb.STOP, stop_body(req), timeout=READ_S)
+        elif all(k.get("status") == fb.AGAIN for k in kept):        # staff had lifted it: the customer says stop again
+            door.update(fb.STOP, kept[0]["name"], stop_body(req), timeout=READ_S)
 
     def write(self, door, plan: list, site: str, secret: bytes, store: dict, t0: float) -> tuple[int, int, dict]:
         """Save the requests several at once until WRITE_UNTIL: (made, refused or unknown, the sales not made by rule)."""
@@ -396,9 +505,13 @@ class Service:
         except ValueError:
             return 400, {"state": "unknown"}
         page, req = self.view(door, sale)
-        write = {"modified": req.get("modified")}
+        write, lost = {"modified": req.get("modified")}, None
         if stop:
-            write["asked_to_stop"] = 1
+            write["asked_to_stop"] = 1      # the request's tick holds too, if the customer's own record cannot be written now
+            try:
+                self.keep_stop(door, req)
+            except TenantError as e:
+                lost = e
         if a is not None and page["state"] == "open":
             write.update(answer=fb.ANSWERS[a], comment=comment, status="Answered",
                          answered_at=fb.now_text(self.now if self.now is not None else time.time()))
@@ -409,7 +522,10 @@ class Service:
         except TenantError as e:
             if e.kind != STALE:         # another tap saved first: show what it saved
                 raise
-        return 200, self.view(door, sale)[0]
+        if lost:
+            raise lost
+        page = self.view(door, sale)[0]
+        return 200, dict(page, stopped=page["stopped"] or stop)
 
     # ---- every call ------------------------------------------------------------------------------------------------
 
@@ -440,6 +556,15 @@ class Service:
         if path in ("/psf/open", "/psf/answer"):
             return _json(*self.page_call(path, raw))
         return _json(404, {"error": "not found"})
+
+
+def unread(rule, e: TenantError) -> str:
+    """Why a rule that names a consent asks nobody: the site refused the read, or did not answer it in time."""
+    return CONSENT_UNREAD.format(rule.name, e.code) if e.code else CONSENT_SLOW.format(rule.name)
+
+
+def stop_body(req: dict) -> dict:
+    return {"customer": req.get("customer"), "status": fb.STOPPED, "mobile": req.get("mobile") or "", "email": req.get("email") or ""}
 
 
 def _json(code: int, body: dict) -> tuple[int, bytes, dict]:

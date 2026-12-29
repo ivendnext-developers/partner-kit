@@ -10,7 +10,8 @@ library only).
                         closes one 30 days past it (``rpt.plan_dates``), one whose order was changed to another item
                         (``rpt.plan_changed``) and a walk-in customer's (``rpt.plan_walk_ins``); between 09:00 and 18:00 on the site's clock,
                         makes one *Refill reminder* per customer a day on the channels the customer's consent allows
-                        (``rpt.plan_reminders``). Only what changed is written; a step is two writes (``rpt.writes``:
+                        (``rpt.plan_reminders``), and writes on each due record the channels the customer said no to
+                        (``said_no``: staff call from that list). Only what changed is written; a step is two writes (``rpt.writes``:
                         the mark its condition reads, then the step).
     GET  /health        200 {"ok": 1}
     POST /ivendnext/connect · /ivendnext/disconnect   many retailers: the app template's handshake (shops.py)
@@ -263,6 +264,11 @@ class Service:
                 raise
             return None
 
+    def disabled(self, door, customers) -> set:
+        """Which of these customers the retailer switched off (*Erase personal data* does it too)."""
+        return {r["name"] for r in self.batched(lambda b: door.rows("Customer", ["name"], [["name", "in", b], ["disabled", "=", 1]]),
+                                                customers) if r.get("name")}
+
     @staticmethod
     def replaced(door, since: str) -> set:
         """The orders a later order replaced since then (or the quotation it was made from: no record follows one)."""
@@ -350,6 +356,12 @@ class Service:
             rows = self.batched(lambda b: self.due_rows(door, [["customer", "in", b]], marks), customers)
             by_key = rpt.records_by_key(rows)
             inserts, updates = rpt.plan_sales(last, by_key, days, today)
+            held = {r.get("name"): r.get("customer") for r in by_key.values()}
+            gone = self.disabled(door, {b["customer"] for b in inserts} | {held[n] for n, _ in updates})
+            if gone:                    # a disabled customer (erased ones too) gets no record, and theirs is not started again
+                inserts = [b for b in inserts if b["customer"] not in gone]
+                updates = [(n, c) for n, c in updates if held[n] not in gone]
+                out["disabled_customers"] = len(gone)
 
             def make(body):
                 def run():
@@ -400,13 +412,40 @@ class Service:
                                          ["closed_why", "is", "not set"], ["due_on", "<", gone]]
                                   + ([] if clock.hour == NIGHT else [["due_on", ">=", week]]), marks),
         ])
+        gone = self.disabled(door, {r.get("customer") for r in waiting})      # one disabled since the sale never reaches the call list
+        waiting = [r for r in waiting if r.get("customer") not in gone]
         self.write(door, rpt.DUE, rpt.plan_dates(waiting, overdue + added, today), out, "dated", self.marked(marks))
 
+        self.say_no(door, out, marks)
         if rpt.in_hours(clock.hour):
             self.remind(door, days, today, out, marks, walk_ins)
         else:
             out["reminders"] = "not_the_hours"
         return out
+
+    def say_no(self, door, out: dict, marks: dict) -> None:
+        """On each record staff may call from (Due, and a step the retailer added), the channels its customer said no to in
+        Consent, kept as Consent says today: two small reads, and a third for the customers of a withdrawn consent alone."""
+        try:
+            open_ = door.rows(rpt.DUE, ["name", "customer", rpt.SAID_NO], [["workflow_state", "not in", [rpt.WAITING, rpt.DONE, rpt.CLOSED]]])
+        except TenantError as e:
+            if e.code != 417:
+                raise
+            return                          # a site not updated to 0.5.0 has no such field
+        if not open_:
+            return
+        about = [["purpose", "=", rpt.PURPOSE], ["channel", "in", list(rpt.ASKED)]]
+        try:
+            no = {r.get("customer") for r in door.rows(f"{self.consent} Consent", ["customer"], about + [["status", "=", "Withdrawn"]])}
+            consents = self.batched(lambda b: door.rows(f"{self.consent} Consent", ["customer", "channel", "status"],
+                                                        about + [["customer", "in", b]], order_by="modified desc"),
+                                    no & {r.get("customer") for r in open_})
+        except TenantError as e:            # Consent not installed, or the app's role not given Read on it: left as it stands
+            out["said_no"] = f"unreadable ({e.code or e.kind or 'no answer'})"
+            return
+        want = rpt.said_no(consents)
+        self.write(door, rpt.DUE, [(r["name"], {rpt.SAID_NO: want.get(r.get("customer"), "")}) for r in open_
+                                   if (r.get(rpt.SAID_NO) or "") != want.get(r.get("customer"), "")], out, "said_no", self.marked(marks))
 
     def redate(self, door, days: dict, today: datetime.date, out: dict, marks: dict) -> None:
         """The records nobody was reminded of yet, dated again where the item's *Lasts* is no longer the one they hold: one

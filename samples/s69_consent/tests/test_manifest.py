@@ -81,13 +81,19 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_status_is_a_choice_never_a_tick_box_and_no_record_is_not_given(self):
         f = fields(CONSENT)
-        self.assertEqual((f["status"]["fieldtype"], f["status"]["options"], f["status"]["reqd"]), ("Select", "Given\nWithdrawn", 1))
+        self.assertEqual((f["status"]["fieldtype"], f["status"]["options"], f["status"]["reqd"]), ("Select", "\nGiven\nWithdrawn", 1))
         self.assertFalse([n for n, x in f.items() if x["fieldtype"] == "Check"])
         for n in ("customer", "purpose", "channel", "source"):
             self.assertEqual(f[n].get("reqd"), 1, n)
         self.assertIn("A customer with no record has not given it", f["status"]["description"])
         self.assertEqual(f["purpose"]["options"], PURPOSE)
         self.assertIn("Data sharing", f["channel"]["options"].split("\n"))
+
+    def test_the_status_starts_empty_so_an_imported_row_with_none_is_refused_never_a_yes(self):
+        s = fields(CONSENT)["status"]
+        self.assertEqual(s["options"].split("\n")[0], "")        # a choice with no empty first option starts as its first one
+        self.assertEqual(s["default"], "")                        # said, not left out: an update keeps the default a version drops
+        self.assertIn("starts empty", s["description"])
 
     def test_the_history_is_kept_and_the_name_holds_no_personal_data(self):
         for dt in (CONSENT, PURPOSE):
