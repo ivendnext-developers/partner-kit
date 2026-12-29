@@ -388,6 +388,111 @@ class Tiers(unittest.TestCase):
         self.assertEqual(len(loyalty.daily_balances(t, s, "2026-10-02")), 2)          # and the balances still run
 
 
+class Renamed(unittest.TestCase):
+    """Desk's Rename moves a member record's customer and leaves the record's own name."""
+
+    def setUp(self):
+        self.t = shop()
+        self.buy("S1", "C1", "100.00")
+        self.t.rename("C1", "C One")
+
+    def buy(self, name, customer, total, **k):
+        sale(self.t, name, customer, total, **k)
+        return loyalty.on_sale(self.t, loyalty.Settings.load(self.t), name, "2026-10-01")
+
+    def test_a_renamed_member_goes_on_earning_and_keeps_the_balance(self):
+        self.assertEqual(self.buy("S2", "C One", "50.00")["earned"], "1.00")
+        self.assertEqual(loyalty.balance(self.t, "C One"), (0, Decimal("3.00")))
+        self.assertEqual(self.buy("R1", "C One", "-100.00", is_return=1, return_against="S1")["amount"], "2.00")
+        self.assertEqual(loyalty.balance(self.t, "C One"), (0, Decimal("1.00")))
+        self.assertEqual(len(self.t.db["PP LYL Member"]), 1)
+
+    def test_the_key_and_the_plans_know_a_renamed_member(self):
+        self.buy("S2", "C One", "1000.00")
+        self.assertIn({"customer": "C One", "from": "Bronze", "to": "Silver"}, loyalty.evaluate_tiers(self.t, loyalty.Settings.load(self.t), "2026-10-02"))
+        self.assertEqual(self.t.db["Customer"]["C One"]["customer_group"], "PP LYL Silver")
+        said = app.member_key(self.t, loyalty.Settings.load(self.t), {"context": {"customer": "C One"}}, "2026-10-02")["message"]
+        self.assertIn("Silver member", said["title"])
+        self.assertIn("USD 22.00 pending", said["body"])
+
+    def test_a_new_customer_with_the_old_name_joins_and_never_earns_for_the_renamed_one(self):
+        for updated in (False, True):               # not updated: the shop names the record by its customer, and that name is taken
+            self.t.updated = updated
+            self.t.put("Customer", "C1", customer_group="Individual")
+            self.buy("S2", "C1", "500.00")
+            self.assertEqual(loyalty.balance(self.t, "C One"), (0, Decimal("2.00")))
+            said = app.member_key(self.t, loyalty.Settings.load(self.t), {"context": {"customer": "C1"}}, "2026-10-02")["message"]
+            self.assertEqual(said["title"], "Bronze member" if updated else "Not a member yet")
+        self.assertEqual(loyalty.balance(self.t, "C1"), (0, Decimal("10.00")))
+        self.assertEqual({m["customer"]: n for n, m in self.t.db["PP LYL Member"].items()}, {"C One": "C1", "C1": "C1 · 2026-10-01"})
+
+    def test_on_a_site_not_updated_a_renamed_member_due_a_move_stops_nobody_after_it(self):
+        self.t.updated = False
+        self.t.put("Customer", "C2", customer_group="Individual")
+        self.buy("S2", "C One", "1000.00")
+        self.buy("S3", "C2", "1200.00")
+        self.assertEqual(loyalty.evaluate_tiers(self.t, loyalty.Settings.load(self.t), "2026-10-02"),
+                         [{"customer": "C One", "refused": 417}, {"customer": "C2", "from": "Bronze", "to": "Silver"}])
+
+    def test_a_renamed_walk_in_customer_leaves_the_plans(self):
+        self.t.db["PP LYL Settings"]["Default"]["walk_in_customers"] = "C One"
+        loyalty.evaluate_tiers(self.t, loyalty.Settings.load(self.t), "2026-10-02")
+        self.assertEqual((self.t.db["Customer"]["C One"]["customer_group"], self.t.db["PP LYL Member"]["C1"]["status"]), ("Individual", "Inactive"))
+
+
+class GroupLocked(unittest.TestCase):
+    """The retailer keeps Customer Group for its managers. The shop answers the app's save as done and keeps the old group."""
+
+    def night(self, day):
+        return worker.daily(self.t, loyalty.Settings.load(self.t), day)["moved"]
+
+    def member(self):
+        m = self.t.db["PP LYL Member"]["C1"]
+        return m["plan"], self.t.db["Customer"]["C1"]["customer_group"], m.get("group_held")
+
+    def setUp(self):
+        self.t = shop()
+        sale(self.t, "S1", "C1", "1200.00")
+        loyalty.on_sale(self.t, loyalty.Settings.load(self.t), "S1", "2026-10-01")
+
+    def test_the_plan_waits_for_its_group_the_record_says_so_and_the_mark_goes_once_it_moves(self):
+        for level in ("", "read"):                              # the app reads nothing of the field, or reads and cannot change it
+            with self.subTest(level=level):
+                self.setUp()
+                self.t.locked["Customer", "customer_group"] = level
+                self.assertEqual(self.night("2026-10-02"), [{"customer": "C1", "refused": "locked"}])
+                self.assertEqual(self.member(), ("Bronze", "PP LYL Bronze", 1))
+                writes = []
+                real, self.t.update = self.t.update, lambda dt, *a: writes.append(dt) or real(dt, *a)
+                self.night("2026-10-03")
+                self.assertNotIn("PP LYL Member", writes)       # said once, never written again each night
+                self.t.locked.clear()
+                self.assertEqual(self.night("2026-10-04"), [{"customer": "C1", "from": "Bronze", "to": "Silver"}])
+                self.assertEqual(self.member(), ("Silver", "PP LYL Silver", 0))
+
+    def test_a_site_not_updated_has_no_mark_and_the_night_goes_on(self):
+        self.t.lacks["PP LYL Member"] = {"group_held"}
+        self.t.locked["Customer", "customer_group"] = ""
+        self.assertEqual(self.night("2026-10-02"), [{"customer": "C1", "refused": "locked"}])
+        self.assertEqual(self.member(), ("Bronze", "PP LYL Bronze", None))
+        self.assertEqual(len(self.t.db["PP LYL Balance"]), 1)
+
+    def test_a_customer_the_shop_refuses_is_marked_and_a_busy_shop_marks_nobody(self):
+        real = self.t.save
+        for status, mark in ((500, None), (417, 1)):
+            def save(*a, status=status):
+                raise loyalty.ShopError(status, "refused")
+            self.t.save = save
+            self.assertEqual(self.night("2026-10-02"), [{"customer": "C1", "refused": status}])
+            self.assertEqual(self.member(), ("Bronze", "PP LYL Bronze", mark))
+        self.t.save = real
+
+    def test_a_walk_in_customers_group_is_never_said_to_be_back_when_it_is_not(self):
+        self.t.db["PP LYL Settings"]["Default"]["walk_in_customers"] = "C1"
+        self.t.locked["Customer", "customer_group"] = "read"
+        self.assertEqual(self.night("2026-10-02"), [{"customer": "C1", "walk_in": "put its group back by hand"}, {"customer": "C1", "walk_in": "taken off the plans"}])
+
+
 class WalkInNamedLate(unittest.TestCase):
     """A store's walk-in customer that joined before it was named in the settings: no plan moves it, so the till never gives an
     anonymous sale a member's price."""

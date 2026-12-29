@@ -35,7 +35,7 @@ def row(dt, role, rights, level=0):
 def _match(doc, f) -> bool:
     field, op, val = f
     v = doc.get(field)
-    if field == "name" and op == "in":     # the shop's database takes a name in any letter case
+    if field in ("name", "customer") and op == "in":     # the shop's database takes a name in any letter case
         return v.casefold() in [x.casefold() for x in val]
     if op == "=":
         return v == val
@@ -59,6 +59,9 @@ class FakeShop:
         self.fail_after_insert = None
         self._saving = False
         self.refused = set()                 # record types the app's role may not read: 403, as the shop answers
+        self.locked = {}                     # {(record type, field): "read" or ""}: a permission level the app's role has no Write at, or not even Read
+        self.updated = True                  # False: installed before 1.8.0, so a member record is named by its customer, at every save
+        self.lacks = {}                      # {record type: fields}: what the record type of a site not updated has no column for
 
     def put(self, dt, name, **fields):
         self.db.setdefault(dt, {})[name] = dict(fields, name=name, doctype=dt)
@@ -83,6 +86,8 @@ class FakeShop:
         if dt in self.refused:
             raise ShopError(403, f"on {dt}: No permission")
         self.read.append((dt, tuple(fields)))
+        if self.lacks.get(dt, set()) & ({f[0] for f in filters or []} | set(fields)):
+            raise ShopError(417, f"on {dt}: Field not permitted in query")
         own = [f for f in filters or [] if len(f) == 3]
         of_line = [f[1:] for f in filters or [] if len(f) == 4]           # [the line's record type, field, operator, value]
         rows = [d for d in self.db.get(dt, {}).values() if all(_match(d, f) for f in own)]
@@ -95,7 +100,7 @@ class FakeShop:
             rows.sort(key=lambda d: d.get("rank") or 0)
         elif order_by.endswith(" desc"):
             rows.sort(key=lambda d: str(d.get(order_by.split()[0]) or ""), reverse=True)
-        out = [{k: d.get(k) for k in set(fields) | {"name"}} for d in rows]
+        out = [{k: d.get(k) for k in set(fields) | {"name"} if self.locked.get((dt, k)) != ""} for d in rows]
         return out[:limit] if limit else out
 
     def insert(self, doc):
@@ -103,9 +108,12 @@ class FakeShop:
         if dt == "Custom DocPerm":
             self.custom.setdefault(doc["parent"], []).append({k: doc[k] for k in ("parent", "role", "permlevel", "if_owner", *RIGHTS)})
             return "x"
-        name = doc.get(NAMED_BY.get(dt, "")) or doc.get("name") or f"{dt[:3].upper()}-{next(self._seq):05d}"
+        prompt = dt == "PP LYL Member" and self.updated
+        name = (doc["name"] if prompt else None) or doc.get(NAMED_BY.get(dt, "")) or doc.get("name") or f"{dt[:3].upper()}-{next(self._seq):05d}"
         if name in self.db.get(dt, {}):
             raise Duplicate(409, f"{dt} {name} already exists")
+        if dt == "PP LYL Member" and any(m["customer"] == doc["customer"] for m in self.db.get(dt, {}).values()):
+            raise ShopError(417, "Customer must be unique")
         self.db.setdefault(dt, {})[name] = dict(copy.deepcopy(doc), name=name)
         if dt == "Workflow":
             self.db.setdefault("Custom Field", {}).setdefault(f"{doc['document_type']}-workflow_state", {"name": "x"})
@@ -118,10 +126,20 @@ class FakeShop:
     def update(self, dt, name, fields):
         if name not in self.db.get(dt, {}):
             raise ShopError(404, f"{dt} {name} not found")
+        if dt == "PP LYL Member" and not self.updated and self.db[dt][name]["customer"] != name:
+            raise ShopError(417, "Value cannot be changed for Customer")
         if not dt.startswith("PP LYL") and dt not in OFFICE and not self._saving:
             self.whole.append((dt, name))        # the shop answers this save with all of the record
-        self.db[dt][name].update(copy.deepcopy(fields))
+        self.db[dt][name].update(copy.deepcopy({k: v for k, v in fields.items() if (dt, k) not in self.locked and k not in self.lacks.get(dt, ())}))
         return self.db[dt][name]
+
+    def rename(self, old, new):
+        """As Desk's Rename of a customer: every link to it follows, and no other record's own name changes."""
+        self.db["Customer"][new] = dict(self.db["Customer"].pop(old), name=new)
+        for dt in ("PP LYL Member", "PP LYL Ledger", "PP LYL Balance", "POS Invoice"):
+            for d in self.db.get(dt, {}).values():
+                if d.get("customer") == old:
+                    d["customer"] = new
 
     def save(self, dt, name, fields):
         """As service/shop.py: a record of the retailer's saved, and nothing of it answered."""
