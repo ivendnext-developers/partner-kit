@@ -67,7 +67,7 @@ The retailer's record `Default` of `<PREFIX> Settings`. Each rule is off until s
 - *question to ask at Pay for a walk-in sale*, in the retailer's words. At the check, when the customer is the store's walk-in, the store's cash customer or the till's default customer, the service answers `ask` with it. The first button goes on to payment, and the second goes back to the sale.
   - From POS build 2.1.0.749 (every release from 26.12.0), *Yes button* and *No button* (such as *Pay as walk-in* and *Add club number*) come with the `ask` as `buttons`. The question can then say where the member goes: *Walk-in sale. Pay without a club number? To add one, go back and search their phone or name in Scan or search.*
   - With either blank, the till shows *Yes* / *No*, so the question names the answers: *Walk-in sale. Yes: pay as walk-in. No: go back and add the member.*
-  - The service never asks for a named customer or a return, nor, from release 27.1.0, for an exchange. On 26.12.0 an exchange made from a walk-in's receipt looks like a sale and is asked.
+  - The service never asks for a named customer or a return, nor, from release 27.1.0, for an exchange made from its receipt. On 26.12.0 such an exchange looks like a sale and is asked, and so is one without a receipt where the walk-in pays more, on every release.
   - A walk-in sale that needs a manager (a large sale, or a line below its lowest price) gets that question instead, with one answer for each press of Checkout.
   - If the service cannot read the walk-in, the sale goes on, because the question is a reminder and not a check.
 - *how a sale needing a manager is checked*: `ask` or `approve`, for a large sale and a line below its lowest price.
