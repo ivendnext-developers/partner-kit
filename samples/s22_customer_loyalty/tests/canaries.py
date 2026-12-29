@@ -22,6 +22,8 @@ CANARIES = [
     # a member whose customer is renamed
     ("a renamed member is found by its customer", "service/loyalty.py", '    return t.get(MEMBER, named[0]["name"]) if named else None\n', "    return None\n",
      "test_service.Renamed.test_a_renamed_member_goes_on_earning_and_keeps_the_balance"),
+    ("a return read before its sale is taken off once the sale is read", "service/loyalty.py", '    if "row_made" in got: ', "    if False: ",
+     "test_service.Renamed.test_a_sale_read_after_its_return_gives_the_return_back"),
     ("the key finds a renamed member", "service/app.py", "loyalty.member_of(t, customer)", "t.get(loyalty.MEMBER, customer)",
      "test_service.Renamed.test_the_key_and_the_plans_know_a_renamed_member"),
     ("a record named after somebody else is not this customer's", "service/loyalty.py", '    if m and m.get("customer") == customer:\n', "    if m:\n",

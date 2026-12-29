@@ -407,6 +407,15 @@ class Renamed(unittest.TestCase):
         self.assertEqual(loyalty.balance(self.t, "C One"), (0, Decimal("1.00")))
         self.assertEqual(len(self.t.db["PP LYL Member"]), 1)
 
+    def test_a_sale_read_after_its_return_gives_the_return_back(self):
+        """The version before this one failed a renamed member's sale, which waits in the feed, and passed over its return."""
+        sale(self.t, "S2", "C One", "50.00")
+        self.assertEqual(self.buy("R2", "C One", "-20.00", is_return=1, return_against="S2")["result"], "the sale earned nothing")
+        for _ in range(2):                                      # and the event read once more changes nothing
+            loyalty.on_sale(self.t, loyalty.Settings.load(self.t), "S2", "2026-10-02")
+            self.assertEqual(loyalty.balance(self.t, "C One"), (0, Decimal("2.60")))           # 2.00 of S1; 30.00 of S2 stayed bought
+            self.assertEqual(loyalty.spend(self.t, loyalty.Settings.load(self.t), "C One", "2026-10-02"), Decimal("130.00"))
+
     def test_the_key_and_the_plans_know_a_renamed_member(self):
         self.buy("S2", "C One", "1000.00")
         self.assertIn({"customer": "C One", "from": "Bronze", "to": "Silver"}, loyalty.evaluate_tiers(self.t, loyalty.Settings.load(self.t), "2026-10-02"))

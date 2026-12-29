@@ -227,7 +227,12 @@ def on_sale(t, s: Settings, invoice: str, today: str) -> dict:
         _earns_at_the_hand_over(t, s, orders, today)
     elif _nothing_paid(inv):
         return {"result": "not paid yet"}
-    return _earn(t, s, inv, str(inv.get("posting_date"))[:10], today, orders)
+    got = _earn(t, s, inv, str(inv.get("posting_date"))[:10], today, orders)
+    if "row_made" in got:                # a sale that waited in the feed: its return was read before it, and found nothing to take back
+        for r in t.list(SALE, [["return_against", "in", [invoice, *(o["name"] for o in orders)]], ["docstatus", "=", 1], ["is_return", "=", 1],
+                               ["transaction_mode", "!=", "Order"]], ["name"]):
+            on_return(t, s, read_sale(t, s, r["name"]))
+    return got
 
 
 def _earn(t, s: Settings, inv: dict, posted: str, today: str, orders=(), back=0) -> dict:
@@ -716,7 +721,8 @@ def _marked(t) -> set | None:
 def evaluate_tiers(t, s: Settings, today: str) -> list[dict]:
     """Upgrade or drop each member to what the spend window's spend reaches, by moving the customer's group first:
     the plan moves only once the group has, so the till key's plan and the till's promotion never disagree. Where the shop keeps
-    the group, the member record says so (``group_held``) until a later night moves it."""
+    the group, the member record says so (``group_held``) until a later night moves it. One exception: on a site not updated, a renamed
+    member's group moves and its plan waits for the update (``member_of``)."""
     walk_ins, moved = _walk_ins(t, s)                       # first: every anonymous sale of a store is priced by its walk-in customer's group
     marked = _marked(t)
     for m in t.list(MEMBER, [["status", "=", "Active"]], ["name", "customer", "plan"]):
