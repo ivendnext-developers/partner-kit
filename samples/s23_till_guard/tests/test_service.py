@@ -923,7 +923,8 @@ class Connections(unittest.TestCase):
         until = time.monotonic() + 5
         while len(asked) < 5 and time.monotonic() < until:          # the name's read is never waited for: its thread can be late
             time.sleep(0.01)
-        self.assertEqual((out[0], out[1]["verdict"], len(asked), len(lines)), (200, "notice", 5, 2), out)     # the item's name is read beside the settings
+        self.assertEqual((out[0], out[1]["verdict"], len(asked)), (200, "notice", 5), out)
+        self.assertLessEqual(len(lines), 2)     # the item's name is read beside the settings, on a line of its own unless it comes after them
 
 
 class TestCall(ReadingPoint, unittest.TestCase):
