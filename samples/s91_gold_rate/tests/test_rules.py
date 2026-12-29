@@ -179,30 +179,25 @@ class Check(unittest.TestCase):
 
     def test_the_first_rate_asks_for_the_tick_and_shows_a_price(self):
         rows, costs = [("24K", 7.25, 0)], {"24K": ("COIN", D("87.50"))}
+        told, end = "24K has no rate from an earlier day to compare 7.25 with.", "If 7.25 is right, tick This change is right and save. If not, fix the figure and save."
         got = gold.check(rec(rows), {}, {}, costs)
         self.assertEqual((got["checked_rows"], got["rates"][0]["checked_rate"], got["rates"][0]["last_rate"]), (0, 0, 0))
-        self.assertEqual(got["problems"], ["24K has no last rate to compare 7.25 with. COIN would cost 87.50. If that is right, tick This change is right and save. If not, fix the figure and save."])
-        self.assertEqual(self.go(rows, last={}, count={"24K": 1})["problems"], ["24K has no last rate to compare 7.25 with. If that is right, tick This change is right and save. If not, fix the figure and save."])
-        self.assertEqual(self.go([("24K", 72.5, 0)], tick=1, last={}, says=got["problems"][0])["checked_rows"], 0)           # another figure than the one told of
+        self.assertEqual(got["problems"], [told + " COIN would sell at 87.50.", end])
+        self.assertEqual(gold.check(rec(rows), {}, {})["problems"], [told, end])                                            # no item of it yet
+        self.assertEqual(self.go([("24K", 72.5, 0)], tick=1, last={}, says=told)["checked_rows"], 0)                         # another figure than the one told of
         got = self.go(rows, tick=1, last={}, count={})
         self.assertEqual((got["checked_rows"], got["change_is_right"], got["rates"][0]["words"]), (1, 0, "The first rate, said to be right"))
         self.assertEqual(self.go([("24K", 7.25, 7.25)], last={}, count={})["checked_rows"], 1)                               # ticked once: still checked
 
-    def test_the_first_day_the_rows_are_held_against_each_other(self):
+    def test_a_first_rate_is_held_against_the_others_of_its_record(self):
         got = self.go([("24K", 7.25, 0), ("22K", 66.4, 0)], last={})
-        self.assertIn("24K has no last rate to compare 7.25 with. It is about a tenth of 72.44, which the 22K rate here makes it. If", got["problems"][0])
-        self.assertIn("22K has no last rate to compare 66.4 with. It is about ten times 6.65, which the 24K rate here makes it. If", got["problems"][1])
-        got = self.go([("24K", 72.5, 0), ("22K", 66.4, 0)], last={})                                                         # they agree: nobody confirmed either
-        self.assertEqual((got["checked_rows"], [p for p in got["problems"] if "It is" in p]), (0, []))
-
-    def test_a_purity_added_later_is_held_against_the_others_last_rate(self):
-        for rate, ok in ((54, True), (56.7, True), (51.3, True), (56.71, False), (51.29, False), (543, False)):              # 18/24 of 72 is 54
+        self.assertEqual(got["problems"], ["24K has no rate from an earlier day to compare 7.25 with. It is about a tenth of 72.44, which this record's 22K rate makes it.",
+                                           "22K has no rate from an earlier day to compare 66.4 with. It is about ten times 6.65, which this record's 24K rate makes it.",
+                                           "If all these rates are right, tick This change is right and save. If not, fix the figure and save."])
+        for rate, hint in ((54, False), (56.7, False), (51.3, False), (56.71, True), (51.29, True), (543, True)):            # added later: 18/24 of 72 is 54
             got = self.go([("24K", 72, 0), ("22K", 66, 0), ("18K", rate, 0)])
-            self.assertEqual((got["checked_rows"], got["rates"][2]["words"]), (3, "The first rate, in line with 24K") if ok else (2, "Not checked: see below"), rate)
-        self.assertIn("18K has no last rate to compare 543 with. It is about ten times 54, which the last 24K rate makes it. If", got["problems"][0])
-        self.assertEqual(self.go([("24K", 72, 0), ("22K", 66, 0), ("18K", 543, 0)], tick=1)["checked_rows"], 3)
-        got = self.go([("24K", 72, 0), ("22K", 66, 0), ("Old gold", 54, 0)])                                                 # no karats in its name
-        self.assertEqual(got["problems"], ["Old gold has no last rate to compare 54 with. If that is right, tick This change is right and save. If not, fix the figure and save."])
+            self.assertEqual((got["checked_rows"], "which this record's 24K rate makes it" in got["problems"][0]), (2, hint), rate)      # and it asks for the tick either way
+        self.assertNotIn("It is", self.go([("24K", 72, 0), ("22K", 66, 0), ("Old gold", 5, 0)])["problems"][0])              # no karats in its name
 
     def test_the_karats_a_name_says(self):
         for name, want in (("24K", 24), ("22 kt", 22), ("18 Carat", 18), ("9ct", 9), ("23.5K", 23.5), ("916", 0), ("999.9", 0), ("0K", 0), ("99K", 0), ("22K hallmarked", 0), ("", 0)):

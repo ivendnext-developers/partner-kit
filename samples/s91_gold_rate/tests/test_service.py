@@ -62,8 +62,8 @@ class DayTest(Quiet):
         self.assertFalse(w.site.offered())                      # nobody confirms what the service has not checked
         w.go()
         self.assertFalse(w.site.offered())                      # nor a first rate, until the person has looked at a price and ticked
-        self.assertEqual(w.rec()["says"], "24K has no last rate to compare 72.5 with. BAR would cost 3,625.00. If that is right, tick This change is right and save. If not, fix the figure and save.\n"
-                         "22K has no last rate to compare 66.4 with. RING would cost 330.50. If that is right, tick This change is right and save. If not, fix the figure and save.")
+        self.assertEqual(w.rec()["says"], "24K has no rate from an earlier day to compare 72.5 with. BAR would sell at 3,625.00.\n22K has no rate from an earlier day to compare 66.4 with. RING would sell at 330.50.\n"
+                         "If all these rates are right, tick This change is right and save. If not, fix the figure and save.")
         w.site.rate([("24K", 72.5), ("22K", 66.4)], tick=1)
         w.go()
         self.assertTrue(w.site.offered())
@@ -211,7 +211,7 @@ class DayTest(Quiet):
         w.site.rate([("24K", 7.25)])
         w.go()
         self.assertEqual((w.site.offered(), w.rec()["progress"] or ""), (False, ""))
-        self.assertIn("BAR would cost 362.50.", w.rec()["says"])
+        self.assertIn("BAR would sell at 362.50.", w.rec()["says"])
         w.site.rate([("24K", 72.5)], tick=1)                                         # mended and ticked in one save: this figure was not shown yet
         w.go()
         self.assertFalse(w.site.offered())
@@ -227,7 +227,7 @@ class DayTest(Quiet):
         w.site.rate([("24K", 72.5)])
         w.go()
         self.assertFalse(w.site.offered())                                           # still the first day: nothing confirmed before it
-        self.assertTrue(w.rec()["says"].startswith("24K has no last rate to compare 72.5 with. BAR would cost 3,625.00."))
+        self.assertTrue(w.rec()["says"].startswith("24K has no rate from an earlier day to compare 72.5 with. BAR would sell at 3,625.00."))
         w.site.rate([("24K", 72.5)], tick=1)
         w.go()
         w.site.press("Confirm")
@@ -263,12 +263,15 @@ class DayTest(Quiet):
         w.site.rate([("24K", 73), ("22K", 66.4), ("18K", 543)])
         w.go()
         self.assertFalse(w.site.offered())
-        self.assertEqual(w.rec()["says"], "18K has no last rate to compare 543 with. It is about ten times 54.38, which the last 24K rate makes it. BAND would cost 1,096.00. "
-                         "If that is right, tick This change is right and save. If not, fix the figure and save.")
+        self.assertEqual(w.rec()["says"], "18K has no rate from an earlier day to compare 543 with. It is about ten times 54.75, which this record's 24K rate makes it. BAND would sell at 1,096.00.\n"
+                         "If 543 is right, tick This change is right and save. If not, fix the figure and save.")
         self.assertEqual(w.rec()["progress"], "At these rates: BAR 3,650.00, RING 330.50.")
         w.site.rate([("24K", 73), ("22K", 66.4), ("18K", 54.3)])
         w.go()
-        self.assertEqual((w.site.offered(), w.rec()["rates"][2]["words"]), (True, "The first rate, in line with 24K"))
+        self.assertEqual((w.site.offered(), w.rec()["says"].split("\n")[0]), (False, "18K has no rate from an earlier day to compare 54.3 with. BAND would sell at 118.60."))
+        w.site.rate([("24K", 73), ("22K", 66.4), ("18K", 54.3)], tick=1)
+        w.go()
+        self.assertEqual((w.site.offered(), w.rec()["rates"][2]["words"]), (True, "The first rate, said to be right"))
 
     def test_a_rate_checked_by_the_service_before_this_version_stands(self):
         w = shop()
