@@ -91,7 +91,6 @@ class FakeTenant:
         self.pos = sales() + returns()
         self.profiles = [{"name": "POS-A", "customer": "WALK-IN"}, {"name": "POS-B", "customer": "WALK-IN"},
                          {"name": "POS-C", "customer": None}]
-        self.off = set()                # the customers who are disabled now; None: a site not updated to 1.4.0 (no right)
         self.stores = []                # the Cash Customers of its Warehouses; None: a site not updated to 1.3.0 (no right)
         self.refuse, self.edit_before_update = refuse, edit_before_update
         self.reads, self.writes = [], []
@@ -108,18 +107,14 @@ class FakeTenant:
 
     def asked(self, *has):
         """The one POS Invoice read whose filters hold every one of ``has`` (the reads are made side by side)."""
-        one, = [r for r in self.reads if r[0] == "POS Invoice" and all(f in r[2] for f in has) and ["customer.disabled", "=", 1] not in r[2]]
+        one, = [r for r in self.reads if r[0] == "POS Invoice" and all(f in r[2] for f in has)]
         return one
 
     def rows(self, doctype, fields, filters, timeout=None):
         self._refused()
         self.reads.append((doctype, list(fields), copy.deepcopy(filters)))
         if doctype == "POS Invoice":
-            asks = ["customer.disabled", "=", 1] in filters
-            if asks and self.off is None:
-                raise app.TenantError("GET -> HTTP 403", 403)
-            filters = [f for f in filters if f[0] != "customer.disabled"]
-            return [{k: r.get(k) for k in fields} for r in self.pos if _match(r, filters) and (not asks or r["customer"] in self.off)]
+            return [{k: r.get(k) for k in fields} for r in self.pos if _match(r, filters)]
         if doctype == "POS Profile":
             return copy.deepcopy(self.profiles)
         if doctype == "Customer Group":
@@ -234,81 +229,6 @@ class ServiceTest(unittest.TestCase):
         for sub in ("count", "draw"):
             raw = body()
             self.assertEqual(self.service(t).handle("POST", f"/press/{sub}", signed(raw, SECRETS[sub]), raw)[0], 502)
-        self.assertEqual(t.writes, [])
-
-    # 1.4.0: a customer who is disabled when the button is pressed, as an erased one is, has no entry
-    def test_s2e_a_disabled_customer_has_no_entry_and_the_answer_says_how_many_were_left_out(self):
-        t = FakeTenant()
-        out = self.press(self.service(t), "count")
-        whole, mark = t.c["entries_counted"], t.c["count_fingerprint"]
-        self.assertEqual((whole, t.c["customers_left_out"]), (9, 0))
-        self.assertNotIn("left out", out["message"]["body"])
-        t.off = {"C1", "NOT-IN-THE-CAMPAIGN"}
-        out = self.press(self.service(t), "count")
-        theirs = whole - t.c["entries_counted"]
-        self.assertGreater(theirs, 1)
-        self.assertEqual((t.c["customers_left_out"], t.c["customers_counted"]), (1, 2))
-        self.assertIn(f" Left out: {theirs} entries of 1 customer marked Disabled.", out["message"]["body"])
-        self.assertEqual(t.c["count_fingerprint"], mark)        # it names the sales, whoever is disabled
-        t.off = {"C1", "C5"}
-        self.assertIn(" of 2 customers marked Disabled.", self.press(self.service(t), "count")["message"]["body"])
-
-    def test_s2f_a_disabled_customer_is_never_drawn_and_every_number_names_the_same_sale(self):
-        full = FakeTenant(campaign(winners=3))
-        self.press(self.service(full, picks=Picks(0, 0, 0)), "draw")
-        numbers = {r["customer"]: (r["entry_no"], r["sale"]) for r in full.c["results"]}
-        self.assertEqual(set(numbers), {"C1", "C5", "C6"})
-        for gone in numbers:
-            t = FakeTenant(campaign(winners=3))
-            t.off = {gone}
-            out = self.press(self.service(t, picks=Picks(0, 0)), "draw")
-            self.assertEqual({r["customer"]: (r["entry_no"], r["sale"]) for r in t.c["results"]}, {c: v for c, v in numbers.items() if c != gone})
-            self.assertEqual((t.c["draw_fingerprint"], t.c["customers_left_out"]), (full.c["draw_fingerprint"], 1))
-            self.assertEqual(t.c["draw_entries"], t.c["entries_counted"])
-            self.assertIn("Drew 2 winners from %d entries. Left out: " % t.c["draw_entries"], out["message"]["body"])
-            self.assertIn("Only 2 customers have entries", out["message"]["body"])
-
-    def test_s2g_a_draw_already_made_is_not_touched_by_a_customer_disabled_later(self):
-        t = FakeTenant()
-        svc = self.service(t)
-        self.press(svc, "draw")
-        drawn = copy.deepcopy(t.c)
-        t.off = {drawn["results"][0]["customer"]}
-        self.assertIn("the same sales, the same entries", self.press(svc, "count")["message"]["body"])
-        self.assertIn("Already drawn", self.press(svc, "draw")["message"]["body"])
-        self.assertEqual(t.c, drawn)
-
-    def test_s2k_a_changed_orders_customer_is_looked_for_to_today(self):
-        t = FakeTenant()
-        self.press(self.service(t), "count")
-        (_, fields, filters), = [r for r in t.reads if ["customer.disabled", "=", 1] in r[2]]
-        self.assertEqual((fields, filters), (["customer"], [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", "PP Co"], ["posting_date", ">=", "2026-10-01"], ["customer.disabled", "=", 1]]))
-
-    def test_s2h_a_site_not_updated_counts_every_customer_and_is_sent_no_new_field(self):
-        t = FakeTenant()
-        t.off = None
-        self.press(self.service(t), "count")
-        self.assertEqual(t.writes[0]["entries_counted"], 9)
-        self.assertNotIn("customers_left_out", t.writes[0])
-
-    def test_s2i_everyone_with_an_entry_disabled_draws_nothing_and_says_why(self):
-        t = FakeTenant()
-        t.off = {"C1", "C5", "C6"}
-        out = self.press(self.service(t), "draw")
-        self.assertEqual(out["message"]["body"], "No entries. Left out: 9 entries of 3 customers marked Disabled.")
-        self.assertEqual(t.writes, [])
-
-    def test_s2j_who_is_disabled_cannot_be_read_stops_the_press(self):
-        t = FakeTenant()
-        rows = t.rows
-
-        def slow(doctype, fields, filters, **k):
-            if ["customer.disabled", "=", 1] in filters:
-                raise app.TenantError("GET POS Invoice -> TimeoutError")
-            return rows(doctype, fields, filters, **k)
-        t.rows = slow
-        raw = body()
-        self.assertEqual(self.service(t).handle("POST", "/press/draw", signed(raw, SECRETS["draw"]), raw)[0], 502)
         self.assertEqual(t.writes, [])
 
     def test_s3_a_return_against_a_sale_takes_its_entries_off(self):
@@ -478,7 +398,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(len(t.writes), 1)
 
     def test_s22_a_press_out_of_time_writes_nothing(self):
-        class Slow:                                             # every read (six) takes 1.2 s on the press's own clock
+        class Slow:                                             # every read (five) takes 1.45 s on the press's own clock
             def __init__(self):
                 self.t = 0.0
 
@@ -489,7 +409,7 @@ class ServiceTest(unittest.TestCase):
 
         class SlowShop(FakeTenant):
             def rows(self, *a, **k):
-                clock.t += 1.2
+                clock.t += 1.45
                 return super().rows(*a, **k)
 
         t = SlowShop()

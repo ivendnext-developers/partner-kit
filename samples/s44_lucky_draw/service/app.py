@@ -12,7 +12,7 @@ answers presses.
 For the pressed campaign it reads, with the app's own integration user's key (that user's rights, never the pressing
 user's): the campaign, its days' submitted till sales (each sale's name, kind, customer, customer group, total in the
 company's currency, date, time and till), the returns since its first day, the orders that replace another, every store's
-walk-in customer (the *Cash Customer* of its Warehouse, and each till's own), which of those sales' customers are disabled and, when the campaign lists customer groups, the group tree. It counts each sale's entries, an order
+walk-in customer (the *Cash Customer* of its Warehouse, and each till's own) and, when the campaign lists customer groups, the group tree. It counts each sale's entries, an order
 once (``draw.orders_once``, ``draw.entries_of``). *Count entries* writes the counts on the campaign; *Draw winners* draws
 once, after the campaign's last day, and writes the results, the draw's record and *Drawn*. On a drawn campaign *Count
 entries* says whether the sales still give the entries it was drawn from, and writes nothing. Every write carries the campaign's ``modified`` as read, so a press never writes over someone's edit, and a second
@@ -241,26 +241,15 @@ class Service:
                 raise
             return None
 
-    def disabled(self, door, sales: list, t0: float) -> set | None:
-        """The customers of these sales (to today: a changed order stands on its last version) who are disabled now, as an erased one is: asked of the sales by their customer's
-        *Disabled*, so only a name comes back. None on a site whose app has no *Select* on Customer yet (not updated to 1.4.0)."""
-        try:
-            return {r["customer"] for r in door.rows("POS Invoice", ["customer"], [*sales, ["customer.disabled", "=", 1]], timeout=self.left(t0))}
-        except TenantError as e:
-            if e.code != 403:
-                raise
-            return None
-
-    def entries(self, door, rules: draw.Rules, t0: float) -> tuple[list[tuple[str, list]], set | None]:
+    def entries(self, door, rules: draw.Rules, t0: float) -> list[tuple[str, list]]:
         """The campaign's entries, read from the shop as they stand now, each list with the count it is of
         (``draw.fingerprint``): this version's first, then the earlier versions', since a campaign they drew is still
-        checked against its own count. A disabled customer's entries are in every list, so a fingerprint is of the sales
-        alone; beside the lists, who is disabled (``disabled``)."""
+        checked against its own count."""
         days = [["posting_date", "between", [rules.start.isoformat(), rules.end.isoformat()]]]
         ours = [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", rules.company]]
         since = ["posting_date", ">=", rules.start.isoformat()]
         till_lists = [[["pos_profile", "in", c]] for c in chunks(rules.tills)] or [[]]
-        returns, changes, tills, stores, off, tree, *parts = self.together([
+        returns, changes, tills, stores, tree, *parts = self.together([
             lambda: door.rows("POS Invoice", ["return_against", "base_grand_total", "base_rounded_total"],
                               [["docstatus", "=", 1], ["is_return", "=", 1], ["company", "=", rules.company], since],
                               timeout=self.left(t0)),
@@ -269,7 +258,6 @@ class Service:
                               timeout=self.left(t0)),
             lambda: door.rows("POS Profile", ["name", "customer"], [], timeout=self.left(t0)),
             lambda: self.store_walk_ins(door, t0),
-            lambda: self.disabled(door, ours + [since], t0),
             lambda: door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=self.left(t0)) if rules.groups else None,
             *[lambda f=f: door.rows("POS Invoice", SALE_FIELDS, ours + days + f, timeout=self.left(t0)) for f in till_lists]])
         sales = [s for part in parts for s in part]
@@ -285,8 +273,8 @@ class Service:
         before = [(draw.ONCE, draw.entries_of(once, returns, walk_ins, rules, groups)),
                   (draw.ALONE, draw.entries_of(sales, returns, walk_ins, rules, groups))]
         if stores is None:
-            return before, off
-        return [(draw.NAMED, draw.entries_of(once, returns, walk_ins | stores, rules, groups)), *before], off
+            return before
+        return [(draw.NAMED, draw.entries_of(once, returns, walk_ins | stores, rules, groups)), *before]
 
     def run(self, door, sub: str, name: str, user: str) -> dict:
         t0 = self.clock()
@@ -306,30 +294,26 @@ class Service:
         running = draw.today_at(c.get("hours_from_utc"), now) <= rules.end
         if sub == "draw" and running:
             return _warning(too_soon(rules.end))
-        counts, disabled = self.entries(door, rules, t0)
+        counts = self.entries(door, rules, t0)
         if drawn:                       # the draw's record and its counts stay as the draw left them: nothing is written
             return draw.drawn_answer(c, c["draw_fingerprint"] in [draw.fingerprint(e, count) for count, e in counts])
         count, entries = counts[0]
         self.left(t0)                   # out of time after the reads: nothing is written
-        off = disabled or set()
-        part = draw.taking_part(entries, off)
-        sales, customers, n = len(part), len({e[1] for e in part}), sum(e[2] for e in part)
+        sales, customers, n = len(entries), len({e[1] for e in entries}), sum(e[2] for e in entries)
         mark = draw.fingerprint(entries, count)
         body = {"counted_on": _now_text(now), "sales_counted": sales, "customers_counted": customers,
                 "entries_counted": n, "count_fingerprint": mark, "modified": c.get("modified")}
-        if disabled is not None:        # a site not updated has no such field, and nobody is left out there
-            body["customers_left_out"] = len({e[1] for e in entries if e[1] in off})
         if sub == "count":
-            answer = draw.count_answer(entries, rules.end if running else None, off)
+            answer = draw.count_answer(entries, rules.end if running else None)
         else:
             if not n:
-                return draw.count_answer(entries, off=off)       # nothing to draw from: nothing written, the button stays
-            places = draw.draw(entries, rules.winners + rules.reserves, self.randbelow, off)
+                return draw.count_answer(entries)       # nothing to draw from: nothing written, the button stays
+            places = draw.draw(entries, rules.winners + rules.reserves, self.randbelow)
             results = draw.results_of(places, rules.winners)
             body.update(status=draw.DRAWN, drawn_on=_now_text(now), drawn_by=user, draw_entries=n,
                         draw_fingerprint=mark, drawn_numbers=", ".join(str(p["entry_no"]) for p in results),
                         results=results)
-            answer = draw.draw_answer(results, rules.winners, rules.reserves, entries, off)
+            answer = draw.draw_answer(results, rules.winners, rules.reserves, entries)
         try:
             door.update(draw.CAMPAIGN, name, body)
         except TenantError as e:
@@ -340,7 +324,7 @@ class Service:
 
     def readable(self, door, sub: str):
         """Raises unless a press, or the till's line after payment (``earn``), could be worked now: the record types it reads, asked for a record
-        that is not there. *Read* on Warehouse and *Select* on Customer are not asked for: a site not updated to 1.3.0, or to 1.4.0, has none, and is counted without it."""
+        that is not there. *Read* on Warehouse is not asked for: a site not updated to 1.3.0 has none, and is counted without it."""
         if door is None:
             raise KeyRefused("the shop has not handed over its integration user's key")
         self.together([lambda t=t: door.rows(t, ["name"], [["name", "=", "-"]])

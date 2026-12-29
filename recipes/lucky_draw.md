@@ -3,7 +3,7 @@
 A lucky draw is a campaign where customers win prizes by spending. Each fixed amount that a customer spends in one sale at the retailer's tills during the campaign gives one entry. After the last day, the app draws the winners. The retailer wants:
 
 - the entries counted by the retailer's rule, each sale once, with returns taken off;
-- sales with no customer on them left out, and those of a customer who is disabled or erased by the day of the draw;
+- sales with no customer on them left out;
 - a fair draw that nobody can repeat or change afterward.
 
 This recipe uses a **campaign** record that the app adds, and two buttons on it. A manager presses **Count entries** during the campaign and **Draw winners** once after it. Your service reads the campaign's till sales, counts each sale's entries, draws the winners and reserves, and writes the results on the campaign. The recipe is for an iVendNext Partner, or the CitiXsys Consulting Team, who wants a campaign without code inside the retailer's iVendNext.
@@ -59,12 +59,12 @@ This recipe uses a **campaign** record that the app adds, and two buttons on it.
 4. **Write the service** (`samples/s44_lucky_draw/draw.py` and `service/app.py`, standard library). For each press:
    - check the signature (that button's subscription's secret);
    - read the campaign (`GET /api/resource/PP LDW Campaign/<name>`); on *Draw winners*, answer *Already drawn* when it reads *Drawn*, and refuse before the campaign's last day has ended at the retailer's iVendNext;
-   - read, with the app's user, one list read each (`GET /api/resource/<type>?fields=…&filters=…&limit_page_length=0`): the submitted till sales of the campaign's company and days (and tills), the submitted returns since its first day, the orders since then that replace another ([below](#an-order-counts-once)), every POS Profile's `customer`, every Warehouse's `custom_cash_customer` (the till rings a sale with no customer on it there; [both stand for nobody](customer_segments.md#a-stores-walk-in-customer)), the campaign's sales whose customer is disabled ([below](#a-customer-who-is-disabled)), and, when the campaign lists groups, the Customer Group tree (`lft`, `rgt`);
+   - read, with the app's user, one list read each (`GET /api/resource/<type>?fields=…&filters=…&limit_page_length=0`): the submitted till sales of the campaign's company and days (and tills), the submitted returns since its first day, the orders since then that replace another ([below](#an-order-counts-once)), every POS Profile's `customer`, every Warehouse's `custom_cash_customer` (the till rings a sale with no customer on it there; [both stand for nobody](customer_segments.md#a-stores-walk-in-customer)), and, when the campaign lists groups, the Customer Group tree (`lft`, `rgt`);
    - make one sale of each order ([below](#an-order-counts-once)), then count each sale's entries: its total (`base_rounded_total`, or `base_grand_total` when iVendNext does not round) less its returns, divided by the spend, rounded down, capped; leave out the walk-in customers and the groups not taking part; number the entries through the sales in order of date, time and number;
    - on *Count entries*, write the counts and the list's fingerprint (on a drawn campaign write nothing: compare the fingerprints and say so; when a new version counts otherwise, open the fingerprint with the count's name and check an old draw by its own count); on *Draw winners*, draw with a cryptographic random source, one place per customer, winners then reserves, and write the results, the draw's record and *Drawn* (`PUT` with the campaign's `modified` as read);
    - answer with a message and `refresh` (the extension point's vocabulary).
 
-5. **Rights.** The manager role needs *Select* on **POS Profile** and **Customer Group** for the campaign form's lookups (the role alone gets no answer), and *Read* on **Company**: the form fills the campaign's currency from the company (`fetch_from`), and a fetch needs read (*"You need Read permission to fetch values from Company"*). The app's user has the app's integration role alone, with read on **POS Invoice**, **POS Profile**, **Warehouse** and **Customer Group** and *Select* on **Customer** (measured on our test bench: iVendNext refused each until it was given; a right of *select* alone answers the names only). The manifest gives the role read and write on the campaign.
+5. **Rights.** The manager role needs *Select* on **POS Profile** and **Customer Group** for the campaign form's lookups (the role alone gets no answer), and *Read* on **Company**: the form fills the campaign's currency from the company (`fetch_from`), and a fetch needs read (*"You need Read permission to fetch values from Company"*). The app's user has the app's integration role alone, with read on **POS Invoice**, **POS Profile**, **Warehouse** and **Customer Group** (measured on our test bench: iVendNext refused each until it was given; a right of *select* alone answers the names only). The manifest gives the role read and write on the campaign.
 6. **Plain names in Desk:** the manifest's `translations` block, language `en`, gives each record type, workflow state and action, and report a plain name (*Lucky draw campaign*), so Desk never shows the app's code. Your prefix stays the record types' real names.
 
 ## An order counts once
@@ -85,12 +85,6 @@ An order at the till is more than one document, and each has real prices and a t
 
 `draw.py` `orders_once` is that table. It leaves out *Delivery* and *Quotation*, and follows each changed order back to its first version. A return needs nothing more: the till books it against the version that stands. An order first placed before the campaign is not in it, however it is changed later. The orders that replace another need a read of their own (any till, no last day), because a change can come after the campaign or at another till.
 
-## A customer who is disabled
-
-A retailer marks a customer **Disabled**, and **Erase personal data** disables the customer it erases. Nobody can call such a winner. The sale does not say it, so ask for the campaign's sales by a field of their customer: a filter `["customer.disabled", "=", 1]` on **POS Invoice**, with `customer` as the only field. It needs *Select* on **Customer** and nothing more, and answers names alone. Without the right iVendNext answers 403: count as before, or the button stops on every site that has not updated.
-
-Leave these customers out of the pool, never out of the list. The list of entries, its numbers and its fingerprint are of the sales. So a customer who is disabled after the draw changes nothing in it (an erased winner's name and contacts go when somebody next saves the campaign, as the results copy them from the customer), and a number names the same sale at every count (`draw` in `draw.py`). Say in the answer how many were left out, on *Count entries* too: a manager who presses it before the draw can look for a customer who was disabled by mistake.
-
 ## Tell the winners
 
 The app writes the winners, and the retailer calls them. A Notification that the retailer sets up reads only the campaign's fields, so it cannot send to each result's mobile. To message each winner, a partner sends the message from their service after the draw.
@@ -99,6 +93,7 @@ The app writes the winners, and the retailer calls them. A Notification that the
 
 - **Each sale is counted alone.** What is left over is not carried to the customer's next sale: with 200 for one entry, two sales of 150 give none. To add up a customer's sales, add them by customer in `draw.py` `entries_of` before the division, and change the campaign's words, the sale each result names and the till's line, which counts one sale.
 - **An order counts at its whole total**, a deposit paid or all of it, until it is canceled at the till. A layaway plan that is given up with nothing paid back leaves no cancel document at the till, so it keeps its entries: check a winner's plan before the prize is handed over. The till refuses to change an order once part of it is handed over; one changed in that state at a Desk register counts at its new version alone, without the part already handed over.
+- **A customer disabled or erased after their sale still counts and can be drawn.** The result shows it (an erased customer reads *Erased*), and the prize goes to the first reserve. To leave them out, the app's user needs *Select* on **Customer**.
 - **Till sales only**: a Desk sale (Sales Invoice) or a web order does not count.
 - **Draw once every till has sent its sales**: a sale that reaches the retailer's iVendNext after the draw is not in it.
 - **One press reads the whole campaign.** On our test bench iVendNext answered 12,157 sales (2.7 MB) in under a fifth of a second to a service beside it. A press stops reading after 7 seconds and then writes nothing: split a campaign that large by till.
