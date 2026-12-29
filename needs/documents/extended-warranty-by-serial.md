@@ -21,7 +21,7 @@ Two fields on the plan's item (its months, and whether it counts from the sale d
 - On release 26.12.0, a plan kept on an exchange priced at *Today's price* waits for a manager too. From 27.1.0 it moves by itself.
 - Till sales only, from the day of the install.
 - A product with no serial number is kept by its sale: look it up by the customer or the sale's number.
-- The maker's warranty on the product must be a number of days, such as 365. A plan that counts from its end waits while the field holds words, such as *12 months*, and says so.
+- The maker's warranty on the product must be a number of days, such as 365. A plan that counts from its end waits while the field holds words, such as *12 months*, and says so (unless the unit's serial number has a warranty date of its own).
 - It refunds nothing by the time left. A plan's refund is the till's, at the price paid.
 - Registering the plan with a maker or an insurer is yours to add.
 

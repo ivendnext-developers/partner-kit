@@ -209,7 +209,7 @@ class TaxTest(unittest.TestCase):
         m = self.press()[1]["message"]
         self.assertEqual(self.now(), (WEST, 245.0, {"West tax": 11.67}))
         self.assertEqual((m["title"], m["level"]), ("Sales tax added", "warning"))
-        self.assertEqual(m["body"], "This store's sales tax was missing from the order, and it is on it now. Its total is now 245.0 (was 233.33). It ships from West Store - S, as before.")
+        self.assertEqual(m["body"], "The sales tax is on this order now. Its total is now 245.0 (was 233.33). If this customer owes none, delete the tax rows.")
         self.assertNotIn("included_in_print_rate", self.tenant.writes[0][1]["taxes"][0])              # as on a new order: the site's own default
         for _ in range(2):
             self.assertEqual(self.press()[1]["message"]["title"], "Already with its store")
@@ -234,10 +234,10 @@ class TaxTest(unittest.TestCase):
         self.assertEqual((self.now()[1], self.tenant.writes), (245.0, []))
         self.assertIn("It charges Any tax at 5%, typed on the order", m["body"])
         m = self.given(self.entered_before(rows=[row("West tax", charge_type="Actual", tax_amount=11.67)]))     # the amount itself, on that account
-        self.assertEqual((self.now()[1], self.tenant.writes, m["level"]), (245.0, [], "warning"))
+        self.assertEqual((self.now()[1], self.tenant.writes, m["level"]), (245.0, [], "info"))         # it has its tax: nothing is asked
         m = self.given(self.entered_before(rows=[row("Delivery", charge_type="Actual", tax_amount=12.5)]))      # a charge on another account: said
         self.assertEqual(self.now(), (WEST, 257.5, {"Delivery": 12.5, "West tax": 11.67}))
-        self.assertIn("It also carries Delivery 12.50: delete it if it is this tax, typed by hand.", m["body"])
+        self.assertIn("If Delivery 12.50 is this tax, typed by hand, delete it.", m["body"])
 
     def test_t25_a_line_that_still_has_no_tax_is_said(self):
         m = self.given(self.entered_before(), taxes={WEST: {"A": T5}, "West 5": {"West tax": 5.0}})
@@ -251,11 +251,12 @@ class TaxTest(unittest.TestCase):
             m = self.given(self.entered_before(), taxes=taxes)
             self.assertEqual((m["title"], m["level"], self.tenant.writes), ("Already with its store", "info", []))
 
-        class Slow(FakeTenant):
-            def tax_at(self, order, line, store, template=""):
-                raise app.TenantError("POST item details -> TimeoutError")
-        self.use(Slow([self.entered_before()], tree=TREE, warehouses=HOUSES, taxes=BOTH))
-        self.assertEqual((self.press()[1]["message"]["title"], self.tenant.writes), ("Already with its store", []))
+        for code, answer in ((None, 502), (500, 502), (417, 200)):                  # nothing is written on a tax that was not read; 417: an item disabled since
+            class Slow(FakeTenant):
+                def tax_at(self, order, line, store, template=""):
+                    raise app.TenantError("POST item details -> no answer", code)  # noqa: B023
+            self.use(Slow([self.entered_before()], tree=TREE, warehouses=HOUSES, taxes=BOTH))
+            self.assertEqual((self.press()[0], self.tenant.writes), (answer, []))
 
     def test_t27_an_edit_saved_meanwhile_is_never_called_unchanged(self):
         m = self.given(self.entered_before(), edit_before_write=1)

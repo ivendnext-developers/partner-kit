@@ -167,6 +167,34 @@ class SaleTest(unittest.TestCase):
         s.later()
         self.assertEqual(s.recs("status", "serial_no", "starts")[0], ("Covered", "A1", "2028-02-11"))
 
+    def test_a_plan_is_dated_from_the_unit_it_was_sold_with_however_long_it_waits(self):
+        """The unit comes back, is exchanged or is replaced by hand while its days are words: the dates are the first unit's, never today's, never the new one's."""
+        s = self.s
+        s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        typed, back, moved = s.sale((TV, 1), name="S-T1"), s.sale((TV, 1), name="S-T2"), s.sale((TV, 1), (PLAN3, 1, None, 0), name="S-T3")
+        for _ in range(2):
+            s.sale((PLAN3, 1))
+        s.later()
+        by_sale = lambda: {r["sale"]: r for r in s.recs()}  # noqa: E731
+        alone = [n for n in by_sale() if n not in (moved,)]
+        s.type_in(by_sale()[alone[0]], typed)
+        s.type_in(by_sale()[alone[1]], back)
+        s.later()
+        s.back(back, 0)                                          # the unit a person named comes back, its plan does not
+        s.back(typed, 0, key="x1")                               # the other is exchanged
+        s.back(moved, 0)                                         # the unit of the sale itself comes back
+        s.later()
+        self.assertEqual([(by_sale()[n]["status"], by_sale()[n]["last_day"]) for n in (*alone, moved)], [("Unit returned", ""), ("Unit returned", ""), ("Unit returned", "")])
+        s.later(days=100)
+        s.sale((TV, 1), key="x1")
+        s.sale((TV, 1), name="S-NEW")
+        s.type_in(by_sale()[moved], "S-NEW")
+        s.later()
+        s.t[app.ITEM][TV]["warranty_period"] = "365"
+        s.later()
+        for n in (alone[0], moved):
+            self.assertEqual([by_sale()[n][k] for k in ("status", "starts", "last_day")], ["Covered", "2028-02-11", "2031-02-11"], n)
+
     def test_a_site_on_the_version_before(self):
         """The service is new before the sites are: the plan waits there too, under the status that site has; the update fills the new box."""
         s = self.s
@@ -176,12 +204,17 @@ class SaleTest(unittest.TestCase):
         s.later()
         self.assertEqual(s.recs("status", "last_day"), [("Unit not known", ""), ("Covered", "2029-02-10")])
         self.assertIn('Tv has "12 months"', s.recs("note")[0][0])
+        s.now += datetime.timedelta(hours=1)
+        n.append(s.sale((LAPTOP, 1, ["A0"]), (PLAN, 1, None, 0)))
+        s.later()
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {})
+        s.update_site()
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {"numbered": 3, "changed": 1})
+        self.assertEqual(s.recs("status")[0], ("Last day not known",))        # the word that site had not
         self.assertEqual({k: v for k, v in s.later().items() if v}, {})
         s.t[app.ITEM][TV]["warranty_period"] = "365"
         s.later()
-        self.assertEqual(s.recs("status", "last_day"), [("Covered", "2031-02-11"), ("Covered", "2029-02-10")])
-        s.update_site()
-        self.assertEqual({k: v for k, v in s.later().items() if v}, {"numbered": 2})
+        self.assertEqual(s.recs("status", "last_day")[:2], [("Covered", "2031-02-11"), ("Covered", "2029-02-10")])
         n.append(s.sale((LAPTOP, 1, ["A2"]), (PLAN, 1, None, 0)))
         self.assertEqual({k: v for k, v in s.later().items() if v}, {"kept": 1})
         self.assertEqual(s.recs(app.NUMBER), [(x,) for x in n])

@@ -80,7 +80,7 @@ LINES = ["items.name as line", "items.idx as idx", "items.item_code as item_code
          "items.warehouse as warehouse", "items.pos_invoice_item as pos_invoice_item", f"items.{exw.LINK} as {exw.LINK}"]
 KEPT = ["status", "serial_no", "unit", "item", "unit_name", "plan", "plan_name", "months", "counts_from", "starts", "covered_until", "last_day", "customer", "sale", "sold_on", "store", "changed_by",
         "moved_from", "note", "source", "unit_sale", "waits_for", "pick_seen", "chosen"]
-NUMBER = "sale_no"                   # the sale's number as plain text (1.1): never among those, since a site on the version before has no such field
+NUMBER = "sale_no"                   # the sale's number as plain text (manifest 0.2.0): never among those, since a site on the version before has no such field
 
 
 class SiteError(Exception):
@@ -361,12 +361,12 @@ class Pass:
     def asked(self) -> set:
         """The sales of the records a person has answered since, or answered again, of those whose exchange has its new sale now, and of those whose
         product has its warranty days in digits now."""
-        asks = ["name", "sale", "pick", "pick_seen", "waits_for"]
+        asks = ["name", "sale", "status", "pick", "pick_seen", "waits_for"]
         open_ = self.site.rows(exw.RECORD, asks, [["status", "in", [*exw.WAITING, exw.UNDATED]]]) + self.site.rows(exw.RECORD, asks, [["status", "=", exw.COVERED], ["chosen", "is", "set"]])
         out = {r["sale"] for r in open_ if (r["pick"] or "").strip() != (r["pick_seen"] or "")}
         late = [r for r in open_ if (r["waits_for"] or "").startswith(exw.DAYS)]
         still = {r["name"] for some in parts(r["waits_for"].removeprefix(exw.DAYS) for r in late) for r in self.site.rows(ITEM, ["name", "warranty_period"], [["name", "in", some]]) if exw.period(r) is None}
-        out |= {r["sale"] for r in late if r["waits_for"].removeprefix(exw.DAYS) not in still}
+        out |= {r["sale"] for r in late if r["waits_for"].removeprefix(exw.DAYS) not in still or self.updated and r["status"] == exw.UNKNOWN}
         keys = {r["waits_for"]: r["sale"] for r in open_ if r["waits_for"] and not r["waits_for"].startswith(exw.DAYS)}
         for some in parts(keys):
             out |= {keys[r[exw.KEY]] for r in self.site.rows(SALE, ["name", exw.KEY], [[exw.KEY, "in", some], ["is_return", "=", 0], ["docstatus", "=", 1]])}

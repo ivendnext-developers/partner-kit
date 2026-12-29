@@ -263,7 +263,8 @@ def settle(book, new: dict, rec: dict, at: dict | None, plan_back: dict | None, 
         new.update(status=UNKNOWN, note=ALONE if not parent else UNEVEN if numbers(parent.get("serial_no")) else NO_SERIAL)
     if new["status"] in WAITING:
         by_hand = new["status"] == UNKNOWN
-        first = chosen(book, new, plans) or first
+        picked = chosen(book, new, plans)
+        first = first or picked                      # the unit it was sold with dates it, never the one that took its place
     if sale["docstatus"] != 1:
         new.update(status=CANCELED, note="", waits_for="")
     elif plan_back:
@@ -295,7 +296,7 @@ def chosen(book, new: dict, plans: set) -> dict | None:
     new.update(pick_seen=pick, chosen="")
     if not pick:
         return None
-    at = book.unit_of(pick, new["sale"])
+    at = left = book.unit_of(pick, new["sale"])         # ``left``: as it was sold, before any exchange: the plan's dates are its
     if at:
         theirs = at["customer"] == new["customer"]
         at, moved, unit_back = follow(book, at, plans) if at.get("line") else (at, None, None)
@@ -304,11 +305,11 @@ def chosen(book, new: dict, plans: set) -> dict | None:
             new.update(status=COVERED, waits_for="", chosen=pick, note=MOVED.format(old=at.get("from") or "the unit", new=at["serial"] or "another one", **spoken(moved)) if moved else CHOSEN if theirs else OTHERS)
             if moved:
                 new.update(moved_from=at.get("from") or "", changed_by=moved["name"])
-            return at
+            return left
         if before == pick:                              # it was theirs, and has come back since
             new["chosen"] = pick
             put(new, at, book)
             new.update(status=UNIT_BACK, changed_by=unit_back["name"], waits_for=still_open(book, unit_back), note=CAME_BACK.format(**spoken(unit_back)) + WHICH_NEW)
-            return None
+            return left
     new.update(pick_seen="", note=NOT_SOLD.format(pick=pick) + " " + new["note"])      # looked at again at each pass: its sale may not be here yet
     return None

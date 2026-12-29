@@ -290,9 +290,8 @@ def by_hand(order: dict, tax: dict) -> bool:
 
 def carries(order: dict) -> str:
     """The order's typed charges, named beside a tax that this press put on: one of them may be that tax, typed by hand while it was missing."""
-    left = [t for t in charges(order) if _n(t.get("tax_amount"))]
-    names = " and ".join(f"{t.get('description') or t.get('account_head')} {money(t.get('tax_amount'))}" for t in left)
-    return f"It also carries {names}: delete it if it is this tax, typed by hand. " if left else ""
+    names = " or ".join(f"{t.get('description') or t.get('account_head')} {money(t.get('tax_amount'))}" for t in charges(order) if _n(t.get("tax_amount")))
+    return f"If {names} is this tax, typed by hand, delete it. " if names else ""
 
 
 def plan(order: dict, store: str, tax: dict | None = None) -> dict:
@@ -357,7 +356,7 @@ def fee_of(order: dict, named: str | None, rules: dict) -> dict:
 
 def refused(fee: dict) -> dict:
     """``fee`` when the site would not save the order with its rule: the order goes without it."""
-    return {"why": "refused", "rule": fee["rule"], "tax": fee.get("tax")}
+    return {"why": "refused", "rule": fee["rule"], "tax": fee.get("tax"), "late": fee.get("late")}
 
 
 def charges(order: dict, account: str | None = None) -> list:
@@ -447,6 +446,7 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
     if not fee:
         return {}
     why, rule = fee["why"], fee.get("rule")
+    typed_tax = ", or this tax typed by hand" if fee.get("late") else ""       # the tax went on with this press: a charge may be it
 
     def it(rows):               # Desk refuses to save a tax row whose charge is gone
         n = sum(len(on_row(saved["taxes"], i)) for i, c in enumerate(saved.get("taxes") or []) if any(c is t for t in rows))
@@ -474,7 +474,7 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
                 said = f"Delivery fee is now {money(amount)}{plus} (was {money(before)}). "
             else:
                 said = f"Delivery fee {money(amount)}{plus} ({rule}). "
-            more = f"It also carries {named(other)}: delete {it(other)} if it is a delivery fee too. " if other else ""
+            more = f"It also carries {named(other)}: delete {it(other)} if it is a delivery fee too{typed_tax}. " if other else ""
             if not was:             # the fee is new beside another charge: two fees, if the agent does not look
                 do, more = do + more, ""
             return {"do": do, "said": said + more,
@@ -483,12 +483,12 @@ def fee_words(fee: dict | None, order: dict, saved: dict, off: bool = True) -> d
     left = [t for t in charges(saved) if _n(t.get("tax_amount"))]
     if why == "none":
         return {"do": "", "said": f"This order has your rule {rule}: no delivery fee. " + (
-            f"It carries {named(left)}: delete {it(left)} if it is an old delivery fee. " if left else ""), "moved": False}
+            f"It carries {named(left)}: delete {it(left)} if it is an old delivery fee{typed_tax}. " if left else ""), "moved": False}
     bare = fee.get("tax") == GOODS and any(_n(t.get("tax_amount")) for t in goods_rows(saved) if t.get("charge_type") != "Actual") and not taxes_on(saved, left)
     if bare:                    # a fee typed by hand gets no tax: a rule that the agent chooses does
-        add = (f"It carries {named(left)} with no sales tax: delete {it(left)} if it is a delivery fee. " if left else "") + "Choose a Shipping Rule on the order and press Send to store again"
+        add = (f"It carries {named(left)} with no sales tax: delete {it(left)} if it is a delivery fee{typed_tax}. " if left else "") + "Choose a Shipping Rule on the order and press Send to store again"
     else:
-        add = f"It carries {named(left)}: check that it is the right delivery fee" if left else "Add the fee yourself"
+        add = f"It carries {named(left)}: check that it is the right delivery fee{typed_tax and ', and not this tax typed by hand'}" if left else "Add the fee yourself"
     if why == "uncovered":
         do = f"No delivery fee rule covers {order.get('territory')}. {add}, and ask your manager to set Delivery fee rule on the district. "
     else:
@@ -591,13 +591,16 @@ def sent(order: dict, store: str, named_by: str | None, saved: dict | None = Non
                                          "level": "warning" if note or do or (moved and not fee.get("moved")) or why in (SHORT, OWN_OUT) else "success"}}
 
 
-def put_right(order: dict, store: str, saved: dict, fee: dict | None = None, note: str = "", also: str = "") -> dict:
+def put_right(order: dict, store: str, saved: dict, fee: dict | None = None, note: str = "", also: str = "", late: bool = False) -> dict:
     """The reply when an order that already ships from its store had lost its tax, or was entered before it was set, and has it now. ``note``:
-    what the agent must know of a line that still has none; ``also``: ``carries``."""
+    what the agent must know of a line that still has none; ``also``: ``carries``; ``late``: this press put the tax on, so a customer who owes none
+    is named: the order keeps the tax category it was entered with."""
     fee, note, moved = fee or {}, note or _tax_note(saved), total_moved(order, saved)
-    body = note or "This store's sales tax was missing from the order, and it is on it now. "
-    body = fee.get("do", "") + body + fee.get("said", "") + _total(moved, fee) + also + f"It ships from {store}, as before."
-    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Check the delivery fee" if fee.get("do") else "Sales tax added", "body": _fit(body),
+    if late:                    # what the caller must hear comes first: the end of a long answer is cut
+        body = fee.get("do", "") + (note or "The sales tax is on this order now. ") + _total(moved, fee) + "If this customer owes none, delete the tax rows. " + fee.get("said", "") + also
+    else:
+        body = fee.get("do", "") + (note or "This store's sales tax was missing from the order, and it is on it now. ") + fee.get("said", "") + _total(moved, fee) + f"It ships from {store}, as before."
+    return {"refresh": True, "message": {"title": "Check the sales tax" if note else "Check the delivery fee" if fee.get("do") else "Sales tax added", "body": _fit(body.rstrip()),
                                          "level": "warning"}}
 
 

@@ -479,19 +479,20 @@ class Service:
 
         def say(saved, words):
             if lost or tax:
-                return route.put_right(order, store, saved, words, *((self.tills_tax(door, saved, store), "" if words else route.carries(saved)) if tax else ()))
+                return route.put_right(order, store, saved, words, *((self.tills_tax(door, saved, store), "" if words else route.carries(saved), True) if tax else ()))
             return route.already(store, named_by, why, saved, self.tills_tax(door, saved, store, True), words, order if saved is not order else None)
-        return self.save(door, name, order, body, say, store, named_by, why, fee)
+        return self.save(door, name, order, body, say, store, named_by, why, {**fee, "late": True} if fee and tax else fee)
 
     def set_since(self, door, order: dict, store: str) -> dict:
         """{line name: its tax at ``store``} for an order entered before its tax was set, as the form would add it now; {} when there is still
-        none, or it is not for this app to add. A read that fails adds nothing: the press goes on as it did."""
+        none, or it is not for this app to add. A read that gets no answer ends the press: its fee's save would give the lines their templates with
+        no tax row, and no later press could tell that nobody had taken the tax off."""
         if not route.never_taxed(order):
             return {}
         try:
             tax, _ = self.tax_there(door, order, store)
         except TenantError as e:
-            if e.code in (401, 403):
+            if e.code != 417:                       # 417: an item disabled since; the order is answered as before
                 raise
             return {}
         return tax if any(v for t in tax.values() for v in route.rates(t).values()) and not route.by_hand(order, tax) else {}
@@ -505,8 +506,9 @@ class Service:
         if not line:
             return ""
         try:
-            if there and any(route.rates(door.tax_at(order, line, store)).values()):
-                return route.left_off(line["item_code"])
+            now = door.tax_at(order, line, store) if there else {}
+            if any(route.rates(now).values()):
+                return "" if route.by_hand(order, {"": now}) else route.left_off(line["item_code"])
             own = door.warehouse(store).get("custom_item_tax_template")
             charged = own and any(route.rates(door.tax_at(order, line, store, own)).values())
         except TenantError:

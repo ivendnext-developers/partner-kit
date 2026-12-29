@@ -13,7 +13,7 @@ A customer brings a laptop back in its second year. The maker's warranty is over
 | the unit comes back without its plan | **Unit returned**: a manager types the unit the customer has now |
 | the plan was sold by itself | **Unit not known**: a manager types its unit |
 | the sale is canceled | **Sale canceled** |
-| the plan counts from the end of the maker's warranty, and the product's **Warranty Period (in days)** holds words, such as *12 months* | **Last day not known**, with the reason; the dates come by themselves once the item is right |
+| the plan counts from the end of the maker's warranty, the product's **Warranty Period (in days)** holds words, such as *12 months*, and the unit's serial number has no warranty date of its own | **Last day not known**, with the reason; the dates come by themselves once the item is right |
 | the last day goes by | **Expired** |
 
 **It never guesses.** Where the sale does not say which unit a plan covers, the record says what is missing and what to do. *Plans that need a unit* lists those records. So when a search by serial number finds nothing, clear the box and look for the customer, or type the sale's number from the receipt in **Sale number**, before you say no. The app refunds nothing and works out no money: the plan's price, tax and refund are the till's, as for any item.
