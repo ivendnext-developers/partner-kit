@@ -692,7 +692,7 @@ LOCKED = "locked"
 
 
 def _move_group(t, customer: str, group: str):
-    """Puts the customer in the group, unless it is there, and answers what stopped it: ``""`` nothing, the shop's status, or
+    """Puts the customer in the group, unless it is there, and answers what stopped it: ``""`` nothing, the shop's status, ``"unreachable"``, or
     ``LOCKED``. A retailer may keep **Customer Group** for its managers (a permission level on the field). The shop then answers
     this app's save as done, puts the old group back, and leaves the field out of what this app reads: so read it back."""
     def now():
@@ -705,7 +705,7 @@ def _move_group(t, customer: str, group: str):
     try:
         t.save("Customer", customer, {"customer_group": group})
     except ShopError as e:
-        return e.status
+        return e.status or "unreachable"         # 0: the shop did not answer, which is not nothing
     return "" if (now() or {}).get("customer_group") == group else LOCKED
 
 

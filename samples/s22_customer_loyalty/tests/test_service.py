@@ -501,6 +501,15 @@ class GroupLocked(unittest.TestCase):
             self.assertEqual(self.member(), ("Bronze", "PP LYL Bronze", mark))
         self.t.save = real
 
+    def test_a_save_that_times_out_moves_neither(self):
+        def save(*a):
+            raise loyalty.ShopError(0, "unreachable: timed out")       # no HTTP status at all
+        self.t.save = save
+        self.assertEqual(self.night("2026-10-02"), [{"customer": "C1", "refused": "unreachable"}])
+        self.assertEqual(self.member(), ("Bronze", "PP LYL Bronze", None))
+        self.t.db["PP LYL Settings"]["Default"]["walk_in_customers"] = "C1"
+        self.assertEqual(self.night("2026-10-03"), [{"customer": "C1", "refused": "unreachable"}])      # never said to be back
+
     def test_the_key_promises_no_move_while_the_group_is_kept(self):
         self.t.locked["Customer", "customer_group"] = ""
         self.night("2026-10-02")
