@@ -20,7 +20,7 @@ What a partner usually changes:
 
 - **The layout and wording:** `receipt.html`, then run `python3 build.py` in the same folder (in an app you made, `service/rcp/`): it writes the layout into the app's `manifest.json`, the one the site installs, and nothing else changes. The tests read the printed text: the totals rows by their English labels (*Total*, *Rounding*, *Discount included in the total*), and the whole receipt against `tests/golden/`. After a change that you intend, rewrite the golden files (the expected output), as the top of `tests/test_clean.py` says.
 - **The logo:** replace `logo.png`, then run `build.py` the same way.
-- **The labels:** the English and Arabic pairs in `receipt.html`; change the pair for your market.
+- **The labels:** the English and Arabic pairs in `receipt.html`; change the pair for your market. The names of the papers (*Tax Invoice*, *Order*, *Payment receipt* and the others) stand together above the layout, in `paper`.
 - **The tax rows:** the VAT rate and taxable-value rows in `receipt.html`. For a real market, start from a copy of the seeded `mPOS Receipt` rather than this simple layout.
 
 More: the [recipe](../../recipes/receipt_format.md).
@@ -37,6 +37,12 @@ ivn try
 ```
 
 ## Versions
+
+### 0.2.0
+
+- **Each paper has its own name, in both languages.** The till prints every paper of a sale in the POS Profile's one format, so before this version an order, a payment on account, a quotation and a return without its sale all read *Tax Invoice*, and a canceled order read *Tax Credit Note*. They now read *Order*, *Payment receipt*, *Quotation*, *Return* and *Order cancellation*, and money paid back on an order reads *Refund*. The hand-over of a sale that was paid before reads *Delivery*: its tax invoice is the sale's own.
+- The hand-over of an **order** still reads *Tax Invoice*, however the order was paid: it is that order's sale. A sale's receipt and a return from its sale are unchanged, to the letter. So is an exchange without its sale that also sells something.
+- The names are plain words for the paper, not tax advice. Ask a tax adviser in your market which paper a customer must get for an order or a deposit.
 
 ### 0.1.5
 

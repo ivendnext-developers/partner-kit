@@ -137,6 +137,50 @@ def row_value(printed, label):
     raise AssertionError(f"no row {label!r} in:\n{printed}")
 
 
+# each paper the till prints in this one format, as the till books it: (its fields, its name in English, in Arabic)
+SALE, CREDIT = ("Tax Invoice", "فاتورة ضريبية"), ("Tax Credit Note", "إشعار دائن ضريبي")
+PAPERS = {
+    "a sale": (dict(transaction_mode="Sale"), *SALE),
+    "a sale from before the till kept a mode": (dict(transaction_mode=None), *SALE),
+    "a return from its sale": (dict(transaction_mode="Sale Return", is_return=1), *CREDIT),
+    "an order or a layaway plan": (dict(transaction_mode="Order"), "Order", "طلب"),
+    "an order canceled": (dict(transaction_mode="Order", is_return=1, custom_ar_payment_total=-50.0), "Order cancellation", "إلغاء طلب"),
+    "a payment on an order or a plan": (dict(transaction_mode="AR-SO", custom_ar_payment_total=60.0), "Payment receipt", "إيصال دفع"),
+    "a payment on account": (dict(transaction_mode="AR / Advance Payment", custom_ar_payment_total=500.0), "Payment receipt", "إيصال دفع"),
+    "money paid back on an order": (dict(transaction_mode="AR-SO", custom_ar_payment_total=-20.0), "Refund", "استرداد"),
+    "a quotation": (dict(transaction_mode="Quotation"), "Quotation", "عرض سعر"),
+    "a return without its sale": (dict(transaction_mode="Item Return"), "Return", "مرتجع"),
+    "the hand-over of an order": (dict(transaction_mode="Delivery"), *SALE),
+    "the hand-over of a sale paid before": (dict(transaction_mode="Delivery", paid_before=1), "Delivery", "تسليم"),
+}
+
+
+@NEED_JINJA
+class Papers(unittest.TestCase):
+    """The till prints every paper of a sale in the POS Profile's one format: only a sale reads Tax Invoice."""
+
+    def heading(self, fields, **env_globals):
+        d = sale("standard")
+        d.update(fields)
+        (row,) = re.findall(r'font-size:12px;"><tr>\s*<td>([^<]*)</td><td dir="rtl" lang="ar" style="text-align:right;">([^<]*)</td>\s*</tr></table>',
+                            render(d, **env_globals))
+        return row
+
+    def test_each_paper_has_its_own_name_in_both_languages(self):
+        for paper, (fields, *names) in PAPERS.items():
+            with self.subTest(paper=paper):
+                self.assertEqual(self.heading(fields, receipt_handover=lambda d: bool(d.get("paid_before"))), tuple(names))
+
+    def test_a_till_without_the_hand_over_helper_still_prints(self):
+        self.assertEqual(self.heading(PAPERS["the hand-over of a sale paid before"][0]), SALE)
+
+    def test_only_the_name_differs(self):
+        plain = text(render(sale("standard")))
+        order = sale("standard")
+        order.transaction_mode = "Order"
+        self.assertEqual(text(render(order)), plain.replace(" | ".join(SALE), "Order | طلب"))
+
+
 @NEED_JINJA
 class Clean(unittest.TestCase):
     def test_the_template_reads_only_the_sale_it_is_given(self):
@@ -145,7 +189,8 @@ class Clean(unittest.TestCase):
         # called: a call to `_` would be the engine's translation function, a name outside the sale
         tree = SandboxedEnvironment().parse(HTML)
         self.assertEqual([c for c in tree.find_all(nodes.Call) if isinstance(c.node, nodes.Name) and c.node.name == "_"], [])
-        self.assertEqual(sorted(names - {"doc", "receipt_tax_detail", "_"}), [], "a name outside the sale and the product's own helper")
+        self.assertEqual(sorted(names - {"doc", "receipt_tax_detail", "receipt_handover", "_"}), [],
+                         "a name outside the sale and the product's own helpers")
         # the words the kit may not hold are held split in two, so no file of the kit holds either
         low = HTML.lower()
         self.assertNotIn("fr" + "appe", low)
@@ -234,7 +279,7 @@ class Clean(unittest.TestCase):
 
 class Manifest(unittest.TestCase):
     def test_the_package_adds_one_field_that_copies_the_companys_tax_id(self):
-        self.assertEqual(MANIFEST["version"], "0.1.5")
+        self.assertEqual(MANIFEST["version"], "0.2.0")
         (f,) = MANIFEST["custom_fields"]
         self.assertEqual((f["dt"], f["fieldname"], f["fetch_from"]), ("POS Invoice", "pp_rcp_company_tax_id", "company.tax_id"))
         self.assertEqual(validate.validate(MANIFEST), [])

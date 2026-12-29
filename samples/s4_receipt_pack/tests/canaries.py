@@ -21,6 +21,7 @@ T = "test_clean."
 OUT = T + "Clean.test_the_template_reads_only_the_sale_it_is_given"
 GOLD = T + "Clean.test_each_sale_shape_prints_what_the_old_template_printed"
 TOTALS = T + "Clean.test_total_and_vat_equal_the_booked_figures"
+NAMES = T + "Papers.test_each_paper_has_its_own_name_in_both_languages"
 NUM = "test_totals.TotalsTest.test_the_manifest_carries_this_template_and_passes_the_checker"
 # the words the kit may not hold are held split in two here too
 UP = "fr" + "appe"
@@ -64,6 +65,18 @@ CANARIES = [
      '{{- "$ " ~ ("%.2f" | format(v)) -}}', T + "Clean.test_a_worked_out_figure_uses_the_documents_own_formatter_not_a_symbol_of_its_own"),
     ("a stand-in field not put back is caught", R, '  {%- set _ = doc.update({"write_off_amount": keep}) -%}\n', "",
      T + "Clean.test_the_stand_in_field_is_put_back"),
+    # each paper's own name
+    ("an order headed Tax Invoice is caught", R, '{%- if mode == "Order" -%}', '{%- if mode == "Orders" -%}', NAMES),
+    ("a canceled order headed as an order is caught", R, 'if doc.is_return else ("Order", ', 'if false else ("Order", ', NAMES),
+    ("a payment on account headed Tax Invoice is caught", R, 'in ("AR-SO", "AR / Advance Payment")', 'in ("AR-SO",)', NAMES),
+    ("money paid back headed Payment receipt is caught", R, '(doc.get("custom_ar_payment_total") or 0) < 0', 'false', NAMES),
+    ("a quotation headed Tax Invoice is caught", R, 'mode == "Quotation"', 'mode == "Quote"', NAMES),
+    ("a return without its sale headed Tax Invoice is caught", R, 'mode == "Item Return"', 'mode == "Item"', NAMES),
+    ("a paid sale's hand-over headed Tax Invoice is caught", R, "receipt_handover is defined and receipt_handover(doc)", "false", NAMES),
+    ("an order's hand-over headed Delivery is caught", R, "receipt_handover is defined and receipt_handover(doc)", 'mode == "Delivery"', NAMES),
+    ("a return from its sale headed Tax Invoice is caught", R, "{%- elif doc.is_return -%}", "{%- elif false -%}", NAMES),
+    ("a till without the helper is caught", R, "receipt_handover is defined and receipt_handover(doc)", "receipt_handover(doc)",
+     T + "Papers.test_a_till_without_the_hand_over_helper_still_prints"),
     # the template is the manifest's
     ("a template that is not the one in the manifest is caught", R, "Thank you", "Thanks", NUM),
 ]

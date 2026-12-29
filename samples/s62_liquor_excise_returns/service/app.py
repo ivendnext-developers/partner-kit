@@ -19,6 +19,9 @@ entries' purpose (``exr.work_out``), the time and name lists ``CHUNK_BYTES`` of 
 return's ``modified`` as read, so a press never writes over someone's edit. A press reads for at most ``BUDGET_S``
 seconds; past it, it writes nothing and the site says the press did not answer in time.
 
+**A period still running** is worked out from the books so far, and never filed: *Check and file* waits while **To** is today
+or later at the site, writes nothing and says the first day on which it files.
+
 **A step the retailer added before *Filed*** (*Area manager checked*): the return is worked out in *Draft* only, and *Check and
 file* files it from the state the retailer's own step leads to. There it changes no figure: other figures than the ones that
 were checked send the return back to *Draft*. A return moved on after *Filed* stays filed, by its mark (``exr.finished``).
@@ -284,6 +287,14 @@ class Service:
             raise
         return exr.in_order([c for c in rows if stores.get(c.get("pos_profile")) == r["store"]])
 
+    def over(self, door, r: dict, t0: float) -> bool:
+        """Whether the return's last day is over at the site, whose clock dates every sale and movement of all its stores.
+        Asked only on the days when the answer depends on where the site is: a return filed later costs no read. *next 7
+        days* starts with the site's own today, so the return is listed while its **To** is today or later."""
+        known = exr.ended(r["to_date"], self.now())
+        return known if known is not None else not door.rows(
+            exr.RETURN, ["name"], [["name", "=", r["name"]], ["to_date", "Timespan", "next 7 days"]], timeout=self.left(t0))
+
     def balances(self, door, store: str, start: str, end: str, items: dict, t0: float) -> tuple[dict, dict, int]:
         """(each item's balance in ``store`` at ``start`` and at ``end`` (each exclusive): its last ledger row's
         ``qty_after_transaction``, the number of items of any kind the store's ledger holds before ``end``). The rows at
@@ -430,6 +441,8 @@ class Service:
         if r.get("unit") not in exr.UNITS:
             return _warning(BAD_UNIT)
         dated = not isinstance(exr.period(r.get("from_date"), r.get("to_date")), str)    # else the work-out says what is wrong
+        if sub == FILE and dated and not self.over(door, r, t0):
+            return _warning(exr.not_over(r["to_date"]))
         with ThreadPoolExecutor(max_workers=1) as pool:     # side by side with the lock's read: a far site pays one wait
             closings = pool.submit(self.waiting, door, r, sub, t0) if dated else None
             lock = door.rows("Retail Save Rule", ["name", "enabled", "mode"], [["rule_name", "=", exr.LOCK_RULE]],

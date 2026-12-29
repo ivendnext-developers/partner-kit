@@ -62,6 +62,24 @@
 {%- set tax_figure = (doc.total_taxes_and_charges or 0) - chg.v -%}
 {%- set charges = (doc.total_taxes_and_charges or 0) - tax_figure -%}
 {%- set tx = receipt_tax_detail(doc, tax_figure) if receipt_tax_detail is defined else {"lines": []} -%}
+{#- The paper's name (0.2.0), by the mode the till books it in. The till prints every paper of a sale in the POS Profile's
+    one format, so an order, a quotation or a payment must not read Tax Invoice. The hand-over of an ORDER does: it is that
+    order's sale, however it was paid. The hand-over of a sale paid before is not (receipt_handover, the till's own answer). -#}
+{%- set mode = doc.get("transaction_mode") or "Sale" -%}
+{%- set paper = ("Tax Invoice", "فاتورة ضريبية") -%}
+{%- if mode == "Order" -%}
+  {%- set paper = ("Order cancellation", "إلغاء طلب") if doc.is_return else ("Order", "طلب") -%}
+{%- elif mode in ("AR-SO", "AR / Advance Payment") -%}
+  {%- set paper = ("Refund", "استرداد") if (doc.get("custom_ar_payment_total") or 0) < 0 else ("Payment receipt", "إيصال دفع") -%}
+{%- elif doc.is_return -%}
+  {%- set paper = ("Tax Credit Note", "إشعار دائن ضريبي") -%}
+{%- elif mode == "Quotation" -%}
+  {%- set paper = ("Quotation", "عرض سعر") -%}
+{%- elif mode == "Item Return" -%}
+  {%- set paper = ("Return", "مرتجع") -%}
+{%- elif receipt_handover is defined and receipt_handover(doc) -%}
+  {%- set paper = ("Delivery", "تسليم") -%}
+{%- endif -%}
 <div class="pp-rcp" style="font-family: Arial, sans-serif; font-size: 11px; width: 72mm; margin: 0 auto;">
   <div style="text-align:center;"><img src="data:image/png;base64,@@LOGO@@" alt="" width="48" height="48"></div>
   <div style="text-align:center; font-weight:bold; font-size:13px;">{{ doc.company }}</div>
@@ -73,11 +91,7 @@
     <td dir="rtl" lang="ar" style="text-align:right;">رقم التسجيل الضريبي</td>
   </tr></table>
   <table style="width:100%; margin:4px 0; font-weight:bold; font-size:12px;"><tr>
-    {%- if doc.is_return %}
-    <td>Tax Credit Note</td><td dir="rtl" lang="ar" style="text-align:right;">إشعار دائن ضريبي</td>
-    {%- else %}
-    <td>Tax Invoice</td><td dir="rtl" lang="ar" style="text-align:right;">فاتورة ضريبية</td>
-    {%- endif %}
+    <td>{{ paper[0] }}</td><td dir="rtl" lang="ar" style="text-align:right;">{{ paper[1] }}</td>
   </tr></table>
   {%- if doc.custom_printed %}
   <div style="text-align:center; font-weight:bold; letter-spacing:2px;">** DUPLICATE ** &nbsp; ** نسخة **</div>

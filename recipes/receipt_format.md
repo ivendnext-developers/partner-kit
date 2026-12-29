@@ -29,6 +29,7 @@ A receipt prints money; it never decides money. This recipe does not print the t
    - **Arabic beside English:** every label sits in a two-column row. The Arabic cell is marked `dir="rtl" lang="ar"`. Keep the Arabic words in the template as plain text.
    - **The template reads only the sale.** It makes no call to read another record and names no framework: the sample's tests fail on either. A figure that the layout works out (a taxable value, the VAT, a charge) has no field to format. So the sample puts the figure on the sale's `write_off_amount` in memory, formats it with the retailer's currency and number format, and puts the old value back. The print view loads the sale again for each print and never saves it. Do not print `write_off_amount` in a layout built from this one. If you want a direct way to format a figure in a template, ask for it through the feedback forms.
    - **Other records, from POS build 2.0.0.654** (guidance, not a promise the sample keeps): a print format may read other records through `ivn_rows` and `ivn_value` (and, from release 27.1.0, today's date through `ivn_today`). It reads them with the rights of the person who views the print ([the manifest guide](../guide/07_manifests.md), the [print template readers page](../contracts/pages/print_template_readers.md)). Some prints show only the sale itself: a print sent from the e-mail queue, a background print, a print opened with a share key, and a receipt rendered as another user. So a receipt that you send must read well with those rows empty. Read no other record by any other means: the kit's checker warns on any other reader. For a customer's address or contact on the receipt, print the sale's display fields. S4's layouts read the sale only.
+   - **Every paper of a sale prints in this one format:** an order, a quotation, a payment on account and a delivery too. So the title is not fixed. The template picks it from the sale's `transaction_mode`, where `paper` is set: *Tax Invoice* on a sale and on the hand-over of an order, *Tax Credit Note* on a return from its sale, and the paper's own plain name on the others (*Order*, *Payment receipt*, *Quotation*, *Return*, *Delivery*, *Order cancellation*, *Refund*). `receipt_handover`, the till's own answer, tells a sale's hand-over from an order's. If your layout says *Invoice* in one place for all, it says so on a deposit too.
    - **The logo is inline.** `build.py` writes the small PNG into the page as a data address, so printing needs no outside fetch.
    - A template may not contain script, frames or event attributes. The checker refuses them.
 
@@ -121,15 +122,16 @@ The sandbox did not run a returned sale, a charge row, a discount or rounding. T
 
 ### What it has not proven
 
+**Version 0.2.0** (each paper's own name) was checked on our test bench on 2026-12-29: 21 papers, each rung through the till's own calls, printed with 0.1.5's layout and with this one. A sale, a sale with a discount, a reprint, a return, the hand-over of an order (deposit, paid in full, in two visits) and of a layaway plan, and an exchange without its sale are the same to the letter. The others differ in their name alone.
+
 ⚠ **Not proven:**
 
 - Arabic shaping and right-to-left order in the **PDF or printer** path. The checks read the page's text and its `dir="rtl"` marks, not a printed page.
 - **AED and 5% VAT.** The bench's company is ZAR at 15%; the layout reads whatever the retailer has.
 - A real Item Surcharge or fulfillment charge (only the in-memory case above).
-- A **returned** sale. The Credit Note title is in the template, but no return was booked on the bench.
 
 - **Several tax heads:** that branch was **not run** here (every bench sale had one tax row).
-- Parts of the template that no check rendered: the **Customer TRN** row, the **DUPLICATE** mark, the **Discount** row, a serial number under an item, and the **Credit Note** title. A reprint keeping its old rate after a tax change follows from reading the booked rate, but was not tested.
+- Parts of the template that no check rendered: the **Customer TRN** row, the **DUPLICATE** mark, the **Discount** row, and a serial number under an item. A reprint keeping its old rate after a tax change follows from reading the booked rate, but was not tested.
 
 ### Tests
 

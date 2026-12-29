@@ -669,6 +669,78 @@ class ClosingTest(Presses):
         self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
 
 
+class PeriodTest(Presses):
+    """*Check and file* waits while the return's last day (31 October) is today or later at the site."""
+    WAITS = ("Not filed: the period runs to the end of 2026-10-31, and a sale made until then belongs on this return. Press "
+             "Check and file on 2026-11-01 or later, once every till of the store has closed.", "warning")
+    asked = property(lambda self: sum(1 for r in self.s.reads if r[:2] == ("rows", exr.RETURN)))
+
+    def moment(self, utc, today):
+        self.at[0], self.s.today = __import__("datetime").datetime.fromisoformat(utc), today
+        self.s.reads.clear()
+
+    def test_p1_filed_on_the_day_after_by_the_sites_own_clock_never_before(self):
+        for utc, today, files, asks in (
+                ("2026-10-15 12:00", "2026-10-15", False, 0),          # the middle of the period
+                ("2026-10-30 23:00", "2026-10-30", False, 0),          # the day before its last
+                ("2026-10-31 09:59", "2026-10-31", False, 0),          # its last day at every clock
+                ("2026-10-31 10:30", "2026-10-31", False, 1),          # London, at noon of the last day
+                ("2026-10-31 20:30", "2026-10-31", False, 1),          # Dubai has turned, New York has not: the site is New York's
+                ("2026-11-01 03:59", "2026-10-31", False, 1),          # a minute before midnight in New York
+                ("2026-10-31 20:30", "2026-11-01", True, 1),           # the same moment, and the site is Dubai's
+                ("2026-11-01 04:00", "2026-11-01", True, 1),           # midnight in New York
+                ("2026-11-01 12:00", "2026-11-01", True, 0),           # over at every clock
+                ("2026-12-29 12:00", "2026-12-29", True, 0)):          # filed later: no read more than before
+            with self.subTest(utc=utc, site=today):
+                self.setUp()
+                self.press("work")
+                n = len(self.s.writes)
+                self.moment(utc, today)
+                said = self.press()
+                self.assertEqual((said == self.WAITS, said[0].startswith("Checked: ")), (not files, files), said)
+                self.assertEqual((self.ret()["workflow_state"], self.asked), (exr.FILED if files else exr.DRAFT, asks))
+                if not files:
+                    self.assertEqual(len(self.s.writes), n)            # nothing written
+
+    def test_p2_a_sale_after_an_early_press_is_on_the_return_that_is_filed(self):
+        self.moment("2026-10-31 16:00", "2026-10-31")
+        self.press("work")
+        was = self.figures()[("Spirits", "Sold")]
+        self.assertEqual(self.press(), self.WAITS)
+        self.s.move("GIN", "2026-10-31 19:00:00", "Sales Invoice", "SINV-EVE", -5)
+        self.moment("2026-11-01 09:00", "2026-11-01")
+        self.assertTrue(self.press()[0].startswith("Not filed yet: the figures changed."))
+        self.assertTrue(self.press()[0].startswith("Checked: "))
+        self.assertEqual(self.figures()[("Spirits", "Sold")][0], was[0] + 5)
+
+    def test_p3_the_period_is_worked_out_while_it_runs(self):
+        self.moment("2026-10-31 16:00", "2026-10-31")
+        self.assertEqual(self.press("work"), (SUMMARY, "success"))
+
+    def test_p4_a_return_filed_early_before_this_version_is_not_touched(self):
+        self.worked()
+        self.press()
+        n = len(self.s.writes)
+        self.moment("2026-10-31 16:00", "2026-10-31")
+        self.assertEqual(self.press()[0], app.NOT_DRAFT_FILE)
+        self.assertEqual((len(self.s.writes), self.ret()["workflow_state"]), (n, exr.FILED))
+
+    def test_p5_a_period_that_makes_no_sense_is_named_first(self):
+        self.moment("2026-10-15 12:00", "2026-10-15")
+        self.ret()["from_date"] = "2026-11-05"
+        self.assertTrue(self.press()[0].startswith("To is before From."))
+
+    def test_p6_no_answer_about_the_day_files_nothing(self):
+        self.press("work")
+        self.moment("2026-10-31 20:30", "2026-11-01")
+        self.s.fail_on = (exr.RETURN, 500, "")
+        real, self.s.doc = self.s.doc, lambda *a, **k: dict(self.s.returns[NAME])
+        raw = body()
+        self.assertEqual(self.svc.handle("POST", "/exr/file", signed(raw, CONF["PP_FILE_SECRET"]), raw)[0], 502)
+        self.s.doc = real
+        self.assertEqual(self.ret()["workflow_state"], exr.DRAFT)
+
+
 class TestCall(unittest.TestCase):
     """The test call (``X-iVendNext-Test: 1``, tools/app_template/service/testcall.py) at each signed point route: checked
     exactly as a real call to that route, then answered 200 {"test": "ok", "point": <key>} without the point's handler;

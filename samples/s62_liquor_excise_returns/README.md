@@ -53,6 +53,12 @@ ivn try
 
 ## Versions
 
+### 1.4.0
+
+- **A return is filed once its period is over.** Before this version **Check and file** also filed a return whose **To** was today or later, with no warning: what was sold after the press was missing from a return that is filed and locked. It now waits, writes nothing, and says the first day on which it files. The day is the site's own, which dates the sales of every store on it, one in another time zone too.
+- **Work out the return** still works while the period runs, from the books so far. A return already filed stays as it is: if it was filed early, make a new return for the same period and compare.
+- The service alone: in a copy, take `exr.py`, `service/` and `tests/` again. The manifest is unchanged, and no new right is needed: the service asks for the return itself, and only on the days when the answer depends on where the site is.
+
 ### 1.3.1
 
 - **A return is never worked out, or filed, without the items' figures.** When the app's role loses *Read* on Item, iVendNext gives no error: it lists the items without their class, millilitres and strength. **Work out the return** then wrote 0 litres, and **Check and file** could file and lock that. A field that does not come back is now a right that is missing: both buttons say so, and nothing is written.
