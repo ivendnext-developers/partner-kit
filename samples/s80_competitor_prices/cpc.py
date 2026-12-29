@@ -23,6 +23,9 @@ NO_PRICE = "No price of ours: the store's till has no price for this item."
 NO_TILL = "No price of ours: the store has no till profile."
 LATE_PRICE = "Our price is the one of the day this check reached iVendNext."
 NO_MARGIN = "No margin worked out"
+OTHER_UNIT = ("Not compared: the code scanned is for another unit ({0}), and our price is for one {1}. To compare, scan the item again "
+              "with a signal and type their price for one {1}.")
+OTHER_CURRENCY = "the store's tills sell in {0} and the cost is kept in {1}"
 NET = "On Net Total"
 PRICE_RE = re.compile(r"^\s*(\d{1,9}([.,]\d{1,4})?)\s*$")
 SCAN_MAX = 64
@@ -174,13 +177,14 @@ def _pct(price: float, cost: float, tax: float | None):
 
 
 def work_out(theirs: float, ours: float, cost_per_stock_unit: float, factor: float, *, promotion: bool,
-             not_stocked: bool, taxes: tuple = (None, None)) -> dict:
+             not_stocked: bool, taxes: tuple = (None, None), other_unit: bool = False) -> dict:
     """The figures a check keeps: ours and theirs for one unit, the gap (theirs − ours), the item index (ours ÷ theirs
-    × 100), both margins without the tax in each price (``taxes``: ours, theirs; None, not known: no margin), and the counts the week's index sums. Nothing is a price of ours: ``ours`` is the till's."""
+    × 100), both margins without the tax in each price (``taxes``: ours, theirs; None, not known: no margin), and the counts the week's index sums. ``other_unit``:
+    their price is for another unit than ours, so nothing is compared. Nothing is a price of ours: ``ours`` is the till's."""
     ours = round(num(ours), 4)
     theirs = 0.0 if not_stocked else round(num(theirs), 4)
     cost = round(num(cost_per_stock_unit) * (factor or 1.0), 4)
-    both = ours > 0 and theirs > 0
+    both = ours > 0 and theirs > 0 and not other_unit
     counted = both and not promotion and not not_stocked
     return {
         "our_price": ours, "their_price": theirs, "cost": cost if cost > 0 else 0,
@@ -195,10 +199,16 @@ def work_out(theirs: float, ours: float, cost_per_stock_unit: float, factor: flo
     }
 
 
+def not_compared(row: dict) -> bool:
+    """A check kept for the wrong unit (``work_out``'s ``other_unit``): it has both prices and no item index, which no other
+    check with both prices has. It never stands in the index, so it takes no right check's place there."""
+    return num(row.get("our_price")) > 0 and num(row.get("their_price")) > 0 and not num(row.get("item_index"))
+
+
 def newest(rows: list[dict]) -> str | None:
     """Of one week's checks of one item at one store against one competitor, the one in the index: the newest by
-    ``checked_at``, then by name (a later check made in the same second)."""
-    rows = [r for r in rows if r.get("name")]
+    ``checked_at``, then by name (a later check made in the same second); never one for another unit (``not_compared``)."""
+    rows = [r for r in rows if r.get("name") and not not_compared(r)]
     if not rows:
         return None
     return max(rows, key=lambda r: (str(r.get("checked_at") or ""), str(r.get("name"))))["name"]

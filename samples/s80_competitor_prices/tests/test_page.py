@@ -110,6 +110,12 @@ class PageTest(unittest.TestCase):
         out = page(case="find", code="6001-NOS", answers={"find": {"state": "ok", "item": tea}})
         self.assertEqual(out["ours"], "Ours: 480.00 (Pack). The code you scanned is for another unit (Nos). Type their price for: Pack.")
 
+    def test_a_check_for_another_unit_says_that_it_is_not_compared(self):
+        why = cpc.OTHER_UNIT.format("Nos", "Pack")
+        kept = {"item": "TEA-100", "item_name": "Tea 100 bags", "unit": "Pack", "their_price": 130, "our_price": 480, "gap": 0, "item_index": 0, "in_index": 0, "note": why}
+        out = page(case="save", item=None, scanned="6001-NOS", price="130", answers={"save": {"state": "saved", "check": kept}})
+        self.assertEqual(out["done"][0], {"cls": "is-unsent", "text": f"Tea 100 bags: theirs 130.00. {why}"})
+
     def test_not_stocked_then_the_next_item_gives_the_price_box_back(self):
         out = page(case="not_stocked_then_scan", item=MILK)
         self.assertEqual((out["disabled_after_tap"], out["disabled_after_next"], out["pressed"]), (True, False, "false"))

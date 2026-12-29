@@ -17,7 +17,6 @@ second delivery of the event fails on the name and calls nobody. All state is th
 
 from __future__ import annotations
 
-import datetime
 import json
 import os
 import sys
@@ -99,12 +98,16 @@ class Pass:
         return inv
 
     def send(self, row: dict) -> None:
-        """One row, already written *Sending*, to the hotel system."""
+        """One row, already written *Sending*, to the hotel system. ``sent_at``: when that was, by the site's own clock, as its
+        answer to the write says it (``modified``): *Posted on* is that day, never this service's."""
         name, s = row["name"] if "name" in row else row["sale"], self.stores[row["store"]]
+        day, left = row["sent_at"][:10], ""             # read before the call: nothing may fail once the hotel has it
         if row.get("return_of"):
-            state, why = rooms.return_gate(self.t.get(self.table, row["return_of"]))
+            first = self.t.get(self.table, row["return_of"])
+            state, why = rooms.return_gate(first)
             if state != "go":
                 return self.write(name, state, message=why)
+            left = rooms.left_on_bill(first)
         try:
             hotel = H.adapter(self.svc.conf, s, POST_TIMEOUT_S)
         except H.HotelRefused as e:         # the row's hotel system or connection is not filled in: nothing was sent
@@ -118,7 +121,7 @@ class Pass:
             return self.write(name, "Refused", message=LOST)
         except H.HotelRefused as e:
             return self.write(name, "Refused", message=rooms.plain(str(e), 280))
-        posted = {"folio": folio, "posted_on": datetime.date.today().isoformat(), "message": ""}
+        posted = {"folio": folio, "posted_on": day, "message": left}
         kinds = [ln["kind"] for ln in rooms.lines_of(row, s)]
         for kind, ref in zip(kinds, refs):
             posted[f"{kind}_reference"] = ref
@@ -210,11 +213,11 @@ class Pass:
         if not work:
             return
         try:
-            self.t.insert({"doctype": self.table, **work})
+            kept = self.t.insert({"doctype": self.table, **work})
         except Duplicate:               # delivered twice: the first delivery owns this sale
             return
         if work["status"] != "Waiting":
-            self.send(work)
+            self.send(dict(work, sent_at=kept["modified"]))
 
     def cancelled(self, name: str) -> None:
         row = self.t.get(self.table, name)
@@ -274,8 +277,8 @@ class Pass:
         for row in self.rows("Waiting"):
             row = self.ready(row)
             if row:
-                self.t.update(self.table, row["name"], {"status": "Sending"})
-                self.send(row)
+                kept = self.t.update(self.table, row["name"], {"status": "Sending"})
+                self.send(dict(row, sent_at=kept["modified"]))
         return self.count
 
 

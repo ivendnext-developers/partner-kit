@@ -24,6 +24,19 @@ S, R, PJ = "service/app.py", "cpc.py", "service/page.js"
 T, RU, PT = "test_service.", "test_rules.RulesTest.", "test_page.PageTest."
 
 CANARIES = [
+    ("another unit's price is compared with nothing", S, "other = bool(scanned and scanned != o[\"unit\"] and not none)", "other = False",
+     T + "OtherUnitTest.test_a_check_for_another_unit_is_kept_out_of_the_index_and_says_so"),
+    ("it takes no right check's place", "cpc.py", " and not not_compared(r)]", "]",
+     T + "OtherUnitTest.test_a_check_for_another_unit_is_kept_out_of_the_index_and_says_so"),
+    ("not stocked there needs no unit", S, "scanned != o[\"unit\"] and not none)", "scanned != o[\"unit\"])",
+     T + "OtherUnitTest.test_their_promotion_on_another_unit_is_kept_out_too_and_not_stocked_there_is_not"),
+    ("a partner's row brings its code's unit", S, "self.item(door, r[\"scanned\"], units)", "self.item(door, r[\"scanned\"])",
+     T + "OtherUnitTest.test_a_partners_row_with_another_units_code_is_kept_out_by_the_pass"),
+    ("a cost in another currency gives no margin", S, "return bool(kept_in and sold_in and kept_in != sold_in and cpc.num(rec.get(\"cost\")) > 0)", "return False",
+     T + "CostCurrencyTest.test_a_till_in_another_currency_than_the_company_has_no_margin_and_says_why"),
+    ("the store's next check knows it", S, "        if kept_in:\n            self._keep((\"cost currency\"", "        if False:\n            self._keep((\"cost currency\"",
+     T + "CostCurrencyTest.test_a_till_in_another_currency_than_the_company_has_no_margin_and_says_why"),
+    ("the page says that it is not compared", "service/page.js", "if (apart(c)) return", "if (false) return", "test_page.PageTest.test_a_check_for_another_unit_says_that_it_is_not_compared"),
     ("a context signed with another secret opens nothing", S,
      "    if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).digest(), got):\n        return None, \"unknown\"",
      "    pass", T + "OpenTest.test_a_context_signed_otherwise_or_run_out_opens_nothing"),

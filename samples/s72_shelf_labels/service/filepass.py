@@ -28,6 +28,18 @@ MANY = 2000                          # price rows changed since a label file was
 NAMED = 150                          # items named in a label file's *Left out*
 
 
+def every(door, doctype: str, fields: list, filters: list, parent: str = "") -> list:
+    """A whole table, ``PAGE`` rows a read, by name."""
+    out, last = [], ""
+    while True:
+        got = door.rows(doctype, ["name"] + fields, filters + ([["name", ">", last]] if last else []), parent=parent,
+                        order_by="name asc", limit=PAGE)
+        out += got
+        if len(got) < PAGE:
+            return out
+        last = got[-1]["name"]
+
+
 class Files:
     def __init__(self, svc, door, deadline: float, app):
         self.svc, self.door, self.deadline, self.app = svc, door, deadline, app       # app: the service's own module
@@ -236,17 +248,6 @@ class Files:
         body = pf.changed(old, pf.LABELS, pf.in_order(after), pf.unpriced(names, count), state, now)
         return self.save(old["name"], dict(body or {}, changes_to=now.strftime(slp.STAMP)))
 
-    def every(self, doctype: str, fields: list, filters: list, parent: str = "") -> list:
-        """A whole table, ``PAGE`` rows a read, by name."""
-        out, last = [], ""
-        while True:
-            got = self.door.rows(doctype, ["name"] + fields, filters + ([["name", ">", last]] if last else []), parent=parent,
-                                 order_by="name asc", limit=PAGE)
-            out += got
-            if len(got) < PAGE:
-                return out
-            last = got[-1]["name"]
-
     def mornings(self) -> None:
         now = self.at()
         today = now.date().isoformat()
@@ -264,9 +265,9 @@ class Files:
             self.each(due, lambda r: self.none(r, pf.TOO_MANY.format(n, ITEMS_MAX)))
             return
         items, sizes, barcodes = self.app.together([
-            lambda: self.every("Item", slp.ITEM_FIELDS[1:], on_sale),
-            lambda: self.every("UOM Conversion Detail", ["parent", "uom", "conversion_factor"], [["parenttype", "=", "Item"]], parent="Item"),
-            lambda: self.every("Item Barcode", ["parent", "barcode", "uom"], [["parenttype", "=", "Item"]], parent="Item")])
+            lambda: every(self.door, "Item", slp.ITEM_FIELDS[1:], on_sale),
+            lambda: every(self.door, "UOM Conversion Detail", ["parent", "uom", "conversion_factor"], [["parenttype", "=", "Item"]], parent="Item"),
+            lambda: every(self.door, "Item Barcode", ["parent", "barcode", "uom"], [["parenttype", "=", "Item"]], parent="Item")])
         items = {i["name"]: i for i in items}
         factors = {(f.get("parent"), f.get("uom")): f.get("conversion_factor") for f in sizes}
         barcodes = slp.by_item(barcodes, "parent")
@@ -277,7 +278,7 @@ class Files:
             if self.late():
                 self.out["waiting"] += len(mine)
                 continue
-            rows = slp.by_item(self.every("Item Price", slp.PRICE_FIELDS[1:], [["price_list", "=", price_list]] + slp.GENERAL))
+            rows = slp.by_item(every(self.door, "Item Price", slp.PRICE_FIELDS[1:], [["price_list", "=", price_list]] + slp.GENERAL))
             self.each(mine, lambda r: self.morning(r, now, items, factors, barcodes, rows), WHOLE)
 
     def morning(self, record: dict, now, items: dict, factors: dict, barcodes: dict, rows: dict) -> int:

@@ -54,6 +54,12 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 
 ## Versions
 
+### 0.1.11
+
+- **Posted on is the hotel's own date.** The service wrote the date of its own clock, which is UTC on a hosted one. A breakfast charge of 30 December in Asia read 29 December, so the day's clearing entry missed it. It is now the site's date when the charge is sent, read from the time the site puts on the app's own record: no new right, and no time zone to set. Charges posted before keep the date they have.
+- **A posted return says which tip or round-up is still on the guest's bill.** A return takes off neither, by design. When a meal was charged to the wrong room, its tip stayed on that guest's bill and nothing said so.
+- The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
+
 ### 0.1.10
 
 - **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no sale was judged. The test now reads the settings (the hotel system is not asked), with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a sale is answered has not changed.

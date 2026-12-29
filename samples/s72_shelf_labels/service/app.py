@@ -333,10 +333,13 @@ class Service:
         if not marks:
             return {}, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in rounds.items()}
         week = now - datetime.timedelta(days=slp.LOOK_AGAIN_DAYS)
-        lists = self.chunked(door, slp.LIST, ["name", "warehouse", slp.FIELD],
-                             [[slp.FIELD, ">=", min([week, *marks.values()]).strftime(slp.STAMP)]], "warehouse", list(marks))
+        lists = self.lists_since(door, min([week, *marks.values()]), list(marks))
         made = {d["name"]: (d["warehouse"], slp.when(d[slp.FIELD])) for d in lists if d.get("warehouse") in marks
                 and slp.when(d.get(slp.FIELD)) and slp.when(d[slp.FIELD]) >= min(week, marks[d["warehouse"]])}
+        made_from = {d["warehouse"]: d.get(slp.PRICE_LIST) for d in lists if d["name"] in made and made[d["name"]][1] == marks[d["warehouse"]]}
+        for s in todo:                      # its last list was made from another price list: the store has moved
+            if made_from.get(s["name"]) != s["price_list"]:
+                s["moved_from"] = made_from.get(s["name"])      # none: a list of the version before, or no list
         sizes = {r.get("parent"): int(r.get("labels") or 0) for r in self.chunked(
             door, slp.DETAIL, ["parent", "count(name) as labels"], [], "parent", list(made), parent=slp.LIST, group_by="parent")}
         read = 0
@@ -362,6 +365,16 @@ class Service:
                     mine[pair] = (at, price)
                     already[store] = {x for x in already.get(store, ()) if x[:2] != pair}
         return already, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in made_at.items()}
+
+    def lists_since(self, door, since: datetime.datetime, stores: list) -> list:
+        """The stores' *Price changes* lists up to ``since`` or later, each with the price list it was made from: a site on a
+        version before 1.5 has no such field, and the read naming it is refused, so it is read again without it."""
+        for more in ([slp.PRICE_LIST], []):
+            try:
+                return self.chunked(door, slp.LIST, ["name", "warehouse", slp.FIELD] + more, [[slp.FIELD, ">=", since.strftime(slp.STAMP)]], "warehouse", stores)
+            except TenantError as e:
+                if e.code != 417 or not more:
+                    raise
 
     def rounds_made(self, door, todo: list, now: datetime.datetime) -> dict:
         """{store: {(item, unit): (when, price)}}: the newest label of each on the shelf price checks' lists of the last days. A
@@ -455,6 +468,7 @@ class Service:
         pairs = {s["name"]: slp.changes_for(changed[s["price_list"]], s["since"], today) for s in todo}
         mine = {s["name"]: {c for c, _ in slp.changes_for([r for r in own[s["price_list"]] if s["profile"]
                             and r.get("customer") == s["walk_in"]], s["since"], today)} for s in todo}
+        self.moved_labels(door, [s for s in todo if s.get("moved_from")], today, pairs, mine)
         todo = [s for s in todo if pairs[s["name"]] or mine[s["name"]] or on_shelf.get(s["name"])]
         if not todo:
             return []
@@ -522,6 +536,21 @@ class Service:
                 return None
 
         return together([lambda s=s: one(s) for s in todo], STORES)
+
+    def moved_labels(self, door, todo: list, today: datetime.date, pairs: dict, mine: dict) -> None:
+        """Adds to ``pairs`` and ``mine`` what the stores of ``todo`` must look at because they moved to another price list: every
+        price that is not the same on both (``slp.moved``), and every item their walk-in customer has a price of its own for on
+        either. The two lists are read whole, two at a time in memory."""
+        for was, now in sorted({(s["moved_from"], s["price_list"]) for s in todo}):
+            old, new = together([lambda pl=pl: filepass.every(door, "Item Price", slp.PRICE_FIELDS[1:], [["price_list", "=", pl]] + slp.GENERAL)
+                                 for pl in (was, now)])
+            differ = slp.moved(old, new, today)
+            for s in (s for s in todo if (s["moved_from"], s["price_list"]) == (was, now)):
+                # and what the old list changed since the store's last list: its label still says the price before that
+                pairs[s["name"]] |= differ | slp.changes_for(old, s["since"], today)
+                if s["profile"] and s["walk_in"]:
+                    mine[s["name"]] |= {r["item_code"] for r in door.rows("Item Price", slp.OWN_FIELDS, [
+                        ["customer", "=", s["walk_in"]], ["price_list", "in", [was, now]]]) if r.get("item_code")}
 
     # ── the shelf price check: its page ──
     def _kept(self, key, make, fresh=False):

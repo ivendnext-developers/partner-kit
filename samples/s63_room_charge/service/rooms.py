@@ -213,6 +213,20 @@ def stays(row: dict) -> str:
         "): settle that part."
 
 
+def left_on_bill(original: dict) -> str:
+    """What a posted return says when its sale put a tip or a round-up on the guest's bill: a return takes off neither. "" when
+    it put none there. The amounts are the sale's own row's, as its lines were posted (``lines_of``)."""
+    def amount(v):                      # 20.00, and 1.255 where a currency has three decimals
+        text = f"{float(v):,.3f}"
+        return text[:-1] if text.endswith("0") else text
+    kinds = [f"{word} of {amount(original[k])}" for k, word in (("tip", "tip"), ("roundup", "round-up")) if float(original.get(k) or 0)]
+    if not kinds:
+        return ""
+    one = len(kinds) == 1
+    return f"The sale's {' and '.join(kinds)} {'is' if one else 'are'} still on the guest's bill: a return does not take " \
+           f"{'it' if one else 'them'} off. If the room was wrong, take {'it' if one else 'them'} off there."
+
+
 def return_gate(original: dict | None) -> tuple[str, str]:
     """What a return may do while its sale's own post stands as it does: ("go", "") · ("Waiting", why) · ("Refused", why)."""
     if not original:            # its sale has no record: lost before 0.1.8, or rung before the app was installed

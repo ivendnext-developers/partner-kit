@@ -18,6 +18,10 @@ And a price made for the store's own walk-in customer counts for the unit a tap 
 item and the dates, never the price (``OWN_FIELDS``). Only items the store has a stock record for are listed (``Bin``),
 and a price already on the item's newest label of the last days (or on the store's last list) is not listed again.
 
+A store that moves to another price list changes no price row. Each list says the price list it was made from
+(``PRICE_LIST``), so the first pass after the move compares the two lists for the whole store (``moved``) and lists every
+label whose price is not the same on both. A label that is the same on both is not printed again.
+
 A price can also go back with nothing left to read: a wrong row is deleted, moved to a later day or given to one
 customer. So each pass looks again at the labels of the store's lists of the last ``LOOK_AGAIN_DAYS`` days
 (``look_again``) and lists each one whose price today is no longer the one on its newest label.
@@ -70,16 +74,16 @@ PROFILE_FIELDS = ["name", "warehouse", "selling_price_list", "disabled"]
 STAMP = "%Y-%m-%d %H:%M:%S.%f"          # to the microsecond, as the site keeps a time
 
 PREFIX = "PP SLP"
-INTEGRATION = LABELS = APP_ID = FIELD = FORMAT_FIELD = ""
+INTEGRATION = LABELS = APP_ID = FIELD = PRICE_LIST = FORMAT_FIELD = ""
 
 
 def use_prefix(prefix: str) -> None:
     """Name every role and field from the app's prefix (``PP SLP``, or ``IVENDNEXT SLP``)."""
-    global PREFIX, INTEGRATION, LABELS, APP_ID, FIELD, FORMAT_FIELD
+    global PREFIX, INTEGRATION, LABELS, APP_ID, FIELD, PRICE_LIST, FORMAT_FIELD
     PREFIX = prefix.strip() or "PP SLP"
     INTEGRATION, LABELS = f"{PREFIX} Integration", f"{PREFIX} Labels"
     APP_ID = PREFIX.lower().replace(" ", "_")
-    FIELD, FORMAT_FIELD = f"{APP_ID}_changes_to", f"{APP_ID}_label_format"
+    FIELD, PRICE_LIST, FORMAT_FIELD = f"{APP_ID}_changes_to", f"{APP_ID}_price_list", f"{APP_ID}_label_format"
 
 
 use_prefix(PREFIX)
@@ -240,6 +244,20 @@ def dated_price(rows: list, uom: str, stock: str, factor, today: datetime.date):
     return None
 
 
+def moved(old: list, new: list, today: datetime.date) -> set:
+    """The (item, unit) pairs whose price in force for one of the unit is not the same on two price lists (``old`` and ``new``,
+    their rows): what a store that moved from one to the other must look at. A unit with no price on one of them is among
+    them, since the till may take its price from somewhere else."""
+    def prices(rows):
+        out: dict = {}
+        for r in _in_force(rows, today):
+            if r.get("item_code") and fits_one(r):
+                out.setdefault((r["item_code"], r.get("uom") or ""), []).append(r)
+        return {pair: money(_newest(rs)) for pair, rs in out.items()}
+    was, now = prices(old), prices(new)
+    return {pair for pair in was.keys() | now.keys() if was.get(pair) != now.get(pair)}
+
+
 def tap_unit(item: dict, factors: dict) -> str:
     """The unit a tap at the till rings, which is the one ``item_prices`` prices: the item's *Default Sales Unit of
     Measure* when the till sells in it (not weighed, not serial-numbered, in the item's own unit table), else its stock
@@ -369,4 +387,4 @@ def look_again(pairs: set, shelf: dict, items: dict) -> dict:
 def new_list(store: dict, rows: list, up_to: datetime.datetime) -> dict:
     """The store's new label list: never changed after it is made, so a printed list never grows."""
     return {"format": store["format"], "warehouse": store["name"], "source": "None", FIELD: up_to.strftime(STAMP),
-            ROWS: rows}
+            PRICE_LIST: store["price_list"], ROWS: rows}

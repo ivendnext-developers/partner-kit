@@ -571,21 +571,38 @@ class Service:
         return {"state": "ok", "items": [{"item": r["name"], "item_name": r.get("item_name") or r["name"]} for r in rows]}
 
     # ── writes ──
-    def figures(self, door, site: str, store: str, item: dict | None, check: dict) -> dict:
-        """What the service writes on a check when it works it out (never a price of ours: ``our_price`` is the till's)."""
+    def figures(self, door, site: str, store: str, item: dict | None, check: dict, scanned: str = "") -> dict:
+        """What the service writes on a check when it works it out (never a price of ours: ``our_price`` is the till's).
+        ``scanned``: the unit of the code the item was found by, when the page could not say which unit to price (no signal, or
+        a row a partner wrote)."""
         promo, none = bool(int(check.get("their_promotion") or 0)), bool(int(check.get("not_stocked") or 0))
         if item is None:
             return dict(cpc.work_out(check.get("their_price"), 0, 0, 1, promotion=promo, not_stocked=none),
                         no_price=0, note=NOT_FOUND_KEPT, worked_out=1)
         o = self.our(door, site, store, item)
+        other = bool(scanned and scanned != o["unit"] and not none)
+        kept_in = self._kept(("cost currency", site, store), KEEP_S)
         taxes, says = (None, None), ""
-        if o["cost_unit"] > 0:                       # with no cost there is no margin to speak of
+        if other:                                    # their price is for the unit on the code, ours for the one a tap rings
+            says = cpc.OTHER_UNIT.format(scanned, o["unit"])
+        elif o["cost_unit"] > 0 and kept_in and o["currency"] and kept_in != o["currency"]:
+            o["cost_unit"], says = 0.0, f"{cpc.NO_MARGIN}: {cpc.OTHER_CURRENCY.format(o['currency'], kept_in)}."
+        elif o["cost_unit"] > 0:                     # with no cost there is no margin to speak of
             taxes, says = self.margins(door, site, store, item, o["our_price"], 0.0 if none else cpc.num(check.get("their_price")))
         f = cpc.work_out(check.get("their_price"), o["our_price"], o["cost_unit"], o["factor"], promotion=promo,
-                         not_stocked=none, taxes=taxes)
+                         not_stocked=none, taxes=taxes, other_unit=other)
         f.update(item=o["item"], item_name=o["item_name"], unit=o["unit"], price_list=o["price_list"],
                  currency=o["currency"], note=" ".join(x for x in (o["note"], says) if x), worked_out=1)
         return f
+
+    def cost_apart(self, site: str, rec: dict) -> bool:
+        """Whether a check just kept has a cost in another currency than its till sells in, which only the site's answer says
+        (the app may not read a company: the site fills the check's own *Company currency*). Kept for the store's next checks,
+        whose ``figures`` then leave the cost and the margins out at once."""
+        kept_in, sold_in = rec.get("company_currency"), rec.get("currency")
+        if kept_in:
+            self._keep(("cost currency", site, rec.get("store")), kept_in)
+        return bool(kept_in and sold_in and kept_in != sold_in and cpc.num(rec.get("cost")) > 0)
 
     def settle(self, door, rec: dict) -> bool:
         """Keep only the newest of the week's checks of this item at this store against this competitor in the index;
@@ -594,7 +611,7 @@ class Service:
             if int(rec.get("in_index") or 0):
                 door.update(cpc.CHECK, rec["name"], {"in_index": 0})
             return False
-        same = door.rows(cpc.CHECK, ["name", "checked_at", "in_index"],
+        same = door.rows(cpc.CHECK, ["name", "checked_at", "in_index", "our_price", "their_price", "item_index"],
                          [["week", "=", rec["week"]], ["store", "=", rec["store"]], ["competitor", "=", rec["competitor"]],
                           ["item", "=", rec["item"]]], limit=500)
         keep = cpc.newest(same + ([] if any(r.get("name") == rec["name"] for r in same) else [rec]))
@@ -621,17 +638,22 @@ class Service:
         code = cpc.scan_text(body.get("item")) or ""
         scanned = cpc.scan_text(body.get("scanned")) or ""
         item = self.record(door, "Item", code, *ITEM) if code else None
+        units: dict = {}
         if item is None and (scanned or code):
-            item = self.item(door, scanned or code)
+            item = self.item(door, scanned or code, units)
         now = self.site_now(door, site)
         at, own = cpc.checked_at(body.get("at"), now)
         check = {"store": store, "competitor": comp, "scanned": scanned or code, "their_price": theirs,
                  "their_promotion": int(bool(body.get("promotion"))), "not_stocked": int(none), "source": cpc.IN_STORE,
                  "checked_by": user, "checked_at": at.strftime("%Y-%m-%d %H:%M:%S"), "client_key": key,
                  "week": cpc.week_of(at.date()).isoformat(), "in_index": 1}
-        check.update(self.figures(door, site, store, item, check))
-        if own and at.date() < now.date() and item is not None:
-            check["note"] = " ".join(x for x in (check.get("note"), cpc.LATE_PRICE) if x)
+
+        def figures() -> dict:
+            f = self.figures(door, site, store, item, check, units.get("scanned") or "")
+            if own and at.date() < now.date() and item is not None:
+                f["note"] = " ".join(x for x in (f.get("note"), cpc.LATE_PRICE) if x)
+            return f
+        check.update(figures())
         check["in_index"] = int(bool(check.get("item")))
         try:
             rec = door.insert(cpc.CHECK, check)
@@ -645,6 +667,8 @@ class Service:
             if e.kind in LINK:
                 return _refused(GONE_COMPETITOR)
             raise
+        if self.cost_apart(site, rec):
+            rec = door.update(cpc.CHECK, rec["name"], figures())
         rec["in_index"] = int(self.settle(door, rec))
         return {"state": "saved", "check": {k: rec.get(k) for k in CHECK_OUT}}
 
@@ -680,17 +704,19 @@ class Service:
                          order_by="creation asc")
         done = 0
         for r in rows:
-            item = None
+            item, units = None, {}
             if r.get("item"):
                 item = self.record(door, "Item", r["item"], *ITEM)
             elif r.get("scanned"):
-                item = self.item(door, r["scanned"])
+                item = self.item(door, r["scanned"], units)
             stamp = str(r.get("checked_at") or "")[:19]
             day = (datetime.date.fromisoformat(stamp[:10]) if len(stamp) >= 10 else self.site_now(door, site).date())
-            f = self.figures(door, site, r.get("store") or "", item, r)
+            f = self.figures(door, site, r.get("store") or "", item, r, units.get("scanned") or "")
             f.update(week=cpc.week_of(day).isoformat(), in_index=int(bool(f.get("item"))), modified=r["modified"])
             try:
                 rec = door.update(cpc.CHECK, r["name"], f)
+                if self.cost_apart(site, rec):
+                    rec = door.update(cpc.CHECK, r["name"], self.figures(door, site, r.get("store") or "", item, r, units.get("scanned") or ""))
             except TenantError as e:
                 if e.kind == "TimestampMismatchError":     # changed meanwhile: the next pass works it out
                     continue

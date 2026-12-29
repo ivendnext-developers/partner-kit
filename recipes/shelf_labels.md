@@ -116,6 +116,8 @@ Every hour, for each retailer, the service reads the following, side by side:
 
 A store with no list yet looks back a day. A price on a variant's template lists the variants.
 
+**A store that moves to another price list.** The move changes no price row, and its tills charge the new list at once. So write on each list the price list it was made from (a Link field of your own on *Item Label Printing*). Where the store sells from another one at the next pass, read both lists whole and take every item and unit whose price in force is not the same on both (`slp.moved`), with what the old list changed since the store's last label list. Compare for one unit: a price by the pack is not what one rings. The till then says each price as always.
+
 **A wrong price taken back.** Reading what changed is not enough: a row that was deleted, moved to a later day or given to one customer leaves nothing among the changes, and the wrong label stays on the shelf. So the service also compares what it already printed with the price of today: for each label of the last seven days, an item's newest one, it works out the general price from the rows it reads, and asks the store's till where the two differ. Where the till's price is not the label's, the item is on the next list. So a till is asked again only about a label that is not the general price: every hour for a store whose walk-in customer has prices of its own, and not at all for the others while their labels are right.
 
 **The price.** Only the items the store has a stock record for are listed. For each one, the service works out the price that store's till charges today:
@@ -127,6 +129,7 @@ An item with no price today is left out.
 **The list.** Each store with changes gets one new *Item Label Printing* list:
 - its label format;
 - one row per item and unit, with quantity 1, the price and the barcode;
+- *Price list*, the price list the store sold from: the next pass knows by it that the store has moved;
 - *Price changes up to*, set to the moment the pass took before it read the price rows. The next pass reads changes from two minutes before that mark, so a save stamped just before a pass and kept just after it is not lost; a price already on an item's newest label of the last seven days is not listed again. Write each store's list as soon as its till has answered: a pass that is cut short keeps the stores it finished.
 
 The app never changes a list after it makes it.

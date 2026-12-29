@@ -96,12 +96,14 @@ def chunks(names, most: int) -> list[list]:
 
 
 def steps_of(row: dict) -> list[tuple[int, float]]:
-    """An item group's own steps: ``[(days before expiry, percent off)]``. A step needs both: days from 0 and a percent
-    above 0 and below 100. A half-filled or out-of-range step is no step."""
+    """An item group's own steps: ``[(days before expiry, percent off)]``. A step needs both: its days and a percent above 0
+    and below 100. The site keeps blank days as 0, so a first step with 0 days is a half-filled one, and no step (1.1.17:
+    until then it began on the expiry date itself, and could put the last step's price up again that day). The last step
+    may start on the expiry date: 0 days, or blank."""
     out = []
-    for d, p in zip(DAYS, PCT):
+    for d, p, fewest in zip(DAYS, PCT, (1, 0)):
         days, pct = _whole(row.get(d)), row.get(p)
-        if days is not None and days >= 0 and isinstance(pct, (int, float)) and not isinstance(pct, bool) and 0 < pct < 100:
+        if days is not None and days >= fewest and isinstance(pct, (int, float)) and not isinstance(pct, bool) and 0 < pct < 100:
             out.append((days, float(pct)))
     return out
 

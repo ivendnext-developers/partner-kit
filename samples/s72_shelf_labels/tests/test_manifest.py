@@ -32,7 +32,9 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual([d["name"] for d in self.m["doctypes"]], [shelf.ROUND, shelf.CHECK, pf.FILE])   # the lists are the engine's own
 
     def test_the_lists_field_is_the_services_and_never_copied_and_the_store_names_its_label_format(self):
-        f, check, fmt, label, scale, number = self.m["custom_fields"]
+        f, check, made_from, fmt, label, scale, number = self.m["custom_fields"]
+        self.assertEqual((made_from["dt"], made_from["fieldname"], made_from["fieldtype"], made_from["options"], made_from["read_only"], made_from["no_copy"]),
+                         (slp.LIST, slp.PRICE_LIST, "Link", "Price List", 1, 1))
         self.assertEqual((check["dt"], check["fieldname"], check["options"], check["no_copy"]),
                          (slp.LIST, shelf.LIST_FIELD, shelf.ROUND, 1))
         self.assertEqual((f["dt"], f["fieldname"], f["fieldtype"], f["read_only"], f["no_copy"]),

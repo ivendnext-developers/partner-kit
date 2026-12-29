@@ -221,9 +221,18 @@ class ThePost(Base):
         self.run_pass(("sale.booked", "S1"))
         row = self.row("S1")
         self.assertEqual((row["status"], row["folio"], row["amount"]), ("Posted", "R-1001", 120.0))
-        self.assertEqual(row["posted_on"], worker.datetime.date.today().isoformat())
+        self.assertEqual(row["posted_on"], "2026-12-28")
         self.assertTrue(row["charge_reference"].startswith("L-"))
         self.assertEqual([(p["folio"], p["amount"], p["code"], p["receipt"]) for p in self.hotel.posted], [("R-1001", 120.0, "FNB", "S1")])
+
+    def test_posted_on_is_the_day_at_the_hotel_when_it_goes_not_the_services(self):
+        self.hotel.mode = "down"                               # rung on the 28th, while the hotel system is down
+        sale(self.t, "S1")
+        self.run_pass(("sale.booked", "S1"))
+        self.assertEqual((self.row("S1")["status"], self.row("S1").get("posted_on")), ("Waiting", None))
+        self.hotel.mode, self.t.site_time = "up", "2026-12-29 00:05:00.000000"
+        self.run_pass()
+        self.assertEqual((self.row("S1")["status"], self.row("S1")["posted_on"]), ("Posted", "2026-12-29"))
 
     def test_a_post_delivered_twice_books_once(self):
         sale(self.t, "S1")
@@ -966,6 +975,29 @@ class ReturnsAndCancels(Base):
         sale(self.t, "R1", paid=((MODE, -70.0), ("Credit Card", -50.0)), is_return=1, against="S1", tip="5")
         self.run_pass(("return.booked", "R1"))
         self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 70.0), ("tip", 5.0), ("charge", -70.0)])
+
+    def test_a_posted_return_says_which_tip_and_round_up_are_still_on_the_guests_bill(self):
+        two = "The sale's tip of 20.00 and round-up of 0.65 are still on the guest's bill: a return does not take them off. If the room was wrong, take them off there."
+        for extra, said in (({"chip": ((MODE, 20.0),)}, "The sale's tip of 20.00 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there."),
+                            ({"tip": "7.50"}, "The sale's tip of 7.50 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there."),
+                            ({"chip": ((MODE, 20.0),), "roundup": ((MODE, 0.65),)}, two), ({}, "")):
+            with self.subTest(extra):
+                self.setUp()
+                self.posted_sale(**extra)
+                self.assertEqual(self.row("S1")["message"], "")
+                sale(self.t, "R1", paid=((MODE, -120.0),), is_return=1, against="S1")
+                self.run_pass(("return.booked", "R1"))
+                self.assertEqual((self.row("R1")["status"], self.row("R1")["message"]), ("Posted", said))
+
+    def test_a_card_payers_tip_is_not_said_to_be_on_the_guests_bill(self):
+        self.posted_sale(paid=((MODE, 70.0), ("Credit Card", 50.0)), chip=(("Credit Card", 10.0),))
+        sale(self.t, "R1", paid=((MODE, -70.0),), is_return=1, against="S1")
+        self.run_pass(("return.booked", "R1"))
+        self.assertEqual((self.row("R1")["status"], self.row("R1")["message"]), ("Posted", ""))
+
+    def test_a_tip_with_three_decimals_is_said_whole(self):
+        self.assertIn("tip of 1.255 is", rooms.left_on_bill({"tip": 1.255}))
+        self.assertIn("tip of 1,200.00 is", rooms.left_on_bill({"tip": 1200}))
 
     def test_two_partial_returns_are_two_rows_and_two_lines(self):
         self.posted_sale()

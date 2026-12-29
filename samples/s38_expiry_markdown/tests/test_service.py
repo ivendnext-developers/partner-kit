@@ -347,6 +347,14 @@ class ServiceTest(unittest.TestCase):
         self.press("BREAD-L1")     # Bakery's own 1 day 30%, not Food's 50%
         self.assertEqual([r["price_list_rate"] for r in self.tenant.lot_rows("BREAD-L1")], [1.75])
 
+    def test_s6b_a_first_step_with_no_days_is_no_step_and_a_last_step_may_start_on_the_date_itself(self):
+        d1, d2, p1, p2 = *markdown.DAYS, *markdown.PCT
+        for blank in (0, None):                          # the site keeps a Days left blank as 0
+            self.assertEqual(markdown.steps_of({d1: blank, p1: 25, d2: 2, p2: 50}), [(2, 50.0)])
+            self.assertEqual(markdown.steps_of({d1: blank, p1: 25}), [])
+        self.assertEqual(markdown.pct_for(markdown.steps_of({d1: 0, p1: 25, d2: 2, p2: 50}), 0), 50.0)      # never dearer again on its last day
+        self.assertEqual(markdown.steps_of({d1: 3, p1: 25, d2: 0, p2: 50}), [(3, 25.0), (0, 50.0)])
+
     def test_s7_a_lot_past_its_date_out_of_stock_or_out_of_every_step_has_the_apps_price_taken_off(self):
         for lot in ("MILK-L1", "MILK-L2"):
             self.press(lot)

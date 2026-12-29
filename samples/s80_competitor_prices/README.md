@@ -71,7 +71,8 @@ The site opens the page with a context it signs with the page's secret, and puts
 ## Our price, and the figures
 
 - **Our price** is the till's own list price at the store's till profile, for the unit a tap rings (an item's Default Sales UoM, else its stock unit; a barcode of another unit, such as a single's code on a pack-sold item, says which unit to price), for the store's walk-in customer, with no pricing rule and no price row written: what a cashier's tap would ring before promotions. It is read when the check reaches iVendNext and kept on the check: a later price change never rewrites a past check.
-- **Our cost** is the store's stock valuation of the item, else the item's own, for that unit; with none, the margins are blank.
+- **A check that arrives with the code of another unit** (scanned with no signal, so the page could not say which unit to price, or written by a partner's service) is kept, and compared with nothing: no gap, no index, no margin, never *In the index*, and the note names both units. A right check of the same item that week keeps its place.
+- **Our cost** is the store's stock valuation of the item, else the item's own, for that unit; with none, the margins are blank. It is kept in the company's currency: where the store's tills sell in another one, the cost and the margins are left out and the note says why. The site itself fills in the company and its currency on each check (`fetch_from`), so the app needs no right to read a company.
 - **The margins are without the tax in the price**, as the cost is: 24.90 with 15% tax in it is 21.65, and at a cost of 17.93 the margin is 17.19%, not 27.99%. The tax is read as the store's till picks it (`cpc.tax_in`): the item's own tax, else its item group's, up the tree, else the store warehouse's own default, over the rows of the tax template on the store's POS Profile. Their price is taken to hold the same tax as ours. A tax that is added on top of the price is not in it.
 - **Never a guess:** where the tax cannot be known for sure there is no margin, *Margin worked out* is unticked and the note says why. That is so when the store's POS Profile names no tax template and one of the company's templates puts its tax in the price, the store's tills are taxed differently, the item's tax goes by the tax category of the sale (the customer's, or a service mode's) or by its price, or a tax in the price is worked out on another tax. The gap and the index stay.
 - **The gap** is their price less ours: below 0, we are dearer. **The item index** is ours ÷ theirs × 100.
@@ -100,6 +101,12 @@ What was checked (the store, the competitor, the item, their price and the two t
 The app's prefix is a setting (`CPC_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. The competitors are the site's own list; the checks and the index belong to the site they were made on.
 
 ## Versions
+
+### 0.3.0
+
+- **A price typed for another unit no longer counts in the index.** With no signal the page shows only the code, so a checker who scanned a single's code typed the single's price; it was compared with the price of our pack of four (480 against 130: item index 369.2) and took the place of that week's right check. Such a check is now kept out of the index and says so, on the page too. **What to copy:** when your page works without a signal, keep what it could not tell the person, and judge by it when the check arrives.
+- **No margin where the tills sell in another currency than the company's:** the cost was set against the price as if both were in one currency. It needs the new manifest: until a retailer updates, those margins stay as they were.
+- In a copy, take `cpc.py`, `service/`, `manifest.json` and `tests/` again. No new right.
 
 ### 0.2.0
 

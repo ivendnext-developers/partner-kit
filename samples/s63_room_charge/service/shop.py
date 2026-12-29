@@ -111,9 +111,9 @@ class Shop:
             "filters": json.dumps(filters or []), "fields": json.dumps(list(fields)), "order_by": order_by,
             "limit_page_length": limit}).get("data", [])
 
-    def insert(self, doc: dict) -> str:
-        """Create; returns the name. ``Duplicate`` when the name is taken (the unique key)."""
-        return self._call("POST", self._q(doc["doctype"]), body=doc)["data"]["name"]
+    def insert(self, doc: dict) -> dict:
+        """Create; returns the record as the site kept it. ``Duplicate`` when the name is taken (the unique key)."""
+        return self._call("POST", self._q(doc["doctype"]), body=doc)["data"]
 
     def update(self, dt: str, name: str, fields: dict) -> dict:
         return self._call("PUT", self._q(dt, name), body=fields).get("data", {})
