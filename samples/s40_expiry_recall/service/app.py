@@ -634,7 +634,8 @@ class Service:
         return recall.receipt_answer(recall.judge_receipt(fields, items, got, bl, settings, today), erp)
 
     def _witness_reads(self, door, settings: dict, lines: list):
-        """The lots of the lines (bundles and lots) and, under the schedule rule, each item's schedule field alone."""
+        """The lots of the lines (bundles and lots) and, under the schedule rule, each item's schedules: its own, its template's, and
+        the item group they come from."""
         bl = self.bundle_lots(door, [x.get(k) for x in lines for k in ("serial_and_batch_bundle",
                                                                         "current_serial_and_batch_bundle")])
         names = {x.get("batch_no") for x in lines} | {lot for v in bl.values() for lot in v}
@@ -642,41 +643,101 @@ class Service:
         docs = {}
         if (settings.get("witness_rule") or recall.NO_WITNESS) == recall.WITNESS[0]:
             codes = {x.get("item_code") for x in lines if x.get("item_code")}
-            docs = self.schedules(door, recall.schedule_field(settings), codes)
+            field, listed = recall.schedule_field(settings), recall.lines(settings.get("witness_schedules"))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:       # beside the items: a far shop pays no wait for it
+                under = pool.submit(self.listed_groups, door, recall.group_field(field), listed, codes)
+                docs = self.schedules(door, field, codes)
+                if docs:
+                    for code, group in under.result().items():
+                        docs[code][recall.GROUP] = group
             if not docs:                        # no such field, or *Read* on Item taken away: the second is no answer
                 self.items(door, codes)
         return bl, got, docs
 
     def schedules(self, door, field: str, codes: set) -> dict:
-        """item → its schedule field and nothing else of its record (its costs, suppliers and customers' codes stay on the
-        site); nothing where items have no such field, the app's role may not read that one field, or it is a table that names no
-        schedule: each is refused in words, never let through. iVendNext leaves a table, and a field the role may not read, out of a
-        list read, so a table's rows are asked for by their own columns. It refuses (417, or 404 below a plain field) a
-        column that is not there: a table may have no ``effective_from``."""
+        """item → its schedule field and its template's, and nothing else of either record (their costs, suppliers and customers'
+        codes stay on the site); nothing where items have no such field, the app's role may not read that one field, or it is a table
+        that names no schedule: each is refused in words, never let through. iVendNext leaves a table, and a field the role may not
+        read, out of a list read, so a table's rows are asked for by their own columns. It refuses (417, or 404 below a plain field) a
+        column that is not there: a table may have no ``effective_from``.
+
+        1.3.12: a class is often given once, to the medicine (the template), and a strength with a limit of its own keeps it."""
         if not codes or not field.isidentifier():       # "a_table.its_column" would bring another field's values
             return {}
-        for columns in ([field], [f"{field}.schedule", f"{field}.effective_from"], [f"{field}.schedule"]):
-            try:
-                rows = _in(door, "Item", ["name", *columns], codes)
-            except TenantError as e:
-                if e.code not in (404, 417):
-                    raise
-                if columns == [field]:
-                    return {}
-                continue
+        template = {}
+
+        def read(columns, codes):
+            """item → its field; None where the site left the field out, as it leaves out a table."""
+            rows = _in(door, "Item", ["name", "variant_of", *columns], codes)
             if not codes <= {r["name"] for r in rows}:
                 raise KeyRefused("GET Item -> not every item may be read", 403)
+            template.update({r["name"]: r["variant_of"] for r in rows if r.get("variant_of")})
             if columns == [field]:
-                if any(field in r for r in rows):
-                    return {r["name"]: {field: r.get(field)} for r in rows}
-                continue
+                return {r["name"]: {field: r.get(field)} for r in rows} if any(field in r for r in rows) else None
             if not all("schedule" in r for r in rows):
                 return {}
             docs = {}
             for r in rows:                              # one row a schedule; an item with none comes once, blank
                 docs.setdefault(r["name"], {field: []})[field].append({k: r.get(k) for k in ("schedule", "effective_from")})
             return docs
+
+        for columns in ([field], [f"{field}.schedule", f"{field}.effective_from"], [f"{field}.schedule"]):
+            try:
+                docs = read(columns, codes)
+            except TenantError as e:
+                if e.code not in (404, 417):
+                    raise
+                if columns == [field]:
+                    return {}
+                continue
+            if docs is None:
+                continue
+            of = {code: t for code, t in template.items() if code in docs}
+            over = {**docs, **(read(columns, set(of.values()) - set(docs)) or {})} if of else {}
+            for code, t in of.items():
+                docs[code] = {**docs[code], recall.TEMPLATE: over.get(t)}
+            return docs
         return {}
+
+    def listed_groups(self, door, field: str, listed: list, codes: set) -> dict:
+        """1.3.12: item → an item group with a listed schedule (none listed: any) that holds it, or that stands above its own group.
+        Names alone are read: the site lists the groups to every app, and lets it ask by a field that the answer does not show."""
+        if not field:
+            return {}
+        try:
+            groups = [r["name"] for r in (_in(door, "Item Group", ["name"], listed, on=[field]) if listed else
+                                          door.rows("Item Group", ["name"], [[field, "is", "set"]]))]
+        except TenantError as e:
+            if e.code != 417:           # 417: the groups have no such field; a right taken away is a 403, and judges nothing
+                raise
+            return {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=READERS) as pool:
+            under = pool.map(lambda g: _in(door, "Item", ["name"], codes, [["item_group", "descendants of (inclusive)", g]]), groups)
+            return {r["name"]: g for g, rows in zip(groups, under) for r in rows}
+
+    def record_reads(self, door, rec_name: str, entry) -> tuple:
+        """(the disposal record, or None when it is not there; what earlier submitted entries drew on it, for one visit covers its
+        lines once; whether the rule that locks it holds)."""
+        record, used = None, {}
+        try:
+            record = door.doc(recall.t("Disposal Record"), rec_name)
+        except TenantError as e:
+            if e.code != 404:
+                raise
+        ent = "`tabStock Entry Detail`"
+        earlier = door.rows("Stock Entry", ["name", f"{ent}.item_code", f"{ent}.batch_no", f"{ent}.transfer_qty",
+                                            f"{ent}.serial_and_batch_bundle"],
+                            [[recall.f("disposal_record"), "=", rec_name], ["docstatus", "=", 1],
+                             ["name", "!=", entry or ""]])
+        ebl = self.bundle_lots(door, [r.get("serial_and_batch_bundle") for r in earlier])
+        for r in earlier:
+            line = dict(r, transfer_qty=(r.get("transfer_qty") or 0) * 1000)       # a read is in units
+            for lot, q in (recall.lots_on(line, ebl) or {"": recall.stock_qty_of(line)}).items():
+                used[(r.get("item_code"), lot)] = used.get((r.get("item_code"), lot), 0.0) + q
+        rule = door.rows("Retail Save Rule", ["name", "enabled", "mode", "states", "locked_fields", "bypass_roles"],
+                         [["rule_name", "=", f"{recall.PREFIX} {recall.LOCK_RULE}"]])
+        locked = any(recall.lock_holds(r) for r in rule)
+        return record, used, locked
 
     def check_disposal(self, door, ctx: dict) -> dict:
         fields = ctx["fields"]
@@ -689,28 +750,10 @@ class Service:
             return {"verdict": "allow"}                  # nothing leaves a store: a receipt or opening stock on the Desk
         today = recall.today_at(settings.get("hours_from_utc"), self.now)
         rec_name = fields.get(recall.f("disposal_record"))
-        bl, got, docs = self._witness_reads(door, settings, lines)
-        record, used, locked = None, {}, True
-        if rec_name:
-            try:
-                record = door.doc(recall.t("Disposal Record"), rec_name)
-            except TenantError as e:
-                if e.code != 404:
-                    raise
-            # what earlier submitted entries drew on the same record: one visit covers its lines once
-            ent = "`tabStock Entry Detail`"
-            earlier = door.rows("Stock Entry", ["name", f"{ent}.item_code", f"{ent}.batch_no", f"{ent}.transfer_qty",
-                                                f"{ent}.serial_and_batch_bundle"],
-                                [[recall.f("disposal_record"), "=", rec_name], ["docstatus", "=", 1],
-                                 ["name", "!=", fields.get("name") or ""]])
-            ebl = self.bundle_lots(door, [r.get("serial_and_batch_bundle") for r in earlier])
-            for r in earlier:
-                line = dict(r, transfer_qty=(r.get("transfer_qty") or 0) * 1000)       # a read is in units
-                for lot, q in (recall.lots_on(line, ebl) or {"": recall.stock_qty_of(line)}).items():
-                    used[(r.get("item_code"), lot)] = used.get((r.get("item_code"), lot), 0.0) + q
-            rule = door.rows("Retail Save Rule", ["name", "enabled", "mode", "states", "locked_fields", "bypass_roles"],
-                             [["rule_name", "=", f"{recall.PREFIX} {recall.LOCK_RULE}"]])
-            locked = any(recall.lock_holds(r) for r in rule)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:       # the items beside the record: a far shop pays one wait, not two
+            reads = pool.submit(self._witness_reads, door, settings, lines)
+            record, used, locked = self.record_reads(door, rec_name, fields.get("name")) if rec_name else (None, {}, True)
+            bl, got, docs = reads.result()
         problems = recall.judge_disposal(fields, docs, got, bl, record, settings, today, used, locked)
         if not erp:
             return recall.disposal_answer(problems)
@@ -757,7 +800,7 @@ class Service:
             raise KeyRefused("the shop has not handed over its integration user's key")
         notice, progress, record, sales = recall.t("Recall Notice"), recall.t("Recall Store Progress"), recall.t("Disposal Record"), ("POS Invoice", "Sales Invoice")
         kinds = {"block": (notice, progress, *sales), "quarantine": (notice, progress, "Warehouse", *sales), "dispose": (notice, record, "Stock Entry", "Warehouse", *sales),
-                 "worklist": (notice, recall.t("Expiry Worklist"), "Item Price"), "disposal": (record, "Stock Entry", "Retail Save Rule")}.get(sub, ())
+                 "worklist": (notice, recall.t("Expiry Worklist"), "Item Price"), "disposal": (record, "Stock Entry", "Retail Save Rule", "Item Group"), "count": ("Item Group",)}.get(sub, ())
         with concurrent.futures.ThreadPoolExecutor(max_workers=READERS) as pool:
             item = pool.submit(door.rows, "Item", ["name", "has_expiry_date"], [], 1)
             list(pool.map(lambda kind: door.rows(kind, ["name"], [["name", "=", "-"]]),

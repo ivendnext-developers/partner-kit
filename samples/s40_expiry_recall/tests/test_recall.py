@@ -866,7 +866,7 @@ class TestCall(ReadingPoint, unittest.TestCase):
     READS = {"/press/block": ALL | PEOPLE | {"PP RCL Recall Store Progress"}, "/press/quarantine": ALL | PEOPLE | {"PP RCL Recall Store Progress", "Warehouse"},
              "/press/dispose": ALL | PEOPLE | {"PP RCL Disposal Record", "Stock Entry", "Warehouse"},
              "/press/worklist": ALL | {"PP RCL Expiry Worklist", "PP RCL Recall Notice", "Item Price"},
-             "/check/receipt": ALL, "/check/count": ALL, "/check/disposal": ALL | {"PP RCL Disposal Record", "Stock Entry", "Retail Save Rule"}}
+             "/check/receipt": ALL, "/check/count": ALL | {"Item Group"}, "/check/disposal": ALL | {"PP RCL Disposal Record", "Stock Entry", "Retail Save Rule", "Item Group"}}
 
     def test_a_read_of_items_that_brings_names_alone_is_said(self):
         """*Read* on Item taken away: a site still lists the items' names to every app, with no error."""

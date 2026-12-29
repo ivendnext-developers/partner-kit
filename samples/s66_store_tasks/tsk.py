@@ -259,8 +259,11 @@ def run_key(template: str, store: str, day: datetime.date) -> str:
 
 
 def due_at(template: dict, day: datetime.date) -> str:
-    """When the day's run is due: its *Due by* that day (blank: the end of the day), as the site's own time."""
+    """When the day's run is due: its *Due by* that day (blank: the end of the day), as the site's own time. 0.5.1: a *Due by*
+    earlier than *Opens at* is the next day's (a night checklist, opened at 22:00 and due by 06:00)."""
     at = time_of(template.get("due_by")) or datetime.time(23, 59, 59)
+    if at < (time_of(template.get("opens_at")) or datetime.time(0, 0)):
+        day += datetime.timedelta(days=1)
     return datetime.datetime.combine(day, at).strftime("%Y-%m-%d %H:%M:%S")
 
 

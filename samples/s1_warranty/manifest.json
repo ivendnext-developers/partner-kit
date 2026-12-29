@@ -3,7 +3,7 @@
  "app": "pp_wrc",
  "prefix": "PP WRC",
  "title": "Warranty terms",
- "version": "0.3.5",
+ "version": "0.3.6",
  "publisher": "Partner Programme sample",
  "description": "The partner's warranty terms, moved inside your store's iVendNext: an item's own term wins over its item group's. The till key 'Warranty' reads them. Every few minutes the app reads the sales booked since its last look and adds one Comment to each sale with a covered item, giving its warranty.",
  "doctypes": [
@@ -25,7 +25,9 @@
      "label": "Item",
      "options": "Item",
      "depends_on": "eval:doc.applies_to=='Item'",
-     "in_list_view": 1
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1
     },
     {
      "fieldname": "item_group",
@@ -33,7 +35,9 @@
      "label": "Item group",
      "options": "Item Group",
      "depends_on": "eval:doc.applies_to=='Item Group'",
-     "in_list_view": 1
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1
     },
     {
      "fieldname": "months",
@@ -112,6 +116,56 @@
    ]
   }
  ],
+ "save_rules": [
+  {
+   "rule_name": "PP WRC one term per item",
+   "record_type": "PP WRC Warranty Term",
+   "kind": "unique_across",
+   "mode": "refuse",
+   "field": "item",
+   "scope_fields": [
+    "applies_to"
+   ]
+  },
+  {
+   "rule_name": "PP WRC one term per item group",
+   "record_type": "PP WRC Warranty Term",
+   "kind": "unique_across",
+   "mode": "refuse",
+   "field": "item_group",
+   "scope_fields": [
+    "applies_to"
+   ]
+  },
+  {
+   "rule_name": "PP WRC term names its item",
+   "record_type": "PP WRC Warranty Term",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "item",
+   "conditions": [
+    {
+     "field": "applies_to",
+     "operator": "=",
+     "value": "Item"
+    }
+   ]
+  },
+  {
+   "rule_name": "PP WRC term names its item group",
+   "record_type": "PP WRC Warranty Term",
+   "kind": "required_when",
+   "mode": "refuse",
+   "field": "item_group",
+   "conditions": [
+    {
+     "field": "applies_to",
+     "operator": "=",
+     "value": "Item Group"
+    }
+   ]
+  }
+ ],
  "property_setters": [
   {
    "doc_type": "PP WRC Warranty Term",
@@ -157,7 +211,11 @@
    "words": {
     "PP WRC Warranty Term": "Warranty term",
     "PP WRC Warranty": "Warranty terms",
-    "PP WRC Warranty feed": "Warranty feed"
+    "PP WRC Warranty feed": "Warranty feed",
+    "PP WRC one term per item": "One warranty term per item",
+    "PP WRC one term per item group": "One warranty term per item group",
+    "PP WRC term names its item": "A warranty term names its item",
+    "PP WRC term names its item group": "A warranty term names its item group"
    }
   }
  ]

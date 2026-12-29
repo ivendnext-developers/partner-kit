@@ -39,7 +39,7 @@ A template (*Checklist template*) is a checklist: its questions in order. Each q
 - **Required:** on by default. A supervisor cannot certify a run while a required item has no answer.
 - **Finding goes to** and **Days to fix:** who fixes the item when it is out of order, and how many days after the run's day it is due. If *Finding goes to* is blank, the finding goes to the store's *Checklist findings go to*, else to whoever last saved the template. If *Days to fix* is blank, it is 1 day.
 
-**Opens every day** makes one run each day in each of the template's stores, once *Opens at* has passed. (A blank list of stores means every warehouse marked a retail store.) The run is due by *Due by*. Both times are in the site's time zone, the same for every store. The service's pass runs every 15 minutes. For a template that does not open every day (a promotion), make a run in Desk: the checklist, the store, the day.
+**Opens every day** makes one run each day in each of the template's stores, once *Opens at* has passed. (A blank list of stores means every warehouse marked a retail store.) The run is due by *Due by*, the next day when that is earlier than *Opens at* (a night checklist). Both times are in the site's time zone, the same for every store. The service's pass runs every 15 minutes. For a template that does not open every day (a promotion), make a run in Desk: the checklist, the store, the day.
 
 The install ships three examples, opened nowhere until you tick *Opens every day*: *Pre-opening*, *Close-down* and *Promotion readiness*.
 
@@ -105,7 +105,7 @@ The page makes each photo at most 1,280 pixels on its longer side, as a JPEG. It
 
 ## Limits
 
-- The page needs a connection. An answer that could not be sent stays on the phone, marked *Not sent yet*, and goes with *Send again*.
+- The page needs a connection. An answer that could not be sent stays on the phone, marked *Not sent yet*, and goes with *Send again*. So does a photo, while the page stays open: the phone's own store is too small for pictures.
 - When two people answer one checklist at once, both answers are kept. A write that clashes with another is read and written again, up to four times.
 - Kinds of answer are the four above. A choice from a list, a signature or a weighted score is a partner's version.
 - It changes no iVendNext Handheld screen; on the Handheld it is a framed page under **Apps**.

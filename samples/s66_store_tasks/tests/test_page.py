@@ -156,6 +156,97 @@ class PageTest(unittest.TestCase):
         self.assertTrue(done["run_hidden"])
         self.assertIn("is-ok", done["note_class"])                       # the done line is not the pink of a refusal
 
+    # ── 0.5.1: a photo beside an answer that waits, a figure typed, and a photo that could not be sent ──
+
+    def phone(self, rows, *steps):
+        p = page(case="phone", run=run(rows), steps=[list(s) for s in steps])
+        return p["steps"], p["got"]
+
+    def test_a_photo_saved_or_refused_leaves_the_answer_that_waits(self):
+        for net, photo in (("on", []), ("refuse", [["photo", "a", "pic"]])):
+            steps, got = self.phone([row("a")], ("net", "off"), ("tap", 0, "No"), ("net", net), ("photo", 0, "pic"), ("net", "on"), ("resend",))
+            self.assertEqual([s["bar"] for s in steps[1:]], ["1 answer is not sent yet."] * 4 + [""])
+            self.assertEqual(steps[3]["left"], ["Not sent yet"])
+            self.assertEqual(got, [["photo", "a", "pic"], ["answer", "a", "No"]])
+        self.assertEqual(steps[3]["said"], ["No."])                    # the photo's refusal is still said, on its question
+
+    def test_a_figure_typed_stays_in_its_box_through_a_photo_of_the_same_item(self):
+        for net in ("on", "refuse", "off"):
+            steps, _ = self.phone([row("Chiller", kind="Number")], ("type", 0, "7"), ("net", net), ("photo", 0, "pic"))
+            self.assertEqual([s["boxes"] for s in steps], [["7"]] * 3, net)
+        steps, _ = self.phone([row("Chiller", kind="Number", result="In order", answer="4")], ("type", 0, "x"), ("net", "refuse"), ("save", 0))
+        self.assertEqual(steps[-1]["boxes"], ["4"])                    # a refused figure still shows what is kept
+
+    def test_a_photo_that_could_not_be_sent_is_counted_and_send_again_sends_it(self):
+        steps, got = self.phone([row("a", result="In order", answer="Yes")], ("net", "off"), ("photo", 0, "pic"), ("done",), ("net", "on"), ("resend",))
+        self.assertEqual([s["bar"] for s in steps], ["", "1 photo is not sent yet.", "1 photo is not sent yet.", "1 photo is not sent yet.", ""])
+        self.assertEqual((steps[1]["left"], steps[1]["said"]), (["Photo not sent yet"], ["The photo was not sent. Tap Send again below when you have a connection."]))
+        self.assertEqual((steps[2]["note"], steps[2]["run_hidden"]), ("1 photo is not sent yet. Tap Send again.", False))
+        self.assertEqual((got, steps[-1]["left"]), ([["photo", "a", "pic"]], [""]))
+
+    def test_answers_and_photos_are_counted_together_and_the_last_photo_of_an_item_is_sent(self):
+        steps, got = self.phone([row("a"), row("b"), row("c", kind="Photo")], ("net", "off"), ("tap", 0, "No"), ("tap", 1, "Yes"), ("photo", 0, "one"),
+                                ("photo", 0, "two"), ("photo", 2, "three"), ("net", "on"), ("resend",))
+        self.assertEqual([s["bar"] for s in steps[2:6]], ["2 answers are not sent yet.", "2 answers and 1 photo are not sent yet.",
+                                                          "2 answers and 1 photo are not sent yet.", "2 answers and 2 photos are not sent yet."])
+        self.assertEqual(steps[5]["left"], ["Not sent yet + Photo not sent yet", "Not sent yet", "Photo not sent yet"])
+        self.assertEqual(sorted(got), [["answer", "a", "No"], ["answer", "b", "Yes"], ["photo", "a", "two"], ["photo", "c", "three"]])
+        self.assertEqual((steps[-1]["bar"], steps[-1]["left"]), ("", [""] * 3))
+
+    def test_a_photo_lost_with_the_page_is_still_counted_then_asked_for_again(self):
+        steps, got = self.phone([row("a"), row("b")], ("net", "off"), ("photo", 0, "pic"), ("close",), ("net", "on"), ("resend",))
+        self.assertEqual((steps[2]["bar"], steps[2]["left"]), ("1 photo is not sent yet.", ["Photo not sent yet", ""]))
+        self.assertEqual((steps[-1]["bar"], steps[-1]["note"], got), ("", "Take the photo again, this phone no longer has it: Pre-opening, a.", []))
+        steps, got = self.phone([row("a"), row("b")], ("net", "off"), ("photo", 0, "pic"), ("close",), ("photo", 1, "two"), ("net", "on"), ("resend",))
+        self.assertEqual((steps[-1]["bar"], steps[-1]["note"], got), ("", "Take the photo again, this phone no longer has it: Pre-opening, a.", [["photo", "b", "two"]]))
+
+    def test_a_photo_on_its_way_is_not_said_to_be_unsent_and_done_waits_for_it(self):
+        ready = row("a", result="In order", answer="Yes")
+        steps, got = self.phone([ready, row("b", required=0)], ("net", "slow"), ("photo", 0, "pic"), ("done",), ("net", "on"), ("tap", 1, "Yes"), ("arrive",), ("done",))
+        self.assertEqual([s["bar"] for s in steps], [""] * 7)
+        self.assertEqual((steps[2]["note"], steps[2]["run_hidden"]), ("A photo is still being sent. Tap Done again in a moment.", False))
+        self.assertEqual((steps[4]["left"], got), (["", ""], [["answer", "b", "Yes"], ["photo", "a", "pic"]]))        # another item answered meanwhile
+        self.assertNotIn("being sent", steps[6]["note"])
+        steps, _ = self.phone([ready], ("net", "slow"), ("photo", 0, "pic"), ("arrive", "off"))
+        self.assertEqual(steps[-1]["bar"], "1 photo is not sent yet.")
+        steps, _ = self.phone([ready], ("net", "slow"), ("photo", 0, "pic"), ("close",))                 # closed before the send returned
+        self.assertEqual(steps[-1]["bar"], "1 photo is not sent yet.")
+
+    def test_a_photo_taken_again_while_the_first_is_on_its_way_is_the_one_kept(self):
+        steps, got = self.phone([row("a")], ("net", "slow"), ("photo", 0, "one"), ("photo", 0, "two"), ("arrive", "off"), ("net", "on"), ("resend",))
+        self.assertEqual((steps[3]["bar"], steps[-1]["bar"], got), ("1 photo is not sent yet.", "", [["photo", "a", "two"]]))
+
+    def test_send_again_from_the_list_says_what_happened_and_never_opens_the_checklist(self):
+        steps, _ = self.phone([row("a")], ("net", "off"), ("photo", 0, "pic"), ("back",), ("resend",), ("net", "on"), ("resend",))
+        self.assertEqual((steps[3]["note"], steps[3]["bar"], steps[3]["run_hidden"]), ("iVendNext did not answer. Tap Send again.", "1 photo is not sent yet.", True))
+        self.assertEqual((steps[-1]["bar"], steps[-1]["run_hidden"]), ("", True))
+        steps, _ = self.phone([row("a")], ("net", "off"), ("tap", 0, "No"), ("back",), ("net", "on"), ("resend",))
+        self.assertEqual((steps[-1]["bar"], steps[-1]["run_hidden"]), ("", True))                       # an answer the same
+
+    def test_send_again_sends_each_as_it_stands_when_its_turn_comes(self):
+        """A photo and a Yes wait; the colleague taps Send again, and corrects the item to No while the photo goes."""
+        steps, got = self.phone([row("a"), row("b")], ("net", "off"), ("photo", 0, "pic"), ("tap", 1, "Yes"), ("net", "slow"), ("resend",), ("tap", 1, "No"), ("arrive", "on", 1), ("arrive", "on", 0), ("arrive",))
+        self.assertEqual((got, steps[-1]["bar"]), ([["answer", "b", "No"], ["photo", "a", "pic"]], ""))
+        steps, got = self.phone([row("a")], ("net", "off"), ("photo", 0, "pic"), ("net", "slow"), ("resend",), ("resend",), ("arrive",))     # tapped twice
+        self.assertEqual((got, steps[-1]["bar"], steps[-1]["note"]), ([["photo", "a", "pic"]], "", ""))
+
+    def test_an_older_answers_reply_leaves_the_newer_one_that_waits(self):
+        steps, got = self.phone([row("a")], ("net", "slow"), ("tap", 0, "Yes"), ("tap", 0, "No"), ("arrive", "on", 0), ("arrive", "off", 0), ("net", "on"), ("resend",))
+        self.assertEqual((steps[4]["bar"], steps[-1]["bar"], got), ("1 answer is not sent yet.", "", [["answer", "a", "Yes"], ["answer", "a", "No"]]))
+
+    def test_what_send_again_could_not_save_is_said_at_the_end(self):
+        steps, _ = self.phone([row("a", kind="Number"), row("b")], ("net", "off"), ("type", 0, "x"), ("save", 0), ("photo", 1, "pic"), ("net", "slow"), ("resend",), ("arrive", "refuse", 0), ("arrive", "on", 0))
+        self.assertEqual((steps[-1]["note"], steps[-1]["bar"]), ("No.", ""))
+
+    def test_a_figure_typed_and_not_saved_outlives_done(self):
+        steps, _ = self.phone([row("Chiller", kind="Number")], ("type", 0, "7"), ("done",))
+        self.assertEqual((steps[-1]["boxes"], steps[-1]["said"]), (["7"], ["This question still needs an answer."]))
+
+    def test_a_night_checklist_says_the_day_it_is_due(self):
+        runs = {"state": "ok", "runs": [{"name": "R1", "template": "Night", "run_date": "2026-12-16", "due": "2026-12-17 06:00:00", "status": "Open", "findings": 0},
+                                        {"name": "R2", "template": "Day", "run_date": "2026-12-16", "due": "2026-12-16 08:00:00", "status": "Open", "findings": 0}]}
+        self.assertEqual(page(case="list", answers={"runs": runs})["cards"], ["Night16 Dec 2026 · due 17 Dec 2026 06:00 · open", "Day16 Dec 2026 · due 08:00 · open"])
+
 
 if __name__ == "__main__":
     unittest.main()
