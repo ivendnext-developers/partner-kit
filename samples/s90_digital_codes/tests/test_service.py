@@ -538,7 +538,8 @@ class ManyTest(Quiet):
     def many(self, doors: dict):
         """The hosted service over ``{site: what gives its door}``."""
         rec = {n: {"url": n, "secrets": {"user:x@y": "k:s", "app_x:sub:fulfil": n}} for n in doors}
-        return app.Service({"IVN_LIBRARY_APP": "app_x", "DGC_PREFIX": "PP DGC"}, store=Table(rec), tenants=lambda url, key: doors[url]())
+        return app.Service({"IVN_LIBRARY_APP": "app_x", "DGC_PREFIX": "PP DGC"}, store=Table(rec), tenants=lambda url, key: doors[url](),
+                           now=lambda: datetime.datetime.fromisoformat("2026-12-24T06:30:00+00:00").timestamp())       # half past ten on the sites' clock: no hour's part, no night's
 
     def test_sites_that_do_not_answer_hold_up_no_other(self):
         """Two sites take the first call and say nothing until the third retailer's pass is over."""
