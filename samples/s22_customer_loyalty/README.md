@@ -92,9 +92,9 @@ The service asks for the fields that its rules use, never for a whole record: of
 - **A new install rounds cash back to cents.** iVendNext keeps an empty number as 0, and 0 is also right for a currency with no cents. So an install where nobody typed *Decimal places* rounded to whole units, and a sale of 20.00 at 2% earned nothing (since 1.0.0). The manifest now sets it to 2, and the field says what 0 does. An update changes no figure that a retailer has saved: if yours says 0 and your currency has cents, set 2.
 - **A renamed member goes on earning.** After a rename in Desk, the member's sales earned nothing and the **Member** key said *Not a member yet* (since 1.0.0). A new customer who took the old name earned for the renamed one. A renamed member who was due to move stopped the night's moves of every member after it. Sales that failed for this reason earn when the event feed tries them again, less what was returned since. A newcomer with a renamed member's old name joins once the site is updated; what they bought before that does not earn.
 - **The total of the *Cash back* report is right after a return.** A return of pending cash back lowers its *Earn* row and has a *Netted* row of its own. The report added both, so it took the return off twice. It now leaves out the *Netted* rows; the ledger's list still shows them.
-- **A plan is never said to be changed when the customer's group did not change.** See *Renamed, merged, or kept in its group*. The member record has a new field, *Customer group not set by the app*.
+- **A plan is never said to be changed when the customer's group did not change.** See *Renamed, merged, or kept in its group*. The member record has a new field, *Customer group not set by the app*, which shows only when it is ticked.
 - **Two members can be merged,** once a System Manager deletes the member record of the one that goes. Until now nobody but the Administrator could.
-- Manifest 0.5.6. The app's own user gets no new right.
+- Manifest 0.5.7. The app's own user gets no new right.
 
 ### 1.7.0
 
