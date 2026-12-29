@@ -3,9 +3,9 @@
  "app": "pp_psf",
  "prefix": "PP PSF",
  "title": "Post-sale feedback",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "After a till sale, the retailer's own message asks the customer how the visit was, with a link to a one-page answer. A rule holds the name customers read, the question and three answers in the retailer's words, the days back a press reaches, the days a link stays open and the POS Profiles it covers. A Desk button, Send feedback requests, on one or more rules: the service reads each rule's submitted till sales of its last days received since its last press, and writes one request per customer to ask, named by the sale, holding the customer's mobile number and e-mail and a signed link. Never a store's walk-in customer, a return, a sale already asked or a customer who asked to stop. An order is asked about once, when it is placed: never at its hand-over, a payment on it or a change of it. The retailer's own Notification on the request sends the message by SMS, e-mail or WhatsApp. The customer's answer, an optional comment and stop these messages are written on the request, once. A report lists the answers. The service reads the rules, the POS Profiles, each store's walk-in customer (the Cash Customer on its Warehouse), the till sales and the customers' mobile number and e-mail with its own user, and writes the requests and each rule's place. The install makes the role Feedback manager, with select on POS Profile, and a role for the app's own user, with read on POS Invoice, POS Profile, Warehouse and Customer; the retailer makes the Notification. allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "After a till sale, the retailer's own message asks the customer how the visit was, with a link to a one-page answer. A rule holds the name customers read, the question and three answers in the retailer's words, the days back a press reaches, the days a link stays open and the POS Profiles it covers. A Desk button, Send feedback requests, on one or more rules: the service reads each rule's submitted till sales of its last days received since its last press, and writes one request per customer to ask, named by the sale, holding the customer's mobile number and e-mail and a signed link. Never a store's walk-in customer, a return, a sale already asked, a customer whose record is disabled or a customer who asked to stop: a stop has a record of its own, so it outlives the request, and staff can record or lift one. A rule may name a purpose of the Consent app and a channel: it then asks only customers who gave that consent. An order is asked about once, when it is placed: never at its hand-over, a payment on it or a change of it. The retailer's own Notification on the request sends the message by SMS, e-mail or WhatsApp. The customer's answer, an optional comment and stop these messages are written on the request, once. A report lists the answers. The service reads the rules, the POS Profiles, each store's walk-in customer (the Cash Customer on its Warehouse), the till sales, the customers' mobile number, e-mail and whether they are disabled and, for a rule that names a consent purpose, that purpose and the customers' consents once the retailer allows it, with its own user, and writes the requests, the stops and each rule's place. The install makes the role Feedback manager, with select on POS Profile, and a role for the app's own user, with read on POS Invoice, POS Profile, Warehouse and Customer; the retailer makes the Notification. allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/psf/send"
  ],
@@ -112,6 +112,27 @@
      "fieldtype": "Data",
      "label": "Asked up to",
      "description": "Where the next press starts: the time the last sale it read reached iVendNext. Clear it to read the rule's days again."
+    },
+    {
+     "fieldname": "sec_consent",
+     "fieldtype": "Section Break",
+     "label": "Consent"
+    },
+    {
+     "fieldname": "consent_purpose",
+     "fieldtype": "Data",
+     "label": "Ask only customers who gave consent for",
+     "length": 140,
+     "description": "A purpose's name in the Consent app, for example Feedback requests. Blank: consent is not asked for."
+    },
+    {
+     "fieldname": "consent_channel",
+     "fieldtype": "Select",
+     "label": "On the channel",
+     "options": "\nSMS\nWhatsApp\nEmail",
+     "depends_on": "eval:doc.consent_purpose",
+     "mandatory_depends_on": "eval:doc.consent_purpose",
+     "description": "The channel your Notification sends on. The request then holds only that address: the number for SMS and WhatsApp, the e-mail for Email."
     }
    ],
    "permissions": [
@@ -194,7 +215,7 @@
      "label": "Mobile number",
      "options": "Phone",
      "read_only": 1,
-     "description": "From the sale, else the customer's record. The Notification's SMS or WhatsApp goes here."
+     "description": "The phone the till keeps for the customer, else the sale's, else their contact's. The Notification's SMS or WhatsApp goes here."
     },
     {
      "fieldname": "email",
@@ -202,7 +223,7 @@
      "label": "E-mail",
      "options": "Email",
      "read_only": 1,
-     "description": "From the sale, else the customer's record. The Notification's e-mail goes here."
+     "description": "The e-mail the till keeps for the customer, else the sale's, else their contact's. The Notification's e-mail goes here."
     },
     {
      "fieldname": "pos_profile",
@@ -272,7 +293,7 @@
      "fieldtype": "Check",
      "label": "Asked us to stop",
      "read_only": 1,
-     "description": "The customer ticked Stop these messages: no press asks them again."
+     "description": "The customer ticked Stop these messages. Their Stopped customer record keeps it, and says whether they may be asked again."
     }
    ],
    "permissions": [
@@ -296,6 +317,105 @@
      "delete": 0,
      "report": 1,
      "export": 1,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    },
+    {
+     "role": "PP PSF Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP PSF Stop",
+   "autoname": "PSF-S-.#######",
+   "title_field": "customer_name",
+   "search_fields": "customer_name",
+   "sort_field": "modified",
+   "sort_order": "DESC",
+   "track_changes": 1,
+   "description": "A customer who asked to stop the feedback messages, on the answer page or through your staff. No press asks a customer whose Status here is Stopped, even after their requests are deleted.",
+   "fields": [
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "reqd": 1,
+     "set_only_once": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "customer_name",
+     "fieldtype": "Data",
+     "label": "Customer name",
+     "fetch_from": "customer.customer_name",
+     "read_only": 1
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Stopped\nMay be asked again",
+     "default": "Stopped",
+     "reqd": 1,
+     "in_list_view": 1,
+     "in_standard_filter": 1,
+     "description": "Stopped: no press asks this customer. If the customer wants the messages again, choose May be asked again."
+    },
+    {
+     "fieldname": "mobile",
+     "fieldtype": "Data",
+     "label": "Mobile number",
+     "options": "Phone",
+     "fetch_from": "customer.custom_phone_no",
+     "fetch_if_empty": 1,
+     "read_only": 1,
+     "description": "Another customer record with this number is not asked either."
+    },
+    {
+     "fieldname": "email",
+     "fieldtype": "Data",
+     "label": "E-mail",
+     "options": "Email",
+     "fetch_from": "customer.custom_email",
+     "fetch_if_empty": 1,
+     "read_only": 1,
+     "description": "Another customer record with this e-mail is not asked either."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP PSF Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 1,
+     "export": 0,
      "share": 0,
      "print": 0,
      "email": 0
@@ -350,6 +470,12 @@
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/recipes/post_sale_feedback.html#the-message"
+  },
+  {
+   "doc_type": "PP PSF Stop",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/post_sale_feedback.html#a-customer-who-asks-to-stop"
   }
  ],
  "registered_applications": [
@@ -401,6 +527,7 @@
     "PP PSF Rule": "Feedback rule",
     "PP PSF Rule Profile": "Feedback rule register",
     "PP PSF Request": "Feedback request",
+    "PP PSF Stop": "Stopped customer",
     "PP PSF Answers": "Feedback answers",
     "PP PSF Manager": "Feedback manager",
     "PP PSF Feedback feed": "Feedback feed",

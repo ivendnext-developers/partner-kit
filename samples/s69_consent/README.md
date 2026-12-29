@@ -16,7 +16,7 @@ ivn new acme_consent --from s69
 
 ## What it installs
 
-- **`PP CNS Consent`**: customer (with the customer's name, read only), purpose, channel (Email, SMS, WhatsApp, Phone call, Post, App notification, Data sharing), status (Given or Withdrawn), given on, withdrawn on, source, evidence (an attachment, private) and what the customer saw and did. Each consent is named like `CNS-0000001`, never after the customer, and keeps its history.
+- **`PP CNS Consent`**: customer (with the customer's name, read only), purpose, channel (Email, SMS, WhatsApp, Phone call, Post, App notification, Data sharing), status (Given or Withdrawn; it starts empty, so nobody is a yes by oversight), given on, withdrawn on, source, evidence (an attachment, private) and what the customer saw and did. Each consent is named like `CNS-0000001`, never after the customer, and keeps its history.
 - **`PP CNS Purpose`**: its name, *Needs no consent*, and what the customer is told. Four to start: *Offers and news*, *Feedback requests*, *Sharing with partners*, and *Service messages* (needs no consent).
 - **Three save rules**, on from the install: one consent per customer, purpose and channel (*Open it and change its status instead*); a given consent has its date (*Fill in Given on, the date the customer gave this consent.*); a withdrawn consent has its date.
 - **The report** *Consent given*, the customer's consents under the customer (*Consent*), and Data Import on consents.
@@ -83,6 +83,9 @@ python3 tests/canaries.py
 ```
 
 ## Versions
+
+### 0.5.0
+**An imported row with an empty Status is refused, never kept as a yes.** *Status* started as *Given*, and Data Import fills an empty cell with a field's default: a customer who never answered became a yes, dated the day of the import. *Status* now starts empty, on a new form too, and a save without it is refused (*Value missing for Consent: Status*); an API write must send it. Consents already made are not touched: the recipe says how to find those of an import. In a copy, write `"default": ""` on the field, as the manifest does, and an empty first line in its options: an update keeps a default that the new version only leaves out.
 
 ### 0.4.0
 Words only: the app's description names its records and its role as a person reads them, no longer by their code names, and Desk's side menu heads the app's lists *Consent*. An update changes no field, rule or step.

@@ -2,7 +2,7 @@
 
 An item the retailer marks with *Lasts (days per unit)* (a field the app adds on Item; on a variant's template it covers
 the variants that leave it blank; 0.5 for a tablet taken twice a day) is a repeat item. For each customer who buys one at the iVendNext POS (never a store's
-walk-in customer), the app keeps one *Refill due* record and moves it through the app's workflow:
+walk-in customer, nor one whose record is disabled), the app keeps one *Refill due* record and moves it through the app's workflow:
 
   Waiting   the customer bought it; it is due on the sale's date + units x days (three boxes last three times as long).
   Due       due within REMIND_BEFORE days: on the store's list, and in one reminder a day if the customer agreed.
@@ -40,10 +40,12 @@ OVERLAP_DAYS = 7                 # each later read starts a week before the newe
 REMIND_FROM, REMIND_UNTIL = 9, 18   # reminders are made between these hours on the site's clock
 PURPOSE = "Repeat purchase reminders"   # the Consent purpose the customer agrees to
 CHANNELS = ("SMS", "WhatsApp", "Email")  # Consent's channel names; SMS and WhatsApp go to the mobile
+ASKED = ("Phone call",) + CHANNELS       # the channels the list says a customer said no to: the staff call from it
 SALE_MODES = ["Sale", "Order"]   # a quote, a delivery visit or a return is not a purchase
 LAPSED, RETURNED = "Lapsed", "Returned"
 CHANGED, WALK_IN = "Order changed", "Walk-in customer"      # 0.4.0: a site not updated does not know these two
 PREVIOUS = "custom_pos_recall_reference"    # on an order: the order it replaces (a change books a new one, and both stay)
+SAID_NO = "said_no"              # 0.5.0: on the due record, the channels the customer said no to
 MARK = "checked_move"            # 0.2.0: the hidden field each service step's condition reads
 
 DUE_FIELDS = ["name", "customer", "item", "store", "last_sale", "bought_at", "units", "returned", "days_per_unit",
@@ -301,6 +303,19 @@ def consent_of(purpose: dict | None, consents: list) -> dict:
     if purpose is not None and str(purpose.get("needs_no_consent")) == "1":
         return {"*": True}
     return {k: answer(purpose, rows)[0] for k, rows in newest.items()}
+
+
+def said_no(consents: list) -> dict:
+    """{customer: the channels their newest consent withdraws, the call first} (``consents`` newest first, as read)."""
+    newest: dict = {}
+    for c in consents:
+        newest.setdefault((c.get("customer"), c.get("channel")), c.get("status"))
+    out: dict = {}
+    for ch in ASKED:
+        for (cust, channel), status in newest.items():
+            if channel == ch and status == "Withdrawn":
+                out.setdefault(cust, []).append(ch)
+    return {cust: ", ".join(chs) for cust, chs in out.items()}
 
 
 def plan_reminders(due: list, reminded_today: set, customers: dict, allowed: dict, today: datetime.date):
