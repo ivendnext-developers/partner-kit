@@ -233,7 +233,8 @@ class ManifestTest(unittest.TestCase):
         locks = {r["record_type"]: r for r in self.m["save_rules"] if r["kind"] == "locked_in_state"}
         safe = {f for f in self.fields("Safe Day") if not f.startswith(("cb_", "sb_"))}
         self.assertEqual(set(locks[f"{P} Safe Day"]["locked_fields"]),
-                         safe - {"store", "date", "company", "currency", "finished_as"})    # the mark: a step back clears it
+                         safe - {"store", "date", "company", "currency", "finished_as",    # the mark: a step back clears it
+                                 "waiting", "bank_now"})    # 0.7's, read only: a changed rule would undo the retailer's own states on it
         bank = {f for f in self.fields("Banking") if not f.startswith(("cb_", "sb_"))}
         self.assertEqual(set(locks[f"{P} Banking"]["locked_fields"]), bank - {"store", "company", "currency", "safe_day_state", "close_first", "finished_as"})   # 1.0.1: the save rule's helpers, never typed
         self.assertEqual(locks[f"{P} Variance Review"]["states"], [f"{P} {x}" for x in ("Accepted", "Owed", "Paid")])   # 0.6

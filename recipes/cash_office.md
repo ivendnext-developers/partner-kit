@@ -27,7 +27,7 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 
    ![The cash collection receipt the crew signs](../samples/s65_cash_office/screenshots/03_receipt.png)
 
-   Fill in the crew member's name and ID, the date and time, attach the signed receipt, save, and choose **Hand over** from **Actions** (the workflow's step: it is offered once the banking is worked out and counted, the crew's details and the receipt are in, and a difference has a reason). If you change a count afterwards, **Hand over** leaves **Actions** until you press **Work out the banking** again. A handed-over banking is locked and goes out on the safe day of the date it was handed over.
+   Fill in the crew member's name and ID, the date and time, attach the signed receipt, save, and choose **Hand over** from **Actions** (the workflow's step: it is offered once the banking is worked out and counted, the crew's details and the receipt are in, and a difference has a reason). If you change a count afterwards, **Hand over** leaves **Actions** until you press **Work out the banking** again. A handed-over banking is locked and goes out of the safe on the next safe day you work out.
 6. **A cash audit.** A manager opens **PP COF Cash Audit**, the store and the date, counts the safe into **Safe counted** and presses **Work out the audit**: the managers' spot counts of the tills that day, and the safe against its day. Findings go to people with **Assign to**. A schedule is iVendFramework's **Auto Repeat** on an audit (weekly, monthly).
 
 ## The safe day
@@ -37,10 +37,14 @@ A store's cash office keeps the safe, receives the tills' pick-ups, issues their
 | Float issued | out | each till day opened in the store: its opening amount in cash; and each *Cash in* whose reason is ticked *Cash to or from the safe* (change from the safe) |
 | Pick-up | in | each *Cash out* on those till days whose reason is ticked *Cash to or from the safe* |
 | Till close | in | each till close: the cash the cashier counted |
-| Banking | out | each banking of the store handed over |
+| Banking | out | each banking of the store handed over, once; one that still waits for the crew has a line with no amount |
 | Petty cash, Other in, Other out | as named | the lines the clerk adds, kept when the app works out the safe again |
 
-The app reads each line from the store's records dated from the last closed safe day's date to this safe day's date, less what that closed day already counted. A till closed, or a banking handed over, after the clerk closed a day counts on the next day: never lost and never counted twice. The cash method is the Mode of Payment of type *Cash*. A till day belongs to the store of its POS Profile. The app works out a safe day only once the store's earlier safe days are closed, because each day's count is the next day's opening. A day that waits in a step the retailer added before *Closed* is not closed yet; one moved on after *Closed* stays closed.
+The app reads each line from the store's records dated from the last closed safe day's date to this safe day's date, less what that closed day already counted. A till closed, or a banking handed over, after the clerk closed a day counts on the next day: never lost and never counted twice. The cash method is the Mode of Payment of type *Cash*. A second one whose account is in another currency is listed with the other methods, in its own currency. A till day belongs to the store of its POS Profile. The app works out a safe day only once the store's earlier safe days are closed, because each day's count is the next day's opening. A day that waits in a step the retailer added before *Closed* is not closed yet; one moved on after *Closed* stays closed.
+
+**Bags that wait for the crew.** Where the crew does not come every day, a banking stays in the safe after it is made. The safe day lists it (*2,000.00 waits for the crew*) and leaves it out of what to bank: 4,500.00 counted, 1,000.00 kept and 2,000.00 in **Bagged already** give **To bank now** 1,500.00. Count the bags with the rest of the safe. The app finds a handed-over banking by whether a safe day has counted it, not by its date, because *Handed over on* starts at the day the banking was made and few people change it. A date after the safe day's own says that the bag was still there that evening.
+
+**A till close cancelled and counted again** after its safe day closed has a line with no amount that names the safe day with its cash. Leave that safe day closed.
 
 ## Till expenses
 
@@ -101,11 +105,11 @@ Some chains ask a cashier to make up a shortage above a small amount the store f
 
 ## The banking
 
-The *Expected* comes from a closed safe day: its *To bank*, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* (in **Actions**) is offered once the banking is worked out and counted with no count changed since, the crew member's name, ID, the date and time and the signed receipt are in (the date is today's unless changed), and a difference has a reason.
+The *Expected* comes from a closed safe day: what it has to bank now, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* (in **Actions**) is offered once the banking is worked out and counted with no count changed since, the crew member's name, ID, the date and time and the signed receipt are in (the date starts at the day the banking is made: set it to the day the crew takes the money, since the receipt prints it), and a difference has a reason.
 
 ## Cash audits
 
-An audit has a store and a date, and is a spot audit or a scheduled one. A schedule uses iVendFramework's *Auto Repeat*, which a property setter switches on for the audit, as Customize Form does (a record type made with `allow_auto_repeat` refuses its install). *Work out the audit* reads the spot counts that the till's managers made on that date's till days (*Retail Drawer Spot Count*, the till's record) and the safe's expected from that date's safe day.
+An audit has a store and a date, and is a spot audit or a scheduled one. A schedule uses iVendFramework's *Auto Repeat*, which a property setter switches on for the audit, as Customize Form does (a record type made with `allow_auto_repeat` refuses its install). *Work out the audit* reads the spot counts that the till's managers made on that date's till days (*Retail Drawer Spot Count*, the till's record) and the safe's expected from that date's safe day. While an earlier safe day is open nobody can say what the safe should hold, so the answer names that day and compares nothing.
 
 ## Steps
 

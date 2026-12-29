@@ -66,6 +66,17 @@ ivn try
 
 ## Versions
 
+### 1.6.0
+
+- **Money that is bagged is not asked for again.** A store whose crew comes on Mondays and Thursdays has bags waiting in the safe. The safe day lists each one (*2,000.00 waits for the crew*, no amount in or out), shows their sum in **Bagged already**, and **To bank now** leaves it out. Before, 4,500.00 in the safe with 1,000.00 kept and 2,000.00 bagged said *To bank 3,500.00*; it says 1,500.00 now, and the next banking expects 1,500.00.
+- **A banking goes out of the safe once, whatever its date.** *Handed over on* starts at the day the banking was made. A bag made on Friday and collected on Monday with that date left as it was is now on Monday's safe day; before, no safe day counted it and Monday read short by all of it. One that a safe day has counted never goes out again, also when its date is put right later.
+- **A till close cancelled and counted again** after its safe day closed adds nothing to the safe a second time: its line says which safe day has the cash already. Its other methods and its till's expenses are not listed again either. Counted again before that day is closed, it belongs to that day, though it is dated later.
+- **A cash audit while an earlier safe day is open** says so and compares nothing. Before, it showed the whole safe as over.
+- **Cash in a second currency** (a method of its own, whose account is in that currency) is listed under *Other methods* in that currency, and is not added to the safe.
+- **Records from before.** The bankings and the counted-again closes are mended by the service, so also on a site still on 1.5.0; *Bagged already* and *To bank now* come with the update, and until then the answer says how much of *To bank* is bagged. A banking that waited in the safe when the service changed goes out on the next safe day. One that a closed safe day was already short by is never taken out again. A closed safe day keeps its figures.
+- **For your own app, three things to copy** (`cof.py`). (1) `bankings_of`: ask whether a record was counted, never what date a person typed on it. (2) A line with no amount (`WAITS`) tells the next day what this one's count still held; it needed no new field, so it works on a site not yet updated. (3) The *Close* step's condition compares *To bank* with the count less the float, so *To bank* keeps that meaning and the new figure has a field of its own. No workflow and no rule changes, and a retailer's own steps stay through the update.
+- The three services stay as they were, with no new right.
+
 ### 1.5.0
 
 - **A shortage kept as owed,** for a store that ticks *Keep shortages as owed* (off). The review of a till that closed short says what is owed: the close's own difference, every method added up, less the store's *Forgive the first*. It proposes the day's opener on a day with no team. A manager says what happened, names who owes it and chooses **Keep as owed**; **Mark as paid** ends it, **Send back** undoes it, and the list *Shortages owed* adds up what is still owed. The app takes nothing from anyone's pay and books nothing.

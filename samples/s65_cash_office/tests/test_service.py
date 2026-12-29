@@ -251,7 +251,7 @@ class SafeTest(Base):
             ("Pick-up", "Till 1-T", 10000.0, 0.0), ("Pick-up", "Till 1-T", 10000.0, 0.0),
             ("Pick-up", "Till 2-T", 15000.0, 0.0),
             ("Till close", "Till 1-T", 11950.0, 0.0), ("Till close", "Till 2-T", 9600.0, 0.0),
-            ("Banking", "", 0.0, 30000.0), ("Petty cash", "", 0.0, 200.0)]))
+            ("Banking", "", 0.0, 30000.0), ("Banking", "", 0.0, 0.0), ("Petty cash", "", 0.0, 200.0)]))
         self.assertEqual((d["opening"], d["total_in"], d["total_out"], d["expected"]), (40000.0, 56550.0, 42200.0, 54350.0))
         self.assertEqual({m["mode_of_payment"]: (m["expected"], m["counted"], m["closes"]) for m in d["methods"]},
                          {"M-Pesa": (50000.0, 50000.0, 2), "Card": (8000.0, 8000.0, 1)})
@@ -314,7 +314,7 @@ class SafeTest(Base):
         self.safe().update(counted=54350.0, float_kept=10000.0)
         code, out = self.press("safe")
         self.assertEqual((out.get("refresh"), out["message"]["body"]), (True, "Worked out: expected 54,350.00, counted "
-                         "54,350.00, it adds up. To bank 44,350.00 once you close the day."))
+                         "54,350.00, it adds up. To bank 44,350.00 (222.00 of it is bagged already) once you close the day."))
 
     def test_s5b_a_close_with_nothing_to_bank_says_so(self):
         self.safe().update(counted=54350.0, float_kept=54350.0)
@@ -472,7 +472,7 @@ class BankingTest(Base):
         self.press("safe", "SAFE-2")
         d = self.s.own[cof.SAFE]["SAFE-2"]
         self.assertEqual((d["opening"], [(x["kind"], x["amount_out"], x["note"]) for x in d["lines"]]),
-                         (54350.0, [("Banking", 54350.0, "")]))
+                         (54350.0, [("Banking", 54350.0, ""), ("Banking", 0.0, "222.00 waits for the crew")]))
 
 
 class AuditTest(Base):
