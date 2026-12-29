@@ -45,6 +45,7 @@ class Standin:
             item(LAPTOP, has_serial_no=1, warranty_period="365", variant_of="LAPTOPS"), item(RED, has_serial_no=1, warranty_period="365", variant_of="LAPTOPS"), item(PHONE, has_serial_no=1), item(TV),
             item(CASE), item(PLAN, **{exw.MONTHS: 24}), item(PLAN3, **{exw.MONTHS: 36, exw.FROM: "End of maker's warranty"}))}, app.SALE: {}, app.SERIAL: {}, exw.RECORD: {}}
         self.started = False
+        self.before = False          # True: a site still on the version before, with no box for the sale's number and one status less
 
     # ── a chain's own doings ──
 
@@ -115,6 +116,8 @@ class Standin:
 
     def rows(self, doctype, fields, filters, order_by="name asc", limit=0, start=0):
         self._said("GET", doctype)
+        if self.before and any(app.NUMBER in (x, *(f[-3] for f in filters)) for x in fields):
+            raise app.SiteError("GET -> HTTP 417", 417, "DataError")
         flat = [(d, c) for d in self.t[doctype].values() for c in (d["items"] if any("items." in x for x in fields) or any(len(f) == 4 for f in filters) else [{}])]
         kept = [(d, c) for d, c in flat if all(self._holds((c if len(f) == 4 else d), f[-3], f[-2], f[-1]) for f in filters)]
         key, way = order_by.split(" ")
@@ -152,7 +155,7 @@ class Standin:
             raise app.SiteError("POST -> HTTP 417", 417, "UniqueValidationError")
         self.seq += 1
         n = f"EXW-{self.seq:05d}"
-        self.t[doctype][n] = {"name": n, "pick": None, **dict.fromkeys(app.KEPT), **body}
+        self.t[doctype][n] = {"name": n, "pick": None, **dict.fromkeys(app.KEPT), **({} if self.before else {app.NUMBER: None}), **body}
         return {"name": n}
 
     def update(self, doctype, name, body):
@@ -165,6 +168,10 @@ class Standin:
     def _known(self, doctype, body):
         assert doctype == exw.RECORD, f"the service writes {doctype}"
         fields = {f["fieldname"]: f for f in MANIFEST["doctypes"][0]["fields"]}
+        if self.before:
+            assert app.NUMBER not in body
+            if body.get("status") == exw.UNDATED:
+                raise app.SiteError("-> HTTP 417", 417, "ValidationError")
         for k, v in body.items():
             f = fields[k]
             assert f["fieldtype"] != "Select" or v in f["options"].split("\n"), (k, v)
@@ -188,6 +195,12 @@ class Standin:
         self.work()
         self.now += datetime.timedelta(minutes=1)
         return self
+
+    def update_site(self):
+        """The retailer updates the app: the new box is there, empty, on every record."""
+        self.before = False
+        for r in self.t[exw.RECORD].values():
+            r.setdefault(app.NUMBER, None)
 
     def recs(self, *fields):
         """The records in the order of their sold lines, as these fields (or whole)."""

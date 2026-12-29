@@ -30,17 +30,17 @@ class ManifestTest(unittest.TestCase):
 
     def test_the_service_writes_only_fields_that_are_there(self):
         self.assertEqual(self.d["name"], exw.RECORD)
-        self.assertEqual(set(self.f) - set(app.KEPT), {"pick", "customer_name"})
+        self.assertEqual(set(self.f) - set(app.KEPT), {"pick", "customer_name", app.NUMBER})
         self.assertLessEqual(set(app.KEPT), set(self.f))
         self.assertEqual({c["dt"]: None for c in M["custom_fields"]}, {"Item": None})
         self.assertEqual([c["fieldname"] for c in M["custom_fields"]], [exw.MONTHS, exw.FROM])
         self.assertEqual(M["custom_fields"][1]["options"].split("\n"), [exw.SALE_DAY, exw.MAKERS_END])
 
     def test_every_status(self):
-        self.assertEqual(set(self.f["status"]["options"].split("\n")), {exw.COVERED, exw.EXPIRED, exw.UNKNOWN, exw.UNIT_BACK, exw.ENDED, exw.CANCELED})
-        self.assertEqual(M["reports"][0]["filters"], [["status", "in", list(exw.WAITING)]])
-        self.assertEqual(set(re.findall(r"doc.status=='([^']+)'", self.f["pick"]["depends_on"])), {*exw.WAITING, exw.COVERED})
-        self.assertTrue(self.f["pick"]["depends_on"].endswith("|| doc.chosen && doc.status=='Covered'"))       # a wrong answer can be corrected, while the plan runs
+        self.assertEqual(set(self.f["status"]["options"].split("\n")), {exw.COVERED, exw.EXPIRED, exw.UNKNOWN, exw.UNIT_BACK, exw.UNDATED, exw.ENDED, exw.CANCELED})
+        self.assertEqual(M["reports"][0]["filters"], [["status", "in", [*exw.WAITING, exw.UNDATED]]])
+        self.assertEqual(set(re.findall(r"doc.status=='([^']+)'", self.f["pick"]["depends_on"])), {*exw.WAITING, exw.COVERED, exw.UNDATED})
+        self.assertTrue(self.f["pick"]["depends_on"].endswith("|| doc.chosen && doc.status=='Covered' || doc.chosen && doc.status=='Last day not known'"))       # a wrong answer can be corrected, while the plan runs
 
     def test_a_person_changes_one_field_and_the_words_name_it(self):
         self.assertEqual([n for n, f in self.f.items() if not f.get("read_only")], ["pick"])
@@ -53,6 +53,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({r for r, k in rights.items() if "create" in k}, {exw.ROLE})
         self.assertEqual({(r["doctype"], tuple(r["rights"])) for r in M["role_rights"]}, {(x, ("read",)) for x in (app.SALE, app.ITEM, app.SERIAL)})
         self.assertEqual({r["role"] for r in M["role_rights"]}, {exw.ROLE})
+
+    def test_the_counter_looks_by_a_sales_number_with_no_right_on_till_sales(self):
+        boxes = [n for n, f in self.f.items() if f.get("in_standard_filter")]
+        self.assertEqual([n for n in boxes if self.f[n].get("options") == app.SALE], [])          # a link's box asks for a right on what it links to
+        self.assertEqual(self.f["sale"]["in_standard_filter"], 0)            # said outright: an update leaves a property as it was when the new version is silent
+        self.assertEqual((app.NUMBER in boxes, self.f[app.NUMBER]["fieldtype"], self.f[app.NUMBER]["hidden"]), (True, "Data", 1))
 
     def test_the_counter_reads_and_prints_and_changes_nothing(self):
         clerk = next(p for p in self.d["permissions"] if p["role"] == "Sales User")

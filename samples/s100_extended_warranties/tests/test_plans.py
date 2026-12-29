@@ -93,6 +93,132 @@ class SaleTest(unittest.TestCase):
         s.later()
         self.assertEqual(s.recs("starts", "covered_until"), [("2027-02-10", "2030-02-10"), ("2027-08-11", "2030-08-11"), ("2027-02-10", "2030-02-10")])
 
+    def test_words_in_the_makers_days_hold_up_that_plan_alone(self):
+        s = self.s
+        for text in ("12 months", "365 days", "1 year", "20271231", "1,095", "inf", "nan"):
+            s.t[app.ITEM][TV]["warranty_period"] = text
+            s.sale((TV, 1), (PLAN3, 1, None, 0))
+        s.sale((TV, 1), (PLAN, 1, None, 0))                      # from the sale day: the maker's days are not asked for
+        s.sale((LAPTOP, 1, ["A1"]), (PLAN3, 1, None, 0))
+        s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        s.later()
+        self.assertEqual(s.recs("status", "item", "serial_no", "starts", "covered_until", "last_day"),
+                         [("Last day not known", TV, "", "", "", "")] * 7 + [("Covered", TV, "", "2027-02-10", "2029-02-10", "2029-02-10"), ("Covered", LAPTOP, "A1", "2028-02-11", "2031-02-11", "2031-02-11")])
+        self.assertEqual(s.recs("note")[0][0], 'This plan starts when the maker\'s warranty ends, and Tv has "12 months" in Warranty Period (in days), which is not a number of days. Someone with the role Item Manager '
+                                               "opens the product's item (TV), types digits only there, such as 365, and saves. The app then fills in the dates by itself, within 5 minutes.")
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {})
+        s.later(days=5000)
+        self.assertEqual(s.recs("status"), [("Last day not known",)] * 7 + [("Expired",)] * 2)      # one that waits never expires
+        s.sale((LAPTOP, 1, ["A2"]), (PLAN, 1, None, 0))          # much later, so nothing reads the seven sales again but the item
+        s.later()
+        s.t[app.ITEM][TV]["warranty_period"] = "365"
+        self.assertEqual(s.later()["changed"], 7)
+        self.assertEqual(s.recs("starts", "last_day", "note", "waits_for")[0], ("2028-02-11", "2031-02-11", "", ""))
+
+    def test_the_makers_days_as_a_person_types_them(self):
+        for text, days in ((None, 0), ("", 0), ("0", 0), (" 365 ", 365), ("365.0", 365), (730, 730), ("36500", 36500)):
+            self.assertEqual(exw.period({"warranty_period": text}), days, text)
+        for text in ("twelve", "12 months", "36501", "99999999999", "-", "1e400"):
+            self.assertIsNone(exw.period({"warranty_period": text}), text)
+
+    def test_a_number_with_a_date_of_its_own_needs_no_days(self):
+        s = self.s
+        s.t[app.ITEM][PHONE]["warranty_period"] = "one year"
+        for n in ("P1", "P2"):
+            s.sale((PHONE, 1, [n]), (PLAN3, 1, None, 0))
+        s.posted("P2", expiry="2027-08-10")
+        s.later()
+        self.assertEqual(s.recs("status", "serial_no", "starts"), [("Last day not known", "P1", ""), ("Covered", "P2", "2027-08-11")])
+
+    def test_what_happens_to_a_plan_while_it_waits_for_the_days(self):
+        s = self.s
+        s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        a, b, c = (s.sale((TV, 1), (PLAN3, 1, None, 0)) for _ in range(3))
+        d = s.sale((TV, 1), (PLAN3, 1, None, 0))
+        s.later()
+        s.back(a, 0, 1)
+        s.back(b, 0)
+        s.cancel(c)
+        s.back(d, 0, key="x1")
+        s.sale((TV, 1), key="x1")
+        s.later()
+        shown = ("status", "starts", "covered_until", "last_day")
+        self.assertEqual(s.recs(*shown), [("Plan returned", "", "2027-02-10", ""), ("Unit returned", "", "", ""), ("Sale canceled", "", "", ""), ("Last day not known", "", "", "")])
+        self.assertTrue(s.recs("note")[3][0].startswith("The customer exchanged the unit for another one on 10 Feb 2027"))
+        s.t[app.ITEM][TV]["warranty_period"] = ""                # no maker's warranty after all: from the sale day
+        s.later()
+        self.assertEqual(s.recs(*shown)[3], ("Covered", "2027-02-10", "2030-02-10", "2030-02-10"))
+
+    def test_a_person_names_the_unit_and_its_days_are_words(self):
+        s = self.s
+        s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        tv = s.sale((TV, 1), name="S-TV")
+        s.sale((PLAN3, 1))
+        s.sale((LAPTOP, 1, ["A1"]))
+        s.later()
+        s.type_in(s.recs()[0], tv)
+        s.later()
+        self.assertEqual(s.recs("status", "item", "last_day"), [("Last day not known", TV, "")])
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {})
+        s.now += datetime.timedelta(hours=1)
+        s.sale((LAPTOP, 1, ["A9"]), (PLAN, 1, None, 0))
+        s.later()
+        s.type_in(s.recs()[0], "A1")                             # the wrong one: corrected while it waits
+        s.later()
+        self.assertEqual(s.recs("status", "serial_no", "starts")[0], ("Covered", "A1", "2028-02-11"))
+
+    def test_a_plan_is_dated_from_the_unit_it_was_sold_with_however_long_it_waits(self):
+        """The unit comes back, is exchanged or is replaced by hand while its days are words: the dates are the first unit's, never today's, never the new one's."""
+        s = self.s
+        s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        typed, back, moved = s.sale((TV, 1), name="S-T1"), s.sale((TV, 1), name="S-T2"), s.sale((TV, 1), (PLAN3, 1, None, 0), name="S-T3")
+        for _ in range(2):
+            s.sale((PLAN3, 1))
+        s.later()
+        by_sale = lambda: {r["sale"]: r for r in s.recs()}  # noqa: E731
+        alone = [n for n in by_sale() if n not in (moved,)]
+        s.type_in(by_sale()[alone[0]], typed)
+        s.type_in(by_sale()[alone[1]], back)
+        s.later()
+        s.back(back, 0)                                          # the unit a person named comes back, its plan does not
+        s.back(typed, 0, key="x1")                               # the other is exchanged
+        s.back(moved, 0)                                         # the unit of the sale itself comes back
+        s.later()
+        self.assertEqual([(by_sale()[n]["status"], by_sale()[n]["last_day"]) for n in (*alone, moved)], [("Unit returned", ""), ("Unit returned", ""), ("Unit returned", "")])
+        s.later(days=100)
+        s.sale((TV, 1), key="x1")
+        s.sale((TV, 1), name="S-NEW")
+        s.type_in(by_sale()[moved], "S-NEW")
+        s.later()
+        s.t[app.ITEM][TV]["warranty_period"] = "365"
+        s.later()
+        for n in (alone[0], moved):
+            self.assertEqual([by_sale()[n][k] for k in ("status", "starts", "last_day")], ["Covered", "2028-02-11", "2031-02-11"], n)
+
+    def test_a_site_on_the_version_before(self):
+        """The service is new before the sites are: the plan waits there too, under the status that site has; the update fills the new box."""
+        s = self.s
+        s.before = True
+        s.t[app.ITEM][TV]["warranty_period"] = "12 months"
+        n = [s.sale((TV, 1), (PLAN3, 1, None, 0)), s.sale((LAPTOP, 1, ["A1"]), (PLAN, 1, None, 0))]
+        s.later()
+        self.assertEqual(s.recs("status", "last_day"), [("Unit not known", ""), ("Covered", "2029-02-10")])
+        self.assertIn('Tv has "12 months"', s.recs("note")[0][0])
+        s.now += datetime.timedelta(hours=1)
+        n.append(s.sale((LAPTOP, 1, ["A0"]), (PLAN, 1, None, 0)))
+        s.later()
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {})
+        s.update_site()
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {"numbered": 3, "changed": 1})
+        self.assertEqual(s.recs("status")[0], ("Last day not known",))        # the word that site had not
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {})
+        s.t[app.ITEM][TV]["warranty_period"] = "365"
+        s.later()
+        self.assertEqual(s.recs("status", "last_day")[:2], [("Covered", "2031-02-11"), ("Covered", "2029-02-10")])
+        n.append(s.sale((LAPTOP, 1, ["A2"]), (PLAN, 1, None, 0)))
+        self.assertEqual({k: v for k, v in s.later().items() if v}, {"kept": 1})
+        self.assertEqual(s.recs(app.NUMBER), [(x,) for x in n])
+
     def test_the_last_day_of_a_short_month(self):
         self.assertEqual(exw.add_months(datetime.date(2027, 8, 31), 6), datetime.date(2028, 2, 29))
 

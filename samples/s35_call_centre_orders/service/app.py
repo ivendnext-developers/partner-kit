@@ -469,27 +469,46 @@ class Service:
     def there(self, door, name: str, order: dict, store: str, named_by, why: str = "", asks=(None, "")) -> dict:
         """The order already ships from its store. Its fee is worked out again (a line may have changed since), and its store's tax
         rows are added if its tax was lost on the way there (this app did that before 1.3.0, between two stores with different tax
-        accounts). With neither to do, nothing is written."""
+        accounts), or if the tax has been set since the order was entered. With none to do, nothing is written."""
         fee = self.fee(door, order, asks)
         lost = route.lost(order)
-        body = {"taxes": route.tax_rows(order, order["items"])} if lost else {}
+        tax = {} if lost else self.set_since(door, order, store)
+        body = {"taxes": route.tax_rows(order, order["items"])} if lost else route.plan(order, store, tax) if tax else {}
         if not route.with_fee(body, order, fee):
-            return route.already(store, named_by, why, order, self.tills_tax(door, order, store), route.fee_words(fee, order, order))
+            return route.already(store, named_by, why, order, self.tills_tax(door, order, store, True), route.fee_words(fee, order, order))
 
         def say(saved, words):
-            if lost:
-                return route.put_right(order, store, saved, words)
-            return route.already(store, named_by, why, saved, self.tills_tax(door, saved, store), words, order if saved is not order else None)
-        return self.save(door, name, order, body, say, store, named_by, why, fee)
+            if lost or tax:
+                return route.put_right(order, store, saved, words, *((self.tills_tax(door, saved, store), "" if words else route.carries(saved), True) if tax else ()))
+            return route.already(store, named_by, why, saved, self.tills_tax(door, saved, store, True), words, order if saved is not order else None)
+        return self.save(door, name, order, body, say, store, named_by, why, {**fee, "late": True} if fee and tax else fee)
+
+    def set_since(self, door, order: dict, store: str) -> dict:
+        """{line name: its tax at ``store``} for an order entered before its tax was set, as the form would add it now; {} when there is still
+        none, or it is not for this app to add. A read that gets no answer ends the press: its fee's save would give the lines their templates with
+        no tax row, and no later press could tell that nobody had taken the tax off."""
+        if not route.never_taxed(order):
+            return {}
+        try:
+            tax, _ = self.tax_there(door, order, store)
+        except TenantError as e:
+            if e.code != 417:                       # 417: an item disabled since; the order is answered as before
+                raise
+            return {}
+        return tax if any(v for t in tax.values() for v in route.rates(t).values()) and not route.by_hand(order, tax) else {}
 
     @staticmethod
-    def tills_tax(door, order: dict, store: str) -> str:
-        """The note when an item of the order has no tax set and the store's tills charge it (its Warehouse's own template,
-        which Desk never reads); else "". The order is saved by now, so a read that fails says nothing."""
+    def tills_tax(door, order: dict, store: str, there: bool = False) -> str:
+        """The note when an item of the order has no tax and the store's tills charge it (its Warehouse's own template,
+        which Desk never reads); else "". The order is saved by now, so a read that fails says nothing. ``there``: the order was at its
+        store already, so nobody has asked yet whether the item's own tax is set by now."""
         line = route.untaxed(order)
         if not line:
             return ""
         try:
+            now = door.tax_at(order, line, store) if there else {}
+            if any(route.rates(now).values()):
+                return "" if route.by_hand(order, {"": now}) else route.left_off(line["item_code"])
             own = door.warehouse(store).get("custom_item_tax_template")
             charged = own and any(route.rates(door.tax_at(order, line, store, own)).values())
         except TenantError:
@@ -544,7 +563,7 @@ class Service:
                 now = door.order(name, saved=True)      # a second press (a double click, another copy) may just have routed it
                 if put and now.get("shipping_rule") == put and fee["why"] == "set":     # the other press's, or one cut short
                     self.take_off(door, name, now, put)
-                if route.routed(now, store) and not route.lost(now) and not (fee and route.routed(order, store)):
+                if route.routed(now, store) and not route.lost(now) and not ((fee or base.get("items")) and route.routed(order, store)):
                     return route.already(store, named_by, why, now)
                 return _warning(CHANGED)
             if e.code is None and (not put or not self.landed(door, name, order)):      # no answer: the outcome is unknown

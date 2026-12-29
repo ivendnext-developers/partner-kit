@@ -3,9 +3,9 @@
  "app": "pp_exw",
  "prefix": "PP EXW",
  "title": "Extended warranties",
- "version": "0.1.0",
+ "version": "0.2.0",
  "publisher": "iVendNext Partner Program",
- "description": "Each extended warranty plan your tills sell is kept against the unit it was sold with. On a plan item you set its months, and whether it counts from the sale day or from the end of the maker's warranty. When iVendNext POS sells that plan with a product, an Extended warranty is made within 5 minutes: the unit's serial number, the plan, its first and last day, the customer, the sale and the store. When the plan comes back it ends; when the unit is exchanged for the same item or another variant of it and the customer keeps the plan, it moves to the new unit with the same last day; when the sale is canceled so is the plan. Where the sale does not say which unit a plan covers, or a unit came back without its plan, a manager types the serial number. The app adds two fields to Item, a report of the plans that need a unit, and a certificate to print. The app's user reads till sales (their lines, quantities, serial numbers, store and customer ID), items and serial numbers, and writes extended warranties only. A person who may see only some stores sees only those stores' plans. The app asks for no price and no payment, and it books and refunds nothing.",
+ "description": "Each extended warranty plan your tills sell is kept against the unit it was sold with. On a plan item you set its months, and whether it counts from the sale day or from the end of the maker's warranty. When iVendNext POS sells that plan with a product, an Extended warranty is made within 5 minutes: the unit's serial number, the plan, its first and last day, the customer, the sale and the store. When the plan comes back it ends; when the unit is exchanged for the same item or another variant of it and the customer keeps the plan, it moves to the new unit with the same last day; when the sale is canceled so is the plan. Where the sale does not say which unit a plan covers, or a unit came back without its plan, a manager types the serial number. Where the product's own warranty days hold words instead of a number, that plan waits with the reason on its record, and gets its dates once the item is right. The app adds two fields to Item, a report of the plans that need a unit, and a certificate to print. The app's user reads till sales (their lines, quantities, serial numbers, store and customer ID), items and serial numbers, and writes extended warranties only. A person who may see only some stores sees only those stores' plans. The app asks for no price and no payment, and it books and refunds nothing.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -114,7 +114,7 @@
      "fieldname": "status",
      "fieldtype": "Select",
      "label": "Status",
-     "options": "Covered\nUnit not known\nUnit returned\nPlan returned\nSale canceled\nExpired",
+     "options": "Covered\nUnit not known\nUnit returned\nLast day not known\nPlan returned\nSale canceled\nExpired",
      "in_list_view": 1,
      "in_standard_filter": 1,
      "search_index": 1,
@@ -200,7 +200,7 @@
      "fieldname": "pick",
      "fieldtype": "Data",
      "label": "Covers this serial number",
-     "depends_on": "eval:doc.status=='Unit not known' || doc.status=='Unit returned' || doc.chosen && doc.status=='Covered'",
+     "depends_on": "eval:doc.status=='Unit not known' || doc.status=='Unit returned' || doc.chosen && doc.status=='Covered' || doc.chosen && doc.status=='Last day not known'",
      "no_copy": 1,
      "description": "A store manager types or scans the serial number of the unit this plan covers, and saves. The app looks within 5 minutes. It then shows Covered, or says above why not."
     },
@@ -227,7 +227,7 @@
      "fieldtype": "Link",
      "label": "Sale",
      "options": "POS Invoice",
-     "in_standard_filter": 1,
+     "in_standard_filter": 0,
      "search_index": 1,
      "read_only": 1,
      "no_copy": 1
@@ -288,6 +288,17 @@
      "label": "Sold line",
      "unique": 1,
      "description": "The sold line and the plan's place on it: no plan has two records.",
+     "read_only": 1,
+     "no_copy": 1,
+     "hidden": 1
+    },
+    {
+     "fieldname": "sale_no",
+     "fieldtype": "Data",
+     "label": "Sale number",
+     "description": "The sale's number as plain text: the box above the list, for a counter that may not open till sales.",
+     "in_standard_filter": 1,
+     "search_index": 1,
      "read_only": 1,
      "no_copy": 1,
      "hidden": 1
@@ -357,7 +368,7 @@
    "default": "Sale day",
    "insert_after": "pp_exw_months",
    "depends_on": "eval:doc.pp_exw_months",
-   "description": "End of maker's warranty: the plan starts the day after the product's own warranty ends. That is the Warranty Period (in days) on the product's item; for a product with none, the plan starts on the sale day."
+   "description": "End of maker's warranty: the plan starts the day after the product's own warranty ends. That is the Warranty Period (in days) on the product's item; for a product with none, the plan starts on the sale day. Digits only there: 365, not 12 months."
   }
  ],
  "reports": [
@@ -382,7 +393,8 @@
      "in",
      [
       "Unit not known",
-      "Unit returned"
+      "Unit returned",
+      "Last day not known"
      ]
     ]
    ],
