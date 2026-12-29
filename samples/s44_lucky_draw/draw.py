@@ -263,10 +263,16 @@ def fingerprint(entries: list[tuple[str, str, int]], count: str = NAMED) -> str:
     return hashlib.sha256((count + "\n".join(f"{s}\t{c}\t{n}" for s, c, n in entries)).encode()).hexdigest()
 
 
-def draw(entries: list[tuple[str, str, int]], places: int, randbelow) -> list[dict]:
+def taking_part(entries: list[tuple[str, str, int]], off: set[str]) -> list[tuple[str, str, int]]:
+    """The entries that can win: none of a customer who is disabled now (``off``), as an erased one is."""
+    return [e for e in entries if e[1] not in off]
+
+
+def draw(entries: list[tuple[str, str, int]], places: int, randbelow, off: set[str] = frozenset()) -> list[dict]:
     """``places`` customers, each drawn once, in drawn order. Entries are numbered 1, 2, 3 … through the list; each draw
     picks one of the entries still in the pool, every one with the same chance (``randbelow(n)``: a whole number from 0
-    to n-1, the service's cryptographic source), and its customer's every entry then leaves the pool. Each place names
+    to n-1, the service's cryptographic source), and its customer's every entry then leaves the pool. The entries of a customer in ``off`` are never in the
+    pool, and keep their numbers: a number names the same sale whoever is disabled later. Each place names
     the drawn entry by its number in the whole list, its sale, and the customer's entries."""
     first, total = [], {}
     k = 1
@@ -274,7 +280,7 @@ def draw(entries: list[tuple[str, str, int]], places: int, randbelow) -> list[di
         first.append(k)
         k += n
         total[customer] = total.get(customer, 0) + n
-    pool = list(range(len(entries)))
+    pool = [i for i, e in enumerate(entries) if e[1] not in off]
     out = []
     while pool and len(out) < places:
         ends, at = [], 0
@@ -327,24 +333,37 @@ def draw_from(end: datetime.date) -> str:
     return f" Draw winners from {day_text(end + datetime.timedelta(days=1))}."
 
 
-def count_answer(entries, draw_day_of: datetime.date | None = None) -> dict:
-    """The count; ``draw_day_of`` is the campaign's last day while it still runs, so the answer says when to draw."""
-    sales, customers, n = _stats(entries)
+def left_out(entries, off: set[str]) -> str:
+    """What the disabled customers' sales would have given, in words, or nothing."""
+    _, customers, n = _stats([e for e in entries if e[1] in off])
+    if not n:
+        return ""
+    who = "1 disabled customer's" if customers == 1 else f"{customers:,} disabled customers'"
+    return f" {who} {_n(n, 'entry is', 'entries are')} left out."
+
+
+def count_answer(entries, draw_day_of: datetime.date | None = None, off: set[str] = frozenset()) -> dict:
+    """The count; ``draw_day_of`` is the campaign's last day while it still runs, so the answer says when to draw;
+    ``off``: the disabled customers, whose sales give no entry."""
+    sales, customers, n = _stats(taking_part(entries, off))
+    left = left_out(entries, off)
     after = draw_from(draw_day_of) if draw_day_of else ""
+    if not n and left:
+        return message("No entries yet." + left + after, "info", refresh=True)
     if not n:
         return message("No entries yet: no sale in the campaign's days, tills and customer groups reaches the spend for "
                        "one entry. A sale with no customer named on it is never an entry." + after, "info", refresh=True)
     return message(f"{_n(sales, 'sale', 'sales')} by {_n(customers, 'customer', 'customers')}: "
-                   f"{_n(n, 'entry', 'entries')} so far." + after, refresh=True)
+                   f"{_n(n, 'entry', 'entries')} so far." + left + after, refresh=True)
 
 
-def draw_answer(results: list[dict], winners: int, reserves: int, entries) -> dict:
-    n = _stats(entries)[2]
+def draw_answer(results: list[dict], winners: int, reserves: int, entries, off: set[str] = frozenset()) -> dict:
+    n = _stats(taking_part(entries, off))[2]
     got_w = sum(1 for r in results if r["kind"] == "Winner")
     got_r = len(results) - got_w
     body = f"Drew {_n(got_w, 'winner', 'winners')}"
     body += f" and {_n(got_r, 'reserve', 'reserves')}" if got_r else ""
-    body += f" from {_n(n, 'entry', 'entries')}."
+    body += f" from {_n(n, 'entry', 'entries')}." + left_out(entries, off)
     if got_w + got_r < winners + reserves:
         body += f" Only {_n(len(results), 'customer has', 'customers have')} entries, so every one was drawn."
     return message(body + " The results are on the campaign.", refresh=True)

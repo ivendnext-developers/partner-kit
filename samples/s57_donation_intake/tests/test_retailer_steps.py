@@ -63,7 +63,7 @@ class Site:
         return doc.workflow_state in self.locked_states
 
     def form_locked(self, doc):
-        got = {F[f].get("read_only_depends_on") for f in LOCK["locked_fields"]}
+        got = {F[f].get("read_only_depends_on") for f in LOCK["locked_fields"] if not F[f].get("read_only")}
         assert got == {"eval:doc.finished_as"}, got
         return bool(doc.finished_as)
 

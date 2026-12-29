@@ -71,6 +71,17 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sorted(k for k, v in perms["PP LDW Integration"].items() if v == 1), ["read", "write"])
         self.assertEqual((perms["PP LDW Manager"]["create"], perms["PP LDW Manager"]["delete"]), (1, 0))   # no delete-and-redraw
 
+    def test_the_apps_role_looks_a_customer_up_and_reads_no_phone(self):
+        # 1.4.0: Select answers a customer's name alone, and lets the sales be asked for by their customer's Disabled
+        rights = {r["doctype"]: r["rights"] for r in self.m["role_rights"] if r["role"] == "PP LDW Integration"}
+        self.assertEqual(rights, {"POS Invoice": ["read"], "POS Profile": ["read"], "Warehouse": ["read"], "Customer Group": ["read"], "Customer": ["select"]})
+        self.assertIn("may look up a Customer (Select: names, no phone or e-mail)", self.m["description"])
+
+    def test_the_customers_left_out_are_said_on_the_campaign_and_only_by_the_service(self):
+        f = self.c["customers_left_out"]
+        self.assertEqual((f["fieldtype"], f["read_only"], f["no_copy"]), ("Int", 1, 1))
+        self.assertIn("Disabled when the entries were counted", f["description"])
+
     def test_the_addresses_are_the_services(self):
         self.assertEqual(self.m["allowed_urls"], [s["endpoint_url"] for s in self.m["extension_subscriptions"]])
 

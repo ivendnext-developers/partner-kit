@@ -24,6 +24,10 @@ D = "test_door.DoorTest."
 S = "test_retailer_steps.RetailerSteps."
 
 CANARIES = [
+    # 0.4.0: a given receipt keeps the customer's name
+    ("a given receipt keeps the customer's name: copied once", M, '"fetch_if_empty": 1,', '"fetch_if_empty": 0,', T + "test_the_lock_holds_every_field_the_receipt_prints_once_it_is_given"),
+    ("the lock holds the customer's name the receipt prints", M, '    "customer_name",\n    "donor_name",\n    "donor_address"', '    "donor_name",\n    "donor_address"', T + "test_the_lock_holds_every_field_the_receipt_prints_once_it_is_given"),
+    ("a duplicate takes the customer's name of its own day", M, '"fetch_if_empty": 1,\n     "no_copy": 1,', '"fetch_if_empty": 1,', T + "test_a_customers_details_are_read_only_copies_and_a_walk_up_donor_is_typed"),
     # 0.3.0: the retailer changes the steps (test_retailer_steps)
     ("a donor at the retailer's own step is on No receipt yet", M, '"not in",\n     [\n      "PP DON Receipt given",\n      "PP DON Cancelled"\n     ]', '"=",\n     "PP DON Received"', S + "test_a_donation_at_the_retailers_check_still_waits_for_its_receipt"),
     ("a given receipt moved on is off No receipt yet", M, '    [\n     "finished_as",\n     "is",\n     "not set"\n    ],\n', '', S + "test_a_given_receipt_moved_on_stays_a_receipt"),
@@ -94,7 +98,7 @@ CANARIES = [
      '"label": "Donor",\n     "bold": 1,', '"label": "Donor",\n     "fetch_from": "customer.customer_name",\n     "bold": 1,',
      T + "test_a_customers_details_are_read_only_copies_and_a_walk_up_donor_is_typed"),
     ("the customer's name is a read-only copy", M,
-     '"fetch_from": "customer.customer_name",\n     "read_only": 1,', '"fetch_from": "customer.customer_name",',
+     '"no_copy": 1,\n     "read_only": 1,', '"no_copy": 1,',
      T + "test_a_customers_details_are_read_only_copies_and_a_walk_up_donor_is_typed"),
     ("Donations leaves out cancelled donations", M,
      '"filters": [\n    [\n     "workflow_state",\n     "!=",\n     "PP DON Cancelled"\n    ],\n    [\n     "finished_as",\n     "!=",\n     "Cancelled"\n    ]\n   ],\n   "order_by": "received_on desc"', '"filters": [],\n   "order_by": "received_on desc"',

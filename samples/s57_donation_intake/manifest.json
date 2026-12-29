@@ -3,9 +3,9 @@
  "app": "pp_don",
  "prefix": "PP DON",
  "title": "Donation intake",
- "version": "0.3.0",
+ "version": "0.4.0",
  "publisher": "Partner Programme sample",
- "description": "A charity or thrift store's record of donated goods taken in, kept in Desk. Each donation holds the donor (one of the retailer's customers, whose name and e-mail it shows, or a donor typed in, or no one named), the donor's address for the receipt, the store that took the goods in and the day, and the goods: each kind, what it is, how many (items, bags or boxes) and its condition. A workflow moves it Received, then Give receipt to Receipt given, or Cancel to Cancelled; once a donation is Receipt given or Cancelled, a save rule stops its donor, store, day and goods from changing. The workflow marks a donation whose receipt was given or that was cancelled, so a step the retailer adds, before Receipt given or after it, keeps No receipt yet and the receipt right; Duplicate never copies the step or the mark. It prints as the donor receipt under the retailer's own letter head, which states no value for the goods; Print opens it by default. The Donations page opens the donations, No receipt yet (the donors still waiting, oldest first), a report of every donation not cancelled, and today's count. A field on Stock Entry, Donation, names the donation whose goods a Material Receipt takes into stock (the Stock Entry list filters by it); a customer's donations show under the customer. The lock is on from the install. The app moves no money and changes no stock, and calls nothing outside: no service, no outside address.",
+ "description": "A charity or thrift store's record of donated goods taken in, kept in Desk. Each donation holds the donor (one of the retailer's customers, with the name of the day they were chosen and their e-mail, or a donor typed in, or no one named), the donor's address for the receipt, the store that took the goods in and the day, and the goods: each kind, what it is, how many (items, bags or boxes) and its condition. A workflow moves it Received, then Give receipt to Receipt given, or Cancel to Cancelled; once a donation is Receipt given or Cancelled, a save rule stops its donor, store, day and goods from changing, and its receipt keeps the customer's name although the customer is renamed or erased later. The workflow marks a donation whose receipt was given or that was cancelled, so a step the retailer adds, before Receipt given or after it, keeps No receipt yet and the receipt right; Duplicate never copies the step or the mark. It prints as the donor receipt under the retailer's own letter head, which states no value for the goods; Print opens it by default. The Donations page opens the donations, No receipt yet (the donors still waiting, oldest first), a report of every donation not cancelled, and today's count. A field on Stock Entry, Donation, names the donation whose goods a Material Receipt takes into stock (the Stock Entry list filters by it); a customer's donations show under the customer. The lock is on from the install. The app moves no money and changes no stock, and calls nothing outside: no service, no outside address.",
  "allowed_urls": [],
  "doctypes": [
   {
@@ -158,8 +158,10 @@
      "fieldtype": "Data",
      "label": "Customer name",
      "fetch_from": "customer.customer_name",
+     "fetch_if_empty": 1,
+     "no_copy": 1,
      "read_only": 1,
-     "description": "The customer's name, as the receipt prints it when no donor is typed. Change it on the customer.",
+     "description": "The customer's name on the day the customer was chosen here, as the receipt prints it when no donor is typed. Corrected on the customer before the receipt is given? Clear Customer and choose it again.",
      "in_list_view": 1
     },
     {
@@ -447,6 +449,7 @@
    ],
    "locked_fields": [
     "customer",
+    "customer_name",
     "donor_name",
     "donor_address",
     "store",

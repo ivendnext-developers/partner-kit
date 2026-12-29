@@ -20,7 +20,7 @@ What a partner usually changes:
 
 - **The donation and its goods:** `PP DON Donation` and its child table `PP DON Goods` in `doctypes` in `manifest.json` (kinds of goods, conditions, units).
 - **The steps:** the three states of the workflow in `workflows`. The retailer can change them too ([the recipe](../../recipes/donation_intake.md#when-the-retailer-changes-the-steps)).
-- **The lock:** the save rule in `save_rules`, which locks the donor, store, day and goods once the store gives the receipt.
+- **The lock:** the save rule in `save_rules`, which locks the donor (the customer's name included), store, day and goods once the store gives the receipt.
 - **The receipt:** the print format `PP DON Donor receipt` in `print_formats`, including its thank-you sentence, and the donation's default print format in `property_setters`. It states no value.
 - **The report:** *Donations* in `reports`.
 - **The naming series:** `DON-` in the donation's `autoname`.
@@ -57,6 +57,12 @@ Walked on two demo sites on iVendNext release 26.12.0 (19 Dec 2026): an update f
 ![A new donation on a fresh install: the donor first, then the door, the day and Receipt](screenshots/06_new_donation.png)
 
 ## Versions
+
+### 0.4.0
+
+- **A receipt that was given keeps the customer's name.** The donation took the name from the customer again at every save. So after a customer was renamed, or erased, a word typed under **Notes** changed the name on a receipt already given, to *Erased* in the second case. The name is now copied once, when the customer is chosen (`fetch_if_empty` on `customer_name`), and locked with the rest of the receipt. A lock without the first half would refuse every later save, the manager's **Cancel** too ([why](../../recipes/donation_intake.md#the-workflow-and-the-lock)).
+- A customer's name corrected before the receipt is given: clear **Customer** on the donation and choose it again.
+- An update keeps every donation, with the name it has that day: one that already reads *Erased* stays so. It writes the lock rule again: a retailer that added a state of its own to it adds it once more.
 
 ### 0.3.0
 
