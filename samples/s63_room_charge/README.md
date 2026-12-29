@@ -56,8 +56,8 @@ HOTEL_SIM_URL=http://127.0.0.1:8161 python3 service/app.py
 
 ### 0.1.11
 
-- **Posted on is the hotel's own date.** The service wrote the date of its own clock, which is UTC on a hosted one. A breakfast charge of 30 December in Asia read 29 December, so the day's clearing entry missed it. It is now the site's date when the charge is sent, read from the time the site puts on the app's own record: no new right, and no time zone to set. Charges posted before keep the date they have.
-- **A posted return says which tip or round-up is still on the guest's bill.** A return takes off neither, by design. When a meal was charged to the wrong room, its tip stayed on that guest's bill and nothing said so.
+- **Posted on is the date on the retailer's iVendNext site.** The service wrote the date of its own clock, which is UTC on a hosted one. A breakfast charge of 30 December in Asia read 29 December, so the day's clearing entry missed it. It is now the date in the site's own time zone when the charge is sent, read from the time the site puts on the app's own record: no new right, and no time zone to set. Charges posted before keep the date they have. East of UTC, those sent in the early hours carry the day before: filter the report for rows whose *Posted on* is earlier than their *Day*, and check that each is in a clearing entry.
+- **A posted return says which tip or round-up is still on the guest's bill.** A return takes off neither, by design. The record now names the amounts and, where the till booked them, says what else to undo. To find them, filter *Room charges* on *Posted* with *What the hotel system said* set. When a meal was charged to the wrong room, its tip stayed on that guest's bill and nothing said so.
 - The service alone: in a copy, take `service/` and `tests/` again. The manifest is unchanged.
 
 ### 0.1.10

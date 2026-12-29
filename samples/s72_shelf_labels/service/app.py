@@ -367,8 +367,8 @@ class Service:
         return already, {store: {pair: price for pair, (_, price) in labels.items()} for store, labels in made_at.items()}
 
     def lists_since(self, door, since: datetime.datetime, stores: list) -> list:
-        """The stores' *Price changes* lists up to ``since`` or later, each with the price list it was made from: a site on a
-        version before 1.5 has no such field, and the read naming it is refused, so it is read again without it."""
+        """The stores' *Price changes* lists up to ``since`` or later, each with the price list it was made from: a site not
+        updated yet has no such field, and the read naming it is refused, so it is read again without it."""
         for more in ([slp.PRICE_LIST], []):
             try:
                 return self.chunked(door, slp.LIST, ["name", "warehouse", slp.FIELD] + more, [[slp.FIELD, ">=", since.strftime(slp.STAMP)]], "warehouse", stores)
@@ -505,17 +505,18 @@ class Service:
                                  if c in items and price != slp.money(slp.price_of(items[c], u, {}, rows_of[s["price_list"]], factors, today))}
         todo = [s for s in todo if pairs[s["name"]]]
         codes = sorted({c for s in todo for c, _ in pairs[s["name"]] if c in items})
+        here = {s["name"] for s in todo}
+        # every store's stock records for these items: a chain's store names never ride the request line. Of each answer only the
+        # stores of this pass are kept, at once: a large chain's other stores would fill a function's memory (0.7.0)
         bins, barcodes = together([
-            # every store's stock records for these items, the stores kept in memory: a chain's store names never
-            # ride the request line
-            lambda: self.chunked(door, "Bin", ["item_code", "warehouse"], [], "item_code", codes),
+            lambda: together([lambda c=c: [(b["warehouse"], b.get("item_code")) for b in door.rows(
+                "Bin", ["item_code", "warehouse"], [["item_code", "in", c]]) if b.get("warehouse") in here] for c in slp.chunks(codes)]),
             lambda: self.chunked(door, "Item Barcode", ["parent", "barcode", "uom"], [], "parent", codes, parent="Item"),
         ])
         barcodes = slp.by_item(barcodes, "parent")
-        stocked, here = {}, {s["name"] for s in todo}
-        for b in bins:
-            if b.get("warehouse") in here:
-                stocked.setdefault(b["warehouse"], set()).add(b.get("item_code"))
+        stocked: dict = {}
+        for w, code in (b for part in bins for b in part):
+            stocked.setdefault(w, set()).add(code)
 
         def one(s):
             """One store, from its till's prices to its list, so a store that is done stays done if the pass is cut short: its
@@ -542,6 +543,7 @@ class Service:
         price that is not the same on both (``slp.moved``), and every item their walk-in customer has a price of its own for on
         either. The two lists are read whole, two at a time in memory."""
         for was, now in sorted({(s["moved_from"], s["price_list"]) for s in todo}):
+            old = new = None                                    # the pair before goes first
             old, new = together([lambda pl=pl: filepass.every(door, "Item Price", slp.PRICE_FIELDS[1:], [["price_list", "=", pl]] + slp.GENERAL)
                                  for pl in (was, now)])
             differ = slp.moved(old, new, today)

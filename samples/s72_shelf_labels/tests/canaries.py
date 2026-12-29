@@ -478,13 +478,15 @@ CANARIES = [
     ("a file emptied between two reads", CS, "        if count < 1 or count", "        if count", SR + "test_a_file_emptied_between_the_two_reads_is_not_written"),
     ("a name the log cannot hold", CS, "            out.reconfigure(errors=\"backslashreplace\")", "            pass", SR + "test_a_name_the_computers_log_cannot_hold_never_stops_the_file"),
     ("a move is a last list from another price list", S, 'if made_from.get(s["name"]) != s["price_list"]:', "if False:", T + "test_a_store_that_moved_to_another_price_list_gets_every_label_whose_price_is_not_the_same_on_both"),
+    ("the last list is the one that says it", S, 'if d["name"] in made and made[d["name"]][1] == marks[d["warehouse"]]}', 'if d["name"] in made}', T + "test_a_store_is_judged_by_its_last_list_never_an_older_one_whatever_comes_first"),
+    ("the other stores' stock records are dropped", S, ' if b.get("warehouse") in here] for c in', '] for c in', T + "test_the_stock_records_of_the_chains_other_stores_are_dropped_as_they_come"),
     ("a list that says no price list is no move", S, 'if s.get("moved_from")]', 'if "moved_from" in s]', T + "test_a_last_list_that_does_not_say_its_price_list_is_no_move"),
     ("only what differs is printed", R, "if was.get(pair) != now.get(pair)}", "}", RU + "ChangeTest.test_a_store_that_moves_looks_at_every_price_in_force_that_is_not_the_same_on_both_lists"),
     ("one unit's price is compared, never a pack's", R, 'if r.get("item_code") and fits_one(r):', 'if r.get("item_code"):', RU + "ChangeTest.test_a_store_that_moves_looks_at_every_price_in_force_that_is_not_the_same_on_both_lists"),
     ("the old list's last change", S, ' | slp.changes_for(old, s["since"], today)', "", T + "test_a_moved_stores_label_from_before_the_old_lists_last_change_is_listed_too"),
     ("the walk-in customer's own price on either list", S, '["price_list", "in", [was, now]]', '["price_list", "in", [now]]', T + "test_a_moved_store_lists_what_its_walk_in_customer_has_a_price_of_its_own_for_on_either_list"),
     ("the list says its price list", R, '            PRICE_LIST: store["price_list"], ROWS: rows}', "            ROWS: rows}", T + "test_a_store_that_moved_to_another_price_list_gets_every_label_whose_price_is_not_the_same_on_both"),
-    ("a site before 1.5 is read without it", S, "                if e.code != 417 or not more:", "                if True:", T + "test_a_site_before_1_5_is_read_without_the_price_list_and_its_lists_are_made_as_before"),
+    ("a site not updated yet is read without it", S, "                if e.code != 417 or not more:", "                if True:", T + "test_a_site_not_updated_is_read_without_the_price_list_and_its_lists_are_made_as_before"),
     ("the script asks for every record", CS, ", \"limit_page_length\": 0", "", SR + "test_it_asks_for_every_record"),
 ]
 

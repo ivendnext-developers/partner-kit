@@ -63,7 +63,7 @@ class Shop:
                  currency="KES", **TILL)
         self.refused: set = set()        # record types the app's user may not read (a site not updated yet)
         self.silent: set = set()         # record types whose tables it leaves out of a list read without a word
-        self.company_currency = "KES"    # what the site fills in on each check it saves; None: a site not updated yet
+        self.cost_currency = "KES"    # what the site fills in on each check it saves; None: a site not updated yet
         self.lacks: set = set()          # fields of a later version, which a site not updated yet refuses to filter by
         for w in (STORE, STORE2, STORE3):
             self.put("Warehouse", w)
@@ -211,7 +211,7 @@ class Shop:
         return json.loads(json.dumps(self.put(doctype, name, **body, **self.filled(doctype))))
 
     def filled(self, doctype):
-        return {"company_currency": self.company_currency} if doctype == cpc.CHECK and self.company_currency else {}
+        return {"cost_currency": self.cost_currency} if doctype == cpc.CHECK and self.cost_currency else {}
 
     def update(self, doctype, name, body):
         self.calls.append(("update", doctype, name))

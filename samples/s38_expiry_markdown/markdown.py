@@ -108,24 +108,31 @@ def steps_of(row: dict) -> list[tuple[int, float]]:
     return out
 
 
+def half_set(row: dict) -> bool:
+    """The group's one markdown is a first one with a percent and no days: somebody set it and it is not ready. Its lots get
+    none, and never the steps of the group above, which can be deeper; the press says what is missing."""
+    pct = row.get(PCT[0])
+    return not steps_of(row) and not _whole(row.get(DAYS[0])) and isinstance(pct, (int, float)) and not isinstance(pct, bool) and 0 < pct < 100
+
+
 def groups_of(records) -> dict:
-    """The shop's item groups: ``{name: (lft, rgt, steps)}``. Anything that is not a list of records with whole ``lft``
+    """The shop's item groups: ``{name: (lft, rgt, steps)}``, the steps None where they are half set (``half_set``). Anything that is not a list of records with whole ``lft``
     and ``rgt`` is read as no groups (no lot is marked down)."""
     if not isinstance(records, list):
         return {}
-    return {r["name"]: (r["lft"], r["rgt"], steps_of(r)) for r in records
+    return {r["name"]: (r["lft"], r["rgt"], None if half_set(r) else steps_of(r)) for r in records
             if isinstance(r, dict) and isinstance(r.get("name"), str) and _whole(r.get("lft")) is not None
             and _whole(r.get("rgt")) is not None}
 
 
 def steps_for(item_group: str, groups: dict) -> list[tuple[int, float]]:
     """The steps of ``item_group`` or of the nearest group above it that has any: the tree nests by lft/rgt, so the
-    largest lft among the groups holding it is the nearest."""
+    largest lft among the groups holding it is the nearest. None when the nearest is half set."""
     g = groups.get(item_group)
     if not g:
         return []
-    above = [(lft, steps) for lft, rgt, steps in groups.values() if steps and lft <= g[0] and g[1] <= rgt]
-    return max(above)[1] if above else []
+    above = [(lft, steps) for lft, rgt, steps in groups.values() if steps != [] and lft <= g[0] and g[1] <= rgt]
+    return max(above, key=lambda a: a[0])[1] or [] if above else []
 
 
 def pct_for(steps: list[tuple[int, float]], days_left: int) -> float | None:
@@ -234,7 +241,7 @@ def due_lines(waiting) -> list[str]:
             day, pct, days = due
             out.append(f"{label}: due on {day_text(day.isoformat())} ({pct:g}% off at {_n(days, 'day', 'days')} left).")
         else:
-            out.append(f"{label}: no First markdown on its item group.")
+            out.append(f"{label}: no markdown on its item group, or a first one with no days.")
     return out
 
 
@@ -326,7 +333,7 @@ def _n(n: int, one: str, many: str) -> str:
 WORDS = [("marked", "Marked down {}.", "lot", "lots"), ("already", "{} already marked down before this press.", "lot", "lots"),
          ("removed", "Took the markdown off {}.", "lot", "lots"), ("not_due", "{} not yet due.", "lot", "lots"),
          ("past", "{} past its expiry date: take it off the shelf.", "lot", "lots"),
-         ("no_steps", "{} whose item group has no First markdown: ask whoever sets your prices to set one.", "lot", "lots"),
+         ("no_steps", "{} whose item group has no markdown, or a first one with no days: ask whoever sets your prices.", "lot", "lots"),
          ("idle", "{} disabled or with no stock: nothing to mark down.", "lot", "lots"),
          ("own_price", "{} with a price of the shop's own, left as it is.", "lot", "lots"),
          ("no_price", "{} whose item has no price on the list.", "lot", "lots"),

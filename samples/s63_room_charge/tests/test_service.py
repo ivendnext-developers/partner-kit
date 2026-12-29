@@ -977,8 +977,10 @@ class ReturnsAndCancels(Base):
         self.assertEqual([(p["kind"], p["amount"]) for p in self.hotel.posted], [("charge", 70.0), ("tip", 5.0), ("charge", -70.0)])
 
     def test_a_posted_return_says_which_tip_and_round_up_are_still_on_the_guests_bill(self):
-        two = "The sale's tip of 20.00 and round-up of 0.65 are still on the guest's bill: a return does not take them off. If the room was wrong, take them off there."
-        for extra, said in (({"chip": ((MODE, 20.0),)}, "The sale's tip of 20.00 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there."),
+        two = ("The sale's tip of 20.00 and round-up of 0.65 are still on the guest's bill: a return does not take them off. If the room was wrong, "
+               "take them off there, cancel their Journal Entry, and leave them out of the day's clearing entry.")
+        for extra, said in (({"chip": ((MODE, 20.0),)}, "The sale's tip of 20.00 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there, "
+                              "cancel its Journal Entry, and leave it out of the day's clearing entry."),
                             ({"tip": "7.50"}, "The sale's tip of 7.50 is still on the guest's bill: a return does not take it off. If the room was wrong, take it off there."),
                             ({"chip": ((MODE, 20.0),), "roundup": ((MODE, 0.65),)}, two), ({}, "")):
             with self.subTest(extra):

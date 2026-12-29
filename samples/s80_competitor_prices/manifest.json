@@ -225,7 +225,7 @@
      "label": "In the index",
      "default": "0",
      "read_only": 1,
-     "description": "The newest check of this item at this store against this competitor this week: the one the index counts."
+     "description": "The newest check of this item at this store against this competitor this week, leaving out one made for another unit: the one the index counts."
     },
     {
      "fieldname": "note",
@@ -313,19 +313,20 @@
      "options": "currency"
     },
     {
-     "fieldname": "company",
+     "fieldname": "cost_company",
      "fieldtype": "Link",
-     "label": "Company",
+     "label": "Company of the cost",
      "options": "Company",
      "fetch_from": "store.company",
+     "ignore_user_permissions": 1,
      "hidden": 1,
      "read_only": 1
     },
     {
-     "fieldname": "company_currency",
+     "fieldname": "cost_currency",
      "fieldtype": "Data",
-     "label": "Company currency",
-     "fetch_from": "company.default_currency",
+     "label": "Currency of the cost",
+     "fetch_from": "cost_company.default_currency",
      "hidden": 1,
      "read_only": 1
     }

@@ -215,7 +215,8 @@ def stays(row: dict) -> str:
 
 def left_on_bill(original: dict) -> str:
     """What a posted return says when its sale put a tip or a round-up on the guest's bill: a return takes off neither. "" when
-    it put none there. The amounts are the sale's own row's, as its lines were posted (``lines_of``)."""
+    it put none there. The amounts are the sale's own row's, as its lines were posted (``lines_of``). What the till booked for
+    them (``clearing`` above the charge) is on the clearing account too; a tip typed on *Sale details* never was."""
     def amount(v):                      # 20.00, and 1.255 where a currency has three decimals
         text = f"{float(v):,.3f}"
         return text[:-1] if text.endswith("0") else text
@@ -223,8 +224,10 @@ def left_on_bill(original: dict) -> str:
     if not kinds:
         return ""
     one = len(kinds) == 1
-    return f"The sale's {' and '.join(kinds)} {'is' if one else 'are'} still on the guest's bill: a return does not take " \
-           f"{'it' if one else 'them'} off. If the room was wrong, take {'it' if one else 'them'} off there."
+    it = "it" if one else "them"
+    booked = float(original.get("clearing") or 0) - float(original.get("amount") or 0) > 0.0005
+    return f"The sale's {' and '.join(kinds)} {'is' if one else 'are'} still on the guest's bill: a return does not take {it} off. " \
+           f"If the room was wrong, take {it} off there" + (f", cancel {'its' if one else 'their'} Journal Entry, and leave {it} out of the day's clearing entry." if booked else ".")
 
 
 def return_gate(original: dict | None) -> tuple[str, str]:

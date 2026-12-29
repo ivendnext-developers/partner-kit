@@ -582,11 +582,14 @@ class Service:
         o = self.our(door, site, store, item)
         other = bool(scanned and scanned != o["unit"] and not none)
         kept_in = self._kept(("cost currency", site, store), KEEP_S)
+        apart = o["cost_unit"] > 0 and kept_in and o["currency"] and kept_in != o["currency"]
+        if apart:                                    # a cost in another currency than the prices beside it is not shown
+            o["cost_unit"] = 0.0
         taxes, says = (None, None), ""
         if other:                                    # their price is for the unit on the code, ours for the one a tap rings
             says = cpc.OTHER_UNIT.format(scanned, o["unit"])
-        elif o["cost_unit"] > 0 and kept_in and o["currency"] and kept_in != o["currency"]:
-            o["cost_unit"], says = 0.0, f"{cpc.NO_MARGIN}: {cpc.OTHER_CURRENCY.format(o['currency'], kept_in)}."
+        elif apart:
+            says = f"{cpc.NO_MARGIN}: {cpc.OTHER_CURRENCY.format(o['currency'], kept_in)}."
         elif o["cost_unit"] > 0:                     # with no cost there is no margin to speak of
             taxes, says = self.margins(door, site, store, item, o["our_price"], 0.0 if none else cpc.num(check.get("their_price")))
         f = cpc.work_out(check.get("their_price"), o["our_price"], o["cost_unit"], o["factor"], promotion=promo,
@@ -597,9 +600,9 @@ class Service:
 
     def cost_apart(self, site: str, rec: dict) -> bool:
         """Whether a check just kept has a cost in another currency than its till sells in, which only the site's answer says
-        (the app may not read a company: the site fills the check's own *Company currency*). Kept for the store's next checks,
+        (the app may not read a company: the site fills the check's own *Currency of the cost*). Kept for the store's next checks,
         whose ``figures`` then leave the cost and the margins out at once."""
-        kept_in, sold_in = rec.get("company_currency"), rec.get("currency")
+        kept_in, sold_in = rec.get("cost_currency"), rec.get("currency")
         if kept_in:
             self._keep(("cost currency", site, rec.get("store")), kept_in)
         return bool(kept_in and sold_in and kept_in != sold_in and cpc.num(rec.get("cost")) > 0)
@@ -704,11 +707,10 @@ class Service:
                          order_by="creation asc")
         done = 0
         for r in rows:
-            item, units = None, {}
-            if r.get("item"):
-                item = self.record(door, "Item", r["item"], *ITEM)
-            elif r.get("scanned"):
-                item = self.item(door, r["scanned"], units)
+            units: dict = {}
+            item = self.item(door, r["scanned"], units) if r.get("scanned") else None
+            if r.get("item") and (item is None or item["name"] != r["item"]):        # the item named wins; a code of another item says no unit
+                item, units = self.record(door, "Item", r["item"], *ITEM), {}
             stamp = str(r.get("checked_at") or "")[:19]
             day = (datetime.date.fromisoformat(stamp[:10]) if len(stamp) >= 10 else self.site_now(door, site).date())
             f = self.figures(door, site, r.get("store") or "", item, r, units.get("scanned") or "")
@@ -747,9 +749,13 @@ class Service:
             noted = (r.get("note") or "").replace(f"{cpc.NO_MARGIN}: {NO_TAX_READ}.", "").strip()
             f = cpc.work_out(r["their_price"], r["our_price"], r["cost"], 1, promotion=False, not_stocked=False, taxes=(ours, theirs))
             try:
-                door.update(cpc.CHECK, r["name"], {"our_margin": f["our_margin"] or 0, "margin_at_theirs": f["margin_at_theirs"] or 0,
-                                                   "margin_known": f["margin_known"], "modified": r["modified"],
-                                                   "note": " ".join(x for x in (noted, says) if x)})
+                rec = door.update(cpc.CHECK, r["name"], {"our_margin": f["our_margin"] or 0, "margin_at_theirs": f["margin_at_theirs"] or 0,
+                                                         "margin_known": f["margin_known"], "modified": r["modified"],
+                                                         "note": " ".join(x for x in (noted, says) if x)})
+                if self.cost_apart(site, rec):
+                    says = f"{cpc.NO_MARGIN}: {cpc.OTHER_CURRENCY.format(rec['currency'], rec['cost_currency'])}."
+                    door.update(cpc.CHECK, r["name"], {"our_margin": 0, "margin_at_theirs": 0, "margin_known": 0, "cost": 0,
+                                                       "note": " ".join(x for x in (noted, says) if x)})
             except TenantError as e:
                 if e.kind != "TimestampMismatchError":
                     raise

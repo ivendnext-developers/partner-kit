@@ -309,7 +309,7 @@ class Service:
                 shown.append((name, item.get("item_name") or lot.get("item") or "", *now, was, since))
             elif outcome == "not_due":
                 due = markdown.due_of(lot, item, groups)
-                if due is None:             # no First markdown on its item group: never "not yet due" (the walk of 14 Dec)
+                if due is None:             # no markdown on its item group: never "not yet due" (the walk of 14 Dec)
                     outcomes["not_due"] -= 1
                     outcomes["no_steps"] = outcomes.get("no_steps", 0) + 1
                 waiting.append((name, item.get("item_name") or lot.get("item") or "", due, ""))

@@ -76,11 +76,11 @@ The site opens the page with a context it signs with the page's secret, and puts
 - **The margins are without the tax in the price**, as the cost is: 24.90 with 15% tax in it is 21.65, and at a cost of 17.93 the margin is 17.19%, not 27.99%. The tax is read as the store's till picks it (`cpc.tax_in`): the item's own tax, else its item group's, up the tree, else the store warehouse's own default, over the rows of the tax template on the store's POS Profile. Their price is taken to hold the same tax as ours. A tax that is added on top of the price is not in it.
 - **Never a guess:** where the tax cannot be known for sure there is no margin, *Margin worked out* is unticked and the note says why. That is so when the store's POS Profile names no tax template and one of the company's templates puts its tax in the price, the store's tills are taxed differently, the item's tax goes by the tax category of the sale (the customer's, or a service mode's) or by its price, or a tax in the price is worked out on another tax. The gap and the index stay.
 - **The gap** is their price less ours: below 0, we are dearer. **The item index** is ours ÷ theirs × 100.
-- **The week's index**, for a store and a competitor: of each item's checks that week, the newest; of those, the ones with both prices, stocked there and not their promotion; our total ÷ their total × 100. Their promotions, items not stocked there and items with no price of ours are counted beside it; a week with no item compared reads 0 (*Items compared* 0). The whole chain's row adds the stores' of one currency.
+- **The week's index**, for a store and a competitor: of each item's checks that week, the newest (never one kept apart for another unit); of those, the ones with both prices, stocked there and not their promotion; our total ÷ their total × 100. Their promotions, items not stocked there and items with no price of ours are counted beside it; a week with no item compared reads 0 (*Items compared* 0). The whole chain's row adds the stores' of one currency.
 
 ## Correcting a check
 
-What was checked (the store, the competitor, the item, their price and the two ticks) is fixed on the form once the check is worked out: a price changed by hand would leave the gap, the margins and the index on the old one. Make the check again on the page: the newest one that week counts. A check a person or a partner's service writes with *Worked out* unticked stays open until the pass works it out.
+What was checked (the store, the competitor, the item, their price and the two ticks) is fixed on the form once the check is worked out: a price changed by hand would leave the gap, the margins and the index on the old one. Make the check again on the page: the newest one that week counts, never one kept apart for another unit. A check a person or a partner's service writes with *Worked out* unticked stays open until the pass works it out.
 
 ## When something is down, and offline
 
@@ -104,7 +104,7 @@ The app's prefix is a setting (`CPC_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.3.0
 
-- **A price typed for another unit no longer counts in the index.** With no signal the page shows only the code, so a checker who scanned a single's code typed the single's price; it was compared with the price of our pack of four (480 against 130: item index 369.2) and took the place of that week's right check. Such a check is now kept out of the index and says so, on the page too. **What to copy:** when your page works without a signal, keep what it could not tell the person, and judge by it when the check arrives.
+- **A price typed for another unit no longer counts in the index.** With no signal the page shows only the code, so a checker who scanned a single's code typed the single's price; it was compared with the price of our pack of four (480 against 130: item index 369.2) and took the place of that week's right check. Such a check is now kept out of the index and says so, on the page too. Checks kept before the update stay as they are: check the item again this week, and the new check takes the old one's place. **What to copy:** when your page works without a signal, keep what it could not tell the person, and judge by it when the check arrives.
 - **No margin where the tills sell in another currency than the company's:** the cost was set against the price as if both were in one currency. It needs the new manifest: until a retailer updates, those margins stay as they were.
 - In a copy, take `cpc.py`, `service/`, `manifest.json` and `tests/` again. No new right.
 

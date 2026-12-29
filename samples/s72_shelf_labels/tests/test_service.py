@@ -83,7 +83,7 @@ class Shop:
         self.codes: dict = {"5000001": {"item_code": "A"}}      # the site's own lookup of a scanned code
         self.currency = "USD"
         self.checks = True              # False: a site on an earlier version, with no shelf checks
-        self.lists_say = True           # False: a site before 1.5, whose lists do not say their price list
+        self.lists_say = True           # False: a site not updated yet, whose lists do not say their price list
         self.clock = None               # the site's clock, for a record's creation
         self.tills: dict = {}           # {POS Profile: {item: price}}: where a till rings its walk-in customer's own price
 
@@ -347,11 +347,34 @@ class ServiceTest(unittest.TestCase):
         self.svc.pass_site(self.shop)
         self.assertEqual([m["warehouse"] for m in self.shop.lists()[2:]], ["Store 1"])
 
+    def test_a_store_is_judged_by_its_last_list_never_an_older_one_whatever_comes_first(self):
+        self.moving_store(**{slp.PRICE_LIST: "Airport"})                          # it moved a week ago: its last list says the new one
+        lists = self.shop.db[slp.LIST]
+        self.shop.put(slp.LIST, "OLDER", warehouse="Store 1", format="Shelf 40x30",
+                      **{slp.FIELD: "2026-12-11 08:00:00.000000", slp.PRICE_LIST: "Retail"})     # answered after the last one
+        self.assertEqual(list(lists), ["OLD", "OLDER"])
+        self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
+
+    def test_the_stock_records_of_the_chains_other_stores_are_dropped_as_they_come(self):
+        self.moving_store()
+        for n in range(3, 40):
+            for code in ("A", "B"):
+                self.shop.put("Bin", f"{code}-S{n}", item_code=code, warehouse=f"Store {n}")
+        kept = []
+        real = app.together
+        app.together = lambda calls, most=app.READERS: kept.append(real(calls, most)) or kept[-1]
+        try:
+            self.svc.pass_site(self.shop)
+        finally:
+            app.together = real
+        self.assertNotIn("Store 39", repr(kept))                                  # nothing the pass holds names them
+        self.assertEqual({r["item"] for r in self.shop.lists()[-1][slp.ROWS]}, {"B"})
+
     def test_a_last_list_that_does_not_say_its_price_list_is_no_move(self):
         self.moving_store(**{slp.PRICE_LIST: None})                               # made by the version before
         self.assertEqual(self.svc.pass_site(self.shop)["lists"], 0)
 
-    def test_a_site_before_1_5_is_read_without_the_price_list_and_its_lists_are_made_as_before(self):
+    def test_a_site_not_updated_is_read_without_the_price_list_and_its_lists_are_made_as_before(self):
         self.shop.lists_say = False
         self.moving_store()
         self.shop.price("row-1", "A", 2.49, "2026-12-15 08:30:00.000000")

@@ -20,7 +20,7 @@ and a price already on the item's newest label of the last days (or on the store
 
 A store that moves to another price list changes no price row. Each list says the price list it was made from
 (``PRICE_LIST``), so the first pass after the move compares the two lists for the whole store (``moved``) and lists every
-label whose price is not the same on both. A label that is the same on both is not printed again.
+label whose price is not the same on both.
 
 A price can also go back with nothing left to read: a wrong row is deleted, moved to a later day or given to one
 customer. So each pass looks again at the labels of the store's lists of the last ``LOOK_AGAIN_DAYS`` days

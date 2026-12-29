@@ -50,7 +50,7 @@ ivn try
 
 ### 1.1.17
 
-- **A first markdown with a percent and no days is no step,** as its own help says. iVendNext keeps a blank number as 0, and the service took 0 for the expiry date itself. With 25% and no days, then 50% from 2 days before, a lot at 10.00 cost 5.00 the day before and **7.50 on its last day**. Two groups change: one whose first markdown has a percent and no days, and one where somebody typed 0 there to start on the expiry date. For that, use the last markdown: its 0 or blank still means the date itself.
+- **A first markdown with a percent and no days is no step,** as its own help says. iVendNext keeps a blank number as 0, and the service took 0 for the expiry date itself. With 25% and no days, then 50% from 2 days before, a lot at 10.00 cost 5.00 the day before and **7.50 on its last day**. Two kinds of group change: one whose first markdown has a percent and no days, and one where somebody typed 0 there to start on the expiry date. For that, use the last markdown: its 0 or blank still means the date itself. A group with such a first markdown alone gets none until its days are filled in, never the steps of the group above it, which can be deeper, and **Mark down** says what is missing.
 - The help on the fields says both, and the description no longer says that a tile can show another lot's price: it shows the item's own.
 - In a copy, take `markdown.py`, `manifest.json` and `tests/` again.
 

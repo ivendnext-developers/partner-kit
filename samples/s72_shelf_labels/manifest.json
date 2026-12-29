@@ -608,6 +608,7 @@
    "fieldtype": "Link",
    "options": "Price List",
    "label": "Price list",
+   "ignore_user_permissions": 1,
    "insert_after": "pp_slp_shelf_check",
    "read_only": 1,
    "no_copy": 1,
