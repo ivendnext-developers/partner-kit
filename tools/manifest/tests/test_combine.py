@@ -517,8 +517,8 @@ class Refusals(Base):
                 folder = combine.combine(samples, "ACME ONE", pathlib.Path(tmp))
                 part = folder / "service" / "rcp"
                 html = (part / "receipt.html").read_text(encoding="utf-8")
-                self.assertIn("<td>Invoice No.</td>", html)                 # a word the receipt prints
-                (part / "receipt.html").write_text(html.replace("<td>Invoice No.</td>", "<td>Receipt No.</td>"), encoding="utf-8")
+                self.assertIn("<td>Customer</td>", html)                 # a word the receipt prints
+                (part / "receipt.html").write_text(html.replace("<td>Customer</td>", "<td>Receipt No.</td>"), encoding="utf-8")
                 r = subprocess.run([sys.executable, "build.py"], cwd=part, capture_output=True, text=True, timeout=60)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertFalse((part / "manifest.json").exists())                   # no stray copy nothing reads
