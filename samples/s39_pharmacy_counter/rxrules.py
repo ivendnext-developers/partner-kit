@@ -69,8 +69,8 @@ ID_REFUSAL = "needs the customer's {words}. Add it on their patient record on th
 DATED = ("consent_date",)   # set AND on or before today: a consent dated ahead is a mis-keyed one, not a consent
 # 1.5.0: the ticks that say who may sell, which make a schedule a class, and what a schedule with none of them adds to the class.
 # The manifest's *Added to the medicine's class* section shows itself by the same lists (a test)
-CLASS_TICKS = ("needs_prescription", "pharmacist_only", "dispensary_only", "any_cashier")
-ADDED_TICKS = ("needs_directions", "one_drug_per_rx", *(tick for tick, _, _ in IDENTITY), "own_sale_without_rx", "register_books_rx_date")
+CLASS_TICKS = ("needs_prescription", "pharmacist_only", "any_cashier")
+ADDED_TICKS = ("dispensary_only", "needs_directions", "one_drug_per_rx", *(tick for tick, _, _ in IDENTITY), "own_sale_without_rx", "register_books_rx_date")
 ADDED_LIMITS = ("validity_days", "max_fills", "max_occasions", "qty_cap", "freq_qty", "freq_days")
 DESK_TYPES = ("Sales Order", "Delivery Note", "Sales Invoice")
 # a Desk line made from a linked parent: (the parent's name, its ROW reference). A line is linked only when the row
@@ -222,7 +222,8 @@ def schedules_of(records) -> dict:
     sale*, is added to an item's class and never takes its place, whatever axis it was given. A site still on a manifest before
     0.5.0 sends no ``any_cashier``, the tick that says otherwise, so there every schedule counts as a class, as it did.
     ``limit``: it ticks none of ``ADDED_TICKS`` either, so its return boxes have no say (``strictest``)."""
-    if not isinstance(records, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in records):
+    if not isinstance(records, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) and "needs_prescription" in r
+                                                for r in records):          # names alone would read as general sale
         raise ValueError("the shop's drug schedules are not a list of records")
     out = {}
     for r in records:
@@ -334,7 +335,7 @@ def schedules_for(item: str, group: str, items: dict, item_rows: dict, groups: d
 
     1.5.0: a schedule that only ``adds`` hides no class, on the item, its template or a group: a group's limit counts with the
     nearest class above it. It gives way only as it always did: to a class nearer the item on its axis, to a newer row on its
-    axis, and to a nearer group's class."""
+    axis (one with no date counts from always, so to none), and to a nearer group's class."""
     levels = [item_rows.get(item) or [], item_rows.get((items.get(item) or {}).get("template") or "") or []]
     for row in groups_over(group, groups):
         if row[2] in schedules:
@@ -352,7 +353,7 @@ def schedules_for(item: str, group: str, items: dict, item_rows: dict, groups: d
                 if axis not in on or since >= on[axis][1]:
                     on[axis] = (name, since)
         for axis, (n, since) in latest[1].items():
-            if axis not in classes and (axis not in latest[0] or since >= latest[0][axis][1]):
+            if axis not in classes and (axis not in latest[0] or since == datetime.date.min or since >= latest[0][axis][1]):
                 added.setdefault(axis, n)
         for axis, (n, _) in latest[0].items():
             classes.setdefault(axis, n)

@@ -84,8 +84,8 @@ the state, so the service that answers presses keeps nothing.
      its medicine's class.
    - Read their schedule rows (`GET /api/resource/<PREFIX> Item Schedule?parent=Item`, filtered by `parent`) and units
      (`UOM Conversion Detail`, `parent=Item`).
-   - Tell a class from an addition. A schedule that says who may sell (a prescription, a pharmacist, the dispensary, any
-     cashier) is a class. One that only sets a limit, or asks for an ID, is an addition.
+   - Tell a class from an addition. A schedule that says who may sell (a prescription, a pharmacist, any cashier) is a
+     class. One that only sets a limit, or asks for an ID, is an addition.
    - An item's classes are, per axis, the item's row effective most recently; else its template's; else the nearest group's
      that has a class. Add every addition to them, on the item, its template or a group below that class: a limit must never
      take a class's place, whatever axis someone typed on it.

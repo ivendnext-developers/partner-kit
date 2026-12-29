@@ -232,7 +232,7 @@ class Limits(Medicines):
 
     def test_a_limit_on_the_classs_own_axis_keeps_the_class(self):
         for code, rows in (("READ LAST", (("Act class", None), ("Act cap", None))), ("READ FIRST", (("Act cap", None), ("Act class", None))),
-                           ("NEWER", (("Act class", "2026-01-01"), ("Act cap", "2026-06-01")))):
+                           ("NEWER", (("Act class", "2026-01-01"), ("Act cap", "2026-06-01"))), ("UNDATED", (("Act class", "2026-01-01"), ("Act cap", None)))):
             self.item(code)
             for n, since in rows:
                 self.under(code, n, since=since)
@@ -269,7 +269,7 @@ class Limits(Medicines):
         self.assertEqual(self.answers("PILL", qty=6, group="Pain")[4], self.answers("PILL", group="Pain")[4])
 
     def test_every_box_that_does_not_say_who_may_sell_is_an_addition(self):
-        for n, rule in enumerate((dict(needs_id_number=1), dict(needs_directions=1), dict(freq_qty=9), dict(validity_days=9), dict(own_sale_without_rx=1))):
+        for n, rule in enumerate((dict(dispensary_only=1), dict(needs_id_number=1), dict(needs_directions=1), dict(freq_qty=9), dict(validity_days=9), dict(own_sale_without_rx=1))):
             self.schedule(f"More {n}", axis="Act", **rule)
             self.item(f"M{n}")
             self.under(f"M{n}", "Act class", f"More {n}")
@@ -285,6 +285,20 @@ class Limits(Medicines):
         self.capped("VITC", group="Vitamins")
         self.shop.rows(f"{P} Drug Schedule")[-1]["any_cashier"] = 0
         self.same(self.answers("VITC", group="Vitamins"), REFUSED)
+
+    def test_the_tick_on_an_item_frees_it_on_the_classs_axis_alone(self):
+        self.schedule("General", qty_cap=20, any_cashier=1)
+        self.schedule("General, same axis", axis="Class", qty_cap=20, any_cashier=1)
+        for code, name, want in (("I1", "General", REFUSED), ("I2", "General, same axis", FREE)):
+            self.item(code)
+            self.under(code, name)
+            self.same(self.answers(code, group="Medicine"), want)
+
+    def test_any_cashier_at_the_dispensary_alone(self):
+        self.schedule("Dispensary", dispensary_only=1, any_cashier=1)
+        self.group("Creams", 67, 68, "Dispensary")
+        self.item("CREAM 1")
+        self.same(self.answers("CREAM 1", group="Creams"), [DISP, SELLS, SELLS] * 2)
 
     def test_general_sale_with_a_limit_replaces_the_older_class_and_a_strengths(self):
         self.schedule("Act general", axis="Act", qty_cap=20, any_cashier=1)

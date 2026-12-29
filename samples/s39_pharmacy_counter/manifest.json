@@ -116,7 +116,8 @@
     {
      "fieldname": "rules_section",
      "fieldtype": "Section Break",
-     "label": "Who may sell it"
+     "label": "Who may sell it",
+     "description": "A schedule that needs a prescription or a pharmacist is a class. So is one with nothing ticked or filled in: general sale, by any cashier. On an item group, a class takes the place of the classes of the groups above; on an item, of the class with the same Classification axis."
     },
     {
      "fieldname": "needs_prescription",
@@ -174,7 +175,7 @@
      "fieldname": "qty_cap",
      "fieldtype": "Float",
      "label": "Most per sale (stock unit)",
-     "description": "0: no cap. To cap a medicine that already has a class, make a schedule with the cap alone and add it to the item or the item group: the class still counts."
+     "description": "0: no cap. To cap a medicine that already has a class, make a schedule with the cap alone and add it to the item, or to an item group below the group that has the class: the class still counts."
     },
     {
      "fieldname": "freq_qty",
@@ -229,15 +230,15 @@
      "fieldname": "added_section",
      "fieldtype": "Section Break",
      "label": "Added to the medicine's class",
-     "depends_on": "eval:doc.any_cashier || doc.needs_directions || doc.one_drug_per_rx || doc.needs_id_number || doc.needs_birth_date || doc.needs_authority || doc.needs_consent || doc.own_sale_without_rx || doc.register_books_rx_date || doc.validity_days || doc.max_fills || doc.max_occasions || doc.qty_cap || doc.freq_qty || doc.freq_days",
-     "description": "This schedule does not say who may sell the medicine. So it is added to the medicine's class and never takes its place. If it only sets a limit, leave Classification axis blank. If it is a class of general sale, tick the box."
+     "depends_on": "eval:doc.any_cashier || doc.dispensary_only || doc.needs_directions || doc.one_drug_per_rx || doc.needs_id_number || doc.needs_birth_date || doc.needs_authority || doc.needs_consent || doc.own_sale_without_rx || doc.register_books_rx_date || doc.validity_days || doc.max_fills || doc.max_occasions || doc.qty_cap || doc.freq_qty || doc.freq_days",
+     "description": "This schedule does not say who may sell the medicine. Unless you tick the box, it is added to the medicine's class and never takes its place. If it only sets a limit, leave Classification axis blank."
     },
     {
      "fieldname": "any_cashier",
      "fieldtype": "Check",
      "label": "Any cashier may sell it",
-     "depends_on": "eval:doc.needs_prescription != 1 && doc.pharmacist_only != 1 && doc.dispensary_only != 1",
-     "description": "A class of general sale: it takes the place of the item group's class, and of a class with the same Classification axis."
+     "depends_on": "eval:doc.needs_prescription != 1 && doc.pharmacist_only != 1",
+     "description": "For a class of general sale. Never tick it to limit a medicine that needs a prescription. On an item group it takes the place of the classes of the groups above; on an item, of the class with the same Classification axis."
     },
     {
      "fieldname": "returns_section",
@@ -248,7 +249,7 @@
      "fieldname": "returnable",
      "fieldtype": "Check",
      "label": "Can be taken back once dispensed",
-     "description": "Off: the till and Desk returns refuse it. A schedule that only sets a limit leaves this, and the box below, to the medicine's class."
+     "description": "Off: the till and Desk returns refuse it. On a schedule that only sets a limit, this and the box below count only where the medicine has no other schedule."
     },
     {
      "fieldname": "return_gives_back",
@@ -1245,7 +1246,7 @@
    "label": "Drug schedule",
    "options": "PP RXC Drug Schedule",
    "insert_after": "parent_item_group",
-   "description": "For the items of this group and the groups below it. Of the groups' classes the nearest one counts; a schedule that only sets a limit is added to it."
+   "description": "For the items of this group and the groups below it. A group has one schedule, so a limit put here in place of a class removes the class. Of the groups' classes the nearest one counts. A limit is added to the class of a group above, and does not reach a group below that has its own class."
   },
   {
    "dt": "Item Group",

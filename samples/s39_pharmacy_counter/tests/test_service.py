@@ -594,6 +594,10 @@ class Register(Base):
         self.assertEqual(self.call("/rxc/desk/invoice", body), (200, {"verdict": "allow"}))
         self.assertEqual(len([c for c in self.shop.calls if c[1] == f"{P} Drug Schedule"]), 1)
 
+    def test_schedules_that_come_back_as_names_alone_are_not_judged(self):
+        self.shop.lacks = {"needs_prescription"}
+        self.assertEqual(self.sell(("AMOX", "Rx", 21))[0], 503)
+
     def test_a_shop_that_refuses_the_key_is_asked_once(self):
         asked = []
 
