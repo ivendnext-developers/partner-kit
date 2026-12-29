@@ -1016,7 +1016,7 @@ class Day(Fresh):
             self.assertEqual(self.loaves([sale], (("N1", ("INV1", 4)), inv)), 1, day)
         asked = [[f[-3:] for f in c[2]] for c in self.shop.calls if c[1] == app.TILL and any(f[0] == "consolidated_invoice" for f in c[2])]
         by_day, by_buyer = [fs for fs in asked if any(f[0] == "posting_date" for f in fs)], [fs for fs in asked if ["customer", "in", ["Zoë"]] in fs]
-        self.assertEqual((len(by_day), len(by_buyer), len(asked)), (3, 3, 6))      # the plan's own four days, or the customer: never neither
+        self.assertEqual((len(by_day), len(by_buyer), len(asked)), (12, 3, 15))      # the plan's own four days, one by one, or the customer: never neither
 
     def test_the_customers_of_hundreds_of_paid_sales_fit_a_request_line(self):
         n = 300
@@ -1051,6 +1051,14 @@ class Day(Fresh):
             self.shop.fail["rows:" + what] = (0, "down")
             self.press("PST-D-00001")
             self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before, what)
+
+    def test_the_till_is_asked_for_an_items_lines_a_day_at_a_time(self):
+        """Four days in one read go through every line ever sold of a popular item."""
+        self.shop.calls.clear()
+        self.assertEqual(self.press("PST-D-00001")["level"], "success")
+        days = [f[-2:] for c in self.shop.calls if c[:2] == ("rows", app.TILL) for f in c[2] if f[-3] == "posting_date"]
+        self.assertTrue(days and all(op == "=" for op, _ in days), days)
+        self.assertEqual({r["item"]: r["planned"] for r in self.shop.db["PP PST Production Day"]["PST-D-00001"]["lines"]}, {"LOAF": 10.0})
 
     def test_whether_a_day_was_open_is_one_row_a_day_in_the_days_own_order(self):
         """A read of the eight days together goes through every sale of the chain on them."""

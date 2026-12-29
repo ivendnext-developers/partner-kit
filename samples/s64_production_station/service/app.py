@@ -244,8 +244,8 @@ class Tenant:
     def rows_in(self, doctype: str, fields: list, field: list, names, filters: list = (), group_by: str = "",
                 or_filters: list = ()) -> list:
         """``rows`` whose ``field`` ([its name], or [the child record type, its name]) is one of ``names``, however many:
-        as many names a read as a site's request line holds, the reads side by side. A grouped read answers a name once,
-        since one name is in one read."""
+        as many names a read as a site's request line holds, the reads side by side. A grouped read answers a name once
+        (once a day, where the filters name days), since one name is in one read."""
         names, parts = sorted(set(names)), [[]]
         empty = len(self._url(doctype, {"fields": fields, "filters": [*filters, [*field, "in", []]],
                                         "limit_page_length": TAGS_MAX, **({"group_by": group_by} if group_by else {}),
@@ -259,13 +259,22 @@ class Tenant:
             parts[-1].append(n)
             size += more
 
-        def one(part):              # a sum in its own group's order: the site's default, newest first, costs it ten times as long
-            return whole(self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by, order_by=group_by,
+        # the till's few days are asked one by one, side by side: a read of them together goes through every line ever sold of a popular
+        # item (10 seconds where a day takes half of one, in a chain of 19,000 sales a day). An item then has a row a day in a sum.
+        days = next((f for f in filters if f[:2] == ["posting_date", "in"]), None) if doctype == TILL else None
+        rest = [f for f in filters if f is not days]
+        reads = [(part, [["posting_date", "=", d]] if days else []) for part in parts for d in (days[2] if days else [""])]
+
+        def one(read):
+            part, day = read
+            return whole(self.rows(doctype, fields, [*rest, *day, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by,
                                    **({"or_filters": or_filters} if or_filters else {})))
-        if len(parts) == 1:
-            return one(parts[0]) if names else []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(parts))) as pool:
-            return [r for got in pool.map(one, parts) for r in got]
+        if not names:
+            return []
+        if len(reads) == 1:
+            return one(reads[0])
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(READERS, len(reads))) as pool:
+            return [r for got in pool.map(one, reads) for r in got]
 
     def insert(self, doctype: str, body: dict, timeout: float | None = None) -> dict:
         return self._data("POST", doctype, body, timeout=timeout)

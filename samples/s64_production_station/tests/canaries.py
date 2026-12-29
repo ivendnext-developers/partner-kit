@@ -276,6 +276,8 @@ CANARIES = [
      FR + "Day.test_a_read_of_the_open_days_that_fails_writes_no_plan"),
     ("a day is asked for its first sale alone", S, 'limit=1, order_by="posting_date asc")', "limit=500)",
      FR + "Day.test_whether_a_day_was_open_is_one_row_a_day_in_the_days_own_order"),
+    ("the till's lines are asked a day at a time", S, "if doctype == TILL else None", "if False else None",
+     FR + "Day.test_the_till_is_asked_for_an_items_lines_a_day_at_a_time"),
     ("a delivery by the back office opens a day", S, '                return bool(asked(without_till.NOTE', '                return False and bool(asked(without_till.NOTE',
      FR + "Day.test_an_order_taken_or_a_return_on_a_shut_day_does_not_open_it_and_a_delivery_does"),
     ("a store with no sales at all is told so", S, "            days = days or back[:pst.WEEKS] ", "            days = days or [day] ",

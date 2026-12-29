@@ -80,7 +80,7 @@ ivn check
 ivn try
 ```
 
-The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (340 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
+The tests: `python3 -m unittest discover -s samples/s64_production_station/tests -p 'test_*.py'` (341 laptop tests) and `python3 samples/s64_production_station/tests/canaries.py` (each check that can fail, removed one at a time).
 
 ## Try it at the till
 
@@ -108,6 +108,7 @@ The service alone: the manifest stays at 0.7.1, and every site that has the app 
 - An item that sold nothing on a day the store was open still counts as nothing that day.
 - A new store with one to three such weekdays is planned from those it has, not from four.
 - **Made takes a recipe with an ingredient that is not stocked.** iVendNext refuses a stock entry that names one, so no batch of that recipe could be posted. It is now left out, or opened through its own recipe, as **Raise requisition** always did (`pst.made_lines`), and as iVendNext's own Manufacture entry leaves it out.
+- **The plan holds at a chain that rings 19,000 sales a day.** Its reads of the till name one day each (`rows_in`): four days in one read went through every line ever sold of a popular item, 10 seconds, and the press stops at 4.
 - In a copy of S64: take `service/app.py`, `pst.py` and `tests/`.
 
 ### 0.7.0
