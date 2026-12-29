@@ -217,6 +217,8 @@ def refund_events(sale: dict, profiles: dict, lines: list[dict] | None = None) -
         detail = f"Paid back on canceled {against}: {paid}"
     elif mode == PAY_BACK:
         detail = f"Paid back on an order or a layaway plan: {paid}"
+    elif lines:                                     # beside dearer goods, the sale itself shows money paid in
+        detail = f"Goods taken back with no sale named: {paid}"
     else:
         detail = f"Refund of {paid}" + (f" against {against}" if against else "")
     out = [_event(REFUND, f"POS Invoice/{sale['name']}/refund", sale_at(sale), sale.get("modified"), amount=amount,

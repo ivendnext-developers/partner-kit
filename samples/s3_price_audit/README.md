@@ -31,7 +31,7 @@ More: the [event feed recipe](../../recipes/event_feed.md).
 
 **Who needs a licence:** a Desk user for each person who uses it.
 
-**The customer sets:** the threshold, as the *Below list price settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs POS build `3.0.0.791` or later** (release 26.12.0): an earlier site lacks the field that keeps a typed price's list price, or gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
+**The customer sets:** the threshold, as the *Below list price settings* (`PP PDO Settings`) record titled **Default** (a System Manager makes it). The role `PP PDO Integration` needs no read from the retailer's administrator: the install gives it read on POS Invoice and Sales Invoice, the two record types the feed follows. **Needs release 26.12.0 or later:** an earlier site lacks the field that keeps a typed price's list price, or gives the feed's user no read right, so the events wait. The service's log names the record type that the site refused to let it read (`ivn logs`).
 
 ## Run it
 

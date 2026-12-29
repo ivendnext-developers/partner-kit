@@ -32,7 +32,7 @@ More: the [recipe](../../recipes/loss_prevention.md).
 **The customer sets, in this order:**
 
 1. The role **Loss-prevention investigator** (`PP LPC Investigator`) for the loss-prevention team and for store managers (the install makes it with no user). With it they may also change the rules. If the retailer already limits a store manager to their store with a user permission, that manager sees the store's cases and events, and those with no store.
-2. The fifteen example rules come switched off. Change the counts, the windows and the scores to yours, set **Cases go to** (who owns a case the rule opens; the app e-mails them when it opens), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
+2. The fifteen example rules come switched off. Change the counts, the windows and the scores to yours, set **Cases go to** (who owns a case the rule opens; the app e-mails them when the case is theirs), and tick **Enabled** on the ones you want. The first pass reads back about a day. A rule's *Store* tries it in one store first.
 3. Finance opens **Stock losses** with the role *Accounts Manager*, which they hold. To open a count or a write-off from it they need a stock role too.
 4. If stores book goods they use themselves (cleaning, tasting) as a *Material Issue*, a Stock Entry Type of its own for them, with **Not a loss** ticked.
 5. To count each sale voided whole: a System Manager or a Retail Manager ticks **Save Voided Transaction** in *Retail Setting*. It applies to every till.

@@ -123,6 +123,7 @@ class ManifestTest(unittest.TestCase):
                          [("New", None, [{"receiver_by_document_field": "case_owner"}]),
                           ("Value Change", "case_owner", [{"receiver_by_document_field": "case_owner"}])])
         self.assertEqual({n["document_type"] for n in (new, given)}, {lpc.CASE})
+        self.assertEqual(given["condition"], "doc.case_owner and doc.status != 'Closed'")        # no owner, or a closed case: nobody
 
     def test_the_button_is_on_a_submitted_sale_sends_only_its_name_and_asks_why(self):
         [a] = self.m["desk_actions"]

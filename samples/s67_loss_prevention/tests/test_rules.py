@@ -33,6 +33,7 @@ class TillEventsTest(unittest.TestCase):
         alone = dict(SALE, transaction_mode="Item Return", grand_total=-108.25)                  # with the tax on top
         self.assertEqual(two(lpc.refund_events(alone, PROFILES, [{"amount": -60}, {"amount": -40}])),
                          [(lpc.REFUND, 108.25), (lpc.NO_RECEIPT, 108.25)])
+        self.assertEqual(lpc.refund_events(alone, PROFILES, [{"amount": -100}])[0]["detail"], "Goods taken back with no sale named: KES 108.25")
         for total in (-36, 0, 36):                      # beside goods the customer buys, the sale's total is the difference
             for mode in ("Sale", "Item Return"):        # the Desk POS names the basket by the last mode pressed
                 mixed = dict(SALE, transaction_mode=mode, grand_total=total)
