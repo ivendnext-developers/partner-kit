@@ -67,6 +67,7 @@ import without_till  # noqa: E402
 SUBS = {"/press/issue": "issue", "/press/foodcost": "foodcost", "/press/allergens": "allergens", "/press/menucheck": "menucheck"}
 STALE = "TimestampMismatchError"     # the shop's refusal of a write whose ``modified`` is not the row's own
 SHORT = "NegativeStockError"         # the shop's refusal of an issue it has not the stock for
+BACKDATED = "BackDatedStockTransaction"     # its refusal of an entry dated before a part's last one, where it keeps those to a role
 PLACE = "Retail Floor Place"    # a table on the till's floor: its label
 CHECK = "Retail Open Check"    # the till's check of a table or a tab: its place, covers, server and opening time
 BUDGET_S = 5.5          # no new set of store-days is started after this: the shop waits 10 seconds at most, and a hosted
@@ -315,24 +316,44 @@ class Service:
                                                         "problem": ""})
         return bool(found)
 
-    def _book(self, door, company: str, issue: dict) -> str:
+    @staticmethod
+    def _counts(door, company: str, issue: dict, recos: dict) -> dict:
+        """When each part was counted in the issue's store since its day began: ``{part: [moment, …]}``. A row that leaves
+        the quantity as it was (its cost alone put right) is no count. ``recos``: the shop's counts by day, read once a press."""
+        day, store, out = str(issue["posting_date"])[:10], issue["issue_from"], {}
+        if day not in recos:
+            recos[day] = {r["name"]: bo.moment_of(f"{r['posting_date']} {r['posting_time']}") for r in door.rows(
+                "Stock Reconciliation", ["name", "posting_date", "posting_time"],
+                [["company", "=", company], ["docstatus", "=", 1], ["posting_date", ">=", day]])}
+        for r in door.rows_in("Stock Reconciliation Item", ["parent", "item_code", "qty", "current_qty"], "parent", recos[day],
+                              [["warehouse", "=", store]], parent="Stock Reconciliation"):
+            if bo.num(r.get("qty")) != bo.num(r.get("current_qty")):
+                out.setdefault(r["item_code"], []).append(recos[day][r["parent"]])
+        return out
+
+    def _book(self, door, company: str, issue: dict, need, recos: dict) -> str:
         """Makes the issue's Material Issue, or says on the issue why not (its ``problem``). Returns its outcome.
 
-        First at the time of the day's last sale; if the shop refuses that for want of stock, once more at the moment it
-        books it (stock booked in after the sales, a delivery entered late); only then is the issue Short, naming every
-        short part. An issue already Short is tried at that moment straight away."""
-        se = None
+        First at the time of the day's last sale; if the shop refuses that for want of stock, or keeps back-dated entries to
+        a role, once more at the moment it books it (stock booked in after the sales, a delivery entered late); only then is
+        the issue Short, naming every short part. An issue already Short is tried at that moment straight away. What a stock
+        count already left out is never taken off again (``backoffice.less_counted``; ``need(lines)``: what those lines take)."""
+        se, counts = None, self._counts(door, company, issue, recos)
         for now in ([True] if issue.get("status") == "Short" else [False, True]):
+            parts, known = bo.less_counted(issue, counts, need, now)
+            said = {"note": "; ".join(x for x in (known, issue.get("note")) if x)[:500]} if known else {}
+            if not parts:
+                door.update(bo.dt("Issue"), issue["name"], {"status": "Nothing to issue", "problem": "", **said})
+                return "counted"
             try:
-                se = door.create("Stock Entry", bo.stock_entry(company, issue, now=now))
+                se = door.create("Stock Entry", bo.stock_entry(company, dict(issue, parts=parts), now=now))
                 break
             except TenantError as e:
                 if e.code is None or e.code in (401, 403) or (e.code >= 500 and e.kind != SHORT):
                     raise               # the outcome is unknown, or the app's user is refused: the next press looks again
-                if e.kind == SHORT and not now:
+                if e.kind in (SHORT, BACKDATED) and not now:
                     continue
                 if e.kind == SHORT:
-                    parts = issue["parts"]
                     bins = door.rows_in("Bin", ["item_code", "actual_qty"], "item_code", [p["item_code"] for p in parts],
                                         [["warehouse", "=", issue["issue_from"]]])
                     short = bo.short_of(parts, {b["item_code"]: b.get("actual_qty") for b in bins})
@@ -344,10 +365,10 @@ class Service:
                     "Not issued: the shop refused the stock entry" + (f": {e.said}" if e.said else f" ({e.kind or e.code}).")
                     + " Fix it, then press Issue ingredients again, or mark the issue Left out.")[:500]})
                 return "refused"
-        door.update(bo.dt("Issue"), issue["name"], {"status": "Issued", "stock_entry": se.get("name"), "problem": ""})
+        door.update(bo.dt("Issue"), issue["name"], {"status": "Issued", "stock_entry": se.get("name"), "problem": "", **said})
         return "issued"
 
-    def _retry(self, door, company: str, s: dict, name: str, items: dict, boms: dict) -> str:
+    def _retry(self, door, company: str, s: dict, name: str, items: dict, boms: dict, recos: dict) -> str:
         """An issue left Pending, Short or Refused, tried again with the recipes and the kitchen store as they are NOW:
         the parts are worked out again from its own lines, so fixing a recipe and pressing again is enough. A line an
         earlier version took up at the order, before its food was handed over, is let go: the hand-over's issue takes it."""
@@ -370,13 +391,14 @@ class Service:
                 r = left.get(ln.get("row"))
                 if r:
                     ln.update(qty=bo.num(r.get("stock_qty")) or bo.num(r.get("qty")), amount=round(bo.num(r.get("net_amount")), 2))
+        holds = bo.holds_of(s.get("holds"))
         sold = {"lines": lines, "food_sales": round(sum(bo.num(ln.get("amount")) for ln in lines), 2)}
         self._recipes(door, {ln.get("item_code") for ln in lines if ln.get("item_code")}, items, boms)
         for ln in lines:
             meta = items.get(ln.get("item_code")) or {}
             ln["has_recipe"] = int(not meta.get("is_stock_item") and bool(meta.get("default_bom")))
         try:
-            need, _ = bo.need_of({"lines": lines}, items, boms, bo.holds_of(s.get("holds")))
+            need, _ = bo.need_of({"lines": lines}, items, boms, holds)
         except bo.RecipeError as e:
             door.update(bo.dt("Issue"), name, {"status": "Refused",
                                                "problem": f"Not issued: {e}. Fix the recipe, then press again."[:500]})
@@ -390,7 +412,8 @@ class Service:
             return "refused"
         parts = [{"item_code": k, "qty": v, "uom": (items.get(k) or {}).get("stock_uom")} for k, v in need.items()]
         door.update(bo.dt("Issue"), name, dict(sold, parts=parts, issue_from=issue_from))
-        return self._book(door, company, dict(issue, parts=parts, issue_from=issue_from))
+        return self._book(door, company, dict(issue, lines=lines, parts=parts, issue_from=issue_from),
+                          lambda some: bo.need_of({"lines": some}, items, boms, holds)[0], recos)
 
     def issue(self, door, settings_name: str) -> dict:
         t0 = self.clock()
@@ -420,13 +443,14 @@ class Service:
                 self._unlock(door, settings_name, mine)
 
     def _issue(self, door, s: dict, company: str, start: str, t0: float) -> dict:
-        out = {"issued": 0, "short": 0, "refused": 0, "nothing": 0, "sales": 0, "waiting": 0}
-        items, boms, touched = {}, {}, set()    # touched: the issues this press already tried, never tried twice
+        out = {"issued": 0, "counted": 0, "short": 0, "refused": 0, "nothing": 0, "sales": 0, "waiting": 0}
+        items, boms, recos, holds = {}, {}, {}, bo.holds_of(s.get("holds"))
+        touched = set()                         # touched: the issues this press already tried, never tried twice
         # 1. an issue whose stock entry an earlier press may have made before its answer was lost
         for old in door.rows(bo.dt("Issue"), ["name"], [["company", "=", company], ["status", "=", "Pending"]]):
             if self.clock() - t0 > BUDGET_S:
                 return self._answer(out, left=True)
-            out[self._retry(door, company, s, old["name"], items, boms)] += 1
+            out[self._retry(door, company, s, old["name"], items, boms, recos)] += 1
             touched.add(old["name"])
         # 2. the sales no issue names yet
         today = _now_utc(self.now).date()
@@ -490,7 +514,7 @@ class Service:
                 for key in keys:
                     g = groups[key]
                     try:
-                        need, notes = bo.need_of(g, items, boms, bo.holds_of(s.get("holds")))
+                        need, notes = bo.need_of(g, items, boms, holds)
                         problem = "" if g["issue_from"] else NO_STORE
                     except bo.RecipeError as e:
                         need, notes, problem = {}, [], f"Not issued: {e}. Fix the recipe, then press again."[:500]
@@ -511,7 +535,7 @@ class Service:
                 if self.clock() - t0 > BUDGET_S:
                     left = True
                     break
-                out[self._book(door, company, issue)] += 1
+                out[self._book(door, company, issue, lambda some: bo.need_of({"lines": some}, items, boms, holds)[0], recos)] += 1
         # 3. issues left Short or Refused, with what time is left, oldest first, a few a press
         stuck = door.rows(bo.dt("Issue"), ["name", "posting_date", "status"], [["company", "=", company],
                                                                     ["status", "in", ["Short", "Refused"]]])
@@ -521,7 +545,7 @@ class Service:
             if self.clock() - t0 > BUDGET_S:
                 left = True
                 break
-            out[self._retry(door, company, s, old["name"], items, boms)] += 1
+            out[self._retry(door, company, s, old["name"], items, boms, recos)] += 1
         out["waiting"] = max(0, len(stuck) - RETRIES)
         self._day_average(door, company, since, t0)
         if self.clock() - t0 <= BUDGET_S:
@@ -722,6 +746,9 @@ class Service:
         parts = []
         if out["issued"]:
             parts.append(f"Issued the ingredients of {bo.n(out['issued'], 'store-day', 'store-days')}.")
+        if out.get("counted"):
+            parts.append(f"{bo.n(out['counted'], 'store-day needed', 'store-days needed')} no stock issue: a stock count had "
+                         "already left its ingredients out.")
         if out["short"]:
             parts.append(f"{bo.n(out['short'], 'store-day is', 'store-days are')} short of stock: open the issues "
                          "marked Short.")

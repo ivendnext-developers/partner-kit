@@ -298,7 +298,7 @@ class ServiceTest(unittest.TestCase):
         (se,) = shop.entries.values()
         self.assertEqual(iss["status"], "Issued")
         self.assertNotIn("posting_date", se)               # the shop dates it at the moment it books it
-        self.assertIn("came in", se["remarks"])
+        self.assertIn("booked at the time of the press", se["remarks"])
         self.assertNotIn("LIST Bin", shop.calls)            # never marked Short on the way: booked in the same try
 
     def test_i9_a_short_issue_is_issued_by_a_later_press_once_the_delivery_is_in(self):

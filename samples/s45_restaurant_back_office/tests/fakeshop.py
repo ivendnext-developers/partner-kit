@@ -75,7 +75,7 @@ class FakeTenant:
         self.issues, self.entries, self.foodcosts, self.checks = {}, {}, {}, {}
         self.groups = {}                         # an item group → the one over it
         self.open_checks, self.places = {}, {}                   # the till's checks of tables and tabs (Retail Open Check)
-        self.ledger, self.recos = [], {}
+        self.ledger, self.recos, self.reco_at = [], {}, {}       # reco_at: a count → its (posting date, time); none: long ago
         self.refuse, self.stale_lock, self.lose_answer, self.refuse_entry = refuse, stale_lock, lose_answer, refuse_entry
         self.old_records = old_records          # the app's records as before 1.2.0: an issue line names no till row
         self.notes = notes                      # the shop's delivery notes; None: the app's role may not read them
@@ -185,10 +185,12 @@ class FakeTenant:
         if doctype == "Stock Ledger Entry":
             return copy.deepcopy(self.ledger)
         if doctype == "Stock Reconciliation":
-            return [{"name": n} for n in self.recos]
+            since = next((v for f, op, v in filters if f == "posting_date" and op == ">="), "")
+            return [{k: dict(zip(("posting_date", "posting_time"), self.reco_at.get(n, ("2026-10-01", "09:00:00"))), name=n).get(k) for k in fields}
+                    for n in self.recos if self.reco_at.get(n, ("2026-10-01",))[0] >= since]
         if doctype == "Stock Reconciliation Item":
             assert parent == "Stock Reconciliation"
-            return [r for rows in self.recos.values() for r in rows]
+            return [{k: r.get(k) for k in fields} for n, rows in self.recos.items() for r in (dict({"warehouse": STORE}, **x, parent=n) for x in rows) if asked(r, filters)]
         if doctype.endswith(" Settings"):
             return [copy.deepcopy(s) for s in self.settings.values()]
         raise app.TenantError("403", 403)
@@ -198,6 +200,12 @@ class FakeTenant:
 
     def rows_in(self, doctype, fields, field, names, filters=(), parent=None):
         return app.Tenant.rows_in(self, doctype, fields, field, names, filters, parent)
+
+    def count(self, name, at, store=STORE, **shelf):
+        """A Stock Manager's count (Stock Reconciliation): the books now read what is on the shelf."""
+        self.reco_at[name] = at
+        self.recos[name] = [{"item_code": k, "qty": v, "current_qty": self.stock.get(k, 0), "warehouse": store} for k, v in shelf.items()]
+        self.stock.update(shelf)
 
     # ── writes ──
     def create(self, doctype, body):
