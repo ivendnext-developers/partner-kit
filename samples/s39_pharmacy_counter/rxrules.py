@@ -67,6 +67,11 @@ IDENTITY = (("needs_id_number", "id_number", "national or residence ID"),
             ("needs_consent", "consent_date", "consent to keep their records"))
 ID_REFUSAL = "needs the customer's {words}. Add it on their patient record on the Desk."   # whole at 140 (a test)
 DATED = ("consent_date",)   # set AND on or before today: a consent dated ahead is a mis-keyed one, not a consent
+# 1.5.0: the ticks that say who may sell, which make a schedule a class, and what a schedule with none of them adds to the class.
+# The manifest's *Added to the medicine's class* section shows itself by the same lists (a test)
+CLASS_TICKS = ("needs_prescription", "pharmacist_only", "any_cashier")
+ADDED_TICKS = ("dispensary_only", "needs_directions", "one_drug_per_rx", *(tick for tick, _, _ in IDENTITY), "own_sale_without_rx", "register_books_rx_date")
+ADDED_LIMITS = ("validity_days", "max_fills", "max_occasions", "qty_cap", "freq_qty", "freq_days")
 DESK_TYPES = ("Sales Order", "Delivery Note", "Sales Invoice")
 # a Desk line made from a linked parent: (the parent's name, its ROW reference). A line is linked only when the row
 # reference is set: the engine then holds the line to that row's item; a parent name alone could be typed onto any line
@@ -211,12 +216,22 @@ def _amount(v) -> float:
 def schedules_of(records) -> dict:
     """``{name: rule}`` from the shop's Drug Schedule records. Anything that is not a list of named records is
     ``ValueError`` (the service then answers 503: nothing was judged). A number that is not a whole, positive one reads 0
-    (no limit), so a schedule never limits by accident."""
-    if not isinstance(records, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) for r in records):
+    (no limit), so a schedule never limits by accident.
+
+    ``adds`` (1.5.0): a schedule that asks something but not who may sell (``CLASS_TICKS``), such as *no more than 20 in one
+    sale*, is added to an item's class and never takes its place, whatever axis it was given. A site still on a manifest before
+    0.5.0 sends no ``any_cashier``, the tick that says otherwise, so there every schedule counts as a class, as it did.
+    ``limit``: it ticks none of ``ADDED_TICKS`` either, so its return boxes have no say (``strictest``)."""
+    if not isinstance(records, list) or not all(isinstance(r, dict) and isinstance(r.get("name"), str) and "needs_prescription" in r
+                                                for r in records):          # names alone would read as general sale
         raise ValueError("the shop's drug schedules are not a list of records")
     out = {}
     for r in records:
+        more = any(_flag(r.get(k)) for k in ADDED_TICKS)
+        adds = "any_cashier" in r and not any(_flag(r.get(k)) for k in CLASS_TICKS) and (
+            more or any(_amount(r.get(k)) for k in ADDED_LIMITS))
         out[r["name"]] = {
+            "adds": adds, "limit": adds and not more,
             "name": r["name"], "axis": _text(r.get("axis")) or r["name"],
             "rx": _flag(r.get("needs_prescription")), "pharmacist": _flag(r.get("pharmacist_only")),
             "dispensary": _flag(r.get("dispensary_only")), "validity": _whole(r.get("validity_days")),
@@ -242,15 +257,16 @@ def groups_of(records, prefix: str) -> dict:
             for r in records}
 
 
-def nearest_group(group: str, groups: dict, pick) -> object:
-    """The nearest group, the group itself first, then each group above it, for which ``pick(row)`` is truthy: its value,
-    else ``None``. The tree nests by lft/rgt, so the largest lft that contains the group is the nearest."""
+def groups_over(group: str, groups: dict) -> list:
+    """The group's own row, then each group's above it, the nearest first. The tree nests by lft/rgt, so the largest lft that
+    contains the group is the nearest."""
     g = groups.get(group)
-    if not g:
-        return None
-    above = sorted(((lft, row) for lft, rgt, *rest in groups.values()
-                    for row in [(lft, rgt, *rest)] if lft <= g[0] and g[1] <= rgt and pick(row)), reverse=True)
-    return pick(above[0][1]) if above else None
+    return sorted((row for row in groups.values() if row[0] <= g[0] and g[1] <= row[1]), reverse=True) if g else []
+
+
+def nearest_group(group: str, groups: dict, pick) -> object:
+    """The nearest group, the group itself first, for which ``pick(row)`` is truthy: its value, else ``None``."""
+    return next((pick(row) for row in groups_over(group, groups) if pick(row)), None)
 
 
 def items_of(records, prefix: str) -> dict:
@@ -312,34 +328,45 @@ def settings_of(record) -> dict:
 
 
 def schedules_for(item: str, group: str, items: dict, item_rows: dict, groups: dict, schedules: dict) -> list:
-    """The schedules an item is under today, ONE PER AXIS: the item's own row effective most recently on that axis; for an
-    axis it has none on, its template's (a variant does not copy a field its Item Variant Settings do not list); for an
-    axis neither has, the nearest item group's schedule. So a variant's own quantity cap never hides its template's
-    prescription class. A schedule name the shop no longer holds is left out."""
-    def own(code):
-        latest: dict = {}
-        for name, since in item_rows.get(code) or []:
-            if name not in schedules:
-                continue
-            axis = schedules[name]["axis"]
-            if axis not in latest or since >= latest[axis][1]:
-                latest[axis] = (name, since)
-        return {axis: n for axis, (n, _) in latest.items()}
+    """The schedules an item is under today. Its class is ONE PER AXIS: the item's own row effective most recently on that axis;
+    for an axis it has none on, its template's (a variant does not copy a field its Item Variant Settings do not list); for an
+    axis neither has, the nearest item group's that has a class. So a variant's own quantity cap never hides its template's
+    prescription class. A schedule name the shop no longer holds is left out.
 
-    per_axis = own(item)
-    for axis, n in own((items.get(item) or {}).get("template") or "").items():
-        per_axis.setdefault(axis, n)
-    g = nearest_group(group, groups, lambda row: row[2] if row[2] in schedules else None)
-    if g:
-        per_axis.setdefault(schedules[g]["axis"], g)
-    return [schedules[n] for n in sorted(per_axis.values())]
+    1.5.0: a schedule that only ``adds`` hides no class, on the item, its template or a group: a group's limit counts with the
+    nearest class above it. It gives way only as it always did: to a class nearer the item on its axis, to a newer row on its
+    axis (one with no date counts from always, so to none), and to a nearer group's class."""
+    levels = [item_rows.get(item) or [], item_rows.get((items.get(item) or {}).get("template") or "") or []]
+    for row in groups_over(group, groups):
+        if row[2] in schedules:
+            levels.append([(row[2], datetime.date.min)])
+            if not schedules[row[2]]["adds"]:
+                break
+    classes: dict = {}
+    added: dict = {}
+    for rows in levels:                  # the nearest to the item first
+        latest: tuple = ({}, {})         # this level's newest class, and its newest addition, on each axis
+        for name, since in rows:
+            if name in schedules:
+                on = latest[schedules[name]["adds"]]
+                axis = schedules[name]["axis"]
+                if axis not in on or since >= on[axis][1]:
+                    on[axis] = (name, since)
+        for axis, (n, since) in latest[1].items():
+            if axis not in classes and (axis not in latest[0] or since == datetime.date.min or since >= latest[0][axis][1]):
+                added.setdefault(axis, n)
+        for axis, (n, _) in latest[0].items():
+            classes.setdefault(axis, n)
+    return [schedules[n] for n in sorted({*classes.values(), *added.values()})]
 
 
 def strictest(rules: list) -> dict | None:
     """One rule from an item's schedules, the strictest of each: a need is any schedule's; a limit (validity, fills, caps)
-    the least that is set; returnable and give-back only when every schedule says so. ``None``: no schedule."""
+    the least that is set; returnable and give-back only when every schedule says so (1.5.0: one that is only a ``limit``
+    has a say only where the item has nothing else). ``None``: no schedule."""
     if not rules:
         return None
+    asked = [r for r in rules if not r["limit"]] or rules
 
     def least(k):
         vals = [r[k] for r in rules if r[k]]
@@ -353,7 +380,7 @@ def strictest(rules: list) -> dict | None:
             "max_occasions": least("max_occasions"), "one_drug": any(r["one_drug"] for r in rules),
             "freq": sorted(((r["name"], r["freq_qty"], r["freq_days"]) for r in capped)),
             "ids": tuple(f for _, f, _ in IDENTITY if any(f in r["ids"] for r in rules)),
-            "returnable": all(r["returnable"] for r in rules), "gives_back": all(r["gives_back"] for r in rules),
+            "returnable": all(r["returnable"] for r in asked), "gives_back": all(r["gives_back"] for r in asked),
             "own_sale": any(r["own_sale"] for r in rules), "rx_date": any(r["rx_date"] for r in rules)}
 
 

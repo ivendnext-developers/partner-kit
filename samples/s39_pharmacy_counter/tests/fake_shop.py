@@ -12,10 +12,14 @@ import json
 import re
 import threading
 import urllib.parse
+from pathlib import Path
 
 import app
 
 P = "PP RXC"
+MANIFEST = json.loads((Path(__file__).resolve().parent.parent / "manifest.json").read_text())
+COLUMNS = {d["name"]: {f["fieldname"]: (0 if f["fieldtype"] in ("Check", "Int", "Float") else None) for f in d["fields"]
+                       if not f["fieldtype"].endswith("Break")} for d in MANIFEST["doctypes"]}
 
 
 class FakeShop:
@@ -25,6 +29,7 @@ class FakeShop:
         self.lock = threading.Lock()
         self.fail = False
         self.refuses: dict = {}
+        self.lacks: set = set()        # the fields a shop still on an earlier version of the app does not have
         self.before_insert = None
 
     def add(self, doctype: str, **rec):
@@ -68,9 +73,13 @@ class FakeShop:
             raise app.ShopUnreadable("down")
         if doctype in self.refuses:
             raise app.ShopUnreadable(f"the shop answered {self.refuses[doctype]}", self.refuses[doctype])
-        specs = [self._field(f) for f in fields]
         with self.lock:
             rows = [r for r in self.rows(doctype) if self._match(r, filters)]
+        if fields == ["*"]:            # every column the record type has on this shop, set or not
+            return [{"name": r["name"], **{c: r.get(c, d) for c, d in COLUMNS[doctype].items() if c not in self.lacks}} for r in rows]
+        if self.lacks & set(fields):
+            raise app.ShopUnreadable("the shop answered 417", 417)
+        specs = [self._field(f) for f in fields]
         if group_by:
             groups: dict = {}
             for r in rows:
