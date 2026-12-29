@@ -281,7 +281,7 @@ def check(record: dict, last: dict[str, Decimal], count: dict[str, int], costs: 
         else:
             told = far_words(purity, rate, before, again) if before else first_words(purity, rate)
             passed = dec(r.get("checked_rate")) == rate and r.get("checked_purity") == purity
-            if passed or (tick and told in (record.get("says") or "")):     # only a figure the person was told of
+            if passed or (tick and any(ln.startswith(told) for ln in (record.get("says") or "").split("\n"))):     # only a figure the person was told of
                 words = f"{change(rate, before) if before else 'the first rate'}, said to be right"
             else:
                 ok = False

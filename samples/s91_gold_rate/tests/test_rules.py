@@ -189,6 +189,11 @@ class Check(unittest.TestCase):
         self.assertEqual((got["checked_rows"], got["change_is_right"], got["rates"][0]["words"]), (1, 0, "The first rate, said to be right"))
         self.assertEqual(self.go([("24K", 7.25, 7.25)], last={}, count={})["checked_rows"], 1)                               # ticked once: still checked
 
+    def test_a_purity_named_inside_another_is_not_told(self):
+        told = "\n".join(self.go([("Rose 18K", 54, 0)], last={}, count={})["problems"])
+        got = self.go([("Rose 18K", 54, 0), ("18K", 54, 0)], tick=1, last={}, count={}, says=told)
+        self.assertEqual([r["checked_rate"] for r in got["rates"]], [54.0, 0])
+
     def test_a_first_rate_is_held_against_the_others_of_its_record(self):
         got = self.go([("24K", 7.25, 0), ("22K", 66.4, 0)], last={})
         self.assertEqual(got["problems"], ["24K has no rate from an earlier day to compare 7.25 with. It is about a tenth of 72.44, which this record's 22K rate makes it.",
