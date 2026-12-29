@@ -92,6 +92,15 @@
      "description": "The customer's mobile from their contact: where the till kept no phone, call this one."
     },
     {
+     "fieldname": "said_no",
+     "fieldtype": "Data",
+     "label": "Said no to",
+     "read_only": 1,
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "The channels on which the customer withdrew Repeat purchase reminders in Consent, looked at each hour while the record is due. With Phone call here, do not call. Blank is not a yes: the customer may never have been asked."
+    },
+    {
      "fieldname": "item",
      "fieldtype": "Link",
      "label": "Item",
@@ -116,7 +125,7 @@
      "label": "Store",
      "read_only": 1,
      "options": "Warehouse",
-     "in_list_view": 1,
+     "in_list_view": 0,
      "in_standard_filter": 1,
      "columns": 2,
      "description": "The store of the customer's last sale of the item: a sale at another store moves it there."
@@ -189,20 +198,6 @@
      "label": "Closed because",
      "read_only": 1,
      "options": "\nLapsed\nReturned\nOrder changed\nWalk-in customer"
-    },
-    {
-     "fieldname": "sec_consent",
-     "fieldtype": "Section Break",
-     "label": "Consent"
-    },
-    {
-     "fieldname": "said_no",
-     "fieldtype": "Data",
-     "label": "Said no to",
-     "read_only": 1,
-     "in_list_view": 1,
-     "columns": 1,
-     "description": "The channels on which the customer withdrew Repeat purchase reminders in Consent, looked at each hour while the record is due. With Phone call here, do not call. Blank is not a yes: the customer may never have been asked."
     },
     {
      "fieldname": "checked_move",

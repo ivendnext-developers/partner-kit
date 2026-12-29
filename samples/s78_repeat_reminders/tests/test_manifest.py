@@ -93,7 +93,8 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((mark["fieldname"], mark["fieldtype"], mark["hidden"], mark["read_only"], mark["no_copy"]),
                          (rpt.MARK, "Data", 1, 1, 1))
         listed = [x["fieldname"] for x in f if x.get("in_list_view")]
-        self.assertEqual(listed, ["phone", "item_name", "store", "due_on", rpt.SAID_NO])
+        self.assertEqual(listed, ["phone", rpt.SAID_NO, "item_name", "due_on"])       # one more is cut off at the edge of a 1440 screen
+        self.assertEqual(next(x for x in f if x["fieldname"] == "store")["in_standard_filter"], 1)
         self.assertEqual([x.get("in_list_view") for x in f if x["fieldname"] in ("customer", "item")], [0, 0])
 
 

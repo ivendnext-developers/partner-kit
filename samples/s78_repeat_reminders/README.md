@@ -117,7 +117,7 @@ The app's prefix is a setting (`RPT_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.5.0
 
-- **The due list says who said no.** Staff ring customers from it, and nothing on it showed that one had withdrawn. *Said no to* names the channels, *Phone call* first (`rpt.said_no`, `Service.say_no`), on each record that is due or at a step the retailer added. When Consent cannot be read, it is left as it stands. An update adds the column and asks for nothing new.
+- **The due list says who said no.** Staff ring customers from it, and nothing on it showed that one had withdrawn. *Said no to* names the channels, *Phone call* first (`rpt.said_no`, `Service.say_no`), on each record that is due or at a step the retailer added. When Consent cannot be read, it is left as it stands. The column stands beside *Phone*. *Store* is no longer a column, only a filter above the list: with both, the last column was cut off on a 1440-pixel screen. On an updated 26.12.0 site the column comes last and is seen whole. An update asks for nothing new.
 - **A disabled customer gets no record, so an erased one does not come back.** Each pass reads the sales again from a week before the newest, so a record deleted for an erased customer was made again within the hour, with the customer and the item. A record they still have is not started again by a late sale, and one still *Waiting* does not turn *Due*. This needs the service alone: a site not updated has it too.
 
 ### 0.4.0
