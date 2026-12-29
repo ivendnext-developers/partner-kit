@@ -94,6 +94,12 @@ The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.3.1
+
+- **A pass takes less time at a chain with a long history.** Units that the tills sold and that are not booked yet were looked for in every sale ever rung; now in the last 14 days alone. Goods paid for and not collected count however old.
+- A sale that is still not booked after 14 days, because its day's close failed, no longer comes off the store's free stock. Finish that close and the stock record is right again.
+- The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
+
 ### 0.3.0
 
 - **An order is no longer called ready with another customer's goods.** Two causes, both since 0.1.0, both an e-mail to the store about units that are not free:
