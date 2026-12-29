@@ -47,8 +47,8 @@ ivn try
 ## Try it at the till
 
 - Sell a bottle of an item with a duty class.
-- In Desk, make a return for this store and month and press Work out the return; the bottle is under Sold.
-- Book a goods receipt for the store, then press Check and file as a Stock Manager: the return stays a draft and the message gives both figures. Press it again: it is Filed.
+- In Desk, make a return for this store that ends today and press Work out the return; the bottle is under Sold. Press Check and file as a Stock Manager: the period is not over, so nothing is filed and the message names tomorrow.
+- Make a second return that ends yesterday and work it out. Book a goods receipt for the store dated yesterday, then press Check and file: the return stays a draft and the message gives both figures. Press it again: it is Filed.
 - Close the till day when you are done.
 
 ## Versions
