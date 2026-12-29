@@ -123,7 +123,7 @@ The area manager finds the donations in the **Donation** list. (The **Donations*
 
 1. **Document States**, **Add row**: the new state, with **Only Allow Edit For** *Sales User*, as on *Receipt given*. Set **Update Field** *finished_as* and **Update Value** *Receipt given*, so that a receipt given before this version (0.3.0) is marked as it moves on.
 2. **Transitions**, **Add row**: from *Receipt given* to the new state, with an **Action** and the role that takes it. For a manager to cancel a receipt from there too, add a row for *Cancel* to *Cancelled*. **Save.**
-3. Then add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*, one state a line) and save it. The rule goes by the names of states. Without this line the form is closed, but a cell of the report, the list's **Edit**, an import or the API can still change the donation.
+3. Then add the state to the lock rule (**Retail Save Rule**, *From these workflow states on*, one state a line) and save it. The rule goes by the names of states. Without this line the form is closed, but a cell of the report, the list's **Edit**, an import or the API can still change the donation. An update that changes the rule, as 0.4.0 does, writes its states again: add yours once more after it.
 
 Add no state after *Cancelled*: today's count goes by that state. (An update refuses a number card whose filters changed. To change a count, ship it under a new name and put that one on the page.) A donation at the check has no *Cancel*: reject it first. A step back from the check goes to *Received*, which clears the mark.
 
@@ -141,11 +141,11 @@ Add no state after *Cancelled*: today's count goes by that state. (An update ref
 - **The letter head is chosen in the print window**, as before: a donation does not yet carry its own company's letter head, nor a heading that follows it (on release 26.12.0 an update cannot add a field that reads a field the same update adds to Company or Letter Head; from release 27.1.0 it can, so this is a version you can build).
 - **On release 26.12.0 an update keeps the form's old order:** it leaves an installed form's fields where they are and adds new ones at the end, so on a site updated there the donor is not first (a fresh install has it first). From release 27.1.0 an update lays the form in the manifest's order.
 - **The donation is written in Desk**, at the donation door; a till key that takes it at the till is your version to build.
-- **Some fields stay editable** after the receipt: the donor's phone, the e-mails and the notes. The receipt prints none of them. The customer's e-mail follows the customer.
+- **Some fields stay editable** after the receipt: the donor's phone, the e-mails and the notes. The receipt prints none of them. The customer's e-mail follows the customer, at the next save.
 - **A duplicate copies the donation.** When you duplicate a Material Receipt, clear its Donation on the copy (a manifest's field cannot carry `no_copy`).
 - **The link goes one way.** The stock entry names the donation, but the donation does not list its stock entries (a manifest's link may only list the app's records under a retailer's record). Filter the Stock Entry list by **Donation**.
 - **Desk shows the prefix** on the states and buttons (*PP DON Give receipt*).
 - **Before removing the app,** delete the retailer's Notifications on the donation.
-- **A customer's name corrected before the receipt is given** does not reach the donation by itself: clear **Customer** on the form and choose it again. Change a customer on the form, not in the list's **Edit** or through the API, which leave the first name standing.
-- **A receipt that was given keeps the name of a customer who was erased since.** It is the charity's record of what it gave. When the retailer no longer needs it, a **System Manager** deletes the donation.
+- **A customer's name corrected before the receipt is given** does not reach the donation by itself: clear **Customer** on the form and choose it again. Change a customer on the form: through the API, send `customer_name` empty with the new `customer`, or the first name stands.
+- **A donation keeps the name of a customer who was erased since,** at every step. On a receipt that was given it is the charity's record. On a donation still at *Received*, clear **Customer** to take the name off: **Give receipt** would print it. When the retailer no longer needs a donation, a **System Manager** deletes it, once no stock entry names it (clear **Donation** there first).
 - **The donor's details are personal data** the retailer keeps under its policy. Uninstalling removes the donations and the Stock Entry field; the install's export keeps a copy.

@@ -242,7 +242,7 @@ class Service:
             return None
 
     def disabled(self, door, sales: list, t0: float) -> set | None:
-        """The customers of these sales who are disabled now, as an erased one is: asked of the sales by their customer's
+        """The customers of these sales (to today: a changed order stands on its last version) who are disabled now, as an erased one is: asked of the sales by their customer's
         *Disabled*, so only a name comes back. None on a site whose app has no *Select* on Customer yet (not updated to 1.4.0)."""
         try:
             return {r["customer"] for r in door.rows("POS Invoice", ["customer"], [*sales, ["customer.disabled", "=", 1]], timeout=self.left(t0))}
@@ -269,7 +269,7 @@ class Service:
                               timeout=self.left(t0)),
             lambda: door.rows("POS Profile", ["name", "customer"], [], timeout=self.left(t0)),
             lambda: self.store_walk_ins(door, t0),
-            lambda: self.disabled(door, ours + days, t0),
+            lambda: self.disabled(door, ours + [since], t0),
             lambda: door.rows("Customer Group", ["name", "lft", "rgt"], [], timeout=self.left(t0)) if rules.groups else None,
             *[lambda f=f: door.rows("POS Invoice", SALE_FIELDS, ours + days + f, timeout=self.left(t0)) for f in till_lists]])
         sales = [s for part in parts for s in part]

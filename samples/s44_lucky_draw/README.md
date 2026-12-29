@@ -63,8 +63,8 @@ If you run the service yourself, it checks the call with the secret the install 
 
 ### 1.4.0
 
-- **A disabled customer has no entry and cannot win.** The service counted every named customer, one the retailer had switched off (**Disabled** on the customer) or erased included, and drew them: an erased winner reads *Erased* and nobody can call them. Now the customers who are disabled when the button is pressed are left out, and the answer says so: *"Drew 3 winners from 9 entries. 3 disabled customers' 10 entries are left out."* The campaign keeps how many in **Customers left out**.
-- **A draw already made is not touched,** and **Count entries** still finds the same sales in it when a customer is disabled later. The fingerprint is of every sale's entries, and an entry keeps its number: only the pool of the draw is smaller (`taking_part` and `draw` in `draw.py`).
+- **A disabled customer has no entry and cannot win.** The service counted every named customer, one the retailer had switched off (**Disabled** on the customer) or erased included, and drew them: an erased winner reads *Erased* and nobody can call them. Now the customers who are disabled when the button is pressed are left out, and the answer says so: *"Drew 3 winners from 9 entries. Left out: 10 entries of 3 customers marked Disabled."* The campaign keeps how many in **Customers left out**.
+- **A draw already made is not touched,** and **Count entries** still finds the same sales in it when a customer is disabled later. The fingerprint is of every sale's entries, and an entry keeps its number, so a drawn number can be higher than the entries drawn from: only the pool of the draw is smaller (`taking_part` and `draw` in `draw.py`).
 - **One new right, *Select* on Customer,** so the retailer agrees once, at the update. The service asks for the campaign's sales by a field of their customer (`["customer.disabled", "=", 1]`, `disabled` in `service/app.py`): only names come back, no phone and no e-mail. On a site not updated the count is as before.
 - Manifest 0.5.0. In a copy, take `draw.py` and `service/app.py` again, and add the field and the right to your manifest.
 

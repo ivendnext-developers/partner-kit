@@ -334,12 +334,11 @@ def draw_from(end: datetime.date) -> str:
 
 
 def left_out(entries, off: set[str]) -> str:
-    """What the disabled customers' sales would have given, in words, or nothing."""
+    """What the sales of the customers marked *Disabled* would have given, in words, or nothing."""
     _, customers, n = _stats([e for e in entries if e[1] in off])
     if not n:
         return ""
-    who = "1 disabled customer's" if customers == 1 else f"{customers:,} disabled customers'"
-    return f" {who} {_n(n, 'entry is', 'entries are')} left out."
+    return f" Left out: {_n(n, 'entry', 'entries')} of {_n(customers, 'customer', 'customers')} marked Disabled."
 
 
 def count_answer(entries, draw_day_of: datetime.date | None = None, off: set[str] = frozenset()) -> dict:
@@ -349,7 +348,7 @@ def count_answer(entries, draw_day_of: datetime.date | None = None, off: set[str
     left = left_out(entries, off)
     after = draw_from(draw_day_of) if draw_day_of else ""
     if not n and left:
-        return message("No entries yet." + left + after, "info", refresh=True)
+        return message("No entries." + left + after, "info", refresh=True)
     if not n:
         return message("No entries yet: no sale in the campaign's days, tills and customer groups reaches the spend for "
                        "one entry. A sale with no customer named on it is never an entry." + after, "info", refresh=True)

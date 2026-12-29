@@ -248,10 +248,10 @@ class ServiceTest(unittest.TestCase):
         theirs = whole - t.c["entries_counted"]
         self.assertGreater(theirs, 1)
         self.assertEqual((t.c["customers_left_out"], t.c["customers_counted"]), (1, 2))
-        self.assertIn(f" 1 disabled customer's {theirs} entries are left out.", out["message"]["body"])
+        self.assertIn(f" Left out: {theirs} entries of 1 customer marked Disabled.", out["message"]["body"])
         self.assertEqual(t.c["count_fingerprint"], mark)        # it names the sales, whoever is disabled
         t.off = {"C1", "C5"}
-        self.assertIn(" 2 disabled customers' ", self.press(self.service(t), "count")["message"]["body"])
+        self.assertIn(" of 2 customers marked Disabled.", self.press(self.service(t), "count")["message"]["body"])
 
     def test_s2f_a_disabled_customer_is_never_drawn_and_every_number_names_the_same_sale(self):
         full = FakeTenant(campaign(winners=3))
@@ -265,7 +265,7 @@ class ServiceTest(unittest.TestCase):
             self.assertEqual({r["customer"]: (r["entry_no"], r["sale"]) for r in t.c["results"]}, {c: v for c, v in numbers.items() if c != gone})
             self.assertEqual((t.c["draw_fingerprint"], t.c["customers_left_out"]), (full.c["draw_fingerprint"], 1))
             self.assertEqual(t.c["draw_entries"], t.c["entries_counted"])
-            self.assertIn("Drew 2 winners from %d entries. 1 disabled customer's" % t.c["draw_entries"], out["message"]["body"])
+            self.assertIn("Drew 2 winners from %d entries. Left out: " % t.c["draw_entries"], out["message"]["body"])
             self.assertIn("Only 2 customers have entries", out["message"]["body"])
 
     def test_s2g_a_draw_already_made_is_not_touched_by_a_customer_disabled_later(self):
@@ -278,6 +278,12 @@ class ServiceTest(unittest.TestCase):
         self.assertIn("Already drawn", self.press(svc, "draw")["message"]["body"])
         self.assertEqual(t.c, drawn)
 
+    def test_s2k_a_changed_orders_customer_is_looked_for_to_today(self):
+        t = FakeTenant()
+        self.press(self.service(t), "count")
+        (_, fields, filters), = [r for r in t.reads if ["customer.disabled", "=", 1] in r[2]]
+        self.assertEqual((fields, filters), (["customer"], [["docstatus", "=", 1], ["is_return", "=", 0], ["company", "=", "PP Co"], ["posting_date", ">=", "2026-10-01"], ["customer.disabled", "=", 1]]))
+
     def test_s2h_a_site_not_updated_counts_every_customer_and_is_sent_no_new_field(self):
         t = FakeTenant()
         t.off = None
@@ -289,7 +295,7 @@ class ServiceTest(unittest.TestCase):
         t = FakeTenant()
         t.off = {"C1", "C5", "C6"}
         out = self.press(self.service(t), "draw")
-        self.assertEqual(out["message"]["body"], "No entries yet. 3 disabled customers' 9 entries are left out.")
+        self.assertEqual(out["message"]["body"], "No entries. Left out: 9 entries of 3 customers marked Disabled.")
         self.assertEqual(t.writes, [])
 
     def test_s2j_who_is_disabled_cannot_be_read_stops_the_press(self):
