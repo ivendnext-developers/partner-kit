@@ -60,7 +60,7 @@ class Story(Base):
         name = name or f"BANK-{n}"
         day = self.s.own[cof.SAFE][f"SAFE-{n}"]
         b = self.s.record(cof.BANK, name, store=day["store"], safe_day=day["name"], workflow_state=cof.B_PREP, handed_over_on=date(n if made is None else made),
-                          creation=f"{date(n if made is None else made)} 21:00:00", notes=[{"value": 1.0, "denomination": "1", "count": amount}])
+                          creation=f"{date(n if made is None else made)} 21:00:00", handed_over_at="20:58:07", notes=[{"value": 1.0, "denomination": "1", "count": amount}])
         b[cof.MARK] = None
         self.press("banking", name)
         self.stamp(b, n if made is None else made)
@@ -279,6 +279,19 @@ class Collected(Story):
         self.assertEqual((sat["difference"], sat["bank_now"]), (0.0, 1500.0))
         self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
 
+    def test_c16_made_and_taken_on_one_day_and_recorded_the_next(self):
+        """Friday's bag made on Saturday at 9:30 and taken at 10:05; *Hand over* is chosen on Sunday, then Saturday is worked
+        out: its count is without the bag."""
+        for made_at, taken_at in (("09:30:00", "10:05:00"), ("08:30:00", "9:05:00")):
+            self.setUp()
+            self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+            self.safe_day(0, 3000.0, opening=1000.0)
+            self.bag(0, 2000, made=1).update(creation=f"{date(1)} {made_at}", handed_over_at=taken_at)
+            self.crew("BANK-0", 2)
+            sat = self.safe_day(1, 2500.0)
+            self.assertEqual((sat["difference"], self.out(sat)), (0.0, [("BANK-0", 2000.0)]))
+            self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
+
     def test_c11_a_wrong_older_date_somebody_typed(self):
         self.weekend()
         self.crew("BANK-0", 3, on=1)
@@ -309,7 +322,7 @@ class Collected(Story):
     def test_c13_a_short_safe_with_a_bag_in_it_asks_after_the_crew_first(self):
         self.weekend()
         self.safe_day(3, 4500.0, close=False)
-        self.assertIn("short by 2,000.00. 2,000.00 is bagged: if the crew took a bag, first hand over its banking. Fill in", self.said)
+        self.assertIn("short by 2,000.00. 2,000.00 is bagged: if the crew took a bag, set the day and time on its banking and hand it over. Fill in", self.said)
 
     def test_c14_bags_made_after_their_safe_days_closed(self):
         """Monday morning, all three safe days closed: each banking is for its own day's money."""

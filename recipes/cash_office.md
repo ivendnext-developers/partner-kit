@@ -105,7 +105,7 @@ Some chains ask a cashier to make up a shortage above a small amount the store f
 
 ## The banking
 
-The *Expected* comes from a closed safe day: its *To bank*, less what is in the bankings of earlier days, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* (in **Actions**) is offered once the banking is worked out and counted with no count changed since, the crew member's name, ID, the date and time and the signed receipt are in (the date starts at the day the banking is made: set it to the day the crew takes the money, since the receipt prints it), and a difference has a reason.
+The *Expected* comes from a closed safe day: its *To bank*, less what is in the bankings of earlier days, less the store's other bankings of that day that are not canceled. The notes and coins are those of the cash method (*Currency Denomination* on its Mode of Payment), largest first, each keeping a count already typed. A Banking is made once its safe day is closed: a rule refuses one on an open safe day at its first save, in words. The receipt is the Banking's default print. *Hand over* (in **Actions**) is offered once the banking is worked out and counted with no count changed since, the crew member's name, ID, the date and time and the signed receipt are in (both start at the moment the banking is made: set them to when the crew takes the money, since the receipt prints them), and a difference has a reason.
 
 ## Cash audits
 

@@ -26,7 +26,7 @@ what went out, read from the store's records dated from that closed day's date t
   - *Banking* (out): each banking of the store handed over that no safe day has counted out yet, whatever day its
     *Handed over on* names up to this one (``bankings_of``); one that still waits for the crew has a line with no amount;
   - the clerk's own lines (*Petty cash*, *Other in*, *Other out*): kept as typed.
-The cash method is the one whose Mode of Payment type is *Cash*. Every other method of the closes is shown in **Method
+The cash method is the one whose Mode of Payment type is *Cash*. Every other method of the closes is shown in *Method
 totals* and never counted in the safe, and so is cash in another currency than the store's (``other_cash``). Amounts are rounded to the cent, half up.
 
 **A shortage kept as owed** (0.6), only for a store that ticked *Keep shortages as owed*: a new review also says what would
@@ -187,12 +187,19 @@ def held_in(rows: list[dict]) -> dict[tuple, set]:
 
 
 def taken_on(b: dict, since: str, seen: set) -> str:
-    """The day the crew took a handed-over banking. *Handed over on* starts at the day the banking was made: left at that, or
-    before a safe day whose count still held the bag, it is wrong, and the day *Hand over* was saved stands for it."""
-    on, saved = str(b.get("handed_over_on") or "")[:10], str(b.get("modified") or "")[:10]
-    if b.get("workflow_state") == B_HANDED and saved > on and (on == str(b.get("creation") or "")[:10] or (b.get("name") in seen and on < since)):
+    """The day the crew took a handed-over banking. *Handed over on* and *Time* start at the moment the banking was made: left
+    at that, or before a safe day whose count still held the bag, the date is wrong, and the day *Hand over* was saved stands
+    for it. A time later than the making was typed, so its date holds: a bag made and taken on one day, recorded the next."""
+    on, saved, made = str(b.get("handed_over_on") or "")[:10], str(b.get("modified") or "")[:10], str(b.get("creation") or "")
+    left = on == made[:10] and _clock(b.get("handed_over_at")) <= made[11:19]
+    if b.get("workflow_state") == B_HANDED and saved > on and (left or (b.get("name") in seen and on < since)):
         return saved
     return on
+
+
+def _clock(v) -> str:
+    """A time as the site sends it (*9:05:00*, with no leading 0), to compare."""
+    return str(v or "").split(".")[0].rjust(8, "0")
 
 
 def bankings_of(bankings: list[dict], day: str, later: set, since: str, date: str, saved: str, seen: set, held: dict) -> tuple[list, list]:
@@ -835,7 +842,7 @@ def worked_words(out: dict, counted, close: bool = False, doc: dict | None = Non
         bank = (f"To bank now {_amt(out['bank_now'])} ({_amt(out['waiting'])} is bagged already)" if SINCE_0_7 in doc
                 else f"{bank} ({_amt(out['waiting'])} of it is bagged already)")
         if d < 0:                    # the usual cause: the crew took a bag and nobody chose Hand over
-            bank = f"{_amt(out['waiting'])} is bagged: if the crew took a bag, first hand over its banking"
+            bank = f"{_amt(out['waiting'])} is bagged: if the crew took a bag, set the day and time on its banking and hand it over"
     if doc is not None and SINCE_0_2 in doc:     # 0.2: Close is the workflow's step; say what it still needs
         need = []
         if d and not str(doc.get("difference_reason") or "").strip():

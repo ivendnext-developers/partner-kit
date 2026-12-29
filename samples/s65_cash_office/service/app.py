@@ -368,7 +368,7 @@ class Service:
             reviewed=lambda t: self._in(door, cof.REV, ["name", "close", "route", "workflow_state", "modified"],
                                         "close", close_names, t0),
             bankings=lambda t: door.rows(cof.BANK, ["name", "prepared", "deposit_reference", "workflow_state", "safe_day",
-                                                    "handed_over_on", "modified", "creation"] + mark, [["store", "=", store]],
+                                                    "handed_over_on", "handed_over_at", "modified", "creation"] + mark, [["store", "=", store]],
                                          order_by="creation desc", limit=BANKINGS, timeout=t),
             # by till day, never by date: a close may be cancelled and counted again days later, after another safe day closed
             cancelled=lambda t: self._in(door, "POS Closing Entry", ["name", "pos_opening_entry", "posting_date"], "pos_opening_entry",
@@ -533,7 +533,7 @@ class Service:
             t0,
             denoms=lambda t: self._in(door, "Currency Denomination", ["parent", "code", "description", "value"], "parent", cash, t0,
                                       parent="Mode of Payment"),
-            bankings=lambda t: door.rows(cof.BANK, ["name", "prepared", "workflow_state", "safe_day", "handed_over_on", "modified", "creation"]
+            bankings=lambda t: door.rows(cof.BANK, ["name", "prepared", "workflow_state", "safe_day", "handed_over_on", "handed_over_at", "modified", "creation"]
                                          + ([cof.MARK] if cof.SINCE_0_4 in day else []), [["store", "=", store], ["safe_day", "!=", day["name"]]],
                                          order_by="creation desc", limit=BANKINGS, timeout=t),
             later=lambda t: door.rows(cof.SAFE, ["name"], [["store", "=", store], ["date", ">", date]], timeout=t),
