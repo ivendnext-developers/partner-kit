@@ -42,6 +42,7 @@ class Shop:
     def __init__(self):
         self.invoices, self.so, self.items, self.bins, self.unbooked = [], [], {"PHONE", "CASE"}, {}, {}
         self.reserved, self.later = {}, {}
+        self.sold_on = {}                  # the day of a sale not booked yet (else today's)
         self.parts = {}                    # a set's parts paid for and to be collected, its sale booked
         self.steps = dict(STEPS)           # the workflow, as the retailer has it
         self.lines, self.n, self.tells, self.calls, self.refuse = {}, 0, {"Store A": "mgr@a"}, [], set()
@@ -78,10 +79,13 @@ class Shop:
             return [{"name": k, wfs.field("tell"): v} for k, v in self.tells.items()]
         if doctype == "POS Invoice" and any("item_code" in f for f in fields):       # held_by_tills' four reads
             booked = ["POS Invoice Item", "transaction_mode", "=", "FulFillment"] in filters
+            back_to = next((f[2] for f in filters if f[0] == "posting_date"), "")
+            assert not (booked and back_to), "goods paid for and not collected count however old"
             if any("Packed Item" in f for f in fields):
                 return [{"item_code": i, "warehouse": w, "qty": q, "of_line": "r", "line": "r"}
                         for (i, w), q in self.parts.items() if booked]
-            return [{"item_code": i, "warehouse": w, "qty": q} for (i, w), q in (self.later if booked else self.unbooked).items()]
+            return [{"item_code": i, "warehouse": w, "qty": q} for (i, w), q in (self.later if booked else self.unbooked).items()
+                    if booked or self.sold_on.get((i, w), "9999") >= back_to]
         if doctype == "POS Invoice":
             self.since = [f for f in filters if f[0] == "posting_date"][0][2]
             return list(self.invoices)
@@ -166,6 +170,18 @@ class PassTest(unittest.TestCase):
         self.shop.unbooked[("PHONE", "Store A")] = 1                       # sold over the counter, day not closed
         self.svc.pass_site(self.shop)
         self.assertEqual(self.state()["workflow_state"], wfs.WAITING)
+
+    def test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone(self):
+        """S74's and S35's rule: in every sale ever rung, a best-seller's read holds up the pass. ``NOW`` is 16 December 2025."""
+        self.shop.order("SO1", "r1", "PHONE", 1, inv="PI1")
+        self.svc.pass_site(self.shop)
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.shop.unbooked[("PHONE", "Store A")], self.shop.sold_on[("PHONE", "Store A")] = 1, "2025-12-02"
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.state()["workflow_state"], wfs.WAITING)
+        self.shop.sold_on[("PHONE", "Store A")] = "2025-12-01"             # a close that failed, not a day still open
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.state()["workflow_state"], wfs.IN_STOCK)
 
     def test_the_first_pass_reads_ninety_days_and_later_ones_from_the_newest_order(self):
         self.svc.pass_site(self.shop)
@@ -257,6 +273,18 @@ class PassTest(unittest.TestCase):
         for name in ("held_by_tills", "_chunks"):
             text = theirs[theirs.index(f"def {name}("):].split("\n\n\n", 1)[0]
             self.assertIn(text + "\n\n\n", ours, name)
+        # and how far back a sale not booked is looked for: one rule in S35, S73 and S74
+        copies = {"S35": theirs, "S73": ours}
+        third = os.path.join(SAMPLE, "..", "s74_lost_sales", "service", "app.py")
+        if os.path.exists(third):
+            with open(third, encoding="utf-8") as f:
+                copies["S74"] = f.read()
+        for name, text in copies.items():
+            for rule in ('\nNOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14\n',
+                         '        lately = ["posting_date", ">=", ', "datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]\n",
+                         "        def till_rows(doctype, fields, filters, **more):\n",
+                         "(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), "):
+                self.assertEqual(text.count(rule), 1, (name, rule))
 
 
 class AddressTest(unittest.TestCase):
