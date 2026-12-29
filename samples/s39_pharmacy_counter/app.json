@@ -1,6 +1,6 @@
 {
  "app": "pharmacy-counter-rules",
- "version": "1.4.5",
+ "version": "1.4.6",
  "port": 8080,
  "health": "/health",
  "size": "small",
