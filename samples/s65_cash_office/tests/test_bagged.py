@@ -29,12 +29,13 @@ class Story(Base):
     def setUp(self):
         self.s = FakeShop()
         self.svc = app.Service({f"PP_{k.upper()}_SECRET": f"{k}-secret" for k in app.KEYS}, self.s)
-        self.clock = 0
+        self.clock, self.now = 0, 0
 
-    def stamp(self, rec):
-        """The site's own time on a save: later than every save before it."""
+    def stamp(self, rec, n=None):
+        """The site's own time on a save, on day ``n`` of the story (the day it is at): later than every save before it."""
+        self.now = max(self.now, self.now if n is None else n)
         self.clock += 1
-        rec["modified"] = f"2026-12-29 10:{self.clock // 60:02d}:{self.clock % 60:02d}.000000"
+        rec["modified"] = f"{date(self.now)} 10:{self.clock // 60:02d}:{self.clock % 60:02d}.000000"
 
     def till(self, n, takings, profile="Till 1", close=True):
         got = {"Cash": (500.0 + takings, 500.0 + takings)} if close else None
@@ -52,25 +53,26 @@ class Story(Base):
         self.said = out["message"]["body"]
         if close:
             d.update(workflow_state=cof.S_CLOSED, finished_as=cof.DAY_DONE)
-        self.stamp(d)
+        self.stamp(d, n)
         return d
 
     def bag(self, n, amount, made=None, name=None):
         name = name or f"BANK-{n}"
         day = self.s.own[cof.SAFE][f"SAFE-{n}"]
         b = self.s.record(cof.BANK, name, store=day["store"], safe_day=day["name"], workflow_state=cof.B_PREP, handed_over_on=date(n if made is None else made),
-                          creation=f"2026-12-29 {len(self.s.own.get(cof.BANK, {})):05d}", notes=[{"value": 1.0, "denomination": "1", "count": amount}])
+                          creation=f"{date(n if made is None else made)} 21:00:00", notes=[{"value": 1.0, "denomination": "1", "count": amount}])
         b[cof.MARK] = None
         self.press("banking", name)
-        self.stamp(b)
+        self.stamp(b, n if made is None else made)
         return b
 
-    def crew(self, name, on=None):
+    def crew(self, name, when, on=None):
+        """The crew takes it on day ``when``, and *Hand over* is chosen then; ``on``: the date typed, else left as it was."""
         b = self.s.own[cof.BANK][name]
         if on is not None:
             b["handed_over_on"] = date(on)
         b.update(workflow_state=cof.B_HANDED, finished_as=cof.BANK_GONE)
-        self.stamp(b)
+        self.stamp(b, when)
 
     def reopen(self, name):
         b = self.s.own[cof.BANK][name]
@@ -93,7 +95,7 @@ class Bagged(Story):
         sat = self.safe_day(1, 4500.0)
         self.assertEqual((sat["difference"], sat["waiting"], sat["bank_now"]), (0.0, 2000.0, 1500.0))
         self.assertEqual(sat["to_bank"], 3500.0)             # the close step's own sum: counted less the float
-        self.assertEqual(self.rows_waiting(sat), [("BANK-0", "2,000.00 waits for the crew")])
+        self.assertEqual(self.rows_waiting(sat), [("BANK-0", "2,000.00 waits for the crew (BANK-0)")])
         self.assertIn("To bank now 1,500.00 (2,000.00 is bagged already).", self.said)
         self.assertIn("2,000.00 is bagged and waits for the crew.", sat["summary"])
         self.assertNotIn("1 banking", sat["summary"])        # it did not go out
@@ -119,7 +121,7 @@ class Bagged(Story):
             self.till(n, t)
         for n, (counted, now, gone) in enumerate(hand):
             for b in gone:
-                self.crew(b)
+                self.crew(b, n)
             d = self.safe_day(n, float(counted), opening=1000.0 if n == 0 else None)
             self.assertEqual((d["difference"], d["bank_now"], sorted(s for s, _ in self.out(d))), (0.0, float(now), gone), date(n))
             self.assertEqual(self.bag(n, now)["difference"], 0.0)
@@ -137,7 +139,7 @@ class Bagged(Story):
         b = self.bag(0, 2000)
         b["workflow_state"] = "Area manager checked"
         self.assertEqual(self.safe_day(1, 4500.0)["waiting"], 2000.0)
-        self.crew("BANK-0")
+        self.crew("BANK-0", 2)
         b["workflow_state"] = "Bank confirmed"
         sun = self.safe_day(2, 3300.0)
         self.assertEqual((sun["difference"], sun["waiting"], self.out(sun)), (0.0, 0.0, [("BANK-0", 2000.0)]))
@@ -155,7 +157,7 @@ class NotYetUpdated(Story):
         self.assertEqual(sat["to_bank"], 3500.0)
         self.assertFalse({"waiting", "bank_now"} & set(sat))
         self.assertIn("To bank 3,500.00 (2,000.00 of it is bagged already).", self.said)
-        self.assertEqual(self.bag(1, 1500)["expected"], 3500.0)
+        self.assertEqual(self.bag(1, 1500)["expected"], 1500.0)                       # the banking needs no new field
 
     def test_u2_and_its_banking_goes_out_once_whatever_its_date(self):
         for n, t in enumerate((2000, 1500, 800, 1200)):
@@ -163,7 +165,7 @@ class NotYetUpdated(Story):
         self.safe_day(0, 3000.0, opening=1000.0)
         self.bag(0, 2000)
         self.safe_day(1, 4500.0), self.safe_day(2, 5300.0)
-        self.crew("BANK-0")
+        self.crew("BANK-0", 3)
         mon = self.safe_day(3, 4500.0)
         self.assertEqual((mon["difference"], self.out(mon)), (0.0, [("BANK-0", 2000.0)]))
 
@@ -179,7 +181,7 @@ class Collected(Story):
 
     def test_c1_the_date_left_as_it_was(self):
         self.weekend()
-        self.crew("BANK-0")
+        self.crew("BANK-0", 3)
         mon = self.safe_day(3, 4500.0)
         self.assertEqual((mon["expected"], mon["difference"], self.out(mon)), (4500.0, 0.0, [("BANK-0", 2000.0)]))
         tue = self.safe_day(4, 5200.0)
@@ -187,21 +189,21 @@ class Collected(Story):
 
     def test_c2_the_date_put_right_after_a_safe_day_counted_it(self):
         self.weekend()
-        self.crew("BANK-0", on=3)
+        self.crew("BANK-0", 3, on=3)
         self.safe_day(3, 4500.0)
         self.reopen("BANK-0")
         tue = self.safe_day(4, 5200.0, close=False)
         self.assertEqual((tue["difference"], tue["waiting"]), (0.0, 0.0))            # open for a correction: the money is gone
-        self.crew("BANK-0", on=4)
+        self.crew("BANK-0", 4, on=4)
         tue = self.safe_day(4, 5200.0)
         self.assertEqual((tue["difference"], self.out(tue)), (0.0, []))
 
     def test_c3_a_date_after_the_safe_day_is_still_in_the_safe(self):
         """Monday's safe day worked out on Tuesday, after the crew came that morning."""
         self.weekend()
-        self.crew("BANK-0", on=4)
+        self.crew("BANK-0", 4, on=4)
         mon = self.safe_day(3, 6500.0)
-        self.assertEqual((mon["difference"], mon["waiting"], self.rows_waiting(mon)), (0.0, 2000.0, [("BANK-0", "2,000.00 handed over after this day")]))
+        self.assertEqual((mon["difference"], mon["waiting"], self.rows_waiting(mon)), (0.0, 2000.0, [("BANK-0", "2,000.00 handed over after this day (BANK-0)")]))
         tue = self.safe_day(4, 5200.0)
         self.assertEqual((tue["difference"], self.out(tue)), (0.0, [("BANK-0", 2000.0)]))
 
@@ -209,7 +211,7 @@ class Collected(Story):
         """The area manager checks Sunday's closed day on Monday afternoon: it was saved after the crew came, and its lines
         still say the bag was in its count."""
         self.weekend()
-        self.crew("BANK-0")
+        self.crew("BANK-0", 3)
         sun = self.s.own[cof.SAFE]["SAFE-2"]
         sun["workflow_state"] = "Area manager checked"
         self.stamp(sun)
@@ -222,14 +224,14 @@ class Collected(Story):
         for n in (1, 2):
             d = self.s.own[cof.SAFE][f"SAFE-{n}"]
             d["lines"] = [x for x in d["lines"] if x["source_row"] != cof.WAITS]
-        self.crew("BANK-0")
+        self.crew("BANK-0", 3)
         mon = self.safe_day(3, 4500.0)
         self.assertEqual((mon["difference"], self.out(mon)), (0.0, [("BANK-0", 2000.0)]))
 
     def test_c6_before_the_update_one_a_day_closed_short_by_is_never_taken_out_again(self):
         """Monday closed short by the bag on the version before, with a reason: its count is without the money."""
         self.weekend()
-        self.crew("BANK-0")
+        self.crew("BANK-0", 3)
         mon = self.safe_day(3, 4500.0)
         mon["lines"] = [x for x in mon["lines"] if x["kind"] != cof.BANKING]
         tue = self.safe_day(4, 5200.0)
@@ -239,7 +241,7 @@ class Collected(Story):
         self.till(0, 2000), self.till(1, 1500)
         self.safe_day(0, 3000.0, opening=1000.0)
         self.bag(0, 2000)
-        self.crew("BANK-0")
+        self.crew("BANK-0", 0)
         fri = self.safe_day(0, 3000.0)                       # its own banking came after its count
         self.assertEqual((fri["difference"], fri["waiting"], fri["bank_now"], self.out(fri)), (0.0, 0.0, 2000.0, []))
         sat = self.safe_day(1, 2500.0)
@@ -248,11 +250,76 @@ class Collected(Story):
     def test_c8_an_older_safe_day_reopened_after_later_ones_closed(self):
         self.weekend()
         self.bag(1, 1500)
-        self.crew("BANK-0")
+        self.crew("BANK-0", 3)
         self.safe_day(3, 4500.0)
         self.bag(3, 1200)                                    # Monday's own, waiting: no part of what Saturday held
         sat = self.safe_day(1, 4500.0)                       # Monday counted Friday's bag out; Saturday's own is its own
         self.assertEqual((sat["difference"], sat["waiting"], sat["bank_now"], self.out(sat)), (0.0, 2000.0, 1500.0, []))
+
+    def test_c9_sunday_worked_out_on_monday_after_the_crew_came(self):
+        """Counted on Sunday night with the bag; the crew came on Monday morning, and nobody touched the date."""
+        for n, t in enumerate((2000, 1500, 800, 1200)):
+            self.till(n, t)
+        self.safe_day(0, 3000.0, opening=1000.0)
+        self.bag(0, 2000)
+        self.safe_day(1, 4500.0)
+        self.crew("BANK-0", 3)
+        sun = self.safe_day(2, 5300.0)
+        self.assertEqual((sun["difference"], sun["waiting"], sun["bank_now"], self.out(sun)), (0.0, 2000.0, 2300.0, []))
+        mon = self.safe_day(3, 4500.0)
+        self.assertEqual((mon["difference"], self.out(mon)), (0.0, [("BANK-0", 2000.0)]))
+
+    def test_c10_the_same_for_the_bag_of_the_day_before(self):
+        """Friday's bag collected on Sunday morning, then Saturday worked out."""
+        self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+        self.safe_day(0, 3000.0, opening=1000.0)
+        self.bag(0, 2000)
+        self.crew("BANK-0", 2)
+        sat = self.safe_day(1, 4500.0)
+        self.assertEqual((sat["difference"], sat["bank_now"]), (0.0, 1500.0))
+        self.assertEqual(self.safe_day(2, 3300.0)["difference"], 0.0)
+
+    def test_c11_a_wrong_older_date_somebody_typed(self):
+        self.weekend()
+        self.crew("BANK-0", 3, on=1)
+        mon = self.safe_day(3, 4500.0)
+        self.assertEqual((mon["difference"], self.out(mon)), (0.0, [("BANK-0", 2000.0)]))
+
+    def test_c15_nor_for_sunday_where_an_older_date_was_typed(self):
+        for n, t in enumerate((2000, 1500, 800)):
+            self.till(n, t)
+        self.safe_day(0, 3000.0, opening=1000.0)
+        self.bag(0, 2000, made=1)
+        self.safe_day(1, 4500.0)
+        self.crew("BANK-0", 3, on=0)                         # typed Friday, and Saturday's count still held it
+        self.assertEqual(self.safe_day(2, 5300.0)["difference"], 0.0)
+
+    def test_c12_before_the_update_a_later_step_on_an_old_banking_changes_nothing(self):
+        """As in c6, and the retailer's own *Bank confirmed* is chosen the day after: the save is not a hand-over."""
+        self.weekend()
+        self.crew("BANK-0", 3)
+        mon = self.safe_day(3, 4500.0)
+        mon["lines"] = [x for x in mon["lines"] if x["kind"] != cof.BANKING]
+        b = self.s.own[cof.BANK]["BANK-0"]
+        b["workflow_state"] = "Bank confirmed"
+        self.stamp(b, 4)
+        tue = self.safe_day(4, 5200.0)
+        self.assertEqual((tue["difference"], self.out(tue)), (0.0, []))
+
+    def test_c13_a_short_safe_with_a_bag_in_it_asks_after_the_crew_first(self):
+        self.weekend()
+        self.safe_day(3, 4500.0, close=False)
+        self.assertIn("short by 2,000.00. 2,000.00 is bagged: if the crew took a bag, first hand over its banking. Fill in", self.said)
+
+    def test_c14_bags_made_after_their_safe_days_closed(self):
+        """Monday morning, all three safe days closed: each banking is for its own day's money."""
+        self.till(0, 2000), self.till(1, 1500), self.till(2, 800)
+        self.safe_day(0, 3000.0, opening=1000.0), self.safe_day(1, 4500.0), self.safe_day(2, 5300.0)
+        self.assertEqual([self.bag(n, t, made=3)["expected"] for n, t in ((0, 2000), (1, 1500), (2, 800))], [2000.0, 1500.0, 800.0])
+        self.s.own[cof.BANK]["BANK-1"].update(workflow_state=cof.B_CANC, finished_as=cof.BANK_CANC)
+        self.press("banking", "BANK-2")                      # Saturday's dropped: Sunday's has that money to bank too
+        self.assertEqual(self.s.own[cof.BANK]["BANK-2"]["expected"], 2300.0)
+        self.assertIn("Expected 2,300.00 (2,000.00 is bagged already); prepared 800.00", self.s.own[cof.BANK]["BANK-2"]["summary"])
 
 
 class CountedAgain(Story):
@@ -279,18 +346,21 @@ class CountedAgain(Story):
 
     def test_r2_before_its_safe_day_closed_it_is_that_days(self):
         """Counted again the next morning, before the clerk works Friday out: dated Saturday, and Friday's."""
-        self.till(0, 1990), self.till(1, 1500)
+        self.till(0, 1990), self.till(1, 1500), self.till(2, 800)
+        self.s.expenses.append({"name": "SEXP-1", "posting_date": date(0), "owner": "c", "expense_type": "Fuel", "amount": 40.0, "pos_opening_entry": "OPE-1-0", "docstatus": 1})
         self.again(0, 2000, on=1)
         fri = self.safe_day(0, 3000.0, opening=1000.0)
-        self.assertEqual((fri["difference"], [x["source"] for x in fri["lines"] if x["kind"] == cof.CLOSE]), (0.0, ["AGAIN"]))
+        self.assertEqual((fri["difference"], fri["till_expenses"], [x["source"] for x in fri["lines"] if x["kind"] == cof.CLOSE]), (0.0, 40.0, ["AGAIN"]))
         self.assertEqual(self.safe_day(1, 4500.0)["difference"], 0.0)
+        sun = self.safe_day(2, 5300.0)                       # it reads the closes dated from Saturday: Friday counted this one
+        self.assertEqual((sun["difference"], sun["till_expenses"]), (0.0, 0.0))
 
     def test_r3_its_safe_day_reopened_takes_the_new_count(self):
-        self.till(0, 1990), self.till(1, 1500)
+        self.till(0, 1990), self.till(1, 1500), self.till(2, 800)
         self.safe_day(0, 2990.0, opening=1000.0)
         self.again(0, 2000, on=1)
-        self.assertEqual(self.safe_day(0, 3000.0)["difference"], 0.0)
-        self.assertEqual(self.safe_day(1, 4500.0)["difference"], 0.0)
+        self.safe_day(1, 4490.0)
+        self.assertEqual([self.safe_day(n, c)["difference"] for n, c in ((0, 3000.0), (1, 4500.0), (2, 5300.0))], [0.0, 0.0, 0.0])
 
     def test_r4_a_late_first_close_is_still_the_next_days(self):
         self.till(0, 2000, close=False), self.till(1, 1500)
@@ -298,6 +368,13 @@ class CountedAgain(Story):
         self.s.shut("OPE-1-0", "LATE", "Till 1", date(1), {"Cash": (2500.0, 2500.0)})
         self.assertEqual(self.safe_day(0, 500.0)["difference"], 0.0)                 # dated after it, and no count of it was cancelled
         self.assertEqual(self.safe_day(1, 4500.0)["difference"], 0.0)
+
+    def test_r6_a_late_close_a_later_day_counted_is_not_added_to_its_own_day_reopened(self):
+        self.till(0, 2000, close=False), self.till(1, 1500)
+        self.safe_day(0, 500.0, opening=1000.0)
+        self.s.shut("OPE-1-0", "LATE", "Till 1", date(0), {"Cash": (2500.0, 2500.0)})
+        self.assertEqual(self.safe_day(1, 4500.0)["difference"], 0.0)
+        self.assertEqual(self.safe_day(0, 500.0)["difference"], 0.0)
 
     def test_r5_a_new_count_with_a_difference_still_has_its_review(self):
         self.till(0, 2000), self.till(1, 1500)
@@ -334,6 +411,15 @@ class SecondCurrency(Story):
         self.assertEqual((d["difference"], d["total_out"]), (0.0, 500.0))
         self.assertEqual([(m["mode_of_payment"], m["counted"], m["currency"]) for m in d["methods"]], [("Dollars", 150.0, "USD")])
 
+    def test_d5_the_banking_lists_the_stores_own_notes_alone(self):
+        self.till(0, 2000)
+        self.dollars(0)
+        self.s.denoms += [{"parent": "Dollars", "code": f"USD {v:g}", "description": f"USD {v:g}", "value": v} for v in (100.0, 2.0)]
+        self.safe_day(0, 3000.0, opening=1000.0)
+        notes = [(r["denomination"], r["value"]) for r in self.bag(0, 2000)["notes"]]
+        self.assertIn(("KES 100", 100.0), notes)
+        self.assertFalse([n for n in notes if "USD" in n[0]])
+
     def test_d2_a_second_cash_method_in_the_stores_money_is_in_the_safe(self):
         self.till(0, 2000)
         self.dollars(0, "Coins", "KES")
@@ -361,7 +447,10 @@ class Package(unittest.TestCase):
         self.day = {f["fieldname"]: f for d in self.m["doctypes"] if d["name"] == "PP COF Safe Day" for f in d["fields"]}
 
     def test_p1_the_form_shows_one_figure_to_bank(self):
-        self.assertEqual([self.day[f].get("depends_on") for f in ("to_bank", "waiting", "bank_now")], ["eval:doc.waiting==0 || doc.waiting==null", "waiting", "waiting"])
+        """And the bags have a section of their own: an update on release 26.12.0 puts new fields last on the form."""
+        self.assertEqual([self.day[f].get("depends_on") for f in ("to_bank", "sb_bags")], ["eval:doc.waiting==0 || doc.waiting==null", "waiting"])
+        order = list(self.day)
+        self.assertEqual(order[order.index("to_bank"):][:6], ["to_bank", "sb_bags", "waiting", "cb_bags", "bank_now", "sb_expenses"])
         self.assertTrue(all(self.day[f]["read_only"] for f in ("to_bank", "waiting", "bank_now")))
 
     def test_p2_the_close_step_asks_what_it_asked(self):

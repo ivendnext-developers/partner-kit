@@ -65,6 +65,7 @@ REV_ACC, REV_OWED, REV_PAID = "Accepted", "Owed", "Paid"      # 0.6: a review ke
 SINCE_0_7 = "waiting"                    # a safe day carrying this field is 0.7's: what is bagged and waits is off its *To bank*
 WAITS = "waiting"                        # the row name of a banking's line that waits for the crew: it moves nothing, and tells the
 #                                        next safe day that this one's count still held the bag
+AGAIN = "again"                          # the row name of a till close counted again, whose cash another safe day has: no amount either
 SKEW_S = 300                             # a request stamped further than this from our clock is refused (a replay window)
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -175,36 +176,53 @@ def other_cash(close_rows: list[dict], closes: list[dict], cash: set[str], curre
     return out
 
 
-def held_in(rows: list[dict]) -> dict[str, set]:
-    """{a banking or a till close: the safe days that counted it}, from their lines."""
-    out: dict[str, set] = {}
+def held_in(rows: list[dict]) -> dict[tuple, set]:
+    """{what a line counts (``key_of``): the safe days that counted it}. A line that only says something (``WAITS``,
+    ``AGAIN``) counts nothing."""
+    out: dict[tuple, set] = {}
     for r in rows:
-        if r.get("kind") in (BANKING, CLOSE) and r.get("source_row") != WAITS:
-            out.setdefault(r.get("source"), set()).add(r.get("name"))
+        if r.get("source") and r.get("source_row") not in (WAITS, AGAIN):
+            out.setdefault(key_of(r), set()).add(r.get("name"))
     return out
+
+
+def taken_on(b: dict, since: str, seen: set) -> str:
+    """The day the crew took a handed-over banking. *Handed over on* starts at the day the banking was made: left at that, or
+    before a safe day whose count still held the bag, it is wrong, and the day *Hand over* was saved stands for it."""
+    on, saved = str(b.get("handed_over_on") or "")[:10], str(b.get("modified") or "")[:10]
+    if b.get("workflow_state") == B_HANDED and saved > on and (on == str(b.get("creation") or "")[:10] or (b.get("name") in seen and on < since)):
+        return saved
+    return on
 
 
 def bankings_of(bankings: list[dict], day: str, later: set, since: str, date: str, saved: str, seen: set, held: dict) -> tuple[list, list]:
     """(the bankings that go out of the safe on this safe day, those that still wait in it) of the store's.
 
-    A banking goes out once, on the first safe day after the crew took it: one no other safe day has counted. Its date is
-    the day it was made unless the clerk changed it, so a date before ``since`` (the last closed safe day's) proves nothing:
-    it goes out here when that day's count still held it (``seen``: its lines say so) or it was handed over after that
-    day was closed (``saved``: when the day was last saved). One older than both left before that count, which is short of
-    it already: it is never taken out again. ``held``: ``held_in`` of the other safe days; ``later``: those after this one.
-    This day's own banking, and a later day's, came after this day's count."""
+    A banking goes out once, on the first safe day after the crew took it: one no other safe day has counted. A date typed
+    before ``since`` (the last closed safe day's) proves nothing: it goes out here when that day's count still held it
+    (``seen``: its lines say so) or it was handed over after that day was closed (``saved``: when the day was last saved). One
+    older than both left before that count, which is short of it already: it is never taken out again. ``held``: ``held_in``
+    of the other safe days; ``later``: those after this one. This day's own banking, and a later day's, came after this day's
+    count."""
     out, waits = [], []
     for b in bankings:
         if banking_cancelled(b) or not money(b.get("prepared")) or b.get("safe_day") == day or b.get("safe_day") in later:
             continue
-        counted, on = held.get(b.get("name")) or set(), str(b.get("handed_over_on") or "")[:10]
+        counted, typed = held.get((BANKING, b.get("name"), "")) or set(), str(b.get("handed_over_on") or "")[:10]
         if counted - later:
             continue
-        if counted or not banking_gone(b) or on > date:
+        if counted or not banking_gone(b) or taken_on(b, since, seen) > date:
             waits.append(b)
-        elif on >= since or b.get("name") in seen or str(b.get("modified") or "") > saved:
+        elif typed >= since or b.get("name") in seen or (b.get("workflow_state") == B_HANDED and str(b.get("modified") or "") > saved):
             out.append(b)
     return out, waits
+
+
+def bagged(bankings: list[dict], day: dict, later: set, held: dict) -> Decimal:
+    """What a closed safe day counted that is in earlier days' bankings: its own banking is not for that money. Worked out
+    as the banking is, so one made since the day closed is in it, and one cancelled since is not."""
+    _, waits = bankings_of(bankings, day.get("name"), later, "", str(day.get("date") or "")[:10], "", set(), held)
+    return sum((money(b.get("prepared")) for b in waits), ZERO)
 
 
 def closes_of(closes: list[dict], cancelled: list[dict], held: dict, date: str) -> tuple[list[dict], dict]:
@@ -220,7 +238,7 @@ def closes_of(closes: list[dict], cancelled: list[dict], held: dict, date: str) 
         if min([str(x.get("posting_date") or "")[:10] for x in (c, *old)]) > date:
             continue
         mine.append(c)
-        days = sorted(set().union(*(held.get(x.get("name")) or set() for x in old)))
+        days = sorted(set().union(*(held.get((CLOSE, x.get("name"), "")) or set() for x in old)))
         if days:
             again[c["name"]] = days[0]
     return mine, again
@@ -261,7 +279,7 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
             if c.get("pos_opening_entry") and c.get("custom_pos_terminal")}
     days = {o["name"]: (o if o.get("custom_active_pos_terminal") or o["name"] not in lane
                         else dict(o, custom_active_pos_terminal=lane[o["name"]])) for o in openings if o.get("name")}
-    shut = {c["name"]: c for c in closes if c.get("name") and (CLOSE, c["name"], "") not in counted}
+    shut = {c["name"]: c for c in closes if c.get("name") and not {(CLOSE, c["name"], ""), (CLOSE, c["name"], AGAIN)} & counted}
     lines = []
 
     def add(line):
@@ -284,7 +302,7 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
             continue
         mode = r.get("mode_of_payment") or ""
         if mode in cash:
-            add(_line(CLOSE, till_of(c), ZERO if c["name"] in again else r.get("closing_amount"), "POS Closing Entry", c["name"],
+            add(_line(CLOSE, till_of(c), ZERO if c["name"] in again else r.get("closing_amount"), "POS Closing Entry", c["name"], AGAIN if c["name"] in again else "",
                       note=_fit(f"Counted again: in {again[c['name']]} already", 140) if c["name"] in again else "",
                       currency=currency))
             continue
@@ -303,7 +321,7 @@ def safe_lines(openings: list[dict], opening_rows: list[dict], moves: list[dict]
     for b in waits:
         lines.append(_line(BANKING, "", ZERO, BANK, b.get("name") or "", row=WAITS, currency=currency,
                            note=f"{_amt(money(b.get('prepared')))} " + ("handed over after this day" if banking_gone(b) else
-                                                                        "waits for the crew")))
+                                                                        "waits for the crew") + f" ({b.get('name')})"))
     lines.sort(key=lambda x: (ORDER[x["kind"]], x["till"], x["source"], x["source_row"]))
     return lines, [methods[k] for k in sorted(methods)]
 
@@ -516,10 +534,10 @@ def notes_of(denominations: list[dict], current: list[dict], currency: str = "")
     return out
 
 
-def work_banking(to_bank, others: list[dict], notes: list[dict]) -> dict:
-    """What *Work out the banking* writes: the expected (what the safe day has to bank now less its other bankings that are not
-    cancelled), the notes, the prepared total and the difference."""
-    expected = money(to_bank) - sum((money(b.get("prepared")) for b in others), ZERO)
+def work_banking(to_bank, others: list[dict], notes: list[dict], waiting: Decimal = ZERO) -> dict:
+    """What *Work out the banking* writes: the expected (the safe day's *To bank* less what is in earlier days' bankings,
+    ``bagged``, and less its other bankings that are not cancelled), the notes, the prepared total and the difference."""
+    expected = max(money(to_bank) - waiting, ZERO) - sum((money(b.get("prepared")) for b in others), ZERO)
     prepared = sum((r["amount"] for r in notes), ZERO)
     return {"expected": expected, "notes": notes, "prepared": prepared, "difference": prepared - expected}
 
@@ -785,14 +803,14 @@ def safe_summary(out: dict, reviews: int, treasury: int, currency: str = "") -> 
         d = out["difference"]
         text += f" The count is {'over' if d > 0 else 'short'} by {_amt(abs(d), currency)}."
     text += " " + (", ".join(kinds) + "." if kinds else "No till day or banking in this store on this date.")
-    if out["waiting"]:
-        text += f" {_amt(out['waiting'])} is bagged and waits for the crew."
     if out.get("expenses_over"):
         # a fact only: the summary stays on a closed day, so the next step is said in the answer (W-of-19-Dec V7)
         text += f" Till expenses {_amt(out['till_expenses'])}, over the store limit by {_amt(out['expenses_over'])}."
     if reviews:
         text += " " + _n(reviews, "new variance review", "new variance reviews")
         text += f", {treasury} for treasury." if treasury else "."
+    if out["waiting"]:
+        text += f" {_amt(out['waiting'])} is bagged and waits for the crew."
     return _fit(text)
 
 
@@ -816,6 +834,8 @@ def worked_words(out: dict, counted, close: bool = False, doc: dict | None = Non
     if out["waiting"] and doc is not None:       # 0.7: what is bagged is not asked for again
         bank = (f"To bank now {_amt(out['bank_now'])} ({_amt(out['waiting'])} is bagged already)" if SINCE_0_7 in doc
                 else f"{bank} ({_amt(out['waiting'])} of it is bagged already)")
+        if d < 0:                    # the usual cause: the crew took a bag and nobody chose Hand over
+            bank = f"{_amt(out['waiting'])} is bagged: if the crew took a bag, first hand over its banking"
     if doc is not None and SINCE_0_2 in doc:     # 0.2: Close is the workflow's step; say what it still needs
         need = []
         if d and not str(doc.get("difference_reason") or "").strip():
