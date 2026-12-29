@@ -4,7 +4,7 @@ This app prices gold from the day's gold rate. Someone at head office types the 
 
 ![A Gold rate in Draft: a rate per gram for each purity, the last rate beside it, how many items each one reprices, and Confirm under Actions](screenshots/01_gold_rate.png)
 
-- **A mistyped rate is seen before it goes live.** Within a minute of a save the service writes beside each rate the last one, the change and the number of items. A rate more than one twentieth away from the last is not checked until the person fixes it or ticks *This change is right*. **Confirm** is offered only for figures the service has checked.
+- **A mistyped rate is seen before it goes live.** Within a minute of a save the service writes beside each rate the last one, the change and the number of items. A rate more than one twentieth away from the last is not checked until the person fixes it or ticks *This change is right*. Nor is a purity's first rate, which has no last one: the record says what one real item would cost at it, and asks for the same tick. **Confirm** is offered only for figures the service has checked.
 - **No old price ends before the new one is there.** The service writes the day's price, reads it back, and only then ends the rows it replaces. An item it cannot price keeps the price it had until the app has priced it once.
 - **A price row has its day as its start and its end.** With no rate confirmed for today a gold item has no price at all, and the two checks refuse it: it never sells at yesterday's rate.
 - **A pass that was cut short is finished by the next.** The service compares what the site holds with what it should hold, and writes what differs.
@@ -68,8 +68,8 @@ python3 service/app.py --pass service/.env.local    # every minute
 
 - Try installs the app but does not run its service. Put the service behind an https address the site can reach, and set that address on the check's record, *Gold price check*.
 - Name a price list in *Gold pricing settings*. Make a *Gold purity*, 24K. Make an item that weighs 10 grams, 24K, with a making charge of 15.
-- Add a *Gold rate* for today with 72.50 for 24K, save, and run `--pass`. **Confirm** appears under **Actions**. Press it, and run `--pass` again: the item's price is 740.00 for today.
-- Press **Correct**, type 725, save, and run `--pass`: the rate is about ten times the last one, and there is no **Confirm**. Type 72.50 again.
+- Add a *Gold rate* for today with 7.25 for 24K, save, and run `--pass`: there is no last rate to compare it with, the item would cost 87.50, and there is no **Confirm**. Type 72.50, save, and run `--pass`: it would cost 740.00. Tick **This change is right**, save, and run `--pass`: **Confirm** appears under **Actions**. Press it, and run `--pass` again: the item's price is 740.00 for today.
+- Add tomorrow's *Gold rate* with 725, save, and run `--pass`: the rate is about ten times the last one, and there is no **Confirm**.
 
 ## Try it at the till
 
@@ -89,6 +89,13 @@ python3 service/app.py --pass service/.env.local    # every minute
 - It takes no gold from a customer: that is a trade-in ([S89](../s89_trade_in/README.md)).
 
 ## Versions
+
+### 0.1.4
+
+- **A purity's first rate no longer passes unseen.** With no last rate to compare it with, 7.25 typed for 72.50 was offered for **Confirm**, on the first day and each time a purity was added, and a coin of 740.00 sold at 87.50. The record now says that there is nothing to compare it with and what one real item would cost at it, and asks for the tick *This change is right*. Where another purity had a rate on an earlier day, the first one is held against it by the karats in their names (22K is 22/24 of 24K, `by_fineness` in `gold.py`): in line with it, no tick is needed. On the first day the rows of the record are held against each other, which adds a line to the words and passes none.
+- **A rate of today that is being corrected is held against the last rate before today,** not against the slip in it (`last` in `service/app.py`). Putting a slip right took a tick, and gold went on selling at the wrong price until somebody found it. ⚠ After a true jump of more than one twentieth, a second change on the same day asks for the tick again.
+- A rate already checked by the version before stays checked.
+- **Manifest 0.1.1:** the help under *This change is right* says to tick it when *What to do* asks. In a copy, take `gold.py`, `service/` and `tests/` again, and that one line of the manifest. The service works with the manifest you have.
 
 ### 0.1.3
 

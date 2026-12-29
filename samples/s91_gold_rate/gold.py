@@ -17,6 +17,7 @@ and the sale would go through (``said``).
 from __future__ import annotations
 
 import datetime
+import re
 import unicodedata
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -222,20 +223,45 @@ def change(rate: Decimal, last: Decimal) -> str:
     return f"{'up' if rate > last else 'down'} {by.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}%"
 
 
-def far_words(purity: str, rate: Decimal, last: Decimal) -> str:
+FIX = " Fix the figure and save. If it is right, tick This change is right and save."
+LOOK = " If that is right, tick This change is right and save. If not, fix the figure and save."
+
+
+def how_far(rate: Decimal, last: Decimal) -> str:
     if 8 < rate / last < 12:
-        how = "about ten times"
-    elif 8 < last / rate < 12:
-        how = "about a tenth of"
-    else:
-        how = f"{change(rate, last)} on"
-    return f"{purity} is {how} the last confirmed rate, {num(last)}. Fix the figure and save. If it is right, tick This change is right and save."
+        return "about ten times"
+    if 8 < last / rate < 12:
+        return "about a tenth of"
+    return f"{change(rate, last)} on"
 
 
-def check(record: dict, last: dict[str, Decimal], count: dict[str, int]) -> dict:
+def far_words(purity: str, rate: Decimal, last: Decimal, again: bool = False) -> str:
+    return f"{purity} is {how_far(rate, last)} the last confirmed rate{' before today' if again else ''}, {num(last)}.{FIX}"
+
+
+def karats(purity: str) -> Decimal:
+    """The karats a purity's name says (24K, 22 kt, 18 carat); 0 for any other name."""
+    said_ = re.fullmatch(r"\s*(\d{1,2}(?:\.\d+)?)\s*(?:k|kt|ct|karat|carat)\s*", purity, re.IGNORECASE)
+    return dec(said_[1]) if said_ and dec(said_[1]) <= 24 else Decimal(0)
+
+
+def by_fineness(purity: str, rates: dict[str, Decimal]) -> tuple[str, Decimal]:
+    """(the finest other purity with a rate, what that rate makes this one: 22K is 22/24 of 24K); ("", 0) when there is none."""
+    other = max((p for p in rates if p != purity and karats(p) and rates[p] > 0), key=karats, default="")
+    fine = rates[other] * karats(purity) / karats(other) if other else Decimal(0)
+    return (other, fine) if fine else ("", Decimal(0))
+
+
+def first_words(purity: str, rate: Decimal) -> str:
+    """A purity's first rate, by its figure: what a tick must have been told of. ``check`` says more after it."""
+    return f"{purity} has no last rate to compare {num(rate)} with."
+
+
+def check(record: dict, last: dict[str, Decimal], count: dict[str, int], costs: dict[str, tuple[str, Decimal]] | None = None, again: bool = False) -> dict:
     """What the service writes on a Draft: each row's checked figures, last rate, items and words; how many rows were checked;
-    the problems, one a line; and the tick, which passes only the far figures the record already names, and is taken off at every
-    check, so that it never passes a slip nobody was told of."""
+    the problems, one a line; and the tick, which passes only the figures the record already names (one far from the last, or a
+    purity's first), and is taken off at every check, so that it never passes a slip nobody was told of. ``costs``: one item of
+    each purity and its price at the rate typed. ``again``: a rate of today that was confirmed and is being corrected."""
     rows, problems, tick = [], [], bool(record.get("change_is_right"))
     seen = [r.get("purity") for r in record.get("rates") or []]
     for r in record.get("rates") or []:
@@ -248,17 +274,29 @@ def check(record: dict, last: dict[str, Decimal], count: dict[str, int]) -> dict
             ok = False
             problem = f"{purity} is on two rows. Delete one."
             problems += [problem] if problem not in problems else []
-        elif before and abs(rate - before) > before * FAR:
+        elif before and abs(rate - before) <= before * FAR:
+            words = change(rate, before)
+        else:
+            other, fine = ("", Decimal(0)) if before else by_fineness(purity, last)
+            source = f"the last {other} rate"
+            if not before and not fine:                      # the first day: the rows can only be held against each other, and that passes none
+                here, beside = by_fineness(purity, {x.get("purity") or "": dec(x.get("rate")) for x in record["rates"]})
+                source = f"the {here} rate here"
+            else:
+                beside = fine
+            told = far_words(purity, rate, before, again) if before else first_words(purity, rate)
             passed = dec(r.get("checked_rate")) == rate and r.get("checked_purity") == purity
-            if passed or (tick and far_words(purity, rate, before) in (record.get("says") or "")):     # only a figure the person was told of
-                words = f"{change(rate, before)}, said to be right"
+            if fine and abs(rate - fine) <= fine * FAR:
+                words = f"the first rate, in line with {other}"
+            elif passed or (tick and told in (record.get("says") or "")):     # only a figure the person was told of
+                words = f"{change(rate, before) if before else 'the first rate'}, said to be right"
             else:
                 ok = False
-                problems.append(far_words(purity, rate, before))
-        elif before:
-            words = change(rate, before)
-        elif rate > 0:
-            words = "the first rate"
+                if not before:
+                    code, price = (costs or {}).get(purity) or ("", 0)
+                    told += f" It is {how_far(rate, beside)} {num(beside.quantize(Decimal('0.01')))}, which {source} makes it." if beside and abs(rate - beside) > beside * FAR else ""
+                    told += (f" {code} would cost {price:,}." if code else "") + LOOK
+                problems.append(told)
         rows.append({"name": r["name"], "checked_rate": float(rate) if ok else 0, "checked_purity": purity if ok else "",
                      "last_rate": float(before or 0), "items": count.get(purity, 0), "words": sentence(words)})
     if not rows:

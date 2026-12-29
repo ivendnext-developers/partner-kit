@@ -287,6 +287,9 @@ class World:
     def morning(self, rates=(("24K", 72.5), ("22K", 66.4)), offset=0):
         self.site.rate(list(rates), offset)
         self.go()
+        if "has no last rate" in (self.rec(offset)["says"] or ""):          # a purity's first rate: the person looks, and ticks
+            self.site.rate(list(rates), offset, tick=1)
+            self.go()
         self.site.press("Confirm", offset)
         return self.go()
 
