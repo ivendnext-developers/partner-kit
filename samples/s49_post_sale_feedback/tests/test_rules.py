@@ -130,6 +130,7 @@ class Choose(unittest.TestCase):
         stopped, _ = fb.stops_of([{"customer": "A", "mobile": "+971 50 123 4567", "status": "Stopped"}], [])
         for typed in ("+971501234567", "0501234567", "00971-50-123-4567"):
             self.assertEqual(said(fb.choose([sale("S1", "B", contact_mobile=typed)], rule(), set(), set(), stopped, {}, set(), TODAY)[1]), {"stopped": 1}, typed)
+        self.assertEqual((fb.number_key("+974 5512 3456"), fb.number_key("+65 9123 4567")), (fb.number_key("5512 3456"), fb.number_key("91234567")))
         self.assertEqual(len(fb.choose([sale("S1", "B", contact_mobile="+971501234568")], rule(), set(), set(), stopped, {}, set(), TODAY)[0]), 1)
         self.assertEqual((fb.number_key(""), fb.number_key(None), fb.number_key("12345")), ("", "", ""))
 

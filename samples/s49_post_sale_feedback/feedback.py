@@ -150,8 +150,9 @@ def email_of(v) -> str:
 
 
 def number_key(v) -> str:
-    """A phone number as a stop compares it: its last nine digits, so one number typed two ways is one number."""
-    return "#" + "".join(c for c in v if c.isdigit())[-9:] if phone_of(v) else ""
+    """A phone number as a stop compares it: its last eight digits, so one number typed with and without its country code is
+    one number (some countries' have eight). Two people whose numbers end alike share a stop: one is then not asked."""
+    return "#" + "".join(c for c in v if c.isdigit())[-8:] if phone_of(v) else ""
 
 
 def date_of(v) -> datetime.date | None:

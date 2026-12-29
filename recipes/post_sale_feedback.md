@@ -71,8 +71,8 @@ The stop must outlive the request, or tidying up old requests asks the customer 
 
 - **On the page:** write the request's tick, then the `Stop` record: make it, or set one that staff had lifted back to *Stopped*. If that write fails, say so on the page, so the customer tries again.
 - **Told to staff:** a manager who may also see customers (a **Sales User**) opens **Stopped customer**, adds the customer and saves. To lift a stop, set **Status** to *May be asked again*; do not delete the record.
-- **Who decides:** a customer's `Stop` record where there is one, else the tick on a request. Hold the stop for the same number or e-mail on another customer record too, and compare numbers by their last nine digits, as one number is typed in more than one way.
-- **An update of an app that had only the tick:** at each press, make the record for each stop that only a request holds: a round before the requests are written, as a full press leaves no time after. Tell the retailer to press until **Stopped customer** lists them all before deleting old requests. Until a site is updated it has no such record type, and answers a read of it with a 403.
+- **Who decides:** a customer's `Stop` record where there is one, else the tick on a request. Hold the stop for the same number or e-mail on another customer record too, and compare numbers by their last eight digits, as one number is typed with and without its country code.
+- **An update of an app that had only the tick:** at each press, make the record for each stop that only a request holds: a round before the requests are written, as a full press leaves no time after. A press keeps only some of them, so tell the retailer to keep the requests that have *Asked us to stop* ticked until their customers are listed under **Stopped customer**. Until a site is updated it has no such record type, and answers a read of it with a 403.
 
 ## Consent
 

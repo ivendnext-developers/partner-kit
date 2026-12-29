@@ -171,7 +171,7 @@ CANARIES = [
      T + "test_s42_the_consents_alone_not_answering_asks_nobody_too"),
     ("a sale with one address gets no second from the contact", D, "own = on_sale if any(on_sale) else (c", "own = (on_sale[0] or c.get('mobile', ''), on_sale[1] or c.get('email', '')) if any(on_sale) else (c",
      R + "Choose.test_the_tills_own_phone_and_email_come_first_then_the_sales_then_the_contacts"),
-    ("one number typed two ways", D, "[-9:] if phone_of(v)", " if phone_of(v)", R + "Choose.test_one_number_typed_two_ways_is_one_number_for_a_stop"),
+    ("one number typed two ways", D, "[-8:] if phone_of(v)", " if phone_of(v)", R + "Choose.test_one_number_typed_two_ways_is_one_number_for_a_stop"),
     ("old stops get a round before the requests", S, "        self.keep_old(door, alone[:WRITERS], t0) ", "        # ", T + "test_s43_a_full_press_still_gives_old_stops_their_records"),
     ("the rules share the customers looked up", S, "                if len(who) == share:", "                if False:", T + "test_s44_many_rules_share_the_customers_one_press_looks_up_and_the_rest_wait"),
     ("the customers left out wait for the next press", S, "                    sales_of[r.name] = sales_of[r.name][:i]\n", "", T + "test_s44_many_rules_share_the_customers_one_press_looks_up_and_the_rest_wait"),
