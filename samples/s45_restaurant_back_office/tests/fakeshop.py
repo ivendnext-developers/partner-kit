@@ -39,7 +39,7 @@ BOMS = {
 
 def asked(row, filters):
     """Whether the shop's list read answers ``row``: every filter holds (a blank counts as "" in *not in*, as there)."""
-    return all({"=": lambda a: a == v, "!=": lambda a: a != v, ">": lambda a: (a or 0) > v, ">=": lambda a: a >= v, "in": lambda a: a in v, "not in": lambda a: (a or "") not in v,
+    return all({"=": lambda a: a == v, "!=": lambda a: a != v, ">": lambda a: (a or 0) > v, ">=": lambda a: a >= v, "<": lambda a: a < v, "in": lambda a: a in v, "not in": lambda a: (a or "") not in v,
                 "is": lambda a: bool(a) == (v == "set")}[op](row.get(f)) for f, op, v in filters)
 
 
@@ -75,7 +75,7 @@ class FakeTenant:
         self.issues, self.entries, self.foodcosts, self.checks = {}, {}, {}, {}
         self.groups = {}                         # an item group → the one over it
         self.open_checks, self.places = {}, {}                   # the till's checks of tables and tabs (Retail Open Check)
-        self.ledger, self.recos, self.reco_at = [], {}, {}       # reco_at: a count → its (posting date, time); none: long ago
+        self.ledger, self.recos, self.reco_at, self.reco_as = [], {}, {}, {}       # reco_at: a count → its (posting date, time); none: long ago; reco_as: what else differs (a draft)
         self.refuse, self.stale_lock, self.lose_answer, self.refuse_entry = refuse, stale_lock, lose_answer, refuse_entry
         self.old_records = old_records          # the app's records as before 1.2.0: an issue line names no till row
         self.notes = notes                      # the shop's delivery notes; None: the app's role may not read them
@@ -185,9 +185,12 @@ class FakeTenant:
         if doctype == "Stock Ledger Entry":
             return copy.deepcopy(self.ledger)
         if doctype == "Stock Reconciliation":
-            since = next((v for f, op, v in filters if f == "posting_date" and op == ">="), "")
-            return [{k: dict(zip(("posting_date", "posting_time"), self.reco_at.get(n, ("2026-10-01", "09:00:00"))), name=n).get(k) for k in fields}
-                    for n in self.recos if self.reco_at.get(n, ("2026-10-01",))[0] >= since]
+            docs = [dict({"purpose": "Stock Reconciliation", "docstatus": 1, "company": CO}, name=n, items=[dict({"warehouse": STORE}, **r) for r in rows],
+                         **dict(zip(("posting_date", "posting_time"), self.reco_at.get(n, ("2026-10-01", "09:00:00")))), **self.reco_as.get(n, {}))
+                    for n, rows in self.recos.items()]
+            if any(f.startswith("items.") for f in fields):
+                return with_items(docs, fields, filters, "Stock Reconciliation Item")
+            return [{k: d.get(k) for k in fields} for d in docs if asked(d, [f for f in filters if f[1] != "between"])]
         if doctype == "Stock Reconciliation Item":
             assert parent == "Stock Reconciliation"
             return [{k: r.get(k) for k in fields} for n, rows in self.recos.items() for r in (dict({"warehouse": STORE}, **x, parent=n) for x in rows) if asked(r, filters)]
@@ -201,11 +204,18 @@ class FakeTenant:
     def rows_in(self, doctype, fields, field, names, filters=(), parent=None):
         return app.Tenant.rows_in(self, doctype, fields, field, names, filters, parent)
 
-    def count(self, name, at, store=STORE, **shelf):
-        """A Stock Manager's count (Stock Reconciliation): the books now read what is on the shelf."""
+    def count(self, name, at, store=STORE, like=None, **shelf):
+        """A Stock Manager's count (Stock Reconciliation): the books now read what is on the shelf. ``like``: a draft, say, which moves nothing."""
         self.reco_at[name] = at
         self.recos[name] = [{"item_code": k, "qty": v, "current_qty": self.stock.get(k, 0), "warehouse": store} for k, v in shelf.items()]
-        self.stock.update(shelf)
+        self.reco_as[name] = like or {}
+        if not like and store == STORE:
+            self.stock.update(shelf)
+
+    def _held(self, body) -> set:
+        """The parts a row dated after ``body`` holds the quantity of: the site replays the two in order, so ``body`` moves nothing there."""
+        at = (body.get("posting_date"), body.get("posting_time"))
+        return {r["item_code"] for n, rows in self.recos.items() if at[0] and not self.reco_as.get(n) and self.reco_at.get(n, ("",)) > at for r in rows}
 
     # ── writes ──
     def create(self, doctype, body):
@@ -229,7 +239,7 @@ class FakeTenant:
             if not body["items"]:
                 raise app.TenantError("POST Stock Entry -> HTTP 417", 417, "ValidationError", "Items are required")
             for k, v in need.items():
-                self.stock[k] -= v
+                self.stock[k] -= 0 if k in self._held(body) else v
             name = f"MAT-STE-{next(self.n):05d}"
             self.entries[name] = dict(copy.deepcopy(body), name=name, docstatus=1)
             if self.lose_answer:            # booked, then the answer never came back

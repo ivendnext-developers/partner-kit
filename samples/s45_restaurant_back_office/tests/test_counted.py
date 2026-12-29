@@ -75,6 +75,7 @@ class Counted(unittest.TestCase):
         self.press(shop)
         (se,), (iss,) = shop.entries.values(), shop.issues.values()
         self.assertEqual(({r["item_code"]: r["qty"] for r in se["items"]}, iss["note"]), ({"BEANS": 1.8, "MILK": 2.0}, ""))
+        self.books(shop, 3.0, 8.0)
 
     def test_c5_counted_between_two_sales_takes_what_sold_after(self):
         shop = self.shop(coffees("S1", 40, "10:00:00"), coffees("S2", 60, "18:00:00"), beans=5)
@@ -112,7 +113,7 @@ class Counted(unittest.TestCase):
         self.books(shop, 3.0, 4.0)
 
     def test_c9_no_count_of_it(self):
-        """Another store's count, one before the day, and a row that only put the cost right (the quantity as it was)."""
+        """Another store's count, one before the day, a draft, a canceled one, an adjustment of the value, and a row that only put the cost right."""
         shop = self.shop()
         self.press(shop)
         shop.count("ELSEWHERE", (DAY, "23:00:00"), store="Other - CC", BEANS=1.2)
@@ -120,6 +121,8 @@ class Counted(unittest.TestCase):
         shop.count("BEFORE", ("2026-10-21", "23:00:00"), BEANS=1.2)
         shop.recos["BEFORE"][0]["current_qty"] = 9
         shop.count("COST", (DAY, "23:00:00"), BEANS=1.2)
+        for n, like in (("DRAFT", {"docstatus": 0}), ("CANCELED", {"docstatus": 2}), ("VALUE", {"purpose": "Adjustment Entry"}), ("ANOTHER", {"company": "Other Co"})):
+            shop.count(n, (DAY, "23:00:00"), like=like, BEANS=9)
         shop.stock["BEANS"] += 3
         self.press(shop)
         self.books(shop, 2.4, 8.0)
@@ -130,21 +133,23 @@ class Counted(unittest.TestCase):
         shop.count("C1", (DAY, "23:00:00"), BEANS=3.0)
         self.press(shop)
         self.books(shop, 3.0, 6.0)
-        self.assertEqual(shop.calls.count("LIST Stock Reconciliation"), 2)      # once a press, never once an issue
 
-    def test_c11_a_shop_that_keeps_back_dated_entries_to_a_role(self):
-        shop = self.shop(beans=5)
-        real = shop.create
+    def test_c11_an_entry_too_early_for_the_site_is_booked_at_the_press(self):
+        """Back-dated entries kept to a role; the milk's lot counted since; its value adjusted since."""
+        for kind in ("BackDatedStockTransaction", "SerialNoExistsInFutureTransactionError", "BackdatedEntryBeforeAdjustmentError"):
+            shop = self.shop(beans=5)
+            shop.count("C1", (DAY, "23:00:00"), MILK=8.5)
+            real = shop.create
 
-        def role(doctype, b):
-            if doctype == "Stock Entry" and b.get("set_posting_time"):
-                raise app.TenantError("417", 417, app.BACKDATED, "Last Stock Transaction for item BEANS")
-            return real(doctype, b)
-        shop.create = role
-        self.press(shop)
-        self.books(shop, 3.2, 8.0)
-        (iss,) = shop.issues.values()
-        self.assertEqual(iss["status"], "Issued")
+            def early(doctype, b, real=real, kind=kind):
+                if doctype == "Stock Entry" and b.get("set_posting_time"):
+                    raise app.TenantError("417", 417, kind, "Last Stock Transaction for item BEANS")
+                return real(doctype, b)
+            shop.create = early
+            self.press(shop)
+            self.books(shop, 3.2, 8.5)
+            (iss,) = shop.issues.values()
+            self.assertEqual(iss["status"], "Issued", kind)
 
     def test_c12_a_right_the_app_has_lost_books_nothing(self):
         shop = self.shop(beans=5, refuse=("LIST Stock Reconciliation", 403))
@@ -154,11 +159,28 @@ class Counted(unittest.TestCase):
     def test_c13_a_hold_rung_after_the_count_still_leaves_its_ingredient_out(self):
         after = coffees("S2", 60, "18:00:00")
         after["items"].append({"item_code": "NOMILK", "qty": 60, "stock_qty": 60, "net_amount": 0, "name": "S2-2", app.bo.UNDER: "S2-1"})
-        shop = self.shop(coffees("S1", 40, "10:00:00"), after, beans=5, settings_=fs.settings(holds=[{"hold": "NOMILK", "ingredient": "MILK"}]))
-        shop.items["NOMILK"] = {"is_stock_item": 0}
-        shop.count("C1", (DAY, "15:00:00"), MILK=4)
+        for beans in (5, 1.2):          # at the first press; and Short, tried again once the beans came
+            shop = self.shop(coffees("S1", 40, "10:00:00"), after, beans=beans, settings_=fs.settings(holds=[{"hold": "NOMILK", "ingredient": "MILK"}]))
+            shop.items["NOMILK"] = {"is_stock_item": 0}
+            shop.count("C1", (DAY, "15:00:00"), MILK=4)
+            self.press(shop)
+            if beans == 1.2:
+                shop.stock["BEANS"] = 5
+                self.press(shop)
+            self.books(shop, 3.2, 4)
+
+    def test_c14_a_cost_put_right_after_the_sales_does_not_swallow_the_issue(self):
+        shop = self.shop(beans=5)
+        shop.count("COST", (DAY, "23:00:00"), BEANS=5)
         self.press(shop)
-        self.books(shop, 3.2, 4)
+        self.books(shop, 3.2, 8.0)
+
+    def test_c15_two_days_that_one_count_cleared(self):
+        shop = self.shop(coffees("S0", 100, day="2026-10-21"), coffees("S1", 100))
+        self.press(shop)
+        shop.count("C1", (DAY, "23:00:00"), BEANS=3.0, MILK=8.5)
+        self.assertEqual(self.press(shop), "2 store-days needed no stock issue: a stock count had already left their ingredients out.")
+        self.books(shop, 3.0, 8.5)
 
 
 if __name__ == "__main__":

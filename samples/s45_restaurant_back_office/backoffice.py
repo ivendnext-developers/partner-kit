@@ -511,7 +511,7 @@ def less_counted(issue: dict, counts: dict, need, now: bool = False) -> tuple[li
     would take it twice. Of a part counted since the day began, only what was sold after its last count is left to take
     (``need(lines)``: what those lines' dishes take); a part that nobody counted is taken whole. ``counts``: part → the
     moments it was counted in the issue's store. An entry dated at the day's last sale (not ``now``) stands before a later
-    count, and the shop lets that count stand: only the counts up to that sale matter to it."""
+    count, which the shop then keeps, or refuses the entry for (a part kept by lot): only the counts up to that sale matter to it."""
     day, close = str(issue["posting_date"])[:10], issue.get("posting_time") or "00:00:00"
     last = moment_of(f"{day} {close}")
     parts, known, after = [], [], {}
