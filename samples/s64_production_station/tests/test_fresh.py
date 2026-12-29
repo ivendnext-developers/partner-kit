@@ -999,7 +999,7 @@ class Day(Fresh):
         self.assertEqual(self.loaves([paid, back, (self.W, BAKERY, "LOAF", 8, {})], (("N1", ("INV1", 4)), {"by": "against_sales_invoice"})), 2)
 
     def notes_read(self):
-        return sum(c[:2] == ("rows", "Delivery Note") and not c[3] for c in self.shop.calls)          # but for the one that asks which days it was open
+        return sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls)
 
     def test_a_sale_with_one_item_taken_now_is_explained_without_a_lookup_by_invoice(self):
         """The till makes a note of the item taken now, at once: the plan's own days explain it, so no sale is looked up by its invoice."""
@@ -1040,23 +1040,36 @@ class Day(Fresh):
     def test_a_delivery_note_read_that_fails_never_writes_a_low_plan(self):
         self.press("PST-D-00001")
         before = dict(self.shop.db["PP PST Production Day"]["PST-D-00001"])
-        for nth in (0, 1):                      # which days the store was open; what the notes took
-            self.shop.fail["rows:Delivery Note"] = (nth, "down")
+        self.shop.fail["rows:Delivery Note"] = (0, "down")
+        self.press("PST-D-00001")
+        self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before)
+
+    def test_a_read_of_the_open_days_that_fails_writes_no_plan(self):
+        for what in (app.TILL, "Delivery Note"):                # a day not answered is never taken for a shut one
+            self.shut("2026-10-28")
+            before = dict(self.shop.db["PP PST Production Day"]["PST-D-00001"])
+            self.shop.fail["rows:" + what] = (0, "down")
             self.press("PST-D-00001")
-            self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before, nth)
+            self.assertEqual(self.shop.db["PP PST Production Day"]["PST-D-00001"], before, what)
+
+    def test_whether_a_day_was_open_is_one_row_a_day_in_the_days_own_order(self):
+        """A read of the eight days together goes through every sale of the chain on them."""
+        self.shut("2026-10-28")
+        self.assertEqual(sorted(a for a in self.shop.one_row if a[0] == app.TILL), [(app.TILL, "posting_date asc", d) for d in sorted(self.WED)])
+        self.assertEqual([a for a in self.shop.one_row if a[0] == "Delivery Note"], [("Delivery Note", "posting_date asc", "2026-10-28")])      # asked of a day with no sale alone
 
     def test_orders_the_till_handed_over_whole_take_two_reads_and_hundreds_fit_a_request_line(self):
         O, D = self.order, self.hand_over  # noqa: E741
         many = [x for i in range(400) for x in (O(4, so=f"COMMANDE-ÉTÉ-{i:05d}", name=f"O{i}"), D(4, so=f"COMMANDE-ÉTÉ-{i:05d}", name=f"D{i}", of=f"O{i}"))]
         notes = [((f"N{i}", (f"COMMANDE-ÉTÉ-{i:05d}", 4)), {"at": "12:00:01"}) for i in range(400)]
         self.assertEqual(self.loaves(many, *notes), 400)
-        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") and not c[3] for c in self.shop.calls), 1)
+        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 1)
         self.shop.calls.clear()
         for _day, _wh, _item, _q, line in many:         # a till that writes no Sales Order on its hand-over: the order says which
             if line["transaction_mode"] == "Delivery":
                 line["header"]["custom_sale_order_reference_number"] = None
         self.assertEqual(self.loaves(many, *notes), 400)
-        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") and not c[3] for c in self.shop.calls), 1)
+        self.assertEqual(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 1)
         self.shop.calls.clear()
         self.assertEqual(self.loaves([x for x in many if x[4]["transaction_mode"] == "Order"], *notes), 400)       # all by the back office
         self.assertGreater(sum(c[:2] == ("rows", "Delivery Note") for c in self.shop.calls), 2)

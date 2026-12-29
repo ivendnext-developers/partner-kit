@@ -259,8 +259,8 @@ class Tenant:
             parts[-1].append(n)
             size += more
 
-        def one(part):
-            return whole(self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by,
+        def one(part):              # a sum in its own group's order: the site's default, newest first, costs it ten times as long
+            return whole(self.rows(doctype, fields, [*filters, [*field, "in", part]], limit=TAGS_MAX, group_by=group_by, order_by=group_by,
                                    **({"or_filters": or_filters} if or_filters else {})))
         if len(parts) == 1:
             return one(parts[0]) if names else []
@@ -1268,22 +1268,24 @@ class Service:
 
     def sold_on(self, door, store: str, days: list) -> set:
         """Which of ``days`` goods left ``store``, whatever they were: handed over at a till, or on a delivery note. An order taken, a
-        quotation and a return are not a day's trade. A site that has not updated lets the app read no delivery note."""
-        fields, by = ["posting_date as day"], "posting_date"
-        asked = [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", "in", [d.isoformat() for d in days]]]
+        quotation and a return are not a day's trade. A site that has not updated lets the app read no delivery note. One read a day,
+        for its first such sale and no more: a site keeps no index on a line's store, so a read of the eight days together goes through
+        every sale of the chain on them (6 seconds at 19,000 a day). The order is the day's own: any other sorts the whole day first."""
+        def asked(doctype, day, *line):
+            return door.rows(doctype, ["posting_date as day"], [["docstatus", "=", 1], ["is_return", "=", 0], ["posting_date", "=", day.isoformat()], *line],
+                             limit=1, order_by="posting_date asc")
 
-        def noted():
+        def left(day):
+            if asked(TILL, day, [TILL_LINE, "warehouse", "=", store], [TILL_LINE, "transaction_mode", "not in", list(pst.STILL_HERE)]):
+                return True
             try:
-                return door.rows(without_till.NOTE, fields, [*asked, [without_till.NOTE_LINE, "warehouse", "=", store]], group_by=by)
+                return bool(asked(without_till.NOTE, day, [without_till.NOTE_LINE, "warehouse", "=", store]))
             except TenantError as e:
                 if e.code != 403:
                     raise
-                return []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            rung = pool.submit(door.rows, TILL, fields, [*asked, [TILL_LINE, "warehouse", "=", store], [TILL_LINE, "transaction_mode", "not in", list(pst.STILL_HERE)]],
-                               group_by=by)
-            notes = pool.submit(noted)
-            return {pst.day_of(r.get("day")) for r in rung.result() + notes.result()}
+                return False
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(days)) as pool:
+            return {d for d, there in zip(days, pool.map(left, days)) if there}
 
     def work_day(self, door, site: str, doc: dict, settings: dict, counter: dict, t0: float, stop=None) -> tuple[list, str] | None:
         """(the day's lines, its summary) worked out now and written to the day: what to make (the average of what left

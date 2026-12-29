@@ -44,6 +44,7 @@ class Shop:
         self.sales: list = []            # (day, warehouse, item, qty[, the till line's other fields]) the till booked;
         # its fields may name ``header`` (its sale's own fields: the header's mode, docstatus) and ``box`` (units a box)
         self.notes: list = []            # delivery notes: {name, posting_date, creation, docstatus, is_return, return_against, items}
+        self.one_row: list = []          # (record type, order, day) of each read that asks for a day's first row alone
         self.busy = True                 # the store sold something else on every day asked for; False: only ``sales`` and ``notes`` left it
         self.note_right = True           # False: a site that has not updated, whose app may read no delivery note
         self.base = "https://" + SITE
@@ -173,10 +174,10 @@ class Shop:
                  "transaction_mode": "Sale", "custom_original_transaction_mode": None, "pos_invoice_item": None, "so_detail": None, **own}
             if self._match(sale, [f for f in filters if len(f) == 3]) and self._match(r, [f for f in filters if len(f) == 4]):
                 out.append((sale, r))
+        if fields == ["posting_date as day"]:       # whether goods left a store on a day
+            return self._days(out, fields, filters)
         if not group_by:
             return self._picked(out, fields)
-        if group_by == "posting_date":              # which days goods left a store
-            return self._days(out, fields, filters)
         out = [r for _, r in out]
         if group_by:
             m = re.fullmatch(r"sum\(`tabPOS Invoice Item`\.(\w+)\) as units", fields[1])
@@ -214,26 +215,26 @@ class Shop:
         return [{alias or f: (r if f.startswith("items.") else d)[f.rsplit(".", 1)[-1]] for f, alias in pick} for d, r in pairs]
 
     def _days(self, pairs, fields, filters):
-        assert fields == ["posting_date as day"], fields
-        every = next(f[-1] for f in filters if f[-3] == "posting_date") if self.busy else []
-        return [{"day": d} for d in sorted({d["posting_date"] for d, _ in pairs} | set(every))]
+        return self._picked(pairs, fields) or [{"day": f[-1]} for f in filters if f[-3] == "posting_date" and self.busy]
 
-    def _notes(self, fields, filters, group_by=""):
+    def _notes(self, fields, filters):
         if not self.note_right:
             raise app.TenantError("GET Delivery Note -> HTTP 403", 403, "PermissionError")
         pairs = [(n, r) for n in self.notes for r in n["items"] if self._match(n, [f for f in filters if len(f) == 3])
                  and self._match(r, [f for f in filters if len(f) == 4])]
-        return self._days(pairs, fields, filters) if group_by == "posting_date" else self._picked(pairs, fields)
+        return self._picked(pairs, fields)
 
     def rows(self, doctype, fields, filters, limit=500, start=0, order_by="", group_by=""):
         self.calls.append(("rows", doctype, json.loads(json.dumps(filters)), group_by))
         self.asked.append((doctype, tuple(fields)))
         self._address(doctype, fields, filters, limit, group_by)
+        if limit == 1 and fields == ["posting_date as day"]:
+            self.one_row.append((doctype, order_by, next(f[-1] for f in filters if f[-3] == "posting_date" and f[-2] == "=")))
         self._before("rows:" + doctype)
         if doctype == app.TILL:
             return self._till(fields, filters, group_by)[start:start + limit]
         if doctype == "Delivery Note":
-            return self._notes(fields, filters, group_by)[start:start + limit]
+            return self._notes(fields, filters)[start:start + limit]
         if any(f.split(".")[0] in self.TABLES for f in fields):
             return self._rows_of(doctype, fields, filters)[start:start + limit]
         if limit == 20 and doctype != "PP PST Cart":
