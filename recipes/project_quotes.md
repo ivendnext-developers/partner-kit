@@ -61,7 +61,7 @@ On the retailer's documents, two fields, each one name everywhere:
 
 ## The project sheet
 
-The print format *PP PQT Project sheet* (Jinja) places the store's **Letter Head** itself (`{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>{% endif %}`: only Desk's standard layout adds it by itself), prints the project, the builder, the site and the stages planned, then one section per document type, each read with `ivn_rows` filtered on the project:
+The print format *PP PQT Project sheet* (Jinja) places the store's **Letter Head** itself ([A print under the letter head](manifest.md#a-print-under-the-letter-head)), prints the project, the builder, the site and the stages planned, then one section per document type, each read with `ivn_rows` filtered on the project:
 
 ```jinja
 {% set rows = ivn_rows("Sales Order", filters={"pp_pqt_project": doc.name},

@@ -102,6 +102,11 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ## Versions
 
+### 0.2.6
+
+- **The store notice names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP MDP Notice*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone (manifest 0.2.4): nothing new to agree to.
+
 ### 0.2.5
 
 - **Goods sold at one store and sent from another are off the shelf they leave.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The plan took them off the store that sold them: too little to mark down there, and at the other store units that a customer had already paid for. At the next **Work out**, or the next night, on hand moves between the two stores, and stock values, sold through and weeks of stock follow. No price at a till changes. The till's own stock figure still takes them off the store that sold them.

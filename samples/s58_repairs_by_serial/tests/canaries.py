@@ -92,7 +92,7 @@ CANARIES = [
     ("the slip reads only fields that exist", M, '{{ t.reading or \\"\\" }}', '{{ t.value or \\"\\" }}',
      T + "test_the_slip_reads_only_fields_that_exist_and_shows_the_work_once_ready"),
     ("the slip prints under the retailer's letter head", M,
-     '{% if letter_head and not no_letterhead %}<div class=\\"letter-head\\">{{ letter_head }}</div>{% endif %}\\n', '',
+     '{% if letter_head and not no_letterhead %}{% set firm = \\"\\" %}{% if \\">None<\\" in letter_head %}{% set firms = ivn_rows(\\"Company\\", fields=[\\"name\\"], limit=2) %}{% set firm = firms[0].name if firms|length == 1 else (ivn_value(\\"Warehouse\\", name=doc.store, field=\\"company\\") if doc.store else \\"\\") %}{% endif %}<div class=\\"letter-head\\">{{ letter_head|replace(\\">None<\\", \\">\\" ~ (firm or \\"\\")|e ~ \\"<\\")|replace(\\">\\" ~ doc.doctype ~ \\"<\\", \\"><\\") }}</div>{% endif %}\\n', '',
      T + "test_the_slip_reads_only_fields_that_exist_and_shows_the_work_once_ready"),
     ("a serial number lists its repairs", M, '"doctype": "Serial No",\n   "link_doctype"', '"doctype": "Batch",\n   "link_doctype"',
      T + "test_the_serial_the_customer_and_the_sale_list_their_repairs"),

@@ -127,6 +127,11 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 
 ## Versions
 
+### 0.9.3
+
+- **No code name at the head of the two papers.** On a site made new on release 26.12.0, the default letter head prints the record type's own name, *PP FLS Report*, over the record's number. The papers now leave that name out: the title below says what it is. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone: nothing new to agree to.
+
 ### 0.9.2
 
 - **A day the whole company was shut has its flash.** The app made a flash only for a company that sold, so last year's sales on that weekday were left out of the week, the month and the season, and *On last year* read too high. A chain that sold 100.00 every day and was shut on 25 December read +7.1% for December where +3.4% was right. The pass now makes that day's flash when the company sold on last year's same weekday, or imported that day's last year with its targets (`shut_days`).

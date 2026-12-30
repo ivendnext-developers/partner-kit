@@ -111,7 +111,7 @@ CANARIES = [
     ("the receipt states no value", M, " They are described here; no value is stated.", "",
      T + "test_the_receipt_reads_only_fields_that_exist_and_states_no_value"),
     ("the receipt prints under the retailer's letter head", M,
-     '{% if letter_head and not no_letterhead %}<div class=\\"letter-head\\">{{ letter_head }}</div>{% endif %}\\n', '',
+     '{% if letter_head and not no_letterhead %}{% set firm = \\"\\" %}{% if \\">None<\\" in letter_head %}{% set firms = ivn_rows(\\"Company\\", fields=[\\"name\\"], limit=2) %}{% set firm = firms[0].name if firms|length == 1 else (ivn_value(\\"Warehouse\\", name=doc.store, field=\\"company\\") if doc.store else \\"\\") %}{% endif %}<div class=\\"letter-head\\">{{ letter_head|replace(\\">None<\\", \\">\\" ~ (firm or \\"\\")|e ~ \\"<\\")|replace(\\">\\" ~ doc.doctype ~ \\"<\\", \\"><\\") }}</div>{% endif %}\\n', '',
      T + "test_the_receipt_reads_only_fields_that_exist_and_states_no_value"),
     ("the receipt claims nothing about what was given back", M,
      "the goods listed above. They are", "the goods listed above. No goods or services were given in return. They are",

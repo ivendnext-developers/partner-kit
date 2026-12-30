@@ -110,9 +110,9 @@ class ManifestTest(unittest.TestCase):
         field = {c["dt"]: c["fieldname"] for c in MANIFEST["custom_fields"] if c["dt"] in HEADERS}
         self.assertEqual(reads, field)                                      # each read filters on that type's own field
         self.assertNotRegex(html, r"\b(get_all|get_list|get_doc|get_value|db\.)")   # never the framework's own readers
-        self.assertIn("{{ letter_head }}", html)                            # a Jinja print places it itself (run 22)
+        self.assertIn("{{ letter_head|", html)                            # a Jinja print places it itself (run 22)
         own = set(fields(PROJECT)) | {"name", "status"}
-        self.assertFalse({m for m in re.findall(r"doc\.([a-z0-9_]+)", html)} - own - {"get_formatted"})
+        self.assertFalse({m for m in re.findall(r"doc\.([a-z0-9_]+)", html)} - own - {"get_formatted", "doctype"})
         self.assertFalse({m for m in re.findall(r"\bs\.([a-z0-9_]+)", html)} - set(fields(STAGE)) - {"get_formatted"})
 
     def test_a_section_the_reader_sees_nothing_in_is_left_out(self):
