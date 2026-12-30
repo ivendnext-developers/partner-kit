@@ -133,8 +133,8 @@ class Card:
         return [p.strip() for p in self.meta.get(key, "").split(",") if p.strip() and p.strip() != "none"]
 
     def checked_on(self) -> datetime.date | None:
-        m = re.search(r"\d{4}-\d{2}-\d{2}", self.verified)
-        return datetime.date.fromisoformat(m.group()) if m else None
+        dates = re.findall(r"\d{4}-\d{2}-\d{2}", self.verified)          # the latest: a re-check adds its date at the end
+        return datetime.date.fromisoformat(max(dates)) if dates else None
 
 
 def apps_of(c: Card, library: dict) -> list[tuple[str, str]]:

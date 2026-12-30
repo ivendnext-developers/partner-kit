@@ -11,7 +11,7 @@ recipe: none
 sample: none
 request: -
 related: prices-promotions-coupons, discount-by-payment-method, coupon-or-loyalty-cap
-verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): 20% and 10.00 from 50.00 up, with 8.25% tax on top. A basket of 49.95 took 9.99 off, baskets of 54.95 and 87.92 took 10.00 on *Net Total* (the 54.95 one booked) and 10.81 for the first basket on *Grand Total*; with the percentage above the amount in the Hierarchy, 54.95 took 10.99
+verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): set up as below with 20% and 10.00 from 50.00 up, with 8.25% tax on top. A basket of 49.95 took 9.99 off, baskets of 54.95 and 87.92 took 10.00 on *Net Total* (the 54.95 one booked) and 10.81 for the first basket on *Grand Total*; with the percentage above the amount in the Hierarchy, 54.95 took 10.99
 ---
 ## What you build
 Two promotions on the whole sale in iVendNext Desk (*Promotions (Bonus Buys)*), each with no *Buy Items* and no *Get Items*, and *Minimum Quantity* 1. One gives the percentage: *Discount Type* Percent, *Discount* 20. The other gives the most: *Discount Type* Amount, *Discount* 50, *Minimum Bill Amount* 250, because 20% of 250 is 50. In *Promotion Bonus Buys Hierarchy* drag the amount above the percentage and save. A sale takes the first of the two it reaches: 20% below 250, and 50 from 250 up. Where tax is added on top of prices, set the POS Profile's *Apply Discount On* to *Net Total*: as shipped it is *Grand Total*, and the most can be passed.
