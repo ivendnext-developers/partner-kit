@@ -94,6 +94,12 @@ The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.3.2
+
+- **A unit that another store sold and this one sends is no longer called in stock for a waiting order.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The app took them off the store that sold them: an order there waited though its unit was in, and at the store that sends them a customer could be called for a unit that was already sold. The next pass puts both right: a line whose units are another customer's goes back to *Waiting*.
+- The till's own stock figure still takes such goods off the store that sold them, so the two differ until they are handed over.
+- The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
+
 ### 0.3.1
 
 - **A pass takes less time at a chain with a long history.** Units that the tills sold and that are not booked yet were looked for in every sale ever rung; now in the last 14 days alone. Goods paid for and not collected count however old.

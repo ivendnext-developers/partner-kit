@@ -191,6 +191,8 @@ CANARIES = [
     ("sales not booked are looked for in two weeks alone", "service/app.py", "filters + ([lately] if NOT_BOOKED in filters else [])", "filters", "test_service.StockTest.test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone"),
     ("goods waiting to be collected count however old", "service/app.py", "([lately] if NOT_BOOKED in filters else [])", "[lately]", "test_service.StockTest.test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone"),
     ("units held for orders are taken off", "lsr.py", ' - _num(b.get("reserved_stock"))', "", "test_service.StockTest.test_units_held_for_orders_are_not_on_hand"),
+    ("goods sent from another store are held there", "service/app.py", 'r.get("sent_from") or r.get("warehouse")', 'r.get("warehouse")', "test_service.StockTest.test_goods_sent_from_another_store_are_on_hand_here_and_not_there"),
+    ("the site is asked for either store", "service/app.py", '            query["or_filters"] = or_filters\n', "            pass\n", "test_service.StockTest.test_the_site_is_asked_for_the_stores_goods_whoever_sold_them"),
     ("a posted sale is taken off once", "service/app.py", '    not_booked = [["consolidated_invoice", "is", "not set"], [', "    not_booked = [[", "test_service.StockTest.test_what_the_stock_record_already_shows_is_taken_off_once"),
     ("a booked return adds nothing", "service/app.py", '["custom_consolidated_credit_note", "is", "not set"], ', "", "test_service.StockTest.test_what_the_stock_record_already_shows_is_taken_off_once"),
     ("the role only reads the stock", MJ, '"doctype": "Bin",\n   "role": "PP LSR Integration",\n   "rights": [\n    "read"\n   ]',

@@ -76,13 +76,13 @@ class Door:
         """A row of the stock ledger: a sale is below nought."""
         self.put("Stock Ledger Entry", f"L{self.count + 1:06}", item_code=item, warehouse=store, actual_qty=qty, posting_date=on, voucher_type=kind, is_cancelled=canceled)
 
-    def rung(self, item, store, qty, mode="Sale", line_mode="Sale", invoice=None, docstatus=1, credit=None, parts=(), on=None, promo=None, back=0, against=None, older=None, **line):
+    def rung(self, item, store, qty, mode="Sale", line_mode="Sale", invoice=None, docstatus=1, credit=None, parts=(), on=None, promo=None, back=0, against=None, older=None, sent_from=None, **line):
         """``promo``: (the promotion, what it took off, the units the till wrote down for it)."""
         rows = [{"promotion_name": promo[0], "item_row_reference": 1, "item_code": item, "store": store, "discount_amount": str(promo[1]), "quantity": str(promo[2] if len(promo) > 2 else qty)}] if promo else []
         me = f"R{self.count + 1:06}"
         return self.put("POS Invoice", me, docstatus=docstatus, transaction_mode=mode, consolidated_invoice=invoice, custom_consolidated_credit_note=credit, posting_date=on or self.today.isoformat(), is_return=back, return_against=against,
-                        custom_pos_recall_reference=older, custom_promotions=rows, packed_items=[{"item_code": i, "warehouse": store, "qty": n, "parent_detail_docname": f"{me}-1"} for i, n in parts],
-                 items=[{"name": f"{me}-1", "idx": 1, "item_code": item, "warehouse": store, "stock_qty": qty, "net_amount": 0, "transaction_mode": line_mode, "custom_is_fulfillment_delivered": 0, "custom_is_fulfillment_returned": 0, **line}])
+                        custom_pos_recall_reference=older, custom_promotions=rows, packed_items=[{"item_code": i, "warehouse": store, "target_warehouse": sent_from, "qty": n, "parent_detail_docname": f"{me}-1"} for i, n in parts],
+                 items=[{"name": f"{me}-1", "idx": 1, "item_code": item, "warehouse": store, "target_warehouse": sent_from, "stock_qty": qty, "net_amount": 0, "transaction_mode": line_mode, "custom_is_fulfillment_delivered": 0, "custom_is_fulfillment_returned": 0, **line}])
 
     def blank(self, doctype):
         return {k: 0 if x["fieldtype"] in ("Check", "Int", "Float", "Currency") else [] if x["fieldtype"] == "Table" else None for k, x in self.shape[doctype].items() if "Break" not in x["fieldtype"]}

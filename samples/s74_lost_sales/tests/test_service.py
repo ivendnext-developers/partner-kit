@@ -66,12 +66,12 @@ WANT = {(A, W1, "TV"): (4, 1, 0.0, 1), (A, W2, "TV"): (1, 0, 0.0, 1), (A, W2, "R
         (A, W2, "Kettle"): (2, 2, 0.0, 1), (B, W2, "Lamp"): (2, 1, 2.0, 0)}
 
 
-def rung(item, qty, store=A, mode="Sale", line_mode=None, posted="", credit="", delivered=0, part_of=None, docstatus=1, day="2026-12-16"):
-    """A till sale's line as the site keeps it: its header, the line, and the set's part where the item is one."""
-    line = {"item_code": part_of or item, "warehouse": store, "stock_qty": qty, "name": f"{item}-{mode}-{qty}", "transaction_mode": line_mode or mode,
+def rung(item, qty, store=A, mode="Sale", line_mode=None, posted="", credit="", delivered=0, part_of=None, docstatus=1, day="2026-12-16", sent_from=None):
+    """A till sale's line as the site keeps it: its header, the line, and the set's part where the item is one. ``sent_from``: the other store its goods leave."""
+    line = {"item_code": part_of or item, "warehouse": store, "target_warehouse": sent_from, "stock_qty": qty, "name": f"{item}-{mode}-{qty}", "transaction_mode": line_mode or mode,
             "custom_is_fulfillment_delivered": delivered, "custom_is_fulfillment_returned": 0}
     return {"head": {"posting_date": day, "docstatus": docstatus, "transaction_mode": mode, "consolidated_invoice": posted, "custom_consolidated_credit_note": credit}, "POS Invoice Item": line,
-            "Packed Item": {"item_code": item, "warehouse": store, "qty": qty, "parent_detail_docname": line["name"]} if part_of else None}
+            "Packed Item": {"item_code": item, "warehouse": store, "target_warehouse": sent_from, "qty": qty, "parent_detail_docname": line["name"]} if part_of else None}
 
 
 def _keep(row, filters):
@@ -123,7 +123,7 @@ class FakeTenant:
             return copy.deepcopy(self.runs[name])
         raise app.TenantError("not found", 404)
 
-    def rows(self, doctype, fields, filters, timeout=None, group_by=""):
+    def rows(self, doctype, fields, filters, timeout=None, group_by="", or_filters=None):
         self._check(("rows", doctype, json.dumps(filters), group_by))
         if any("(*)" in f for f in fields):     # the record API: 'Field not permitted in query: *' (bench, 16 Dec)
             raise app.TenantError(f"GET {doctype} -> HTTP 417", 417, "DataError")
@@ -140,7 +140,8 @@ class FakeTenant:
                 raise app.TenantError("no such table", *self.no_table)
             if doctype == "POS Invoice" and "`.warehouse as warehouse" in fields[1]:      # what the tills hold (held_by_tills)
                 child = fields[0].split("`")[1][3:]
-                got = [r for r in self.rung if r[child] and all(_keep(r[f[0]] if len(f) == 4 else r["head"], [f]) for f in filters)]
+                got = [r for r in self.rung if r[child] and all(_keep(r[f[0]] if len(f) == 4 else r["head"], [f]) for f in filters)
+                       and (not or_filters or any(_keep(r[f[0]], [f]) for f in or_filters))]
                 return [{f.split(" as ")[1]: r[f.split("`tab")[1].split("`")[0]][f.split("`.")[1].split(")")[0].split(" as ")[0]] for f in fields} for r in got]
             if fields != app.TAP_FIELDS or group_by != app.TAP_GROUP:
                 raise AssertionError(f"an unexpected read of {doctype}: {fields} {group_by}")
@@ -237,7 +238,7 @@ class Base(unittest.TestCase):
 
 
 class StockTest(Base):
-    """*On hand now* as the till counts it: ten TVs in A's stock record, asked for five times over two weeks."""
+    """*On hand now*: ten TVs in A's stock record, asked for five times over two weeks."""
 
     def on_hand(self, *sales, **bin_):
         self.shop.bins[0].update({"actual_qty": 10, **bin_})
@@ -260,10 +261,23 @@ class StockTest(Base):
             rung("TV", 3, mode="FulFillment", posted="SI-1", delivered=1), rung("TV", 3, mode="Order"), rung("TV", 3, store=B),
             rung("TV", 3, docstatus=0)), {(10, 0)})
 
+    def test_goods_sent_from_another_store_are_on_hand_here_and_not_there(self):
+        """Ten TVs in A's stock record: B sold two that A sends, one of them in a set; A sold three that B sends."""
+        self.assertEqual(self.on_hand(rung("TV", 1, store=B, mode="FulFillment", posted="SI-1", sent_from=A), rung("TV", 1, store=B, mode="FulFillment", posted="SI-1", part_of="Cinema set", sent_from=A),
+                                      rung("TV", 3, mode="FulFillment", posted="SI-2", sent_from=B)), {(8, 0)})
+
     def test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone(self):
         """In every sale ever rung, a best-seller's read outlasts the pass (a million sales, bench, 30 Dec). Goods paid for and not collected count however old."""
         self.assertEqual(self.on_hand(rung("TV", 4, day="2026-12-02"), rung("TV", 5, day="2026-12-01"),
                                       rung("TV", 2, mode="FulFillment", posted="SI-1", day="2026-06-01")), {(4, 0)})
+
+    def test_the_site_is_asked_for_the_stores_goods_whoever_sold_them(self):
+        """Through the real door: the store stands in the read's *or* list, or every store's lines would come."""
+        door, asked = app.Tenant("https://shop.example", "k", "s"), []
+        door._open = lambda method, url, what, body, timeout: asked.append(app.urllib.parse.parse_qs(app.urllib.parse.urlsplit(url).query)) or {"data": []}
+        for read in app.held_by_tills(door.rows, ["TV"], [A]):
+            read()
+        self.assertEqual([[f[1:] for f in json.loads(q["or_filters"][0])] for q in asked], [[["warehouse", "in", [A]], ["target_warehouse", "in", [A]]]] * 4)
 
     def test_a_set_reads_none_never_less_than_none(self):
         """A set has no stock record of its own; the till sold two of the kettle set today, one kettle in each."""

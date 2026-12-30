@@ -129,7 +129,7 @@ Pressed again, the button says *Already with its store* and changes nothing. Wit
 
 ### A store's free stock
 
-If your app decides by what a store has to sell, copy `held_by_tills` from `service/app.py` (sample version 1.3.0). It is the engine's own rule for what a till may still sell, in the record API's list reads. Free stock is the store's Bin row, `actual_qty` less `reserved_qty` (what submitted orders hold), less what the function returns. **At a chain with very many sales,** look for the sales not booked yet from a recent day only, as S35, S73 and S74 do (`till_rows` in their `service/app.py`: the last 14 days): among a million sales a best-seller's read could outlast a button's few seconds without it. A till counts such a sale however old, so a day left open for longer reads as free here.
+If your app decides by what a store has to sell, copy `held_by_tills` from `service/app.py` (sample version 1.7.2 or later). It is the engine's own rule for what a till may still sell, in the record API's list reads, with one difference: the store of goods that are sent from another store (in the table). Free stock is the store's Bin row, `actual_qty` less `reserved_qty` (what submitted orders hold), less what the function returns. **At a chain with very many sales,** look for the sales not booked yet from a recent day only, as S35, S73 and S74 do (`till_rows` in their `service/app.py`: the last 14 days): among a million sales a best-seller's read could outlast a button's few seconds without it. A till counts such a sale however old, so a day left open for longer reads as free here.
 
 | At the till | Is it still on the shelf? | Counted by |
 |---|---|---|
@@ -138,7 +138,8 @@ If your app decides by what a store has to sell, copy `held_by_tills` from `serv
 | A return, not yet booked | back, but not in the Bin | `held_by_tills`, as a minus |
 | A return, booked | back in the Bin | nothing more. Its `consolidated_invoice` stays empty for good: the credit note's name is in `custom_consolidated_credit_note` |
 | Goods paid for now and collected later | on the shelf, but the customer's | `held_by_tills`, until they are collected or brought back. The sale is booked at once and no order reserves them |
-| An order waiting to be collected | on the shelf, but promised | the Bin's `reserved_qty`: the till makes a sales order for it |
+| Goods paid for here and sent from another store | on the other store's shelf, but the customer's | `held_by_tills`, at the store they leave: `target_warehouse` on the line, and on a set's parts. Only that store's till can hand them over. The line's `warehouse` is the store that sold them, and the till's own figure takes them off there |
+| An order waiting to be collected | on the shelf, but promised | the Bin's `reserved_qty`: the till makes a sales order for it, at the store that hands it over |
 | An order handed over | gone from the Bin | nothing more, though the order and its hand-over are both submitted till documents |
 | A set | its parts, as the set's own line was sold | `held_by_tills`. A part's row does not say how its set was sold, so match `parent_detail_docname` to the line |
 

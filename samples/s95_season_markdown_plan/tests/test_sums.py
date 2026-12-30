@@ -353,6 +353,16 @@ class CountTest(Case):
         self.go()
         self.assertEqual(self.lines["CAP"]["on_hand"], 20 - 2 - 7 - 1)
 
+    def test_goods_sent_from_another_store_are_off_its_shelf_and_not_this_ones(self):
+        """Sold at Duluth, sent from Fargo: the caps stand on Fargo's shelf, whether this plan marks them down there or not."""
+        self.d.store("Fargo")
+        for s in ("Duluth", "Fargo"):
+            self.d.stock("CAP", s, 20, 2)
+        self.d.rung("CAP", "Duluth", 4, invoice="SINV-1", line_mode="FulFillment", sent_from="Fargo")
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 2)], invoice="SINV-2", line_mode="FulFillment", sent_from="Fargo")
+        hand = app.Site(self.d, 0).shelf(["CAP"], {"Duluth", "Fargo"})[0]
+        self.assertEqual(hand, {("CAP", "Duluth"): 20, ("CAP", "Fargo"): 14})
+
     def test_a_sale_not_posted_is_looked_for_in_the_last_two_weeks_alone(self):
         """At a chain with a long history the read takes seconds longer without it; goods paid for and not collected count however old."""
         self.d.stock("CAP", "Duluth", 100, 2)

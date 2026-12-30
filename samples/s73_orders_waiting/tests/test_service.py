@@ -44,6 +44,7 @@ class Shop:
         self.reserved, self.later = {}, {}
         self.sold_on = {}                  # the day of a sale not booked yet (else today's)
         self.parts = {}                    # a set's parts paid for and to be collected, its sale booked
+        self.sent = {}                     # {(item, the store that sold it, the store it leaves): units} paid for and not sent yet
         self.steps = dict(STEPS)           # the workflow, as the retailer has it
         self.lines, self.n, self.tells, self.calls, self.refuse = {}, 0, {"Store A": "mgr@a"}, [], set()
         # who saves (the app's own user, as the site names it), the line writes made, a write to fail once, and a site
@@ -84,8 +85,10 @@ class Shop:
             if any("Packed Item" in f for f in fields):
                 return [{"item_code": i, "warehouse": w, "qty": q, "of_line": "r", "line": "r"}
                         for (i, w), q in self.parts.items() if booked]
+            asked = [s for f in or_filters or [] for s in f[3]]
             return [{"item_code": i, "warehouse": w, "qty": q} for (i, w), q in (self.later if booked else self.unbooked).items()
-                    if booked or self.sold_on.get((i, w), "9999") >= back_to]
+                    if booked or self.sold_on.get((i, w), "9999") >= back_to] + [
+                {"item_code": i, "warehouse": w, "sent_from": x, "qty": q} for (i, w, x), q in self.sent.items() if booked and (not asked or {w, x} & set(asked))]
         if doctype == "POS Invoice":
             self.since = [f for f in filters if f[0] == "posting_date"][0][2]
             return list(self.invoices)
@@ -226,6 +229,17 @@ class PassTest(unittest.TestCase):
         self.svc.pass_site(self.shop)
         self.assertEqual(self.state()["workflow_state"], wfs.IN_STOCK)
 
+    def test_a_unit_another_store_sold_from_here_is_not_the_orders(self):
+        """Store B sold one that Store A sends: Store A's one unit is that customer's. One that Store A sold and B sends takes none of A's."""
+        self.shop.order("SO1", "r1", "PHONE", 1, inv="PI1")
+        self.svc.pass_site(self.shop)
+        self.shop.bins[("PHONE", "Store A")] = 1
+        self.shop.sent = {("PHONE", "Store B", "Store A"): 1}
+        self.assertEqual((self.svc.pass_site(self.shop)["in_stock"], self.state()["workflow_state"]), (0, wfs.WAITING))
+        self.shop.sent = {("PHONE", "Store A", "Store B"): 1}
+        self.svc.pass_site(self.shop)
+        self.assertEqual(self.state()["workflow_state"], wfs.IN_STOCK)
+
     def test_an_order_just_collected_frees_no_unit_another_order_holds(self):
         """Two till orders and a Desk order for a store's two units: the first is collected, the unit left is Desk's."""
         self.shop.order("SO1", "r1", "PHONE", 1, inv="PI1")
@@ -312,6 +326,8 @@ class AddressTest(unittest.TestCase):
         self.assertEqual(svc.pass_site(shop)["made"], 120)
         states = [ln["workflow_state"] for ln in shop.lines.values()]
         self.assertEqual((states.count(wfs.HAD), states.count(wfs.WAITING)), (60, 60))
+        for n in range(1, 60):                                    # a list of stores stands in the tills' reads twice
+            svc.stock(shop, [{"item": it, "store": s, "qty": 1} for it in items[:30] for s in stores[:n]])
         self.assertLess(max(seen), 4094)
 
 
