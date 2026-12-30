@@ -11,7 +11,7 @@ The service keeps one rule, whatever is cut short: **a code a customer may hold 
 - **One *Code sale* for each sold line**, named by the till's key, so the site refuses a second one. It names a code before that code is claimed, and only the code it names is ever answered.
 - **Every write carries the record's `modified`** from the service's own last read, and counts only when the reply shows the values sent. If not, the service reads the record again before it does anything else.
 - **No answer is better than a wrong one.** Where a read or a write is not clear, the service answers nothing. The till waits, and asks again with the same key.
-- **A refund waits for the vendor.** The first **Cancel code** (from release 27.1.0 the till's button reads **Cancel with Head office**) makes a *Code refund request*. Head office asks the vendor to block the code and records the answer as a step of a workflow. Only then does **Cancel code** go through.
+- **A refund waits for the vendor.** The first **Cancel code** (from release 27.1.0 the till's button reads **Cancel with Head office**) makes a *Code refund request*. Head office asks the vendor to block the code and records the answer as a step of a workflow. Only then does the cancel go through.
 
 ![A code refund request at Asked, with the vendor's reference typed and the two steps under Actions](screenshots/02_refund_request.png)
 
@@ -96,6 +96,11 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 The app's prefix is a setting (`DGC_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. To move a retailer to your copy, sell or write off the codes in the first app, then load what is left into yours: `tools/deploy/copy_records.py` cannot carry a code's state, because no person may write it.
 
 ## Versions
+
+### 0.1.3
+
+- **The till's words are right on release 27.1.0 too.** Its button **Cancel code** becomes **Cancel with Head office** there, and the app still sent the cashier to the old name. A refused cancel now says *Try the cancel again later*.
+- In a copy, take `digital_codes.py` and `tests/` again. The manifest is unchanged.
 
 ### 0.1.2
 

@@ -144,6 +144,7 @@ CANARIES = [
      "delete": 1
     }""", M + "nobody_writes_a_payment_and_finance_reads_no_account_number"),
     ("a mark that is Kept says so", R, 'KEEPS = "Money can go back", "Biller keeps it"', 'KEEPS = "Money can go back", "Kept"', M + "the_workflow_leaves_its_mark_and_every_step_back_clears_it"),
+    ("no button is named that the next release renames", R, "Head office has been told. Try the cancel again later.", "Head office has been told. Press Cancel code again later.", "test_rules.CallTest.test_every_sentence_fits_the_till"),
 ]
 
 
