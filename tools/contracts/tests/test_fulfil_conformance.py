@@ -7,15 +7,15 @@ product's test imports the product's own signer and answer check, so the kit sig
 report it through the feedback forms (feedback/README.md).
 
 What a service must do (``contracts/pages/partner_fulfil.md``): the same ``idempotency_key`` always returns the same code;
-a ``void`` on a key wins over any later ``issue`` on it, even one sent before the code exists; two keys get two codes; a
+a ``void`` on a key wins over any later ``issue`` on it, even one sent before the code exists or with an empty ``ref``; two keys get two codes; a
 refusal is a sentence; a wrong or stale signature is refused; every answer passes the schema.
 
     python3 -m unittest discover -s tools/contracts/tests                   # the kit's stand-in, in this process
     FULFIL_URL=https://your.server/fulfil FULFIL_SECRET=… \\
       python3 -m unittest tools.contracts.tests.test_fulfil_conformance      # your own service, over HTTPS
 
-Against your own service each run uses new keys, and leaves codes behind: point it at a test denomination with codes
-left. A first issue that is not issued fails the check, as in the product's test: a service with nothing to issue proves
+Against your own service each run uses new keys, and leaves codes behind: point it at a test denomination with three
+codes left. A first issue that is not issued fails the check, as in the product's test: a service with nothing to issue proves
 neither promise.
 """
 
@@ -97,9 +97,18 @@ def failures(post, key=None, stale=True):
     if (judged(context("issue", k3), "issue_answer") or {}).get("verdict") != "refuse":
         out.append("an issue after a void was not refused: a void wins over any later issue")
     if first and first.get("verdict") == "issued":
-        judged(context("void", k1, ref=first["ref"]), "void_answer")
-        if (judged(context("issue", k1), "issue_answer") or {}).get("verdict") != "refuse":
+        voided = (judged(context("void", k1, ref=first["ref"]), "void_answer") or {}).get("verdict") == "voided"   # it may refuse to
+        if voided and (judged(context("issue", k1), "issue_answer") or {}).get("verdict") != "refuse":
             out.append("an issued code, once voided, was issued again")
+    # the till may never have heard the code (an answer that came late): its cancel then names no ``ref``, and the line reads
+    # *Voided*, so a code that comes back to life would be the customer's beside the money
+    unheard = f"{run}:ROW-6"
+    if (judged(context("issue", unheard), "issue_answer") or {}).get("verdict") == "issued":
+        voided = (judged(context("void", unheard), "void_answer") or {}).get("verdict") == "voided"
+        if voided and (judged(context("issue", unheard), "issue_answer") or {}).get("verdict") != "refuse":
+            out.append("an issued code, cancelled with no ref, was issued again: cancel by the key, never by the ref")
+    elif first and first.get("verdict") == "issued":
+        out.append("the third code was not issued: the check needs three codes left")
     if post(context("issue", f"{run}:ROW-4"), secret="not-the-secret")[0] != 401:
         out.append("a call signed with another secret was not refused")
     if stale and post(context("issue", f"{run}:ROW-5"), stamp="1000")[0] != 401:
@@ -148,6 +157,35 @@ class Conformance(unittest.TestCase):
                 return super().answer(raw, headers)
         self.assertIn("an issue after a void was not refused: a void wins over any later issue",
                       failures(in_process(Forgets(SECRET))))
+
+    def test_a_service_that_cancels_by_the_ref_alone_fails(self):
+        import voucher_service
+
+        class ByRef(voucher_service.VoucherService):          # a cancel with no ref finds its code only before it was made
+            def answer(self, raw, headers):
+                ctx, before = json.loads(raw)["context"], set(self.voided)
+                out = super().answer(raw, headers)
+                if ctx["call"] == "void" and not ctx.get("ref") and ctx["idempotency_key"] in self.codes:
+                    self.voided = before
+                return out
+        self.assertEqual(failures(in_process(ByRef(SECRET))),
+                         ["an issued code, cancelled with no ref, was issued again: cancel by the key, never by the ref"])
+
+    def test_a_service_that_refuses_to_cancel_a_used_code_conforms(self):
+        import voucher_service
+
+        class Used(voucher_service.VoucherService):           # the customer used it: no cancel, and the same code when asked
+            def answer(self, raw, headers):
+                ctx = json.loads(raw)["context"]
+                if ctx["call"] == "void" and ctx["idempotency_key"] in self.codes:
+                    return 200, b'{"verdict": "refuse", "reason": "This code has been used."}'
+                return super().answer(raw, headers)
+        self.assertEqual(failures(in_process(Used(SECRET))), [])
+
+    def test_a_denomination_with_two_codes_left_is_too_small_for_the_check(self):
+        import voucher_service
+        self.assertEqual(failures(in_process(voucher_service.VoucherService(SECRET, denomination_left=2))),
+                         ["the third code was not issued: the check needs three codes left"])
 
     @unittest.skipUnless(os.environ.get("FULFIL_URL"), "FULFIL_URL is not set: your own service was not checked")
     def test_your_service_conforms(self):

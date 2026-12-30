@@ -51,7 +51,7 @@ More: the [recipe](../../recipes/compare_items.md).
 
 1. **Details to compare** on the items (an Item Manager). To load many, import items with that column; whoever imports needs both roles, System Manager and Item Manager.
 2. For items that open together, **Allow Alternative Item** on each, then an **Item Alternative** row, with **Match Factor** to order them. A template's row serves the variants with no row of their own; the alternative must be an item, not a template.
-3. In **POS Studio**, open the till theme the stores use, tick **Compare** under **Apps** and save; each till shows the key at its next sign-in. An install does not switch a page's key on. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
+3. **Compare** is on the tills from the install on release 27.1.0. On release 26.12.0, or when the app was installed there: in **POS Studio**, open the till theme the stores use, tick **Compare** under **Apps** and save; each till shows the key at its next sign-in. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
 
 A partner running the service for one retailer sets `IVN_PAGE_SECRET`, handed back at install as `pp_cmp:sub:compare`.
 
@@ -69,7 +69,7 @@ The tests: `python3 -m unittest discover -s samples/s86_compare_items/tests -p '
 ## Try it at the till
 
 - Type *Screen size: 6.1 in* on one item and *screen size: 6.6 in* and *Stylus* on another.
-- Switch **Compare** on in the till theme, open the till and press it. On a tablet the key may be under **More**.
+- On release 26.12.0, or when the app was installed there, switch **Compare** on in the till theme. Open the till and press it. On a tablet the key may be under **More**.
 - Tap the page and scan both items: *Screen size* is one row, and *Stylus* reads *Yes* beside a dash.
 - Press **Close** and scan one of them: the till rings it.
 

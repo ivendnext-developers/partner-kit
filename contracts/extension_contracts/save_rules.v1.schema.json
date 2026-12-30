@@ -150,7 +150,7 @@
           "maxLength": 40
         },
         "bypass_roles": {
-          "description": "Roles that may pass a threshold, or the roles that may take a role_for_action rule's action; one per line.",
+          "description": "Roles that may pass a threshold, roles that may still change the fields a locked_in_state rule locks (from 27.1.0), or the roles that may take a role_for_action rule's action; one per line.",
           "type": "string"
         },
         "conditions": {

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/package_install.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Installing a manifest (self-service install)
 
 **Contract:** [`package_manifest.v1.schema.json`](../extension_contracts/package_manifest.v1.schema.json)
@@ -32,6 +32,27 @@ lacks). The job checks again when it runs.
 
 Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 and must carry a `version` written as
 `major.minor.patch` (for example `0.1.0`), compared as numbers.
+
+**A key a release does not know.** Every key added since is optional, so a manifest written for one release installs unchanged on
+the next. Nothing reads `manifest_version` to tell releases apart. A release that does not know a key at the top of the
+manifest says so in the install window, under *What it needs from you after installing* (*'needs' is not a kind this
+product installs*), and installs the rest. A key inside an entry that it does not know is left out without a word. Keys
+from 27.1.0: `needs`; `print_on_receipt` on a sale detail (before it, the administrator ticks *Print on the receipt* on
+the sale detail); `bypass_roles` on a `locked_in_state` save rule (before it, the rule holds for your own service too,
+so ask for 27.1.0 before you rely on it); `label` on a number card.
+
+**An app yours does not work without (`needs`, from 27.1.0).** Name each with its `app` and its `title`, as the App
+library shows it:
+
+```json
+{ "needs": [{ "app": "ivend_loyality", "title": "iVendNext Loyalty" }] }
+```
+
+On a site without it, **Check** answers with that app alone, before anything is agreed to: *iVendNext Loyalty: Loyalty
+wallet card doesn't work without this app, and it is not on this site. Add iVendNext Loyalty first, then come back to
+Loyalty wallet card.* An app counts when its package is installed here, or when it is one of the site's own apps. An
+update is held to the same. Without the key, a Desk button on one of the site's own record types whose `conditions` read a
+field that neither your manifest nor the site has is refused at **Check** too, naming the field; before 27.1.0 it stopped the install partway through.
 
 ## 3. The screen, step by step
 
@@ -67,7 +88,9 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    *Print layouts* · *Connects outside your site* (that last one always shows, and never reads as nothing beside a print
    layout). An update's window has a sixth, *Already part of the app*, after the first: what the installed version brought
    too, a list this version changes marked so. A service reads by what it answers (*It answers the app's Desk button on Sales
-   Order*), its extension point's name under *Show details*. Lists that say the same thing share one sentence (*Location, Aisle, Bin: new lists*); each heading's ids,
+   Order*), its extension point's name under *Show details*. From 27.1.0 a notification names who hears by the labels
+   on the form (*the person in “Colleague” on each row of “Who hears”*, for `user,told`), a webhook says when it is sent
+   (*when a Sales Invoice is submitted*), and a list mark names its fields as Desk does. Lists that say the same thing share one sentence (*Location, Aisle, Bin: new lists*); each heading's ids,
    fields and rights as written fold under *Show details*. Every fact a line pins (each role and right, each outside
    address, *switched off*, *every Desk user*, *opened from the App library, the search bar or the app's group in the
    Retail menu*, when it starts) is in its plain sentence, never only in the
@@ -99,8 +122,9 @@ Version 1 of the package. The manifest itself names `manifest_version` 1 or 2 an
    again: the window shows today's words, the tick is asked for, and the consent is stamped anew with who, when and
    those words (the first one stays in the record's history). You need not publish a higher version for it (from 27.1.0; on 26.12.0 the store reads *"This
    version was agreed under older words. Ask the partner for a newer version; it appears on the app's card."*). An app
-   that stays installed is asked nothing. An update that failed before the release and is pressed again after it still
-   reads that sentence if a line of it was reworded: publish a higher version. A label is the
+   that stays installed is asked nothing. An update that failed before the release and is pressed again after it is
+   treated as one never tried: it asks for a consent when it asks something new, and else the installed version's
+   consent carries over. A label is the
    partner's words: the plain sentence shows it, whole and in quotes, as the exact line holds it. The app's own record
    types read by the words its `translations` give them (the reader's language, else English), as Desk will name them
    once the app is in, and so do its Desk page and its own roles; its print layouts and event feeds read by the app's
@@ -271,15 +295,21 @@ them. Say so on the service, or on the till key, in your manifest:
 | `send_cashier` | `operator`, the cashier's sign-in name | a `check`, `capture`, `payer` or `earn` service, and a `remote_keys` entry |
 | `send_customer_contact` | `customer.phone` and `customer.email` | a `capture` service asked when a customer is added or picked |
 
+A `remote_keys` entry may ask for two things more, each by itself and off unless you write `1`: `send_amounts`, what the sale
+comes to, and `opens_without_items`, a press with nothing on the sale ([remote till key](remote_till_key.md#3-what-is-sent-and-what-you-answer)).
+
 **What you do not ask for is sent empty (`""`):** the key is still in the request, so its shape does not move. Ask only
 for what your service reads: the administrator reads it in the summary before consenting, and sees it afterwards as a
 tick on the service's own record, whose consent names the cashier, the phone and the email only where they are sent.
 **Naming one of the two says all you need:** the other is off. Write `0` where you need neither: a till key that says
 nothing is still summed up as one that is told the cashier, though a new one is not.
 
-- **An app installed before 27.1.0 goes on as it was.** Its services are sent both, until a version of the app names
-  either key; a version that names neither changes nothing. The same package installed new, on another site, is sent
-  neither: if your service finds a customer by phone, name the keys before you hand it over again.
+- **A service or till key installed before 27.1.0 that names neither key goes on as it was:** a service is sent both, a
+  till key the cashier, until a version of the app names either key for it; a version that names neither changes
+  nothing. The same package installed new, on another site, is sent neither: if your service finds a customer by phone,
+  name the keys before you hand it over again.
+- **A service or till key whose installed version already names a key** is sent only what it sets to `1`, from the site's
+  move to 27.1.0 on. Its consent stands: the administrator has nothing to do.
 - **A version that newly names a key with `1`** is read and consented to again; one that asks for less is not.
 - **A tick the administrator changed stays as they left it** while your versions name the same. A key an earlier
   version wrote and the new one leaves out goes to off.
@@ -404,7 +434,11 @@ roles. The consent says where the page opens: *Workspace ⟨name⟩, for ⟨role
 bar or the app's group in the Retail menu*. Pages an earlier version of the installer put in the menu are taken out by
 a patch at the update (a page the shop made, roles the shop set on a page, and a page the shop hid, stay); a page of
 an app with no installed package record keeps no roles, so the shop limits it.
-A page may carry `number_cards`, rows of `number_card_name` (a `label` is not needed: Desk finds a card by its name) for the cards its blocks show, so the cards are on the page when it opens; an update writes the rows of the new version, one that names none leaves the page's rows as they are, and the uninstall removes them with the page.
+A page may carry `number_cards`, rows of `number_card_name` (a `label` there is not read) for the cards its blocks show, so the cards are on the page when it opens; an update writes the rows of the new version, one that names none leaves the page's rows as they are, and the uninstall removes them with the page.
+Give each card a `label` (from 27.1.0): it is the title the page shows, read through your `translations` where they have
+a word for it. A card with no `label` shows its whole name, prefix and all, or your word for that name in the reader's
+own language; an `en` word for the name reads on an English Desk only. An update may change a card's `label`, and nothing
+else of it.
 A shortcut may open a report the same manifest adds: the install writes your pages after your reports, and an
 update adding a page with its report does the same.
 On the page, a user sees the shortcuts to the record types their roles read (a System Manager, who gets a row on each
@@ -438,8 +472,8 @@ rows.
 - A document column and a row column with the same field name (`discount_amount` and `items.discount_amount`) show
   apart on Desk's screen, but a report e-mailed on a schedule names its values by field name alone, so there one
   overwrites the other: give the report one of them.
-- Desk opens the report sorted by the record type's own default (or the user's last sort), not by `order_by`; the
-  user picks the sort on the screen. `order_by` is what the server's reader uses.
+- Desk opens the report by `order_by`; a report that names none opens with the newest record first. The user can pick
+  another sort on the screen.
 - **Rows to a page.** `page_length` (20, 100, 500 or 2500) sets how many rows the report opens with; without it the
   report opens at 2500 rows, Desk's largest page, so its totals row adds every row up to 2500; a longer result
   shows *2500 of N* and the total adds the 2500 loaded. Only number fields (Int, Float, Currency, Percent, Duration)
@@ -627,14 +661,18 @@ instead of typing it. The install sets it up, with no step in Desk:
 - **What a row reads.** The record's title, where the record type sets `show_title_field_in_link` and has a
   `title_field`, as a link in Desk does; any other record type lists names. To turn titles on later, set
   `show_title_field_in_link` in a higher version of your manifest. A blank title reads as the name, and records sharing a title read `Kitchen refit · ACME-PQT-00015`.
-- **What is stored.** The record's name, always, and the sale is checked against it when it books. A customer that ticks
-  *Print on the receipt* on the sale detail prints that name.
+- **What is stored.** The record's name, always, and the sale is checked against it when it books. On a receipt that
+  prints the detail, that name is its value.
+- **On the receipt.** `"print_on_receipt": 1` prints the detail and its value on each receipt that carries it, from the
+  install on, and the consent says so (from 27.1.0; it works on a sale detail with no list too). Without the key the
+  administrator ticks *Print on the receipt* on the sale detail. The receipt names the detail as the *Sale details*
+  sheet does: your word for its whole name, in the receipt's language, else its name without your prefix.
 - **What it lists.** Every record of the type, in one list, as the Desk's capture window does, so finished projects
   too. Until the first record exists the till does not ask it: a cashier who opens *Sale details* reads that there is
   nothing to pick from yet, and carries on with the sale.
 - **Offline.** The till does not show the *Sale details* row, and the sale completes without the value.
-- **Publish it with the list.** A sale detail cannot change in place (§4): a later version cannot add a list to one
-  you published without it, and must ship it under a new name.
+- **Publish it with the list.** A sale detail cannot change in place (§4), but for `print_on_receipt`: a later version
+  cannot add a list to one you published without it, and must ship it under a new name.
 - **When the app goes.** The list goes with it. A sale detail booked sales point at is kept switched off, its list
   cleared, and booked sales keep the name they stored (§5).
 
@@ -676,7 +714,7 @@ to its words. Nothing for the shop to set up; Desk shows them to every user whos
   an update and the uninstall leave it.
 - **Your sale details at the till.** The *Sale details* sheet shows a sale detail your app installs by your word
   for its whole name (*ACME RX Policy number*) in the cashier's language; with no word for it, by its name without
-  your prefix (*Policy number*), as the consent names it.
+  your prefix (*Policy number*), as the consent names it. A receipt that prints it reads the same, in its own language.
 - **Your Desk buttons too.** A Desk button's label, its group, its dialog and its confirm sentence read through the same
   words.
 - **A name of your own with no word in the reader's language** (a record type, a report, a workflow's state or action
@@ -790,7 +828,7 @@ Refused, with the reason: a lower or equal version, a dropped or renamed record 
 type, a removed option, a link, table or multi-select field pointing somewhere else, a record type becoming (or no
 longer being) a settings record, and a change to a kind that cannot change in place (a number card, chart, dashboard, list
 settings, naming rule, Connections link, fiscal reader, sale detail): ship the changed one under a new
-name. A register book refuses any change but an added detail slot, and an event feed any change to the events it
+name. Two keys of those may change from 27.1.0: a number card's `label` and a sale detail's `print_on_receipt`. A register book refuses any change but an added detail slot, and an event feed any change to the events it
 follows; each refusal says what to do instead. To go back, ship the old content as a new, higher version.
 
 A failed update undoes only its own changes and shows **Upgrade Failed**; the installed version still runs. The undo removes what the update added, the record type or field whose table change the database refused included (§6), so rows typed into a field the update added are lost with it
@@ -802,7 +840,8 @@ which summary, with status **Superseded**.
 service at a new extension point, or a new field a service or Desk button sends · a new sealed check, or what any check or
 capture answers when it cannot run · a new webhook, or one on a new record
 or event · a new record type on the event feed · a new notification recipient · a wider grant to the app's own user or
-a fiscal writer (a till right, a right of its role, a limited field its role reads or writes) · a new right for one of
+a fiscal writer (a till right, a right of its role, a limited field its role reads or writes) · a role that may
+still change a record a `locked_in_state` rule locks · a new right for one of
 the app's own roles (`role_rights`) · a new default record (`records`) · a new or
 changed automation flow. Anything on this list asks
 for a consent to the whole new version. Nothing else asks: an added workflow, save rule, or a record type that gives the
@@ -836,13 +875,17 @@ shop's records. If the package says so again, stop what is still saving the reco
 press **Finish** once more. A change made in those seconds to the app's settings record, or to its fields on the shop's
 records, is not looked for.
 
+**An app installed again starts without the records it had.** The removal's question says so, with how many records of
+its own the app holds, and the install window says it again, with the day it was removed and the version whose page has
+the file. Nothing on the site reads that file back yet.
+
 Two paths outside the uninstall remove child rows without an
 export: **Finish** on a failed install, and the undo of a failed update (rows typed into the update's new field before
 the undo). The uninstall deletes those comments and that history with the
 records, so the export is where they are kept; a file attached to one of the records is kept, as private or public as it was, among the
 package record's attachments (the export's `files` names the record each one was on), and the to-dos, bell
 notifications and shares that pointed at the app's records go with them. The schema is left as it was found, except four kept on purpose: a sale detail that booked sales point at (kept,
-switched off, adopted again on reinstall; if it listed your record type, it now reads *No Validation* with no record type, and a list the customer set on it stays), a workflow state or action another workflow uses, a partner module
+switched off, adopted again on reinstall; if it listed your record type, it now reads *No Validation* with no record type, and a list the customer set on it stays), a workflow state or action another workflow uses, or a state one of the shop's own records still stands in, a partner module
 (withdrawn, its record kept, §11), and the app's own user while a record of the point of sale still names it (an open
 check it opened, a line it added, a kitchen ticket it moved): kept switched off, with no role, password, key or till grant (the POS user tick, its Retail Permission, shift and stores), so the
 record stays workable at the till, and adopted again on reinstall, its key made again when the shop connects an app CitiXsys hosts, or by the shop (User, Generate Keys) for an app you host. A role the install
@@ -850,7 +893,7 @@ created goes too, with every permission row and user assignment naming it; one a
 stays, and goes when the last of them is uninstalled. Every permission row the install wrote goes (the feed user's
 reads, the rows under `role_rights`); a row the shop made is never touched. A default record (`records`) goes when
 it is unchanged and nothing points at it; otherwise it is kept and named in the result. A till key's ticks in POS Studio > Apps go with it (and a newly installed key
-never inherits a tick an earlier uninstall left), so an app installed again needs a store to tick its keys again. An app hosted by CitiXsys is told it was removed (§10).
+never inherits a tick an earlier uninstall left), so an app installed again gets its keys in their default place, just before the last key. An app hosted by CitiXsys is told it was removed (§10).
 
 The Print Format field of a POS Profile (and its gift receipt, park slip, shift and X-report layout fields) that names a print format of the app is emptied: the store prints its standard receipt again, and its shift and X-report papers wait until the store picks a layout. An app installed again needs the store to set these again; the install record's log names each store.
 
@@ -888,7 +931,8 @@ later save of its record type), never a record the site held before; **Finish** 
 kept (a sale detail booked sales point at, a workflow state another workflow uses) stays the app's through a failed,
 killed or later install, so the next install takes it up again, with its list if the manifest declares one. A sale detail with no sequence gets the first free one
 from 900; a declared sequence another switched-on sale detail holds is refused at **Check**. If the worker died mid-job, the status stays Installing, Upgrading or Uninstalling; **Finish** takes back a
-killed install (tested), completes a killed update's undo, or runs a killed uninstall again.
+killed install (tested), completes a killed update's undo, or runs a killed uninstall again. If the app was already gone when
+the worker died, **Finish** only closes the record: it writes no second file over the good one.
 
 ## 7. The API, for a sandbox
 
@@ -896,11 +940,12 @@ The same methods, the same checks, all `POST`:
 
 | Method | Arguments | Answer |
 |---|---|---|
-| `ivendnext_mpos.api.extension_package.check` | `manifest` (the JSON) | `{ok, name, refusals, summary, summary_sha256, summary_parts, changes, mode, carries_consent, warnings, holders}` |
+| `ivendnext_mpos.api.extension_package.check` | `manifest` (the JSON) | `{ok, name, refusals, summary, summary_sha256, summary_parts, changes, mode, carries_consent, warnings, holders, removed_before}`; `removed_before`: `{on, version}` of the app's last removal here that left an export file (§5), else null |
 | `ivendnext_mpos.api.extension_package.preview` | `manifest` (the JSON) | the same answer as `check`, keeping no package record: the words to show before **Install now**. Its `name` is not a record yet: call `check`, then `install` |
 | `ivendnext_mpos.api.extension_package.install` | `name` | `{ok, name, status: "Queued", action}`, or `{ok: 0, refusals}` |
 | `ivendnext_mpos.api.extension_package.uninstall` | `name` | `{ok, status: "Queued", action: "uninstall"}` |
 | `ivendnext_mpos.api.extension_package.finish` | `name` | `{ok, action: "finish"}` |
+| `ivendnext_mpos.api.extension_package.records_here` (`GET`) | `name` (the installed version) | how many records of its own the app holds on the site |
 | `ivendnext_mpos.api.extension_package.connect_again` | `name` (the installed version of a hosted app) | `{ok, name, connection}`: the outcome in words, never a secret |
 
 The call is the consent: it binds this exact manifest and the summary this call's own check writes (a `summary_sha256`

@@ -36,7 +36,7 @@ ivn try
 
 ## Try it at the till
 
-- Switch the Deliveries key on in POS Studio, under Apps.
+- On release 26.12.0, or when the app was installed there, switch the Deliveries key on in POS Studio, under Apps. From release 27.1.0 the install puts it on the tills. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
 - Press Deliveries on a sale; the delivery board opens over the sale.
 - Press Attach to sale, then Apply on the till's confirm sheet; the delivery number is on the sale.
 - Close the till day when you are done.

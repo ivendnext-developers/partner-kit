@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_page.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner page
 
 **Contract:** [`partner_page.v1.schema.json`](../extension_contracts/partner_page.v1.schema.json)
@@ -58,7 +58,7 @@ or hyphens after the `/`; one address opens one page, and never one the shop's s
 and the tablet, after an item is added on the Sell screen or a customer is put on the sale from its scan
 box. A tap waits for the item's pricing, then presses this page's key: the same press, the same context,
 the same answer and confirm sheet, and the same log. Your page cannot tell the button from the key, and
-the till never opens the page by itself. The shop still places the key in POS Studio → Apps; with no key
+the till never opens the page by itself. With no key
 on the band there is no button. Where it is drawn and what a tap does: [capture](partner_capture.md),
 section 3, *A button that opens your page*.
 
@@ -77,8 +77,10 @@ user's id and the sale are sent, what the page may answer on the till (`message`
 nothing: a board of your own, whose key then opens on an empty basket too), its
 height on the counter (40 to 100 percent: a figure outside that is held to the nearest), and optionally the POS Profiles whose tills may open it — ⚠ a
 page limited to POS Profiles never opens in Desk, at a short address or on the Handheld, nor from a Desk action's `open_page`. On the
-till the page is a key like any app key: switch it on in **POS Studio → Apps** (the phone places no app
-keys).
+till the page is a key like any app key. From 27.1.0 an app's install switches it on, on the counter and the tablet of
+every POS Profile with a till theme, just before the till's last key, and its uninstall takes it off; an update never
+switches back on a key the shop took off. A page made by hand, or installed before 27.1.0, is switched on in **POS Studio → Apps**. The phone
+places no app keys.
 
 **What the page receives** rides the URL fragment, never the query, so it reaches no server log and no
 `Referer`: `…/board#ctx=<payload>.<signature>`, both parts base64url without padding. The payload:
@@ -148,18 +150,25 @@ sale changed while the confirm sheet was open) · *"⟨label⟩ did not send an 
 the sale."* (your page posted `ivendnext:done` before your server's answer was stored: the pick-up closes
 the context, so ⚠ post `done` only after `submit` returned `{"ok": 1}`) · *"⟨label⟩ could not be checked.
 Nothing was added to the sale."* (the pick-up itself failed) · a page that has not loaded in 10 seconds:
-*"⟨label⟩ isn't answering."* with Close; the words go if the page then loads.
+*"⟨label⟩ isn't answering."* under the title, with Close; the words go if the page then loads.
+
+**The cursor:** once your page has loaded the till puts the cursor in it, so a scan goes into the box your page
+focuses. Focus that box in your script (`box.focus()`): a browser ignores the `autofocus` attribute in a frame. The till
+hears no key pressed there, so an Enter never closes your page, and neither does Escape unless you post
+`ivendnext:done` on it (on a page that answers, the cashier then reads that no answer was sent).
 
 **In Desk:** *"Your role can't open this page. Ask your administrator to add your role to the
 page's Retail Extension Subscription, under Who may open the page."* (the user holds none of the page's roles) · *"This page is switched off, waiting for consent on its
 subscription, or gone."* (switched off, deleted, not placed on Desk, limited to POS Profiles, or its consent or
 address no longer holds) · *"You can't
 open this page for that record."* (no read right on the record named) · *"This address is not the partner
-page's own."* · *"This page cannot be opened right now."*
+page's own."* · *"This page cannot be opened right now."* · *"⟨label⟩ isn't answering."*, over your page, when it
+has not loaded in 10 seconds.
 
 **At its short address:** the same, and *"Your login is not set up for app pages yet. Ask your administrator to tick
 Is Limited User on your user record."* (a person with neither the Desk nor the tick) · *"The page did not open. Check
-the signal, then try again."* · *"No app page is open to you yet. Ask your administrator."* (the list, with none)
+the signal, then try again."* · *"⟨label⟩ isn't answering."*, with *Try again*, when it has not loaded in 10
+seconds · *"No app page is open to you yet. Ask your administrator."* (the list, with none)
 
 **On the Handheld:** the same as in Desk, and *"Choose your store on the Handheld first."*
 

@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/doccheck.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/doccheck.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Document check
 
 **Contract:** [`doccheck.v1.schema.json`](../extension_contracts/doccheck.v1.schema.json)
@@ -112,7 +112,8 @@ answer may fill. A change to the settings (the record type, the moment, the fiel
 No answer in time, an address that cannot be reached, or an answer refused whole: the subscription's
 declared down answer applies — `allow_and_flag` (the default: the submit goes on and the log row is
 flagged), `refuse` (*did not answer, so this document can't be submitted yet*), or `ask` (*did not answer.
-Submit anyway?*). A back-office user meets the wait, not a waiting customer, so `refuse` is a fair choice for
+Submit anyway?*). Where your service answers 401 or 403, `refuse` says *⟨label⟩ is not connected. Ask your administrator
+to connect it again.* instead, as no retry helps, and `ask` the same with *Continue anyway?* A back-office user meets the wait, not a waiting customer, so `refuse` is a fair choice for
 a shop that will not submit unchecked.
 
 ## 6. Offline

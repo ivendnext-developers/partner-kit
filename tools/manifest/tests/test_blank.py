@@ -91,7 +91,7 @@ class TheBlankApp(unittest.TestCase):
     def test_the_readme_lists_every_kind_the_checker_takes(self):
         text = (self.folder / "README.md").read_text("utf-8")
         listed = re.findall(r"^\| `([a-z_]+)` \|", text, re.M)
-        self.assertEqual(sorted(listed), sorted(set(validate.KINDS) | {"app_user_rights", "planning_screens"}))
+        self.assertEqual(sorted(listed), sorted(set(validate.KINDS) | {"app_user_rights", "planning_screens", "needs"}))
         for kind, _, _, page in blank.KINDS:   # each link is a page the site builds (recipes, guide) or a kit file on GitHub
             url = blank.link(page)
             if url.startswith(blank.SITE + "/"):

@@ -69,8 +69,8 @@ More: the [recipe](../../recipes/deliveries.md).
 For the slots at the till:
 
 6. The planner makes a **Delivery window** for each of a store's windows (*Every store* for one depot that delivers for the whole chain), and a **Changed delivery day** with 0 for a holiday. With no window the app is the driver's page and the proofs alone.
-7. In **POS Studio**, under **Apps**, tick **Delivery slot** in the stores' till theme and save.
-8. To print the slot, tick **Print on the receipt** on *Booked delivery* in **Sale Attribute**: a manifest cannot set it.
+7. **Delivery slot** is on the tills from the install on release 27.1.0. On release 26.12.0, or when the app was installed there: in **POS Studio**, under **Apps**, tick it in the stores' till theme and save. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
+8. To print the slot, tick **Print on the receipt** on *Booked delivery* in **Sale Attribute**: this app's manifest does not ask for it, and before release 27.1.0 no manifest can.
 9. On a **Fulfillment Plan** a courier carries, tick **Goes without a delivery slot**, or each parcel is listed as sold with none.
 
 What the app's role may do, and no more:
@@ -100,7 +100,7 @@ The tests: `python3 -m unittest discover -s samples/s76_deliveries/tests -p 'tes
 ## Try it at the till
 
 - As the planner, make a **Delivery window** for one store that takes 1 on each day.
-- Switch **Delivery slot** on in the till theme, open that store's till, scan an item and press the key. On a tablet it may be under **More**.
+- On release 26.12.0, or when the app was installed there, switch **Delivery slot** on in the till theme. Open that store's till, scan an item and press the key. On a tablet it may be under **More**.
 - Tap the window, then **Apply**: *Sale details* shows *Booked delivery* with the day, the hours and the slot's number.
 - Press the key on a second till: that window reads *Full*.
 - Set the day in **Order & delivery** and take the payment. After the next pass the slot names the sale and its customer.
@@ -122,7 +122,7 @@ Slots have none. The proof's workflow is the retailer's to add steps to: a check
 
 ## Make it your own
 
-The app's prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: proofs and slots kept under the old prefix stay with it. The sale detail *Booked delivery* has no prefix, because the receipt prints its stored name. A site that already has one of that name refuses the install, and iVendNext can neither rename a sale detail nor delete one a sale has used, so the name is one a retailer is unlikely to have made: keep it that way if you change it.
+The app's prefix is a setting (`DLV_PREFIX`); `tools/manifest/rename.py` makes your copy in one step. A copy moves no records: proofs and slots kept under the old prefix stay with it. The sale detail *Booked delivery* has no prefix, because the receipt prints its stored name on release 26.12.0. A site that already has one of that name refuses the install, and iVendNext can neither rename a sale detail nor delete one a sale has used, so the name is one a retailer is unlikely to have made: keep it that way if you change it.
 
 ## The release it needs
 

@@ -170,6 +170,11 @@
               "discount_minor": {
                 "type": "integer"
               },
+              "list_minor": {
+                "description": "The item's own list price for one unit, on a sale and on a return, never below zero. Above rate_minor on a line sold for less: a discount, a promotion, a price the cashier typed (discount_minor 0), a pricing rule that sets a rate (discount_minor 0). A discount on the whole sale is in totals.discount_minor. The price it is sold at where the item has no list price; 0 on a free article (is_free_item). As it stood at the sale, but on a line a pricing rule set, whose list is read when you are asked. Not part of the fingerprint; never read by a module. Added after version 1 first shipped.",
+                "type": "integer",
+                "minimum": 0
+              },
               "line_attributes": {
                 "type": "array",
                 "items": {

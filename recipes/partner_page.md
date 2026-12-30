@@ -29,7 +29,7 @@ A partner page is a screen that your server serves and that iVendNext shows insi
 
    Your page must be on **your host**: at install, iVendNext refuses a page on the retailer's site address.
 
-2. **What the retailer does after install.** The retailer reads what the page will receive when they tick the install's one consent (iVendNext builds the consent text from the declaration). The page is on from the install, and the Desk page opens straight away. The **Deliveries** key reaches a till when the retailer switches it on in **POS Studio → Apps**; until then no cashier sees it.
+2. **What the retailer does after install.** The retailer reads what the page will receive when they tick the install's one consent (iVendNext builds the consent text from the declaration). The page is on from the install, and the Desk page opens straight away. From release 27.1.0 the **Deliveries** key is on the tills from the install too: on the counter and the tablet, just before the till's last key. The phone places no app keys. A store moves it or takes it off in **POS Studio → Apps**, and an update does not put back a key that a store took off. On release 26.12.0, and for an app that was installed there, no cashier sees the key until the retailer switches it on in **POS Studio → Apps**.
 
    ![the Deliveries key on a sale](../samples/s17_partner_page/screenshots/01_till_deliveries_key.png)
 

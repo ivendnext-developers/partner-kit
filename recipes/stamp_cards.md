@@ -53,7 +53,7 @@ A [Desk action](../contracts/pages/desk_action.md) with a service of its own, so
 
 Measured on our test bench, with a coupon on each: a sale of three lines, an order handed over, one changed once and twice, one canceled, a sale paid in full and handed over later, and a return from each.
 
-Say each reward the stamps are *enough for*, joined with *or*. In our walk a cashier read *Reached: 6, 10, 15* as all three at once. Name the next one in the customer's words, not by its code: *2 more stamps for: 30.00 off garden furniture*. The till sends its key no coupon and no price, so a reward on the sale is known from the note the check left on the card (*If TOOL50 stays on this sale, 7 left*), and what the sale adds is said as a rule.
+Say each reward the stamps are *enough for*, joined with *or*. In our walk a cashier read *Reached: 6, 10, 15* as all three at once. Name the next one in the customer's words, not by its code: *2 more stamps for: 30.00 off garden furniture*. The till sends this key no coupon and no price (from release 27.1.0 a key may ask for both, `send_amounts`; S97 does not), so a reward on the sale is known from the note the check left on the card (*If TOOL50 stays on this sale, 7 left*), and what the sale adds is said as a rule.
 
 ## The check that lets a reward through
 

@@ -8,7 +8,7 @@ This sample is a check before payment for coupons. The retailer adds rules to th
 - once for each customer, at any store;
 - a sale of a set amount, before its discounts, for each use.
 
-When a rule fails, the till refuses with *"This sale can't be paid"* and says why. The cashier removes the coupon, or adds the customer, and taps **Checkout** again. With a customer on the sale, the till asks as soon as the coupon is entered. The check never refuses a coupon that has no rule.
+When a rule fails, the till refuses with *"This sale can't be paid"* and says why. The cashier removes the coupon, or adds the customer, and taps **Checkout** again. With a customer on the sale, the till asks as soon as the coupon is entered; from release 27.1.0 it asks then without a customer too, and a coupon that is refused stays off the sale. For a rule that needs a sale of a set amount, ring the goods first and then the coupon. The check never refuses a coupon that has no rule.
 
 ![A rule with Sale needed for each use set to 50.00](screenshots/coupon-rules-sale-needed-rule.png)
 
@@ -57,7 +57,7 @@ ivn try
 ## Try it at the till
 
 - In Desk, write a rule for a coupon: First purchase only.
-- Use that coupon for a customer who has bought before; the till stops it at Pay.
+- Use that coupon for a customer who has bought before; the till refuses it as you enter it.
 - Write a rule with *Once for each customer* for another coupon, and use it twice for one customer; the till stops the second.
 - Close the till day when you are done.
 

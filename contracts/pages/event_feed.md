@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/event_feed.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Event feed
 
 **Contract:** [`event_feed.v1.schema.json`](../extension_contracts/event_feed.v1.schema.json)
@@ -39,7 +39,8 @@ removed at uninstall; a row the shop already gave the role is left exactly as it
 gets its reads at its next update, or, for an app CitiXsys hosts, when *Connect again* is pressed on its package. Anything else the
 app reads or changes (a Customer it enrols, a Batch it looks up) is a right your manifest declares for one of
 your own roles under `role_rights` ([installing a manifest](package_install.md#rights-for-your-own-roles)), or
-the shop's to grant. ⚠ Disabling the user does not stop its key (a key request does not check it): to cut the
+the shop's to grant. ⚠ Disabling the user stops its key at the app's next call, and every service of the app that
+reads the site stops with it: enable the user again, then, for an app CitiXsys hosts, press *Connect again* on its package. To cut the
 app off, uninstall it, or make a new key on its user: that stops the app for good, except an app hosted by
 CitiXsys, which receives the new key at its next update or when *Connect again* is pressed. One user, one
 registration: a key registered to two applications is answered *"not registered"*. An app that reads its

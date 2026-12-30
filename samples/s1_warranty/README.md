@@ -42,7 +42,7 @@ ivn try
 ## Try it at the till
 
 - In Desk, add a warranty term for an item. Start a sale with that item and press Warranty; the till names the item and its months.
-- Sell it and scan its serial number. The item must be sold by serial number and have a serial in stock. The store's till profile must have a till theme (POS Studio), because a till key reaches only those tills. Within a few minutes, the warranty's comment shows on the sale in Desk.
+- Sell it and scan its serial number. The item must be sold by serial number and have a serial in stock. The store's till profile must have a till theme (POS Studio), because a till key reaches only those tills; a site's move to release 27.1.0 gives a profile without one the theme *Standard*. Within a few minutes, the warranty's comment shows on the sale in Desk.
 - Close the till day when you are done.
 
 ## Versions

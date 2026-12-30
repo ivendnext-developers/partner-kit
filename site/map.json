@@ -196,7 +196,11 @@
   ],
   "planning_screens": [
    "Your planning tools",
-   "Which of your screens the retailer's *Planning* page lists, each with an optional figure from one of your number cards (release 27.1.0)."
+   "Which of your screens the retailer's *Planning* page lists, each with an optional sentence that says what it is for and an optional figure from one of your number cards (release 27.1.0)."
+  ],
+  "needs": [
+   "The apps it needs",
+   "The apps yours does not work without, by name and title: on a site without one, the administrator reads which to add first (release 27.1.0)."
   ],
   "app_user_rights": [
    "The app's own user at the till",
@@ -489,7 +493,7 @@
    "sends": "the sale's number, the store, the till's POS Profile, the company, the currency, the language, the customer's id, and the line's item code, item group, unit, face value and amount",
    "answer": "{\"verdict\": \"issued\", \"ref\": \"GZ-77120\", \"lines\": [\"PIN 4821 0937 5521\", \"Valid until 16 Oct 2027\"]}",
    "limit": "a time to answer (5 seconds unless raised, at most 10)",
-   "sees": "The cashier sees *Waiting for ⟨your label⟩'s code for ⟨item⟩*, with **Try again** and **Print without it**."
+   "sees": "The cashier sees *Waiting for ⟨your label⟩: ⟨item⟩*, with **Try again** and **Print without it**."
   },
   {
    "page": "partner_page",
@@ -507,7 +511,7 @@
    "sends": "We send the customer's record name, the date, the store, the POS Profile and the cashier (`operator`, here and in `coverage`: `\"\"` unless your app asks for it",
    "answer": "you answer each line's two shares: yours and the customer's (`coverage`)",
    "limit": "the time to answer (at most 5 seconds; 3 when left empty)",
-   "sees": "a service that does not answer in time, errs, fails its signature or answers wrongly means **no cover**: *\"⟨label⟩ cannot be reached: the customer can pay it all, or hold the sale.\"*"
+   "sees": "a service that does not answer in time, errs, fails its signature or answers wrongly means **no cover**: *\"⟨label⟩ cannot be reached right now. Ask again in a minute; if it still doesn't answer, the customer can pay it all, or hold the sale.\"*"
   },
   {
    "page": "paygw",

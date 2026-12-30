@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/payer.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Payer — your service pays part of a sale for someone else
 
 **Contract:** [`payer.v1.schema.json`](../extension_contracts/payer.v1.schema.json)
@@ -298,7 +298,8 @@ whose claim reference moved between two asks for the same sale reads as no cover
 ## 5. Down, slow, refused, offline
 
 - **No down answer to choose:** a service that does not answer in time, errs, fails its signature or answers
-  wrongly means **no cover**: *"⟨label⟩ cannot be reached: the customer can pay it all, or hold the sale."* We
+  wrongly means **no cover**: *"⟨label⟩ cannot be reached right now. Ask again in a minute; if it still
+  doesn't answer, the customer can pay it all, or hold the sale."* We
   never book your share on a guess.
 - **Never offline.** A payer is not offered offline, a sale with a payer is never queued, and its return is online
   only. Inside an offline drain nobody is asked.

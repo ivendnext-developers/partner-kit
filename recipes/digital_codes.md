@@ -44,9 +44,9 @@ A claimed code goes back on sale in one case: it is *Issued*, it holds a line's 
 
 ## A code refund request
 
-The till refuses a refund while a line's code may still be used, and its **Cancel code** asks your service. The service can cancel at once only what was never answered. Once an answer went out, the customer may hold the code, **even when the till sends no `ref`**: the answer may have been lost on its way.
+The till refuses a refund while a line's code may still be used, and its **Cancel code** button asks your service (from release 27.1.0 the button reads **Cancel with** and your service's label). The service can cancel at once only what was never answered. Once an answer went out, the customer may hold the code, **even when the till sends no `ref`**: the answer may have been lost on its way.
 
-So the first **Cancel code** makes a request and is refused with a sentence that says what happens next. A person asks the vendor, and takes a step of the workflow: *Vendor blocked it*, or *Vendor will not block it*.
+So the first press makes a request and is refused with a sentence that says what happens next. A person asks the vendor, and takes a step of the workflow: *Vendor blocked it*, or *Vendor will not block it*.
 
 - **The workflow writes a mark**, a hidden field (`finished_as`), on the two ended states, and empties it on the first. The service reads the mark and never a state's name. The retailer can then add a step before or after: a state with no **Update Field** keeps the mark it arrived with.
 - **A role the retailer adds needs two rights rows:** Read and Write at level 0, and Read at level 1. With the first alone it sees neither the item nor the sale.

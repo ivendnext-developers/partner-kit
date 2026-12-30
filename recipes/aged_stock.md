@@ -76,7 +76,7 @@ The store manager opens the review from their to-do, picks a treatment per line 
 Two rules on the review, and where each belongs:
 
 - **A reason to send back** is a [save rule](save_rules.md) in the manifest: `required_when` on the note, with the condition that `workflow_state` is *Sent back*. The site checks a step's save too, so the button is refused with your message. It asks for a note, not for a new one: say in the field's help to replace the last reason. At an update, first write a reason on the reviews already sent back without one: until then their stores cannot save them.
-- **An approved review's lines stay as they were approved:** `read_only_depends_on` on the table, by the mark the workflow writes. The save rule `locked_in_state` refuses everyone, your own service too, so use it only where your service writes nothing there after the approval.
+- **An approved review's lines stay as they were approved:** `read_only_depends_on` on the table, by the mark the workflow writes. On release 26.12.0 the save rule `locked_in_state` refuses everyone, your own service too, so there use it only where your service writes nothing after the approval. From release 27.1.0 the rule may name your service's role in `bypass_roles` ([chapter 7](../guide/07_manifests.md)), and then only your service still writes there.
 
 ## Limits
 

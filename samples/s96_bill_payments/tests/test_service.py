@@ -720,7 +720,7 @@ class CallTest(Quiet):
         import test_fulfil_conformance as kit
         if not kit.check.available():
             self.skipTest("the contracts folder is missing from this copy of the kit")
-        rows = [f"run:ROW-{n}" for n in range(1, 6)]
+        rows = [f"run:ROW-{n}" for n in range(1, 7)]
         rec = self.site.kept["Item"].pop("POWER-BILL")
         self.site.kept["Item"]["GAME-CARD-50"] = {**rec, "name": "GAME-CARD-50"}
         self.biller()["item"] = self.w.item = "GAME-CARD-50"

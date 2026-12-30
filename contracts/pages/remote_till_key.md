@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/remote_till_key.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/remote_till_key.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Remote till key
 
 **Contract:** [`remote_till_key.v1.schema.json`](../extension_contracts/remote_till_key.v1.schema.json)
@@ -16,7 +16,7 @@ cashier sees a confirm sheet and says yes or no; only on yes does the till put y
 **You return; the till decides.** Your service never writes the sale.
 
 It fires on a press, and only then: never before payment, never at booking, never on a schedule. The till
-asks nobody while it is offline or the basket is empty (section 4).
+asks nobody while it is offline, nor while the basket is empty unless the key says it needs no item (section 3).
 
 ## 2. Version
 
@@ -61,9 +61,27 @@ User-Agent: iVendNext-POS-AppKey/1
 - `operator` is `""` unless the key's record ticks *Send the cashier's sign-in name* (`send_cashier` in a manifest,
   [Installing a manifest](package_install.md#what-your-service-is-told-about-people)).
 - `customer` is `null` when the sale has none, or names one this site does not have.
-- No price, total, payment, serial or batch is sent. The body is ASCII JSON.
+- No price, total, payment, serial or batch is sent, unless the key asks for the figures (below). The body is ASCII JSON.
 - The request id is new at every press, so a cashier pressing twice asks you twice. Key on `sale_ref` if
   your service must not do its work twice.
+
+**What the sale comes to** (from 27.1.0). A key whose record ticks *Send what the sale comes to* (`"send_amounts": 1`
+in a manifest) is also sent `context.amounts`, priced by the shop's server as the basket is:
+
+```json
+"amounts": {"currency_exponent": 2, "coupon_codes": ["WELCOME5"],
+            "lines": [{"item_code": "SKU-1", "qty_milli": 2000, "uom": "Nos", "rate_minor": 3200,
+                       "amount_minor": 6400, "discount_minor": 0, "is_free_item": 0}],
+            "totals": {"net_minor": 6400, "tax_minor": 0, "discount_minor": 0, "grand_minor": 6400}}
+```
+
+Money is in minor units and quantities in thousandths, as in a [check before payment](partner_check.md). Its lines are the
+priced ones: a promotion may split one line into two, so they carry no line number; a `line_attributes` answer names a
+line of `context.lines`. `grand_minor` is the total before any cash rounding. The sale is still open: say what it
+*would* earn, never record it from here. `coupon_codes` names each coupon by its record on the site, as the check does. A new version of your app that starts to ask is read and consented to again.
+
+**A key that needs no item** (from 27.1.0). `"opens_without_items": 1` lets the cashier press it with nothing on the sale, to ask what a
+customer's card holds: `sale_ref` is `""`, `lines` is empty, `returns` names `message` alone, and any other answer is refused.
 
 **The signature.** `X-iVendNext-Signature` is the base64 HMAC-SHA256 of the timestamp, a dot and the raw
 request body bytes, with the shared secret. Verify against the raw bytes before you parse, and refuse a
@@ -113,7 +131,7 @@ never promises a row the sale would lose.
 | What happened | The cashier reads |
 |---|---|
 | The till is offline (you are not called) | *"This button needs a connection."* |
-| The basket is empty (you are not called) | *"Add an item to the sale first, then press this button."* |
+| The basket is empty and the key does not say it needs no item (you are not called) | *"Add an item to the sale first, then press this button."* |
 | The till could not reach our server | *"This button could not be reached. Nothing was added to the sale."* |
 | No answer inside the time to answer (lookup, connection, TLS, request and reading share one deadline) | *"⟨label⟩ did not answer in time. Nothing was added to the sale."* |
 | The address does not resolve, resolves to a private address the site does not allow, refuses, fails TLS, answers a non-2xx, or redirects (never followed) | *"⟨label⟩ could not finish. Nothing was added to the sale."* |
@@ -173,8 +191,10 @@ when, for which address and for this list, word for word:
 > (the customer's id when one is on the sale, personal data) · lines (item_code, qty, uom and the line's
 > own id for each item). No price, total, payment, serial or batch is sent.
 
-A key that does not tick *Send the cashier's sign-in name* has the same list without `operator`.
-Changing the address or that tick clears the consent, and so does a release that changes the list; the key cannot be
+A key that does not tick *Send the cashier's sign-in name* has the same list without `operator`. One that ticks *Send what the
+sale comes to* ends *"… for each item) · each line's price and amount, the sale's totals and its coupon codes. No
+payment, serial or batch is sent."*
+Changing the address or either tick clears the consent, and so does a release that changes the list; the key cannot be
 switched on again until someone ticks it again.
 
 **Down:** there is no down answer to choose. A service that is down, slow or answers badly gets the
@@ -186,7 +206,7 @@ Online only: the key is dimmed while the till is offline, and nothing is queued 
 
 ## 7. Money and limits
 
-**No money touch.** No amount is sent and no answer kind carries one; a discount is never an answer (an
+**No money touch.** No amount is sent to a key that does not ask, and no answer kind carries one; a discount is never an answer (an
 app that wants to give one creates an engine promotion or pricing rule).
 
 Limits: label 40 · title 60 · body 280 · 1 to 20 Sale Attribute rows · 1 to 10 line rows · value 140 ·

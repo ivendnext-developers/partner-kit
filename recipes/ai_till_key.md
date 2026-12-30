@@ -25,7 +25,7 @@ This recipe adds a key to the till that gives the cashier a short, AI-written hi
 
    *The key's record in Desk: enabled, message only, your HTTPS address.*
 
-3. **The key is on every store's till** from the install. A store moves or hides it in **POS Studio → the theme → Apps**; a profile with no theme offers no key.
+3. **The key is on every store's till** from the install. A store moves or hides it in **POS Studio → the theme → Apps**; a profile with no theme offers no key (a site's move to release 27.1.0 gives each such profile the theme *Standard*).
 
    ![the key on the till](../samples/s6_ai_till_key/screenshots/01_till_ai_tip_key.png)
 
@@ -42,7 +42,7 @@ This recipe adds a key to the till that gives the cashier a short, AI-written hi
 ## What is sent, and to whom
 
 Two hops, and the consent text (`core.consent_text()`) names both:
-1. On every press, **the till sends your service** its context: the item codes, quantities and units, the store, **the customer on the sale and the cashier**, the sale's reference, the register's profile, the company and the currency. No prices, totals or payment details. The retailer consents to this when they tick the consent box on the key's record. From release 27.1.0 a new key's record sends the cashier only if *Send the cashier's sign-in name* is ticked. Leave it off: this service does not read it.
+1. On every press, **the till sends your service** its context: the item codes, quantities and units, the store, **the customer on the sale and the cashier**, the sale's reference, the register's profile, the company and the currency. No prices, totals or payment details (from release 27.1.0 a key's record can ask for prices and totals, *Send what the sale comes to*: leave it off). The retailer consents to this when they tick the consent box on the key's record. From release 27.1.0 a new key's record sends the cashier only if *Send the cashier's sign-in name* is ticked. Leave it off: this service does not read it.
 2. **Your service** forwards only two things to the AI model: the item codes with quantities, and the store's name. The customer, the cashier and everything else stop at your service. Your service cuts a transaction longer than 30 lines, and strips control characters.
 
 ## What is refused, and why

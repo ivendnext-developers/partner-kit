@@ -60,7 +60,7 @@ More: the [recipe](../../recipes/trade_in.md).
 1. A gift card item for trade-in credit only: **Allow Multiple Redemptions** ticked, **Expiry Days** 0, and **Recharge**, **Cashback** and **Use as Store Credit** not ticked. It is chosen in *Trade-in settings*. A later change of the item reaches every trade-in card that still holds credit.
 2. The *Trade-in price* list.
 3. For each store, a trade-in location, named on the store's Warehouse with the limit. With no limit, every trade-in needs a manager.
-4. In **POS Studio**, **Trade-in** ticked under **Apps** on the till themes the stores use. An install does not switch a page's key on.
+4. **The key.** **Trade-in** is on the tills from the install on release 27.1.0. On release 26.12.0, or when the app was installed there: in **POS Studio**, tick it under **Apps** on the till themes the stores use. A theme that came with the till cannot be changed: **Save as a new theme** first, then **Apply to…** for the POS Profiles.
 5. **Check setup** on *Trade-in settings*: it writes what is missing, store by store.
 
 A partner running the service for one retailer sets `IVN_PAGE_SECRET` and `IVN_SETUP_SECRET`, handed back at install as `pp_trd:sub:page` and `pp_trd:sub:setup`.
@@ -79,7 +79,7 @@ The tests: `python3 -m unittest discover -s samples/s89_trade_in/tests -p 'test_
 ## Try it at the till
 
 - Make a price row for an item you sell, and an item with serial numbers for *Enters stock as*. Name a trade-in location and a limit on the store, and press **Check setup**.
-- Switch **Trade-in** on in the till theme. Ring up something, press **Trade-in**, type any number as the device's, pick *Good* and press **Take it in**.
+- On release 26.12.0, or when the app was installed there, switch **Trade-in** on in the till theme. Ring up something, press **Trade-in**, type any number as the device's, pick *Good* and press **Take it in**.
 - Press **Done**, then **Apply**. Press **Checkout**, then **Gift Card**, and type the number: the value comes off.
 - Type a value above the limit. Open the trade-in in Desk as a store manager and take **Approve**: the open page goes on by itself.
 - Scan the same device again: the page shows its credit, and nothing is made twice.
