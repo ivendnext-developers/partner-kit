@@ -249,7 +249,7 @@ class Service(Tills):
     def pressed_on(self, door, doc: dict, send: bool = False) -> tuple[str, str]:
         end = time.monotonic() + PRESS_S
         try:
-            return self.work_out(door, Site(door, self.now()), doc, end, send=send)
+            return self.work_out(door, Site(door.until(end + 1), self.now()), doc, end, send=send)
         except Late:
             door.update(mdp.PLAN, doc["name"], {"asked": SEND if send else WORK, "progress": "Being worked out" + (", then sent for approval" if send else ""), "modified": doc["modified"]})
             return LATER, "info"
@@ -285,6 +285,7 @@ class Service(Tills):
         lines += [{"item": i} for i in new[:room]]
         left = len(new) - len(new[:room])
         said = f"{mdp.many(len(new[:room]), 'line')} added. " + (f"{left} more left out: a plan holds {mdp.LINES_MAX} lines. " if left else "")
+        site.door = door.until(end + 1)
         try:
             return self.work_out(door, site, doc, end, said)
         except Late:

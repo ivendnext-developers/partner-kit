@@ -9,7 +9,7 @@ A plan holds stores, up to four steps (a first day and a percentage) and up to 3
 ## Steps
 
 1. Read everything at one press, by named fields, and write only your own record. A form runs none of your code, so the figures change at a press.
-2. Read the units on hand less what tills have sold and not posted. Where sales are posted when the day is closed, the stock record shows the morning's stock until then.
+2. Read the units on hand less what tills have sold and not posted, and less what is paid for and not collected. Where sales are posted when the day is closed, the stock record shows the morning's stock until then.
 3. Count sales from the stock ledger. An order, its change and its delivery are three documents and one sale.
 4. Take each store's own price list, and each step's own first day.
 5. Round the price as the site rounds, never the discount.
@@ -24,7 +24,7 @@ Each is for the plan's stores. For a style it adds up its sizes.
 
 | Figure | How it is made |
 |---|---|
-| On hand | the stock record's units, less what tills have sold and not posted |
+| On hand | the stock record's units, less what tills have sold in the last 14 days and not posted, and less what is paid for and not collected |
 | Stock at cost | on hand × each store's own valuation rate |
 | Ticket price | the item's general price in force today on each store's list, for one unit |
 | Sold | units that left these stores by a sale, from *Sales counted from* to yesterday, less what came back into their stock. Goods brought back into a returns warehouse stay counted as sold |
@@ -50,11 +50,13 @@ Where a price ends in exactly half a cent, the site's *Rounding Method* decides:
 <a id="on-hand"></a>
 ## What tills have sold and not posted
 
-*Stock Projected Quantity* shows it as *Reserved for POS Transactions*, one item at a time. For many items read it yourself, added up by item and store, in three reads of POS Invoice (`Site.unposted`):
+*Stock Projected Quantity* shows it as *Reserved for POS Transactions*, one item at a time. For many items read it yourself. Copy `held_by_tills` from `service/retailer.py`: four reads of POS Invoice, the same in S35, S73, S74 and S95.
 
-- submitted sales with no `consolidated_invoice` and no `custom_consolidated_credit_note`, whose `transaction_mode` is not *Delivery*, leaving out lines whose own mode is *Order*;
-- the parts of the sets on those sales, from their *Packed Item* rows (`qty`);
-- lines of mode *FulFillment* on sales that have one, neither delivered nor returned: goods paid for and not handed over.
+- **Sold and not posted:** the lines of submitted sales with no `consolidated_invoice` and no `custom_consolidated_credit_note`, whose `transaction_mode` is not *Delivery*. Leave out lines whose own mode is *Order*.
+- **Paid for and not collected:** lines of mode *FulFillment* on sales that have a `consolidated_invoice`, neither delivered nor returned.
+- **The parts of sets, in both ways,** from the sale's *Packed Item* rows (`qty`). A part's row does not say how its set was sold, so match it to its line: `parent_detail_docname` is the line's `name`.
+
+Copy `till_rows` with it, beside its call in `Site.shelf`. It looks for sales not posted in the last 14 days alone, and for goods not collected however old. Without it, a chain with a long history waits longer: these reads look at every sale an item ever had. For the same reason ask for at most 50 items in one read. A till counts a sale not posted however old, so a day left open for longer than 14 days reads as stock here: close it.
 
 <a id="tax"></a>
 ## The tax in a price
@@ -134,7 +136,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 - **The order of a table.** A site keeps the number each row came with. To move the rows, send each with its new `idx`.
 - **A save refuses a newer one.** The service sends the plan's `modified`, so what a person saved meanwhile stands, and the press says to press again.
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
-- **A plan too large for a press** is marked, and the next pass works it out.
+- **A plan too large for a press** is marked, and the next pass works it out. A press also stops waiting for a read that is not back in time (`Tenant.until`), because Desk waits 10 seconds and then shows no answer. On our test bench with a million till sales, plans of 1, 50 and 300 items were answered within 8 seconds, and the pass worked out all of them in half a minute.
 - **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
 - **Mail and the bell are two notifications.** On a site with no outgoing e-mail account, one notification that does both loses the bell too. Make two. To split one that is installed already, give both halves new names: an update can change neither the channel nor `send_system_notification` of the old record, and switches it off when the new version does not name it.
 - **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.
