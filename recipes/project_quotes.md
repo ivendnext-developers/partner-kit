@@ -1,4 +1,4 @@
-# Project quotes and deliveries by stage
+# Building projects
 
 A hardware or DIY store sells to builders, and a builder buys for a job. The store quotes the job's materials, and the builder takes all or part of the quote. The goods go to site as the work reaches each stage, over months and several orders. iVendNext already does most of this:
 
@@ -15,7 +15,7 @@ This recipe adds the one thing that nothing keeps: **the builder's project**, as
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls no address: it is a manifest of records, fields, a print format and one Connection. It reads and writes no money and no stock. It sends no message.
 
-**Who needs a licence** for *Project quotes and deliveries by stage*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Building projects*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the store sees
 

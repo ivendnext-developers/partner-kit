@@ -153,6 +153,8 @@ class ManifestTest(unittest.TestCase):
         (en,) = [t["words"] for t in MANIFEST["translations"] if t["language"] == "en"]
         (rep,) = MANIFEST["reports"]
         self.assertEqual((rep["ref_doctype"], en[rep["name"]]), (PROJECT, MANIFEST["title"]))
+        self.assertEqual(en[MANIFEST["prefix"]], MANIFEST["title"])          # the heading of the app's own menu in Desk
+        self.assertNotIn(MANIFEST["prefix"], MANIFEST["description"])        # the install screen's words name no code
         self.assertFalse(rep.get("filters") or rep.get("roles"))   # every project; the record's own read decides
 
 
