@@ -78,7 +78,7 @@ CANARIES = [
      'ivn_rows(\\"Quotation\\", filters={\\"pp_pqt_project\\": doc.name}', 'get_all(\\"Quotation\\", filters={\\"pp_pqt_project\\": doc.name}',
      T + "test_the_sheet_reads_each_document_with_the_viewers_rights_filtered_on_the_project"),
     ("the sheet places the retailer's letter head", M,
-     '{% if letter_head and not no_letterhead %}<div class=\\"letter-head\\">{{ letter_head }}</div>{% endif %}\\n', '',
+     '{% if letter_head and not no_letterhead %}{% set firm = \\"\\" %}{% if \\">None<\\" in letter_head %}{% set firms = ivn_rows(\\"Company\\", fields=[\\"name\\"], limit=2) %}{% set firm = firms[0].name if firms|length == 1 else (ivn_value(\\"Warehouse\\", name=doc.store, field=\\"company\\") if doc.store else \\"\\") %}{% endif %}<div class=\\"letter-head\\">{{ letter_head|replace(\\">None<\\", \\">\\" ~ (firm or \\"\\")|e ~ \\"<\\")|replace(\\">\\" ~ doc.doctype ~ \\"<\\", \\"><\\") }}</div>{% endif %}\\n', '',
      T + "test_the_sheet_reads_each_document_with_the_viewers_rights_filtered_on_the_project"),
     ("the sheet reads only the project's own fields", M,
      '{{ doc.project_name }} ·', '{{ doc.project_title }} ·',

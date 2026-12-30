@@ -139,6 +139,11 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 ## Versions
 
+### 0.11.1
+
+- **The supplier claim names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP SPF Claim*. It now reads the company, and no code (nothing, where the site has more than one company). A letter head of the retailer's own prints as they made it. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone: nothing new to agree to.
+
 ### 0.11.0
 
 - **An item that has left the promotion stays in its claim.** The claim counted the items that are on the promotion when someone presses *Work out*. A scarf taken off it because it sold out, or moved to the item group *Clearance*, dropped out of a claim not yet sent: 150.00 became 50.00. The claim now holds every item the till gave the promotion on in its days, and the summary says how many units are of goods it now leaves out. The results are the goods that are on it, as before.

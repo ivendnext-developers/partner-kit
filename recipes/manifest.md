@@ -183,6 +183,29 @@ A field your manifest adds may carry `write_roles` (the roles that change it, an
 - **An update may add a limited field,** but may not change the roles of one already installed.
 - **Who else reads such a field** (System Manager, the till, a print): [chapter 7](../guide/07_manifests.md), *A field only named roles read or change*.
 
+## A print under the letter head
+
+A Jinja print places the retailer's letter head itself; only Desk's standard layout adds it. The site draws the letter head first and hands your template the finished text.
+
+A site made new on release 26.12.0 starts with a default letter head, *Company Letterhead - Grey*. It prints the record's `company`, and the name of its record type. Two things go wrong on a record of your own:
+
+- a record with no `company` field prints **None**;
+- the record type prints as you named it, for example *PP DON Donation*.
+
+A site moved from the version before has no default letter head, so you do not see this there. Put these lines at the top of the print (S57, on one line in its manifest):
+
+```jinja
+{% if letter_head and not no_letterhead %}
+{% set firm = "" %}{% if ">None<" in letter_head %}{% set firms = ivn_rows("Company", fields=["name"], limit=2) %}{% set firm = firms[0].name if firms|length == 1 else (ivn_value("Warehouse", name=doc.store, field="company") if doc.store else "") %}{% endif %}
+<div class="letter-head">{{ letter_head|replace(">None<", ">" ~ (firm or "")|e ~ "<")|replace(">" ~ doc.doctype ~ "<", "><") }}</div>{% endif %}
+```
+
+- **The company:** the only one on the site that the reader may see, else the one that the record's store belongs to. If neither can be read (a mail sent from the queue), the place stays empty.
+- **The record type's name** is left out. Give the print a title of its own.
+- **A letter head of the retailer's own** prints as they made it. In a copy of the standard one, their logo and their words stay.
+
+If your record type has a `company` field, one replacement is enough (S61): `{{ letter_head|replace(">" ~ doc.doctype ~ "<", "><") }}`.
+
 ## A certified module in your package
 
 A package may carry a module our certify service signed, for the check before payment or for pricing ([the Wasm kit](../tools/wasm_kit/README.md)):

@@ -58,6 +58,11 @@ Walked on two demo sites on iVendNext release 26.12.0 (19 Dec 2026): an update f
 
 ## Versions
 
+### 0.4.1
+
+- **The donor receipt names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP DON Donation*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone: nothing new to agree to.
+
 ### 0.4.0
 
 - **A receipt that was given keeps the customer's name.** The donation took the name from the customer again at every save. So after a customer was renamed, or erased, a word typed under **Notes** changed the name on a receipt already given, to *Erased* in the second case. The name is now copied once, when the customer is chosen (`fetch_if_empty` on `customer_name`), and locked with the rest of the receipt. A lock without the first half would refuse every later save, the manager's **Cancel** too ([why](../../recipes/donation_intake.md#the-workflow-and-the-lock)).

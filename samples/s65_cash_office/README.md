@@ -66,6 +66,11 @@ ivn try
 
 ## Versions
 
+### 1.6.2
+
+- **No code name at the head of the cash collection receipt.** On a site made new on release 26.12.0, the default letter head prints the record type's own name, *PP COF Banking*, over the record's number. The cash collection receipt now leaves that name out: the title below says what it is. A letter head of the retailer's own prints as they made it. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone (manifest 0.7.1): nothing new to agree to.
+
 ### 1.6.1
 
 - **A banking never expects a bag that the crew took after its safe day closed,** also where the bag was made that same evening. The service alone: no update for the retailer.
