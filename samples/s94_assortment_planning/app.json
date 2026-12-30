@@ -1,6 +1,6 @@
 {
  "app": "assortment-planning",
- "version": "0.13.0",
+ "version": "0.13.1",
  "port": 8080,
  "health": "/health",
  "size": "small",
