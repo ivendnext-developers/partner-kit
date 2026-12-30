@@ -102,6 +102,11 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ## Versions
 
+### 0.2.5
+
+- **Goods sold at one store and sent from another are off the shelf they leave.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The plan took them off the store that sold them: too little to mark down there, and at the other store units that a customer had already paid for. At the next **Work out**, or the next night, on hand moves between the two stores, and stock values, sold through and weeks of stock follow. No price at a till changes. The till's own stock figure still takes them off the store that sold them.
+- The service alone: the manifest is unchanged. In a copy, take `service/` again.
+
 ### 0.2.4
 
 - **The parts of a set that is paid for and not collected are no longer counted as on hand.** The plan already left out goods a customer has paid for and will collect, and the parts of a set sold today. Two gloves in a gift set to be collected still stood in it as stock to mark down. At the next **Work out**, or the next night, on hand goes down where the parts of a set wait to be collected, and what is worked out from it follows: stock values, sold through, weeks of stock. No price at a till changes.

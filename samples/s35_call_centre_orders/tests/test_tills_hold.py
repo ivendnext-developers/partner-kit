@@ -17,13 +17,14 @@ import app  # noqa: E402
 LINE, PART = "POS Invoice Item", "Packed Item"
 
 
-def sale(*lines, mode="Sale", booked="", note="", status=1, parts=(), ago=0):
-    """A till document of ``ago`` days back: ``lines`` are (item, units, how it was sold, handed over, brought back); ``parts`` (item, units, line)."""
+def sale(*lines, mode="Sale", booked="", note="", status=1, parts=(), ago=0, sent_from=None):
+    """A till document of W, ``ago`` days back: ``lines`` are (item, units, how it was sold, handed over, brought back); ``parts`` (item, units, line);
+    ``sent_from``: the other store its goods leave, as the till writes it on each line and each part."""
     day = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=ago)
     return {"docstatus": status, "posting_date": day.isoformat(), "transaction_mode": mode, "consolidated_invoice": booked, "custom_consolidated_credit_note": note,
-            LINE: [{"name": f"r{i}", "item_code": x[0], "warehouse": "W", "stock_qty": x[1], "transaction_mode": x[2],
+            LINE: [{"name": f"r{i}", "item_code": x[0], "warehouse": "W", "target_warehouse": sent_from, "stock_qty": x[1], "transaction_mode": x[2],
                     "custom_is_fulfillment_delivered": (x + (0, 0))[3], "custom_is_fulfillment_returned": (x + (0, 0))[4]} for i, x in enumerate(lines)],
-            PART: [{"item_code": p[0], "warehouse": "W", "qty": p[1], "parent_detail_docname": p[2]} for p in parts]}
+            PART: [{"item_code": p[0], "warehouse": "W", "target_warehouse": sent_from, "qty": p[1], "parent_detail_docname": p[2]} for p in parts]}
 
 
 def rows_of(sales):
@@ -34,23 +35,24 @@ def rows_of(sales):
         return {"=": lambda: have == want, "!=": lambda: (have or "") != want, "in": lambda: have in want, ">=": lambda: have >= want,
                 "is": lambda: bool(have) == (want == "set")}[op]()
 
-    def rows(doctype, fields, filters, group_by=""):
+    def rows(doctype, fields, filters, group_by="", or_filters=None):
         assert doctype == "POS Invoice"
         out, tables = [], {x[0] for x in filters if len(x) == 4} | ({PART} if any(PART in x for x in fields) else set())
         for s in sales:
             for ln in (s[LINE] or [None]) if LINE in tables or any(LINE in x for x in fields) else [None]:
                 for p in (s[PART] or [None]) if PART in tables else [None]:
                     row = {"POS Invoice": s, LINE: ln, PART: p}
-                    if all(ok(row, f) for f in filters):
+                    if all(ok(row, f) for f in filters) and (not or_filters or any(ok(row, f) for f in or_filters)):
                         got = p if PART in fields[0] else ln
-                        out.append({"item_code": got["item_code"], "warehouse": got["warehouse"], "qty": got.get("qty", got.get("stock_qty")),
+                        asked = {"sent_from": got["target_warehouse"]} if any(f.endswith("target_warehouse as sent_from") for f in fields) else {}      # only what is asked for
+                        out.append({"item_code": got["item_code"], "warehouse": got["warehouse"], **asked, "qty": got.get("qty", got.get("stock_qty")),
                                     "of_line": got.get("parent_detail_docname"), "line": (ln or {}).get("name")})
         if group_by:
             total: dict = {}
             for r in out:
-                k = (r["item_code"], r["warehouse"])
-                total[k] = total.get(k, 0) + r["qty"]
-            return [{"item_code": i, "warehouse": w, "qty": q} for (i, w), q in total.items()]
+                k = tuple(r.get(f.split("`.")[1].replace("target_warehouse", "sent_from")) for f in group_by.split(", "))
+                total.setdefault(k, {**r, "qty": 0})["qty"] += r["qty"]
+            return list(total.values())
         return out
     return rows
 
@@ -96,13 +98,43 @@ class TillsHold(unittest.TestCase):
         self.assertEqual(held(sale(("A", 3, "Sale")), stores=None), 3)
         self.assertEqual(held(sale(("A", 3, "Sale")), stores=("X",)), 0)
 
-    def free(self, *sales, shelf=20):
-        """The app's own figure for A at W, the shelf's units less what the reads above give."""
+    def test_goods_sent_from_another_store_are_held_there(self):
+        """Paid for at W, sent from X by a delivery plan (rung at a real till, 30 Dec): only X can hand them over, from its own shelf."""
+        part = [("A", 2, "r0")]
+        for waits in (sale(("A", 2, "FulFillment"), booked="S", sent_from="X"), sale(("A", 2, "FulFillment"), sent_from="X"),
+                      sale(("SET", 1, "FulFillment"), booked="S", parts=part, sent_from="X"), sale(("SET", 1, "FulFillment"), parts=part, sent_from="X")):
+            self.assertEqual([held(waits, stores=s) for s in (("W",), ("X",), ("W", "X"), ("Y",), None)], [0, 2, 2, 0, 2])
+        both = sale(("A", 1, "FulFillment"), booked="S"), sale(("A", 2, "FulFillment"), booked="S", sent_from="X")       # one kept here, two sent from there
+        self.assertEqual([held(*both, stores=s) for s in (("W",), ("X",), None)], [1, 2, 3])
+        self.assertEqual(held(sale(("A", 2, "FulFillment", 1), booked="S", sent_from="X"), stores=("X",)), 0)       # handed over there
+        self.assertEqual(held(sale(("A", 2, "FulFillment", 0, 1), booked="S", sent_from="X"), stores=("X",)), 0)    # given back before that
+        self.assertEqual(held(sale(("A", 2, "Order"), mode="Order", sent_from="X"), stores=("X",)), 0)              # its sales order holds them there
+
+    def test_the_apps_figure_at_both_stores(self):
+        """4 sent from X, 1 taken at W, 20 on each shelf; with a chain's long list of stores, which is no filter, the same."""
+        sales = [sale(("A", 4, "FulFillment"), booked="S", sent_from="X"), sale(("A", 1, "Sale"))]
+        for more in ([], [f"Store {i:03d} of a chain" for i in range(60)]):
+            got = self.door(sales).stock(["A"], ["W", "X", *more])
+            self.assertEqual((got[("A", "W")], got[("A", "X")]), (19, 16))
+
+    def door(self, sales, shelf=20):
         door = app.Tenant("https://shop.example", "k", "s")
-        door.rows = lambda doctype, fields, filters, group_by="": (
-            [{"item_code": "A", "warehouse": "W", "actual_qty": shelf, "reserved_qty": 0}] if doctype == "Bin"
-            else rows_of(sales)(doctype, fields, filters, group_by))
-        return door.stock(["A"], ["W"])[("A", "W")]
+        door.rows = lambda doctype, fields, filters, group_by="", or_filters=None: (
+            [{"item_code": "A", "warehouse": w, "actual_qty": shelf, "reserved_qty": 0} for w in ("W", "X")] if doctype == "Bin"
+            else rows_of(sales)(doctype, fields, filters, group_by, or_filters))
+        return door
+
+    def free(self, *sales):
+        """The app's own figure for A at W, the shelf's 20 units less what the reads above give."""
+        return self.door(sales).stock(["A"], ["W"])[("A", "W")]
+
+    def test_no_address_is_too_long_for_the_site(self):
+        """A site refuses a request line over 4,094 bytes, and a list of stores stands in these reads twice."""
+        door, longest = app.Tenant("https://a-retailer-with-a-long-name.ivendnext.com", "k", "s"), []
+        door._get = lambda doctype, q: longest.append(len(f"GET /api/resource/{doctype}?{app.urllib.parse.urlencode(q)} HTTP/1.1")) or {"data": []}
+        for n in range(1, 60):
+            door.stock([f"{10 ** 6 + i}" for i in range(400)], [f"Harbour Lane Shopping Centre {i:03d} - HLR" for i in range(n)])
+        self.assertLess(max(longest), 4094)
 
     def test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone(self):
         """In every sale ever rung, a best-seller's read outlasts the press (a million sales, bench, 30 Dec). A sale still not booked

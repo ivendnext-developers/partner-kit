@@ -5,7 +5,7 @@ This app shows which items customers asked for and left without, store by store 
 With this app, a buyer makes a **Lost sales** run in iVendNext Desk and presses **Work out lost sales**. The app writes one line per store, week and item, each once: the latest run's count.
 
 - **Times asked:** the *Not today* taps, and **Of which, no sale open**;
-- **On hand now:** what the store could still sell of the item today, as the till counts it. **On order** and **Requested:** what has been ordered or asked for and has not arrived;
+- **On hand now:** what the store could still sell of the item today: its stock record, less what customers have already bought from its shelf. **On order** and **Requested:** what has been ordered or asked for and has not arrived;
 - **None here** when the store has none left to sell.
 
 A run left blank covers the last four whole weeks and every store. The app works out one store after another while the press lasts, and says how many stores are left. Every 15 minutes it carries on by itself, so the buyer presses once and the run reads **Done** when it is. Each line is its own record, so a store manager limited to their store sees only that store's lines, and the report lists each store, week and item once.
@@ -96,6 +96,11 @@ The tests: `python3 -m unittest discover -s samples/s74_lost_sales/tests -p 'tes
 - It suggests no reorder and puts no value on a lost sale: both are a partner's version.
 
 ## Versions
+
+### 0.1.2
+
+- ***On hand now* takes goods sold at one store and sent from another off the store they leave.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The report took them off the store that sold them, so an item could read none here with one on the shelf, and one on hand where the last was already sold. The till's own stock figure still counts it that way.
+- The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
 
 ### 0.1.1
 

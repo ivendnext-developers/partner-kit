@@ -44,11 +44,12 @@ CANARIES = [
     ("the default list only where the site falls back to it", H, 'if mdp.num(selling.get("fallback_to_default_price_list")) else ""', "", P + "test_the_sites_default_list_where_it_falls_back_to_it"),
     # what is counted
     ("what tills sold and have not posted is off the shelf", H, "hand[k] = hand.get(k, 0.0) - n", "pass", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
+    ("goods sent from another store are off its shelf", H, 'r.get("sent_from") or r.get("warehouse")', 'r.get("warehouse")', Q + "test_goods_sent_from_another_store_are_off_its_shelf_and_not_this_ones"),
     ("goods paid for and not handed over", H, "return [lines(not_booked), lines(to_collect), parts", "return [lines(not_booked), parts", Q + "test_what_tills_have_sold_and_not_posted_is_off_the_shelf"),
     ("the parts of a set sold today", H, "parts(not_booked), parts(to_collect)]", "parts(to_collect)]", Q + "test_the_parts_of_a_set_sold_today_are_off_the_shelf"),
     ("the parts of a set to be collected", H, "parts(not_booked), parts(to_collect)]", "parts(not_booked)]", Q + "test_the_parts_of_a_set_paid_for_and_not_collected_are_off_the_shelf"),
     ("a sale not posted is counted once", H, 'to_collect = [["consolidated_invoice", "is", "set"], ', "to_collect = [", Q + "test_the_parts_of_a_set_paid_for_and_not_collected_are_off_the_shelf"),
-    ("a part is matched to its own line", H, 'if r.get("of_line") == r.get("line")]', "]", Q + "test_the_parts_of_a_set_paid_for_and_not_collected_are_off_the_shelf"),
+    ("a part is matched to its own line", H, '\n                               if r.get("of_line") == r.get("line"))', ")", Q + "test_the_parts_of_a_set_paid_for_and_not_collected_are_off_the_shelf"),
     ("sales not posted are looked for in two weeks alone", H, "filters + ([lately] if NOT_BOOKED in filters else [])", "filters", Q + "test_a_sale_not_posted_is_looked_for_in_the_last_two_weeks_alone"),
     ("goods waiting to be collected count however old", H, "([lately] if NOT_BOOKED in filters else [])", "[lately]", Q + "test_a_sale_not_posted_is_looked_for_in_the_last_two_weeks_alone"),
     ("no more than 25 items a read", H, "batches(codes, TILL_BATCH)", "batches(codes)", Q + "test_no_read_of_the_tills_asks_for_more_than_25_items"),

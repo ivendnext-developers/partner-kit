@@ -10,7 +10,7 @@ taps and writes one record, *PP LSR Line*, per store, week and item, with the st
   not a sale; a return copies its sale's rows), plus the taps on its POS days (*Of which, no sale open*);
 - **the store** of a tap is its till's (its POS Profile's) store; **the week** is the week of the sale's or the POS day's
   date, starting on the site's own *First Day of the Week* (System Settings; Sunday when unset);
-- **On hand now** is what the store could still sell, as the till counts it: the store's stock record (Bin ``actual_qty``),
+- **On hand now** is what the store could still sell: the store's stock record (Bin ``actual_qty``),
   less the units held for orders (``reserved_stock``), less what its tills sold and the stock record does not show yet: a
   company that posts at the day's close, goods paid for and collected later. **None here** when it is 0 or less;
 - **On order** and **Requested** are the stock record's (``ordered_qty``, ``indented_qty``) today.
@@ -36,7 +36,7 @@ DRAFT, WORKING, DONE = "Draft", "Working", "Done"     # the run's Status, set on
 SALE_MODES = ["Sale", "Order"]  # a customer asking at the counter; a quote, a delivery or a return is not
 WEEKS = 4                       # a run with no dates: the last four whole weeks
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
-CHUNK_BYTES = 1500              # an `in` list's JSON stays under this: the longest read of what the tills hold then fits the site's 4,094 bytes
+CHUNK_BYTES = 1000              # an `in` list's JSON stays under this: the longest read of what the tills hold, which names the store twice, then fits the site's 4,094 bytes
 DAYS = {"Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3, "Friday": 4, "Saturday": 5, "Sunday": 6}
 DEFAULT_FIRST_DAY = "Sunday"    # the site's own default when System Settings names no first day
 

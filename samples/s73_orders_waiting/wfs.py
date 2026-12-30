@@ -24,9 +24,9 @@ in two writes (``mark``): the mark (with any other change), then the step, which
 *Waiting* when the units no longer cover it (sold to a walk-in before the call): a line is announced again when they
 do. *Customer told* stays until the order is collected.
 
-Stock at a store for an item is what the engine lets a till still sell there, less what other orders hold: the stock
+Stock at a store for an item is what is on its shelf and nobody's yet, less what other orders hold: the stock
 on hand (Bin ``actual_qty``) less what its tills hold (``held_by_tills`` in ``service/app.py``: the last 14 days' sales not yet booked, and goods
-paid for and not collected yet, a set's parts among them), less the units other Sales Orders hold at the store (Bin ``reserved_qty`` beyond the open till orders the app
+paid for and not collected yet, a set's parts among them, at the store they leave), less the units other Sales Orders hold at the store (Bin ``reserved_qty`` beyond the open till orders the app
 follows there: a web or Desk order). Open lines take it oldest order first, *Customer told* lines included (their units
 are set aside).
 

@@ -212,12 +212,14 @@ class Tenant:
             return False
 
     def rows(self, doctype: str, fields: list, filters: list | None = None, group_by: str = "", order_by: str = "",
-             parent: str = "", most: str = "0") -> list:
+             parent: str = "", most: str = "0", or_filters: list | None = None) -> list:
         """Every record of ``doctype`` (the list read, all pages), the named fields only; an empty field is left out, as a record
         read leaves it out. ``parent``: the record type whose rows ``doctype`` holds; its rights are the ones asked for. ``most``: 0 is every row."""
         q = {"fields": json.dumps(fields), "limit_page_length": most}
         if filters:
             q["filters"] = json.dumps(filters)
+        if or_filters:
+            q["or_filters"] = json.dumps(or_filters)
         if group_by:
             q["group_by"] = group_by
         if order_by:
@@ -246,6 +248,7 @@ class Tenant:
         """{(item, warehouse): free stock}: what is on the store's shelf (Bin), less what submitted orders reserve, less what
         its tills sold or hold for a customer (``held_by_tills``). No row is none. The reads are made side by side."""
         few = stores if len(_chunks(stores)) == 1 else None     # a short list of stores is a filter; a chain's long one is applied here
+        near = stores if len(urllib.parse.quote_plus(json.dumps(stores))) <= URL_PART // 2 else None      # held_by_tills writes it twice
         parts = _chunks(items)
         where = [["warehouse", "in", few]] if few else []
         bins = [lambda its=its: self.rows("Bin", ["item_code", "warehouse", "actual_qty", "reserved_qty"],
@@ -255,7 +258,7 @@ class Tenant:
         def till_rows(doctype, fields, filters, **more):
             return self.rows(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), **more)
 
-        got = together(bins + [read for its in parts for read in held_by_tills(till_rows, its, few)])
+        got = together(bins + [read for its in parts for read in held_by_tills(till_rows, its, near)])
         out: dict = {}
         for r in (r for rows in got[:len(bins)] for r in rows):
             out[(r.get("item_code"), r.get("warehouse"))] = route._n(r.get("actual_qty")) - route._n(r.get("reserved_qty"))
@@ -337,7 +340,9 @@ NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
 def held_by_tills(rows, items: list, stores: list | None = None) -> list:
     """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
     the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
-    ``get_pos_reserved_qty``), in the record API's list reads. Copy it into any app that decides by a store's free stock.
+    ``get_pos_reserved_qty``), in the record API's list reads, but for one thing: goods sold here and sent from another store are
+    taken off that store, whose shelf they are on and whose till alone can hand them over (``target_warehouse`` on the line and on a
+    set's part). A till takes them off the store that sold them. Copy it into any app that decides by a store's free stock.
 
     A till sale holds its units until it is booked (its day's close, or at once), and after that only the lines paid for and
     not collected yet. A till ORDER is not counted here: its Sales Order already reserves it (Bin's ``reserved_qty``). Its
@@ -345,7 +350,8 @@ def held_by_tills(rows, items: list, stores: list | None = None) -> list:
     ``consolidated_invoice`` empty, so it is left out by the credit note: read as not booked it would add its units for good.
     A set holds its parts; a part's row does not say how its set was sold, so it is matched to its line.
 
-    ``rows(doctype, fields, filters, group_by="")`` is the app's list read; ``stores`` None reads every store."""
+    ``rows(doctype, fields, filters, group_by="", or_filters=None)`` is the app's list read; ``stores`` None reads every store. A
+    list of stores stands in the address twice."""
     line, part = "`tabPOS Invoice Item`", "`tabPacked Item`"
     sale = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]]
     not_booked = [["consolidated_invoice", "is", "not set"], ["POS Invoice Item", "transaction_mode", "!=", "Order"]]
@@ -353,19 +359,25 @@ def held_by_tills(rows, items: list, stores: list | None = None) -> list:
                   ["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0],
                   ["POS Invoice Item", "custom_is_fulfillment_returned", "=", 0]]
 
-    def of(child):
-        return [[child, "item_code", "in", items]] + ([[child, "warehouse", "in", stores]] if stores else [])
+    def at(child):
+        return {"or_filters": [[child, "warehouse", "in", stores], [child, "target_warehouse", "in", stores]]} if stores else {}
+
+    def leaving(got):
+        got = [{**r, "warehouse": r.get("sent_from") or r.get("warehouse")} for r in got]
+        return [r for r in got if not stores or r["warehouse"] in stores]
 
     def lines(which):
-        return lambda: rows("POS Invoice", [f"{line}.item_code as item_code", f"{line}.warehouse as warehouse",
-                                            f"sum({line}.stock_qty) as qty"], sale + which + of("POS Invoice Item"),
-                            group_by=f"{line}.item_code, {line}.warehouse")
+        return lambda: leaving(rows("POS Invoice", [f"{line}.item_code as item_code", f"{line}.warehouse as warehouse",
+                                                    f"sum({line}.stock_qty) as qty", f"{line}.target_warehouse as sent_from"],
+                                    sale + which + [["POS Invoice Item", "item_code", "in", items]], **at("POS Invoice Item"),
+                                    group_by=f"{line}.item_code, {line}.warehouse, {line}.target_warehouse"))
 
     def parts(which):
-        return lambda: [r for r in rows("POS Invoice", [f"{part}.item_code as item_code", f"{part}.warehouse as warehouse",
-                                                        f"{part}.qty as qty", f"{part}.parent_detail_docname as of_line",
-                                                        f"{line}.name as line"], sale + which + of("Packed Item"))
-                        if r.get("of_line") == r.get("line")]
+        return lambda: leaving(r for r in rows("POS Invoice", [f"{part}.item_code as item_code", f"{part}.warehouse as warehouse",
+                                                               f"{part}.qty as qty", f"{part}.target_warehouse as sent_from",
+                                                               f"{part}.parent_detail_docname as of_line", f"{line}.name as line"],
+                                               sale + which + [["Packed Item", "item_code", "in", items]], **at("Packed Item"))
+                               if r.get("of_line") == r.get("line"))
     return [lines(not_booked), lines(to_collect), parts(not_booked), parts(to_collect)]
 
 

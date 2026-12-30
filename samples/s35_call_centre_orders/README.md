@@ -45,6 +45,12 @@ ivn try
 
 ## Versions
 
+### 1.7.2
+
+- **Goods sold at one store and sent from another are taken off the store they leave.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The app took them off the store that sold them, so **Send to store** could send an order to a store whose last unit was already another customer's, and pass over the one that still had it. On our test bench, 12 kinds of sale at two stores now read as counted by hand at both, before and after the hand-over. Orders placed at a till for another store were right already: their sales order holds the goods there.
+- The till's own stock figure still takes them off the store that sold them, so the two differ until the goods are handed over.
+- The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
+
 ### 1.7.1
 
 - **An order with a best-seller in it is answered at a chain with a long history.** With *The nearest store with the stock*, a press looks for units that the tills sold and that are not booked yet. It looked through every sale ever rung, and among a million of them a best-seller's read could outlast the three seconds it has: the agent read that the service answered with an error, and the order stayed where it was. A sale not booked yet is now looked for in the last 14 days alone. Goods paid for and not collected count however old.
