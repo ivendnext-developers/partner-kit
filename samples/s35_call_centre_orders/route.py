@@ -267,12 +267,10 @@ def typed(order: dict) -> list:
     return [t for t in order.get("taxes") or [] if _n(t.get("rate")) and t.get("charge_type") != "On Previous Row Amount"]
 
 
-def untaxed(order: dict) -> dict | None:
-    """The first line sold with no tax set for it, on an order whose tax rows charge no rate of their own: Desk leaves it
+def untaxed(order: dict) -> list:
+    """The lines sold with no tax set for them, on an order whose tax rows charge no rate of their own: Desk leaves them
     untaxed, while a till falls back to the template on the store's Warehouse."""
-    if typed(order):
-        return None
-    return next((ln for ln in order.get("items") or [] if ln.get("item_code") and _n(ln.get("amount")) and not ln.get("item_tax_template")), None)
+    return [] if typed(order) else [ln for ln in order.get("items") or [] if ln.get("item_code") and _n(ln.get("amount")) and not ln.get("item_tax_template")]
 
 
 def never_taxed(order: dict) -> bool:
@@ -561,10 +559,14 @@ def not_set(store: str, item: str) -> str:
             "manager before you submit this order. ")
 
 
-def left_off(item: str) -> str:
-    """The note for a line with no tax on an order that is not for this app to put it on: other lines have theirs, or a person took it off."""
-    return (f"There is no sales tax on {item}, though it is set now. If the customer owes tax, delete that line and add it again before you "
-            "submit this order. ")
+def left_off(order: dict, items: list) -> str:
+    """The note for the lines with no tax (``items``: what they sell) on an order that is not for this app to put it on: other lines have theirs, or
+    a person took it off. Where no line has a tax and the order still has a tax row, the row must go too: Desk's own invoice fills an empty template again."""
+    names, one = list(dict.fromkeys(items)), len(items) == 1
+    said = " and ".join(names) if len(names) < 3 else f"{names[0]}, {names[1]} and {len(names) - 2} more"
+    free = not any(ln.get("item_tax_template") for ln in order.get("items") or []) and any(by_the_form(t) for t in goods_rows(order))
+    return (f"There is no sales tax on {said}, though it is set now. If the customer owes tax, delete {'that line and add it' if one else 'those lines and add them'} "
+            f"again, then press Send to store. {'If not, delete the tax rows, or the invoice can charge it. ' if free else ''}")
 
 
 def _total(moved: tuple | None, fee: dict, blame: str = "") -> str:

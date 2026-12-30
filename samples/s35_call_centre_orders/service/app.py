@@ -523,20 +523,22 @@ class Service:
 
     @staticmethod
     def tills_tax(door, order: dict, store: str) -> str:
-        """The note when an item of the order has no tax: it has one of its own at this store, and a person took it off or it was set since; or
+        """The note when lines of the order have no tax: the items' own tax is set at this store, and a person took it off or it was set since; or
         the store's tills charge it (its Warehouse's own template, which Desk never reads); else "". The order is saved by now, so a read that fails says nothing."""
-        line = route.untaxed(order)
-        if not line:
+        lines = route.untaxed(order)
+        if not lines:
             return ""
+        same = {(ln["item_code"], ln.get("net_rate")): ln for ln in lines}
         try:
-            now = door.tax_at(order, line, store)
-            if any(route.rates(now).values()):
-                return "" if route.by_hand(order, {"": now}) else route.left_off(line["item_code"])
+            now = dict(zip(same, together([lambda ln=ln: door.tax_at(order, ln, store) for ln in same.values()])))
+            off = [ln["item_code"] for ln in lines if any(route.rates(now[(ln["item_code"], ln.get("net_rate"))]).values())]
+            if off:
+                return "" if route.by_hand(order, now) else route.left_off(order, off)
             own = door.warehouse(store).get("custom_item_tax_template")
-            charged = own and any(route.rates(door.tax_at(order, line, store, own)).values())
+            charged = own and any(route.rates(door.tax_at(order, lines[0], store, own)).values())
         except TenantError:
             return ""
-        return route.not_set(store, line["item_code"]) if charged else ""
+        return route.not_set(store, lines[0]["item_code"]) if charged else ""
 
     def tax_there(self, door, order: dict, store: str) -> tuple[dict, str]:
         """({line name: its tax at ``store``}, why the order may not go there). An order with no tax on it, on its rows or its
