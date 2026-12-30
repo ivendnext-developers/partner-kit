@@ -499,12 +499,12 @@ class Service:
         tax = {} if lost else self.set_since(door, order, store)
         body = {"taxes": route.tax_rows(order, order["items"])} if lost else route.plan(order, store, tax) if tax else {}
         if not route.with_fee(body, order, fee):
-            return route.already(store, named_by, why, order, self.tills_tax(door, order, store, True), route.fee_words(fee, order, order))
+            return route.already(store, named_by, why, order, self.tills_tax(door, order, store), route.fee_words(fee, order, order))
 
         def say(saved, words):
             if lost or tax:
                 return route.put_right(order, store, saved, words, *((self.tills_tax(door, saved, store), "" if words else route.carries(saved), True) if tax else ()))
-            return route.already(store, named_by, why, saved, self.tills_tax(door, saved, store, True), words, order if saved is not order else None)
+            return route.already(store, named_by, why, saved, self.tills_tax(door, saved, store), words, order if saved is not order else None)
         return self.save(door, name, order, body, say, store, named_by, why, {**fee, "late": True} if fee and tax else fee)
 
     def set_since(self, door, order: dict, store: str) -> dict:
@@ -522,15 +522,14 @@ class Service:
         return tax if any(v for t in tax.values() for v in route.rates(t).values()) and not route.by_hand(order, tax) else {}
 
     @staticmethod
-    def tills_tax(door, order: dict, store: str, there: bool = False) -> str:
-        """The note when an item of the order has no tax and the store's tills charge it (its Warehouse's own template,
-        which Desk never reads); else "". The order is saved by now, so a read that fails says nothing. ``there``: the order was at its
-        store already, so nobody has asked yet whether the item's own tax is set by now."""
+    def tills_tax(door, order: dict, store: str) -> str:
+        """The note when an item of the order has no tax: it has one of its own at this store, and a person took it off or it was set since; or
+        the store's tills charge it (its Warehouse's own template, which Desk never reads); else "". The order is saved by now, so a read that fails says nothing."""
         line = route.untaxed(order)
         if not line:
             return ""
         try:
-            now = door.tax_at(order, line, store) if there else {}
+            now = door.tax_at(order, line, store)
             if any(route.rates(now).values()):
                 return "" if route.by_hand(order, {"": now}) else route.left_off(line["item_code"])
             own = door.warehouse(store).get("custom_item_tax_template")
@@ -541,13 +540,15 @@ class Service:
 
     def tax_there(self, door, order: dict, store: str) -> tuple[dict, str]:
         """({line name: its tax at ``store``}, why the order may not go there). An order with no tax on it, on its rows or its
-        lines, still asks: the new store may tax what the first did not."""
-        lines = [ln for ln in order.get("items") or [] if ln.get("item_code") and ln.get("name")]
+        lines, still asks: the new store may tax what the first did not. A line whose tax a person took off does not (``route.freed``)."""
+        every = [ln for ln in order.get("items") or [] if ln.get("item_code") and ln.get("name")]
+        out = {ln["name"]: route.NO_TEMPLATE for ln in every if route.freed(order, ln)}
+        lines = [ln for ln in every if ln["name"] not in out]
         same = {}               # one question for each item at each price
         for ln in lines:
             same.setdefault((ln["item_code"], ln.get("item_tax_template"), ln.get("net_rate"), ln.get("rate")), ln)
         got = dict(zip(same, together([lambda ln=ln: door.tax_at(order, ln, store) for ln in same.values()])))
-        out, own = {}, None
+        own = None
         for ln in lines:
             tax = got[(ln["item_code"], ln.get("item_tax_template"), ln.get("net_rate"), ln.get("rate"))]
             if tax:

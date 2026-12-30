@@ -282,6 +282,16 @@ def never_taxed(order: dict) -> bool:
     return bool(lines) and all(ln.get("item_tax_template") is None and not rates(ln) for ln in lines) and not typed(order)
 
 
+NO_TEMPLATE = {"item_tax_template": "", "item_tax_rate": "{}"}     # as Desk stores a template that a person took off; an unset one is filled by the next save
+
+
+def freed(order: dict, line: dict) -> bool:
+    """A person took this line's tax off: its template is empty (""), not unset; or every template that the order had was taken off, and this
+    line never had one. Its new store's tax is not for this app to add: the line moves with ``NO_TEMPLATE``, and the agent is told that it has no tax."""
+    had = [ln.get("item_tax_template") for ln in order.get("items") or [] if ln.get("item_code")]
+    return line.get("item_tax_template") == "" or "" in had and not any(had)
+
+
 def by_hand(order: dict, tax: dict) -> bool:
     """The order has a charge of its own on an account that ``tax`` ({line: its template and rates}) would charge: somebody typed that tax."""
     named = {a for t in tax.values() for a in rates(t)}

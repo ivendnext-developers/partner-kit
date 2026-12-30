@@ -28,6 +28,12 @@ Q, C = "test_fee.Fee.", "test_fee.TheReads."
 Y = "test_fee_tax.FeeTax."
 
 CANARIES = [
+    # 1.7.3: a move leaves a line's tax off that a person took off
+    ("a line never set is written as taken off", S, "route.NO_TEMPLATE for ln in every", "{} for ln in every", X + "test_t31_a_line_never_set_beside_one_taken_off"),
+    ("a template taken off stays off in a move", S, "for ln in every if route.freed(order, ln)}", "for ln in every if False}", X + "test_t29_a_template_that_a_person_took_off_stays_off_in_a_move"),
+    ("one line taken off frees that line alone", R, 'return line.get("item_tax_template") == "" or "" in had and not any(had)', 'return "" in had', X + "test_t30_one_line_taken_off_and_the_other_takes_the_new_stores_tax"),
+    ("a line never set is not a line taken off", R, 'return line.get("item_tax_template") == "" or', 'return not line.get("item_tax_template") or', X + "test_t5_an_order_entered_where_there_is_no_tax_takes_the_stores_and_the_sites_default"),
+    ("every template taken off frees a line never set too", R, ' or "" in had and not any(had)', "", X + "test_t31_a_line_never_set_beside_one_taken_off"),
     # 1.7.0: a tax set since the order was entered
     ("a customer who owes none is named", R, '"If this customer owes none, delete the tax rows. "', '""', X + "test_t22_a_tax_set_since_the_order_was_entered_is_on_it_at_the_next_press"),
     ("a refused rule still says the tax may be typed", R, '"tax": fee.get("tax"), "late": fee.get("late")}', '"tax": fee.get("tax")}', Y + "test_t28_a_rule_the_site_refuses_while_the_tax_goes_on"),
@@ -42,7 +48,7 @@ CANARIES = [
     ("a store that charges none writes nothing", S, "return tax if any(v for t in tax.values() for v in route.rates(t).values())", "return tax if tax", X + "test_t26_a_store_that_charges_none_an_exempt_order_and_a_read_that_fails"),
     ("a tax not read ends the press", S, "            if e.code != 417:                       # 417", "            if e.code in (401, 403):                # 417", X + "test_t26_a_store_that_charges_none_an_exempt_order_and_a_read_that_fails"),
     ("a line still with none is said", S, "(self.tills_tax(door, saved, store), \"\" if words", "(\"\", \"\" if words", X + "test_t25_a_line_that_still_has_no_tax_is_said"),
-    ("the agent is told to add the line again", S, "door.tax_at(order, line, store) if there else {}", "{}", X + "test_t23_an_order_whose_lines_have_a_tax_is_never_changed"),
+    ("the agent is told to add the line again", S, "now = door.tax_at(order, line, store)", "now = {}", X + "test_t23_an_order_whose_lines_have_a_tax_is_never_changed"),
     # 1.6.0: the sales tax on the fee
     ("the district's word on tax reaches the fee", S, '"tax": tax}', '"tax": ""}', Y + "test_t1_the_fee_is_taxed_as_the_goods_with_no_template"),
     ("a blank district adds no tax", R, "if says == GOODS and one and not own else []", "if says != UNTAXED and one and not own else []", Y + "test_t7_a_district_that_says_nothing_adds_none_and_takes_the_apps_own_off"),
