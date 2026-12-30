@@ -70,7 +70,7 @@ class PressTest(Case):
         self.d.fail = lambda what, *about: app.Late() if what == "rows" and about[0] == "POS Invoice" else None
         began = time.monotonic()
         self.assertEqual(self.press()[1]["message"], {"title": "Markdown plan", "body": app.LATER, "level": "info"})
-        self.assertLess(abs(self.d.ends[0] - began - app.PRESS_S - 1), 1)
+        self.assertLess(abs(self.d.ends[0] - began - app.PRESS_S), 0.5)
         self.d.fail = None
         self.assertEqual(self.svc.pass_all()["ace.example"], {"asked": 1})
         self.assertEqual((self.d.t[mdp.PLAN][self.name]["on_hand"], len(self.d.ends)), (10, 1))      # and the pass has its own time

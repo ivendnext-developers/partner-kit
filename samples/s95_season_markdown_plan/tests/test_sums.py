@@ -349,8 +349,9 @@ class CountTest(Case):
         self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 5)], line_mode="Order")                               # a set ordered beside goods taken now
         mixed = self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 6)], invoice="SINV-4")                        # one set taken away, a mug to be collected
         self.d.t["POS Invoice"][mixed]["items"].append({**self.d.t["POS Invoice"][mixed]["items"][0], "name": "MUG-1", "item_code": "MUG", "transaction_mode": "FulFillment"})
+        self.d.rung("CAP", "Duluth", 7, line_mode="FulFillment"), self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 1)], line_mode="FulFillment")      # in a day not closed: each once
         self.go()
-        self.assertEqual(self.lines["CAP"]["on_hand"], 18)
+        self.assertEqual(self.lines["CAP"]["on_hand"], 20 - 2 - 7 - 1)
 
     def test_a_sale_not_posted_is_looked_for_in_the_last_two_weeks_alone(self):
         """At a chain with a long history the read takes seconds longer without it; goods paid for and not collected count however old."""

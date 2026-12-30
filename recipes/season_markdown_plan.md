@@ -24,7 +24,7 @@ Each is for the plan's stores. For a style it adds up its sizes.
 
 | Figure | How it is made |
 |---|---|
-| On hand | the stock record's units, less what tills have sold in the last 14 days and not posted, and less what is paid for and not collected |
+| On hand | the stock record's units, less what tills have sold in the last 14 days and not posted, and less what was sold at a till and waits to be collected. Units on an order that is not handed over yet still count |
 | Stock at cost | on hand × each store's own valuation rate |
 | Ticket price | the item's general price in force today on each store's list, for one unit |
 | Sold | units that left these stores by a sale, from *Sales counted from* to yesterday, less what came back into their stock. Goods brought back into a returns warehouse stay counted as sold |
@@ -50,13 +50,13 @@ Where a price ends in exactly half a cent, the site's *Rounding Method* decides:
 <a id="on-hand"></a>
 ## What tills have sold and not posted
 
-*Stock Projected Quantity* shows it as *Reserved for POS Transactions*, one item at a time. For many items read it yourself. Copy `held_by_tills` from `service/retailer.py`: four reads of POS Invoice, the same in S35, S73, S74 and S95.
+*Stock Projected Quantity* shows it as *Reserved for POS Transactions*, one item at a time. For many items read it yourself. Copy `held_by_tills` from `service/retailer.py`: four reads of POS Invoice, the same in S35, S73, S74 and S95. Make them for each batch of items, and take each `qty` off Bin's `actual_qty` by item and warehouse. Till orders are not in them: for what is free to sell, take off Bin's `reserved_qty` too.
 
 - **Sold and not posted:** the lines of submitted sales with no `consolidated_invoice` and no `custom_consolidated_credit_note`, whose `transaction_mode` is not *Delivery*. Leave out lines whose own mode is *Order*.
 - **Paid for and not collected:** lines of mode *FulFillment* on sales that have a `consolidated_invoice`, neither delivered nor returned.
 - **The parts of sets, in both ways,** from the sale's *Packed Item* rows (`qty`). A part's row does not say how its set was sold, so match it to its line: `parent_detail_docname` is the line's `name`.
 
-Copy `till_rows` with it, beside its call in `Site.shelf`. It looks for sales not posted in the last 14 days alone, and for goods not collected however old. Without it, a chain with a long history waits longer: these reads look at every sale an item ever had. For the same reason ask for at most 50 items in one read. A till counts a sale not posted however old, so a day left open for longer than 14 days reads as stock here: close it.
+Copy `NOT_BOOKED`, `NOT_BOOKED_DAYS` and `HELD_BATCH` with it, and `till_rows`, beside its call in `Site.shelf`. It looks for sales not posted in the last 14 days alone, and for goods not collected however old. Without it, a chain with a long history waits longer: these reads look at every sale an item ever had. For the same reason ask for at most 50 items in one read. A till counts a sale not posted however old, so a day left open for longer than 14 days reads as stock here: close it. Goods sold at one store to be sent from another are taken off the store that sold them until they are handed over, as a till counts them.
 
 <a id="tax"></a>
 ## The tax in a price
@@ -118,6 +118,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 
 ## Limits to tell the customer
 
+- **Units on an order still count as on hand** until the order is handed over, though they are promised. The results show them as sold in the step and among what is left.
 - **Goods brought back without their sale.** On release 26.12.0 they are refunded at the full ticket price, even while a step runs: ask for the receipt. From release 27.1.0 the till offers what the store sells them for today, the step included. *Ticket price instead*, on the line, pays the ticket price, and the manager is told.
 - **A sale rung on a till that has not been in touch since the yes** is charged the old price. When that till connects, the sale waits for a manager.
 - **A till that was replaced stays enrolled for good** in *Retail Device Trust*, with the day of its last contact. Count the tills in touch without those not seen for 30 days (`in_touch` in `service/retailer.py`), and look again every 15 minutes: a store that was closed for a season comes back.
@@ -136,7 +137,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 - **The order of a table.** A site keeps the number each row came with. To move the rows, send each with its new `idx`.
 - **A save refuses a newer one.** The service sends the plan's `modified`, so what a person saved meanwhile stands, and the press says to press again.
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
-- **A plan too large for a press** is marked, and the next pass works it out. A press also stops waiting for a read that is not back in time (`Tenant.until`), because Desk waits 10 seconds and then shows no answer. On our test bench with a million till sales, plans of 1, 50 and 300 items were answered within 8 seconds, and the pass worked out all of them in half a minute.
+- **A plan too large for a press** is marked, and the next pass works it out. A press also stops waiting for a read that is not back in time (`Tenant.until`), because Desk waits 10 seconds and then shows no answer. On our test bench with a million till sales, every press on a plan of 1, 50 or 300 items had an answer within 7 seconds, some that the plan was being worked out, and the pass then worked them all out in half a minute.
 - **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
 - **Mail and the bell are two notifications.** On a site with no outgoing e-mail account, one notification that does both loses the bell too. Make two. To split one that is installed already, give both halves new names: an update can change neither the channel nor `send_system_notification` of the old record, and switches it off when the new version does not name it.
 - **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.

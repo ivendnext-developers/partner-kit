@@ -83,6 +83,7 @@ The tests: `python3 -m unittest discover -s samples/s95_season_markdown_plan/tes
 
 ## What it does not do
 
+- It does not take off units that an order holds: they count as on hand until the order is handed over.
 - It changes no ticket price: shelf labels and a price checker keep it.
 - An uninstall leaves the promotions of a running plan on the tills until their own last day. Stop every plan first, or untick its *MDP-* promotions by hand.
 - It takes percentages, never a new price such as $39.99.
@@ -103,9 +104,9 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ### 0.2.4
 
-- **The parts of a set that is paid for and not collected are no longer counted as on hand.** The plan already left out goods a customer has paid for and will collect, and the parts of a set sold today. Two gloves in a gift set to be collected still stood in it as stock to mark down. The next **Work out**, or the next night, puts the figures right.
-- **A press is always answered.** At a chain with a million till sales, a plan of 50 items got no answer in the 10 seconds that Desk waits, and one of 300 was never worked out, not at night either. A press now stops after about 7 seconds, says that the plan is being worked out, and the next pass does it.
-- **Units sold and not posted yet are looked for in the last 14 days alone,** not in every sale ever rung. Goods paid for and not collected count however old. A sale that is still not posted after 14 days, because its day was never closed or the close failed, counts as stock on hand again, though the till still counts it as sold. Close that day and the stock record is right.
+- **The parts of a set that is paid for and not collected are no longer counted as on hand.** The plan already left out goods a customer has paid for and will collect, and the parts of a set sold today. Two gloves in a gift set to be collected still stood in it as stock to mark down. At the next **Work out**, or the next night, on hand goes down where the parts of a set wait to be collected, and what is worked out from it follows: stock values, sold through, weeks of stock. No price at a till changes.
+- **A long press is answered.** On our test bench with a million till sales, a plan of 50 items got no answer in the 10 seconds that Desk waits, and one of 300 was never worked out, not at night either. A press that is not done after about 6 seconds now says that the plan is being worked out, and the next pass does it.
+- **Units sold and not posted yet are looked for in the last 14 days alone,** not in every sale ever rung. Goods paid for and not collected count however old. A sale that is still not posted after 14 days, because its day was never closed or the close failed, counts as stock on hand again, so there the figure goes up, though the till still counts it as sold. Close that day and the stock record is right.
 - The service alone: the manifest is unchanged. In a copy, take `service/` again.
 
 ### 0.2.3

@@ -76,7 +76,7 @@ WORK, SEND = 1, 2                    # what a press left for the pass (``asked``
 NOT_SET_UP = "The app has no key to this site yet. In the App library open Season markdown plan and press Connect again."
 REFUSED = "iVendNext refused the app's user. In the App library open Season markdown plan and press Connect again."
 SLOW = "iVendNext did not answer in time. Try again in a minute."
-LATER = "It is being worked out: a plan of this size takes longer than a press may. The figures come by themselves in a few minutes. Change nothing on the plan until then."
+LATER = "It is being worked out: this takes longer than a press may. The figures come by themselves in a few minutes. Until then, change nothing on the plan and do not press again."
 STAGED = {mdp.HELD: "was approved, but is not on the tills", mdp.ASKS: "was approved", mdp.LIVE: "is approved", mdp.STOP: "was stopped", mdp.STOPPED_AS: "was stopped", mdp.ENDED_AS: "has ended"}
 
 
@@ -241,27 +241,26 @@ class Service(Tills):
 
     def work(self, door, name: str, inputs: dict) -> tuple[str, str]:
         """The press *Work out*: on the plan as it was saved."""
-        doc = door.doc(mdp.PLAN, name)
+        end, doc = time.monotonic() + PRESS_S, door.doc(mdp.PLAN, name)
         if mdp.num(doc.get("over")):
             return "This plan is over: its figures stay as they were. To run it again, use Duplicate.", "info"
-        return self.pressed_on(door, doc)
+        return self.pressed_on(door, doc, end)
 
-    def pressed_on(self, door, doc: dict, send: bool = False) -> tuple[str, str]:
-        end = time.monotonic() + PRESS_S
+    def pressed_on(self, door, doc: dict, end: float, send: bool = False) -> tuple[str, str]:
         try:
-            return self.work_out(door, Site(door.until(end + 1), self.now()), doc, end, send=send)
+            return self.work_out(door, Site(door.until(end), self.now()), doc, end, send=send)
         except Late:
             door.update(mdp.PLAN, doc["name"], {"asked": SEND if send else WORK, "progress": "Being worked out" + (", then sent for approval" if send else ""), "modified": doc["modified"]})
             return LATER, "info"
 
     def send_for_approval(self, door, name: str, inputs: dict) -> tuple[str, str]:
         """The press *Send for approval*: from the first state, or from a step the retailer added before the approver's."""
-        doc = door.doc(mdp.PLAN, name)
+        end, doc = time.monotonic() + PRESS_S, door.doc(mdp.PLAN, name)
         if doc.get("workflow_state") == mdp.WAITING:
             return "This plan waits for its approver already.", "info"
         if words := STAGED.get(doc.get("stage") or ""):
             return f"This plan {words}. " + ("To change it, take Change the plan under Actions first." if doc["stage"] in (mdp.HELD, mdp.ASKS, mdp.LIVE) else "To run it again, use Duplicate."), "info"
-        return self.pressed_on(door, doc, send=True)
+        return self.pressed_on(door, doc, end, send=True)
 
     def add(self, door, name: str, inputs: dict) -> tuple[str, str]:
         """The press *Add lines*: the styles and items of a group that are not on the plan yet, up to what a plan holds."""
@@ -285,7 +284,7 @@ class Service(Tills):
         lines += [{"item": i} for i in new[:room]]
         left = len(new) - len(new[:room])
         said = f"{mdp.many(len(new[:room]), 'line')} added. " + (f"{left} more left out: a plan holds {mdp.LINES_MAX} lines. " if left else "")
-        site.door = door.until(end + 1)
+        site.door = door.until(end)
         try:
             return self.work_out(door, site, doc, end, said)
         except Late:
