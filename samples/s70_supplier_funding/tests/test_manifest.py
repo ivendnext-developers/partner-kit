@@ -45,6 +45,11 @@ class ManifestTest(unittest.TestCase):
         self.claim = {f["fieldname"]: f for f in self.types[spf.CLAIM]["fields"]}
 
     def test_the_planning_page_lists_the_two_reports_and_the_coming_offers_short_of_stock(self):
+        says = {s["name"]: s.pop("says", "") for s in self.m["planning_screens"]}
+        self.assertTrue(all(0 < len(says[s["name"]]) <= 75 for s in self.m["planning_screens"] if not s.get("set_up")))      # what its box says it is for
+        for t in self.m["translations"][1:]:                 # and in the languages the till speaks
+            self.assertEqual(set(t["words"]), {v for v in says.values() if v} | {s["line"]["text"] for s in self.m["planning_screens"] if s.get("line")}, t["language"])
+        self.assertEqual([t["language"] for t in self.m["translations"]], ["en", "es", "fr", "ar"])
         self.assertEqual(self.m["planning_screens"], [
             {"kind": "report", "name": "PP SPF Offer checks", "line": {"number_card": "PP SPF Offers short of stock", "text": "Coming offers short of stock: {0}"}},
             {"kind": "report", "name": "PP SPF Promotion results"}])
@@ -60,7 +65,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({k for k in data if not self.funding[k].get("read_only")}, TERMS)
         written = set(spf.RESULTS) | {"clashes", "worked_out_at"} | set(offer.FIELDS + offer.TABLES) | {"checked_at"} | set(result.FIELDS + result.TABLES)
         self.assertEqual(data - TERMS, written)
-        self.assertEqual(self.funding["basis"]["options"].split("\n"), list(spf.BASES) + [spf.OWN])
+        self.assertEqual(self.funding["basis"]["options"].split("\n"), ["", *spf.BASES, spf.OWN])      # nothing chosen for her: a claim is never forgotten, nor made, without a word
         self.assertEqual(self.funding["status"]["options"].split("\n"), [spf.PROPOSED, spf.AGREED_TERMS, spf.ENDED, spf.OWN_STATUS])
         self.assertFalse(self.funding["items"].get("reqd"))       # a child table that may be empty is never reqd
         self.assertEqual(self.funding["promotion"]["options"], MASTER)
@@ -239,6 +244,7 @@ class ManifestTest(unittest.TestCase):
         self.assertNotIn(spf.PREFIX, self.m["description"])
         words = self.m["translations"][0]["words"]
         self.assertEqual((words["PP SPF"], words[TEAM]), ("Promotion funding", "Promotions"))      # Desk's side menu; the role
+        self.assertEqual(words[spf.FUNDING], "Promotion review")      # a check, a result and a claim alike: its button reads Add Promotion review
 
     def test_the_service_entries_are_frozen(self):
         # an update compares the whole entry: a changed one is switched off and its consent cleared on every site. The
@@ -248,7 +254,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_our_own_promotion_needs_no_supplier(self):
         # 0.2: the supplier, its status and its cap are asked only when a supplier pays
-        need = f"eval:doc.basis!='{spf.OWN}'"
+        need = f"eval:doc.basis && doc.basis!='{spf.OWN}'"      # before she chose, neither a supplier nor an amount is asked for
         # 0, never left out: an update keeps a property the new manifest leaves out (the bench's first run, 15 Dec)
         self.assertEqual(self.funding["supplier"]["reqd"], 0)
         self.assertEqual(self.funding["supplier"]["mandatory_depends_on"], need)

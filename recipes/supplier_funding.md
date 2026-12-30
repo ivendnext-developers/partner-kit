@@ -18,12 +18,12 @@ It adds nothing to the till.
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the workflow, the role *Promotions*, a separate user for the app, and the three buttons, and gives the app's roles their reads and look-ups.
 2. **Give *Promotions*** to the promotions team. Buyers keep *Purchase Manager*.
-3. **On each funded promotion,** make a *Promotion funding* (below), and set it *Agreed* once the supplier accepts the terms. On a promotion of your own that no supplier pays for, make one too, with *The supplier pays* set to *Nothing (our own promotion)* ([below](#your-own-promotions)).
+3. **On each funded promotion,** make a *Promotion review* (below), and set it *Agreed* once the supplier accepts the terms. On a promotion of your own that no supplier pays for, make one too, with *The supplier pays* set to *Nothing (our own promotion)* ([below](#your-own-promotions)).
 4. **After the promotion's last day,** press *Work out* again: the service makes the claim in *Draft*. The buyer opens it from the funding's *Connections* (or the *Supplier claims* list), presses **Check and send**, and marks it *Agreed* once the supplier accepts it.
 
 ## The funding
 
-There is one *Promotion funding* (`PP SPF Funding`) for each promotion and supplier. It has:
+There is one *Promotion review* (`PP SPF Funding`) for each promotion and supplier. It has:
 
 - the promotion (the engine's *Promotion Bonus Buys Master*, which must have its start and end dates);
 - the supplier who pays;
@@ -63,7 +63,7 @@ Was it worth it, and where? Press **Work out** on the Monday after. The results 
 
 ![The same result by store: units, the days before, last year, sales, discount, margin, the sales that used it and the people on them, at two stores](../samples/s70_supplier_funding/screenshots/09_by_store.png)
 
-- **A customer group's offer or a birthday offer** is read the same way: make a *Promotion funding* on its promotion, with *Nothing (our own promotion)*.
+- **A customer group's offer or a birthday offer** is read the same way: make a *Promotion review* on its promotion, with *Nothing (our own promotion)*.
 - **A customer who used it at two stores** is one in the total and one at each store.
 - **Customers are a number.** Your iVendNext counts them, and the service receives the count, never who they are.
 - **While it runs,** last year has as many days as the promotion has run. Today is one of them and is not over, so the change reads low until it is.
@@ -72,7 +72,7 @@ To copy into your own app: `service/app.py` `used_by` (sales and customers count
 
 ## Before an offer's first day
 
-Does the offer make money, and is there stock for it? Make a *Promotion funding* on it as soon as its promotion is in Desk, *Active* or not, and press **Work out** before its first day. Your own promotions too.
+Does the offer make money, and is there stock for it? Make a *Promotion review* on it as soon as its promotion is in Desk, *Active* or not, and press **Work out** before its first day. Your own promotions too.
 
 | It shows | What it is |
 |---|---|
@@ -153,7 +153,7 @@ Every step back goes to *Draft*. Who takes a step is the row's **Allowed**: chan
 
 ## Your own promotions
 
-A promotion that no supplier pays for gets its results the same way. Make a *Promotion funding* on it with *The supplier pays* set to **Nothing (our own promotion)**: the form then asks for no supplier, status or cap.
+A promotion that no supplier pays for gets its results the same way. Make a *Promotion review* on it with *The supplier pays* set to **Nothing (our own promotion)**: the form then asks for no supplier, status or cap.
 
 ![The supplier pays set to Nothing (our own promotion), with its help text](../samples/s70_supplier_funding/screenshots/03_own_promotion.png)
 

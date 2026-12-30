@@ -341,7 +341,7 @@ class Site:
                 raise
             kinds = [k for r in got if r.get("level_now") is not None and (k := r.get("request_type"))]
             with lock:
-                self.weeks[store] = sum(rng.a_day(r, first, last) for r in got if rng.num(r.get("sold")) > 0) * 7
+                self.weeks[store] = sum(rng.pace(r, first, last) for r in got if rng.num(r.get("sold")) > 0) * 7
                 self.mostly[store] = min(set(kinds), key=lambda k: (-kinds.count(k), k), default="")
                 out[store] = {r["item_code"]: r for r in got if wanted is None or r["item_code"] in wanted}
                 if told and len(out) % 10 == 0:

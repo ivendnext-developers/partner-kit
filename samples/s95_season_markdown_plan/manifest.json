@@ -3,7 +3,7 @@
  "app": "pp_mdp",
  "prefix": "PP MDP",
  "title": "Season markdown plan",
- "version": "0.2.4",
+ "version": "0.2.7",
  "publisher": "Partner Programme sample",
  "description": "End a season in steps, and see what each step sold. A buyer names the stores, up to four steps (a first day and a percentage off the ticket price) and up to 300 lines. Beside each line the plan shows the units on hand at those stores, what they cost, what has sold, how many weeks of stock are left at the rate of the last four weeks, and what the stock on hand is worth at each step's prices. Nothing is forecast and nothing is suggested: every figure is a sum of the retailer's own stock, prices and sales. When the plan is approved, the app's service sets each step up as a promotion in iVendNext for those stores and dates, and each store gets a notice by e-mail with its own prices. A change reaches the tills when it is approved, and a plan can be stopped at any time. After the last day the plan shows what each step sold and what is left. The app's role can create and change any promotion on the site; its service writes only those whose name starts with MDP-. It reads no customer.",
  "allowed_urls": [
@@ -224,7 +224,7 @@
      "fieldtype": "Float",
      "label": "On hand",
      "columns": 1,
-     "description": "Units in these stores now, less what tills have sold and not posted yet.",
+     "description": "Units in these stores now, less what tills sold in the last 14 days and have not posted yet, and less goods bought and not collected yet.",
      "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1
@@ -2487,9 +2487,10 @@
   {
    "kind": "doctype",
    "name": "PP MDP Plan",
+   "says": "End a season in up to four steps, and see what each step sold",
    "line": {
     "number_card": "PP MDP Plans to approve",
-    "text": "{0} markdown plans to approve"
+    "text": "Markdown plans to approve: {0}"
    }
   }
  ],
@@ -2530,6 +2531,27 @@
     "PP MDP Plan not on the tills (e-mail)": "Markdown plan not on the tills (e-mail)",
     "PP MDP Plan to approve (bell)": "Markdown plan to approve (bell)",
     "PP MDP Plan not on the tills (bell)": "Markdown plan not on the tills (bell)"
+   }
+  },
+  {
+   "language": "es",
+   "words": {
+    "End a season in up to four steps, and see what each step sold": "Cierra una temporada en hasta cuatro pasos y mira cuánto vendió cada uno",
+    "Markdown plans to approve: {0}": "Planes de rebajas por aprobar: {0}"
+   }
+  },
+  {
+   "language": "fr",
+   "words": {
+    "End a season in up to four steps, and see what each step sold": "Terminez une saison en quatre étapes au plus et voyez les ventes de chacune",
+    "Markdown plans to approve: {0}": "Plans de démarque à approuver : {0}"
+   }
+  },
+  {
+   "language": "ar",
+   "words": {
+    "End a season in up to four steps, and see what each step sold": "أنهِ الموسم في أربع خطوات على الأكثر، واعرف ما باعته كل خطوة",
+    "Markdown plans to approve: {0}": "خطط تخفيض السعر بانتظار الموافقة: {0}"
    }
   }
  ]

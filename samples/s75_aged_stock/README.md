@@ -140,6 +140,10 @@ Both workflows are the retailer's to change, and the service stays right when th
 
 ## Versions
 
+### 0.7.1
+
+- **What the tool is for.** *Planning* says in one sentence what each tool is for, and a sentence and the line beside it are also there in Spanish, French and Arabic (from release 27.1.0; a release before it takes the package and shows neither). The manifest alone.
+
 ### 0.6.2
 
 - **What customers have ordered is not offered to be sent away or written off.** The review counted every unit on the shelf, so a store with two grills, both ordered and not collected, was asked where to send them. A line is now for no more than the store has besides its open sales orders (**Reserved Qty** on the store's stock record), and so is a draft on the day it is made. Newer stock serves the orders first. Goods paid at the till and collected later, with no sales order, still count as stock.

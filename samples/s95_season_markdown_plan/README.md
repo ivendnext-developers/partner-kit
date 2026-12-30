@@ -102,6 +102,13 @@ The workflow is the retailer's to change. A check of their own goes before *Appr
 
 ## Versions
 
+### 0.2.7
+
+- **What the tool is for.** *Planning* says in one sentence what each tool is for, and a sentence and the line beside it are also there in Spanish, French and Arabic (from release 27.1.0; a release before it takes the package and shows neither).
+- *Markdown plans to approve: 1* where it read *1 markdown plans to approve*.
+- The help of **On hand** says what the figure takes off: what tills sold in the last 14 days and have not posted yet, and goods bought and not collected yet.
+- The manifest alone: nothing new to agree to.
+
 ### 0.2.6
 
 - **The store notice names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP MDP Notice*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).

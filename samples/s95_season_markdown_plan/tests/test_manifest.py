@@ -112,7 +112,12 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(words[mdp.PLAN], "Markdown plan")
 
     def test_its_planning_screen_is_marked(self):
-        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": mdp.PLAN, "line": {"number_card": "PP MDP Plans to approve", "text": "{0} markdown plans to approve"}}])
+        says = {s["name"]: s.pop("says", "") for s in self.m["planning_screens"]}
+        self.assertTrue(all(0 < len(says[s["name"]]) <= 75 for s in self.m["planning_screens"] if not s.get("set_up")))      # what its box says it is for
+        for t in self.m["translations"][1:]:                 # and in the languages the till speaks
+            self.assertEqual(set(t["words"]), {v for v in says.values() if v} | {s["line"]["text"] for s in self.m["planning_screens"] if s.get("line")}, t["language"])
+        self.assertEqual([t["language"] for t in self.m["translations"]], ["en", "es", "fr", "ar"])
+        self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": mdp.PLAN, "line": {"number_card": "PP MDP Plans to approve", "text": "Markdown plans to approve: {0}"}}])
         self.assertEqual([(c["name"], c["filters"]) for c in self.m["number_cards"]], [("PP MDP Plans to approve", [["workflow_state", "=", mdp.WAITING]])])
 
     def test_no_step_goes_round_a_check(self):

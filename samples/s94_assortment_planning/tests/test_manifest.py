@@ -187,6 +187,13 @@ class ManifestTest(unittest.TestCase):
 
     def test_its_planning_screens_are_its_own(self):
         last, page, otb, out, tool, setup, rules = self.m["planning_screens"]
+        says = {s["name"]: s.pop("says", "") for s in self.m["planning_screens"]}
+        self.assertEqual({k for k, v in says.items() if not v}, {rng.CLUSTER, rng.RULE})      # every tool says what it is for; set-up says nothing
+        for lang in ("es", "fr", "ar"):                      # and its box is whole in the languages the till speaks
+            words = next(t["words"] for t in self.m["translations"] if t["language"] == lang)
+            self.assertEqual(set(words), {v for v in says.values() if v} | {s["line"]["text"] for s in self.m["planning_screens"] if s.get("line")})
+            self.assertTrue(all(len(v) <= 75 and v.count("{0}") == k.count("{0}") for k, v in words.items()))
+        self.assertTrue(tool["line"]["text"].endswith(": {0}"))      # right for one and for many
         self.assertEqual(last, {"kind": "page", "name": "week"})      # what a planner opens first in her week, and what a reader may open
         self.assertEqual(otb, {"kind": "page", "name": "otb"})
         self.assertEqual((out["kind"], out["name"], out["line"]["number_card"]), ("page", "deliver", self.m["number_cards"][1]["name"]))

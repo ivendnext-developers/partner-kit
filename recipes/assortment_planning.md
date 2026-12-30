@@ -63,7 +63,7 @@ The code is `service/page.py`, `service/page.js` and `grid.py`; for the view *Bu
 <a id="the-clusters"></a>
 ## The clusters
 
-A *store cluster* is a name and a list of stores, made by hand. Chains use few, and set them by category, so a cluster may name an item group. **Read sales** shows each store's sales of that group as a week's sales. Each item counts from the day the store first had it, so a store open three weeks stands fairly beside one open for years. (The report gives no figure a day for an item in its first weeks at a store, or for one that is no longer ordered: divide what it sold by the days yourself, as `rng.a_day` does.)
+A *store cluster* is a name and a list of stores, made by hand. Chains use few, and set them by category, so a cluster may name an item group. **Read sales** shows each store's sales of that group as a week's sales. Each item counts from the day the store first had it, so a store open three weeks stands fairly beside one open for years. Work the week out from what sold and the days, as `rng.pace` does, and not from the report's `a_day`: from release 27.1.0 that figure says what will sell from the last day on, 0 for an item whose season is over by then. Where the store was without the item for a third of the days or more, count the days it had some (`days_in_stock`). To share out a delivery, `a_day` is the right figure; the report gives none for an item in its first weeks at a store, or for one that is no longer ordered there (`rng.a_day`).
 
 When a store is added to a cluster or taken out, the service drafts a change for that store: what joins its range and what leaves, with the similar item and the days its cluster has. Nothing happens to its ordering until that change is approved.
 

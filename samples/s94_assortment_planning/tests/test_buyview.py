@@ -649,6 +649,41 @@ class DaysTest(BuyCase):
         self.assertEqual([s[1] for s in self.split(c)[x]["sizes"]], [9, 18])
 
 
+class PaceTest(BuyCase):
+    """From release 27.1.0 the report says what will sell from now on: 0 for a season that is over. Beside a plan stands what did sell."""
+
+    def season_over(self, had=None):
+        self.d.over, self.d.had = {(s, z) for s in ("Oak Street", "Mill Road", "Kiosk 7") for z in self.old.values()}, had
+        self.d.t[rng.READING].clear()
+        self.read()
+
+    def test_a_season_that_is_over_reads_as_it_sold(self):
+        self.season_over()
+        sold, sellers, a_week = self.cell(self.grid(), "RUNNER")[1][:3]
+        self.assertEqual((sold, sellers), (117, 2))
+        self.assertAlmostEqual(a_week, 2.25, delta=0.051)      # 117 in 26 weeks, in two stores
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 9}))
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        self.assertEqual(self.split(c)[x]["week"], 2.2)
+
+    def test_a_store_that_ran_out_sold_faster_than_the_season_says(self):
+        # Oak Street had both sizes on 104 of the 182 days: 78 in them is 5.25 a week; Mill Road 39 in 26 weeks is 1.5
+        self.season_over({("Oak Street", self.old["Black", z]): 104 for z in SIZES})
+        c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 9}))
+        self.assertEqual(self.split(c)[self.names(c)["TR2", "Slate", "Main street"]]["week"], 3.4)      # 6.75 in two stores
+        self.assertEqual(self.cell(self.grid(), "RUNNER")[1][:3], [117, 2, 3.4])
+
+    def test_too_little_says_nothing_of_a_shelf_that_stood_empty(self):
+        first, last = rng.day("2026-06-01"), rng.day("2026-08-30")      # 91 days
+        a_week = lambda **r: round(rng.pace({"a_day": 0, **r}, first, last) * 7, 2)      # noqa: E731
+        self.assertEqual(a_week(sold=26, days_in_stock=91), 2)
+        self.assertEqual(a_week(sold=26, days_in_stock=45), 4.04)      # 26 in 45 days
+        self.assertEqual((a_week(sold=26, days_in_stock=61), a_week(sold=26, days_in_stock=60)), (2, 3.03))      # gone for less than a third: days without it after a rush
+        self.assertEqual((a_week(sold=4, days_in_stock=10), a_week(sold=5, days_in_stock=10)), (0.31, 3.5))      # four sold say too little
+        self.assertEqual((a_week(sold=9, days_in_stock=6), a_week(sold=9, days_in_stock=0), a_week(sold=9)), (0.69, 0.69, 0.69))      # a delivery sold in a day; a site that does not say
+        self.assertEqual(a_week(sold=26, days_in_stock=28, first_here="2026-08-03"), 6.5)      # it came four weeks before the last day
+
+
 class ReadingTest(BuyCase):
     def test_a_store_not_read_by_size_yet_is_said(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))

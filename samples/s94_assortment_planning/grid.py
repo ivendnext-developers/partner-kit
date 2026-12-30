@@ -43,7 +43,7 @@ def reading(items: rng.Items, report: dict, held: dict, first: datetime.date, la
         f = out.setdefault(row.get("variant_of") or code, [0.0, 0.0, 0.0, 0.0, 0, 0, None, None, None, None, 0.0])
         sold = rng.num(r.get("sold"))
         f[SOLD] += sold
-        f[DAY] += rng.a_day(r, first, last) if sold > 0 else 0
+        f[DAY] += rng.pace(r, first, last) if sold > 0 else 0
         f[STOCK] += stock
         f[COMING] += coming
         f[STOCK_COST] += cost
@@ -69,7 +69,7 @@ def by_size(items: rng.Items, report: dict, first: datetime.date, last: datetime
             got.pop()
         sizes[code] = got
         g = groups.setdefault((items.row.get(code) or {}).get("item_group") or "", [0.0, {}])
-        g[0] += rng.a_day(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
+        g[0] += rng.pace(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
         if r.get("level_now") is not None and r.get("request_type"):
             g[1][r["request_type"]] = g[1].get(r["request_type"], 0) + 1
     return {"groups": groups, "sizes": sizes}

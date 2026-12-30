@@ -149,6 +149,19 @@ class WorkTest(Out):
         self.assertAlmostEqual(week(self.ten)["Harbour Mall"], 4.82, 2)
         self.assertEqual({s: g for s, g in self.gets(name, "BOOT").items() if g}, {"Harbour Mall": 20})
 
+    def test_a_store_whose_season_is_over_counts_for_nothing(self):
+        """What sold is what a plan is sized by; a delivery goes by what the report says will sell."""
+        self.d.over = {("Airport", "SOCK"), ("Airport", self.ten)}
+        name = self.begin()
+        self.work(name)
+        a_week = lambda: {s["store"]: round(s["a_week"], 2) for s in self.item_of(name, self.ten)["stores"]}      # noqa: E731
+        self.assertEqual((a_week()["Airport"], a_week()["Old Town"]), (0, 2.02))      # 26 in 90 days
+        for s in FLAGSHIP:
+            self.d.sold(self.ten, s, 9)
+        by_item = self.begin(share_by=send.BY_ITEM)
+        self.work(by_item)
+        self.assertEqual({s["store"]: s["a_week"] > 0 for s in self.item_of(by_item, self.ten)["stores"] if s["store"] in ("Airport", "Old Town")}, {"Airport": False, "Old Town": True})
+
     def test_the_designs_example(self):
         name = self.example()
         self.assertEqual(self.gets(name), {s: v[2] for s, v in FLAGSHIP.items()})

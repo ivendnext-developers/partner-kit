@@ -34,6 +34,11 @@ class ManifestTest(unittest.TestCase):
                                             "group": "Members"}])
 
     def test_the_planning_page_lists_the_segments_and_the_settings_as_set_up(self):
+        says = {s["name"]: s.pop("says", "") for s in self.m["planning_screens"]}
+        self.assertTrue(all(0 < len(says[s["name"]]) <= 75 for s in self.m["planning_screens"] if not s.get("set_up")))      # what its box says it is for
+        for t in self.m["translations"][1:]:                 # and in the languages the till speaks
+            self.assertEqual(set(t["words"]), {v for v in says.values() if v} | {s["line"]["text"] for s in self.m["planning_screens"] if s.get("line")}, t["language"])
+        self.assertEqual([t["language"] for t in self.m["translations"]], ["en", "es", "fr", "ar"])
         self.assertEqual(self.m["planning_screens"], [{"kind": "doctype", "name": seg.SEGMENT}, {"kind": "doctype", "name": "PP SEG Settings", "set_up": True}])
         self.assertTrue(all(self.types[s["name"]].get("description") for s in self.m["planning_screens"]))          # its box has no figure: it says what the screen is
 

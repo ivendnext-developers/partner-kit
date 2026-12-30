@@ -3,9 +3,9 @@
  "app": "pp_spf",
  "prefix": "PP SPF",
  "title": "Promotion funding",
- "version": "0.11.1",
+ "version": "0.12.0",
  "publisher": "Partner Programme sample",
- "description": "Who pays for a promotion and how, the claim worked out from what sold, each promotion's results and clashes, a check before its first day, and what a coupon did. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion funding records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast; and, since 0.9, the units of the same weekdays last year, the result by store, and how many sales and how many customers used it) and the other active promotions on the same items and stores in the same days. Before the promotion's first day the same press checks it: the margin on the units that the same days sold a year ago, now and in the offer, the units it takes to earn the same, the items that would sell below cost, and each store's stock against those units. Once the promotion has ended on agreed terms, the press makes the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. A Coupon result holds a coupon and some days: its button Work out writes how many sales used the coupon, those sales, what it took off, by store, and what became of the coupons the tills gave out. The service reads, as the app's user, the promotions, the items, the item prices that are for everyone (never one made for a customer or a supplier), stock quantities and valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; the sales that used a coupon one by one, the coupon and the Coupon Ledger; the customers who used a promotion as a number the site counts, never who they are), and writes only the funding, the claim and the coupon result. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Item Price, Bin, Warehouse, Company, System Settings, Coupon and Coupon Ledger for the integration; Select on Promotion Bonus Buys Master, Supplier, Item and Coupon for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
+ "description": "Who pays for a promotion and how, the claim worked out from what sold, each promotion's results and clashes, a check before its first day, and what a coupon did. On a promotion the retailer made in iVendNext Desk (Promotion Bonus Buys Master), one Promotion review records the supplier who pays and how (per unit sold, a share of the discount, or a fixed sum, with a cap) and the items it funds. On the retailer's own promotion, which no supplier funds, The supplier pays is set to Nothing (our own promotion): the press then works out its results and clashes alone and makes no claim. Its Desk button Work out writes the promotion's results (units, sales, discount, funding, net cost, margin with funding, lift against as many days before, the last like promotion as the forecast; and, since 0.9, the units of the same weekdays last year, the result by store, and how many sales and how many customers used it) and the other active promotions on the same items and stores in the same days. Before the promotion's first day the same press checks it: the margin on the units that the same days sold a year ago, now and in the offer, the units it takes to earn the same, the items that would sell below cost, and each store's stock against those units. Once the promotion has ended on agreed terms, the press makes the Supplier claim in Draft: by store and item, from the promotion's own rows on each till sale, units returned taken off, the cap applied. The buyer (Purchase Manager) presses Check and send on it: the service works the claim out again, sends it when its amount did not move, and otherwise leaves it in Draft with the new figures and says so; only the service takes that step. The steps are the retailer's to change: with a step of their own before Sent (an area manager's check), Check and send sends the claim from that step, never round it, and never at another amount than was checked; a claim moved on after Sent stays sent. The buyer marks it agreed, or reopens it; sent, its figures are locked; the retailer's accounts book the credit note, whose number is typed back. A Coupon result holds a coupon and some days: its button Work out writes how many sales used the coupon, those sales, what it took off, by store, and what became of the coupons the tills gave out. The service reads, as the app's user, the promotions, the items, the item prices that are for everyone (never one made for a customer or a supplier), stock quantities and valuation rates, the till sales' promotion rows and the sales' lines as totals by store and item (returns, and changed and cancelled orders, line by line; the sales that used a coupon one by one, the coupon and the Coupon Ledger; the customers who used a promotion as a number the site counts, never who they are), and writes only the funding, the claim and the coupon result. Nothing moves money. The install makes the app's own role and the role Promotions, for the promotions team, and gives them their reads (Read and Report on POS Invoice and Sales Invoice; Read on Promotion Bonus Buys Master, Item, Item Price, Bin, Warehouse, Company, System Settings, Coupon and Coupon Ledger for the integration; Select on Promotion Bonus Buys Master, Supplier, Item and Coupon for the promotions team). allowed_urls is the programme bench's address; a partner writes its own.",
  "allowed_urls": [
   "https://host.docker.internal:8125/spf/work",
   "https://host.docker.internal:8125/spf/send",
@@ -758,8 +758,8 @@
      "reqd": 0,
      "in_list_view": 1,
      "in_standard_filter": 1,
-     "depends_on": "eval:doc.basis!='Nothing (our own promotion)'",
-     "mandatory_depends_on": "eval:doc.basis!='Nothing (our own promotion)'"
+     "depends_on": "eval:doc.basis && doc.basis!='Nothing (our own promotion)'",
+     "mandatory_depends_on": "eval:doc.basis && doc.basis!='Nothing (our own promotion)'"
     },
     {
      "fieldname": "status",
@@ -770,7 +770,7 @@
      "in_list_view": 1,
      "in_standard_filter": 1,
      "description": "Agreed: the supplier agreed these terms. After the promotion ends, press Work out to make the claim. Ended: its claim is made. Our own promotion: no supplier pays (Work out sets it).",
-     "depends_on": "eval:doc.basis!='Nothing (our own promotion)'"
+     "depends_on": "eval:doc.basis && doc.basis!='Nothing (our own promotion)'"
     },
     {
      "fieldname": "column_terms",
@@ -780,7 +780,7 @@
      "fieldname": "basis",
      "fieldtype": "Select",
      "label": "The supplier pays",
-     "options": "Per unit sold\nShare of the discount\nFixed sum\nNothing (our own promotion)",
+     "options": "\nPer unit sold\nShare of the discount\nFixed sum\nNothing (our own promotion)",
      "reqd": 1,
      "description": "Nothing (our own promotion): no supplier pays. Work out then gives the promotion's results and clashes, and makes no claim.",
      "in_list_view": 1,
@@ -812,7 +812,7 @@
      "fieldtype": "Currency",
      "label": "Cap",
      "description": "The most the supplier pays for this promotion. Leave it blank for no cap.",
-     "depends_on": "eval:doc.basis!='Nothing (our own promotion)'"
+     "depends_on": "eval:doc.basis && doc.basis!='Nothing (our own promotion)'"
     },
     {
      "fieldname": "section_items",
@@ -2098,6 +2098,7 @@
   {
    "kind": "report",
    "name": "PP SPF Offer checks",
+   "says": "The offers you checked before they start, with their margin and stock",
    "line": {
     "number_card": "PP SPF Offers short of stock",
     "text": "Coming offers short of stock: {0}"
@@ -2105,7 +2106,8 @@
   },
   {
    "kind": "report",
-   "name": "PP SPF Promotion results"
+   "name": "PP SPF Promotion results",
+   "says": "What each promotion sold, the discount it gave and the margin it left"
   }
  ],
  "translations": [
@@ -2114,7 +2116,7 @@
    "words": {
     "PP SPF": "Promotion funding",
     "PP SPF Promotions": "Promotions",
-    "PP SPF Funding": "Promotion funding",
+    "PP SPF Funding": "Promotion review",
     "PP SPF Claim": "Supplier claim",
     "PP SPF Funded Item": "Funded item",
     "PP SPF Clash": "Promotion clash",
@@ -2137,6 +2139,30 @@
     "PP SPF Offer checks": "Offer checks",
     "PP SPF Result Store": "Promotion result store",
     "PP SPF Offers short of stock": "Coming offers short of stock"
+   }
+  },
+  {
+   "language": "es",
+   "words": {
+    "The offers you checked before they start, with their margin and stock": "Las ofertas que revisaste antes de su inicio, con su margen y su stock",
+    "Coming offers short of stock: {0}": "Próximas ofertas con poco stock: {0}",
+    "What each promotion sold, the discount it gave and the margin it left": "Lo que vendió cada promoción, el descuento que dio y el margen que dejó"
+   }
+  },
+  {
+   "language": "fr",
+   "words": {
+    "The offers you checked before they start, with their margin and stock": "Les offres vérifiées avant leur début, avec leur marge et leur stock",
+    "Coming offers short of stock: {0}": "Offres à venir à court de stock : {0}",
+    "What each promotion sold, the discount it gave and the margin it left": "Ce que chaque promotion a vendu, la remise accordée et la marge laissée"
+   }
+  },
+  {
+   "language": "ar",
+   "words": {
+    "The offers you checked before they start, with their margin and stock": "العروض التي راجعتها قبل بدئها، مع هامشها ومخزونها",
+    "Coming offers short of stock: {0}": "عروض قادمة بمخزون غير كافٍ: {0}",
+    "What each promotion sold, the discount it gave and the margin it left": "ما باعه كل عرض ترويجي، والخصم الذي منحه، والهامش الذي تركه"
    }
   }
  ]

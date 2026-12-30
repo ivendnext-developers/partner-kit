@@ -21,7 +21,7 @@ It adds nothing to the till: the till already saves every tap.
 
 1. **Install the app** (`ivn try`, or from the App library). The install makes the record types, the role *PP LSR Integration*, a separate user for the app, and the button, and gives the app's role its reads.
 2. **Switch the service and the button on** on the app's card.
-3. **Give Stock Manager or Stock User** to the buyers and store managers. A store manager who should see only their store's lines gets a user permission on that store (Warehouse).
+3. **Give Stock User** to the buyers and store managers, with Stock Manager beside it where the retailer wants it: on a site made new, *Stock Manager* alone cannot choose a store. A store manager who should see only their store's lines gets a user permission on that store (Warehouse).
 4. **Make a run** (*Lost sales*, *Add Lost sales*, *Save*) and press **Work out lost sales**.
 
 ![A run that is Done: To named as a day this week and taken on to the week's last day, From filled in by the first press, two stores worked out](../samples/s74_lost_sales/screenshots/03_run.png)

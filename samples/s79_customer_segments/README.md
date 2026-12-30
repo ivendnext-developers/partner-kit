@@ -117,6 +117,10 @@ The app's prefix is a setting (`SEG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.4.3
+
+- **What the tool is for.** *Planning* says in one sentence what each tool is for, and a sentence and the line beside it are also there in Spanish, French and Arabic (from release 27.1.0; a release before it takes the package and shows neither). *Customer segment* had its form's longer text there, cut off after three lines; the form keeps it. The manifest alone.
+
 ### 0.4.1
 
 **Manifest 0.4.2** (27 December; the service stays at 0.4.1):

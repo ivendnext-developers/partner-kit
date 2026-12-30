@@ -133,8 +133,10 @@ CANARIES = [
     ("our own promotion's words name no funding", D, '    if claim["basis"] == OWN:', "    if False:",
      C + "Words.test_our_own_promotions_summary_names_no_funding"),
     ("the supplier is asked when a supplier pays", MJ,
-     '"mandatory_depends_on": "eval:doc.basis!=\'Nothing (our own promotion)\'"\n    },\n    {\n     "fieldname": "status"',
+     '"mandatory_depends_on": "eval:doc.basis && doc.basis!=\'Nothing (our own promotion)\'"\n    },\n    {\n     "fieldname": "status"',
      '"mandatory_depends_on": ""\n    },\n    {\n     "fieldname": "status"', MF + "test_our_own_promotion_needs_no_supplier"),
+    ("nothing is chosen for her", MJ, '"options": "\\nPer unit sold\\n', '"options": "Per unit sold\\n', MF + "test_the_team_fills_the_terms_and_every_figure_is_the_services"),
+    ("its box says what a report is for", MJ, '   "says": "What each promotion sold, the discount it gave and the margin it left"\n', '   "set_up": true\n', MF + "test_the_planning_page_lists_the_two_reports_and_the_coming_offers_short_of_stock"),
     ("an update takes the supplier's requirement off", MJ, '"options": "Supplier",\n     "reqd": 0,\n', '"options": "Supplier",\n',
      MF + "test_our_own_promotion_needs_no_supplier"),
     # 0.3 (the walk of 19 Dec): the lift in words, the own-promotion mark, the money first in the results list

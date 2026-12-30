@@ -37,6 +37,7 @@ class Door:
         self.t: dict = {}
         self.sales: dict = {}                      # {(store, item): (sold, days since it was first there or None, in stock)}
         self.count, self.calls, self.fail, self.mail, self.drafts, self.ran_out, self.note = 0, [], None, [], [], set(), None
+        self.over: set = set()                     # {(store, item)}: from release 27.1.0 the report says no more will sell of it, its season being over
         self.had = None                            # {(store, item): on how many of the days it was in stock}; None: a release whose report does not say
         with open(os.path.join(os.path.dirname(HERE), "manifest.json"), encoding="utf-8") as f:
             shipped = json.load(f)
@@ -407,6 +408,7 @@ class Door:
             stop = next((r["custom_mpos_not_ordered_from"] for r in (own or live) if r["custom_mpos_not_ordered_from"]), None)
             kept = next((r["custom_mpos_kept_until"] for r in (own or live) if r["custom_mpos_kept_until"] and r["custom_mpos_kept_until"] > last.isoformat()), None)
             a_day, lead = units / (new or days), it["lead_time_days"] or 7
+            a_day = 0.0 if (store, code) in self.over else a_day
             level, qty = float(math.ceil(round(a_day * lead, 6))), float(math.ceil(round(a_day * 28, 6)))
             r = {"store": store, "item_code": code, "in_stock": stock, "sold": units, "request_type": live[0]["material_request_type"] if live else "Purchase", "level_now": live[0]["warehouse_reorder_level"] if live else None,
                  "qty_now": live[0]["warehouse_reorder_qty"] if live else None, "max_now": own[0]["custom_mpos_max_stock_level"] if own else 0.0, "ran_out": (store, code) in self.ran_out,

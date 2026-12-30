@@ -30,6 +30,7 @@ OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "M
 SH, SO, SM, SB, SV = (f"test_share_rule.{x}Test." for x in ("Share", "Options", "Made", "Flagship", "View"))
 SU, SR = "test_share.ShareTest.", "share.py"
 DS, DV, DJ = "send.py", "service/deliveries.py", "service/deliver.js"
+LP = "test_buyview.PaceTest."
 XS, XT, XJ = "test_send.SendTest.", "test_send.TransferTest.", "test_deliver_js.DeliverTest."
 XP, XW, XO, XF, XR = (f"test_deliveries.{x}Test." for x in ("Pick", "Work", "Sent", "Follow", "Steps"))
 OT, BG, BJ = "otb.py", "service/budgets.py", "service/budget.js"
@@ -167,6 +168,15 @@ CANARIES = [
     ("her own nought is no last year of nought", MK, "and not v and not plan.last_year(g, m):", "and not v:", MF_ + "test_a_month_that_sold_nothing_last_year_is_said"),
     ("the last stores a warehouse fills", R, "            look += self._last_store(line, leaves)\n", "", G + "test_the_last_stores_a_warehouse_fills"),
     ("a week counts each item from its first day", R, "week += week_at(item, s, items, report, first, last, color)", "week += units / 182 * 7", E + "test_a_week_in_the_stores_that_sold_it"),
+    ("a plan is sized by what did sell", R, "for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get(\"sold\")) > 0)", "for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get(\"a_day\")) > 0)", LP + "test_a_season_that_is_over_reads_as_it_sold"),
+    ("the grid too", GR, "f[DAY] += rng.pace(", "f[DAY] += rng.a_day(", LP + "test_a_season_that_is_over_reads_as_it_sold"),
+    ("a shelf that stood empty is no slow item", R, "3 * had <= 2 * days", "False", LP + "test_a_store_that_ran_out_sold_faster_than_the_season_says"),
+    ("a day or two without it are not taken out", R, "3 * had <= 2 * days", "had < days", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("four sold say too little", R, "sold >= SOME and", "True and", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("a delivery sold in a day says too little", R, "had >= LEAST_DAYS and", "had and", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("a delivery goes by what will sell", DV, "x.get(\"color\") or \"\", rng.a_day)", "x.get(\"color\") or \"\")", XW + "test_a_store_whose_season_is_over_counts_for_nothing"),
+    ("its category too", DV, "+= rng.a_day(r, first, last) * 7", "+= rng.pace(r, first, last) * 7", XW + "test_a_store_whose_season_is_over_counts_for_nothing"),
+    ("a tool says what it is for", MF, "   \"says\": \"Your buying budget by category and month, and what is left of it\"\n", "   \"line\": {\"number_card\": \"PP RNG Goods to send\", \"text\": \"{0}\"}\n", M + "test_its_planning_screens_are_its_own"),
     # what leaves
     ("a row at zero is stopped too", R, "here = r and (has_level(r) or not no_longer_ordered(r))", "here = r and has_level(r)", E + "test_d_a_pack_that_leaves"),
     ("what the store still holds is stopped too", R, 'or not r and (num(h.get("in_stock")) or num(h.get("on_order")))', "", C + "test_what_a_store_still_holds_with_no_level_is_stopped_too"),
