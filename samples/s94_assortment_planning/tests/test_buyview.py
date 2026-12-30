@@ -684,6 +684,11 @@ class PaceTest(BuyCase):
         self.assertEqual(a_week(sold=26, days_in_stock=28, first_here="2026-08-03"), 6.5)      # it came four weeks before the last day
 
 
+    def test_what_a_delivery_goes_by_where_the_report_gives_no_figure(self):
+        first, last = rng.day("2026-06-01"), rng.day("2026-08-30")
+        self.assertEqual((rng.a_day({"a_day": 0, "sold": 26}, first, last), rng.a_day({"a_day": None, "sold": 14, "first_here": "2026-08-17"}, first, last)), (0, 1))      # over by then; 14 in its first 14 days
+
+
 class ReadingTest(BuyCase):
     def test_a_store_not_read_by_size_yet_is_said(self):
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 6}))

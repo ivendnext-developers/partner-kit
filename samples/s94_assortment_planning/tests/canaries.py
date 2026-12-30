@@ -209,7 +209,8 @@ CANARIES = [
     ("a store with nothing to read gets no e-mail", S, ' if told or x["part"] != 1 else ""})', "})", C + "test_a_store_that_never_had_a_dropped_style_gets_no_e_mail"),
     ("the store reads what is on order", H, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
     ("many sentences fit the field", R, "lines[:most]) + (f", "lines) + (f", C + "test_many_things_to_look_at_fit_the_field"),
-    ("an item in its first weeks counts in a week's sales", R, '    return num(line.get("sold")) / (', '    return 0 * num(line.get("sold")) / (', E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
+    ("an item in its first weeks counts in a week's sales", R, "    return sold / (had if", "    return 0 * sold / (had if", E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
+    ("and in what a delivery is shared by", R, '    return num(line.get("sold")) / (', '    return 0 * num(line.get("sold")) / (', LP + "test_what_a_delivery_goes_by_where_the_report_gives_no_figure"),
     ("a season's leftovers are warned of", R, "(left := {p[\"store\"] for p in start if p.get(\"returns\")", "(left := {p[\"store\"] for p in () if p.get(\"returns\")", C + "test_a_season_that_returns_with_some_left_is_warned_of_the_reports_offer"),
     ("the notices of a change taken back go", S, "        for job in (self.taken_back, self.canceled,", "        for job in (self.canceled,", C + "test_a_change_taken_back_and_one_rejected_edited_and_sent_again"),
     # only what is read back counts
