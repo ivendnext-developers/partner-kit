@@ -1348,7 +1348,8 @@ def env_file(path):
 
 def main():
     conf = dict(os.environ, **(env_file(sys.argv[1]) if len(sys.argv) > 1 else {}))
-    one = [f"IVN_SECRET_{k.upper()}" for k in NOW] + ["IVN_SHOP_URL", "IVN_SHOP_KEY"]
+    # a server updated before its store has no secret for the newest button: that button is refused, and the payer still answers
+    one = [f"IVN_SECRET_{k.upper()}" for k in NOW if k != "report"] + ["IVN_SHOP_URL", "IVN_SHOP_KEY"]
     if not (oneshop.many(conf) or all(oneshop.value(conf, k) for k in one)):
         raise SystemExit("set " + ", ".join(one) + " (one shop), or IVN_LIBRARY_APP with a store (many shops)")
     srv = make_server(Service(conf), int(conf.get("PORT") or 8080))

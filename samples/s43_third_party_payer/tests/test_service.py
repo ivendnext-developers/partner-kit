@@ -934,6 +934,15 @@ class Program(Base):
         self.assertNotIn("C1", rep["csv"])
         self.assertEqual(files[1]["content"].splitlines()[1:], ["2026-10,C1,GEN-000123,6,2,520.00"])
 
+    def test_a_server_updated_before_its_store_still_starts(self):
+        """One shop on its own server: with no secret for the newest button yet, only that button is refused."""
+        env = {k: v for k, v in conf(PORT="0").items() if k != "IVN_SECRET_REPORT"}
+        with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(app, "make_server", side_effect=RuntimeError("started")), \
+                unittest.mock.patch.object(sys, "argv", ["app.py"]):
+            self.assertRaisesRegex(RuntimeError, "started", app.main)
+            del os.environ["IVN_SECRET_PAYER"]
+            self.assertRaises(SystemExit, app.main)
+
     def test_the_report_says_when_there_is_nothing_and_when_the_file_was_refused(self):
         said = lambda: self.call("/icp/press/report", press("PP ICP Plan", "Generic Silver"), "report")[1]["message"]["body"]  # noqa: E731
         self.assertEqual(said(), "No claim of Generic Silver in the last 12 months. Press Build claims first.")
