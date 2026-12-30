@@ -2,7 +2,7 @@
 
 A **check before payment** (``check/1``): when the cashier presses Pay, the shop's server sends its own priced basket,
 whose ``coupon_codes`` names each coupon on the sale (the Coupon record's name, its ``id``). The shop keeps one rule
-record per coupon (``<prefix> Rule``, named by the coupon). ``on_check`` refuses a coupon whose rule says:
+record per coupon (``<prefix> Rule``, found by its coupon, never by its name). ``on_check`` refuses a coupon whose rule says:
 
 - **only for one customer group**, when the sale's customer is not in that group (exactly that group: a parent group
   does not reach its children, as the product's own item groups);

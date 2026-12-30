@@ -43,10 +43,10 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(sub["key"], app.KEY)
         self.assertEqual(MANIFEST["allowed_urls"], [sub["endpoint_url"]])
 
-    def test_one_rule_per_group_named_by_it_with_the_fields_the_service_reads(self):
+    def test_one_rule_per_group_with_the_fields_the_service_reads(self):
         import codecheck
         rule = TYPES[P + " Rule"]
-        self.assertEqual(rule["autoname"], "field:customer_group")
+        self.assertEqual(rule["autoname"], "field:customer_group")     # as first listed: see the rename test
         f = fields(P + " Rule")
         g = f["customer_group"]
         self.assertEqual((g["options"], g["unique"], g["reqd"]), ("Customer Group", 1, 1))
@@ -55,6 +55,13 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(f["without_mobile"]["options"].split("\n"), [codecheck.TAKE_OFF, codecheck.LET_ON])
         self.assertEqual(f["without_mobile"]["default"], codecheck.TAKE_OFF)
         self.assertEqual(set(codecheck.RULE_FIELDS) - {"name"}, set(f) - {"enabled"})
+
+    def test_a_group_renamed_in_desk_keeps_its_rule(self):
+        """A type named by a field writes the record's own name back over that field at each save: after a rename, the first save would point
+        the rule at the old name, and the till would stop asking for a code. An update cannot change ``autoname`` on the type, so a property
+        setter does. The screen shows the group, never the number."""
+        (ps,) = [x for x in MANIFEST["property_setters"] if x["property"] == "autoname"]
+        self.assertEqual((ps["doc_type"], ps["value"], ps["property_type"], TYPES[P + " Rule"]["title_field"]), (P + " Rule", "format:RULE-{#####}", "Data", "customer_group"))
 
     def test_the_code_record_is_named_by_the_code_check_and_holds_what_the_notification_and_the_service_read(self):
         import codecheck

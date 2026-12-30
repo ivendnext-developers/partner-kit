@@ -52,6 +52,12 @@ ivn try
 
 ## Versions
 
+### 1.2.3
+
+- **A rule stays with its customer group when the group is renamed in Desk.** iVendNext moves the rule's *Customer group* to the new name and leaves the rule's own name. A record type named by a field (`"autoname": "field:customer_group"`) writes its own name back into that field at each save, so the first save after a rename pointed the rule at a group that no longer existed, and the till stopped asking that group for a code, with no word to anyone. A property setter in the manifest now names each new rule by a number (`format:RULE-{#####}`), and `title_field` heads it with its group. Rules that a site already has keep their names.
+- **Put right a rule that was lost:** its *Customer group* names a group that is gone. After the update, open it, pick the group and save.
+- The manifest alone (manifest 0.3.2): the service is unchanged. In a copy, take the title and the property setter, and never read a rule by its record name.
+
 ### 1.2.2
 
 - **Test connection says when the site refuses the app's key.** It passed with no key, a withdrawn one, or a right taken away, while no customer was judged. The test now reads the rules, the customer groups and a code that nobody was sent (no code record is made), with nothing kept from the last minute, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a right. What a customer is answered has not changed.

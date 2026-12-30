@@ -25,7 +25,7 @@ ivn new acme_coupons --from s32
 What a partner usually changes:
 
 - **The rules:** `on_check` in `coupons.py`, and `rules_of`, which reads the retailer's rule records.
-- **The rule's fields:** the record type `PP CPN Rule` in `manifest.json`, one for each coupon, named after the coupon. Desk shows it as *Coupon rule* through the manifest's `translations` block.
+- **The rule's fields:** the record type `PP CPN Rule` in `manifest.json`, one for each coupon, found by its coupon. Desk shows it as *Coupon rule* through the manifest's `translations` block.
 - **The words the cashier reads:** the messages in `coupons.py`. Each message ends with what the cashier does next, and `coupons.py` names each next step once at the top (`IN_GROUP`, `ADD_CUSTOMER`, `NEW_CUSTOMER`, `ADD_TO_SALE`, `ON_REFUND`, `ON_REFUND_MANY`, `SENT_TO`, `USED`, `TELL_OFFICE`). The tests check each refusal's facts, not its sentence: its next step, the coupon, the group, the amounts in order, and that the whole refusal fits in the till's 140 characters. So a new wording keeps the tests green. The till shows 140 characters at most, and the coupon, the group and the amounts take part of them. So keep each next step to about 40 characters, as they are now (30 to 46). If a wording is too long, the tests turn red with a message. The message names the word to shorten and how many characters its refusal leaves for it.
 - **The app's id:** `IVN_LIBRARY_APP` in `app.json`.
 - **If the service is down:** the sale goes on with its coupon, and *Sales to review* lists it. A retailer who must never give a restricted coupon during an outage sets *When the service is down* to refuse on the check's record. The same setting decides while the app has no key that the site takes: the service answers 403, never a refusal of its own. A sale with no coupon needs no key and goes on. For an app that CitiXsys hosts, **Test connection** on the check's record then tells the administrator to press **Connect again**. On your own server, correct `IVN_SHOP_KEY`.
@@ -62,6 +62,12 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.5.1
+
+- **A rule stays with its coupon when the coupon is renamed in Desk.** iVendNext moves the rule's *Coupon* to the new name and leaves the rule's own name. A record type named by a field (`"autoname": "field:coupon"`) writes its own name back into that field at each save, so the first save after a rename pointed the rule at a coupon that no longer existed, and anybody could use the coupon, with no word to anyone. A property setter in the manifest now names each new rule by a number (`format:RULE-{#####}`), and `title_field` heads it with its coupon. Rules that a site already has keep their names.
+- **Put right a rule that was lost:** its *Coupon* names one that is gone. After the update, open it, pick the coupon and save.
+- The manifest alone (manifest 0.4.2): the service is unchanged. In a copy, take the title and the property setter, and never read a rule by its record name.
 
 ### 1.5.0
 

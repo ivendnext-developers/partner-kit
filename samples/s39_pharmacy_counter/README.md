@@ -87,6 +87,13 @@ When iVendNext cannot give the stores' list, the check still says what it knows:
 
 ## Versions
 
+### 1.5.1
+
+- **A pharmacist stays on the list when the user is renamed in Desk.** iVendNext moves the record's *User* to the new sign-in and leaves the record's own name. A record type named by a field (`"autoname": "field:user"`) writes its own name back into that field at each save, so the first save after a rename, such as a new licence date, pointed the record at a user who no longer existed, and the till refused that pharmacist every pharmacist-only medicine. A property setter in the manifest now names each new record by a number (`format:PHARMACIST-{#####}`). Records that a site already has keep their names.
+- ***Name* is filled from the user** where you leave it blank; a name you typed stays. It heads the record and stands in the prescriptions register.
+- **Put right a record that was lost:** its *User* names a sign-in that is gone. After the update, the pharmacist in charge opens it, picks the user and saves.
+- The manifest alone (manifest 0.5.1): the service is unchanged. In a copy, take the property setter and the two lines on *Name*, and never read a pharmacist by the record's name.
+
 ### 1.5.0
 
 With manifest 0.5.0.

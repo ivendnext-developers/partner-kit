@@ -124,7 +124,8 @@ def meta(site, doctype):
     if not d:
         raise Refused(f"cannot read the record type {doctype} (the key needs System Manager)")
     out = {f["fieldname"]: f for f in d.get("fields") or [] if f.get("fieldtype") not in SKIP_TYPES and f.get("fieldname")}
-    out[None] = {"autoname": d.get("autoname") or ""}
+    number = site.names("Property Setter", filters=[["doc_type", "=", doctype], ["property", "=", "autoname"]], fields=("value",))
+    out[None] = {"autoname": (number[0].get("value") if number else "") or d.get("autoname") or ""}     # a property setter wins over the type
     return out
 
 

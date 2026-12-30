@@ -49,14 +49,22 @@ class ManifestTest(unittest.TestCase):
         import coupons
         self.assertIn(en["words"]["PP CPN Integration"], coupons.NOT_READ)
 
-    def test_one_rule_per_coupon_named_by_it_with_the_fields_the_service_reads(self):
+    def test_one_rule_per_coupon_with_the_fields_the_service_reads(self):
         import coupons
         (dt,) = MANIFEST["doctypes"]
-        self.assertEqual((dt["name"], dt["autoname"]), (MANIFEST["prefix"] + " Rule", "field:coupon"))
+        self.assertEqual((dt["name"], dt["autoname"]), (MANIFEST["prefix"] + " Rule", "field:coupon"))     # as first listed: see the rename test
         fields = {f["fieldname"]: f for f in dt["fields"]}
         self.assertEqual((fields["coupon"]["options"], fields["coupon"]["unique"], fields["coupon"]["reqd"]), ("Coupon", 1, 1))
         self.assertEqual(fields["customer_group"]["options"], "Customer Group")
         self.assertEqual(set(coupons.RULE_FIELDS) - {"name"}, set(fields))
+
+    def test_a_coupon_renamed_in_desk_keeps_its_rule(self):
+        """A type named by a field writes the record's own name back over that field at each save: after a rename, the first save would point
+        the rule at the old coupon, and anybody could use it. An update cannot change ``autoname`` on the type, so a property
+        setter does. The screen shows the coupon, never the number."""
+        (ps,) = [x for x in MANIFEST["property_setters"] if x["property"] == "autoname"]
+        (dt,) = MANIFEST["doctypes"]
+        self.assertEqual((ps["doc_type"], ps["value"], ps["property_type"], dt["title_field"]), (dt["name"], "format:RULE-{#####}", "Data", "coupon"))
 
     def test_the_sale_needed_is_an_optional_amount(self):
         (dt,) = MANIFEST["doctypes"]
@@ -79,7 +87,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(row["role"], MANIFEST["prefix"] + " Integration")   # so the install makes it (the product's install rule)
 
     def test_the_rule_record_type_opens_its_help(self):
-        (ps,) = MANIFEST["property_setters"]
+        (ps,) = [x for x in MANIFEST["property_setters"] if x["property"] != "autoname"]
         self.assertEqual((ps["doc_type"], ps["property"]), (MANIFEST["prefix"] + " Rule", "documentation"))
         self.assertTrue(ps["value"].startswith("https://") and ps["value"].endswith("#rules"))
 

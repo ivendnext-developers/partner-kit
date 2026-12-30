@@ -38,6 +38,15 @@ class ManifestTest(unittest.TestCase):
     def test_one_open_trade_in_a_serial(self):
         self.assertEqual(OURS[trd.TRADE]["open_serial"].get("unique"), 1)
 
+    def test_a_model_renamed_in_desk_keeps_its_price(self):
+        """A type named by a field writes the record's own name back over that field at each save: after a rename, the first save would point
+        the price at the old model, and the page would stop offering it. An update cannot change ``autoname`` on the type, so a property
+        setter does. The screen shows the model, never the number."""
+        (ps,) = [x for x in M["property_setters"] if x["property"] == "autoname"]
+        (kind,) = [d for d in M["doctypes"] if d["name"] == trd.PRICE]
+        self.assertEqual((ps["doc_type"], ps["value"], ps["property_type"]), (trd.PRICE, "format:PRICE-{#####}", "Data"))
+        self.assertEqual((kind["autoname"], kind["title_field"], OURS[trd.PRICE]["item"]["unique"]), ("field:item", "item", 1))     # the type as first listed; still one price a model
+
     def test_what_the_service_looks_records_up_by_has_an_index(self):
         self.assertEqual({f for f, d in OURS[trd.TRADE].items() if d.get("search_index") or d.get("unique")}, {"serial", "sale_ref", "finished_as", "open_serial"})
         self.assertEqual([c.get("search_index") for c in M["custom_fields"] if c["dt"] == "Stock Entry"], [1])
