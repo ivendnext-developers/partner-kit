@@ -175,12 +175,12 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
 def more_than_one(pairs: list, yesterday: datetime.date) -> str:
     """The sentence on a period with more than one target for a store and day. ``pairs``: (store, day), the days in order; more than a
     sentence names are said by day, since a whole file loaded twice is there for every store. A flash already made may still hold both,
-    and once the wrong target is deleted nothing names its day: so the flash comes first."""
+    and once the wrong target is deleted nothing names its day: so the reader notes the days first."""
     days = list(dict.fromkeys(datetime.date.fromisoformat(d) for _, d in pairs))
     names = [f"{s} on {short(datetime.date.fromisoformat(d))}" for s, d in pairs] if len(pairs) <= fls.NAMED else [short(d) for d in days]
-    delete = "n Accounts Manager deletes the wrong one in Daily flash target."
+    delete = "An Accounts Manager deletes the wrong one in Daily flash target"
     made = bool(days) and days[0] <= yesterday
-    return fls.more_than_one(names, f"A daily flash already made may still hold both: press Work out again on it, an approved one reopened first. Then a{delete}" if made else f"A{delete}")
+    return fls.more_than_one(names, f"Note the days. {delete}; then press Work out again on each flash already made for them, an approved one reopened first." if made else f"{delete}.")
 
 
 def standing(lines: list, store: str) -> tuple:

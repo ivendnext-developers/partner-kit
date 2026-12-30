@@ -130,7 +130,7 @@ The tests: `python3 -m unittest discover -s samples/s68_daily_flash/tests -p 'te
 ### 0.10.0
 
 - **A store has one target, and one door count, for a day.** A target loaded from a sheet, where the days are real dates, went in beside one from a text file, the form or the API, because the name holds the day as it was typed (*2027-06-10 00:00:00*). The flash, the week, the month and the season then added the two up, and a flash also added up *Last year's sales before tax* of both. Two save rules (`unique_across`) now refuse the second. The day has an index in both lists, because a rule on a list of over 10,000 records needs one.
-- **Where a site already has two,** the target changed last counts, whole, and the summary of the flash and of *Sales against target* names the store and the day. Of two door counts, the one made last counts, and *Worth knowing* on both says so. Nothing is deleted for the retailer. An approved flash, or a draft older than four days, stays as it was worked out: press **Work out again** on it (reopen an approved one first), then an Accounts Manager deletes the wrong target.
+- **Where a site already has two,** the target changed last counts, whole, and the summary of the flash and of *Sales against target* names the store and the day. Of two door counts, the one made last counts, and *Worth knowing* on both says so. Nothing is deleted for the retailer. Note the days; an Accounts Manager deletes the wrong target. An approved flash, or a draft older than four days, stays as it was worked out: press **Work out again** on it then (reopen an approved one first).
 - **The service alone brings the second part** to every site, whichever version it is on. The rules come with the manifest, and ask for no new right.
 
 ### 0.9.3

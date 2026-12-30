@@ -49,6 +49,12 @@ class Flash(unittest.TestCase):
         self.assertNotIn("More than one", flash()["summary"])
         self.assertNotIn("More than one", flash(targets=TARGETS + [{"store": "Elsewhere - OT", "amount": 1.0}])["summary"])
 
+    def test_whichever_is_deleted_the_other_counts_and_the_flash_says_no_more(self):
+        rows = [{"store": A, "amount": 650.0, "modified": "2026-12-01 10:00:00"}, {"store": A, "amount": 700.0, "modified": "2026-12-02 10:00:00"}]
+        for left, amount in ((rows[:1], 650.0), (rows[1:], 700.0)):
+            f = flash(targets=left)
+            self.assertEqual(({r["store"]: r["target"] for r in f["store_lines"]}[A], "More than one" in f["summary"]), (amount, False))
+
     def test_five_are_named_and_the_rest_counted(self):
         self.assertIn(": a, b, c, d, e and 1,195 more. The", fls.more_than_one([*"abcde", *["z"] * 1195]))
         self.assertIn(": a, b, c, d, e. The", fls.more_than_one([*"abcde"]))
@@ -80,8 +86,8 @@ class Month(P.Periods):
         self.work()
         d = self.record()
         self.assertEqual((d["target"], d["target_whole"], d["against"]), (2000.0, 1000.0, -1020.0))
-        self.assertTrue(d["summary"].endswith(f" More than one target: {A} on 8 Dec 2026. The one changed last counts. A daily flash already made may still hold both: press Work out again on it, "
-                                              "an approved one reopened first. Then an Accounts Manager deletes the wrong one in Daily flash target."), d["summary"])
+        self.assertTrue(d["summary"].endswith(f" More than one target: {A} on 8 Dec 2026. The one changed last counts. Note the days. An Accounts Manager deletes the wrong one in Daily flash target; "
+                                              "then press Work out again on each flash already made for them, an approved one reopened first."), d["summary"])
         self.s.t[fls.REPORT][f"FLS-2026-12-08-{CO}"]["store_lines"][0]["target"] = 1000.0             # worked out again
         self.work()
         self.assertEqual((self.record()["target"], self.record()["against"]), (1000.0, -20.0))

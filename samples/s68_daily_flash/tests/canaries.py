@@ -336,7 +336,7 @@ CANARIES = [
     ("the month names the day", PP_, "if days else EMPTY) + more", "if days else EMPTY)", OA + "Month.test_two_targets_for_a_day_count_once_and_the_month_names_the_day"),
     ("every target is read only where a day has two", S, "return any(fls._num(r.get(\"held\")) > 1 for r in top)", "return True", OA + "Month.test_every_target_is_read_only_where_a_day_has_two"),
     ("the morning flash reads which target was changed last", S, 'lambda: door.rows(fls.TARGET, TARGET_FIELDS, [["target_date", "=", d]]', 'lambda: door.rows(fls.TARGET, ["name", "store", "target_date", "amount", "last_year"], [["target_date", "=", d]]', OA + "Flash.test_the_morning_flash_reads_which_was_changed_last"),
-    ("a flash already made comes before the deleting", PP_, "made = bool(days) and days[0] <= yesterday", "made = False", OA + "Month.test_a_flash_already_made_may_still_hold_both_and_the_month_says_what_to_do_first"),
+    ("the days are to be noted where a flash is already made", PP_, "made = bool(days) and days[0] <= yesterday", "made = False", OA + "Month.test_a_flash_already_made_may_still_hold_both_and_the_month_says_what_to_do_first"),
     ("a day to come has no flash to press", PP_, "made = bool(days) and days[0] <= yesterday", "made = True", OA + "Month.test_two_targets_for_a_day_count_once_and_the_month_names_the_day"),
     ("a file loaded twice is said by day", PP_, "if len(pairs) <= fls.NAMED else", "if True else", OA + "Month.test_a_file_loaded_twice_is_said_by_day"),
     ("the counts are read with when they were made", S, '*visits.FILLED, "creation", "modified"', '*visits.FILLED, "modified"', OA + "Counts.test_the_one_made_last_counts_when_the_sheet_came_first"),
