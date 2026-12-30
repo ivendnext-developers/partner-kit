@@ -92,7 +92,7 @@ An example: a local medicine of 300.00 at 10%, an imported one of 200.00 at 40%,
 - ***Most units on a sale***, on a formulary row, counts the packs the patient pays for too: set it to at least the units to buy and the units then free together, or no pack of one large sale is free.
 - ***Most units per customer*** counts the units the plan paid for. When the patient pays for what they buy, those are the free ones.
 - Two sales open at once for one customer can both be given the same free unit, as with the allowance.
-- A sale the payer pays whole is one payment. If the till says *Split. Add at least two parts*, add any other payment, leave it at 0, and press **Complete**: the till leaves it out.
+- A sale the payer pays whole is one payment. If the till says *Split. Add at least two parts*, add cash, leave it at 0, and press **Complete**: the till leaves it out (a card at 0 it asks to charge).
 
 **The sponsor's report:** **Make a sponsor report** on a plan makes a *Sponsor report*: a row for each of the last twelve months with how many patients, units and free units and the payer's amount, less what came back, as a CSV. It counts the plan's claims, so press **Build claims** first; packs that the patient paid in full are on no claim and not in it, nor is a claim that the payer refused or that was billed to the customer. A sale canceled after its claim was made drops out once **Make the claims file** has been pressed. Units are in the item's stock unit; a claim made before 0.8.0 has none kept, and counts its quantity as sold (a box as 1). It names no patient. Tick *The sponsor may see who the patients are* on the plan, and a second file has a row for each patient, with the customer and the member number.
 

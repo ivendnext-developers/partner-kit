@@ -21,7 +21,7 @@ A payer service, from sample S43 (`samples/s43_third_party_payer`). The drug mak
 - Each item is counted by itself, in its stock unit; two strengths of a medicine are two items.
 - The count is by customer record, from the day the patient joined, over purchases on this plan or with no payer. A pack bought before that day, or on another plan, does not count.
 - Two sales open at the same time for one patient can both be given the same free pack.
-- When a sale is paid whole by the payer and the till says *Split. Add at least two parts*, the cashier adds another payment left at 0.
+- When a sale is paid whole by the payer and the till says *Split. Add at least two parts*, the cashier adds cash and leaves it at 0.
 - The report counts the plan's claims: packs that the patient paid in full are not in it.
 
 ## Tell the customer
