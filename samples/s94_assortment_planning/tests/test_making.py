@@ -162,6 +162,18 @@ class FillTest(Making):
         self.assertEqual(a["said"][-2:], ["February 2028 has no whole month a year earlier to start from: type the planned sales.", "Hats sold nothing in the last year: type the planned sales."])
         self.assertFalse(self.of(a, "Hats", "2028-01"))      # not even a nought
 
+    def test_weeks_that_run_past_are_said_of_a_category_with_sales_or_a_plan_alone(self):
+        """Two empty item groups stand on every new site. They get the weeks with the rest, and no planned sales: the months she filled were called last year's for their sake."""
+        for i, g in enumerate(("Products", "Services")):
+            self.d.item(f"NONE{i}", group=self.d.put("Item Group", g, lft=6 + 2 * i, rgt=7 + 2 * i))
+        self.open(page="otb")
+        names, early = ("Products", "Services", "Shoes"), PAST.replace("April", "March")
+        self.assertEqual(self.fill("", "4", "Products", "Services")["said"], [])      # nothing sold and nothing planned: nothing they could count
+        self.assertEqual(self.fill("", "4", *names)["said"], [early])      # sales last year and no plan: they count as last year's, and that is said
+        self.assertEqual(self.fill("10", "4", *names)["said"], ["Products, Services sold nothing in the last year: type the planned sales.", PAST])      # April is the last month filled, not March
+        self.give(cells=[["Products", MAR, "sales", "500", ""]])
+        self.assertEqual(self.fill("", "4", *names)["said"], [early])      # a plan and no sales last year: the same
+
     def test_what_is_no_percentage_is_refused_whole(self):
         for by, w, why in (("ten", "", "ten could not be read. Write the change as a percentage, as 5 or -3."), ("5", "99", "99 could not be read. Write the weeks as a number from 0 to 52."), ("", "", "Type a percentage first: 0 plans the same as last year. Or the weeks of stock to end with.")):
             a = self.ask("otb_plan_set", "otb", **SPAN, fill={"categories": ["Shoes"], "percent": by, "weeks": w})

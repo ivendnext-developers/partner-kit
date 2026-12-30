@@ -182,6 +182,10 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.13.1
+
+The service alone; the manifest stays at 0.13.0. **Fill** says *Weeks that run past ⟨month⟩ count last year's sales* only of a category that sold something last year or has planned sales. The weeks go to every category shown, and two empty item groups made the page name the first month in place of the last.
+
 ### 0.13.0
 
 An order that goes out as the planner meant it, and what its approver reads first. From four walks by people who had not seen the app before:

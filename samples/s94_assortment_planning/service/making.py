@@ -154,7 +154,8 @@ class MakeBudget:
         if new or plans:
             self.save_budgets(door, site, company, new, plans, self.by_month(rows), plan.open, basis, plan)
             self.say_what_waits(door, site, company, new, budgets)
-        if isinstance(body.get("fill"), dict) and (runs := sorted({r for (g, m), t in plans.items() if m in months and t.weeks for r in plan.unplanned(g, m, t.weeks)})):
+        has = plan.sells | {g for (g, _m), t in after.items() if t.sales is not None}      # the weeks are given to every category shown: one with no sales and no plan has nothing they could count
+        if isinstance(body.get("fill"), dict) and (runs := sorted({r for (g, m), t in plans.items() if m in months and t.weeks and g in has for r in plan.unplanned(g, m, t.weeks)})):
             said.append(f"Weeks that run past {otb.said(otb.plus(runs[0], -1))} count last year's sales, moved as you planned it: press a category to see by how much.")
         return {"set": len(new) + len(plans), "said": said, **self.plan_told(seen, months, plan, self.firsts_of(self.budget_rows(door, company=company)))}
 
