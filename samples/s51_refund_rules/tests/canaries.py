@@ -111,7 +111,7 @@ CANARIES = [
     ("a price above the list is refunded", D, '(ln.get("rate_minor") or 0) < (ln.get("list_minor") or 0)', '(ln.get("rate_minor") or 0) != (ln.get("list_minor") or 0)',
      R + "DiscountedLines.test_at_its_list_price_or_above_and_where_the_site_sends_none_it_is_refunded"),
     ("the words say why", D, '"in a promotion" if line.get("promo_qty_milli") or line.get("is_free_item") else', '"in a promotion" if True else',
-     R + "DiscountedLines.test_a_line_sold_below_its_list_price_is_refused_from_27_1_0"),
+     R + "DiscountedLines.test_the_cashier_reads_why_and_a_discount_or_a_promotion_comes_before_the_list_price"),
     ("the tick can be off", D, '    if not settings["no_discounted"] or ', '    if ', R + "DiscountedLines.test_the_tick_off_refunds_them"),
     ("only a line coming back", D, '(ln.get("qty_milli") or 0) < 0', 'True', R + "DiscountedLines.test_a_line_being_sold_is_not_one_coming_back"),
     ("without its sale is not judged", D, 'in ("none", "layaway")', 'in ("layaway",)', R + "DiscountedLines.test_without_its_sale_nobody_knows_how_it_was_sold"),

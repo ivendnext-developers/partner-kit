@@ -56,9 +56,9 @@ A returned line (`qty_milli` below 0) tells you how it was sold:
 | a promotion | `promo_qty_milli` above 0, on the item bought at its full price too |
 | a pricing rule's free row | `is_free_item` 1 |
 | a price typed below the list at the till, or a pricing rule that sets a lower price | `discount_minor` is 0. From release 27.1.0 `list_minor`, the item's own list price, is above `rate_minor` |
-| a lower price on the price list itself | nothing: that is the item's list price |
+| a lower price on the price list itself, on a scale or price label, or set by an add-on offer whose *Price Type* is *Amount* | nothing: that price is the line's list price |
 
-- **Compare `list_minor` with `rate_minor` too,** or a line whose price the cashier typed below the list is still refunded (`below_list` in `refunds.py`, since 1.1.2). A site on 26.12.0 sends no `list_minor`, so there such a line is still refunded: a missing key is no discount. An item with no list price reads the price it was sold at, so it is refunded at any typed price. On a line whose price a pricing rule set, the list price is read again at the return, for the day of the sale: if that price record was raised in place since, a line sold at the list reads below it.
+- **Compare `list_minor` with `rate_minor` too,** or a line whose price the cashier typed below the list is still refunded (`below_list` in `refunds.py`, since 1.1.2). A site on 26.12.0 sends no `list_minor`, so there such a line is still refunded: a missing key is no discount. An item with no list price reads the price it was sold at, so it is refunded at any typed price. A price list changed since the sale can move it only on a line whose price a pricing rule set.
 - **Name the item in the refusal,** so the cashier knows which line to take off.
 - **A return without its sale** has no sold line to read. Leave it to the till's own approval for such returns.
 - **An order or a layaway plan canceled before its goods were handed over** arrives as a return too. Pay it back: the customer has nothing to keep. A plan's channel is `layaway`. For `order`, read the sale that `return_of.invoice` names: its `transaction_mode` is *Order* for a cancel, *Delivery* for goods that were handed over.

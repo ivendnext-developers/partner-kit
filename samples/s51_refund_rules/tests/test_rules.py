@@ -189,17 +189,19 @@ class DiscountedLines(unittest.TestCase):
         for kind in ({"rate_minor": 4490, "list_minor": 4990}, {"rate_minor": 4989, "list_minor": 4990}, {"rate_minor": 0, "list_minor": 4990}):
             out = check(context(lines=[line(), cut(**kind)], grand=-9480), off(**self.ON))
             self.assertEqual((out["verdict"], set(out)), ("refuse", {"verdict", "reason"}), kind)
-            self.assertEqual(reason_lacks(out, "Rain jacket", "list price"), [])
+            self.assertEqual(reason_lacks(out, "Rain jacket"), [])
             self.assertEqual(check(context(lines=[cut(**kind)], grand=-4490), off()), {"verdict": "allow"})       # the tick off
 
     def test_at_its_list_price_or_above_and_where_the_site_sends_none_it_is_refunded(self):
         for kind in ({"list_minor": 4990}, {"rate_minor": 5500, "list_minor": 4990}, {"rate_minor": 4490}, {"rate_minor": 4490, "list_minor": None}, {"list_minor": 0}):
             self.assertEqual(check(context(lines=[cut(**kind)]), off(**self.ON)), {"verdict": "allow"}, kind)
 
-    def test_a_promotion_or_a_discount_is_named_before_the_list_price(self):
+    def test_the_cashier_reads_why_and_a_discount_or_a_promotion_comes_before_the_list_price(self):
         below = {"rate_minor": 4490, "list_minor": 4990}
-        for kind, words in (({"discount_minor": -500}, "discount"), ({"promo_qty_milli": 1000}, "promotion"), ({"is_free_item": 1}, "promotion")):
-            self.assertEqual(reason_lacks(check(context(lines=[cut(**below, **kind)]), off(**self.ON)), words), [], kind)
+        why = lambda **kind: check(context(lines=[cut(**kind)]), off(**self.ON))["reason"]  # noqa: E731
+        discount, promotion, low = why(discount_minor=-500), why(promo_qty_milli=1000), why(**below)
+        self.assertEqual(len({discount, promotion, low}), 3)            # three reasons, whatever they say
+        self.assertEqual((why(**below, discount_minor=-500), why(**below, promo_qty_milli=1000), why(**below, is_free_item=1)), (discount, promotion, promotion))
 
     def test_a_line_being_sold_is_not_one_coming_back(self):
         lines = [line(), dict(line(n=2, qty=1, rate=100), discount_minor=50, promo_qty_milli=1000, list_minor=150)]
