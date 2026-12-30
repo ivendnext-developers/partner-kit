@@ -134,7 +134,7 @@ Each chain below is a separate pack, and you load it the same way. Its people si
 
 Sometimes you load a chain beside another chain whose people already have one of its till IDs. That ID then gets the chain's prefix (`lmk.` for Grocery, `hrh.` Hardware, `ehw.` Liquor, `snw.` Beauty, `wfo.` Optical, `llt.` Thrift, `cws.` Distribution), and the logins on the screen show the IDs to use. On a sandbox whose license is full, a second till or a login waits, and the load says who and what to free.
 
-A chain's apps come from the App library. Install them after the load, then press **Refresh**, and the pack fills their fields. Optical and Thrift and resale do not share a sandbox. Thrift's price labels start with 29, as Optical's barcodes do, so whichever pack loads second stops and says so. Remove one, then load the other.
+A chain's apps come from the App library. Install them after the load, then press **Refresh**, and the pack fills their fields. Learn to plan is different: install its apps before the load. Optical and Thrift and resale do not share a sandbox. Thrift's price labels start with 29, as Optical's barcodes do, so whichever pack loads second stops and says so. Remove one, then load the other.
 
 ## Fashion and footwear
 
@@ -308,7 +308,7 @@ Hartwell Home & Garden is a chain to learn retail planning on. It has eight stor
 
 Load it before you set planning up for a customer, and do [the exercises on the help site](https://docs.ivendnext.com/docs/planning/practice) on it, one for each planning job. Each has a task and an answer.
 
-**It needs release 27.1.0.** The pack is on the list once your sandbox runs that release. Install its seven apps from the App library before you load it. If one is missing, the load stops and says which.
+**It needs release 27.1.0.** We add it to the list after that release. Install its seven apps from the App library before you load it. If one is missing, the load stops and says which.
 
 **A sandbox to itself:** Learn to plan loads only on a sandbox with no other company, because its budgets, targets and lists count every store of the site. Choose it instead of Multi-category retail, or **Remove** the other packs first. The screen says so when another company is there.
 
@@ -320,6 +320,6 @@ Load it before you set planning up for a customer, and do [the exercises on the 
 | Grace Hartwell | `grace` | `grace@hartwell-home.example` | Owner, and the administrator |
 | Sam Doyle | `sam` | `sam@hartwell-home.example` | Cashier |
 
-The chain's story follows the day you load it: its last season, its budgets and its last week. **Refresh** adds the days since, and leaves the plans as you have them. *Aged stock* makes its lists at night, so load the pack the day before you need that exercise.
+The chain's story follows the day you load it: its last season, its budgets and its last week. **Refresh** adds the days since, and leaves the plans as you have them. **Reset** only closes the tills: it does not undo the exercises. To start again, or after about a month, **Remove** it and **Load** it again. *Aged stock* makes its lists at night, so load the pack the day before you need that exercise.
 
-Its apps: Assortment planning, Season markdown plan, Promotion funding, Aged stock, Daily flash report, Customer segments, Supplier lead times. Load takes 35 to 45 minutes; Remove 6 to 10 minutes.
+Its apps: Assortment planning, Season markdown plan, Promotion funding, Aged stock, Daily flash report, Customer segments, Supplier lead times. Load takes up to an hour; Remove 6 to 10 minutes.
