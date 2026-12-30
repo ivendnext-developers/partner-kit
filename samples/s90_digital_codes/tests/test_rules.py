@@ -40,6 +40,7 @@ class CallTest(unittest.TestCase):
             self.assertFalse("." in reason or "refund" in reason.lower())
         for said in (dc.BLOCK_FIRST, dc.CANNOT_BLOCK, dc.ON_ITS_WAY):
             self.assertLessEqual(len(said), 140)
+            self.assertNotIn("Cancel code", said)                           # release 27.1.0 gives the till's button another name
 
 
 class BatchTest(unittest.TestCase):

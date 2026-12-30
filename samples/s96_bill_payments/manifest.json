@@ -3,7 +3,7 @@
  "app": "pp_bil",
  "prefix": "PP BIL",
  "title": "Bill payments",
- "version": "0.1.0",
+ "version": "0.1.1",
  "publisher": "Partner Programme sample",
  "description": "A customer pays a bill they owe somebody else (power, water, a phone account) at iVendNext POS. The cashier adds the biller's bill item, looks the account up on the app's page, types what the customer pays and takes payment with the rest of the sale. Once the sale is paid, the app's service pays the biller, and the receipt prints the biller's reference under the line. The money is a line booked to the biller's own liability account with no tax, not the store's sale. One bill is paid once, for the amount on the receipt, to the account looked up on that sale; where any of these would differ, nothing is paid and the line is refunded. A paid bill is refunded only when the biller gives it back, or head office records that it did, on a query with a workflow whose steps are the retailer's to change. Bills by day says what to pay each biller.",
  "allowed_urls": [
@@ -555,7 +555,7 @@
    "sort_field": "finished_as",
    "sort_order": "ASC",
    "track_changes": 1,
-   "description": "A question about one bill payment that only you can settle with the biller. When you have answered a customer's request, tell the store to press Cancel code again.",
+   "description": "A question about one bill payment that only you can settle with the biller. When you have answered a customer's request, tell the store to try the cancel again, unless the sale was cancelled in Desk.",
    "fields": [
     {
      "fieldname": "why",
@@ -1160,7 +1160,7 @@
    "event": "New",
    "channel": "System Notification",
    "subject": "{{ doc.biller }}, sale {{ doc.sale }}: ask the biller about a payment",
-   "message": "<p>{{ doc.why }}. Ask the biller, then record its answer under Actions.{% if doc.why == 'A customer asks for the money back' %} Then tell {{ doc.store }} to press Cancel code again.{% endif %}</p>",
+   "message": "<p>{{ doc.why }}. Ask the biller, then record its answer under Actions.{% if doc.why == 'A customer asks for the money back' %} Then tell {{ doc.store }} to try the cancel again, unless the sale was cancelled in Desk.{% endif %}</p>",
    "recipients": [
     {
      "receiver_by_role": "PP BIL Manager"

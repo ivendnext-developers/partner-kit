@@ -86,6 +86,7 @@ class CallTest(Case):
     def test_every_sentence_fits_the_till(self):
         for s in (bills.KEPT_ASK, bills.KEPT_FOR_GOOD, bills.NOT_CLEAR, bills.TWO_BILLS, bills.LOOK_FIRST, bills.LOOK_AGAIN, bills.MONEY_CHANGED, bills.NO_DISCOUNT, bills.APART):
             self.assertTrue(len(s) <= 140 and bills.plain(s, 140) == s, s)
+            self.assertNotIn("Cancel code", s)                              # release 27.1.0 gives the till's button another name
         for s in (bills.NO_LOOKUP, bills.NO_BILLER, bills.DISCOUNTED, bills.TAXED, bills.WRONG_ACCOUNT, bills.NOT_ONE, bills.OTHER_MONEY, bills.OUTSIDE, bills.USED_UP, bills.WAS_CANCELLED, bills.SALE_CANCELLED):
             self.assertFalse(s.endswith("."), s)
 

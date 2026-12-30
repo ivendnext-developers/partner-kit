@@ -107,6 +107,7 @@ CANARIES = [
     ("a call has its own end", S, "            door.until = time.monotonic() + CALL_S\n", "", C + "test_a_call_ends_before_the_till_stops_waiting"),
     ("the log names no line", S, 'log(fulfil=line["call"], verdict=out["verdict"])', 'log(fulfil=line["call"], verdict=out["verdict"], line=line["key"])', C + "test_the_tills_call_from_end_to_end_and_what_the_log_keeps"),
     ("a cancel's words are the till's to show", R, 'ON_ITS_WAY = "This code', 'ON_ITS_WAY = "' + "This code " * 14 + "This code", W + "test_the_words_the_till_puts_round_ours"),
+    ("no button is named that the next release renames", R, "Try the cancel again later.", "Press Cancel code again later.", W + "test_the_words_the_till_puts_round_ours"),
     ("a site that is down holds up no other", S, "AT_ONCE = 16  ", "AT_ONCE = 1  ", N + "test_sites_that_do_not_answer_hold_up_no_other"),
     ("a pass stops asking before its own time is up", S, "                door.until = until\n", "                door.until = None\n", N + "test_sites_that_do_not_answer_hold_up_no_other"),
     ("one retailer's trouble stops no other", S, "            except Exception as e:      # noqa: BLE001 — one retailer's trouble never stops another's pass\n                out[site] = {\"error\": type(e).__name__}\n", "", N + "test_each_retailer_by_its_own_key_and_ones_trouble_stops_no_other"),
