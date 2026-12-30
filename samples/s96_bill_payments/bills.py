@@ -43,10 +43,10 @@ NO_LOOKUP, NO_BILLER, DISCOUNTED, TAXED = "no account was looked up for it", "no
 WRONG_ACCOUNT, NOT_ONE, OTHER_MONEY, OUTSIDE = "this till books it to the wrong account", "it was sold more than once on one line", "its currency is not the lookup's", "the biller does not take this amount"
 USED_UP, NOT_NEWEST, WAS_CANCELLED, SALE_CANCELLED = "its account was already paid on another sale", "another account was looked up after this one", "this payment was cancelled", "its sale was cancelled"
 # A cancel's sentence is shown alone, 140 characters at most.
-KEPT_ASK = "The biller has this payment and has not given it back. Head office has been told. Press Cancel code again later."
+KEPT_ASK = "The biller has this payment and has not given it back. Head office has been told. Try the cancel again later."
 KEPT_FOR_GOOD = "No refund: the biller keeps this payment. Tell the customer."
-OFF_IN_DESK = " The sale was cancelled in Desk: your answer is enough, and nobody has to press Cancel code."
-NOT_CLEAR = "The biller has not answered, so this payment may have gone through. Press Cancel code again later."
+OFF_IN_DESK = " The sale was cancelled in Desk: your answer is enough, and nobody has to try the cancel again."
+NOT_CLEAR = "The biller has not answered, so this payment may have gone through. Try the cancel again later."
 # the check before payment: what to do next, 140 characters at most
 TWO_BILLS = "One bill a sale. Take the second bill on a sale of its own."
 LOOK_FIRST = "Look the bill's account up first: press Bill account. If this screen has no such button, take the bill on a new sale at a counter till."

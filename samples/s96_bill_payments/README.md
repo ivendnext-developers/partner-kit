@@ -85,7 +85,7 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 
 ## Try it at the till
 
-- Try installs the app but does not run its service. Put the service behind an https address the site can reach, and set that address on the extension points' records, *Head office*, and on the button's.
+- Try installs the app but does not run its service. Put the service behind an https address the site can reach, and set that address on the extension points' records, *Bill account*, *Bill check* and *Biller*, and on the button's.
 - Make the item, the account and a *Biller*, add a *Biller connection* of the kind *Simulator*, and press **Set up and check** until it says *Ready to take bills*.
 - On release 26.12.0, or when the app was installed there, tick **Bill account** in **POS Studio**, under **Apps**, on the till's theme. At a counter or tablet till, add the item, press **Bill account**, look up 7012345, press **Use this account** and **Apply**. Tap the line, press **Open price**, type an amount and take payment. The receipt says *TRIAL: nothing was paid to a biller*.
 - The simulator goes by the account's last two digits: 00 is not found, 01 refuses the payment, 02 works on it for two minutes, 03 keeps a payment you cancel. Any other pays, and gives back.
@@ -107,6 +107,11 @@ python3 service/app.py --pass service/.env.local    # every 15 minutes
 The app's prefix is a setting (`BIL_PREFIX`); `tools/manifest/rename.py` makes your copy in one step.
 
 ## Versions
+
+### 0.1.5
+
+- **The till's words are right on release 27.1.0 too.** Its button **Cancel code** becomes **Cancel with Biller** there, and the app still sent the cashier to the old name. A refused cancel now says *Try the cancel again later*. The query and its notification tell head office the same, and that a sale cancelled in Desk needs no press at the till.
+- In a copy, take `bills.py` and `tests/` again, and the two texts in `manifest.json` (now 0.1.1): the *Bill Payment Query*'s `description` and the `message` of *Bill payment needs an answer*. If you gave your service a label of your own, the button carries that label.
 
 ### 0.1.4
 

@@ -116,6 +116,7 @@ class ManifestTest(unittest.TestCase):
         said = [self.m["description"], *words.values(), *(d.get("description", "") for d in self.types.values()), *(f.get("description", "") + f.get("label", "") for t in self.fields.values() for f in t.values()),
                 *(r["message"] for r in self.m["save_rules"]), *(n["subject"] + n["message"] for n in self.m["notifications"])]
         self.assertFalse([s for s in said if "PP BIL" in s])
+        self.assertFalse([s for s in said if "Cancel code" in s])           # release 27.1.0 gives the till's button another name
         self.assertLessEqual(len(self.m["registered_applications"][0]["description"]), 140)
         self.assertEqual({p["doc_type"] for p in self.m["property_setters"] if p["property"] == "documentation"}, {n for n, d in self.types.items() if not d.get("istable")})
 

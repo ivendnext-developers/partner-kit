@@ -97,6 +97,11 @@ The app's prefix is a setting (`DGC_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.1.3
+
+- **The till's words are right on release 27.1.0 too.** Its button **Cancel code** becomes **Cancel with Head office** there, and the app still sent the cashier to the old name. A refused cancel now says *Try the cancel again later*.
+- In a copy, take `digital_codes.py` and `tests/` again. The manifest is unchanged.
+
 ### 0.1.2
 
 - **Test connection says when the site refuses the app's key.** With no key, a withdrawn one, or a *Read* right taken away, a customer who has paid waits for a code; the test still said *Passed*. It now reads the record types that a call there reads (`readable` in `service/app.py`), asked for a record that is not there, and answers 403 when the site refuses: for an app that CitiXsys hosts, Desk then says to press **Connect again**. On your own server, correct the site's key in your settings. If the test still says so, the app's role has lost a *Read* right. The test writes nothing, so a lost right to write does not show. Nothing else the service answers has changed.

@@ -34,7 +34,7 @@ BLOCKED, NOT_BLOCKED = "Blocked", "Not blocked"
 # The words a cashier reads. The till writes a refused line as "Head office could not issue <item>: <reason>. Refund this
 # line.", so a reason is a phrase with no full stop. A cancel's sentence is shown alone, for about four seconds.
 NONE_LEFT, NOT_FACE, WAS_CANCELLED = "none are left", "its price is not the code's face value", "its code was cancelled"
-BLOCK_FIRST = "Head office must have this code blocked first. They have been told. Press Cancel code again later."
+BLOCK_FIRST = "Head office must have this code blocked first. They have been told. Try the cancel again later."
 CANNOT_BLOCK = "No refund: the vendor can't block this code. Tell the customer."
 ON_ITS_WAY = "This code may be on its way. On the sale, press Finish the receipt, then Try again. If it is refused, refund the line."
 
