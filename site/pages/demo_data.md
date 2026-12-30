@@ -320,6 +320,6 @@ Load it before you set planning up for a customer, and do [the exercises on the 
 | Grace Hartwell | `grace` | `grace@hartwell-home.example` | Owner, and the administrator |
 | Sam Doyle | `sam` | `sam@hartwell-home.example` | Cashier |
 
-The chain's story follows the day you load it: its last season, its budgets and its last week. **Refresh** adds the days since, and leaves the plans as you have them. **Reset** only closes the tills: it does not undo the exercises. To start again, or after about a month, **Remove** it and **Load** it again. *Aged stock* makes its lists at night, so load the pack the day before you need that exercise.
+The chain's story follows the day you load it: its last season, its budgets and its last week. **Refresh** adds the days since, and leaves the plans as you have them. **Reset** only closes the tills: it does not undo the exercises. To start again, or after about a month, **Remove** it and **Load** it again. *Sales against target* fills within the hour, and *Aged stock* makes its lists at night, so load the pack the day before you need it.
 
 Its apps: Assortment planning, Season markdown plan, Promotion funding, Aged stock, Daily flash report, Customer segments, Supplier lead times. Load takes up to an hour; Remove 6 to 10 minutes.
