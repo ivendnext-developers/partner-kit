@@ -201,6 +201,7 @@
      "fieldtype": "Percent",
      "label": "Co-pay %",
      "in_list_view": 1,
+     "columns": 1,
      "description": "0: the plan's own. Any other number is this row's, on every plan that uses this formulary."
     },
     {
@@ -215,6 +216,7 @@
      "fieldtype": "Currency",
      "label": "Extra-item pay a unit",
      "in_list_view": 1,
+     "columns": 1,
      "description": "The customer always pays this for each stock unit, before the co-pay."
     },
     {
@@ -428,14 +430,14 @@
      "fieldtype": "Int",
      "label": "Units to buy",
      "non_negative": 1,
-     "description": "0: no free units. Counted from the day the customer joined: what they bought of the item on this plan, or with no payer. Returns are taken off."
+     "description": "0: no free units. What the customer bought of the item since they joined counts, on this plan or with no payer, less what came back."
     },
     {
      "fieldname": "free_units",
      "fieldtype": "Int",
      "label": "Units then free",
      "non_negative": 1,
-     "description": "So many are free after every so many bought. The payer pays them whole, up to the plan's limits."
+     "description": "How many are free each time the customer has bought that many. The payer pays them whole, up to the plan's limits."
     },
     {
      "fieldname": "cb3",
@@ -453,7 +455,7 @@
      "fieldtype": "Int",
      "label": "In how many days",
      "non_negative": 1,
-     "description": "The last so many days, today with them. 0: ever."
+     "description": "How far back the limit counts, in days, today included. 0: every sale so far."
     },
     {
      "fieldname": "name_patients",
@@ -1416,7 +1418,7 @@
   {
    "key": "report",
    "point": "desk_action",
-   "label": "Make the sponsor's report",
+   "label": "Make a sponsor report",
    "endpoint_url": "https://host.docker.internal:8142/icp/press/report",
    "timeout_seconds": 10
   }
@@ -1502,7 +1504,7 @@
   },
   {
    "record_type": "PP ICP Plan",
-   "label": "Make the sponsor's report",
+   "label": "Make a sponsor report",
    "placement": "form",
    "service": "report",
    "roles": [
@@ -1511,7 +1513,7 @@
    "on_draft": 1,
    "on_submitted": 0,
    "send_fields": "name",
-   "confirm_text": "Make a report of this plan's last twelve months for its sponsor?"
+   "confirm_text": "Make a report of the last twelve months of this plan for its sponsor?"
   }
  ],
  "reports": [

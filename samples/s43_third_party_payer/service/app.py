@@ -15,7 +15,7 @@ for the claims clerk (standard library only).
     POST /icp/press/billback   Desk button *Bill to the customer* on a rejected or short-paid Claim (``desk_action/1``):
                                the payer door's ``payer_bill_back`` moves what the payer did not pay back to the
                                customer, on their own sale (payer.md §4c)
-    POST /icp/press/report     Desk button *Make the sponsor's report* on a Plan (``desk_action/1``): its claims of twelve months
+    POST /icp/press/report     Desk button *Make a sponsor report* on a Plan (``desk_action/1``): its claims of twelve months
                                as patients, units, free units and amount by month (a CSV, also a private file)
     GET  /health               200 {"status": "ok"}
     POST /ivendnext/connect · /ivendnext/disconnect   many shops: the app template's handshake (shops.py)

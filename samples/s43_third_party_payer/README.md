@@ -6,7 +6,7 @@ This app is a payer service for any third party that pays part of a sale, such a
 
 **Industries:** Optical, Pharmacy
 
-The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. A second data set, a company paying 70% of what its staff buy, up to a sum each month, loads with no code change.
+The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. Two more load with no code change: a company paying 70% of what its staff buy, up to a sum each month, and a drug maker's patient program, one pack free after every two.
 
 **When to use it:** a third party pays part of a sale, the retailer claims it afterwards, and the customer pays only their share at the till.
 
@@ -20,7 +20,7 @@ ivn new acme_payer --from s43
 
 What a partner usually changes:
 
-- the payers, plans and formularies: the data set files in `datasets/` (`generic_insurer.json`, `corporate_account.json`); `python3 samples/s43_third_party_payer/dataset.py records datasets/generic_insurer.json` lists the records a set makes;
+- the payers, plans and formularies: the data set files in `datasets/` (`generic_insurer.json`, `corporate_account.json`, `patient_program.json`); `python3 samples/s43_third_party_payer/dataset.py records datasets/generic_insurer.json` lists the records a set makes;
 - how a sale is split: `copay.py`;
 - how claims are made, filed and matched: `claims.py` and `service/app.py`;
 - the service's address: `allowed_urls` and the payer service's endpoint in `manifest.json` name the sample's test address; write your service's address there.
@@ -74,6 +74,27 @@ Then tick **Enabled** and save. Only one payer service may answer a POS Profile.
 - Leave the integration user as the install made it: a sale that this user may not read is not counted.
 - If the retailer's companies keep different currencies, make one payer for each: an allowance is a sum in one currency.
 
+**A co-pay of its own for a product:** a plan has one *Co-pay %*. A formulary row, an item's or an item group's, may carry its own: 10% on local medicines and 40% on imported ones, for example. A row's 0 is *the plan's*, because iVendNext keeps an empty number as 0; tick **No co-pay** on a row the customer pays nothing for. An item's own row wins over its group's, with the plan's co-pay if it names none. A row for a group is for the items of that very group: a group above it does not match. A plan that covers every item may name a formulary too: its rows then say what is different.
+
+- When the covered lines of a sale have one co-pay, the split is what it always was. When they have more than one, each line keeps its own.
+- **The limit for a sale** is shared by the lines in proportion to what each costs, and each line's co-pay is taken of its part.
+- ***Maximum co-pay*** is for the whole sale. When it cuts the co-pay, each line's comes down in the same proportion.
+
+An example: a local medicine of 300.00 at 10%, an imported one of 200.00 at 40%, and a limit of 400.00 for a sale. The part inside the limit is 240.00 and 160.00, so the co-pay is 24.00 and 64.00. The payer pays 216.00 + 96.00 = 312.00, and the customer 188.00: the 88.00 and the 100.00 past the limit. With a *Maximum co-pay* of 66.00, the co-pay is 18.00 and 48.00; the payer pays 222.00 + 112.00 = 334.00 and the customer 166.00.
+
+**A patient program:** on a plan, *Units to buy* and *Units then free* say how many units are free each time the customer has bought so many, and *Most units per customer* and *In how many days* say how much the plan pays for one customer over time. The sponsor, such as a drug maker, is the *Payer*, and each patient a *Plan member*. A free unit has no co-pay: the payer pays all of it, inside the plan's limit for a sale and its monthly allowance. The service keeps no balance. At each press of **Payer** it counts the customer's own booked sales of the items on the sale, at all the retailer's stores, less what came back.
+
+- **What counts as bought:** units on this plan, and units on a sale that no payer paid part of. In the usual program the patient pays for the packs they buy (a *Co-pay %* of 100), and the till takes no payer that pays nothing, so those are ordinary sales. The cashier need not press **Payer** for them; when they do, the till says how many are left to buy. Units on another plan do not count, nor a line that cost nothing.
+- **From when:** the member's *Valid from*, or the day the member was enrolled when it is empty. After a renewal, the first of the customer's members on the plan says when.
+- **Each item is counted by itself,** in its stock unit: three strips of ten are 30.
+- **Which units were free** is read back from the answer that the till kept with the sale (its `code`), so terms you change today never change what was given before.
+- **A return** gives back what it used, in whole units: a free pack that comes back is owed again, and a bought one is to buy again. When a part of a line comes back, the money goes back in proportion, and the free units are taken as the nearest whole number. Tick *Returned whole or not at all* to rule that out.
+- ***Most units per customer*** counts the units the plan paid for. When the patient pays for what they buy, those are the free ones.
+- Two sales open at once for one customer can both be given the same free unit, as with the allowance.
+- A sale the payer pays whole is one payment. If the till says *Split. Add at least two parts*, add any other payment, leave it at 0, and press **Complete**: the till leaves it out.
+
+**The sponsor's report:** **Make a sponsor report** on a plan makes a *Sponsor report*: a row for each of the last twelve months with how many patients, units and free units and the payer's amount, less what came back, as a CSV. It counts the plan's claims, so press **Build claims** first; packs that the patient paid in full are on no claim and not in it. It names no patient. Tick *The sponsor may see who the patients are* on the plan, and a second file has a row for each patient, with the customer and the member number.
+
 On a plan *Returned whole or not at all*, a return that takes any line the plan paid part of takes every line it paid part of, each in full. A line the customer paid in full is not part of that, and comes back by itself (from POS build 2.1.0.749; before it, a return took back every line of the sale). Otherwise the off-list line follows the payer sale's rules: a plan that switches the store's promotions off switches them off for that line too, and the till refuses a tender with a payment discount on a payer sale.
 
 ## Run it
@@ -90,6 +111,15 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.8.0
+
+- **A co-pay by product.** A formulary row, an item's or a group's, may carry its own *Co-pay %*, or *No co-pay* (*A co-pay of its own for a product*, above). An existing plan splits as before, to the cent.
+- **Patient programs.** So many units free after so many bought, a most units for each customer in so many days, and a report for the sponsor by month (*A patient program*, above). Each claim line now keeps its *Units paid* and its *Free units*.
+- **What the service reads more:** on a plan with a program, the customer's sales of the items on the sale, with a payer or none: their numbers, dates, quantities and amounts, and the payer's answer kept with each. On any other plan it reads no sale that it did not read before.
+- **A plan that covers every item shows its *Formulary* box too.** The service always followed the rows of a formulary left there. ⚠ If you changed a plan from *Formulary items* to *Every item* and its formulary is still named, look at it: clear the box if the rows should not count.
+- A store on an earlier version of the manifest keeps its payer, its claims and its files. The update adds one Desk button and its service. On your own server, set `IVN_SECRET_REPORT` after the update; until then only that button is refused.
+- In a copy, take `service/`, `copay.py`, `claims.py`, `dataset.py` and `tests/` again, and the manifest's new fields, record type, service and button.
 
 ### 0.7.3
 
