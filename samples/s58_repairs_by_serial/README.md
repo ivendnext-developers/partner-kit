@@ -50,7 +50,7 @@ ivn try
 
 ### 0.2.1
 
-- **The repair slip names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP RPR Repair*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- **The repair slip names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP RPR Repair*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
 - The print format alone: nothing new to agree to.
 
 ### 0.2.0

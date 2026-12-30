@@ -51,7 +51,7 @@ class LetterHeadTest(unittest.TestCase):
         def ivn_value(record_type, name, field):
             asked.append(record_type)
             self.assertEqual((record_type, field), ("Warehouse", "company"))
-            return {"Marina - WS": "Wadi Marina LLC"}[name]
+            return {"Marina - WS": "Wadi Marina LLC"}.get(name)          # a store the reader may not read: nothing
         own = env.from_string(STANDARD if letter_head is None else letter_head).render(doc=Doc({"company": None, **doc}))
         return env.from_string(line).render(doc=doc, letter_head=own, no_letterhead=no_letterhead, ivn_rows=ivn_rows, ivn_value=ivn_value), asked
 
@@ -70,7 +70,8 @@ class LetterHeadTest(unittest.TestCase):
                     html, _asked = self.head(pf, line, companies=("A", "B"), store="Marina - WS")
                     self.assertIn(">Wadi Marina LLC<" if "store" in fields else 'company-name"><', html)
                     for blank in (("A", "B"), ()):               # no store on the record, or a print that may read nothing
-                        self.assertIn('company-name"><', self.head(pf, line, companies=blank)[0])
+                        for store in ({}, {"store": "Not theirs - WS"} if "store" in fields else {}):
+                            self.assertIn('company-name"><', self.head(pf, line, companies=blank, **store)[0])
         self.assertGreaterEqual(seen, 12)
 
     def test_the_retailers_own_letter_head_prints_as_they_made_it(self):

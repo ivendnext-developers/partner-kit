@@ -141,7 +141,7 @@ The tests: `python3 -m unittest discover -s samples/s70_supplier_funding/tests -
 
 ### 0.11.1
 
-- **The supplier claim names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP SPF Claim*. It now reads the company, and no code (nothing, where the site has more than one company). A letter head of the retailer's own prints as they made it. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- **The supplier claim names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP SPF Claim*. It now reads the company, and no code (nothing, where the reader sees more than one company: there, choose a letter head that names yours when you print). A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
 - The print format alone: nothing new to agree to.
 
 ### 0.11.0

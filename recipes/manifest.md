@@ -192,7 +192,7 @@ A site made new on release 26.12.0 starts with a default letter head, *Company L
 - a record with no `company` field prints **None**;
 - the record type prints as you named it, for example *PP DON Donation*.
 
-A site moved from the version before has no default letter head, so you do not see this there. Put these lines at the top of the print (S57, on one line in its manifest):
+A site moved from the version before has no default letter head unless somebody set one, so you may not see this there. Put these lines at the top of the print (S57, on one line in its manifest):
 
 ```jinja
 {% if letter_head and not no_letterhead %}
@@ -200,11 +200,12 @@ A site moved from the version before has no default letter head, so you do not s
 <div class="letter-head">{{ letter_head|replace(">None<", ">" ~ (firm or "")|e ~ "<")|replace(">" ~ doc.doctype ~ "<", "><") }}</div>{% endif %}
 ```
 
-- **The company:** the only one on the site that the reader may see, else the one that the record's store belongs to. If neither can be read (a mail sent from the queue), the place stays empty.
+- **The company:** the only one that the reader may see, else the one that the record's store belongs to. Where neither answers, the place stays empty: a mail sent from the queue, or a chain of several companies and a reader with no right to stores.
+- **Only its name is filled in.** The standard letter head looks up the logo, the website, the e-mail and the phone by the record's `company`, so they stay out. A retailer who wants them on this print makes a letter head that holds them.
 - **The record type's name** is left out. Give the print a title of its own.
-- **A letter head of the retailer's own** prints as they made it. In a copy of the standard one, their logo and their words stay.
+- **A letter head of the retailer's own** prints as they made it, less the record type's name. In a copy of the standard one, the picture and the words they put in stay.
 
-If your record type has a `company` field, one replacement is enough (S61): `{{ letter_head|replace(">" ~ doc.doctype ~ "<", "><") }}`.
+If your record type has a `company` field that is always filled, one replacement is enough (S61): `{{ letter_head|replace(">" ~ doc.doctype ~ "<", "><") }}`.
 
 ## A certified module in your package
 

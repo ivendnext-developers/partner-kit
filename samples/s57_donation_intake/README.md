@@ -60,7 +60,7 @@ Walked on two demo sites on iVendNext release 26.12.0 (19 Dec 2026): an update f
 
 ### 0.4.1
 
-- **The donor receipt names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP DON Donation*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- **The donor receipt names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP DON Donation*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
 - The print format alone: nothing new to agree to.
 
 ### 0.4.0
