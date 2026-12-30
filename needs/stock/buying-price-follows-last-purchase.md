@@ -5,7 +5,6 @@ area: stock
 topic: moves-and-orders
 asks: The buying price we hold for an item follows what we last paid for it
 status: ready-with-limits
-answer: standard
 door: configure
 blocked-by: -
 recipe: none
@@ -20,7 +19,7 @@ Nothing to build. Each item keeps its *Last Purchase Rate*, brought up to date w
 ## Limits
 - The list is updated when a line is entered, not when the document is submitted: a draft order can change the price.
 - The same setting serves sales documents in Desk: a selling rate typed on one can write over the selling price list. Weigh that before you tick it.
-- *Last Purchase Rate* prices a new line only when the price list has no price for the item.
+- A new line does not take *Last Purchase Rate* by itself: an item with no list price comes in at 0 (run). On a purchase order, *Tools*, *Update Rate as per Last Purchase* fills it (read, not run).
 - The list moves only when the person entering the line may change *Item Price* (Purchase Master Manager as shipped).
 - Someone approving a cost change first is not this (the card *price-change-approval*).
 

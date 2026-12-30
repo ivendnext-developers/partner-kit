@@ -21,7 +21,7 @@ No app: a notification in iVendNext Desk on the layaway's payment rows (*Retail 
 - The condition compares what the plan's order has received with what is due by that date. The payment row's own *Paid* mark is not enough: a payment taken in Desk does not set it.
 - A bank transfer counts once it is booked against the plan's order.
 - A customer with no e-mail address gets nothing: most customers made at the till have a phone number only.
-- The condition is refused at run time if it adds rows up with `sum()`: ask the database for the total.
+- The condition cannot use `sum()`: have it read the total from the database.
 - The mail was not sent, and the plan tried had a customer with no address: send it to yourself first, on a plan with one payment paid and one open.
 
 ## Tell the customer

@@ -20,10 +20,10 @@ Nothing to build: the *Customer Special Days* table on a promotion in iVendNext 
 - The dates are the customer's *Date Of Birth* and *Date Of Anniversary*, which iVendNext Loyalty brings: without that app the offer never applies.
 - The till's new-customer sheet does not ask for the dates: they are entered in Desk or loaded.
 - Not given by a till with no connection.
-- A week starts on Monday. Neither a week nor a window of days crosses the year end: on 30 December a customer born on 3 January got nothing.
+- A week runs Monday to the next Monday, both counted. Neither a week nor a window of days crosses the year end: on 30 December a customer born on 3 January got nothing.
 - Given on every sale inside the window. *Apply Once Per Customer* gives it once ever, not once a year (read, not run).
 - A greeting each year is not this.
 - In a year with no 29 February, such as 2027, a customer born on that day gets no promotion at all, of any kind, on a sale at a store with an active birthday or anniversary offer. The fault is reported.
 
 ## Tell the customer
-With iVendNext Loyalty, a connected till gives your birthday offer to a customer whose date of birth is on record, on every sale in the day, week or month you choose.
+With iVendNext Loyalty, a connected till gives your birthday offer to a customer whose date of birth is on record, on every sale in the day, week or month you choose (a week does not run across New Year).

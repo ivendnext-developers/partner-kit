@@ -23,4 +23,4 @@ Often nothing. **If the amount and the approver are all the customer wants, it i
 - An Authorization Rule covers quotations, sales and purchase orders, receipts, delivery notes and invoices. A stock transfer or a purchase request over an amount needs the workflow.
 
 ## Tell the customer
-Documents over the amount wait for the approver before they can be submitted.
+Documents over the amount can be submitted only by the approver you name.

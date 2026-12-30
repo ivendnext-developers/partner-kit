@@ -12,7 +12,9 @@ This recipe shows a customer's last visits on the till, with who served them and
 
 The till's customer card already shows the following (**read from the code** of the POS app at commit `e149dce4`, 2026-10-14, not run on a site): the name, phone and e-mail, the year they became a customer, the credit limit and balance, the lifetime spend and the number of visits, what they usually buy (item groups), loyalty, and **the last 10 sales**, each with its number, date, first item, store, amount, whether it was a return, and its kind when it is not a purchase. It reads the same two ledgers as this page and skips the day's roll-up invoices the same way.
 
-**What your page adds:** who served each sale, the sale's discount and each line's discount, and as many sales as the retailer sets (up to 50).
+A sale opened from the card shows who served and a discount on the whole sale (run on release 26.12.0, 2026-12-30).
+
+**What your page adds:** who served and each line's discount on one list, without opening each sale, and as many sales as the retailer sets (up to 50).
 
 ## Steps
 

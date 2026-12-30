@@ -27,4 +27,4 @@ related: coupon-sale-needed-per-use, coupon-for-a-customer-list
 - The app's user needs a plain read on the retailer's sales and no User Permissions, or a returning customer can pass as new.
 
 ## Tell the customer
-A restricted coupon is refused at Pay with the reason; the cashier removes it and the sale goes on.
+A restricted coupon is refused with the reason, when it is entered or at Checkout, and the sale goes on without it.

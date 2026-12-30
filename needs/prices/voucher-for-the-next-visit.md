@@ -15,7 +15,9 @@ related: gift-card-on-spend, coupon-first-purchase-or-group, coupon-uses-per-sto
 verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791), at the till: with vouchers at 50 and at 80, a sale of 54.95 earned the first, one of 87.92 earned both and one of 21.98 none; name, code and number printed on the receipt; a later sale used one by its number and a second use was refused; one unit returned took back the unspent voucher and left the spent one; an item bought three times earned one
 ---
 ## What you build
-A promotion in iVendNext Desk that gives a coupon instead of a discount: one row for the items that count, with the amount to spend and no quantity, and only coupons as the reward. On the coupon's *Get Items* row untick *Mandatory* and set *Get Optional Count* to 1: left ticked, no voucher is given and nothing says so. Several can ask a rising spend on the same items. A voucher can be earned by an item instead of a spend: a *Buy Items* row for the item, with its quantity and unit, ticked *Mandatory*, and the same *Get Items* row. The till issues the voucher with the sale: its name, code and own number print on the receipt, and the cashier enters that number on a later sale (tick *Is Serial Managed* on the coupon). It is not a gift card: for that see the card *gift-card-on-spend*.
+First make the *Coupon* in iVendNext Desk, with *Is Serial Managed* ticked: what it takes off, and where and when it may be used. Then make a promotion that gives it instead of a discount. Its *Buy Items* row names the items that count, with the spend in *Amount* and no quantity. Its *Get Items* row has *Product Type* *Coupon*, names the coupon and is not *Mandatory*. Set the promotion's *Get Optional Count* to 1. For a rising spend, make one promotion for each step. For a voucher earned by an item, the *Buy Items* row names the item with its quantity and unit, ticked *Mandatory*.
+
+The till issues the voucher with the sale: its name, code and own number print on the receipt, and the cashier enters that number on a later sale. It is not a gift card: for that see the card *gift-card-on-spend*.
 
 ## Limits
 - On release 26.12.0 a sale earns every step it reaches, each once: with vouchers at 100, 200 and 300, a sale of 300 earns all three. *Can Repeat In Transaction* does not give a second of the same voucher.
@@ -24,8 +26,8 @@ A promotion in iVendNext Desk that gives a coupon instead of a discount: one row
 - Offline, the till promises a voucher only with *Promise Vouchers Offline* on, and never one with a cap on its uses, one per customer or one for a special day; one that cannot be issued when the sale arrives is flagged for review.
 - A return against the sale, even of one line, takes back every voucher it earned that is still unspent. A spent one is not taken back.
 - A voucher earned by an item is given once on a sale, however many of the item are bought.
-- A voucher spent counts toward the store's *Cumulative Discount Threshold (%)*: past it, the till asks for a manager's approval.
+- A voucher spent counts toward the store's *Cumulative Discount Threshold (%)*: past it, the till asks for a manager's approval. It is 15% as shipped, so a voucher of 5.00 on a sale under 33.33 asks.
 - Offline: read in the code, not tried.
 
 ## Tell the customer
-Customers who spend enough today leave with a voucher for their next visit, printed on the receipt; you set the spend, the items and the dates.
+At a connected till, customers who spend enough today leave with a voucher for their next visit, printed on the receipt; you set the spend, the items and the dates.

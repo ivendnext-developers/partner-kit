@@ -18,7 +18,7 @@ verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): two me
 Nothing to build. In iVendNext Desk open the record to drop, click its title, type the ID of the customer to keep as the new name and tick *Merge with existing*. Its sales, invoices and loyalty points entries move to the customer you keep, and the dropped record is gone.
 
 ## Limits
-- It cannot be undone. Whoever does it must be able to edit both customers: the store manager's role as shipped cannot.
+- It cannot be undone. Whoever does it must be able to edit both customers: the store manager's role as shipped may not merge.
 - The dropped record's own details (phone, birthday, credit limit) are not copied: write them on the kept one first.
 - Loyalty points add up inside one programme only: if the kept customer is not a member, the balance shows 0. The level is not worked out again by the merge.
 - Refused when the two have ledger entries in different currencies.

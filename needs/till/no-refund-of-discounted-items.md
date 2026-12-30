@@ -24,4 +24,4 @@ Nothing for promotions alone: leave *Refund for promotional Items* off in Retail
 - Offline the till pays no refund.
 
 ## Tell the customer
-Items you sold at a discount are not refunded: the till names the item, and the cashier takes it off the return.
+Items sold with a line discount, a coupon, a promotion or a discount on the whole sale are not refunded: the till names the item, and the cashier takes it off the return.

@@ -25,4 +25,4 @@ Your service answers the check before payment. iVendNext keeps one rule per coup
 - Offline, the till does not ask the service: the coupon applies and the sale is flagged when it syncs.
 
 ## Tell the customer
-A coupon on a sale too small for it is refused at Pay with the amount needed; the cashier removes a coupon or adds to the sale.
+A coupon on a sale too small for it is refused, when it is entered or at Checkout, with the amount needed; the cashier rings more items first or leaves the coupon off.

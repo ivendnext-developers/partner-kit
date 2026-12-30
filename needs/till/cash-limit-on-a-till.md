@@ -26,4 +26,4 @@ Settings in iVendNext Desk. On the *POS Shift Profile* the cashier works under, 
 - With no connection the levels are not checked (read, not run).
 
 ## Tell the customer
-While it is connected, each till warns its cashier at a first cash level and refuses cash at a second until some is moved out. On release 26.12.0 set both levels high: change given is not taken off.
+While it is connected, each till warns its cashier at a first cash level and refuses cash at a second until enough is moved out. On release 26.12.0 change given is not taken off, so a till can lock early and a cash out may not clear it: set both levels high.

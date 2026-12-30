@@ -22,7 +22,7 @@ A field rule `show` on `customer_create`, set in POS Studio's Fields tab or decl
 - A field only some roles write is asked only of a cashier whose roles write it, online; offline the sheet never asks for it.
 - When the phone typed belongs to a stored customer, the till attaches that customer and says the other details typed were not saved on them: edit the customer to add them.
 - A Select left unanswered takes its first choice: give it an empty first choice.
-- iVendNext Loyalty's own date of birth cannot be asked for this way: the shop adds a date field of its own.
+- iVendNext Loyalty's own date of birth cannot be asked for this way: the shop adds a date field of its own, which a birthday offer does not read (the card *birthday-offer*).
 
 ## Tell the customer
 The till asks each new customer for the ID number and date of birth you choose, and refuses to add one without a required ID.

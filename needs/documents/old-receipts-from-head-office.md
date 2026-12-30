@@ -12,7 +12,7 @@ recipe: none
 sample: none
 request: -
 related: reprint-receipt, receipt-by-whatsapp
-verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): three sales in one PDF in *mPOS Receipt*, the 3-inch and the A4 receipt, also as a store manager; 101 sales refused (*Cannot generate PDF for more than 100 documents at a time*)
+verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): three sales in one PDF in *mPOS Receipt*, the 3-inch and the A4 receipt; two in *mPOS Receipt* as a store manager; 101 sales refused (*Cannot generate PDF for more than 100 documents at a time*)
 ---
 ## What you build
 Nothing to build. In iVendNext Desk the *POS Invoice* list holds every till sale: filter it by customer, date, store or any field, the card's last four digits among them (*Card Last4*, on the payment row). Open a sale to print or e-mail the till's own receipt (*mPOS Receipt*, the 3-inch and A4 receipts, the gift receipt). Or tick several, choose *Actions*, *Print* and a format, and get one PDF.
