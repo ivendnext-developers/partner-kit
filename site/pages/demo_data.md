@@ -1,6 +1,6 @@
 # Demo data for your sandbox
 
-A sandbox given to a developer starts empty: no company, no store, no item. You choose what goes on it. A **demo pack** is one made-up retail chain, ready to sell: its company, stores, tills, people, catalog with photos, stock, customers and a few past sales. Load one pack, or several side by side (Electronics and phones and Pharmacy each need a separate sandbox). Reset a pack before a demo, or take it off again. Each pack is in a separate company, and a pack never touches your companies, items, users and apps.
+A sandbox given to a developer starts empty: no company, no store, no item. You choose what goes on it. A **demo pack** is one made-up retail chain, ready to sell: its company, stores, tills, people, catalog with photos, stock, customers and a few past sales. Load one pack, or several side by side (Electronics and phones, Pharmacy and Learn to plan each need a separate sandbox). Reset a pack before a demo, or take it off again. Each pack is in a separate company, and a pack never touches your companies, items, users and apps.
 
 **An owner's sandbox arrives loaded.** The sandbox that a partner's owner (a person who manages the partner company's people) receives on the partner portal, the website where partners work with us, has Multi-category retail loaded about four minutes after the approval. **Your sandbox** on the portal home says *Getting your demo chain ready*, then *Ready to sell*. It then shows the manager's and cashiers' logins, each with its role and till ID, above the administrator's login, until an owner presses **I have saved it**. **Show its logins** on the pack shows them again, to an owner or a developer.
 
@@ -10,7 +10,7 @@ Demo packs are for the sandboxes we give out. **My sites** does not offer a pack
 
 ![Demo data on a sandbox: Multi-category retail loaded, with Reset, Refresh, Remove and Show its logins, and the next pack below it](demo_data_packs.png)
 
-On **My sites**, press **Demo data** on your sandbox. In a terminal, use `ivn demo`. A partner's owner finds the same packs under **Demo data** on the partner portal home's **Your sandbox**, with **Load**, **Reset**, **Remove** and **Show its logins** (**Refresh** is for a developer's vertical apps, on **My sites**). So an owner or a developer can reset a pack before a demo, remove it or load another (Electronics and phones or Pharmacy only after you remove the others).
+On **My sites**, press **Demo data** on your sandbox. In a terminal, use `ivn demo`. A partner's owner finds the same packs under **Demo data** on the partner portal home's **Your sandbox**, with **Load**, **Reset**, **Remove** and **Show its logins** (**Refresh** is for a developer's vertical apps, on **My sites**). So an owner or a developer can reset a pack before a demo, remove it or load another (Electronics and phones, Pharmacy or Learn to plan only after you remove the others).
 
 | You want to | On My sites · in a terminal |
 |---|---|
@@ -301,3 +301,25 @@ Install the pharmacy apps after Load, then press Refresh. Refresh gives the disp
 | Chidi Okeke | `owner` | `owner@demo-pharmacy.example` | Owner, back office (no till) |
 
 Its apps: pharmacy counter, expiry and recall, drug register, third-party payer, age check, unit codes at the scan, expiry markdown, call-centre orders. Load takes about 4 minutes; Remove about 5 minutes.
+
+## Learn to plan
+
+Hartwell Home & Garden is a chain to learn retail planning on. It has eight stores and a warehouse that fills them, eleven departments, one of them workwear in sizes and colors, and more than a year of sales. A planner's work is half done: there are budgets and targets, a range change that waits for approval, a delivery to share, old stock to move, a season to end, an offer to check and members with points.
+
+Load it before you set planning up for a customer, and do [the exercises on the help site](https://docs.ivendnext.com/docs/planning/practice) on it, one for each planning job. Each has a task and an answer.
+
+**It needs release 27.1.0.** The pack is on the list once your sandbox runs that release. Install its seven apps from the App library before you load it. If one is missing, the load stops and says which.
+
+**A sandbox to itself:** Learn to plan loads only on a sandbox with no other company, because its budgets, targets and lists count every store of the site. Choose it instead of Multi-category retail, or **Remove** the other packs first. The screen says so when another company is there.
+
+| Who | Till ID | Sign-in in Desk | Role |
+|---|---|---|---|
+| Dana Ruiz | `dana` | `dana@hartwell-home.example` | Plans the range, the budget and the levels, and buys |
+| Martin Cole | `martin` | `martin@hartwell-home.example` | Head of buying: approves a range change and a markdown plan |
+| Nina Patel | `nina` | `nina@hartwell-home.example` | Runs marketing: offers, customers and loyalty |
+| Grace Hartwell | `grace` | `grace@hartwell-home.example` | Owner, and the administrator |
+| Sam Doyle | `sam` | `sam@hartwell-home.example` | Cashier |
+
+The chain's story follows the day you load it: its last season, its budgets and its last week. **Refresh** adds the days since, and leaves the plans as you have them. *Aged stock* makes its lists at night, so load the pack the day before you need that exercise.
+
+Its apps: Assortment planning, Season markdown plan, Promotion funding, Aged stock, Daily flash report, Customer segments, Supplier lead times. Load takes 35 to 45 minutes; Remove about 6 minutes.
