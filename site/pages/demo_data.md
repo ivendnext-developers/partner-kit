@@ -322,4 +322,4 @@ Load it before you set planning up for a customer, and do [the exercises on the 
 
 The chain's story follows the day you load it: its last season, its budgets and its last week. **Refresh** adds the days since, and leaves the plans as you have them. *Aged stock* makes its lists at night, so load the pack the day before you need that exercise.
 
-Its apps: Assortment planning, Season markdown plan, Promotion funding, Aged stock, Daily flash report, Customer segments, Supplier lead times. Load takes 35 to 45 minutes; Remove about 6 minutes.
+Its apps: Assortment planning, Season markdown plan, Promotion funding, Aged stock, Daily flash report, Customer segments, Supplier lead times. Load takes 35 to 45 minutes; Remove 6 to 10 minutes.
