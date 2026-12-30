@@ -94,7 +94,7 @@ The steps are the retailer's to change ([your app must still work after the chan
 
 ## The slip
 
-The print format *PP RPR Repair slip* (Jinja) reads only the repair's fields and its rows, under the store's default **Letter Head**. A Jinja print must place the letter head itself, with `{% if letter_head and not no_letterhead %}<div class="letter-head">{{ letter_head }}</div>{% endif %}` at its top. Only Desk's standard layout adds it automatically.
+The print format *PP RPR Repair slip* (Jinja) reads only the repair's fields and its rows, under the store's default **Letter Head**. A Jinja print must place the letter head itself: [A print under the letter head](manifest.md#a-print-under-the-letter-head).
 
 The slip prints the kind and number (*Repair · RPR-00001*), the item, the serial and its warranty date, the customer, the store, the day and the date promised, the fault and the condition. It reads the repair's step (`workflow_state`), never a tick box. The API can set a read-only box, and Desk's Duplicate copies one, but neither changes the step (the workflow's field is `no_copy`).
 

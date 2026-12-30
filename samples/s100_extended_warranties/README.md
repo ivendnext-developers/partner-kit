@@ -88,6 +88,11 @@ Copy it with `ivn new`, give it your prefix, change what the section *What to ch
 
 ## Versions
 
+### 0.2.1
+
+- **The certificate names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP EXW Extended Warranty*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone: nothing new to agree to.
+
 ### 0.2.0
 
 - **A maker's warranty typed in words holds up one plan, not all of them.** iVendNext takes any text in **Warranty Period (in days)**. One product with *12 months* there, sold with a plan that counts from the end of the maker's warranty, stopped the whole pass, so no later plan, return or exchange was followed, and nothing said why. A date typed in that box (20271231) did the same. Now that one plan waits as **Last day not known**, with the reason in *What happened, and what to do*, and the pass goes on. It reads the item again at each pass, so the dates come within 5 minutes of the correction. The words are never read as 0: the plan would keep the sale day as its start for good.

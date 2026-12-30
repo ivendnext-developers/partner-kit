@@ -54,6 +54,12 @@ ivn try
 
 ## Versions
 
+### 1.6.4
+
+- **No code name at the head of the payout statement.** On a site made new on release 26.12.0, the default letter head prints the record type's own name, *PP CSG Payout*, over the record's number. The payout statement now leaves that name out: the title below says what it is. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- **Print opens the payout statement.** Until now it opened Desk's standard layout, and the person chose the payout statement each time.
+- The manifest alone (0.7.2): nothing new to agree to.
+
 ### 1.6.3
 
 - **A return takes back the share its sale was paid at.** It took the share of the day of the work-out: a coat paid 40.00 at 40%, the consignor's share since set to 50%, took 50.00 off when it came back. The same for an item whose own share was changed or emptied. It now takes off 40.00.

@@ -136,7 +136,7 @@ class ManifestTest(unittest.TestCase):
         # later save once the source changes, so the link is locked and the copy follows it (README, bounds)
         html = PF["html"]
         printed = (set(re.findall(r"\bdoc\.(\w+)", html)) | set(re.findall(r'doc\.get_formatted\("(\w+)"\)', html))) \
-            - {"get_formatted", "name", "workflow_state", "finished_as"}
+            - {"get_formatted", "doctype", "name", "workflow_state", "finished_as"}
         self.assertLessEqual(printed - set(FETCHED), set(LOCK["locked_fields"]))
         self.assertFalse(set(FETCHED) & set(LOCK["locked_fields"]))
         self.assertIn("doc.store_name or doc.store", PF["html"])
@@ -180,7 +180,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_slip_reads_only_fields_that_exist_and_shows_the_work_once_ready(self):
         html = PF["html"]
         for var, dt in (("doc", REPAIR), ("t", TEST), ("p", PART)):
-            used = set(re.findall(rf"\b{var}\.(\w+)", html)) - {"get_formatted"}
+            used = set(re.findall(rf"\b{var}\.(\w+)", html)) - {"get_formatted", "doctype"}
             self.assertLessEqual(used, set(fields(dt)) | {"name", "workflow_state"}, var)   # the workflow adds workflow_state
         self.assertIn("{% for t in doc.tests if t.test %}", html)               # a blank row is never printed
         self.assertIn("{% for p in doc.parts if p.part or p.item %}", html)
@@ -190,7 +190,7 @@ class ManifestTest(unittest.TestCase):
         self.assertIn('dir="auto"', html)
         # a Jinja print places the letter head itself: only Desk's standard layout adds it (APPF run 22)
         self.assertTrue(html.split(">", 1)[1].lstrip().startswith("{% if letter_head and not no_letterhead %}"))
-        self.assertIn("{{ letter_head }}", html)
+        self.assertIn("{{ letter_head|", html)
 
     def test_the_serial_the_customer_and_the_sale_list_their_repairs(self):
         got = {(ln["doctype"], ln["link_doctype"], ln["link_fieldname"]) for ln in MANIFEST["links"]}

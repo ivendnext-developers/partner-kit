@@ -48,6 +48,11 @@ ivn try
 
 ## Versions
 
+### 0.2.1
+
+- **The repair slip names the company on a new site.** On a site made new on release 26.12.0, the default letter head prints the record's company and its type's name. This record holds no company, so the head read *None* and *PP RPR Repair*. It now reads the company of the store, and no code. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
+- The print format alone: nothing new to agree to.
+
 ### 0.2.0
 
 - **A unit sent on to a repair centre.** A new step, *At the repair centre*: **Send away** leads to it from *Received* and *In repair*, once **Sent to** and **Due back** (today or later) are filled and saved; **Back from repair centre** leads to *In repair*. **Sent on** and **Their reference** are optional. If the unit is still away the day after *Due back*, the person who took it in gets one bell in Desk. *Open repairs* shows where a unit went and when it is due back, and the lock holds the four fields once the repair is closed. A repair that never leaves the store takes the same presses as before.

@@ -90,7 +90,7 @@ class ManifestTest(unittest.TestCase):
         html = M["print_formats"][0]["html"]
         self.assertIn('{% if doc.status != "Covered" %}', html[:html.index("This is not a certificate of cover")])
         self.assertNotIn("doc.note", html)                                                       # the customer never reads what is said to the staff
-        used = set(re.findall(r"doc\.(?!get_formatted|name\b)(\w+)", M["print_formats"][0]["html"])) | set(re.findall(r'get_formatted\("(\w+)"\)', M["print_formats"][0]["html"]))
+        used = set(re.findall(r"doc\.(?!get_formatted|name\b|doctype\b)(\w+)", M["print_formats"][0]["html"])) | set(re.findall(r'get_formatted\("(\w+)"\)', M["print_formats"][0]["html"]))
         self.assertLessEqual(used, set(self.f))
 
     def test_the_hosting_file(self):

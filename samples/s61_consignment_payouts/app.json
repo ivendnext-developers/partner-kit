@@ -1,6 +1,6 @@
 {
  "app": "consignment-payouts",
- "version": "1.6.3",
+ "version": "1.6.4",
  "port": 8080,
  "health": "/health",
  "size": "small",

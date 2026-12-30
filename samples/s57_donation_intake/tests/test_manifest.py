@@ -89,7 +89,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_lock_holds_every_field_the_receipt_prints_once_it_is_given(self):
         self.assertEqual((LOCK["record_type"], LOCK["kind"], LOCK["mode"]), (DONATION, "locked_in_state", "refuse"))
         self.assertEqual(set(LOCK["states"]), {f"{P} Receipt given", f"{P} Cancelled"})
-        printed = set(re.findall(r"\bdoc\.(\w+)", PF["html"])) - {"get_formatted", "name", "workflow_state", "finished_as", "store_name"}
+        printed = set(re.findall(r"\bdoc\.(\w+)", PF["html"])) - {"get_formatted", "name", "doctype", "workflow_state", "finished_as", "store_name"}
         self.assertLessEqual(printed | {"goods", "customer"}, set(LOCK["locked_fields"]))
         # a locked copy must never be fetched again: the lock would refuse every save once the customer is renamed or
         # erased, the manager's Cancel too (measured, 0.4.0)
@@ -147,7 +147,7 @@ class ManifestTest(unittest.TestCase):
     def test_the_receipt_reads_only_fields_that_exist_and_states_no_value(self):
         html = PF["html"]
         for var, dt in (("doc", DONATION), ("g", GOODS)):
-            used = set(re.findall(rf"\b{var}\.(\w+)", html)) - {"get_formatted"}
+            used = set(re.findall(rf"\b{var}\.(\w+)", html)) - {"get_formatted", "doctype"}
             self.assertLessEqual(used, set(fields(dt)) | {"name", "workflow_state"}, var)   # the workflow adds workflow_state
         self.assertIn("{% for g in doc.goods if g.category or g.description %}", html)   # a blank row is never printed
         self.assertIn("They are described here; no value is stated.", html)
@@ -158,7 +158,7 @@ class ManifestTest(unittest.TestCase):
         # a Jinja print places the letter head itself (the standard template does it for its own): the charity's name
         # and registration number are the retailer's Letter Head (bench run 4 printed none without this)
         self.assertTrue(html.split(">", 1)[1].lstrip().startswith("{% if letter_head and not no_letterhead %}"))
-        self.assertIn("{{ letter_head }}", html)
+        self.assertIn("{{ letter_head|", html)
 
     def test_a_customer_lists_its_donations(self):
         got = {(ln["doctype"], ln["link_doctype"], ln["link_fieldname"]) for ln in MANIFEST["links"]}
