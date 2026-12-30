@@ -50,9 +50,11 @@ The service does not write a flash again when nothing has changed. When an Accou
 
 ## Targets
 
-Each *PP FLS Target* is one store and day. It has the store (a warehouse), the day and the target sales before tax. Its name is the store and the day, so iVendNext refuses a second row for the same store and day.
+Each *PP FLS Target* is one store and day. It has the store (a warehouse), the day and the target sales before tax. A store has one target for a day: a [save rule](save_rules.md) in the manifest (`unique_across`) refuses a second, whether it is typed, imported or sent through the API. The name is no such guard: it holds the day as it was typed, and a day from a sheet with real dates reads *2027-06-10 00:00:00*.
 
 Import the targets with Desk's **Data Import** (*Insert new records*), one row for each store and day. It opens for a System Manager, or for a person in finance who has the role *PP FLS Target Import* beside *Accounts User*. That role sees every import on the site, so give it to the one or two people who load the targets. A row that names a store the site does not have stops the import before any row is written. To change targets you have already imported, export them with their *ID*, edit the amounts, and import the file with *Update existing records*.
+
+**A site from before 0.10 may already have two targets for a day,** one from a sheet and one from a text file or the form, and they used to be added up. Now the one changed last counts, and the flash and *PP FLS Period* name the store and the day. Nothing is deleted for the retailer. An approved flash, or one older than four days, still holds both until someone presses **Work out again** on it (reopen an approved one first): do that while the days are still named, then an Accounts Manager deletes the wrong target in *PP FLS Target*. Until then an import with *Update existing records* that carries the *Day* column is refused for that store and day.
 
 A store with no target shows no share of a target in the mail and the print (its form shows 0%, with *No target* beside it). The flash works out the share from the stores that have a target. In a retailer's first year on iVendNext, the same row may carry *Last year's sales before tax* from the old system. The flash uses that figure where iVendNext has no sales for that store on last year's weekday.
 
@@ -69,11 +71,12 @@ POST /api/resource/PP FLS Store Visitors
 
 - `store` is the warehouse the store's tills sell from. An `hour` is 0 to 23, on the store's own clock: 9 is 09:00 to 09:59.
 - **A second call for the same day is refused** (409). To correct a day, or to send it hour by hour, change the same record: `PUT /api/resource/PP FLS Store Visitors/<store>-<day>` **with all the day's hours each time**, because the new hours take the place of the old.
+- **A day that someone loaded from a sheet has another name,** so the first call for it is refused too (417, *This store already has a count for this day*). Read its name with the same key, `GET /api/resource/PP FLS Store Visitors` with `filters` on `store` and `day`, and change that record. Where there are two for the day, change the one made last (`creation`): it is the one that counts.
 - **A store with two doors sends one total for each hour.** An hour that is there twice is not added up.
 - The name in the address is URL-encoded, spaces too: take it from the answer to the first call. The counter's user cannot list your stores, and a store that does not exist is refused (417), so give the counter each store's exact name.
 - Send only what was counted: an hour left out is left out of the share, sales and all.
 
-With no link, someone who may use **Data Import** (as shipped, a System Manager) loads the counter's file (*Insert New Records*): the columns *Store*, *Day*, *Hour (Hours)* and *Visitors (Hours)*, one row for each hour, with the store and the day on the first row of each day alone. To correct a day already loaded, change it on its record.
+With no link, someone who may use **Data Import** (as shipped, a System Manager) loads the counter's file (*Insert New Records*): the columns *Store*, *Day*, *Hour (Hours)* and *Visitors (Hours)*, one row for each hour, with the store and the day on the first row of each day alone. To correct a day already loaded, change it on its record. Where a site from before 0.10 has two counts for a day, the one made last counts; the other shows no share, and *Worth knowing* on both says so: an Accounts Manager deletes the wrong one.
 
 Within the hour the pass fills in the rest. **Who bought** is counted when the visitor was in the store: a sale, or an order on the day it is placed. The flash counts an order when it is billed, which is right for money and wrong for a visit. Leave a closed day out: the cleaners would make it 0%. A share above 100% says to check the counter.
 

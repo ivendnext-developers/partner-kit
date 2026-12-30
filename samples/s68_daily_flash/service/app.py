@@ -12,6 +12,7 @@
     count someone sent or changed, and the last four days' again (``visits.py``); and *Sales against target*: the weeks (0.6), the
     month and each season someone made, added up from the flashes (``periods.py``), with each store's share in the last two whole
     weeks (0.8) and what each planner's note on a store was written against (0.7). A site not yet updated has none of these record types.
+Where a store has more than one target, or door count, for a day, one of them counts and the record says so (0.10).
 
 A work-out reads, with the app's own integration user's key (that user's rights, never the pressing user's), side by
 side: the company's tills (POS Profile) and stores (Warehouse) and its currency; the record API's own sums of the day's
@@ -87,7 +88,8 @@ BOUGHT_FIELDS = ["name", "pos_profile as till", "posting_date as day", "posting_
                  "custom_pos_recall_reference as before"]       # what an order replaces, or the quotation it came from
 NOTE_FIELDS = ["name", "period", "store", "period_name", "company", "filed", "against", "vs_target", "against_now", "vs_target_now", "modified"]      # never
 # 0.8's own by name: a site not updated refuses a field it does not have
-VISIT_FIELDS = ["name", "store", "day", *visits.FILLED, "modified", "modified_by"]
+VISIT_FIELDS = ["name", "store", "day", *visits.FILLED, "creation", "modified", "modified_by"]
+TARGET_FIELDS = ["name", "store", "target_date", "amount", "last_year", "modified"]
 ZONE_KEEP_S = 3600
 NOT_SOLD = ["transaction_mode", "not in", list(fls.NOT_SOLD)]
 INVOICED = [["is_consolidated", "=", 0], ["is_opening", "!=", "Yes"]]   # the invoices that are sales of their own: one a till's day close
@@ -385,7 +387,7 @@ class Service:
             tills_sold(d), invoiced(d), tills_sold(ly), invoiced(ly),
             lambda: door.report(fls.TENDER_REPORT, {"report_by": "POS", "from_date": d, "to_date": d, "warehouse": "",
                                                     "pos": "", "cashier": "", "tender": ""}, timeout=t.left()),
-            lambda: door.rows(fls.TARGET, ["store", "amount", "last_year"], [["target_date", "=", d]], timeout=t.left()),
+            lambda: door.rows(fls.TARGET, TARGET_FIELDS, [["target_date", "=", d]], timeout=t.left()),
             lambda: door.rows("POS Opening Entry", OPENING_FIELDS,
                               [["docstatus", "=", 1], ["company", "=", company], ["period_start_date", ">=", d],
                                ["period_start_date", "<", nxt]], timeout=t.left()),
@@ -562,6 +564,11 @@ class Service:
         recent = door.rows(fls.VISITORS, VISIT_FIELDS, [["day", ">=", since.isoformat()]], timeout=t.left())
         for i in range(0, len(recent), BATCH):
             out["written"] += self.count_visits(door, site, me, recent[i:i + BATCH], today, t)
+        again = self.counted_twice(door, t)
+        for i in range(0, len(again), BATCH):
+            if self.clock() >= end:
+                break
+            out["written"] += self.count_visits(door, site, me, self.named(door, fls.VISITORS, VISIT_FIELDS, again[i:i + BATCH], t), today, t)
         seen: set = set()
         while self.clock() < end:
             batch = door.rows(fls.VISITORS, VISIT_FIELDS, fresh, timeout=t.left(), order_by="day asc", limit=BATCH)
@@ -573,14 +580,43 @@ class Service:
             out["left"] = 1
         return out
 
+    @staticmethod
+    def more_than_one(door, doctype: str, day: str, within: list, t: Clock) -> bool:
+        """Whether any store has more than one record for a day (0.10): one row is read."""
+        top = door.rows(doctype, ["store", day, "count(name) as held"], within, timeout=t.left(), group_by=f"store, {day}", order_by="held desc", limit=1)
+        return any(fls._num(r.get("held")) > 1 for r in top)
+
+    def counted_twice(self, door, t: Clock) -> list:
+        """The door counts of a store and day with more than one that do not say so yet, and those that still say so once the other is
+        deleted (0.10). An older day is worked out again for no other reason."""
+        note = ["name", "store", "day", "note"]
+        if self.more_than_one(door, fls.VISITORS, "day", [], t):
+            rows = door.rows(fls.VISITORS, note, [], timeout=t.left())
+        else:
+            rows = door.rows(fls.VISITORS, note, [["note", "like", f"%{visits.OTHER}%"]], timeout=t.left())
+        held: dict = {}
+        for r in rows:
+            held.setdefault((r["store"], str(r["day"])[:10]), []).append(r)
+        return sorted(r["name"] for same in held.values() for r in same if (len(same) > 1) != (visits.OTHER in (r.get("note") or "")))
+
     def count_visits(self, door, site: str, me: str, batch: list, today: datetime.date, t: Clock) -> int:
         """Who bought on these records' days, and each one's last seven days, with those of the six days after it. How many were
         written. A save that someone else's save came before is left for the next pass."""
         recs = {r["name"]: r for r in batch if visits.day_of(r.get("day"))}
-        for r in recs.values():
-            r.update(hours=[], at=visits.day_of(r["day"]))
         if not recs:
             return 0
+        for r in recs.values():
+            r.update(at=visits.day_of(r["day"]))
+        first, last = min(r["at"] for r in recs.values()), max(r["at"] for r in recs.values())
+        near, asked = datetime.timedelta(days=visits.WEEK - 1), {(r["store"], r["at"]) for r in recs.values()}
+        others = {r["name"]: r for r in self.named(door, fls.VISITORS, VISIT_FIELDS, {r["store"] for r in recs.values()}, t, "store",
+                                                   [["day", ">=", (first - near).isoformat()], ["day", "<=", (last + near).isoformat()]]) if r["name"] not in recs}
+        for n, r in list(others.items()):       # another count of a day asked for is worked out with it
+            if (r["store"], visits.day_of(r["day"])) in asked:
+                recs[n] = {**others.pop(n), "at": visits.day_of(r["day"])}
+        counts = visits.which_count(recs.values())
+        for r in recs.values():
+            r.update(hours=[])
         for r in self.named(door, fls.VISITORS, ["name", "hours.name as row", "hours.hour as hour", "hours.visitors as visitors",
                                                  "hours.bought as bought", "hours.share as share", "hours.idx as idx"], recs, t):
             if r.get("row"):
@@ -591,15 +627,10 @@ class Service:
         profiles = {p["name"]: p["warehouse"] for p in door.rows("POS Profile", ["name", "warehouse"], [], timeout=t.left())
                     if p.get("warehouse") in stores}
         sold = self.who_bought(door, site, [(r["store"], r["at"]) for r in recs.values()], stores, profiles, t)
-        new = {n: visits.figures(r["at"], today, r["hours"], sold.get((r["store"], r["at"]), {}), r["store"] in profiles.values())
+        new = {n: visits.figures(r["at"], today, r["hours"], sold.get((r["store"], r["at"]), {}), r["store"] in profiles.values(), counts.get(n))
                for n, r in recs.items()}
-        first, last = min(r["at"] for r in recs.values()), max(r["at"] for r in recs.values())
-        near = datetime.timedelta(days=visits.WEEK - 1)
-        others = [r for r in self.named(door, fls.VISITORS, VISIT_FIELDS, stores, t, "store",
-                                        [["day", ">=", (first - near).isoformat()], ["day", "<=", (last + near).isoformat()]])
-                  if r["name"] not in recs]
         days: dict = {}                     # {store: {day: (visitors, bought)}}: the days that are worked out
-        for r, f in [*((r, new[n]) for n, r in recs.items()), *((r, r) for r in others)]:
+        for r, f in [*((r, new[n]) for n, r in recs.items()), *((r, r) for r in others.values())]:
             if f.get("share"):
                 days.setdefault(r["store"], {})[visits.day_of(r["day"])] = (int(fls._num(f["visitors"])), int(fls._num(f["bought"])))
         moved = {(r["store"], r["at"] + datetime.timedelta(days=i)) for r in recs.values() for i in range(visits.WEEK)}
@@ -608,7 +639,7 @@ class Service:
             f = {**new[n], "week_share": visits.week_of(r["at"], days.get(r["store"], {}))}
             if visits.changed(r, f) or r.get("modified_by") != me:
                 saves.append((n, {**f, "counted_at": self.site_now(door, site, t).strftime("%Y-%m-%d %H:%M:%S"), "modified": r["modified"]}))
-        for r in others:                    # a day whose last seven now read otherwise; one not worked out yet waits its turn
+        for r in others.values():           # a day whose last seven now read otherwise; one not worked out yet waits its turn
             at = visits.day_of(r["day"])
             week = visits.week_of(at, days.get(r["store"], {}))
             if (r["store"], at) in moved and r.get("modified_by") == me and week != (r.get("week_share") or ""):
@@ -665,7 +696,7 @@ class Service:
         sold = {r.get("company") for r in flashes if str(r["flash_date"])[:10] >= within[0]}
         there = {r["company"] for r in have if (str(r["from_date"])[:10], str(r["to_date"])[:10]) == tuple(within)}
         for company in sorted(sold - there - {None}):
-            if self.targets_of(door, self.warehouses(door, company, t), first, last, t):
+            if self.targets_of(door, self.warehouses(door, company, t), first, last, t)[0]:
                 # a trading period keeps its number when the retailer corrects the calendar, with other dates: the second name is for that
                 for called in [name, f"{name}, {periods.short(first)} to {periods.short(last)}"][:2 if now else 1]:
                     try:
@@ -777,11 +808,20 @@ class Service:
         """The company's stores and the groups they sit in."""
         return door.rows("Warehouse", ["name", "warehouse_name", "parent_warehouse", "is_group"], [["company", "=", company]], timeout=t.left())
 
-    def targets_of(self, door, places: list, first: datetime.date, last: datetime.date, t: Clock) -> list:
-        """Every target of the stores among ``places`` from ``first`` to ``last``, added up by store."""
-        stores = {w["name"] for w in places if not w.get("is_group")}
-        return [r for r in door.rows(fls.TARGET, ["store", "sum(amount) as amount"], [
-            ["target_date", "between", [first.isoformat(), last.isoformat()]]], timeout=t.left(), group_by="store") if r.get("store") in stores]
+    def targets_of(self, door, places: list, first: datetime.date, last: datetime.date, t: Clock) -> tuple[list, list]:
+        """(every target of the stores among ``places`` from ``first`` to ``last``, one a store and day, added up by store; [(store, day)] of
+        those with more than one). The site adds them up, and each is read only where some store has two for a day."""
+        stores, within = {w["name"] for w in places if not w.get("is_group")}, [["target_date", "between", [first.isoformat(), last.isoformat()]]]
+        two = self.more_than_one(door, fls.TARGET, "target_date", within, t)
+        fields, by_store = (TARGET_FIELDS, "") if two else (["store", "sum(amount) as amount"], "store")
+        rows = [r for r in door.rows(fls.TARGET, fields, within, timeout=t.left(), group_by=by_store) if r.get("store") in stores]
+        if not two:
+            return rows, []
+        rows, more = fls.one_a_day(rows)
+        by: dict = {}
+        for r in rows:
+            by[r["store"]] = by.get(r["store"], 0.0) + fls._num(r.get("amount"))
+        return [{"store": s, "amount": a} for s, a in by.items()], more
 
     def add_up(self, door, site: str, name: str, yesterday: datetime.date, me: str, t: Clock, seen: dict) -> int:
         """One period's figures, from its flashes' store lines; written when they changed or someone else saved it last. ``seen`` gathers
@@ -800,9 +840,10 @@ class Service:
             by_store(("sales", "target", "last_year"), ("store", "is", "set")), by_store(("sales",), ("target", ">", 0)),
             by_store(("sales", "last_year"), ("like_for_like", "=", 1))])
         places, (starts, now) = self.warehouses(door, company, t), self.calendar(door, site, yesterday, t)
-        whole = self.targets_of(door, places, first, last, t) if last >= first else []
+        whole, more = self.targets_of(door, places, first, last, t) if last >= first else ([], [])
         new = periods.figures(doc.get("period_name") or name, first, last, yesterday,
-                              (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places))
+                              (door.doc("Company", company, timeout=t.left()) or {}).get("default_currency") or "", sold, on_target, whole, len(held), same, periods.areas_of(places),
+                              periods.more_than_one(more, yesterday))
         new["kind"] = periods.kind_of(first, last, starts, doc.get("owner") == me, now, yesterday)
         seen["lines"][name] = new["lines"]
         seen["shares"][name] = periods.shares_of(new)

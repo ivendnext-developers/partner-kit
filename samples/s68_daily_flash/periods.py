@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import datetime
 
+import fls
+
 HEADS = ("currency", "sales", "target", "vs_target", "target_whole", "to_sell", "days_held", "days_over", "summary", "against", "at_rate",
          "last_year", "vs_last_year", "same_sales", "same_last_year", "vs_same", "kind", "stores_behind", "two_weeks")
 COLUMNS = ("store", "sales", "target", "vs_target", "target_whole", "to_sell", "area", "against", "at_rate", "last_year", "vs_last_year", "two_weeks")
@@ -133,11 +135,11 @@ def areas_of(warehouses: list) -> dict:
 
 
 def figures(name: str, first: datetime.date, last: datetime.date, yesterday: datetime.date, currency: str, sold: list,
-            on_target: list, whole: list, days: int, same: list | None = None, areas: dict | None = None) -> dict:
+            on_target: list, whole: list, days: int, same: list | None = None, areas: dict | None = None, more: str = "") -> dict:
     """The record's fields, but for its kind, and its lines. ``sold``: by store, the flashes' ``sales``, ``target`` and ``last_year`` added up over the
     period's days so far; ``on_target``: by store, the ``sales`` of the days that had a target; ``whole``: by store, the ``amount`` of
     every target of the period; ``days``: how many days so far have a flash; ``same``: by store, the ``sales`` and ``last_year`` of its
-    like-for-like days; ``areas``: {store: its area}."""
+    like-for-like days; ``areas``: {store: its area}; ``more``: the sentence on days with more than one target (``fls.more_than_one``)."""
     if last < first:
         return {**{k: "" if k in ("currency", "vs_target", "vs_last_year", "vs_same", "kind") else 0 for k in HEADS}, "summary": BACKWARDS, "lines": []}
     none = {"sales": 0.0, "target": 0.0, "last_year": 0.0, "on": 0.0, "whole": 0.0}
@@ -166,8 +168,19 @@ def figures(name: str, first: datetime.date, last: datetime.date, yesterday: dat
            "days_held": days, "days_over": max((min(last, yesterday) - first).days + 1, 0), "last_year": _r(total["last_year"]),
            "same_sales": _r(alike["sales"]), "same_last_year": _r(alike["last_year"]), "vs_same": growth(alike["sales"], alike["last_year"]), "lines": lines,
            "stores_behind": sum(1 for x in lines if x["against"] <= -0.005)}
-    out["summary"] = summary_of(name, out, (last - first).days + 1) if days else EMPTY
+    out["summary"] = (summary_of(name, out, (last - first).days + 1) if days else EMPTY) + more
     return out
+
+
+def more_than_one(pairs: list, yesterday: datetime.date) -> str:
+    """The sentence on a period with more than one target for a store and day. ``pairs``: (store, day), the days in order; more than a
+    sentence names are said by day, since a whole file loaded twice is there for every store. A flash already made may still hold both,
+    and once the wrong target is deleted nothing names its day: so the flash comes first."""
+    days = list(dict.fromkeys(datetime.date.fromisoformat(d) for _, d in pairs))
+    names = [f"{s} on {short(datetime.date.fromisoformat(d))}" for s, d in pairs] if len(pairs) <= fls.NAMED else [short(d) for d in days]
+    delete = "n Accounts Manager deletes the wrong one in Daily flash target."
+    made = bool(days) and days[0] <= yesterday
+    return fls.more_than_one(names, f"A daily flash already made may still hold both: press Work out again on it, an approved one reopened first. Then a{delete}" if made else f"A{delete}")
 
 
 def standing(lines: list, store: str) -> tuple:

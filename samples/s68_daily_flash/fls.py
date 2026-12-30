@@ -46,6 +46,7 @@ FIGURES = ("sales", "till_sales", "invoice_sales", "target", "vs_target", "last_
            "lfl_last_year", "vs_lfl", "takings", "tills_not_closed", "stores", "summary", "currency", "capture")
 TABLES = ("store_lines", "till_lines", "tender_lines", "open_tills", "cashier_lines", "hour_lines")
 LATER = {"capture", "cashier_lines", "hour_lines", "compared"}   # the fields 0.2 and 0.5 added: a record of an earlier version has none
+NAMED = 5                       # so many stores or days are named in a sentence, the rest are counted
 QUARTERS = ("q1", "q2", "q3", "q4")     # an hour's four quarters: :00 to :14, :15 to :29, :30 to :44, :45 to :59
 
 
@@ -98,6 +99,26 @@ def message(body: str, level: str = "success", title: str = "Daily flash") -> di
 
 def _text(v) -> str:
     return v.strip() if isinstance(v, str) else ""
+
+
+def one_a_day(rows: list) -> tuple[list, list]:
+    """(one target for each store and day, [(store, day)] of those that have more). A target's name holds its day as it was typed, so one
+    from a sheet (*2027-06-10 00:00:00*) stood beside one from a text file (0.10). The one changed last counts, whole; none is deleted here."""
+    held, more = {}, set()
+    for r in sorted(rows, key=lambda r: (str(r.get("modified") or ""), str(r.get("name") or ""))):
+        k = (_text(r.get("store")), str(r.get("target_date") or "")[:10])
+        if k in held:
+            more.add(k)
+        held[k] = r
+    return list(held.values()), sorted(more, key=lambda k: (k[1], k[0]))
+
+
+def more_than_one(names: list, then: str = "An Accounts Manager deletes the wrong one in Daily flash target; then press Work out again.") -> str:
+    """The sentence on the flash and on *Sales against target* that names what has more than one target, or nothing. ``then``: what to do."""
+    if not names:
+        return ""
+    rest = f" and {len(names) - NAMED:,} more" if len(names) > NAMED else ""
+    return f" More than one target: {', '.join(names[:NAMED])}{rest}. The one changed last counts. {then}"
 
 
 def _num(v) -> float:
@@ -303,7 +324,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
     Invoice sums by store (``store``, ``against_store``: the store of the invoice a credit note names, ``net``, ``count``); the same two for last year; ``tender_rows``: the Tender
     Collection Report's rows (``store``, ``pos``, ``tender``, ``sales``, ``refund``, ``net``); ``targets``: PP FLS Target
     rows (``store``, ``amount``, ``last_year``: the store's sales on last year's same weekday, imported for the days before
-    iVendNext held any) of the day; ``tills``: {till: store} of the company; ``stores``: the company's stores;
+    iVendNext held any, ``name``, ``modified``) of the day, of which one a store counts (``one_a_day``); ``tills``: {till: store} of the company; ``stores``: the company's stores;
     ``sale_rows``, ``cash`` and ``offsets``: the day's till sales one by one, each till's cash customers and each store's
     clock against the site's (``people_and_hours``)."""
     by_store: dict = {}
@@ -340,12 +361,13 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
             s = store_row(_invoice_store(r))
             s["last_year"] += _num(r.get("net"))
             s["ly_sold"] = True
+    targets, more = one_a_day(targets)
     for r in targets:
         store = _text(r.get("store"))
         if store in stores or store in by_store:
             s = store_row(store)
-            s["target"] = (s["target"] or 0.0) + _num(r.get("amount"))
-            s["ly_imported"] = s.get("ly_imported", 0.0) + _num(r.get("last_year"))
+            s["target"], s["ly_imported"] = _num(r.get("amount")), _num(r.get("last_year"))
+    more = [store for store, _ in more if store in by_store]
     for s in by_store.values():        # a chain's first year: last year's sales from before iVendNext, imported with
         if not s["ly_sold"] and s.get("ly_imported"):      # the target, count only where iVendNext holds none
             s["last_year"], s["ly_sold"] = s["ly_imported"], True
@@ -407,7 +429,7 @@ def figures(day: datetime.date, company: str, currency: str, tills: dict, stores
            "capture": ph["capture"], "store_lines": store_lines, "till_lines": till_lines,
            "tender_lines": tender_lines, "open_tills": mine, "cashier_lines": ph["cashier_lines"],
            "hour_lines": ph["hour_lines"]}
-    out["summary"] = summary_of(out)
+    out["summary"] = summary_of(out) + more_than_one(more)
     return out
 
 

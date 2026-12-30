@@ -11,7 +11,7 @@ import periods
 ME = "app@integration.example"
 OPS = {"=": lambda a, b: a == b, "!=": lambda a, b: ("" if a is None else a) != b, ">": lambda a, b: (a or 0) > b, ">=": lambda a, b: a is not None and a >= b,
        "<": lambda a, b: a is not None and a < b, "<=": lambda a, b: a is not None and a <= b, "in": lambda a, b: a in b,
-       "not in": lambda a, b: (a or "") not in b, "between": lambda a, b: a is not None and b[0] <= a <= b[1], "is": lambda a, b: bool(a) == (b == "set")}
+       "not in": lambda a, b: (a or "") not in b, "between": lambda a, b: a is not None and b[0] <= a <= b[1], "is": lambda a, b: bool(a) == (b == "set"), "like": lambda a, b: b.strip("%") in (a or "")}
 TABLE_OF = {"Store Line": "store_lines"}
 
 
@@ -28,6 +28,7 @@ class Site:
     def _stamp(self, d, who):
         self.n += 1
         d.update(modified_by=who, modified=f"2026-12-10 07:00:{self.n:06d}")
+        d.setdefault("creation", d["modified"])
 
     def add(self, doctype, who="someone@x", **d):
         d.setdefault("name", self.named_by[doctype].format(**d) if doctype in self.named_by else f"{doctype}-{self.n}")
@@ -116,13 +117,16 @@ class Site:
         def value(f, pair):
             d, r = pair
             return r.get(f.split(".")[-1]) if "." in f else d.get(f)
-        if order_by:
+        if order_by and not group_by:
             out.sort(key=lambda p: p[0][order_by.split()[0]])
         if not group_by:
             got = [{**(dict(p[0]) if "*" in fields else {}), **{f.split(" as ")[-1]: value(f.split(" as ")[0], p) for f in fields if f != "*"}} for p in out]
             return got[:limit] if limit else got
         groups = {}
         for p in out:
-            groups.setdefault(value(group_by, p), []).append(p)
-        return [{f.split(" as ")[-1]: (sum(value(re.sub(r"^sum\((.*)\)$", r"\1", f.split(" as ")[0]), p) or 0 for p in ps) if f.startswith("sum(")
+            groups.setdefault(tuple(value(g, p) for g in group_by.split(", ")), []).append(p)
+        got = [{f.split(" as ")[-1]: len(ps) if f.startswith("count(") else (sum(value(re.sub(r"^sum\((.*)\)$", r"\1", f.split(" as ")[0]), p) or 0 for p in ps) if f.startswith("sum(")
                                        else value(f.split(" as ")[0], ps[0])) for f in fields} for ps in groups.values()]
+        if order_by:
+            got.sort(key=lambda r: r[order_by.split()[0]], reverse=order_by.endswith(" desc"))
+        return got[:limit] if limit else got
