@@ -44,12 +44,13 @@ def rows_of(sales):
                     row = {"POS Invoice": s, LINE: ln, PART: p}
                     if all(ok(row, f) for f in filters) and (not or_filters or any(ok(row, f) for f in or_filters)):
                         got = p if PART in fields[0] else ln
-                        out.append({"item_code": got["item_code"], "warehouse": got["warehouse"], "sent_from": got["target_warehouse"], "qty": got.get("qty", got.get("stock_qty")),
+                        asked = {"sent_from": got["target_warehouse"]} if any(f.endswith("target_warehouse as sent_from") for f in fields) else {}      # only what is asked for
+                        out.append({"item_code": got["item_code"], "warehouse": got["warehouse"], **asked, "qty": got.get("qty", got.get("stock_qty")),
                                     "of_line": got.get("parent_detail_docname"), "line": (ln or {}).get("name")})
         if group_by:
             total: dict = {}
             for r in out:
-                k = tuple(r[f.split("`.")[1].replace("target_warehouse", "sent_from")] for f in group_by.split(", "))
+                k = tuple(r.get(f.split("`.")[1].replace("target_warehouse", "sent_from")) for f in group_by.split(", "))
                 total.setdefault(k, {**r, "qty": 0})["qty"] += r["qty"]
             return list(total.values())
         return out
@@ -132,7 +133,7 @@ class TillsHold(unittest.TestCase):
         door, longest = app.Tenant("https://a-retailer-with-a-long-name.ivendnext.com", "k", "s"), []
         door._get = lambda doctype, q: longest.append(len(f"GET /api/resource/{doctype}?{app.urllib.parse.urlencode(q)} HTTP/1.1")) or {"data": []}
         for n in range(1, 60):
-            door.stock([f"{10 ** 6 + i}" for i in range(400)], [f"Al Futtaim Dubai Mall {i:03d} - AFR" for i in range(n)])
+            door.stock([f"{10 ** 6 + i}" for i in range(400)], [f"Harbour Lane Shopping Centre {i:03d} - HLR" for i in range(n)])
         self.assertLess(max(longest), 4094)
 
     def test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone(self):

@@ -187,7 +187,7 @@ CANARIES = [
      MF + "test_a_store_fenced_user_sees_only_their_stores_lines_but_opens_any_run"),
     ("what the tills hold is taken off", "lsr.py", ' - (off.get(item, 0) if b else 0), 6)', ", 6)", "test_service.StockTest.test_what_the_tills_sold_and_the_stock_record_still_holds_is_not_on_hand"),
     ("a set's own line is taken off nothing", "lsr.py", "(off.get(item, 0) if b else 0)", "off.get(item, 0)", "test_service.StockTest.test_a_set_reads_none_never_less_than_none"),
-    ("the longest address fits the site", "lsr.py", "CHUNK_BYTES = 1500", "CHUNK_BYTES = 2000", "test_service.StockTest.test_every_address_stays_under_the_sites_limit"),
+    ("the longest address fits the site", "lsr.py", "CHUNK_BYTES = 1000", "CHUNK_BYTES = 1500", "test_service.StockTest.test_every_address_stays_under_the_sites_limit"),
     ("sales not booked are looked for in two weeks alone", "service/app.py", "filters + ([lately] if NOT_BOOKED in filters else [])", "filters", "test_service.StockTest.test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone"),
     ("goods waiting to be collected count however old", "service/app.py", "([lately] if NOT_BOOKED in filters else [])", "[lately]", "test_service.StockTest.test_a_sale_not_booked_is_looked_for_in_the_last_two_weeks_alone"),
     ("units held for orders are taken off", "lsr.py", ' - _num(b.get("reserved_stock"))', "", "test_service.StockTest.test_units_held_for_orders_are_not_on_hand"),

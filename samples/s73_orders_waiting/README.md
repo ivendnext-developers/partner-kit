@@ -18,7 +18,7 @@ Only the service moves a line between *Waiting*, *In stock*, *Stock was there* a
 
 ![A line In stock: the customer, the phone the till keeps for them, the store that took the order, the order, and the Actions button](screenshots/02_line.png)
 
-Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is what the store's tills may still sell (its stock on hand less its till sales of the last 14 days not yet booked in a day's close, and less what is paid for and not collected yet, a set's parts among them), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
+Older orders take the units first. A line *In stock* goes back to *Waiting* if the units are sold before the call, and is announced again when they come in. Stock is the store's stock on hand less its till sales of the last 14 days not yet booked in a day's close, and less what customers paid for and have not collected or been sent yet, whichever store sold it (a set's parts among them), less what other orders, from the web or Desk, hold there. The line shows the customer's name and the phone the till keeps (else their mobile): the retailer's site fetches them, and the service never reads them.
 
 **Industries:** Electronics and phones, Fashion and footwear
 
@@ -96,7 +96,8 @@ The app's prefix is a setting (`WFS_PREFIX`); `tools/manifest/rename.py` makes y
 
 ### 0.3.2
 
-- **A unit that another store sold and this one sends is no longer called in stock for a waiting order.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The app took them off the store that sold them: an order there waited though its unit was in, and at the store that sends them a customer could be called for a unit that was already sold. The next pass puts both right: a line whose units are another customer's goes back to *Waiting*.
+- **A unit that another store sold and this one sends is no longer called in stock for a waiting order.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The app took them off the store that sold them: an order there waited though its unit was in, and at the store that sends them a customer could be called for a unit that was already sold. The next pass puts both right: a line *In stock* whose unit is another customer's goes back to *Waiting*.
+- **On the first day, look at the line before you call from an older e-mail.** A store can also get an *In stock* e-mail that day with nothing received: the unit was there all along. A line already *Customer told* stays as it is: check that its unit is there.
 - The till's own stock figure still takes such goods off the store that sold them, so the two differ until they are handed over.
 - The service alone: the manifest is unchanged. In a copy, take `service/app.py` again.
 

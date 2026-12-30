@@ -295,7 +295,7 @@ class StockTest(Base):
         self.assertIn(theirs[theirs.index("def held_by_tills("):].split("\n\n\n", 1)[0] + "\n\n\n", ours)
 
     def test_every_address_stays_under_the_sites_limit(self):
-        """A store with 400 different items asked for: short codes make the longest addresses, since each costs its quotes and comma."""
+        """A store with 400 different items asked for: short codes make the longest addresses, since each costs its quotes and comma, and a name that is not in Latin letters costs 8 bytes a letter, twice."""
         door, longest = app.Tenant("https://a-retailer-with-a-long-name.ivendnext.com", "k", "s"), []
 
         def seen(method, url, what, body, timeout):
@@ -305,10 +305,11 @@ class StockTest(Base):
             return {"data": {} if body else taps}
         door._open = seen
         day = datetime.date(2026, 12, 13)
-        for digits in (4, 5, 6, 7, 13):
-            codes = [str(10 ** (digits - 1) + i) for i in range(400)]
-            n, _ = self.svc.work_store(door, "LSR-1", "Westgate Mall Store in a long street - ABC", ["Till 1"], day, day, 6, app.Clock(None, 5))
-            self.assertEqual(n, 400)
+        for store in ("Westgate Mall Store in a long street - ABC", "متجر الواجهة البحرية الكبير في المدينة - ABC"):
+            for digits in (3, 4, 5, 6, 7, 13):
+                codes = [str(10 ** (digits - 1) + i) for i in range(400)]
+                n, _ = self.svc.work_store(door, "LSR-1", store, ["Till 1"], day, day, 6, app.Clock(None, 5))
+                self.assertEqual(n, 400)
         self.assertLess(max(longest), 4094)
 
 

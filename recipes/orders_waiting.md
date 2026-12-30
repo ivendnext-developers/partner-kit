@@ -24,13 +24,13 @@ A user who holds every role, such as the retailer's administrator, holds your ap
 
 ## Stock
 
-A store's stock for an item is what its tills may still sell, less what other orders hold there. Start from the stock on hand (Bin `actual_qty`) and take away, as iVendNext does for a till:
+A store's stock for an item is what is on its shelf and nobody's yet, less what other orders hold there. Start from the stock on hand (Bin `actual_qty`) and take away:
 
 - its till sales not yet merged in a day's close (`consolidated_invoice` and `custom_consolidated_credit_note` not set), never a *Delivery* visit and never an *Order* row, which is the order itself;
 - what is paid for and to be collected later (*FulFillment* rows), merged but not yet delivered or returned;
 - the parts of sets (*Packed Item*) sold in either way. A part's row does not say how its set was sold, so match it to its line (`parent_detail_docname`).
 
-Both count at the store the goods leave: `target_warehouse` where the row has one (sold at one store, sent from another), else `warehouse`.
+All three count at the store the goods leave: `target_warehouse` where the row has one (sold at one store, sent from another), else `warehouse`. The till's own figure takes goods sent from another store off the store that sold them.
 
 Take `held_by_tills` from S73's or S35's `service/app.py`: it makes these four reads and is the same in both; `till_rows`, beside its call, looks for the sales not yet merged in the last 14 days alone, where a till counts them however old: at a chain with a long history the read takes seconds longer without it, and can outlast a button's wait. Then take away what other Sales Orders hold there: Bin `reserved_qty` beyond the till order lines you follow that are still to hand over (a web or Desk order). Leave out a line collected since your last pass and one whose order is *On Hold*: they reserve nothing, and counted they would make another order's unit look free. The open lines take what is left oldest order first.
 

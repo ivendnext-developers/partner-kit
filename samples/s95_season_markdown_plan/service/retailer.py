@@ -152,8 +152,8 @@ class Tenant:
     def doc(self, doctype: str, name: str) -> dict:
         return self._data("GET", f"{doctype}/{name}")
 
-    def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0, group_by: str = "") -> list:
-        query = {"fields": fields, "filters": filters, "limit_page_length": limit, **({"order_by": order_by} if order_by else {}), **({"group_by": group_by} if group_by else {})}
+    def rows(self, doctype: str, fields: list, filters: list, order_by: str = "", limit: int = 0, group_by: str = "", or_filters: list | None = None) -> list:
+        query = {"fields": fields, "filters": filters, "limit_page_length": limit, **({"order_by": order_by} if order_by else {}), **({"group_by": group_by} if group_by else {}), **({"or_filters": or_filters} if or_filters else {})}
         out = [r for r in self._data("GET", doctype, query=query, kind=list) if isinstance(r, dict)]
         hidden = [f for f in fields if out and f.split(" as ")[-1].split(".")[-1].strip("`") not in out[0]]
         if hidden:                                           # a site leaves out, without a word, a field the role may not read: a cost would then count as nothing

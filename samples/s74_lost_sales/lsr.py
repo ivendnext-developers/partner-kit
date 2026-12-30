@@ -36,7 +36,7 @@ DRAFT, WORKING, DONE = "Draft", "Working", "Done"     # the run's Status, set on
 SALE_MODES = ["Sale", "Order"]  # a customer asking at the counter; a quote, a delivery or a return is not
 WEEKS = 4                       # a run with no dates: the last four whole weeks
 SKEW_S = 300                    # a press stamped further than this from our clock is refused (a replay window)
-CHUNK_BYTES = 1500              # an `in` list's JSON stays under this: the longest read of what the tills hold then fits the site's 4,094 bytes
+CHUNK_BYTES = 1000              # an `in` list's JSON stays under this: the longest read of what the tills hold, which names the store twice, then fits the site's 4,094 bytes
 DAYS = {"Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3, "Friday": 4, "Saturday": 5, "Sunday": 6}
 DEFAULT_FIRST_DAY = "Sunday"    # the site's own default when System Settings names no first day
 

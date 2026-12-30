@@ -306,7 +306,7 @@ class AddressTest(unittest.TestCase):
 
     def test_a_chain_of_150_stores_and_long_item_codes(self):
         shop, seen = Shop(), []
-        stores = [f"Al Futtaim Dubai Mall Store {i:03d} - AFR" for i in range(150)]
+        stores = [f"Harbour Lane Shopping Centre {i:03d} - HLR" for i in range(150)]
         items = [f"هاتف ذكي {i:03d} أسود ٢٥٦ جيجابايت" for i in range(120)]
         shop.items = set(items)
         for i, it in enumerate(items):
