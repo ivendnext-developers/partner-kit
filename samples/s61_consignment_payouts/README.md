@@ -57,7 +57,8 @@ ivn try
 ### 1.6.4
 
 - **No code name at the head of the payout statement.** On a site made new on release 26.12.0, the default letter head prints the record type's own name, *PP CSG Payout*, over the record's number. The payout statement now leaves that name out: the title below says what it is. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
-- The print format alone (manifest 0.7.2): nothing new to agree to.
+- **Print opens the payout statement.** Until now it opened Desk's standard layout, and the person chose the payout statement each time.
+- The manifest alone (0.7.2): nothing new to agree to.
 
 ### 1.6.3
 

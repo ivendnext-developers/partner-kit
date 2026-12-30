@@ -1049,6 +1049,12 @@
  ],
  "property_setters": [
   {
+   "doc_type": "PP CSG Payout",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP CSG Payout statement"
+  },
+  {
    "doc_type": "PP CSG Consignor",
    "property": "documentation",
    "property_type": "Data",

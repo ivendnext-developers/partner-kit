@@ -56,7 +56,8 @@ ivn try
 ### 1.4.1
 
 - **No code name at the head of the worksheet.** On a site made new on release 26.12.0, the default letter head prints the record type's own name, *PP EXR Return*, over the record's number. The worksheet now leaves that name out: the title below says what it is. A letter head of the retailer's own prints as they made it, less that name. In a copy, take the first line of the print format: [A print under the letter head](../../recipes/manifest.md#a-print-under-the-letter-head).
-- The print format alone (manifest 0.4.1): nothing new to agree to.
+- **Print opens the worksheet.** Until now it opened Desk's standard layout, and the person chose the worksheet each time.
+- The manifest alone (0.4.1): nothing new to agree to.
 
 ### 1.4.0
 

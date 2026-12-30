@@ -561,6 +561,12 @@
  ],
  "property_setters": [
   {
+   "doc_type": "PP EXR Return",
+   "property": "default_print_format",
+   "property_type": "Data",
+   "value": "PP EXR Excise return worksheet"
+  },
+  {
    "doc_type": "PP EXR Duty Class",
    "property": "documentation",
    "property_type": "Data",
