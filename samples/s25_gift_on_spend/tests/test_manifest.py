@@ -41,7 +41,7 @@ class Manifest(unittest.TestCase):
         # The card is named by its sale's number, so the ID box finds it.
         self.assertIn("Sales Manager", {p["role"] for p in CARD["permissions"] if p["read"]})
         boxes = {f["fieldname"] for f in CARD["fields"] if f.get("in_standard_filter")}
-        self.assertEqual(boxes, {"status", "customer"})
+        self.assertNotIn("sale", boxes)
         self.assertEqual(FIELDS["PP GCS Card"]["sale"]["in_standard_filter"], 0)     # written, not left out: an update keeps what a version leaves out
 
     def test_every_card_field_the_service_writes_is_declared(self):

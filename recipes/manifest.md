@@ -131,8 +131,6 @@ A manifest is one file that adds **your record types and fields** to a retailer'
 
    **What stays the retailer's**, from release 27.1.0: the tick *May ask for a manager's approval* on your check; the roles on a Desk button and the recipients of a notification, once the retailer changed them (your new ones do not land there); and the rights on your record types that the retailer changed.
 
-   **A standard role can hold less on a new site.** A site made new on release 26.12.0 lacks some rights that a site upgraded to it has: *Sales User* and *Sales Manager* have none on *POS Invoice*, *Stock Manager* none on *Warehouse*, and a person needs a stock role to choose a *UOM*. A Link that one of them fills in a form says *Insufficient Permission*; as a box above a list it finds nothing and says nothing. So walk your app's screens as each role on a site made new. Give the retailer's guide the role that has the right (*Stock User* reads warehouses), or keep the number in a plain text field beside the Link and put the box on that ([extended warranties](extended_warranties.md)).
-
    **Your own record type's rights** reach the site's copy of them too, from release 27.1.0. A site has such a copy once your app has an event feed, a flow or a `role_rights` row on that type, or the retailer changed its rights. Before that release, a right that a later version added never reached it, and the update to 27.1.0 does not mend it. If a customer's staff, or your app's own user, are refused on your records after an update, ask the administrator to open **Role Permissions Manager**, choose your record type, press **Restore Original Permissions**, and tick again what they had changed there, and any right your app's role has from `role_rights`, an event feed or a flow.
 
    On release 26.12.0 an update that changes your check in any way, its label too, clears *May ask for a manager's approval* and says nothing. One that changes a Desk button or a notification writes your roles or recipients over the retailer's. After such an update, ask the administrator to look at these and set them again. That release also keeps a property you left out, keeps the form's old order with new fields at the end, and cannot fetch from a field the same version adds. If your customers still run it, write the default out (`"in_list_view": 0`, `"confirm_text": ""`).
@@ -240,6 +238,12 @@ Your page or report registers its help too, with `ivendnext_mpos.v1.help_link("q
 3. **Where it shows**: Desk, the till, POS Studio, print layouts.
 4. **What leaves your iVendNext**: taken from your manifest: outside addresses, till keys, webhooks, services, event feeds, print and label layouts. *Nothing* only when the manifest names nothing.
 5. **How to remove it**: from the app's **Details**, **Export and uninstall**, and what is kept.
+
+**A standard role can hold less on a new site.** A site made new on release 26.12.0 lacks some rights that a site upgraded to it has. *Sales User* and *Sales Manager* have none on *POS Invoice* and *Mode of Payment*. *Stock Manager* has none on *Warehouse*. Only *Stock User*, *Stock Manager*, *Item Manager* and *Retail Cashier* read *UOM*. When such a person fills in a Link to one of these, the form says *Insufficient Permission*; the same Link as a box above a list finds nothing and says nothing. So:
+
+- Try your app's screens as each role on a site made new, not only on one that was upgraded.
+- In the guide's setup, name a role that has the right: *Stock User* beside *Stock Manager*, for example.
+- Or keep the document's number in a plain text field as well, and put the box on that field ([extended warranties](extended_warranties.md)).
 
 ## What is refused, and why
 
