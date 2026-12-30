@@ -30,6 +30,7 @@ OD, OL, OM, OX, OC, OK = (f"test_orders.{x}Test." for x in ("Draft", "Level", "M
 SH, SO, SM, SB, SV = (f"test_share_rule.{x}Test." for x in ("Share", "Options", "Made", "Flagship", "View"))
 SU, SR = "test_share.ShareTest.", "share.py"
 DS, DV, DJ = "send.py", "service/deliveries.py", "service/deliver.js"
+LP = "test_buyview.PaceTest."
 XS, XT, XJ = "test_send.SendTest.", "test_send.TransferTest.", "test_deliver_js.DeliverTest."
 XP, XW, XO, XF, XR = (f"test_deliveries.{x}Test." for x in ("Pick", "Work", "Sent", "Follow", "Steps"))
 OT, BG, BJ = "otb.py", "service/budgets.py", "service/budget.js"
@@ -109,7 +110,7 @@ CANARIES = [
     ("a size ordered by its style's level stands on it", S, "        for p in stands:\n", "        for p in ():\n", C + "test_a_size_ordered_by_its_styles_level_stands_on_it"),
     ("a reading kept in memory is one retailer's", BG, "k = (door.base, company)", "k = (company,)", ZR + "test_two_retailers_whose_companies_have_one_name_never_share_a_reading"),
     ("Range plan counts it as ordered", R, ' and not line.get("kept_until")', "", PR + "test_a_store_with_a_level_kept_for_its_season_orders_it"),
-    ("the view Buy knows it too", GR, '"days_in_stock", "kept_until")', '"days_in_stock")', VR + "test_a_level_kept_for_its_season_is_ordered_on_the_view_too"),
+    ("the view Buy knows it too", GR, '"days_in_stock", "kept_until", "season_over")', '"days_in_stock")', VR + "test_a_level_kept_for_its_season_is_ordered_on_the_view_too"),
     ("an old maximum goes with a new level", R, 'num(pair["most"]) if num(pair["has_most"]) else 0', 'num(pair["most"]) if num(pair["has_most"]) else None', C + "test_an_item_that_left_and_returns_starts_from_its_own_sales_without_its_old_maximum"),
     ("an item kept after all is looked at again on its day", R, "            return self._pair(line, store, item, JOIN, max(starts_on(start, self._lead(row, kind)), self.today), already=1,", "            return self._pair(line, store, item, JOIN, max(starts_on(start, self._lead(row, kind)), self.today), already=1, result=ALREADY,", C + "test_an_item_kept_after_all_and_approved_after_its_stop_is_ordered_again"),
     ("of two that start one item the later stands", S, 'order_by="approved_on desc, name desc"', 'order_by="approved_on asc, name asc"', C + "test_of_two_changes_that_start_one_item_the_later_ones_figure_stands"),
@@ -167,6 +168,22 @@ CANARIES = [
     ("her own nought is no last year of nought", MK, "and not v and not plan.last_year(g, m):", "and not v:", MF_ + "test_a_month_that_sold_nothing_last_year_is_said"),
     ("the last stores a warehouse fills", R, "            look += self._last_store(line, leaves)\n", "", G + "test_the_last_stores_a_warehouse_fills"),
     ("a week counts each item from its first day", R, "week += week_at(item, s, items, report, first, last, color)", "week += units / 182 * 7", E + "test_a_week_in_the_stores_that_sold_it"),
+    ("a plan is sized by what did sell", R, "for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get(\"sold\")) > 0)", "for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get(\"a_day\")) > 0)", LP + "test_a_season_that_is_over_reads_as_it_sold"),
+    ("the grid too", GR, "f[DAY] += rng.pace(", "f[DAY] += rng.a_day(", LP + "test_a_season_that_is_over_reads_as_it_sold"),
+    ("a shelf that stood empty is no slow item", R, "3 * had <= 2 * days else", "False else", LP + "test_a_store_that_ran_out_sold_faster_than_the_season_says"),
+    ("a day or two without it are not taken out", R, "3 * had <= 2 * days else", "had < days else", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("four sold say too little", R, "sold >= SOME and", "True and", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("a delivery sold in a day says too little", R, "had >= LEAST_DAYS and", "had and", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("a delivery goes by what will sell", DV, "x.get(\"color\") or \"\", rng.a_day)", "x.get(\"color\") or \"\")", XW + "test_a_store_whose_season_is_over_counts_for_nothing"),
+    ("its category too", DV, "+= rng.a_day(r, first, last) * 7", "+= rng.pace(r, first, last) * 7", XW + "test_a_store_whose_season_is_over_counts_for_nothing"),
+    ("a tool says what it is for", MF, "   \"says\": \"Your buying budget by category and month, and what is left of it\"\n", "   \"line\": {\"number_card\": \"PP RNG Goods to send\", \"text\": \"{0}\"}\n", M + "test_its_planning_screens_are_its_own"),
+    ("a level kept until a day says what will sell too", R, '("a_day", "a_day_from_sales")', '("a_day",)', LP + "test_what_a_delivery_goes_by_where_the_report_gives_no_figure"),
+    ("a launch is not the season", R, "max(had, days / MOST_TIMES)", "had", LP + "test_too_little_says_nothing_of_a_shelf_that_stood_empty"),
+    ("the empty days are left out once", OR, "rng.over_days if cut else rng.pace", "rng.pace", LP + "test_the_empty_days_after_a_sell_off_are_left_out_once"),
+    ("a store weighs what it sold, on the view", GR, "rng.over_days(r, first, last) * 7", "rng.pace(r, first, last) * 7", LP + "test_a_store_that_ran_out_weighs_what_it_sold"),
+    ("and in the send", H, "rng.over_days(r, first, last)", "rng.a_day(r, first, last)", LP + "test_a_store_that_ran_out_weighs_what_it_sold"),
+    ("and by the similar item", OR, "first, last, color, rng.over_days)", "first, last, color)", LP + "test_a_store_that_ran_out_weighs_what_it_sold"),
+    ("no level says why", R, 'hint = " What it starts like had ended', 'hint = hint and " What it starts like had ended', LP + "test_a_new_item_like_one_whose_season_is_over_says_why_it_gets_no_level"),
     # what leaves
     ("a row at zero is stopped too", R, "here = r and (has_level(r) or not no_longer_ordered(r))", "here = r and has_level(r)", E + "test_d_a_pack_that_leaves"),
     ("what the store still holds is stopped too", R, 'or not r and (num(h.get("in_stock")) or num(h.get("on_order")))', "", C + "test_what_a_store_still_holds_with_no_level_is_stopped_too"),
@@ -199,7 +216,8 @@ CANARIES = [
     ("a store with nothing to read gets no e-mail", S, ' if told or x["part"] != 1 else ""})', "})", C + "test_a_store_that_never_had_a_dropped_style_gets_no_e_mail"),
     ("the store reads what is on order", H, 'rng.num(b.get("ordered_qty")) + rng.num(b.get("indented_qty"))', "0.0", C + "test_the_store_reads_each_day_and_what_is_there"),
     ("many sentences fit the field", R, "lines[:most]) + (f", "lines) + (f", C + "test_many_things_to_look_at_fit_the_field"),
-    ("an item in its first weeks counts in a week's sales", R, '    return num(line.get("sold")) / (', '    return 0 * num(line.get("sold")) / (', E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
+    ("an item in its first weeks counts in a week's sales", R, "    return num(line.get(\"sold\")) / days_here(", "    return 0 * num(line.get(\"sold\")) / days_here(", E + "test_c_a_store_stocked_three_weeks_ago_whose_items_have_levels"),
+    ("and in what a delivery is shared by", R, "return over_days(line, first, last) if said_ is None", "return 0 if said_ is None", LP + "test_what_a_delivery_goes_by_where_the_report_gives_no_figure"),
     ("a season's leftovers are warned of", R, "(left := {p[\"store\"] for p in start if p.get(\"returns\")", "(left := {p[\"store\"] for p in () if p.get(\"returns\")", C + "test_a_season_that_returns_with_some_left_is_warned_of_the_reports_offer"),
     ("the notices of a change taken back go", S, "        for job in (self.taken_back, self.canceled,", "        for job in (self.canceled,", C + "test_a_change_taken_back_and_one_rejected_edited_and_sent_again"),
     # only what is read back counts
@@ -263,7 +281,7 @@ CANARIES = [
     ("a corrected size is not marked too low", BY, "if i is None or i in self.typed or self.corrected(i):", "if i is None or i in self.typed:", BA + "test_a_size_out_from_week_two_in_one_store_of_three"),
     ("the record keeps the time in stock", BY, '"there": r.get("in_stock"), "of": r.get("days_of"), ', "", OC + "test_a_curve_that_was_kept_is_used_as_it_was_corrected"),
     ("a copy keeps the time in stock", BV, '"stores_dry", "in_stock", "days_of", "yours")', '"stores_dry", "yours")', VD + "test_a_share_typed_beside_it_and_a_copy_keep_the_days"),
-    ("the page reads the days the send reads", GR, '"first_here", "days_in_stock", "kept_until")', '"first_here", "kept_until")', VD + "test_the_view_shows_the_corrected_split_and_the_send_writes_it"),
+    ("the page reads the days the send reads", GR, '"first_here", "days_in_stock", "kept_until", "season_over")', '"first_here", "kept_until", "season_over")', VD + "test_the_view_shows_the_corrected_split_and_the_send_writes_it"),
     ("the approver is told what was corrected", BY, 'out.append("Corrected for the time out of stock: "', '("Corrected for the time out of stock: "', OC + "test_a_size_out_of_stock_for_half_the_time_counts_for_all_of_it"),
     ("the store that sells most is dealt first", BY, "key=lambda s: (-num(self.weeks.get(s)), s)", "key=lambda s: s", OD + "test_the_store_that_sells_most_is_dealt_first"),
     ("sizes stand in the retailer's own order", H, 'items.rank[(r["name"].casefold(), rng.fold(r.get("value")))] = int(rng.num(r.get("idx")))', "pass", OC + "test_letters_stand_in_the_retailers_own_order_and_a_waist_with_its_length"),
@@ -473,7 +491,7 @@ CANARIES = [
     ("a rule named on the form is filled in before what is typed over it", BV, 'elif was.get("share_rule") and not was.get("rule_filled") and set(x) & set(buy.OF_A_RULE):', "elif False:", SV + "test_a_rule_named_on_the_form_is_filled_in_with_what_is_typed_over_it"),
     ("neither figure stands behind an empty box", BU, 'a_store_gets: 0, share_total: 0 }; }', 'share_total: 0 }; }', J + "test_a_stores_quantity_becomes_the_clusters_total_and_back"),
     ("held back though every store orders it already", BY, " or ({w for p in joins if (w := self._supply(plan, line, p)[1])} if more else set())", "", SB + "test_what_is_held_back_is_bought_though_every_store_orders_the_item_already"),
-    ("by the similar color alone", OR, "{s: rng.week_at(like, s, items, report, first, last, color)", "{s: rng.week_at(like, s, items, report, first, last)", SH + "test_by_the_similar_color_alone_where_one_is_named"),
+    ("by the similar color alone", OR, "{s: rng.week_at(like, s, items, report, first, last, color, rng.over_days)", "{s: rng.week_at(like, s, items, report, first, last, \"\", rng.over_days)", SH + "test_by_the_similar_color_alone_where_one_is_named"),
     ("what it is shared by is kept as typed", BV, 'v = v if v in (buy.BY_CATEGORY, buy.BY_SIMILAR) else ""', 'v = ""', SV + "test_what_it_is_shared_by_is_typed_on_the_page"),
     ("the rule's own part held back", BU, "return rule ? rule[4] : r.held_back;", "return r.held_back;", J + "test_a_quantity_that_takes_a_rule_with_a_part_held_back_sends_what_it_sent"),
     ("a first plan is counted too", S, "plan, first_, site.options(lines)", "plan, first_, {} if start else site.options(lines)", "test_share_rule.OptionsTest.test_a_first_plan_is_counted_too"),

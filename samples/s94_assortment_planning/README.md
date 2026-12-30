@@ -182,6 +182,14 @@ The app's prefix is a setting (`RNG_PREFIX`); `tools/manifest/rename.py` makes y
 
 ## Versions
 
+### 0.14.0
+
+- **A season that is over keeps its pace.** *Range plan*, **Buy** and a range change showed the report's own figure a day. From release 27.1.0 that figure says what will sell from the last day on, 0 for a size whose season is over by then, so last summer's boots read slower than they sold and a first order in weeks of sales came out too small. A week is now what sold on the dates she picked, by the days; where the store was without the size for a third of those days or more, by the days it had some, and never more than three times the first figure (`rng.pace`). Under five sold, or a week in stock, says too little for that. Where a clearance is left out of the week, the empty days after it are left out with it, once. **Read sales** on a cluster and a store's part of a shared total count every day alike (`rng.over_days`): a store that ran out weighs what it sold. *Send to stores* keeps the report's figure: a delivery goes by what will sell.
+- **A new item that starts like one whose season is over** gets no starting level from release 27.1.0. The change now says why, and what to do: compare with days that end while it still sold.
+- **What each tool is for.** *Planning* says in one sentence what each tool is for, and a sentence and the line beside it are also there in Spanish, French and Arabic.
+- *Range changes to approve: 1* where it read *1 range changes to approve*.
+- Nothing new to agree to. The page's kept readings are read again within a day, or at once with **Read again**.
+
 ### 0.13.1
 
 The service alone; the manifest stays at 0.13.0. **Fill** says *Weeks that run past ⟨month⟩ count last year's sales* only of a category that has planned sales, or that sold something last year and has nothing planned under it. The weeks go to every category shown, and two empty item groups made the page name the first month in place of the last. The line about a category that sold nothing asks for planned sales *of any you will sell*, not of each.

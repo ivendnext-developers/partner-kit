@@ -36,7 +36,7 @@ More: the [recipe](../../recipes/lost_sales.md).
 
 **Who needs a licence:** a Desk user for each person who uses it.
 
-**The customer sets:** the buyers and store managers (Stock Manager or Stock User, roles the site has), and a user permission on their own store for a store manager who should see only that store's lines. Then the service's consent and the button, on the app's card.
+**The customer sets:** the buyers and store managers (Stock User, with Stock Manager beside it where wanted: alone, it cannot choose a store on a site made new), and a user permission on their own store for a store manager who should see only that store's lines. Then the service's consent and the button, on the app's card.
 
 What the app's role may do, and no more:
 

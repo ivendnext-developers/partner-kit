@@ -41,6 +41,7 @@ DAYS = 90                      # the sales looked at, where the planner names no
 LEAD_TIME, ORDER_LASTS = 7, 28  # the report's own two numbers, where the site set none
 AHEAD = 2                      # days before the lead time: one for the night's draft, one for the buyer to send it
 RETRY_DAYS = 14
+LEAST_DAYS, SOME, MOST_TIMES = 7, 5, 3      # in stock for fewer days, or sold fewer: too little to say what a day sells while it is there; and a launch sells most in its first weeks
 PART = 1000                    # lines on one notice
 NAMED = 8                      # things named in one sentence; the count is whole
 SKEW_S = 300
@@ -169,12 +170,30 @@ def no_longer_ordered(line: dict | None) -> bool:
     return bool(line) and line.get("level_from_sales") is not None and not line.get("kept_until")
 
 
+def pace(line: dict, first: datetime.date, last: datetime.date) -> float:
+    """What an item sells a day while the store has it, on the dates a planner compares with: ``over_days``; or, where the store was
+    without it for a third of them or more, its sold over the days it had some, and never more than three times ``over_days``."""
+    had, sold, days = num(line.get("days_in_stock")), num(line.get("sold")), days_here(line, first, last)
+    return sold / (max(had, days / MOST_TIMES) if had >= LEAST_DAYS and sold >= SOME and 3 * had <= 2 * days else days)
+
+
+def over_days(line: dict, first: datetime.date, last: datetime.date) -> float:
+    """What it sold a day over those dates, each day counted alike, from the day it came. What a store weighs beside another, and what
+    ``buy.cleared`` gives a rate of. Never the report's ``a_day``: from release 27.1.0 that is what will sell from the last day on, 0
+    where a season is over by then."""
+    return num(line.get("sold")) / days_here(line, first, last)
+
+
+def days_here(line: dict, first: datetime.date, last: datetime.date) -> int:
+    """The days of those dates from the one it first came to the store."""
+    return (last - max(first, day(line.get("first_here")) or first)).days + 1
+
+
 def a_day(line: dict, first: datetime.date, last: datetime.date) -> float:
-    """A day's sales. The report gives none for an item in its first weeks at the store or one no longer ordered there: its
-    sold over the days since it came, by the report's own rule."""
-    if line.get("a_day") is not None:
-        return num(line["a_day"])
-    return num(line.get("sold")) / ((last - max(first, day(line.get("first_here")) or first)).days + 1)
+    """A day's sales from now on, to share out a delivery by. Of one no longer ordered there, or left as it was set until a day, the
+    report says it under a name of its own; of one in its first weeks at the store, not at all: ``over_days``."""
+    said_ = next((line[k] for k in ("a_day", "a_day_from_sales") if line.get(k) is not None), None)
+    return over_days(line, first, last) if said_ is None else num(said_)
 
 
 def ordered(line: dict | None) -> bool:
@@ -705,6 +724,8 @@ class Plan:
         for stores, sizes in groups.items():
             which = what if len(sizes) == len(kept) else f"{what}, {named(self.items.size_of(z) if line.get('color') else self.items.size_words(z) for z in sizes)}"
             hint = "" if line.get("similar_item") else " Name a similar item, or set its levels by hand."
+            if any((self.report.get(s, {}).get(z) or {}).get("season_over") for s in stores for z in self.items.opened(line.get("similar_item") or line["item"], line.get("similar_color") or "")):
+                hint = " What it starts like had ended its season by the last of the days compared: compare with days that end while it still sold, or set its levels by hand."
             out.append(f"{which}: no starting level in {many(len(stores), 'store')}. " + ("After the first order nothing reorders" if after else "Nothing will be ordered for") + f" {'it' if len(sizes) == 1 or which == what else 'them'} there.{hint}")
         return out
 
@@ -759,9 +780,9 @@ def wants_level(line: dict) -> bool:
     return bool(num(line.get("start_levels", 1))) if says in ("", AS_THE_CHANGE) else says == "Yes"
 
 
-def week_at(item: str, store: str, items: Items, report: dict, first: datetime.date, last: datetime.date, color: str = "") -> float:
-    """A week of an item's sales at one store, its sizes together."""
-    return 7 * sum(a_day(r, first, last) for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get("sold")) > 0)
+def week_at(item: str, store: str, items: Items, report: dict, first: datetime.date, last: datetime.date, color: str = "", rate=pace) -> float:
+    """A week of an item's sales at one store, its sizes together. ``rate``: ``over_days`` for a store's weight, ``a_day`` for what it will sell."""
+    return 7 * sum(rate(r, first, last) for z in items.opened(item, color) if (r := report.get(store, {}).get(z)) and num(r.get("sold")) > 0)
 
 
 def shown(item: str, stores, items: Items, report: dict, first: datetime.date, last: datetime.date, color: str = "") -> dict:
@@ -787,7 +808,7 @@ def store_week(lines: dict, since: datetime.date, last: datetime.date) -> dict:
     came = [day(r.get("first_here")) for r in got]
     first = min(came) if got and all(came) else None
     weeks = round(((last - first).days + 1) / 7) if first else 0
-    return {"sold": round(sum(num(r["sold"]) for r in got), 3), "a_week": round(sum(a_day(r, since, last) for r in got) * 7, 1), "first_stocked": first.isoformat() if first else None,
+    return {"sold": round(sum(num(r["sold"]) for r in got), 3), "a_week": round(sum(over_days(r, since, last) for r in got) * 7, 1), "first_stocked": first.isoformat() if first else None,
             "note": f"First stocked {many(max(1, weeks), 'week')} ago" if first else ""}
 
 

@@ -221,7 +221,7 @@
     var u = unit(x), box_ = put($("one")), off = !can(), body = put($("stores")), field = function (label, control) { var d = make("div", "ivn-field"), l = make("label", "ivn-label", label); control.id = "o-" + label.toLowerCase().replace(/[^a-z]+/g, "-"); l.htmlFor = control.id; d.appendChild(l); d.appendChild(control); box_.appendChild(d); }, turn = function (k, times) { return function (v) { var s = {}; s[k] = (v || 0) * times; set([x.name], s); }; };
     show("one", true); field("Send now", box(Math.floor(x.send_now / u), "Send now", turn("send_now", u), off)); if (g.items.length > 1) { field("Least a store", box(x.least ? cases("least", x.least, u) : null, "Least a store", turn("least", u), off)); field("Most a store", box(x.most ? cases("most", x.most, u) : null, "Most a store", turn("most", u), off)); }
     if (x.case_size > 1) { var l = make("label", "rng-tick"), i = make("input"); i.type = "checkbox"; i.checked = !!x.in_cases; i.disabled = off; i.addEventListener("change", function () { set([x.name], { in_cases: i.checked ? 1 : 0 }); }); l.appendChild(i); l.appendChild(make("span", "", "In whole cases of " + n(x.case_size))); box_.appendChild(l); }
-    heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, S.doc.share_by === "This category's weekly sales" ? "Of " + (category(g) || "the category") : "Of this item, its sizes together"], ["Has", 1], ["Coming", 1, "On order, asked for or on its way"], ["Gets", 1], ["Ends with", 1], ["What to know"]]);
+    heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, S.doc.share_by === "This category's weekly sales" ? "From now on, of " + (category(g) || "the category") : "From now on, of this item, its sizes together"], ["Has", 1], ["Coming", 1, "On order, asked for or on its way"], ["Gets", 1], ["Ends with", 1], ["What to know"]]);
     S.stores[x.name].forEach(function (s) {
       var tr = make("tr"), td = make("td"), g_ = make("td", "is-num"); td.appendChild(tickBox(s[STORE], !!s[TICKED], [x.name])); tr.appendChild(td); tr.appendChild(storeCell(s[STORE])); [s[WEEK], s[HAS] / u, s[COMING] / u].forEach(function (v) { tr.appendChild(make("td", "is-num", n(v))); }); g_.appendChild(gets(x, s)); tr.appendChild(g_);
       tr.appendChild(make("td", "is-num", n(s[ENDS] / u))); tr.appendChild(make("td", "ivn-muted", [s[NOTE], s[MOST] ? "Its maximum is " + n(s[MOST] / u) : ""].filter(Boolean).join(". "))); nothing(tr.lastChild, s[STORE], !s[TICKED]); body.appendChild(tr);
@@ -229,7 +229,7 @@
     foot(S.stores[x.name].length, u);
   }
   function allSizes(g) {
-    var body = put($("stores")), by = {}, order = [], names = g.items.map(function (x) { return x.name; }), week = S.doc.share_by === "This category's weekly sales" ? "Of " + (category(g) || "the category") : "Of this item, its sizes together"; show("one", false);
+    var body = put($("stores")), by = {}, order = [], names = g.items.map(function (x) { return x.name; }), week = S.doc.share_by === "This category's weekly sales" ? "From now on, of " + (category(g) || "the category") : "From now on, of this item, its sizes together"; show("one", false);
     g.items.forEach(function (x) { S.stores[x.name].forEach(function (s) { if (!by[s[STORE]]) { by[s[STORE]] = {}; order.push(s[STORE]); } by[s[STORE]][x.name] = s; }); }); order.sort();
     heads("store-heads", [["Send"], ["Store"], ["Sells a week", 1, week]].concat(g.items.map(function (x) { return [x.size || x.item, 1]; }), [["In all", 1], ["What to know"]]));
     order.forEach(function (name) {

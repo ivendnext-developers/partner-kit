@@ -382,7 +382,7 @@ class SendToStores:
                     out[s][about[i]] += rng.a_day(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
             return {s: {g: round(w, 3) for g, w in x.items()} for s, x in out.items()}
         options = {self.key(x): x for x in items}
-        return {s: {k: round(w, 3) for k, x in options.items() if (w := rng.week_at(x["style"], s, every, lines, first, last, x.get("color") or ""))} for s in stores}
+        return {s: {k: round(w, 3) for k, x in options.items() if (w := rng.week_at(x["style"], s, every, lines, first, last, x.get("color") or "", rng.a_day))} for s in stores}
 
     def stores_of(self, x: dict, ranged: dict, has: dict, weights: dict) -> list:
         """The stores of one item, with what a person ticked and typed before."""

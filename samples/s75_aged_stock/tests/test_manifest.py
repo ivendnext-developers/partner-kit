@@ -143,6 +143,11 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(len(r["message"]), 140)
 
     def test_the_planning_page_lists_every_stores_aged_stock_with_the_reviews_that_wait(self):
+        says = {s["name"]: s.pop("says", "") for s in self.m["planning_screens"]}
+        self.assertTrue(all(0 < len(says[s["name"]]) <= 75 for s in self.m["planning_screens"] if not s.get("set_up")))      # what its box says it is for
+        for t in self.m["translations"][1:]:                 # and in the languages the till speaks
+            self.assertEqual(set(t["words"]), {v for v in says.values() if v} | {s["line"]["text"] for s in self.m["planning_screens"] if s.get("line")}, t["language"])
+        self.assertEqual([t["language"] for t in self.m["translations"]], ["en", "es", "fr", "ar"])
         self.assertEqual(self.m["planning_screens"], [{"kind": "report", "name": "PP AGS All stores", "line": {
             "number_card": "PP AGS Reviews to approve", "text": "Reviews waiting for approval: {0}"}}])
         self.assertEqual([(c["name"], c["document_type"], c["function"], c["filters"]) for c in self.m["number_cards"]],
