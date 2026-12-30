@@ -12,7 +12,7 @@ A payment method's *Allowed in Returns* setting applies to every refund in the s
 
 - A return against a card sale: the card method and the store credit method offered, the others dimmed with *"Not for this sale: Refunded only by the methods your rules keep for this sale."*
 - None of the sale's methods offered at this till: *"This refund can't go ahead"* and the service's sentence.
-- A line coming back that was sold at a discount, with that rule on: *"This refund can't go ahead"* and *"Rain jacket was sold at a discount, so it is not refunded. Take it off the return."*
+- A line coming back that was sold at a discount, with that rule on: *"This refund can't go ahead"* and *"Rain jacket was sold at a discount, so it is not refunded. Take it off the return."* From release 27.1.0 a price typed below the list counts, and reads *"Rain jacket was sold below its list price …"*.
 - A refund from the first limit: a manager who is not the cashier signs in at the till.
 - A refund from the second limit: *"Needs a Refund approval in Desk: sale ACC-PSINV-2026-00042, amount 1,250.00 AED. Ask your manager."* Once the request is approved, the cashier tries again and the refund goes on.
 - Every sale: the payment screen as always.
@@ -55,9 +55,10 @@ A returned line (`qty_milli` below 0) tells you how it was sold:
 | a line discount, a coupon, or a discount off the whole sale (each line's share) | `discount_minor` below 0 |
 | a promotion | `promo_qty_milli` above 0, on the item bought at its full price too |
 | a pricing rule's free row | `is_free_item` 1 |
-| a price typed at the till, a pricing rule that sets a price, a lower price on the price list | `discount_minor` is 0. From release 27.1.0 the first two show in `list_minor`, the item's own list price: it is above `rate_minor` |
+| a price typed below the list at the till, or a pricing rule that sets a lower price | `discount_minor` is 0. From release 27.1.0 `list_minor`, the item's own list price, is above `rate_minor` |
+| a lower price on the price list itself | nothing: that is the item's list price |
 
-- **From release 27.1.0 compare `list_minor` with `rate_minor` too,** or a line whose price the cashier typed below the list is still refunded. A site on 26.12.0 sends no `list_minor`: a missing key is no discount. S51 reads the marks in the table alone: add this comparison to `refunds.py` in your copy.
+- **Compare `list_minor` with `rate_minor` too,** or a line whose price the cashier typed below the list is still refunded (`below_list` in `refunds.py`, since 1.1.2). A site on 26.12.0 sends no `list_minor`, so there such a line is still refunded: a missing key is no discount. An item with no list price reads the price it was sold at, so it is refunded at any typed price. On a line whose price a pricing rule set, the list price is read again at the return, for the day of the sale: if that price record was raised in place since, a line sold at the list reads below it.
 - **Name the item in the refusal,** so the cashier knows which line to take off.
 - **A return without its sale** has no sold line to read. Leave it to the till's own approval for such returns.
 - **An order or a layaway plan canceled before its goods were handed over** arrives as a return too. Pay it back: the customer has nothing to keep. A plan's channel is `layaway`. For `order`, read the sale that `return_of.invoice` names: its `transaction_mode` is *Order* for a cancel, *Delivery* for goods that were handed over.
