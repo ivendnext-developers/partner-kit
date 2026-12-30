@@ -21,6 +21,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 R, K, S, M = "test_rules.", "test_claims.", "test_service.", "test_manifest.ManifestTest."
 ONCE, THEN, AL = S + "CountedOnce.", S + "AsTheyStand.", S + "Allowance."
+SH, PR, PG = R + "ShareByProduct.", R + "Program.", S + "Program."
 CP, CL, SV = "copay.py", "claims.py", "service/app.py"
 
 CANARIES = [
@@ -258,7 +259,7 @@ CANARIES = [
      S + "Calls.test_a_bad_signature_an_old_one_and_a_wrong_route_secret_are_refused"),
     ("an old signature", SV, "abs((now or time.time()) - int(ts)) > SKEW_S", "False",
      S + "Calls.test_a_bad_signature_an_old_one_and_a_wrong_route_secret_are_refused"),
-    ("a route with no secret", SV, "            return [s for s in [self.secrets[route_key]] if s], self.shop",
+    ("a route with no secret", SV, "            return [s for s in [self.secrets[route_key]] if s], dict(self.shop)",
      "            return [self.secrets[route_key] or \"\"], self.shop", S + "Calls.test_a_route_whose_secret_is_not_set_refuses_every_call"),
     # the manifest
     ("members are never a till role's", "manifest.json", '"role": "PP ICP Claims Clerk",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,\n     "report": 1,\n     "export": 1,\n     "share": 0,\n     "print": 1,\n     "email": 0\n    },\n    {\n     "role": "PP ICP Integration",\n     "read": 1,\n     "write": 0,\n     "create": 0,\n     "delete": 0,\n     "report": 0,\n     "export": 0,\n     "share": 0,\n     "print": 0,\n     "email": 0\n    }\n   ]\n  },\n  {\n   "name": "PP ICP Claim Line"',
@@ -397,9 +398,9 @@ CANARIES = [
      THEN + "test_a_file_holds_so_many_claims_and_says_when_more_are_ready"),
     ("only those read are filed", SV, ' if c["name"] in taken]', "]",
      THEN + "test_a_file_holds_so_many_claims_and_says_when_more_are_ready"),
-    ("an older store's lines have no position", SV, "        except NoSuchField:     # a store on a manifest before", "        except KeyError:     # a store on a manifest before",
+    ("an older store's lines have no position", SV, "                except NoSuchField:\n                    if i == 2:", "                except KeyError:\n                    if i == 2:",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file"),
-    ("a slow read is no refusal", SV, "        except NoSuchField:     # a store on a manifest before", "        except ShopUnreadable:     # a store on a manifest before",
+    ("a slow read is no refusal", SV, "                except NoSuchField:\n                    if i == 2:", "                except ShopUnreadable:\n                    if i == 2:",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file"),
     ("a claim paid before it was sent again is Paid", SV, '            if int(c.get("resubmissions") or 0):\n                self.save', "            if False:\n                self.save",
      THEN + "test_a_claim_the_payer_paid_before_it_was_sent_again_is_left_out"),
@@ -409,7 +410,7 @@ CANARIES = [
      THEN + "test_a_press_cut_off_after_the_file_was_made_is_finished_by_the_next_and_no_claim_is_filed_twice"),
     ("a claim corrected after a rejection goes again", SV, ' and c.get("batch") != last["name"]]', "]",
      THEN + "test_a_claim_corrected_after_a_rejection_goes_in_a_second_file"),
-    ("the newest file is the one looked at", SV, 'order="creation desc"', "order=None",
+    ("the newest file is the one looked at", SV, 'order="creation desc")), {})', "order=None)), {})",
      THEN + "test_only_the_newest_file_is_looked_at"),
     ("the marking stops before the Desk does", SV, "            if time.monotonic() - t0 >= PRESS_BY:\n                return 1\n", "",
      THEN + "test_the_marking_stops_before_the_desk_does"),
@@ -450,7 +451,7 @@ CANARIES = [
     ("another payer's sales are its own", SV, ' or rec.get(DOOR["payer"]) != payer:', ":", AL + "test_every_plan_of_the_payer_counts_and_another_payers_does_not"),
     ("a record counts for the sale it names", SV, 'if (rec.get("sale_doctype"), rec.get("sale")) != (doctype, s["name"]) or rec', "if rec", AL + "test_a_record_that_names_another_sale_is_not_this_sales"),
     ("an invoice made in Desk counts", SV, "                           sorted(set(SALES.values())))", '                           ["POS Invoice"])', AL + "test_an_invoice_made_in_desk_and_its_credit_note_count"),
-    ("never counted on part of the sales", SV, '                raise ShopUnreadable("a sale\'s payer record did not come")', "                continue", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
+    ("never counted on part of the sales", SV, '                raise ShopUnreadable("a sale\'s payer record did not come")\n            if (', "                continue\n            if (", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
     ("the plan's row that did not come is no answer", SV, '            raise ShopUnreadable("the plan\'s allowance did not come")', "            return C.ZERO", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
     ("a plan without its allowance is no answer", SV, 'if not rows or "allowance" not in rows[0]:', "if not rows:", AL + "test_a_store_that_has_not_taken_the_update_keeps_its_payer"),
     ("a slow read is not a store without the field", SV, "        except NoSuchField:\n            return C.ZERO", "        except ShopUnreadable:\n            return C.ZERO", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
@@ -462,7 +463,7 @@ CANARIES = [
     ("who made a claim stays in the store", SV, 'CLAIM_FIELDS = [*K.FILE_HEAD, ', 'CLAIM_FIELDS = [*K.FILE_HEAD, "owner", ', S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("who entered a remittance stays in the store", SV, 'REMIT_FIELDS = ["name", ', 'REMIT_FIELDS = ["owner", "name", ', S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("a claim's lines are read with every field", SV, '*K.LINE_FIELDS, "returned_qty", "payer_back"]', '*K.LINE_FIELDS, "payer_back"]', M + "test_the_records_the_service_writes_back_are_read_with_every_field_of_their_lines"),
-    ("an older store's claim has no line position", SV, "        except NoSuchField:             # a store on a manifest before", "        except KeyError:             # a store on a manifest before",
+    ("an older store's claim has no line position", SV, "                except NoSuchField:\n                    if i == 2:", "                except KeyError:\n                    if i == 2:",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_bills_its_claim"),
     ("a line is never paid more than it costs", CP, "if floor[iv[0]] + unit <= out[iv[0]][1]]", "]", R + "LimitOverTheWholeSale.test_a_line_is_never_paid_more_than_it_costs"),
     ("a list loaded twice", "manifest.json", '   "kind": "unique_across",', '   "kind": "unique_in_rows",', M + "test_a_list_loaded_twice_enrols_nobody_twice"),
@@ -488,6 +489,37 @@ CANARIES = [
     ("a press with nothing done says so to nobody", SV, "            if done:  ", "            if True:  ", S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
     ("the failed sales are named", SV, 'Will be tried again: {some(failed)}."', 'Will be tried again: {len(failed)}."', S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
     ("the answer fits the Desk's window", SV, ' if bare else ""))[:280]}', ' if bare else ""))}', S + "Claims.test_the_longest_answer_fits_the_desks_window"),
+    # a share by product, and a patient program (0.8.0)
+    ("a row's own co-pay", CP, 'return D((row or {}).get("copay_percent")) or D(plan.get("copay_percent"))', 'return D(plan.get("copay_percent"))', SH + "test_each_line_has_its_own"),
+    ("no co-pay is a tick", CP, 'if int((row or {}).get("no_copay") or 0):\n        return ZERO', 'if False:\n        return ZERO', SH + "test_an_empty_one_is_the_plans_and_no_copay_is_none"),
+    ("each line keeps its own share", CP, "    if several:   ", "    if False:   ", SH + "test_each_line_has_its_own"),
+    ("a co-pay never passes its own line", CP, "min(own * (g * in_g / w_g if before else n * in_n / w_n), n * in_n / w_n)", "own * (g * in_g / w_g if before else n * in_n / w_n)",
+     SH + "test_a_copay_never_passes_its_own_line"),
+    ("the maximum co-pay over two shares", CP, "            copay = min(whole, cap)\n", "            pass\n", SH + "test_the_maximum_copay_takes_each_down_alike"),
+    ("a line with no co-pay costs not one cent", CP, "raw = [(i, weight[i] if own_shares else payer_total", "raw = [(i, weight[i] if False else payer_total",
+     SH + "test_a_line_with_no_copay_costs_the_customer_not_one_cent"),
+    ("a free unit has no co-pay", CP, "((f_n, f_g, ZERO), (n - f_n", "((f_n, f_g, own), (n - f_n", PR + "test_what_is_bought_pays_its_copay_and_the_free_one_none"),
+    ("a free unit has no extra-item pay", CP, "x = x * (cqty - free) / cqty if free else x", "x = x", PR + "test_what_is_bought_pays_its_copay_and_the_free_one_none"),
+    ("free units come after those bought", CP, 'owed = free * (held["bought"] // buy) - held["free"]', 'owed = free * (held["bought"] // buy)', PR + "test_counted_unit_by_unit_or_at_once_it_is_the_same"),
+    ("the most units of a customer", CP, "            cqty = min(cqty, left)\n", "            pass\n", PR + "test_the_most_units_of_a_customer"),
+    ("the most free units of a customer", CP, "over = max(free - left, ZERO) if left is not None else ZERO", "over = ZERO", PR + "test_where_the_customer_pays_what_they_buy_the_limit_counts_the_free_ones"),
+    ("the code fits the door", CP, 'if o[0]["free_qty"]) < FREE_LINES', 'if o[0]["free_qty"]) < 999', PR + "test_the_answers_code_names_the_free_units_and_fits_the_door"),
+    ("a pack bought with no payer counts", SV, "            elif date < since:\n                continue\n", "            else:\n                continue\n",
+     PG + "test_a_pack_bought_without_the_payer_counts_and_one_on_another_plan_does_not"),
+    ("another plan's pack does not", SV, 'or rec.get(DOOR["plan"]) != plan or', "or", PG + "test_a_pack_bought_without_the_payer_counts_and_one_on_another_plan_does_not"),
+    ("the count starts when the customer joined", SV, "elif date < since:", "elif False:", PG + "test_the_count_starts_when_the_customer_joined_and_a_renewal_goes_on"),
+    ("a till sale's posting is no second purchase", SV, 'not (desk and (int(r.get("is_consolidated") or 0) or r.get("line_pos_invoice")))', "True",
+     PG + "test_a_till_sales_own_posting_is_not_a_second_purchase"),
+    ("a return is taken off", SV, 'came = min(back.get(name, C.ZERO), n)', 'came = C.ZERO', PG + "test_what_comes_back_is_to_buy_or_to_be_given_again"),
+    ("a return without its receipt", SV, '                    out[r["line_item_code"]]["bought"] += units[r["line_name"]]\n', "                    pass\n",
+     PG + "test_a_return_without_its_receipt_is_a_unit_bought_less"),
+    ("the last so many days", SV, "paid if date > after else C.ZERO)", "paid)", PG + "test_the_most_units_of_a_customer_in_so_many_days"),
+    ("a count on part of the sales is no answer", SV, """                if not rec:                                         # never counted on part of the sales
+                    raise ShopUnreadable("a sale's payer record did not come")
+                if (rec.get("sale_doctype")""", """                if not rec:
+                    continue
+                if (rec.get("sale_doctype")""", PG + "test_a_count_that_cannot_be_read_is_no_answer"),
+    ("no patient is named without the tick", SV, 'if int(plan.get("name_patients") or 0):', "if True:", PG + "test_the_claim_and_the_sponsors_report_have_the_free_units"),
     ("a line past the limit is not covered", CP, "covered=cqty > 0,", "covered=True,",
      R + "LimitOverTheWholeSale.test_two_lots_take_the_limit_once"),
 ]

@@ -33,7 +33,7 @@ from fake_shop import FakeShop  # noqa: E402
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(SAMPLE)), "tools", "contracts"))
 from reading_point import ReadingPoint  # noqa: E402
 
-SECRETS = {k: f"s-{k}" for k in ("payer", "claims", "file", "remit", "ready", "settle", "billback")}
+SECRETS = {k: f"s-{k}" for k in ("payer", "claims", "file", "remit", "ready", "settle", "billback", "report")}
 NOW = time.mktime((2026, 10, 23, 12, 0, 0, 0, 0, -1))
 
 
@@ -707,6 +707,241 @@ def contract_errors(kind, answer):
     if contract is None:
         raise unittest.SkipTest("the contracts folder is missing from this copy of the kit")
     return contract._errors(SCHEMA["$defs"][kind], answer, SCHEMA)
+
+
+class Program(Base):
+    """A plan's patient program: after 2 packs bought, 1 free, counted from the customer's own booked sales. Each sale is asked of the
+    service, then booked as the till books it: on the payer with the answer it gave, or as an ordinary sale when it pays nothing."""
+
+    PACK = "PHD-AMOX-500"
+
+    def setUp(self):
+        super().setUp()
+        self.plan = self.shop.find("PP ICP Plan", "Generic Silver")
+        self.plan.update(covers="Every item", copay_percent=100, invoice_upper_limit=0, max_patient_amount=0, price_list=None, copay_order="After the discount",
+                         buy_units=2, free_units=1, patient_units=0, patient_days=0)
+        self.shop.find("PP ICP Formulary", self.plan["formulary"])["rows"] = []
+        self.shop.find("PP ICP Member", "m1")["creation"] = "2026-01-01 09:00:00"
+        self.n = 0
+
+    def ask(self, *lines, day="2026-10-23", **kw):
+        """Each line (item, units, conversion factor) at 100.00 a unit: the door's answer."""
+        code, out = self.coverage(date=day, price_list="", lines=[
+            {"line_id": f"L{i}", "item_code": c, "qty": q / cf, "conversion_factor": cf, "amount": q * 100} for i, (c, q, cf) in enumerate(lines, 1)], **kw)
+        self.assertEqual(code, 200, out)
+        self.assertEqual(contract_errors("coverage_answer", out), [], out) if contract else None
+        return out
+
+    def ring(self, *lines, day="2026-10-23", payer=True, doctype="POS Invoice", **kw):
+        """Ask (``payer``), then book. (the sale's name, what the customer paid)."""
+        lines = [l if isinstance(l, tuple) else (self.PACK, l, 1) for l in lines]
+        out = self.ask(*lines, day=day) if payer else {"answer": "no_cover"}
+        self.n += 1
+        name, said = f"S{self.n}", {l["line_id"]: l for l in out.get("lines", [])}
+        items = [{"name": f"{name}-{i}", "item_code": c, "qty": q / cf, "conversion_factor": cf, "uom": "Nos", "amount": q * 100,
+                  "payer_share": said.get(f"L{i}", {}).get("payer_share_minor", 0) / 100, "patient_share": said.get(f"L{i}", {}).get("patient_share_minor", 0) / 100,
+                  "payer_covered_qty": said.get(f"L{i}", {}).get("covered_qty")} for i, (c, q, cf) in enumerate(lines, 1)]
+        if out["answer"] == "cover":
+            self.shop.book(name, items, doctype=doctype, posting_date=day, **kw)
+            self.shop.record_of(name, doctype)["answer"] = json.dumps(out)
+        else:
+            self.shop.add(doctype, name=name, docstatus=1, customer="C1", posting_date=day, is_return=0, **{app.LINK: None},
+                          items=[{"idx": i, **{k: v for k, v in it.items() if "pay" not in k and k != "patient_share"}} for i, it in enumerate(items, 1)], **kw)
+        return name, sum(q for _, q, _ in lines) * 100 - out.get("totals", {}).get("payer_share_minor", 0) / 100
+
+    def back(self, sale, units, line=1, day="2026-10-23", doctype="POS Invoice"):
+        self.n += 1
+        doc = self.shop.find(doctype, sale)
+        row = doc["items"][line - 1]
+        self.shop.add(doctype, name=f"R{self.n}", docstatus=1, customer="C1", posting_date=day, is_return=1, **{app.LINK: doc.get(app.LINK) and "PR-of-the-return"},
+                      items=[{"idx": 1, "name": f"R{self.n}-1", "item_code": row["item_code"], "qty": -units, "conversion_factor": 1, "amount": -units * 100,
+                              "sales_invoice_item" if doctype == "Sales Invoice" else "pos_invoice_item": row["name"]}])
+        if doc.get(app.LINK):
+            self.shop.add(app.RECORD, name="PR-of-the-return", sale_doctype=doctype, sale=f"R{self.n}", plan="Generic Silver", journal="J", answer=None)
+
+    def held(self, item=PACK, day="2026-10-23", days=0):
+        h = self.svc.held(self.svc.shop, "Generic Silver", "C1", {item}, day, days)[item]
+        return tuple(int(h[k]) if h[k] == int(h[k]) else h[k] for k in ("bought", "free", "used"))
+
+    def test_the_third_purchase_is_free_and_the_customer_paid_the_first_two(self):
+        self.assertEqual([self.ring(1)[1] for _ in range(7)], [100, 100, 0, 100, 100, 0, 100])
+        self.assertEqual(self.held(), (5, 2, 2))
+
+    def test_a_pack_bought_without_the_payer_counts_and_one_on_another_plan_does_not(self):
+        self.ring(1, payer=False)
+        self.ring(1, payer=False, doctype="Sales Invoice")
+        self.assertEqual(self.held(), (2, 0, 0))
+        self.shop.book("other", [{"name": "o1", "item_code": self.PACK, "qty": 2, "amount": 200, "payer_share": "160"}], payer_plan="Generic Gold")
+        self.assertEqual(self.held(), (2, 0, 0))
+        self.assertEqual(self.ask((self.PACK, 1, 1))["totals"]["payer_share_minor"], 10000)
+
+    def test_a_till_sales_own_posting_is_not_a_second_purchase(self):
+        self.ring(1, payer=False)
+        row = {"idx": 1, "item_code": self.PACK, "qty": 1, "conversion_factor": 1, "amount": 100}
+        self.shop.add("Sales Invoice", name="posted", docstatus=1, customer="C1", posting_date="2026-10-23", items=[dict(row, name="p1", pos_invoice="S1")])
+        self.shop.add("Sales Invoice", name="rolled", docstatus=1, customer="C1", posting_date="2026-10-23", is_consolidated=1, items=[dict(row, name="p2")])
+        self.assertEqual(self.held(), (1, 0, 0))
+
+    def test_a_cancelled_sale_a_gift_and_another_customers_do_not_count(self):
+        for more in ({"docstatus": 2}, {"docstatus": 0}, {"customer": "C2"}):
+            self.shop.add("POS Invoice", **dict({"name": f"x{more}", "docstatus": 1, "customer": "C1", "posting_date": "2026-10-23",
+                                                 "items": [{"idx": 1, "name": f"x1{more}", "item_code": self.PACK, "qty": 5, "amount": 500}]}, **more))
+        self.shop.add("POS Invoice", name="gift", docstatus=1, customer="C1", posting_date="2026-10-23", items=[{"idx": 1, "name": "g1", "item_code": self.PACK, "qty": 1, "amount": 0}])
+        self.assertEqual(self.held(), (0, 0, 0))
+
+    def test_the_count_starts_when_the_customer_joined_and_a_renewal_goes_on(self):
+        self.ring(1, day="2025-12-30", payer=False)
+        self.ring(1, day="2026-02-01", payer=False)
+        self.assertEqual(self.held(), (1, 0, 0))
+        m = self.shop.find("PP ICP Member", "m1")
+        m["valid_from"] = None                                                  # no day typed: the day they were enrolled
+        self.assertEqual(self.held(), (1, 0, 0))
+        m["valid_from"], m["creation"] = "2026-06-01", "2026-05-30 09:00:00"
+        self.assertEqual(self.held(), (0, 0, 0))
+        self.shop.add("PP ICP Member", name="m0", customer="C1", plan="Generic Silver", active=0, valid_from="2026-01-01", valid_to="2026-05-31", creation="2026-01-01 09:00:00")
+        self.assertEqual(self.held(), (1, 0, 0))
+
+    def test_what_comes_back_is_to_buy_or_to_be_given_again(self):
+        first, _ = self.ring(1)
+        self.ring(1)
+        third, paid = self.ring(1)
+        self.assertEqual((paid, self.held()), (0, (2, 1, 1)))
+        self.back(third, 1)                                                     # the free one: owed again
+        self.assertEqual((self.held(), self.ring(1)[1]), ((2, 0, 0), 0))
+        self.back(first, 1)                                                     # one of the two bought: one free for one bought, so two more to buy before the next
+        self.assertEqual(self.held(), (1, 1, 1))
+        self.assertEqual([self.ring(1)[1] for _ in range(4)], [100, 100, 100, 0])
+
+    def test_part_of_a_line_that_comes_back_is_whole_units(self):
+        sale, paid = self.ring(3)
+        self.assertEqual((paid, self.held()), (200, (2, 1, 1)))
+        for n, held in ((1, (1, 1, 1)), (1, (1, 0, 0)), (1, (0, 0, 0))):
+            self.back(sale, n)
+            self.assertEqual(self.held(), held)
+
+    def test_a_return_without_its_receipt_is_a_unit_bought_less(self):
+        self.ring(2, payer=False)
+        self.shop.add("POS Invoice", name="blind", docstatus=1, customer="C1", posting_date="2026-10-23", is_return=1,
+                      items=[{"idx": 1, "name": "b1", "item_code": self.PACK, "qty": -1, "conversion_factor": 1, "amount": -100}])
+        self.assertEqual(self.held(), (1, 0, 0))
+
+    def test_terms_changed_since_never_count_a_free_pack_again(self):
+        for _ in range(3):
+            self.ring(1)
+        self.plan.update(buy_units=1)                                           # 2 bought, 1 had free: one more is owed now
+        self.assertEqual([self.ring(1)[1] for _ in range(3)], [0, 100, 0])
+
+    def test_a_box_counts_its_packs_and_two_lines_count_on(self):
+        self.assertEqual(self.ring((self.PACK, 6, 3))[1], 400)
+        self.assertEqual(self.held(), (4, 2, 2))
+        self.assertEqual(self.ring((self.PACK, 1, 1), ("PHD-PARA-500", 1, 1), (self.PACK, 2, 1))[1], 300)
+        self.assertEqual((self.held(), self.held("PHD-PARA-500")), ((6, 3, 3), (1, 0, 0)))
+
+    def test_the_most_units_of_a_customer_in_so_many_days(self):
+        self.plan.update(copay_percent=20, buy_units=0, free_units=0, patient_units=9, patient_days=30)
+        self.ring(2, day="2026-09-23")                                          # 30 days before: out of the last 30
+        self.ring(2, day="2026-09-24")
+        self.plan["patient_units"] = 3
+        self.assertEqual((self.held(days=30)[2], self.held()[2]), (2, 4))
+        out = self.ask((self.PACK, 2, 1))
+        self.assertEqual((out["totals"]["payer_share_minor"], out["lines"][0]["covered_qty"], out["lines"][0]["reason"]), (8000, 1, "over_limit"))
+        self.ring(2)
+        self.assertEqual(self.ask((self.PACK, 1, 1))["message"], "Generic Silver covers 3 of PHD-AMOX-500 for one customer in 30 days: the customer pays the rest.")
+        self.plan.update(patient_days=0)
+        self.assertEqual(self.ask((self.PACK, 1, 1))["answer"], "no_cover")
+
+    def test_a_sale_whose_day_closing_was_cancelled_is_not_counted(self):
+        self.ring(1), self.ring(1)
+        third, _ = self.ring(1)
+        self.shop.record_of(third)[app.DOOR["journal"]] = None
+        self.assertEqual(self.held(), (2, 0, 0))
+
+    def test_a_plan_with_no_program_reads_no_sale_and_a_store_not_updated_keeps_its_payer(self):
+        self.plan.update(copay_percent=20, buy_units=0)                         # one number of the two is no program
+        self.shop.calls.clear()
+        self.assertEqual(self.ask((self.PACK, 1, 1))["totals"]["payer_share_minor"], 8000)
+        self.assertFalse([c for c in self.shop.calls if c[1] in ("POS Invoice", "Sales Invoice")])
+        read, new = self.shop.get_list, {"buy_units", "no_copay", "units"}
+
+        def older(url, key, doctype, fields, *a, **k):
+            if {f.split(" as ")[0].split(".")[-1] for f in fields} & new:
+                raise app.NoSuchField("the shop answered 417")
+            return read(url, key, doctype, fields, *a, **k)
+        self.shop.get_list = older
+        self.assertEqual(self.ask((self.PACK, 1, 1))["totals"]["payer_share_minor"], 8000)
+
+    def test_a_count_that_cannot_be_read_is_no_answer(self):
+        self.ring(1), self.ring(1), self.ring(1)
+        read = self.shop.get_list
+        for dt, field in (("PP ICP Plan", "buy_units"), ("PP ICP Member", "creation"), ("POS Invoice", "posting_date"), ("Sales Invoice", "posting_date"), (app.RECORD, "answer")):
+            def broken(url, key, doctype, fields, *a, dt=dt, field=field, **k):
+                if doctype == dt and field in fields:
+                    raise app.ShopUnreadable("TimeoutError: timed out")
+                return read(url, key, doctype, fields, *a, **k)
+            self.shop.get_list = broken
+            code, _ = self.coverage(price_list="", lines=[{"line_id": "L1", "item_code": self.PACK, "qty": 1, "amount": 100}])
+            self.assertEqual(code, 503, (dt, field))
+        self.shop.get_list = read
+        self.shop.rows(app.RECORD).clear()                                      # a record that did not come: never part of the count
+        self.assertEqual(self.coverage(price_list="", lines=[{"line_id": "L1", "item_code": self.PACK, "qty": 1, "amount": 100}])[0], 503)
+
+    def test_random_histories_give_what_a_card_of_stamps_gives(self):
+        """By hand: a card a customer, each unit bought or free; every return brings a whole line back."""
+        import random
+        rnd = random.Random(9)
+        for _ in range(25):
+            buy, gift = rnd.choice(((1, 1), (2, 1), (3, 2)))
+            self.shop.tables["POS Invoice"], self.shop.tables[app.RECORD] = [], []
+            self.plan.update(buy_units=buy, free_units=gift)
+            bought = free = 0
+            sold = []
+            for _ in range(14):
+                if sold and rnd.random() < .25:
+                    name, q, f = sold.pop(rnd.randrange(len(sold)))
+                    self.back(name, q)
+                    bought, free = bought - (q - f), free - f
+                    continue
+                q, f, pays = rnd.randint(1, 4), 0, rnd.random() < .8
+                for _ in range(q):
+                    if pays and free < bought // buy * gift:
+                        free, f = free + 1, f + 1
+                    else:
+                        bought += 1
+                name, paid = self.ring(q, payer=pays)
+                self.assertEqual(paid, (q - f) * 100)
+                sold.append((name, q, f))
+            self.assertEqual(self.held()[:2], (bought, free))
+
+    def test_the_claim_and_the_sponsors_report_have_the_free_units(self):
+        self.plan["copay_percent"] = 20
+        for q in (2, 1, 3):
+            self.ring(q)
+        self.assertEqual(self.call("/icp/press/claims", press("PP ICP Payer", "GEN-INS"), "claims")[0], 200)
+        claims = self.shop.rows("PP ICP Claim")
+        self.assertEqual([[(float(l["units"]), float(l["free_units"]), float(l["payer_share"])) for l in c["lines"]] for c in claims], [[(2, 0, 160)], [(1, 1, 100)], [(3, 1, 260)]])
+        code, out = self.call("/icp/press/report", press("PP ICP Plan", "Generic Silver"), "report")
+        self.assertEqual(code, 200)
+        self.assertIn("is made: 12 months of Generic Silver.", out["message"]["body"])
+        (rep,) = self.shop.rows("PP ICP Sponsor Report")
+        lines = rep["csv"].splitlines()
+        self.assertEqual((len(lines), lines[1], lines[-1]), (13, "2025-11,0,0,0,0.00", "2026-10,1,6,2,520.00"))
+        self.assertEqual([f["file_name"] for f in self.shop.rows("File")], [f"{rep['name']}.csv"])
+        self.assertNotIn("C1", rep["csv"])
+        self.plan["name_patients"] = 1
+        self.call("/icp/press/report", press("PP ICP Plan", "Generic Silver"), "report")
+        rep, files = self.shop.rows("PP ICP Sponsor Report")[-1], self.shop.rows("File")[1:]
+        self.assertEqual([f["file_name"] for f in files], [f"{rep['name']}.csv", f"{rep['name']}-patients.csv"])
+        self.assertNotIn("C1", rep["csv"])
+        self.assertEqual(files[1]["content"].splitlines()[1:], ["2026-10,C1,GEN-000123,6,2,520.00"])
+
+    def test_the_report_says_when_there_is_nothing_and_when_the_file_was_refused(self):
+        said = lambda: self.call("/icp/press/report", press("PP ICP Plan", "Generic Silver"), "report")[1]["message"]["body"]  # noqa: E731
+        self.assertEqual(said(), "No claim of Generic Silver in the last 12 months. Press Build claims first.")
+        self.ring(3)
+        self.call("/icp/press/claims", press("PP ICP Payer", "GEN-INS"), "claims")
+        insert = self.shop.insert
+        self.shop.insert = lambda u, k, dt, doc: (_ for _ in ()).throw(app.ShopUnreadable("417")) if dt == "File" else insert(u, k, dt, doc)
+        self.assertIn("Copy its file from The report (CSV).", said())
 
 
 class LostRight(Base):

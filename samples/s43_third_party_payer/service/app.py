@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S43 — *Third-party payer*: the payer service the POS app's payer door calls (``payer/1``), and six Desk buttons
+"""S43 — *Third-party payer*: the payer service the POS app's payer door calls (``payer/1``), and seven Desk buttons
 for the claims clerk (standard library only).
 
     POST /icp/payer            the payer door's two calls, ``covers`` and ``coverage`` (``payer/1``: the POS app's
@@ -15,6 +15,8 @@ for the claims clerk (standard library only).
     POST /icp/press/billback   Desk button *Bill to the customer* on a rejected or short-paid Claim (``desk_action/1``):
                                the payer door's ``payer_bill_back`` moves what the payer did not pay back to the
                                customer, on their own sale (payer.md §4c)
+    POST /icp/press/report     Desk button *Make the sponsor's report* on a Plan (``desk_action/1``): its claims of twelve months
+                               as patients, units, free units and amount by month (a CSV, also a private file)
     GET  /health               200 {"status": "ok"}
     POST /ivendnext/connect · /ivendnext/disconnect   many shops: the app template's handshake (shops.py)
 
@@ -26,7 +28,7 @@ integration key. ⚠ Members and claims are health data for a pharmacy: run it i
 Each route is checked with ITS OWN secret, the one the install made for that subscription (``<app>:sub:<key>``).
 
 ONE SHOP (env or an env file):
-    IVN_SECRET_<KEY>   each subscription's secret, for the keys PAYER, CLAIMS, FILE, REMIT, READY, SETTLE, BILLBACK (a route
+    IVN_SECRET_<KEY>   each subscription's secret, for the keys PAYER, CLAIMS, FILE, REMIT, READY, SETTLE, BILLBACK, REPORT (a route
                        without its secret refuses every call)
     IVN_SHOP_URL       the shop's address · IVN_SHOP_KEY  the app's integration user's key, "<api key>:<api secret>"
 MANY SHOPS: IVN_LIBRARY_APP (ivendnext_icp) with IVN_SHOPS_TABLE or IVN_SHOPS_FILE (tools/app_template/service/shops.py)
@@ -93,8 +95,9 @@ ROUTES = {"/icp/payer": ("payer", "payer"),
           "/icp/press/remit": ("remit", "desk_action"),
           "/icp/press/ready": ("ready", "desk_action"),
           "/icp/press/settle": ("settle", "desk_action"),
-          "/icp/press/billback": ("billback", "desk_action")}
-NOW = ("payer", "claims", "file", "remit", "ready", "settle", "billback")      # the subscriptions this version installs
+          "/icp/press/billback": ("billback", "desk_action"),
+          "/icp/press/report": ("report", "desk_action")}
+NOW = ("payer", "claims", "file", "remit", "ready", "settle", "billback", "report")      # the subscriptions this version installs
 DOOR_METHOD = "/api/method/ivendnext_mpos.api.v1.payer_bill_back"
 SAVE_METHOD = "/api/method/ivendnext_mpos.api.v1.bulk_update"
 DETAILS_METHOD = "/api/method/ivendnext_mpos.api.v1.get_item_details"
@@ -114,7 +117,7 @@ LINE_DETAILS, DOSE, FREQUENCY = "custom_pos_invoice_transaction_item_attribute",
 LINE_DETAIL = "POS Invoice Transaction Item Attribute"     # that table's record type
 # all that a claim takes from a sale; nothing else of it leaves the store (its customer's phone, e-mail and address)
 SALE_FIELDS = ["name", LINK, "is_return", "posting_date", "set_warehouse", "customer"]
-ITEM_FIELDS = ["idx", "name", "item_code", "barcode", "qty", "uom", "warehouse", "pos_invoice_item"]
+ITEM_FIELDS = ["idx", "name", "item_code", "barcode", "qty", "uom", "conversion_factor", "warehouse", "pos_invoice_item"]
 DETAIL_FIELDS = ["row_no_ref", "transaction_item_attribute", "attribute_value"]
 # and of the records behind it: each is asked for by its fields, so who made it (a person's sign-in name) stays in the store
 PAYER_FIELDS = ["name", "title", "customer", "active", "valid_from", "valid_to", "needs_member_number", "needs_card_serial",
@@ -123,13 +126,20 @@ FIELDS_OF_PLAN = ["name", "title", "payer", "active", "valid_from", "valid_to", 
                "invoice_upper_limit", "max_patient_amount", "discount_order", "copay_order", "no_partial_refund", "promotions_apply"]
 COVER_FIELDS = ["name", "customer", "plan", "active", "valid_from", "valid_to"]         # a member, as a press of *Payer* reads it
 MEMBER_FIELDS = [*COVER_FIELDS, "payer", "member_number", "card_serial", "policy_number"]       # and as a claim does
-FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "max_qty"]
+FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "max_qty", "copay_percent", "no_copay"]
+PROGRAM_FIELDS = ["name", "buy_units", "free_units", "patient_units", "patient_days"]      # a plan's patient program
+# what a program's count reads of this customer's sales of the items on the sale (beside a Desk invoice's own marks)
+BOUGHT_SALES, BOUGHT_ITEMS = ["name", "posting_date", LINK], ["name", "idx", "item_code", "qty", "conversion_factor", "amount"]
+BOUGHT_RECORDS = ["name", "sale_doctype", "sale", DOOR["plan"], DOOR["journal"], "answer"]
 RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber", "prescriber_licence", "journal", "payer_customer", "member_label", "service")]
 RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
 # the app's own records that this service writes back, by every field it uses. A save clears a line's field that is sent without
 # its value, so a field you add to a claim's or a remittance's lines goes here too (test_manifest.py holds both lists).
 CLAIM_FIELDS = [*K.FILE_HEAD, "incomplete_reason", "rejection_reason", "billed_back"]
 CLAIM_LINES = ["idx", "name", *K.LINE_FIELDS, "returned_qty", "payer_back"]
+SINCE_080, SINCE_054 = {"units", "free_units", "copay_percent", "no_copay"}, {"line_no"}     # fields an older store does not have
+REPORT_LINES = ["idx", "qty", "units", "free_units", "payer_share", "payer_back"]        # what the sponsor's report reads of a claim's lines
+REPORT_MONTHS = 12
 REMIT_FIELDS = ["name", "payer", "status", "creation"]
 REMIT_LINES = ["idx", "name", "claim_ref", "paid", "rejected", "reason", "expected", "result"]
 # what the month's count reads of a payer sale and of its payer record
@@ -321,7 +331,7 @@ class Service:
 
     def caller(self, route_key, headers):
         if not self.app:
-            return [s for s in [self.secrets[route_key]] if s], self.shop
+            return [s for s in [self.secrets[route_key]] if s], dict(self.shop)        # one call's own: ``_newest`` notes on it
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{route_key}")]
@@ -338,11 +348,13 @@ class Service:
         return self.api.get_list(shop["url"], shop["key"], *a, **k)
 
     def _among(self, shop, doctype, fields, field, names, *more) -> list:
-        """``_list`` where ``field`` is one of ``names``, in as many reads as their length needs."""
+        """``_list`` where ``field`` (or a child table's: (its record type, its field)) is one of ``names``, in as many reads as
+        their length needs."""
         self._late()
-        rest = len(urllib.parse.urlencode({"fields": json.dumps(fields), "filters": json.dumps([[field, "in", []], *more])}))
+        at = [field] if isinstance(field, str) else [*field]
+        rest = len(urllib.parse.urlencode({"fields": json.dumps(fields), "filters": json.dumps([[*at, "in", []], *more])}))
         with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
-            got = list(pool.map(lambda some: self._list(shop, doctype, fields, [[field, "in", some], *more]),
+            got = list(pool.map(lambda some: self._list(shop, doctype, fields, [[*at, "in", some], *more]),
                                 parts(names, min(NAMES_BYTES, ADDRESS_MOST - rest))))
         return [r for rows in got for r in rows]
 
@@ -357,6 +369,19 @@ class Service:
             out[table] = sorted(({f: r.get(f"line_{f}") for f in of} for r in rows if r.get("line_idx")), key=lambda r: r["idx"])
         return out
 
+    @staticmethod
+    def _newest(shop, read, fields):
+        """``read`` with these fields, or without those that a store on an older manifest does not have. The call keeps what it
+        learned, and no other call does: the store may take the update meanwhile."""
+        for i, without in enumerate((set(), SINCE_080, SINCE_080 | SINCE_054)):
+            if i >= shop.get("older", 0):
+                try:
+                    return read([f for f in fields if f not in without])
+                except NoSuchField:
+                    if i == 2:
+                        raise
+                    shop["older"] = i + 1
+
     def payer(self, shop, name):
         return self._fields(shop, self.dt("Payer"), name, PAYER_FIELDS)
 
@@ -367,10 +392,7 @@ class Service:
         return self._fields(shop, self.dt("Member"), name, fields)
 
     def claim(self, shop, name):
-        try:
-            return self._fields(shop, self.dt("Claim"), name, CLAIM_FIELDS, "lines", CLAIM_LINES)
-        except NoSuchField:             # a store on a manifest before 0.5.4 has no line_no
-            return self._fields(shop, self.dt("Claim"), name, CLAIM_FIELDS, "lines", [f for f in CLAIM_LINES if f != "line_no"])
+        return self._newest(shop, lambda lines: self._fields(shop, self.dt("Claim"), name, CLAIM_FIELDS, "lines", lines), CLAIM_LINES)
 
     def remittance(self, shop, name):
         return self._fields(shop, self.dt("Remittance"), name, REMIT_FIELDS, "lines", REMIT_LINES)
@@ -442,10 +464,15 @@ class Service:
         if member and member.get("customer") != customer:
             member = None                                   # a member reference of another customer is no cover
         plan = self.plan(shop, (member or {}).get("plan"))
-        with ThreadPoolExecutor(max_workers=1) as pool:             # beside the reads of the split, which take longer
-            left = pool.submit(self.left, shop, plan, customer, body["date"], getattr(self.local, "t0", None)) if plan else None
+        t0, terms, held = getattr(self.local, "t0", None), {}, None
+        with ThreadPoolExecutor(max_workers=2) as pool:             # beside the reads of the split, which take longer
+            left = pool.submit(self.left, shop, plan, customer, body["date"], t0) if plan else None
+            program = pool.submit(self.program, shop, plan, customer, lines, body["date"], t0) if plan else None
             split = self.to_split(shop, body, plan, customer)
-        return C.door_coverage(body, split[0], member, *split[1:], left=left.result() if left else None)
+            if program:
+                terms, held = program.result()
+        return C.door_coverage(body, dict(split[0], **terms) if plan else None, member, *split[1:], left=left.result() if left else None,
+                               program=held)
 
     def to_split(self, shop, body, plan, customer) -> tuple:
         """What the split needs beside the sale and the member: the plan with its formulary, whether the customer is barred,
@@ -453,7 +480,8 @@ class Service:
         lines = body["lines"]
         payer = self.payer(shop, (plan or {}).get("payer"))
         if plan:
-            form = self._fields(shop, self.dt("Formulary"), plan.get("formulary"), ["name"], "rows", FORMULARY_FIELDS)
+            form = self._newest(shop, lambda rows: self._fields(shop, self.dt("Formulary"), plan.get("formulary"), ["name"], "rows", rows),
+                                FORMULARY_FIELDS)
             plan = dict(plan, formulary=(form or {}).get("rows") or [])
             if plan.get("price_list"):
                 plan["currency"] = (self._fields(shop, "Price List", plan["price_list"], ["currency"]) or {}).get("currency")
@@ -515,6 +543,83 @@ class Service:
                 share[ref] = share.get(ref, C.ZERO) + C.D(rec.get(DOOR["line_payer"]))
         return sum((max(v - back.get(ref, C.ZERO), C.ZERO) for ref, v in share.items()), C.ZERO)
 
+    def program(self, shop, plan, customer, lines, day, t0=None) -> tuple[dict, dict | None]:
+        """The plan's patient program, and what this customer holds of each item on the sale; ({}, None) when the plan has none,
+        and no sale is read. Read apart from the plan's other fields, as its allowance is (``allowance``)."""
+        self.local.t0 = t0
+        try:
+            rows = self._list(shop, self.dt("Plan"), PROGRAM_FIELDS, [["name", "=", plan["name"]]])
+        except NoSuchField:
+            return {}, None
+        if not rows or not set(PROGRAM_FIELDS) <= set(rows[0]):
+            raise ShopUnreadable("the plan's program did not come")
+        terms = {f: rows[0][f] for f in PROGRAM_FIELDS[1:]}
+        if not (C.D(terms["buy_units"]) > 0 and C.D(terms["free_units"]) > 0 or C.D(terms["patient_units"]) > 0):
+            return {}, None
+        codes = {str(l["item_code"]) for l in lines if l.get("item_code")}
+        return terms, self.held(shop, plan["name"], customer, codes, day, int(C.D(terms["patient_days"])))
+
+    def held(self, shop, plan, customer, codes, day, days) -> dict:
+        """{item: {bought, free, used}} in stock units, from this customer's own booked sales of these items, less what came back.
+        ``bought``: on this plan, or on a sale no payer paid part of since the customer joined (a pack paid in full has no payer
+        to name it). ``free``: what this plan gave, as its answer said, so terms changed since never count again. ``used``: what
+        this plan paid for in the last ``days`` days, today with them (0: ever). A sale on another plan counts nowhere."""
+        t0 = getattr(self.local, "t0", None)
+
+        def sales(doctype):
+            self.local.t0 = t0
+            desk = doctype == "Sales Invoice"           # a till sale's own posting is one too: it names the till's sale
+            own, of = [*BOUGHT_SALES, *["is_consolidated"] * desk], [*BOUGHT_ITEMS, *(["sales_invoice_item", "pos_invoice"] if desk else ["pos_invoice_item"])]
+            got = self._among(shop, doctype, [*own, *(f"items.{f} as line_{f}" for f in of)], (f"{doctype} Item", "item_code"), codes,
+                              ["customer", "=", customer], ["docstatus", "=", 1])
+            return [dict(r, doctype=doctype, sold=r.get("line_sales_invoice_item" if desk else "line_pos_invoice_item")) for r in got
+                    if r.get("line_name") and not (desk and (int(r.get("is_consolidated") or 0) or r.get("line_pos_invoice")))]
+
+        def joined():
+            self.local.t0 = t0
+            return self._list(shop, self.dt("Member"), ["name", "valid_from", "creation"], [["customer", "=", customer], ["plan", "=", plan]])
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            members, *got = [pool.submit(joined), *(pool.submit(sales, dt) for dt in sorted(set(SALES.values())))]
+            rows = [r for some in got for r in some.result()]
+            # a renewal is a new member: the first of them says when the customer joined
+            since = min((str(m.get("valid_from") or m["creation"])[:10] for m in members.result()), default=day)
+        recs = {r["name"]: r for r in self._among(shop, RECORD, BOUGHT_RECORDS, "name", {r[LINK] for r in rows if r.get(LINK)})}
+        after = (datetime.date.fromisoformat(day) - datetime.timedelta(days=min(days, 36500))).isoformat() if days > 0 else ""
+        out, sold = {c: {"bought": C.ZERO, "free": C.ZERO, "used": C.ZERO} for c in codes}, {}
+        units = {r["line_name"]: C.D(r["line_qty"]) * (C.D(r.get("line_conversion_factor")) or 1) for r in rows}
+        for r in rows:
+            n, date = units[r["line_name"]], str(r["posting_date"])
+            if n <= 0 or C.D(r.get("line_amount")) <= 0:            # a return's line, or a gift of the store's
+                continue
+            free = paid = C.ZERO
+            if r.get(LINK):
+                rec = recs.get(r[LINK])
+                if not rec:                                         # never counted on part of the sales
+                    raise ShopUnreadable("a sale's payer record did not come")
+                if (rec.get("sale_doctype"), rec.get("sale")) != (r["doctype"], r["name"]) or rec.get(DOOR["plan"]) != plan or not rec.get(DOOR["journal"]):
+                    continue                                        # as ``used`` reads them; and another plan's
+                said = json.loads(rec.get("answer") or "{}")
+                free = C.free_of(said.get("code")).get(r["line_idx"], C.ZERO)
+                line = next((l for l in said.get("lines") or [] if l.get("line_id") == f"L{r['line_idx']}"), {})
+                paid = round(C.D(line.get("covered_qty")) * (C.D(r.get("line_conversion_factor")) or 1), 6)
+            elif date < since:
+                continue
+            sold[r["line_name"]] = (r["line_item_code"], n, free, paid if date > after else C.ZERO)
+        back = {}
+        for r in rows:
+            if units[r["line_name"]] < 0:
+                if r["sold"] in sold:
+                    back[r["sold"]] = back.get(r["sold"], C.ZERO) - units[r["line_name"]]
+                elif not r["sold"] and str(r["posting_date"]) >= since:         # returned without its receipt: a unit bought less
+                    out[r["line_item_code"]]["bought"] += units[r["line_name"]]
+        for name, (item, n, free, paid) in sold.items():
+            came = min(back.get(name, C.ZERO), n)
+            given = C.give_back(free, n, came)
+            out[item]["free"] += free - given
+            out[item]["bought"] += n - free - (came - given)
+            out[item]["used"] += paid - C.give_back(paid, n, came)
+        return {c: {k: max(v, C.ZERO) for k, v in h.items()} for c, h in out.items()}
+
     def list_prices(self, shop, plan, lines, today, customer) -> dict:
         """{line_id: that line's price on the plan's list today, or None}: read from the list itself, never from the
         line. The plan pays a line whose price is above 0. Of an item's prices in force the engine takes one (``picks``), and
@@ -559,9 +664,9 @@ class Service:
         """The payer record a sale names (payer.md §4b), or {} for a sale no payer pays."""
         return self._fields(shop, RECORD, (doc or {}).get(LINK), RECORD_FIELDS, "lines", RECORD_LINES) or {}
 
-    def payer_sale(self, doc: dict, doctype: str, rec: dict) -> dict | None:
+    def payer_sale(self, doc: dict, doctype: str, rec: dict, free=None) -> dict | None:
         """The door's record of a sale (payer.md §4b), from the sale and its payer record, or None when no payer leg
-        was booked on it."""
+        was booked on it. ``free``: {a line's position: its free units}, a program's."""
         if not rec.get(DOOR["claim_ref"]) or not rec.get(DOOR["payer"]):
             return None
         if not int(doc.get("is_return") or 0) and not rec.get(DOOR["journal"]):
@@ -576,6 +681,8 @@ class Service:
         rows = [(it, by_line.get(it.get("idx") or i) or {}) for i, it in enumerate(doc.get("items") or [], 1)]
         lines = [{"line_id": it.get("name"), "line_no": it.get("idx") or i, "item_code": it.get("item_code"), "gtin": ln.get(DOOR["line_gtin"]) or it.get("barcode") or None,
                   "qty": ln.get(DOOR["line_qty"]) or it.get("qty"), "uom": it.get("uom"),
+                  "units": str(round(C.D(ln.get(DOOR["line_qty"]) or it.get("qty")) * (C.D(it.get("conversion_factor")) or 1), 6)),
+                  "free_units": str((free or {}).get(it.get("idx") or i, C.ZERO)),
                   "amount": str(C.D(ln.get(DOOR["line_payer"])) + C.D(ln.get(DOOR["line_patient"]))),
                   "payer_share": ln.get(DOOR["line_payer"]), "patient_share": ln.get(DOOR["line_patient"]),
                   "payer_back": ln.get(DOOR["line_back"]), "returned_line": it.get("pos_invoice_item")
@@ -602,7 +709,7 @@ class Service:
             events, page = got.get("events") or [], got.get("page")
             if not events:
                 break
-            done, payer_legs = [], self.payer_legs(shop, events)
+            done, payer_legs = [], self.payer_legs(shop, events, seen)
             for ev in events:
                 if time.monotonic() - t0 >= PRESS_BY:   # the Desk waits 10 s: what is not done waits for the next press
                     more = True
@@ -632,15 +739,19 @@ class Service:
                         + (f" Will be tried again: {some(failed)}." if failed else "")
                         + (f" Plan member gone, so no member number on the claim of {some(bare)}." if bare else ""))[:280]}
 
-    def payer_legs(self, shop, events) -> set:
+    def payer_legs(self, shop, events, seen=None) -> set:
         """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
-        chain's day is hundreds of sales and a handful on a payer, and only those are read further."""
-        out = set()
+        chain's day is hundreds of sales and a handful on a payer, and only those are read further. ``seen["free"]`` takes
+        the free units of those that a program gave some, by payer record."""
+        out, recs = set(), set()
         for doctype in sorted(set(SALES.values())):
             names = {ev.get("doc_name") for ev in events if SALES.get(ev.get("event")) == doctype
                      and ev.get("doc_type") == doctype and ev.get("doc_name")}
-            out |= {(doctype, r.get("name")) for r in self._among(shop, doctype, ["name", LINK], "name", names)
-                    if r.get(LINK)}
+            legs = [r for r in self._among(shop, doctype, ["name", LINK], "name", names) if r.get(LINK)]
+            out |= {(doctype, r.get("name")) for r in legs}
+            recs |= {r[LINK] for r in legs}
+        ({} if seen is None else seen)["free"] = {r["name"]: C.free_of(json.loads(r["answer"]).get("code")) for r in self._among(
+            shop, RECORD, ["name", "answer"], "name", recs, ["answer", "like", f"%{C.FREE}%"])}
         return out
 
     def sale(self, shop, doctype, name) -> dict:
@@ -696,7 +807,7 @@ class Service:
         """One sale or return on its claim: *made* (*bare* with no member number), *reduced*, or *-*. ``ours``: each payer to bill, and its
         customer record; ``seen``: what one press reads once."""
         doc = self.sale(shop, doctype, name)
-        sale = self.payer_sale(doc, doctype, self.record(shop, doc))
+        sale = self.payer_sale(doc, doctype, self.record(shop, doc), ((seen or {}).get("free") or {}).get(doc.get(LINK)))
         if not sale:
             return "-"
         claim = self.claim(shop, sale["claim_ref"]) if sale["is_return"] else None
@@ -797,16 +908,51 @@ class Service:
             "csv": text})
         bname = (batch.get("data") or {}).get("name")
         send = f"Download {bname}.csv from its attachments and send it to the payer."
-        try:        # the same text as a private file on the batch, so the clerk downloads it instead of copying it out
-            self.api.insert(shop["url"], shop["key"], "File", {
-                "file_name": f"{bname}.csv", "attached_to_doctype": self.dt("Claim Batch"), "attached_to_name": bname,
-                "is_private": 1, "content": text})
-        except ShopUnreadable:      # e.g. the site's allowed file types leave out csv: the batch's own field still holds it
+        if not self.attach(shop, "Claim Batch", bname, f"{bname}.csv", text):       # the batch's own field still holds it
             send = "Copy its file from The file (CSV) and send it to the payer."
         left = self.mark_sent(shop, claims, bname, t0)
         out_text += " More claims are ready: press again for the next file." if waiting and not left else ""
         return {"text": f"{len(claims)} claims in {bname}, {K.money(total)} to claim. {self.unmarked(left, bname) if left else send}{out_text}",
                 "batch": bname}
+
+    def attach(self, shop, kind, name, file, text) -> bool:
+        """The text as a private file on a record, so the clerk downloads it instead of copying it out; False where the store
+        refuses it (its allowed file types leave out csv)."""
+        try:
+            self.api.insert(shop["url"], shop["key"], "File", {"file_name": file, "attached_to_doctype": self.dt(kind),
+                                                               "attached_to_name": name, "is_private": 1, "content": text})
+        except ShopUnreadable:
+            return False
+        return True
+
+    def sponsor_report(self, shop, plan_name) -> dict:
+        """A plan's claims of the last twelve months, this one with them, by month: how many patients, units, free units and the
+        payer's amount, less what came back. No patient is named, unless the plan's own tick says the sponsor may see who they
+        are: a second file then has a row for each."""
+        plan = next(iter(self._list(shop, self.dt("Plan"), ["name", "payer", "name_patients"], [["name", "=", plan_name]])), None)
+        if not plan:
+            raise ValueError("no such plan")
+        year, month = map(int, self.today().split("-")[:2])
+        firsts = [datetime.date(year + (month - 1 - i) // 12, (month - 1 - i) % 12 + 1, 1).isoformat() for i in range(REPORT_MONTHS - 1, -2, -1)]
+
+        def read(span):
+            return self._list(shop, self.dt("Claim"), ["name", "sale_date", "customer", "member_number", *(f"lines.{f} as l_{f}" for f in REPORT_LINES)],
+                              [["plan", "=", plan_name], ["sale_date", ">=", span[0]], ["sale_date", "<", span[1]]])
+        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
+            rows = [r for some in pool.map(read, zip(firsts, firsts[1:])) for r in some]
+        found = K.by_month([r | {f: r.get(f"l_{f}") for f in REPORT_LINES} for r in rows])
+        if not found:
+            return {"text": f"No claim of {plan_name} in the last {REPORT_MONTHS} months. Press Build claims first.", "level": "warning"}
+        months = [f[:7] for f in firsts[:-1]]
+        text = K.sponsor_report(found, months)
+        name = (self.api.insert(shop["url"], shop["key"], self.dt("Sponsor Report"), {
+            "plan": plan_name, "payer": plan.get("payer"), "made_on": self.today(), "csv": text}).get("data") or {}).get("name")
+        sent = self.attach(shop, "Sponsor Report", name, f"{name}.csv", text)
+        if int(plan.get("name_patients") or 0):
+            sent = self.attach(shop, "Sponsor Report", name, f"{name}-patients.csv", K.sponsor_report(found, months, True)) and sent
+        return {"text": f"{name} is made: {REPORT_MONTHS} months of {plan_name}. " + (
+            "Open it under Sponsor reports to download its file." if sent else "Copy its file from The report (CSV).")
+            + " A sale counts once Build claims has made its claim."}
 
     @staticmethod
     def unmarked(left, batch) -> str:
@@ -829,21 +975,14 @@ class Service:
 
     def not_sent(self, shop, payer_name) -> list:
         """The payer's claims not sent yet, each with its lines, in one read (a row a line): a month is hundreds of claims."""
-        line = {f"l_{f}": f for f in ("idx", *K.LINE_FIELDS, "payer_back")}
-
-        def read():
-            return self._list(shop, self.dt("Claim"), [*K.FILE_HEAD, *(f"lines.{f} as {k}" for k, f in line.items())],
-                              [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]])
-        try:
-            rows = read()
-        except NoSuchField:     # a store on a manifest before 0.5.4 has no line_no; any other failure sends no file with other line numbers
-            del line["l_line_no"]
-            rows = read()
+        lines = ["idx", *(f for f in K.LINE_FIELDS if f not in ("units", "free_units")), "payer_back"]       # what the file takes of them
+        rows = self._newest(shop, lambda some: self._list(shop, self.dt("Claim"), [*K.FILE_HEAD, *(f"lines.{f} as l_{f}" for f in some)],
+                                                          [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]]), lines)
         out = {}
         for r in sorted(rows, key=lambda r: (str(r.get("creation")), r["name"], r.get("l_idx") or 0)):
             c = out.setdefault(r["name"], {f: r.get(f) for f in K.FILE_HEAD} | {"lines": []})
             if r.get("l_idx"):
-                c["lines"].append({f: r.get(k) for k, f in line.items()})
+                c["lines"].append({f: r[f"l_{f}"] for f in lines if f"l_{f}" in r})
         return list(out.values())
 
     def booked(self, shop, claims) -> tuple[set, list]:
@@ -1129,6 +1268,9 @@ class Service:
                 return 200, _message(self.make_file(shop, name)["text"])
             if route_key in ("ready", "settle"):
                 out = self.move_claim(shop, name, K.READY if route_key == "ready" else K.PAID)
+                return 200, _message(out["text"], out.get("level", "info"))
+            if route_key == "report":
+                out = self.sponsor_report(shop, name)
                 return 200, _message(out["text"], out.get("level", "info"))
             if route_key == "billback":
                 out = self.bill_back(shop, name)

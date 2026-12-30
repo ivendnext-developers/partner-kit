@@ -3,9 +3,9 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.7.0",
+ "version": "0.8.0",
  "publisher": "Partner Programme sample",
- "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
+ "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. On a plan with a patient program, it also reads that customer's sales of the items on the sale, with a payer or none: their numbers, dates, quantities and amounts. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
   "https://host.docker.internal:8142/icp/payer",
   "https://host.docker.internal:8142/icp/press/claims",
@@ -13,7 +13,8 @@
   "https://host.docker.internal:8142/icp/press/remit",
   "https://host.docker.internal:8142/icp/press/ready",
   "https://host.docker.internal:8142/icp/press/settle",
-  "https://host.docker.internal:8142/icp/press/billback"
+  "https://host.docker.internal:8142/icp/press/billback",
+  "https://host.docker.internal:8142/icp/press/report"
  ],
  "doctypes": [
   {
@@ -196,6 +197,20 @@
      "in_list_view": 1
     },
     {
+     "fieldname": "copay_percent",
+     "fieldtype": "Percent",
+     "label": "Co-pay %",
+     "in_list_view": 1,
+     "description": "0: the plan's own. Any other number is this row's, on every plan that uses this formulary."
+    },
+    {
+     "fieldname": "no_copay",
+     "fieldtype": "Check",
+     "label": "No co-pay",
+     "in_list_view": 1,
+     "description": "The customer pays no co-pay on this row, whatever the plan's is."
+    },
+    {
      "fieldname": "extra_pay",
      "fieldtype": "Currency",
      "label": "Extra-item pay a unit",
@@ -216,7 +231,7 @@
    "name": "PP ICP Formulary",
    "autoname": "field:title",
    "title_field": "title",
-   "description": "What a plan covers: rows by item or item group. An item's own row wins over its group's.",
+   "description": "What a plan covers: rows by item or item group. An item's own row wins over its group's. A group's row is for the items of that very group, not of the groups under it.",
    "fields": [
     {
      "fieldname": "title",
@@ -338,7 +353,7 @@
      "fieldtype": "Link",
      "label": "Formulary",
      "options": "PP ICP Formulary",
-     "depends_on": "eval:doc.covers=='Formulary items'"
+     "description": "What the plan covers, with each row's own co-pay and limits. On a plan that covers every item, its rows say what is different: another co-pay, a limit, or not covered."
     },
     {
      "fieldname": "rules_sec",
@@ -349,7 +364,7 @@
      "fieldname": "copay_percent",
      "fieldtype": "Percent",
      "label": "Co-pay %",
-     "description": "The customer's share of the covered amount inside the limit."
+     "description": "The customer's share of the covered amount inside the limit. A formulary row may carry its own."
     },
     {
      "fieldname": "invoice_upper_limit",
@@ -401,6 +416,50 @@
      "label": "The store's own promotions apply on this plan",
      "default": "1",
      "description": "Off: a sale on this plan takes the plan's price list without the store's promotions; a coupon or a staff discount the cashier chose still applies, and so can an old-style pricing rule."
+    },
+    {
+     "fieldname": "program_sec",
+     "fieldtype": "Section Break",
+     "label": "Patient program",
+     "description": "For a drug maker's program: free packs after so many bought, and a limit for each customer. Each item is counted by itself, in its stock unit, at all your stores."
+    },
+    {
+     "fieldname": "buy_units",
+     "fieldtype": "Int",
+     "label": "Units to buy",
+     "non_negative": 1,
+     "description": "0: no free units. Counted from the day the customer joined: what they bought of the item on this plan, or with no payer. Returns are taken off."
+    },
+    {
+     "fieldname": "free_units",
+     "fieldtype": "Int",
+     "label": "Units then free",
+     "non_negative": 1,
+     "description": "So many are free after every so many bought. The payer pays them whole, up to the plan's limits."
+    },
+    {
+     "fieldname": "cb3",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "patient_units",
+     "fieldtype": "Int",
+     "label": "Most units per customer",
+     "non_negative": 1,
+     "description": "0: no limit. The most units of one item this plan pays for, for one customer, in the days below. Units past it are the customer's."
+    },
+    {
+     "fieldname": "patient_days",
+     "fieldtype": "Int",
+     "label": "In how many days",
+     "non_negative": 1,
+     "description": "The last so many days, today with them. 0: ever."
+    },
+    {
+     "fieldname": "name_patients",
+     "fieldtype": "Check",
+     "label": "The sponsor may see who the patients are",
+     "description": "Off: the sponsor's report says only how many. On: it has a second file with each customer and member number. Tick it only when your patients have agreed to it."
     }
    ],
    "permissions": [
@@ -597,6 +656,20 @@
      "read_only": 1
     },
     {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Units paid",
+     "read_only": 1,
+     "description": "What the plan paid part of, in the item's stock unit."
+    },
+    {
+     "fieldname": "free_units",
+     "fieldtype": "Float",
+     "label": "Free units",
+     "read_only": 1,
+     "description": "Of them, what a patient program gave free."
+    },
+    {
      "fieldname": "amount",
      "fieldtype": "Currency",
      "label": "Amount",
@@ -682,6 +755,81 @@
      "label": "The file (CSV)",
      "read_only": 1,
      "description": "The file to send to the payer. Download it from this batch's attachments, or copy it from here."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Claims Clerk",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP ICP Sponsor Report",
+   "autoname": "format:SR-{YYYY}-{#####}",
+   "description": "A plan's last twelve months for its sponsor: patients, units, free units and amount by month.",
+   "fields": [
+    {
+     "fieldname": "plan",
+     "fieldtype": "Link",
+     "label": "Plan",
+     "options": "PP ICP Plan",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "payer",
+     "fieldtype": "Link",
+     "label": "Payer",
+     "options": "PP ICP Payer",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "made_on",
+     "fieldtype": "Date",
+     "label": "Made on",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "csv",
+     "fieldtype": "Long Text",
+     "label": "The report (CSV)",
+     "read_only": 1,
+     "description": "The report to send to the sponsor. Download it from this record's attachments, or copy it from here."
     }
    ],
    "permissions": [
@@ -1161,6 +1309,12 @@
    "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
   },
   {
+   "doc_type": "PP ICP Sponsor Report",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
+  },
+  {
    "doc_type": "PP ICP Claim",
    "property": "documentation",
    "property_type": "Data",
@@ -1258,6 +1412,13 @@
    "label": "Bill to the customer",
    "endpoint_url": "https://host.docker.internal:8142/icp/press/billback",
    "timeout_seconds": 10
+  },
+  {
+   "key": "report",
+   "point": "desk_action",
+   "label": "Make the sponsor's report",
+   "endpoint_url": "https://host.docker.internal:8142/icp/press/report",
+   "timeout_seconds": 10
   }
  ],
  "desk_actions": [
@@ -1338,6 +1499,19 @@
    "on_submitted": 0,
    "send_fields": "name",
    "confirm_text": "Bill what the payer did not pay to the customer, on their own sale?"
+  },
+  {
+   "record_type": "PP ICP Plan",
+   "label": "Make the sponsor's report",
+   "placement": "form",
+   "service": "report",
+   "roles": [
+    "PP ICP Claims Clerk"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "confirm_text": "Make a report of this plan's last twelve months for its sponsor?"
   }
  ],
  "reports": [
@@ -1503,7 +1677,8 @@
     "PP ICP Claims by status": "Claims by status",
     "PP ICP Claims Clerk": "Claims clerk",
     "PP ICP Member Import": "Plan member import",
-    "PP ICP": "Third-party payer"
+    "PP ICP": "Third-party payer",
+    "PP ICP Sponsor Report": "Sponsor report"
    }
   }
  ]

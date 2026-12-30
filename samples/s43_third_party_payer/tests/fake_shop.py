@@ -1,6 +1,6 @@
 """A stand-in shop for S43's service tests: the records the service reads and writes behind the same calls as
 ``service/app.py``'s ``ShopApi`` (``get_list``, ``insert``, ``update``, ``feed``, ``line_price``, ``bill_back``). Filters
-are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=" | "is", value]``, or the same after a child table; a
+are the shapes the service sends: ``[field, "=" | "in" | "!=" | "like" | ">=" | "<" | "is", value]``, or the same after a child table; a
 blank in an ``in`` list also finds a field never set, as the store's read does. ``sent`` keeps every row a list read answered. An insert whose name exists answers the shop's
 duplicate, and a claim that links a record the store does not have is refused, as is an empty list of events done. ``fail`` makes every call raise ``ShopUnreadable`` (a shop that is down); ``door`` False makes
 ``bill_back`` answer as a POS app with no payer door; ``refuse`` makes the door refuse it in those words; ``release`` is
@@ -15,7 +15,7 @@ import app
 import dataset
 
 P = "PP ICP"
-TABLES = {app.LINE_DETAIL: app.LINE_DETAILS}        # a child record type → the field that holds it, where it is not ``lines``
+TABLES = {app.LINE_DETAIL: app.LINE_DETAILS, "POS Invoice Item": "items", "Sales Invoice Item": "items"}        # a child record type → the field that holds it, where it is not ``lines``
 # the tests' short names → the payer record's (header) and its lines' own names
 SHORT = {"payer_code": app.DOOR["payer"], "payer_plan": app.DOOR["plan"], "payer_member": app.DOOR["member"],
          "payer_claim_ref": app.DOOR["claim_ref"], "payer_prescription": app.DOOR["prescription"],
@@ -66,10 +66,10 @@ class FakeShop:
                     return False
                 continue
             have = r.get(f)
-            if op not in ("=", "in", "!=", "like", ">=") and (op != "is" or v not in ("set", "not set")):
+            if op not in ("=", "in", "!=", "like", ">=", "<") and (op != "is" or v not in ("set", "not set")):
                 raise AssertionError(f"a filter this stand-in does not know: {op} {v}")
             if (op == "=" and have != v) or (op == "in" and (have or "") not in v) or (op == "is" and bool(have) != (v == "set")) or (op == "!=" and have == v) or \
-                    (op == "like" and v.strip("%") not in (have or "")) or (op == ">=" and v and (have or "") < v):
+                    (op == "like" and v.strip("%") not in (have or "")) or (op == ">=" and v and (have or "") < v) or (op == "<" and (have or "") >= v):
                 return False
         return True
 

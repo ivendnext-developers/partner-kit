@@ -1,4 +1,4 @@
-"""S43's manifest passes the kit's checker; it installs the payer door's subscription, the claims clerk's six Desk
+"""S43's manifest passes the kit's checker; it installs the payer door's subscription, the claims clerk's seven Desk
 buttons (Bill to the customer among them), the records, the barred tick on Customer and the reports; members and claims
 are read by the claims clerk and the service only, never a till role; the record types and fields are the ones the
 service reads and writes."""
@@ -32,16 +32,16 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(validate.validate(MANIFEST), [])
         self.assertEqual(validate.warnings(MANIFEST), [])
 
-    def test_the_payer_door_s_subscription_and_six_desk_buttons(self):
+    def test_the_payer_door_s_subscription_and_seven_desk_buttons(self):
         subs = {s["key"]: s for s in MANIFEST["extension_subscriptions"]}
         self.assertEqual({k: s["point"] for k, s in subs.items()},
                          {"payer": "payer", **{k: "desk_action" for k in ("claims", "file", "remit", "ready", "settle",
-                                                                           "billback")}})
+                                                                           "billback", "report")}})
         self.assertEqual(sorted(app.NOW), sorted(subs))
         for s in subs.values():
             self.assertEqual(app.ROUTES[s["endpoint_url"].split("8142", 1)[1]][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
-        self.assertEqual(MANIFEST["version"], "0.7.0")
+        self.assertEqual(MANIFEST["version"], "0.8.0")
         self.assertEqual(next(t["words"] for t in MANIFEST["translations"] if t["language"] == "en")[P], MANIFEST["title"])   # the menu's heading
 
     def test_the_payer_service_carries_only_settings_the_door_takes_and_never_a_clearing_mode(self):
@@ -55,7 +55,7 @@ class ManifestTest(unittest.TestCase):
                          (f"{P} Claim", "form", [f"{P} Claims Clerk"]))
 
     def test_members_and_claims_are_never_a_till_roles(self):
-        for dt in (f"{P} Member", f"{P} Claim", f"{P} Claim Batch", f"{P} Remittance"):
+        for dt in (f"{P} Member", f"{P} Claim", f"{P} Claim Batch", f"{P} Remittance", f"{P} Sponsor Report"):
             self.assertEqual(roles(dt), {"System Manager", f"{P} Claims Clerk", f"{P} Integration"}, dt)
 
     def test_the_role_rights_are_the_services_reads_and_the_clerks_customer_list(self):
@@ -136,7 +136,7 @@ class ManifestTest(unittest.TestCase):
                          "valid_to", "active"} <= fields(f"{P} Member"))
         self.assertTrue({"claim_ref", "status", "payer_share", "received", "billed_back", "batch", "returns",
                          "rejection_reason", "lines", "submitted_on", "incomplete_reason"} <= fields(f"{P} Claim"))
-        self.assertTrue({"item_code", "item_group", "covered", "extra_pay", "max_qty"}
+        self.assertTrue(set(app.FORMULARY_FIELDS) - {"idx"}
                         <= fields(f"{P} Formulary Item"))
         self.assertTrue({"claim_ref", "paid", "rejected", "reason", "expected", "result"}
                         <= fields(f"{P} Remittance Line"))
@@ -154,6 +154,25 @@ class ManifestTest(unittest.TestCase):
     def test_the_allowance_is_on_the_plan_and_off_until_filled(self):
         f = next(f for f in DT[f"{P} Plan"]["fields"] if f["fieldname"] == "allowance")
         self.assertEqual((f["label"], f["fieldtype"], f.get("default"), f.get("reqd")), ("Monthly allowance per customer", "Currency", None, None))
+
+    def test_a_rows_own_copay_and_the_program_are_off_until_filled(self):
+        """A number box keeps an empty value as 0, so 0 is *the plan's*, and *no co-pay* is a tick of its own."""
+        row, plan = ({f["fieldname"]: f for f in DT[f"{P} {n}"]["fields"]} for n in ("Formulary Item", "Plan"))
+        self.assertEqual([(row[n]["fieldtype"], row[n].get("default")) for n in ("copay_percent", "no_copay")], [("Percent", None), ("Check", None)])
+        self.assertTrue(row["copay_percent"]["description"].startswith("0: the plan's own."))
+        self.assertLessEqual(set(app.PROGRAM_FIELDS) - {"name"}, set(plan))
+        self.assertEqual({(plan[n]["fieldtype"], plan[n].get("default"), plan[n].get("reqd")) for n in app.PROGRAM_FIELDS[1:]}, {("Int", None, None)})
+        self.assertEqual((plan["name_patients"]["fieldtype"], plan["name_patients"].get("default")), ("Check", None))      # no patient is named by default
+        self.assertNotIn("depends_on", plan["formulary"])       # a plan of every item has rows that differ too
+
+    def test_what_a_program_reads_is_said_in_the_description(self):
+        self.assertIn("On a plan with a patient program, it also reads that customer's sales of the items on the sale", MANIFEST["description"])
+
+    def test_the_sponsors_report_names_no_patient(self):
+        self.assertEqual(fields(f"{P} Sponsor Report"), {"plan", "payer", "made_on", "csv"})
+        self.assertLessEqual({"units", "free_units"}, fields(f"{P} Claim Line"))
+        a = next(a for a in MANIFEST["desk_actions"] if a["service"] == "report")
+        self.assertEqual((a["record_type"], a["placement"], a["roles"]), (f"{P} Plan", "form", [f"{P} Claims Clerk"]))
 
     def test_the_plan_selects_carry_the_rules_own_words(self):
         import copay
