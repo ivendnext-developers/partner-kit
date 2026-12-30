@@ -159,7 +159,7 @@ class FillTest(Making):
         self.d.item("HAT", group=self.d.put("Item Group", "Hats", lft=6, rgt=7))
         self.open(page="otb")
         a = self.fill("0", "", "Hats", "Shoes", **{"from": "2028-01", "months": 2})
-        self.assertEqual(a["said"][-2:], ["February 2028 has no whole month a year earlier to start from: type the planned sales.", "Hats sold nothing in the last year: type the planned sales."])
+        self.assertEqual(a["said"][-2:], ["February 2028 has no whole month a year earlier to start from: type the planned sales.", "Hats sold nothing in the last year: type the planned sales of any you will sell."])
         self.assertFalse(self.of(a, "Hats", "2028-01"))      # not even a nought
 
     def test_weeks_that_run_past_are_said_of_a_category_with_sales_or_a_plan_alone(self):
@@ -170,9 +170,13 @@ class FillTest(Making):
         names, early = ("Products", "Services", "Shoes"), PAST.replace("April", "March")
         self.assertEqual(self.fill("", "4", "Products", "Services")["said"], [])      # nothing sold and nothing planned: nothing they could count
         self.assertEqual(self.fill("", "4", *names)["said"], [early])      # sales last year and no plan: they count as last year's, and that is said
-        self.assertEqual(self.fill("10", "4", *names)["said"], ["Products, Services sold nothing in the last year: type the planned sales.", PAST])      # April is the last month filled, not March
+        self.assertEqual(self.fill("10", "4", *names)["said"], ["Products, Services sold nothing in the last year: type the planned sales of any you will sell.", PAST])      # April is the last month filled, not March
         self.give(cells=[["Products", MAR, "sales", "500", ""]])
         self.assertEqual(self.fill("", "4", *names)["said"], [early])      # a plan and no sales last year: the same
+
+    def test_nor_of_a_department_whose_categories_are_planned(self):
+        self.give(cells=[["Shoes", m, "sales", "1,100", ""] for m in (FEB, MAR, APR)])
+        self.assertEqual(self.fill("", "4", "All Item Groups", "Shoes")["said"], [PAST])      # the department has no plan of its own, and is worked out from Shoes
 
     def test_what_is_no_percentage_is_refused_whole(self):
         for by, w, why in (("ten", "", "ten could not be read. Write the change as a percentage, as 5 or -3."), ("5", "99", "99 could not be read. Write the weeks as a number from 0 to 52."), ("", "", "Type a percentage first: 0 plans the same as last year. Or the weeks of stock to end with.")):

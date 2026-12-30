@@ -154,8 +154,9 @@ class MakeBudget:
         if new or plans:
             self.save_budgets(door, site, company, new, plans, self.by_month(rows), plan.open, basis, plan)
             self.say_what_waits(door, site, company, new, budgets)
-        has = plan.sells | {g for (g, _m), t in after.items() if t.sales is not None}      # the weeks are given to every category shown: one with no sales and no plan has nothing they could count
-        if isinstance(body.get("fill"), dict) and (runs := sorted({r for (g, m), t in plans.items() if m in months and t.weeks and g in has for r in plan.unplanned(g, m, t.weeks)})):
+        # the weeks are given to every category shown. One with no plan of its own counts only where it sold and nothing under it is planned: an empty item group has nothing to count, a department is worked out from its categories
+        counts = lambda g, m, t: t.weeks and (t.sales is not None or g in plan.sells and plan.inside(g, m) is None)      # noqa: E731
+        if isinstance(body.get("fill"), dict) and (runs := sorted({r for (g, m), t in plans.items() if m in months and counts(g, m, t) for r in plan.unplanned(g, m, t.weeks)})):
             said.append(f"Weeks that run past {otb.said(otb.plus(runs[0], -1))} count last year's sales, moved as you planned it: press a category to see by how much.")
         return {"set": len(new) + len(plans), "said": said, **self.plan_told(seen, months, plan, self.firsts_of(self.budget_rows(door, company=company)))}
 
@@ -200,7 +201,7 @@ class MakeBudget:
         if by is not None and none:
             said.append(f"{rng.named(otb.said(m) for m in none)} {'has' if len(none) == 1 else 'have'} no whole month a year earlier to start from: type the planned sales.")
         if by is not None and bare and len(none) < len(months):
-            said.append(f"{rng.named(bare)} sold nothing in the last year: type the planned sales.")
+            said.append(f"{rng.named(bare)} sold nothing in the last year: type the planned sales of any you will sell.")
         return said
 
     # ---- what the record keeps ----------------------------------------------------------------------------------------------------
