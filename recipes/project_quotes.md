@@ -1,4 +1,4 @@
-# Project quotes and deliveries by stage
+# Building projects
 
 A hardware or DIY store sells to builders, and a builder buys for a job. The store quotes the job's materials, and the builder takes all or part of the quote. The goods go to site as the work reaches each stage, over months and several orders. iVendNext already does most of this:
 
@@ -15,7 +15,7 @@ This recipe adds the one thing that nothing keeps: **the builder's project**, as
 
 **The four rules, here.** No code runs inside the retailer's iVendNext. The app calls no address: it is a manifest of records, fields, a print format and one Connection. It reads and writes no money and no stock. It sends no message.
 
-**Who needs a licence** for *Project quotes and deliveries by stage*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
+**Who needs a licence** for *Building projects*: the app itself needs none. Its people: a Desk user for each person who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
 ## What the store sees
 
@@ -69,7 +69,7 @@ The print format *PP PQT Project sheet* (Jinja) places the store's **Letter Head
                        order_by="transaction_date asc", limit=200) %}
 ```
 
-`ivn_rows` reads with the rights of the person printing ([the readers](../contracts/pages/print_template_readers.md)): a section lists only the documents that person may read, and a print rendered from the e-mail queue or a background task lists none (each section then says *None yet.*, and the sheet still prints). Never read them with the framework's readers, which skip the viewer's rights: the kit's checker warns, and refuses where `ivn_rows` serves the type.
+`ivn_rows` reads with the rights of the person printing ([the readers](../contracts/pages/print_template_readers.md)): a section lists only the documents that person may read, and a print rendered from the e-mail queue or a background task lists none. No rows can mean *none* or *not yours to see*, so a section with no rows is left out, heading and all, and the sheet's last line says that it lists only what the person printing may see. Never print *None yet.* on their strength. Never read them with the framework's readers, which skip the viewer's rights: the kit's checker warns, and refuses where `ivn_rows` serves the type.
 
 ## Steps
 
@@ -83,6 +83,7 @@ The print format *PP PQT Project sheet* (Jinja) places the store's **Letter Head
 1. **Install the app.** It adds the project and its stage table, the two fields on the documents, the sheet and the Connection. No setting, no role, no outside address.
 2. **Give Sales User** to the trade desk; a Sales Manager keeps projects too. Whoever sends goods out has Stock User, and the accounts team has Accounts User. Both read projects; a Retail Manager reads them too. An Accounts User names a booked till sale's or order's project.
 3. **List the deliveries still to come**, line by line, in the Sales Order list's **Report** view, filtered by **Project** and **% Delivered** under 100, with the item columns *Stage*, *Delivery Date*, *Quantity* and *Delivered Qty*, saved as a report for the store.
+4. **Print the builder's copy as a Retail Manager,** who sees every section. A Sales User's copy has no till sales or invoices on it.
 
 ## Limits
 

@@ -239,6 +239,12 @@ Your page or report registers its help too, with `ivendnext_mpos.v1.help_link("q
 4. **What leaves your iVendNext**: taken from your manifest: outside addresses, till keys, webhooks, services, event feeds, print and label layouts. *Nothing* only when the manifest names nothing.
 5. **How to remove it**: from the app's **Details**, **Export and uninstall**, and what is kept.
 
+**A standard role can hold less on a new site.** A site made new on release 26.12.0 lacks some rights that a site upgraded to it has. *Sales User* and *Sales Manager* have none on *POS Invoice* and *Mode of Payment*. *Stock Manager* has none on *Warehouse*. Only *Stock User*, *Stock Manager*, *Item Manager* and *Retail Cashier* read *UOM*. When such a person fills in a Link to one of these, the form says *Insufficient Permission*; the same Link as a box above a list finds nothing and says nothing. So:
+
+- Try your app's screens as each role on a site made new, not only on one that was upgraded.
+- In the guide's setup, name a role that has the right: *Stock User* beside *Stock Manager*, for example.
+- Or keep the document's number in a plain text field as well, and put the box on that field ([extended warranties](extended_warranties.md)).
+
 ## What is refused, and why
 
 An app may do anything the retailer's administrator can do in Desk. The install refuses only what would:
