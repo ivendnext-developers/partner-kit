@@ -363,7 +363,7 @@ class CountTest(Case):
         self.go()
         self.assertEqual(self.lines["CAP"]["on_hand"], 100 - 1 - 2 - 4 - 8)
 
-    def test_no_read_of_the_tills_asks_for_more_than_fifty_items(self):
+    def test_no_read_of_the_tills_asks_for_more_than_25_items(self):
         """It looks at every sale an item ever had: with a hundred everyday ones, among a million sales, it never came back."""
         items = [self.d.item(f"HAT-{i:03}", price=10.0) for i in range(120)]
         for i in items:
@@ -371,7 +371,11 @@ class CountTest(Case):
         self.go(*items)
         self.assertEqual({x["on_hand"] for x in self.lines.values()}, {4})
         asked = [next(f[3] for f in c[2] if f[1:3] == ["item_code", "in"]) for c in self.d.calls if c[1] == "POS Invoice"]
-        self.assertEqual(sorted(len(a) for a in asked), [20] * 4 + [50] * 8)
+        self.assertEqual(sorted(len(a) for a in asked), [20] * 4 + [25] * 16)
+        self.d.calls.clear()                                  # and what a season sold
+        app.Site(self.d, 0).rung("MDP-00001", items, TODAY, TODAY)
+        asked = [next((f[3] for f in c[2] if f[1:3] == ["item_code", "in"]), []) for c in self.d.calls if c[1] == "POS Invoice"]
+        self.assertEqual(sorted(len(a) for a in asked if a), [20] * 2 + [25] * 8)
 
     def test_the_tills_reads_are_s35s_word_for_word(self):
         other = os.path.join(SAMPLE, "..", "s35_call_centre_orders", "service", "app.py")

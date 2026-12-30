@@ -194,16 +194,16 @@ def batches(names, most: int = BATCH) -> list:
     return out
 
 
-def by_names(read, names) -> list:
+def by_names(read, names, most: int = BATCH) -> list:
     """One read for each batch of names, several at once, the rows together."""
-    return [r for part in together([lambda b=b: read(b) for b in batches(names)]) for r in part]
+    return [r for part in together([lambda b=b: read(b) for b in batches(names, most)]) for r in part]
 
 
 # A till sale not booked yet is normally from a day still open or just closed. Looked for in every sale a chain ever rang, a best-seller's
 # read takes seconds among a million sales (bench, 30 Dec); from this many days back it does not. The limit and the reads are S35's, S73's and
 # S74's, word for word (a test holds them together): a defect here is a defect there.
 NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
-HELD_BATCH = 50                      # items in one of these reads: it looks at every sale an item ever had, and with a hundred of them could outlast READ_S
+TILL_BATCH = 25                      # items in one read of the tills' sales: it looks at every sale an item ever had, and with a hundred of them could outlast READ_S
 
 
 def held_by_tills(rows, items: list, stores: list | None = None) -> list:
@@ -338,7 +338,7 @@ class Site:
             return self.door.rows(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), **more)
 
         rows, *waiting = together([lambda: by_names(lambda b: self.door.rows("Bin", ["item_code", "warehouse", "actual_qty", "ordered_qty", "valuation_rate"], [["item_code", "in", b]]), codes),
-                                   *[read for b in batches(codes, HELD_BATCH) for read in held_by_tills(till_rows, b)]])
+                                   *[read for b in batches(codes, TILL_BATCH) for read in held_by_tills(till_rows, b)]])
         hand, cost, ordered, elsewhere, sold = {}, {}, {}, {}, {}
         for r in (r for part in waiting for r in part):
             k = (r["item_code"], r["warehouse"])
@@ -520,7 +520,7 @@ class Site:
             return self.door.rows(TILL, [*keys[3:], f"sum({line('stock_qty')}) as units"], [*base, some, [TILL_LINE, "stock_qty", ">", 0]], group_by=group(keys[3:]))
         changed, canceled, sold, rung = together([
             lambda: self.door.rows(TILL, [f"{OLDER} as was"], [*order, [OLDER, "is", "set"]]), lambda: self.door.rows(TILL, ["return_against as was"], [*order, ["is_return", "=", 1], ["return_against", "is", "set"]]),
-            lambda: by_names(lambda b: priced([TILL_LINE, "item_code", "in", b]), codes), lambda: by_names(lambda b: every([TILL_LINE, "item_code", "in", b]), codes)])
+            lambda: by_names(lambda b: priced([TILL_LINE, "item_code", "in", b]), codes, TILL_BATCH), lambda: by_names(lambda b: every([TILL_LINE, "item_code", "in", b]), codes, TILL_BATCH)])
         gone, codes = {r["was"] for r in (*changed, *canceled)}, set(codes)
         less_sold, less = together([lambda: by_names(lambda g: priced(["name", "in", g]), gone), lambda: by_names(lambda g: every(["name", "in", g]), gone)])
         lines: dict = {}

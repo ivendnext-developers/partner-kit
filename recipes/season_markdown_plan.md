@@ -56,7 +56,7 @@ Where a price ends in exactly half a cent, the site's *Rounding Method* decides:
 - **Paid for and not collected:** lines of mode *FulFillment* on sales that have a `consolidated_invoice`, neither delivered nor returned.
 - **The parts of sets, in both ways,** from the sale's *Packed Item* rows (`qty`). A part's row does not say how its set was sold, so match it to its line: `parent_detail_docname` is the line's `name`.
 
-Copy `NOT_BOOKED`, `NOT_BOOKED_DAYS` and `HELD_BATCH` with it, and `till_rows`, beside its call in `Site.shelf`. It looks for sales not posted in the last 14 days alone, and for goods not collected however old. Without it, a chain with a long history waits longer: these reads look at every sale an item ever had. For the same reason ask for at most 50 items in one read. A till counts a sale not posted however old, so a day left open for longer than 14 days reads as stock here: close it. Goods sold at one store to be sent from another are taken off the store that sold them until they are handed over, as a till counts them.
+Copy `NOT_BOOKED`, `NOT_BOOKED_DAYS` and `TILL_BATCH` with it, and `till_rows`, beside its call in `Site.shelf`. It looks for sales not posted in the last 14 days alone, and for goods not collected however old. Without it, a chain with a long history waits longer: these reads look at every sale an item ever had. For the same reason ask for at most 25 items in one read. A till counts a sale not posted however old, so a day left open for longer than 14 days reads as stock here: close it. Goods sold at one store to be sent from another are taken off the store that sold them until they are handed over, as a till counts them.
 
 <a id="tax"></a>
 ## The tax in a price
@@ -107,6 +107,8 @@ The sample's workflow has five states. The service never asks for a state by its
 <a id="what-a-step-sold"></a>
 ## What a step sold
 
+Ask for at most 25 items in one read here too: at a chain with a long history a hundred can take longer than your service waits.
+
 ![A plan that was stopped on its first day, on a demo site: 11 units sold in step 1, 402.80 of sales and 218.70 of discount, and 255 units left, by store](../samples/s95_season_markdown_plan/screenshots/02_results.png)
 
 Each sale keeps a row in `custom_promotions` for each line a promotion priced. One list read of POS Invoice joins those rows with the sale's lines, added up by promotion, item and store (`Site.rung`):
@@ -137,7 +139,7 @@ Each sale keeps a row in `custom_promotions` for each line a promotion priced. O
 - **The order of a table.** A site keeps the number each row came with. To move the rows, send each with its new `idx`.
 - **A save refuses a newer one.** The service sends the plan's `modified`, so what a person saved meanwhile stands, and the press says to press again.
 - **A schedule that saves a record somebody is typing in makes her next save fail.** The pass leaves a plan alone until the night after it was made, and never saves the same sentence twice.
-- **A plan too large for a press** is marked, and the next pass works it out. A press also stops waiting for a read that is not back in time (`Tenant.until`), because Desk waits 10 seconds and then shows no answer. On our test bench with a million till sales, every press on a plan of 1, 50 or 300 items had an answer within 7 seconds, some that the plan was being worked out, and the pass then worked them all out in half a minute.
+- **A plan too large for a press** is marked, and the next pass works it out. A press also stops waiting for a read that is not back in time (`Tenant.until`), because Desk waits 10 seconds and then shows no answer. On our test bench with a million till sales, every press on a draft of 1, 50 or 300 items had an answer within 7 seconds, some that the plan was being worked out, and the pass then worked them all out in half a minute.
 - **Keep connections open.** A press makes over a hundred reads, and the site may be an ocean away from your service. `Tenant._once` keeps up to eight. A save always has a connection of its own, so it is never sent twice.
 - **Mail and the bell are two notifications.** On a site with no outgoing e-mail account, one notification that does both loses the bell too. Make two. To split one that is installed already, give both halves new names: an update can change neither the channel nor `send_system_notification` of the old record, and switches it off when the new version does not name it.
 - **A store is told once.** A notice keeps a mark of its dates, its prices and the other offers. The night's pass makes a new one only where a mark differs, and a step that is over is no difference.
