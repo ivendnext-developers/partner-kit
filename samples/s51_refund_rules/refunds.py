@@ -15,7 +15,8 @@ names of the payment methods that paid it). The retailer keeps one settings reco
   its receipt would be the way round the rule); with it off, as today.
 
 - **No refund of a line sold at a discount** (``no_discounted``): a return against a sale is refused, naming the first line
-  coming back that was sold with a line discount, a coupon, a promotion or a share of a discount off the whole sale. An
+  coming back that was sold with a line discount, a coupon, a promotion or a share of a discount off the whole sale, or, from
+  release 27.1.0, at a price below its list price (one the cashier typed, or a pricing rule set). An
   order or a layaway plan canceled before its goods were handed over is paid back: nothing sold comes back there;
 - **Refund approval in Desk from** (``desk_from``): from this amount the refund is refused until an approved request for
   the sale covers it (the app's own record, ``<prefix> Refund Approval``, with a workflow the retailer may change). The amount
@@ -180,11 +181,18 @@ def limit(ctx: dict, settings: dict, name: str) -> int | None:
     return minor(settings[name], ctx["currency_exponent"])
 
 
+def below_list(ln: dict) -> bool:
+    """Whether the line was sold for less than its item's list price: a price the cashier typed, or one a pricing rule set, leaves
+    ``discount_minor`` at 0. Release 27.1.0 sends ``list_minor`` on each line; 26.12.0 sends none, and there the line reads as at
+    its price."""
+    return (ln.get("rate_minor") or 0) < (ln.get("list_minor") or 0)
+
+
 def discounted(ctx: dict) -> dict | None:
     """The first line coming back that was sold at a discount. A returned line's ``discount_minor`` is below 0 for a line
     discount, a coupon and its share of a discount off the whole sale; the promotion marks are the engine's own."""
     return next((ln for ln in ctx["lines"] if (ln.get("qty_milli") or 0) < 0
-                 and ((ln.get("discount_minor") or 0) < 0 or ln.get("promo_qty_milli") or ln.get("is_free_item"))), None)
+                 and ((ln.get("discount_minor") or 0) < 0 or ln.get("promo_qty_milli") or ln.get("is_free_item") or below_list(ln))), None)
 
 
 def _discount_answer(ctx: dict, settings: dict) -> dict | None:
@@ -193,7 +201,9 @@ def _discount_answer(ctx: dict, settings: dict) -> dict | None:
     line = discounted(ctx)
     if line:
         name = plain(line.get("item_name") or line.get("item_code"), 60)
-        how = "at a discount" if (line.get("discount_minor") or 0) < 0 else "in a promotion"      # the item bought at its price in a promotion, too
+        how = ("at a discount" if (line.get("discount_minor") or 0) < 0 else
+               "in a promotion" if line.get("promo_qty_milli") or line.get("is_free_item") else      # the item bought at its price in a promotion, too
+               "below its list price")
         return {"verdict": "refuse", "reason": plain(f"{name} was sold {how}, so it is not refunded. Take it off the return.")}
     if len(ctx["lines"]) >= LINES_MAX:
         return {"verdict": "refuse", "reason": "This return has too many lines to check. Bring it back in two returns."}

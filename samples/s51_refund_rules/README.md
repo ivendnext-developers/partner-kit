@@ -43,11 +43,17 @@ ivn try
 ## Try it at the till
 
 - Return an item from a sale paid by card; the refund dims the methods the rules leave out, with the reason.
-- Tick *No refund of a line sold at a discount*, sell an item at 10% off and return it: the refund is refused and names the item.
+- Tick *No refund of a line sold at a discount*, sell an item at 10% off and return it: the refund is refused and names the item. On release 27.1.0, do the same with a price typed below the list.
 - Set *Refund approval in Desk from* and return an item above it: the refusal names the sale and the amount. Raise the *Refund approval*, approve it as someone else, and try the refund again.
 - Close the till day when you are done.
 
 ## Versions
+
+### 1.1.2
+
+- **From release 27.1.0 a line sold below its list price counts as sold at a discount.** A cashier types 90 for a jacket that lists at 100: until now the return was sent no discount, so with *No refund of a line sold at a discount* on the jacket was still refunded. From release 27.1.0 the till sends each line's own list price (`list_minor`), and the service compares the two. A pricing rule that sets a lower price counts the same way. A price at the list or above it, and an item with no list price, are refunded as before.
+- A site on release 26.12.0 sends no list price, and nothing changes there. From the day it moves to 27.1.0, items it sold before the move are judged this way too: tell the retailer first.
+- The service alone: no new right, and the manifest is unchanged. In a copy, take `below_list`, `discounted` and `_discount_answer` in `refunds.py`, with their tests.
 
 ### 1.1.1
 

@@ -21,7 +21,7 @@ RUN = os.path.join(os.environ.get("BENCH_RUNS", "/nonexistent"), "appf_rfr.json"
 class ContractTest(unittest.TestCase):
     def test_the_test_calls_are_valid_requests(self):
         for ctx in (context(), context(channel="none"), context(channel="order"), context(channel="layaway"),
-                    context(stage="sale", lines=[line(qty=1)])):
+                    context(stage="sale", lines=[line(qty=1)]), context(lines=[cut(list_minor=5990)])):
             if ctx["stage"] == "sale":
                 ctx.pop("return_of", None)
             self.assertEqual(check.errors("partner_check", "request", {"point": "check/1", "context": ctx}), [])
@@ -35,6 +35,7 @@ class ContractTest(unittest.TestCase):
                  "no sale none": refunds.on_check(context(channel="none", offered=[CARD]),
                                                   settings(without_sale=rows(VOUCHER), store_credit="")),
                  "discounted": refunds.on_check(context(lines=[cut(discount_minor=-499)]), off(no_discounted=1)),
+                 "below its list price": refunds.on_check(context(lines=[cut(list_minor=5990)]), off(no_discounted=1)),
                  "in Desk": refunds.on_check(context(grand=-25000), off(desk_from=250), sold()),
                  "at the till": refunds.on_approval(context(grand=-25000), off(till_from=100), sold()),
                  "at the till, no sale": refunds.on_approval(context(channel="none", grand=-25000), off(desk_from=100)),
@@ -43,8 +44,8 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(check.errors("partner_check", "answer", out), [], name)
         self.assertEqual(cases["allow"], {"verdict": "allow"})
         self.assertEqual(cases["exclude"]["verdict"], "allow")
-        self.assertEqual([cases[k]["verdict"] for k in ("none", "discounted", "in Desk", "at the till", "at the till, no sale")],
-                         ["refuse", "refuse", "refuse", "approve", "approve"])
+        self.assertEqual([cases[k]["verdict"] for k in ("none", "discounted", "below its list price", "in Desk", "at the till", "at the till, no sale")],
+                         ["refuse", "refuse", "refuse", "refuse", "approve", "approve"])
 
     def test_a_bad_answer_is_caught_by_the_contract(self):        # the checker is live
         self.assertTrue(check.errors("partner_check", "answer", {"verdict": "allow", "exclude_tenders": ["Cash"]}))
