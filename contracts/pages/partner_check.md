@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_check.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner check
 
 **Contract:** [`partner_check.v1.schema.json`](../extension_contracts/partner_check.v1.schema.json)
@@ -63,7 +63,7 @@ tick the consent (section 5).
  "customer_group":"Retail","price_list":"Standard Selling","coupon_codes":["WELCOME10"],
  "sale_attributes":[{"name":"Prescription No","value":"RX-551"}],
  "lines":[{"line_no":1,"item_code":"PARA-500","item_name":"Paracetamol 500 mg","item_group":"Pharmacy","qty_milli":2000,"uom":"Nos",
-           "rate_minor":1250,"amount_minor":2500,"discount_minor":0,"is_free_item":0,"promo_qty_milli":0,
+           "rate_minor":1250,"amount_minor":2500,"discount_minor":0,"list_minor":1250,"is_free_item":0,"promo_qty_milli":0,
            "line_attributes":[]}],
  "totals":{"net_minor":2500,"tax_minor":125,"discount_minor":0,"grand_minor":2625},
  "offered_tenders":["Cash","Credit Card"],"pos_opening":"POS-OPE-2026-00071",
@@ -94,6 +94,19 @@ tick the consent (section 5).
   asked once more.
   ⚠ Added after version 1 first shipped: a service that validates the request against an older copy of
   this contract refuses them until it takes this copy.
+- `list_minor` is the item's own list price for one unit, on a sale, on a return and on `exchange_of`'s lines. To know
+  whether a line was sold for less than its list, compare it with `rate_minor`, not `discount_minor`: a price the
+  cashier typed and a pricing rule that sets a rate both read `discount_minor` 0, because the price they set became the
+  line's own. A line sold at 90.00 under a list of 100.00 reads `rate_minor` 9000, `discount_minor` 0, `list_minor`
+  10000, and so does its return. A discount, a coupon or a promotion on the line shows the same way. One on the
+  **whole** sale leaves each line's `rate_minor` as it was and stands in `totals.discount_minor`: on a return read both,
+  as the store's release decides whether a line comes back with its share taken off. A free article a pricing rule
+  added has no list price here (0): `is_free_item` names it. An item with no list price reads the price it is sold at.
+  It is never below zero. A price list changed since the sale can move it only on a line a pricing rule set.
+  It is **not part of the fingerprint**, and a module does not read it (section 6).
+  ⚠ Added after version 1 first shipped (release 27.1.0): a service that validates the request against an older copy of
+  this contract (`additionalProperties: false`) refuses it until it takes this copy. A service that ignores keys it does
+  not know is asked exactly as before.
 - `pos_opening` names the POS day the sale or refund is taken under, and `pos_terminal` that day's POS
   Terminal, so one rule can hold per terminal without one POS Profile per terminal; each is `""` when there
   is none. A sale synced from offline names the day it was taken under (a sale a manager posts again after
@@ -181,6 +194,9 @@ tick the consent (section 5).
   - A promotion comes by itself and the cashier cannot take it off, so a *refuse* stops the whole sale. Answer
     *approve* to let a manager through, or name in your `reason` what to take off the basket. A coupon the cashier can
     remove.
+  - A coupon is asked about as it is typed, before *Pay*: with the store's walk-in customer where none is on the sale
+    yet. A *refuse* keeps it off the sale, and the till shows your `reason` and says so. Where a name is what is
+    missing, say it: *Add the customer first.*
 - `exchange_of`, `changes_order`, `promotions` and `coupons` are **not part of the fingerprint**, and a module reads
   none of them (section 6).
   ⚠ Added after version 1 first shipped (release 27.1.0): a service that validates the request against an older
@@ -290,6 +306,7 @@ returned (a dispensed medicine), and keep your detail rules for lines being sold
 | The approvers could not be read | *"The manager approval could not be checked. Press Pay again."* |
 | Down, declared `refuse` | *"⟨label⟩ did not answer. This sale can't be paid until it does. Try again, or get a manager."* |
 | Down, declared `ask` | *"⟨label⟩ did not answer. Continue anyway?"* |
+| Your service answers 401 or 403, declared `refuse` | *"⟨label⟩ is not connected. Ask your administrator to connect it again."* Declared `ask`: the same, then *"Continue anyway?"* |
 | Offline, the till could not read its checks | *"This till could not read its checks. Reconnect, then press Pay again."* |
 | You filled sale details | *"⟨label⟩ filled: ⟨detail⟩: ⟨value⟩"*, one sentence per check, its details joined by *·*, *"⟨detail⟩: ⟨old⟩ → ⟨new⟩"* where the cashier had typed one, as the payment screen opens |
 | A detail you filled was not written (the store's own rule refused its value, or the sale would not price as it was) and the sale has no value of its own for it | *"⟨label⟩ could not fill ⟨detail⟩. The sale goes on without it."* (where the cashier typed one, theirs stands and nothing is said) |
@@ -378,7 +395,7 @@ shop, on the server online and on the till offline. It has no network: nothing i
   deploy the module is refused where it is added, the server stops running it, and the till's next snapshot
   names no module, so the check takes your down answer on every till. A till that stays offline runs the
   module it holds until it next reads a snapshot; such a sale syncs flagged, never refused.
-- **What it reads.** The same `check/1` context as section 3, never `exchange_of` or `changes_order`, nor a line's `batch_no` or `serial_no` (`offered_tenders` is empty on the till
+- **What it reads.** The same `check/1` context as section 3, never `exchange_of` or `changes_order`, nor a line's `batch_no`, `serial_no` or `list_minor` (`offered_tenders` is empty on the till
   offline; a line priced above its list reads `discount_minor` 0; a remote service reads 0 for a price
   typed above or below the list too, since the typed price is the line's list, as in iVendNext Desk), written as canonical JSON: keys sorted, no spaces, raw UTF-8, whole
   numbers only from 0 to 2⁵³−1, nested at most 32 deep. Server and till write the same bytes for the same

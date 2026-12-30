@@ -13,7 +13,7 @@ can check an answer against these before it reaches a shop. They are what the [s
 - [Clashing promotions](pages/promotion_conflicts.md): what else runs on a promotion's goods, and what it would sell below cost.
 - [Transfer to receipt](pages/transfer_to_receipt.md): the entry that receives a shipment in transit.
 
-**Two pages are about every app:** [What an app may not do](pages/what_an_app_may_not_do.md), the one list of what the install refuses, and [Installing a manifest](pages/package_install.md), the install itself. One line of that page is out of date: Desk does open a report by its `order_by` ([chapter 7](../guide/07_manifests.md)).
+**Two pages are about every app:** [What an app may not do](pages/what_an_app_may_not_do.md), the one list of what the install refuses, and [Installing a manifest](pages/package_install.md), the install itself.
 
 | Point | Page | Schema |
 |---|---|---|

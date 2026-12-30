@@ -20,7 +20,7 @@ A till key is a button on the till. It is an extension point, which is a publish
 
    From release 27.1.0 `operator` is empty (`""`) for a key installed or added from then on, unless your manifest's entry says `"send_cashier": 1`. On a key added as a record (step 6), the retailer ticks *Send the cashier's sign-in name*. Ask only if your service reads it.
 
-   ⛔ **No prices, no totals, no serial numbers.** If you need a serial, ask the cashier on your page, or read the booked sale afterwards (connected app). The till sends what is on the device, so never grant value on the context alone.
+   ⛔ **No prices, no totals, no serial numbers.** (A version for sites on release 27.1.0 may ask for the prices and the totals with `"send_amounts": 1`; they come in `context.amounts`: [the till key page](../contracts/pages/remote_till_key.md#3-what-is-sent-and-what-you-answer).) If you need a serial, ask the cashier on your page, or read the booked sale afterwards (connected app). The till sends what is on the device, so never grant value on the context alone.
 
 2. **Answer in the till's closed vocabulary.** Two kinds, nothing else:
 

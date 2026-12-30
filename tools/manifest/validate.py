@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/business_logic/manifest_check.py,
-# at development fdbdb604a7c88f0ac6f04f74e032c350bf31e6f0. The shop's own checker (the install screen runs it) is the source;
+# at development b36471ac3a54e76cbbca35b711c1d7938dc448fc. The shop's own checker (the install screen runs it) is the source;
 # this copy lets you check a manifest before you send it, and refuses the same manifests in the same words. Everything
 # below this header equals the source. A defect here is a defect there: report it with the Kit defect form (feedback/README.md).
 """The companion manifest — the VALIDATOR. Pure Python: no framework import, no network.
@@ -33,6 +33,7 @@ Shape (every key optional except ``manifest_version``, ``app``, ``prefix`` and `
      # v2: "register_books" (the books of a regulated-stock register, installed as Retail Register Book)
      # v2: "app_user_rights" (X100: what the app's own user may do at the till, by Retail Permission field)
      # v2: "planning_screens" (growthpage: which of its screens the chain's Planning home lists)
+     # "needs" (H113: the apps it does not work without, each {"app", "title"}; refused by title without them)
     }
 
 The rules, in plain words, are in ``recipes/manifest.md``.
@@ -115,7 +116,7 @@ KINDS_V2 = (
 KINDS = KINDS_V1 + KINDS_V2
 # the manifest's own keys beside its kinds
 TOP_KEYS = {"manifest_version", "app", "prefix", "title", "version", "publisher", "description"}
-TOP_KEYS |= {"allowed_urls", "app_user_rights", "planning_screens"}
+TOP_KEYS |= {"allowed_urls", "app_user_rights", "planning_screens", "needs"}
 STD_FIELDS = {"name", "owner", "creation", "modified", "modified_by", "docstatus", "idx"}
 # The field names the framework keeps for every record. A record type's own field so
 # named refuses its save (*Fieldname owner is restricted*, ``core/doctype/doctype/doctype.py``);
@@ -305,6 +306,7 @@ KEYED = {
     "role_rights": ("role",),
     "records": ("doctype", "values"),
     "automation_flows": ("name", "document_type", "trigger_type", "actions"),
+    "needs": ("app", "title"),
 }
 NUMBERING = {"autoname", "naming_rule"}  # a record type's own numbering, set by a property setter
 RECIPIENT_KEYS = {
@@ -1213,6 +1215,11 @@ def _roles(v: _V, w, name, roles):
         v.refuse(w, name, PUBLIC_REASON)
 
 
+def _number_cards(v: _V):
+    for i, c in enumerate(v.list_of("number_cards")):
+        v.no_script(f"number_cards[{i}].label", c.get("name"), c.get("label"))  # drawn as markup
+
+
 def _dashboard_charts(v: _V):
     for i, c in enumerate(v.list_of("dashboard_charts")):
         _roles(v, f"dashboard_charts[{i}]", c.get("name"), c.get("roles"))
@@ -1587,6 +1594,9 @@ def _planning_screens(v: _V):
         elif (kind, name) in seen:
             v.refuse(w, name, "this screen is named twice: keep one entry")
         seen.add((kind, name) if plain else i)
+        says = s.get("says")
+        if "says" in s and not (isinstance(says, str) and 0 < len(says.strip()) <= 75):
+            v.refuse(w, name, "says is one sentence of up to 75 characters: what the tool is for")
         if line is None:
             continue
         text = line.get("text") if isinstance(line, dict) else None
@@ -2564,6 +2574,7 @@ def validate(m) -> list[dict]:
             "allowed_urls is a list of plain http(s) addresses: the consent shows the shop each one",
         )
     _keyed(v)
+    v.list_of("needs")
     for check in (
         _doctypes,
         _custom_fields,
@@ -2574,6 +2585,7 @@ def validate(m) -> list[dict]:
         _sale_attributes,
         _webhooks,
         _reports,
+        _number_cards,
         _dashboard_charts,
         _workflows,
         _naming_rules,

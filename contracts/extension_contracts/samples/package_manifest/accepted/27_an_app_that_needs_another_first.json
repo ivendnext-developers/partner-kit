@@ -1,0 +1,39 @@
+{
+  "extension_point": "package_manifest",
+  "contract": "manifest",
+  "about": "A wallet card that does not work without iVendNext Loyalty, with a sale detail that prints on the receipt, a titled number card and a lock its own role may still pass.",
+  "payload": {
+    "manifest_version": 2,
+    "app": "pp_wlt",
+    "prefix": "PP WLT",
+    "title": "Loyalty wallet card",
+    "version": "1.1.0",
+    "needs": [{ "app": "ivend_loyality", "title": "iVendNext Loyalty" }],
+    "doctypes": [
+      {
+        "name": "PP WLT Card",
+        "fields": [
+          { "fieldname": "title", "fieldtype": "Data", "label": "Title" }
+        ]
+      }
+    ],
+    "number_cards": [
+      {
+        "name": "PP WLT Cards out",
+        "label": "Cards out",
+        "document_type": "PP WLT Card"
+      }
+    ],
+    "sale_attributes": [{ "name": "PP WLT Card no", "print_on_receipt": 1 }],
+    "save_rules": [
+      {
+        "rule_name": "PP WLT Card locked",
+        "record_type": "PP WLT Card",
+        "kind": "locked_in_state",
+        "states": ["Approved"],
+        "locked_fields": ["title"],
+        "bypass_roles": ["PP WLT Integration"]
+      }
+    ]
+  }
+}

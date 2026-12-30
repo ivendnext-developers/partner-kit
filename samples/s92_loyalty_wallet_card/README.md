@@ -40,7 +40,7 @@ More: the [recipe](../../recipes/loyalty_wallet_card.md).
 
 **The customer sets, in this order:**
 
-1. **iVendNext Loyalty first.** Without it the install stops and says *Condition: Customer has no field custom_loyalty_member.*
+1. **iVendNext Loyalty first.** Without it release 26.12.0 stops the install and says *Condition: Customer has no field custom_loyalty_member.* From release 27.1.0 **Check** refuses first: *This button reads a field another app adds to Customer (custom_loyalty_member), and this site doesn't have it. Ask the partner which app to add first.*
 2. **The wallet accounts.** In their own Apple developer account, a pass type ID with its certificate. In their own Google Wallet issuer account, a service account with access to the issuer. Until Google gives the issuer *publishing access*, only the retailer's own test accounts can add the card, so they leave the Google details empty until then.
 3. **The settings:** the programme's name for the card, a PNG logo with **Private** unticked, and the Apple and Google details ([in this form](../../recipes/loyalty_wallet_card.md#the-wallet-details)).
 4. **The card e-mail:** a notification on Customer ([the text to paste](../../recipes/loyalty_wallet_card.md#the-card-e-mail)).

@@ -39,9 +39,9 @@ A browser lets a page inside a frame take the cursor only once someone touches i
 
 Two scans can follow each other faster than your server answers. Let the later one own the page's words, and still show the item of the earlier one.
 
-## The retailer switches the key on
+## The key on the till
 
-An install switches on a remote app key, but not a page's key. The retailer opens the till theme in **POS Studio**, switches **Compare** on under **Apps** and saves. A theme that came with the till cannot be changed: **Save as a new theme**, then **Apply to…**. On a tablet the key may be under **More**.
+From release 27.1.0 the install puts a page's key on the tills, and the retailer has nothing to do. On release 26.12.0, and for an app that was installed there, it does not: the retailer opens the till theme in **POS Studio**, switches **Compare** on under **Apps** and saves. A theme that came with the till cannot be changed: **Save as a new theme**, then **Apply to…**. On a tablet the key may be under **More**.
 
 ## Limits
 

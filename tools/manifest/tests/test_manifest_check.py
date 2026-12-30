@@ -1,5 +1,5 @@
 # COPY — source: repo ivendnext/iVendNext_PWA, path apps/ivendnext_mpos/ivendnext_mpos/tests/test_manifest_check.py,
-# at development fdbdb604a7c88f0ac6f04f74e032c350bf31e6f0; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
+# at development b36471ac3a54e76cbbca35b711c1d7938dc448fc; changed: the import, the fixture folder, the contracts folder and the ids in comments. A defect here is a defect there:
 # report it with the Kit defect form (feedback/README.md).
 """Validator tests: stdlib only, no bench. Every fixture passes; each kept gate, planted into a good
 manifest, is refused with its own reason and nothing else; what Desk allows the shop's administrator
@@ -816,7 +816,7 @@ class PlanningScreens(unittest.TestCase):
         m = copy.deepcopy(V2)
         m["planning_screens"] = [
             self.TOOL,
-            {"kind": "report", "name": "PP TSV Open Claims"},
+            {"kind": "report", "name": "PP TSV Open Claims", "says": "x" * 75},
         ]
         self.assertEqual(validate(m), [])
         self.assertNotIn("planning_screens", {w["where"] for w in warnings(m)})
@@ -834,6 +834,9 @@ class PlanningScreens(unittest.TestCase):
             ([{**self.TOOL, "line": "3 claims"}], "number_cards"),
             ([{**self.TOOL, "line": {**self.TOOL["line"], "text": "claims"}}], "{0} once"),
             ([{**self.TOOL, "line": {**self.TOOL["line"], "text": "{0} " + "x" * 40}}], "40"),
+            ([{**self.TOOL, "says": "x" * 76}], "up to 75 characters"),
+            ([{**self.TOOL, "says": " "}], "up to 75 characters"),
+            ([{**self.TOOL, "says": {"en": "Claims"}}], "up to 75 characters"),
             ({"kind": "doctype"}, "must be a list"),
         ):
             with self.subTest(words=words):

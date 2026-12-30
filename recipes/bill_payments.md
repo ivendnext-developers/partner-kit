@@ -6,7 +6,7 @@ This is the pattern for any sale that sets something in motion outside the shop:
 
 **Who needs a licence** for *Bill payments*: a Desk user for each person who adds billers, answers queries or reads *Bills by day*. The app itself needs none. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
-The page's key is not on a till until **Bill account** is ticked in **POS Studio**, under **Apps**, on its theme. Without it the check stops every bill, because no account can be looked up.
+From release 27.1.0 the page's key is on the counter and tablet tills from the install. On release 26.12.0, and for an app that was installed there, it is on none until **Bill account** is ticked in **POS Studio**, under **Apps**, on the till's theme. Without the key the check stops every bill, because no account can be looked up.
 
 ## Money that is not the store's
 
@@ -75,9 +75,9 @@ Every save carries the `modified` of the service's last read, so iVendNext refus
 
 Made when a person has to ask the biller: the customer wants the money back and the biller's service keeps the payment, the biller has not settled a payment for a day, or it paid one after it was closed.
 
-Head office asks the biller and records the answer under **Actions**: *Biller does not have it* or *Biller keeps it* (with the biller's reference). A refund waits for the next **Cancel code** at the till, so head office tells the store. The pass acts on the other two, and on a sale that was cancelled in Desk.
+Head office asks the biller and records the answer under **Actions**: *Biller does not have it* or *Biller keeps it* (with the biller's reference). A refund waits for the next press of the cancel at the till (**Cancel code**; from release 27.1.0 **Cancel with** and your service's label), so head office tells the store. The pass acts on the other two, and on a sale that was cancelled in Desk.
 
-- **A sale cancelled in Desk asks the biller once, and does not wait for the answer.** The site sends `void` after the cancel is booked. If the biller keeps the payment, the sale is out of the books and the biller is still owed. Nobody stands at a till to press **Cancel code** again, and the till no longer opens that sale in **Returns**. So once head office records *Biller does not have it*, the next pass closes the payment and *Bills by day* takes it off **To pay** (`called_off`). A wrong answer can be put back until then, not after. A sale that stands is left for the till.
+- **A sale cancelled in Desk asks the biller once, and does not wait for the answer.** The site sends `void` after the cancel is booked. If the biller keeps the payment, the sale is out of the books and the biller is still owed. Nobody stands at a till to press the cancel again, and the till no longer opens that sale in **Returns**. So once head office records *Biller does not have it*, the next pass closes the payment and *Bills by day* takes it off **To pay** (`called_off`). A wrong answer can be put back until then, not after. A sale that stands is left for the till.
 
 - **The workflow writes a mark** (`finished_as`) on its two ended states and empties it on the first. The service reads the mark and never a state's name, so the retailer can add a step before or after. A state with no **Update Field** keeps the mark it arrived with.
 - **A person who takes a step you gave to another role** also needs *Bill payments manager*, or that role needs Read and Write on *Bill payment query* at level 0 and Read at level 1.

@@ -42,7 +42,7 @@
       }
     },
     "context": {
-      "description": "The read-only picture of the sale (app_button.build_context). No price, total, payment, serial or batch. store, pos_profile, company, currency and operator are the server's; sale_ref, customer and lines are what the till sent.",
+      "description": "The read-only picture of the sale (app_button.build_context). No payment, serial or batch, and no price or total but in amounts, for a key that asks. store, pos_profile, company, currency and operator are the server's; sale_ref, customer and lines are what the till sent.",
       "type": "object",
       "required": [
         "sale_ref",
@@ -122,6 +122,97 @@
                 "description": "The day the line is handed over (delivered or collected), YYYY-MM-DD, where the cashier has planned it. In a partner page's sale only: a remote till key is never sent it. Added after version 1 first shipped.",
                 "type": "string",
                 "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            }
+          }
+        },
+        "amounts": {
+          "description": "What the sale comes to, priced by the server as the basket is. Only for a key that asks (send_amounts), and only with an item on the sale. Money in minor units with currency_exponent, quantities in thousandths, as in a check before payment. Added after version 1 first shipped.",
+          "type": "object",
+          "required": [
+            "currency_exponent",
+            "lines",
+            "totals",
+            "coupon_codes"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "currency_exponent": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lines": {
+              "description": "The priced lines. A promotion may split one line of the sale into two, so these carry no line number and need not match context.lines one to one.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "item_code",
+                  "qty_milli",
+                  "uom",
+                  "rate_minor",
+                  "amount_minor",
+                  "discount_minor",
+                  "is_free_item"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "item_code": {
+                    "type": "string"
+                  },
+                  "qty_milli": {
+                    "type": "integer"
+                  },
+                  "uom": {
+                    "type": "string"
+                  },
+                  "rate_minor": {
+                    "type": "integer"
+                  },
+                  "amount_minor": {
+                    "type": "integer"
+                  },
+                  "discount_minor": {
+                    "type": "integer"
+                  },
+                  "is_free_item": {
+                    "enum": [
+                      0,
+                      1
+                    ]
+                  }
+                }
+              }
+            },
+            "totals": {
+              "type": "object",
+              "required": [
+                "net_minor",
+                "tax_minor",
+                "discount_minor",
+                "grand_minor"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "net_minor": {
+                  "type": "integer"
+                },
+                "tax_minor": {
+                  "type": "integer"
+                },
+                "discount_minor": {
+                  "type": "integer"
+                },
+                "grand_minor": {
+                  "description": "The sale's total before any cash rounding.",
+                  "type": "integer"
+                }
+              }
+            },
+            "coupon_codes": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             }
           }

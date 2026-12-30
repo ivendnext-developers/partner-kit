@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/label_layout.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/label_layout.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Label layout
 
 **Contract:** [`label_layout.v1.schema.json`](../extension_contracts/label_layout.v1.schema.json)
@@ -19,7 +19,10 @@ its print agent, to the label printer its POS Terminal names. Either kind can in
 
 It fires when the cashier presses **Print label** on an item's card or on a basket line (phone, counter and
 tablet alike), picks the layout (when the store keeps several), the batch (a batch item) and how many, and
-presses **Print**. From a basket line the sheet offers that line's own lots, the first chosen (a line with no
+presses **Print**. The batch it opens on is the first to expire that is not marked down (by an offer that lists
+the batch, or a lower price of its own), so a shelf label shows the price of the other packs, and its batch and expiry are
+theirs. (A batch priced above the item is no markdown and is not passed over.) For a label that goes on the marked-down packs, choose their batch. ⚠ On the day, a scan that names no batch rings
+the first batch to expire, so until the marked-down packs are sold the till may ask less than the shelf label. From a basket line the sheet offers that line's own lots, the first chosen (a line with no
 lot: the store's lots on hand, as the item card), and the label is in **that line's unit** (a strip sold from a
 box: one strip, §3), with the details typed on the line for a layout that prints one.
 
@@ -76,6 +79,9 @@ Every value is escaped; none is code. Any `{…}` in the template is read as a p
   as the till checks a unit change: a weighed, serial or bundle article keeps its unit, and a unit not on the
   item's list is refused (§4). A scale label is always in the weighed article's stock unit. A line ordered from
   another store is labelled at THIS store's price for that unit: a label is this shelf's.
+  ⭐ **Goods sold by weight:** an offer falls on whole units, so where a kilo is marked down and 0.350 kg pays in full,
+  the shelf label's `{price}` is what 0.350 kg pays, per kilo.
+  A label is not a sale: a store that asks for a detail on every sale (a postcode) prints its labels without it.
 - **`{barcode}`** is the item's own barcode for that unit (or its barcode with no unit). ⭐ In a line's unit that
   is not the one the till rings a new line in, only **that unit's own barcode** is printed: the item's barcode
   with no unit rings the default unit when scanned (a box), so beside a strip's price it would ring another price.
@@ -97,7 +103,9 @@ Every value is escaped; none is code. Any `{…}` in the template is read as a p
   Quantity segment, Print label also offers a **Scale label**: the weight is typed, and `{barcode}` is the item's
   own mask filled by the engine with that weight and the pack's price. On it `{price}` is the pack's total (the
   till's own one-unit price × the weight, at the currency's minor unit), `{unit_price}` is the till's price for one
-  unit, and `{weight}` is the weight at the mask's own decimals, in the site's number format (a gram mask: `0.750`).
+  unit (where the code carries the weight alone, the till prices the pack itself, so the total is what it rings for that
+  weight: with 30% off a kilo of 10.00, 0.350 kg is 3.50 and 1.350 kg is 10.50, `{unit_price}` the total over the weight;
+  it is one pack's price, and an offer given once a sale falls on the first pack alone), and `{weight}` is the weight at the mask's own decimals, in the site's number format (a gram mask: `0.750`).
   On a shelf label `{unit_price}` is the same as `{price}` and `{weight}` is empty. A scale label is printed only
   on a layout that holds `{weight}`: a layout written for shelf labels would otherwise show the pack's total where
   it shows a price per unit.
@@ -114,7 +122,11 @@ Every value is escaped; none is code. Any `{…}` in the template is read as a p
   one unit (*3 for 10*), or one off the whole sale. The layout's own words (*Was*, *until*) print either way, so
   keep a talker layout for the items on promotion and the shelf label for the rest. A promotion held to some days
   or hours prints only its end date: put the days or hours in its description. A promotion that has not started
-  yet prints none of them, so print its talkers on or after its first day. The Print label sheet keeps the layout
+  yet prints none of them, so print its talkers on or after its first day. ⭐ Where the promotion lists batches and the
+  layout prints neither `{batch_no}` nor `{expiry_date}`, `{promo_text}` ends with the packs it is on (*30% off,
+  packs with expiry 18-02-2027*, or *30% off, batch B-2609*); on a label for
+  another batch it prints nothing. For goods sold by weight whose offer falls on whole units, `{promo_text}` says so (*30% off, on a whole Kg*),
+  `{promo_price}` is the `{price}` of part of one, and `{regular_price}` is empty. The Print label sheet keeps the layout
   picked last, so a week's talkers print item after item. A scale label prints none of the four. On a `zpl` layout, a description holding `^` or `~` is refused like any other value (§4): print that
   talker on a sheet.
 - **`{item.<fieldname>}`** is the item's field as it reads when the label prints (an Int 0 prints `0`, a Check

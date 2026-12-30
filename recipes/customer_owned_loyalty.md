@@ -44,7 +44,7 @@ Many retailers run a loyalty program with their tiers, their cash back and their
 
 3. **Configure the tiers.** One customer group per tier; one promotion per tier, limited to that group by **excluding every other group**. Build the exclusions after every group exists, and rebuild them whenever a group is added, or a new group gets every discount (sample S5's rule). Set the plans and settings records.
 
-4. **Check the till key** (the retailer's administrator): the install puts the member key on every store's till; a till whose profile has no theme (POS Studio → Apps) offers no key, so give it one.
+4. **Check the till key** (the retailer's administrator): the install puts the member key on every store's till; a till whose profile has no theme (POS Studio → Apps) offers no key, so give it one (a site's move to release 27.1.0 gives each such profile the theme *Standard*).
 
 5. **Read the feed.** Pull your events, act on the labels you need, mark the rest done. Write every ledger row **named by its key**: when iVendNext answers *409* (the name is taken), your service already handled the event: treat it as done. Your note of handled events is only a cache in front of that.
 

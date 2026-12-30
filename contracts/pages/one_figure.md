@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/one_figure.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/one_figure.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # One figure at a time — an item's tax, a till's cash, one unit's price, a record's name, what was refused
 
 **Who this is for:** whoever builds an app that needs one figure and should not be sent the rest: an item's
@@ -87,6 +87,8 @@ say so where your app asks for them.
 - **An offer on the whole sale is in neither figure:** *10% off the total* comes off the total, not the item. Nor is a
   tax the register adds on top of its prices.
 - **A `price_list_rate` of 0 is *no price*,** never *free*.
+- **Goods sold by weight are priced for one whole unit.** An offer falls on whole units: with 30% off a kilo of 10.00 the
+  answer is 7.00, and 0.350 kg pays 10.00 a kilo. The till's own shelf label says 10.00.
 - **`uom`** is the unit priced. Send one (`"uom": "Box"`) for a pack's own label; left out, it is the unit a tap on
   the item rings, as in `item_prices`.
 - **For the store's walk-in customer only.** You can't name a customer, so no customer's own price is ever told.

@@ -1,7 +1,7 @@
 {
   "extension_point": "partner_check",
   "contract": "context",
-  "about": "S4 — a return of a till sale paid by card; a return's amounts are negative, so no module is asked.",
+  "about": "S4 — a return of a till sale paid by card; a return's amounts are negative, so no module is asked. The case was sold at 499.00, a price typed under its list of 599.00: discount_minor is 0, list_minor says it.",
   "payload": {
     "v": 1,
     "point": "check",
@@ -30,6 +30,7 @@
         "rate_minor": 49900,
         "amount_minor": -49900,
         "discount_minor": 0,
+        "list_minor": 59900,
         "line_attributes": []
       }
     ],

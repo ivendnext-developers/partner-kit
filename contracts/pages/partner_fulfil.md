@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_fulfil.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/partner_fulfil.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Partner fulfil — a code your service makes for a paid sale line
 
 **Contract:** [`partner_fulfil.v1.schema.json`](../extension_contracts/partner_fulfil.v1.schema.json)
@@ -6,7 +6,7 @@
 · stand-in: [`standins/voucher_service.py`](../extension_contracts/standins/voucher_service.py)
 · code: `business_logic/partner_fulfil.py` (`write_rows`, `ask`, `void`, `assert_returnable`, `codes_for_invoice`,
 `validate_answer`, `validate_subscription`), `api/partner_fulfil.py`, the till's waiting receipt and the return
-screen's **Cancel code** in `public/js/mpos_partner_fulfil.js`.
+screen's **Cancel with ⟨your label⟩** in `public/js/mpos_partner_fulfil.js`.
 
 ## 1. What it is
 
@@ -17,13 +17,16 @@ card, another brand's e-gift card. With extension point **`fulfil`**:
   leaves a live code. (If you must say *none left* before payment, answer the check before payment with a
   refusal: [partner check](partner_check.md).)
 - **One code per sold line.** The till sells such an item one per line (a second scan is a second line).
-- **The receipt waits for it.** The cashier sees *Waiting for ⟨your label⟩'s code for ⟨item⟩*, with **Try again**
+- **The receipt waits for it.** The cashier sees *Waiting for ⟨your label⟩: ⟨item⟩*, with **Try again**
   and **Print without it**. Your code's lines print under the item: on the screen receipt, the paper receipt,
   the gift receipt and every reprint.
 - **A refund waits for the cancel.** Before that line can be refunded, at any door (the till's refund, exchange
   or return, a return without a receipt, a basket that brings it back, a parked refund, a layaway or order
   refund, the Desk), its code must be cancelled with you. The refusal says where: the sale in
   Returns on the till, or its `Retail Partner Code` record in iVendNext Desk.
+
+The till's own words never say what your service makes: your label and the shop's item name do (*On its way
+from Biller*). Choose a label that reads well there.
 
 Such an item is sold and paid at the till only: it is refused on a quote, an order, a layaway plan and a held
 sale, and refused offline (*"⟨label⟩ needs a connection to sell this item."*).
@@ -121,16 +124,19 @@ was cancelled is **cancelled with you at once** (a `void` with that `ref`) and f
 
 ## 5. Slow, down, refused, offline
 
-- **Slow or down at the sale:** the sale stands. The receipt waits; **Print without it** prints *"⟨label⟩ code:
-  on its way. Ask the store to reprint this receipt."* and the retries go on; a reprint once the code is issued
+- **Slow or down at the sale:** the sale stands. The receipt waits; **Print without it** prints *"On
+  its way from ⟨label⟩. Ask the store to reprint this receipt."* and the retries go on; a reprint once the code is issued
   prints it. After three failed tries the cashier is told *"⟨label⟩ has not answered. The sale is paid; try
-  again later. To refund this line, cancel its code first."* and the line is flagged (*Sales to review*); it
+  again later. To refund this line, cancel it in Returns first."* and the line is flagged (*Sales to review*); it
   stays flagged when the code comes later. iVendNext goes on asking by itself for a day (§4): a service that was
   down for ten minutes is asked again a quarter of an hour after the sale. After that only **Try again** asks.
-- **Cancel code pressed while you are down:** the line stays on its way and is flagged, and iVendNext stops asking
-  you for it by itself: the customer may want the money back. **Cancel code** again cancels it once you answer;
-  **Try again** asks for the code. If you refuse the cancel, the line is asked on until the sale is a day
+- **The cancel pressed while you are down:** the line stays on its way and is flagged, and iVendNext stops asking
+  you for it by itself: the customer may want the money back, and the till says *Only Try again asks for it now*.
+  The cancel, pressed again, cancels it once you answer; **Try again** asks for the code. If you refuse the cancel, the line is asked on until the sale is a day
   old (after that, **Try again**): you keep its code, so the customer gets it.
+- **Not connected:** a 401 or 403 from you tells the cashier *"⟨label⟩ is not connected. The sale is paid. Tell
+  your manager. Press Try again once it is connected."*, from the first try. Answer them only when the shop's secret or
+  your app's right is the reason; anything else reads as *has not answered*.
 - **Refused:** the receipt releases with the refusal line; the line is flagged.
 - **Offline:** the item cannot be sold. A sale drained with one anyway is never refused: its record is written
   at the drain and you are asked after it; the line is flagged.

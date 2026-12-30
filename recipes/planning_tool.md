@@ -9,6 +9,7 @@ On a release that has the *Planning* page, iVendNext Desk gathers a chain's plan
 | You do | On a site with the page, the planner gets |
 |---|---|
 | name a screen in `planning_screens` | a box for it on *Planning*, once your app is installed, if her roles may open the screen |
+| say what it is for, in one sentence | that sentence, under the tool's name |
 | name a number card for it | one line in that box, such as *Plans to decide: 14* |
 | nothing: this comes by itself | a *Planning* link at the top of your screen: one press takes her back to the page |
 | name your settings screen with `set_up` | a row for it under the page's *Set-up*, with the other set-up screens, not a box among the tools |
@@ -27,6 +28,7 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    ],
    "planning_screens": [
      {"kind": "doctype", "name": "ACME RNG Range Plan",
+      "says": "What each group of stores sells, and what to add or drop",
       "line": {"number_card": "ACME RNG Plans to decide", "text": "Plans to decide: {0}"}},
      {"kind": "report", "name": "ACME RNG Weekly trading"},
      {"kind": "doctype", "name": "ACME RNG Settings", "set_up": true}
@@ -38,17 +40,18 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    | `kind` | `doctype`, `report`, `workspace` or `page` |
    | `name` | the code name, with your prefix, as your manifest has it (`ACME RNG Range Plan`, not *Range plan*); for your own page, the `key` of its `extension_subscriptions` entry |
    | `set_up` | `true` on the screen where your tool's set-up is kept. Leave it off a tool |
+   | `says` | on a tool: one sentence of up to 75 characters that says what it is for. A longer or an empty one is refused |
    | `line` | on a tool, if you want a line in its box: one of your manifest's own `number_cards`, and up to 40 characters of `text` with `{0}` once, where the figure goes |
 
 3. **Give each screen its plain name** in your manifest's `translations`. The box, the menu and the App library's card show that name, never the code name with your prefix. For your own page, the plain name is its `label`.
-4. **Say what the screen is.** Give a record type that you name a short `description`: its box shows it when there is no figure. A report has no description, so a report's box with no figure has its name alone.
+4. **Say what the tool is for,** in `says`: one sentence of up to 75 characters, which is what the box holds. Say what the planner reads or decides there (*Your buying budget by category and month, and what is left of it*), not how the tool works. Give it in your `translations` too. Without `says`, a record type's box shows its `description`, and a report's or a page's box has its name alone.
 5. **Choose the line with care.** It is one figure in a few words, and it should tell her whether to open the tool today: what waits for a decision, or what is left to spend.
    - The card is an ordinary entry in your manifest's `number_cards` ([S63](../samples/s63_room_charge/manifest.json) has three). It counts or adds up one record type with fixed filters. For a money figure use `"function": "Sum"` and name the field in `aggregate_function_based_on`.
    - iVendNext reads the card with the rights of the person who asks. A manager limited to her own stores sees her own stores' figure if the record type has a link to the store. If your service works the figure out, have it write one record of your own for each store, and point the card at that record type.
    - Put the figure last (*Plans to decide: 1*), and the words are right for one and for many.
    - Count what is not finished, not one state alone, where a retailer may add a step to your workflow ([S75](../samples/s75_aged_stock/manifest.json)).
    - A box shows no line when the figure is zero, when she may not read that record type, or when you name no line.
-   - A number card cannot change in place: to change one later, ship it under a new name and point the line at it.
+   - A number card cannot change in place, but for its `label` from release 27.1.0: to change one later, ship it under a new name and point the line at it.
 6. **Use what the site already keeps.** Read the calendar that exists on the site, and keep no copy of your own.
    - **Stores.** Let the planner pick the stores on your plan (a table with a link to *Warehouse*), and add no named list of store groups of your own. Do not read the groups of the App library's [*Store groups*](store_groups.md): they belong to promotions, and moving a store in one changes the prices its tills charge.
    - **The calendar.** From release 27.1.0, ask `/api/method/ivendnext_mpos.api.v1.trading_day` which week, period and season a day is in, and which day is the same day last year ([the trading calendar](../contracts/pages/trading_calendar.md)). It reads the chain's own *Retail Trading Calendar*, so *last week* is the same week on your screen as on every other. Your app's user needs no right for it from your manifest. Do not store the answer: the chain may change its calendar.
@@ -77,7 +80,8 @@ From release 27.1.0 an installed app has a box on *Installed Apps* and a group i
    - a screen that your manifest does not bring, or a page that is not placed on Desk;
    - a child table, or the same screen twice;
    - a `line` whose `number_card` is not one of your manifest's own, or whose `text` is longer than 40 characters or lacks `{0}`;
-   - a `line` on a `set_up` screen.
+   - a `line` on a `set_up` screen;
+   - a `says` that is empty or longer than 75 characters.
 
 ## What a site does with `planning_screens`
 

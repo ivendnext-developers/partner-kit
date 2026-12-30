@@ -1,4 +1,4 @@
-<!-- Source: ivendnext/iVendNext_PWA docs/extending/fields.md @ fdbdb604a7c8, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
+<!-- Source: ivendnext/iVendNext_PWA docs/extending/fields.md @ b36471ac3a54, copied unchanged except the links: its one home is there; a defect here is a defect there: report it through the feedback forms (feedback/README.md in this repository), and we take it to the product's board. -->
 # Field rules
 
 **Contract:** [`fields.v1.schema.json`](../extension_contracts/fields.v1.schema.json)
@@ -105,11 +105,12 @@ down. Who may edit a theme is POS Studio's own permission.
 The rules ride the theme in the till's boot snapshot, so hide, relabel and require work with the network
 off. A **shown** field rides the offline snapshot by name — the catalogue for Item fields, the customer
 book for Customer fields — so its line works offline too. A field the theme does not show is never in the
-snapshot. Changing which fields a theme shows makes each till pull its catalogue (or its customer book)
+snapshot, but for the Customer fields the store marks for search or scanning (below). Changing which fields a theme shows makes each till pull its catalogue (or its customer book)
 again once, at its next sync.
 
 ⚠ A shown Customer field widens a book that otherwise carries only a customer's name, phone, tax id and
-group: it is the shop's choice to put more of a customer on its tills. With the book's at-rest encryption
+group, the number on her loyalty card, and each field the store marks for search or scanning on *IN - Smart
+Input Control* (an e-mail address never: it is searched with a connection only): it is the shop's choice to put more of a customer on its tills. With the book's at-rest encryption
 setting on, the whole book is withheld from the device, shown fields included.
 
 **A field only some roles read** (one at a permission level above 0: set by the shop in Customize Form, or by
@@ -239,7 +240,8 @@ types it where the sale happens, in every frame. The till sends what was typed w
 - **Which fields:** one the shop or an app added to Customer (never one the record comes with, and never one
   the platform's own apps own — the phone and email the sheet already asks, a staff id, and the loyalty app's
   date of birth and anniversary, which award its special-day points: *"⟨field⟩ belongs to the till itself, so
-  it can't be asked for."* A shop that must record a buyer's date of birth asks for its own Date field), of type Data, Select, Int or Date, that
+  it can't be asked for."* One of ours may be: the *Loyalty Card Number*
+  (`custom_mpos_loyalty_card`), kept without spaces; a number another customer has is refused, naming her. A shop that must record a buyer's date of birth asks for its own Date field), of type Data, Select, Int or Date, that
   a person types (not read-only, not fetched, not virtual). An Int holds up to 2,147,483,647, so an ID
   number is a Data field. Up to **three**,
   counted apart from the three more Customer fields the card may show. The `label` is the shop's word for it;
