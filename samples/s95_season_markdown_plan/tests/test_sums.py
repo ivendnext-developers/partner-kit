@@ -340,6 +340,56 @@ class CountTest(Case):
         self.go()
         self.assertEqual(self.lines["CAP"]["on_hand"], 18)
 
+    def test_the_parts_of_a_set_paid_for_and_not_collected_are_off_the_shelf(self):
+        """However its sale was booked, a part is held as the line of its own set was sold."""
+        self.d.stock("CAP", "Duluth", 20, 2)
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 2)], invoice="SINV-1", line_mode="FulFillment")
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 3)], invoice="SINV-2", line_mode="FulFillment", custom_is_fulfillment_delivered=1)
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 4)], invoice="SINV-3", line_mode="FulFillment", custom_is_fulfillment_returned=1)
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 5)], line_mode="Order")                               # a set ordered beside goods taken now
+        mixed = self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 6)], invoice="SINV-4")                        # one set taken away, a mug to be collected
+        self.d.t["POS Invoice"][mixed]["items"].append({**self.d.t["POS Invoice"][mixed]["items"][0], "name": "MUG-1", "item_code": "MUG", "transaction_mode": "FulFillment"})
+        self.d.rung("CAP", "Duluth", 7, line_mode="FulFillment"), self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 1)], line_mode="FulFillment")      # in a day not closed: each once
+        self.go()
+        self.assertEqual(self.lines["CAP"]["on_hand"], 20 - 2 - 7 - 1)
+
+    def test_a_sale_not_posted_is_looked_for_in_the_last_two_weeks_alone(self):
+        """At a chain with a long history the read takes seconds longer without it; goods paid for and not collected count however old."""
+        self.d.stock("CAP", "Duluth", 100, 2)
+        self.d.rung("CAP", "Duluth", 1, on=ago(14)), self.d.rung("CAP", "Duluth", 10, on=ago(15))
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 2)], on=ago(14)), self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 20)], on=ago(15))
+        self.d.rung("CAP", "Duluth", 4, invoice="SINV-1", line_mode="FulFillment", on=ago(300))
+        self.d.rung("GIFTSET", "Duluth", 1, parts=[("CAP", 8)], invoice="SINV-2", line_mode="FulFillment", on=ago(300))
+        self.go()
+        self.assertEqual(self.lines["CAP"]["on_hand"], 100 - 1 - 2 - 4 - 8)
+
+    def test_no_read_of_the_tills_asks_for_more_than_25_items(self):
+        """It looks at every sale an item ever had: with a hundred everyday ones, among a million sales, it never came back."""
+        items = [self.d.item(f"HAT-{i:03}", price=10.0) for i in range(120)]
+        for i in items:
+            self.d.stock(i, "Duluth", 5, 2), self.d.rung(i, "Duluth", 1)
+        self.go(*items)
+        self.assertEqual({x["on_hand"] for x in self.lines.values()}, {4})
+        asked = [next(f[3] for f in c[2] if f[1:3] == ["item_code", "in"]) for c in self.d.calls if c[1] == "POS Invoice"]
+        self.assertEqual(sorted(len(a) for a in asked), [20] * 4 + [25] * 16)
+        self.d.calls.clear()                                  # and what a season sold
+        app.Site(self.d, 0).rung("MDP-00001", items, TODAY, TODAY)
+        asked = [next((f[3] for f in c[2] if f[1:3] == ["item_code", "in"]), []) for c in self.d.calls if c[1] == "POS Invoice"]
+        self.assertEqual(sorted(len(a) for a in asked if a), [20] * 2 + [25] * 8)
+
+    def test_the_tills_reads_are_s35s_word_for_word(self):
+        other = os.path.join(SAMPLE, "..", "s35_call_centre_orders", "service", "app.py")
+        if not os.path.exists(other):
+            self.skipTest("a copy of this sample alone")
+        with open(other, encoding="utf-8") as f, open(os.path.join(SAMPLE, "service", "retailer.py"), encoding="utf-8") as g:
+            theirs, ours = f.read(), g.read()
+        self.assertIn(theirs[theirs.index("def held_by_tills("):].split("\n\n\n", 1)[0] + "\n\n\n", ours)
+        for rule in ('\nNOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14\n',
+                     '        lately = ["posting_date", ">=", ', "datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]\n",
+                     "        def till_rows(doctype, fields, filters, **more):\n",
+                     "(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), "):
+            self.assertEqual((theirs.count(rule), ours.count(rule)), (1, 1), rule)
+
     def test_a_season_planned_a_quarter_ahead_counts_the_last_13_weeks(self):
         self.d.stock("CAP", "Duluth", 10, 2)
         self.d.moved("CAP", "Duluth", -90, "2026-12-21"), self.d.moved("CAP", "Duluth", -7, "2026-09-20")

@@ -2,8 +2,9 @@
 
 import json
 import threading
+import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import test_sums
 from test_sums import app
@@ -85,6 +86,47 @@ class DoorTest(unittest.TestCase):
         self.assertEqual([x.asks for x in Line.made], [3, 2])
         door.update("Plan", "N", {})
         self.assertEqual([x.asks for x in Line.made], [3, 2, 1])
+
+    def test_a_press_waits_for_no_read_past_its_end(self):
+        """On a new connection and on a kept one; a save of the same press, and any other read, waits as long as it did."""
+        go, test = threading.Event(), self
+        self.addCleanup(go.set)
+
+        class Slow(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def _any(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if "Slow" in self.path:
+                    go.wait(5)
+                    test.asked.append(self.path)
+                out = b'{"data": []}' if self.command == "GET" else b'{"data": {"name": "N"}}'
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+            do_GET = do_PUT = _any
+
+            def log_message(self, *a):
+                pass
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        server.handle_error = lambda *a: None                 # the caller left: what this test is about
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        door = app.Tenant(f"http://127.0.0.1:{server.server_port}", "key", "secret")
+        door.rows("Item", ["name"], [])                       # leaves a connection open
+        for _ in range(2):
+            t0 = time.monotonic()
+            with self.assertRaises(app.Late):
+                door.until(t0 + 0.3).rows("Slow", ["name"], [])
+            self.assertLess(time.monotonic() - t0, 2)
+        with self.assertRaises(app.Late):                     # none is begun after it
+            door.until(time.monotonic() - 1).rows("Item", ["name"], [])
+        self.assertEqual(door.until(time.monotonic() - 1).update("Plan", "N", {}), {"name": "N"})
+        self.assertIsNone(door.end)
+        threading.Timer(0.3, go.set).start()
+        self.assertEqual(door.rows("Slow", ["name"], []), [])
 
     def test_a_key_follows_no_redirect(self):
         self.replies = [(302, {"Location": f"http://127.0.0.1:{self.servers[1].server_port}/elsewhere"}, {})]

@@ -65,6 +65,16 @@ class PressTest(Case):
         self.assertEqual(self.svc.pass_all()["ace.example"], {"asked": 1})
         self.assertEqual((p["asked"], p["progress"], p["on_hand"]), (0, "", 10))
 
+    def test_a_press_answers_though_a_read_does_not_come_back(self):
+        """A chain with a long history: the read of what its tills hold outlasts the press. The buyer is told, and the pass works it out."""
+        self.d.fail = lambda what, *about: app.Late() if what == "rows" and about[0] == "POS Invoice" else None
+        began = time.monotonic()
+        self.assertEqual(self.press()[1]["message"], {"title": "Markdown plan", "body": app.LATER, "level": "info"})
+        self.assertLess(abs(self.d.ends[0] - began - app.PRESS_S), 0.5)
+        self.d.fail = None
+        self.assertEqual(self.svc.pass_all()["ace.example"], {"asked": 1})
+        self.assertEqual((self.d.t[mdp.PLAN][self.name]["on_hand"], len(self.d.ends)), (10, 1))      # and the pass has its own time
+
 
 class AddTest(Case):
     def setUp(self):
@@ -126,6 +136,12 @@ class AddTest(Case):
         was, app.PRESS_S = app.PRESS_S, -1
         self.addCleanup(setattr, app, "PRESS_S", was)
         name = self.plan()
+        self.assertEqual(sorted(self.add(name)), ["CAP", "PARKA"])
+        self.assertEqual((self.said, self.d.t[mdp.PLAN][name]["asked"]), (("2 lines added. " + app.LATER, "info"), 1))
+
+    def test_what_was_added_is_kept_when_a_read_does_not_come_back(self):
+        name = self.plan()
+        self.d.fail = lambda what, *about: app.Late() if what == "rows" and about[0] == "POS Invoice" and self.d.ends else None
         self.assertEqual(sorted(self.add(name)), ["CAP", "PARKA"])
         self.assertEqual((self.said, self.d.t[mdp.PLAN][name]["asked"]), (("2 lines added. " + app.LATER, "info"), 1))
 

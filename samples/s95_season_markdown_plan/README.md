@@ -59,7 +59,7 @@ What the app's role may do, and no more:
 - read, create and write *Promotion Bonus Buys Master*. The role could change any promotion of the site; the service writes only those whose id is a plan's own (`MDP-00012-S1-1`);
 - from `role_rights`, read Item, Item Group, Warehouse, POS Profile, Bin, Stock Ledger Entry, POS Invoice, Item Price, Price List, Company, Currency, System Settings, Selling Settings, Retail Setting, Retail Device Trust, and the two kinds of tax template.
 
-It asks for named fields. Of the tills' sales it reads sums, by item, store and promotion. It reads no customer, no supplier and no cashier, and asks only for general prices, never one made for a customer. It keeps nothing between presses.
+It asks for named fields. Of the tills' sales it reads sums, by item, store and promotion, and the parts of sets not posted yet or not collected, one by one: the item, the store, how many, and the row they were sold on. It reads no customer, no supplier and no cashier, and asks only for general prices, never one made for a customer. It keeps nothing between presses.
 
 A plan names many stores. A planner who is limited to one store still opens it, and reads the figures of all its stores. A notice names one store: a store manager limited to that store reads that one and no other. *Markdown notice reader* opens notices alone; *Markdown reader* opens the plans too, with their costs.
 
@@ -83,6 +83,7 @@ The tests: `python3 -m unittest discover -s samples/s95_season_markdown_plan/tes
 
 ## What it does not do
 
+- It does not take off units that an order holds: they count as on hand until the order is handed over.
 - It changes no ticket price: shelf labels and a price checker keep it.
 - An uninstall leaves the promotions of a running plan on the tills until their own last day. Stop every plan first, or untick its *MDP-* promotions by hand.
 - It takes percentages, never a new price such as $39.99.
@@ -100,6 +101,13 @@ The app's prefix is a setting (`MDP_PREFIX`); `tools/manifest/rename.py` makes y
 The workflow is the retailer's to change. A check of their own goes before *Approved*: the app acts there. The service knows a plan by a hidden mark that the workflow writes, so a state added before or after changes nothing else. *Send back* and *Stop the plan* start from the app's own states: give a new state rows of its own for both, or an approver has no way to say no there. A plan at an added state that the app may not end from stays there, and is over all the same.
 
 ## Versions
+
+### 0.2.4
+
+- **The parts of a set that is paid for and not collected are no longer counted as on hand.** The plan already left out goods a customer has paid for and will collect, and the parts of a set sold today. Two gloves in a gift set to be collected still stood in it as stock to mark down. At the next **Work out**, or the next night, on hand goes down where the parts of a set wait to be collected, and what is worked out from it follows: stock values, sold through, weeks of stock. No price at a till changes.
+- **A long press is answered.** On our test bench with a million till sales, a plan of 50 items got no answer in the 10 seconds that Desk waits, and one of 300 was never worked out, not at night either. A press that is not done after about 6 seconds now says that the plan is being worked out, and the next pass does it. The results of a long season on a plan of 300 items, which never came there, now do.
+- **Units sold and not posted yet are looked for in the last 14 days alone,** not in every sale ever rung. Goods paid for and not collected count however old. A sale that is still not posted after 14 days, because its day was never closed or the close failed, counts as stock on hand again, so there the figure goes up, though the till still counts it as sold. Close that day and the stock record is right.
+- The service alone: the manifest is unchanged. In a copy, take `service/` again.
 
 ### 0.2.3
 

@@ -1,7 +1,7 @@
 """S95 — the retailer as the service sees it: the only door into iVendNext (``Tenant``), and what a plan's sums read of one
 retailer (``Site``). ``app.py`` holds the work, ``mdp.py`` the sums.
 
-Named fields, and general prices alone. No customer and no supplier is read; of the tills' sales, sums by item, store and promotion. What left a store by a sale comes from the
+Named fields, and general prices alone. No customer and no supplier is read; of the tills' sales, sums by item, store and promotion, and the parts of sets still held. What left a store by a sale comes from the
 stock ledger, added up by item and store, so a sale counts once however it was rung, ordered or delivered.
 
 The names read in batches and the door's words are S94's (``samples/s94_assortment_planning/service/retailer.py``), the tax reads S80's
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import collections
 import concurrent.futures
+import copy
 import datetime
 import http.client
 import json
@@ -74,6 +75,13 @@ class Tenant:
     def __init__(self, base: str, key: str, secret: str, timeout: float = READ_S):
         self.base, self.timeout, self._auth = base.rstrip("/"), timeout, f"token {key}:{secret}"
         self._gate, self._idle = threading.BoundedSemaphore(AT_ONCE), []      # as many kept connections as calls at once
+        self.end: float | None = None
+
+    def until(self, end: float) -> "Tenant":
+        """The same door for a press, which must answer: a read that is not back by ``end`` is ``Late``."""
+        door = copy.copy(self)
+        door.end = end
+        return door
 
     def _open(self, method: str, url: str, what: str, body: bytes | None, timeout: float | None = None) -> dict:
         """One call. Two saves that met at the site's database: the site undid this one whole, so it is sent again."""
@@ -99,7 +107,14 @@ class Tenant:
             except IndexError:
                 kept = None
             while True:
-                line = kept or kind(parts.netloc, timeout=timeout or self.timeout)
+                wait = timeout or self.timeout
+                if self.end is not None and method == "GET":
+                    wait = min(wait, self.end - time.monotonic())
+                    if wait <= 0:
+                        raise Late
+                line = kept or kind(parts.netloc, timeout=wait)
+                if getattr(line, "sock", None):              # a kept connection waits as long as this read may, not as the last one did
+                    line.sock.settimeout(wait)
                 try:
                     line.request(method, path, body, {"Authorization": self._auth, "Accept": "application/json", "Content-Type": "application/json"})
                     answer = line.getresponse()
@@ -110,6 +125,8 @@ class Tenant:
                     if kept and not isinstance(e, TimeoutError):
                         kept = None
                         continue
+                    if isinstance(e, TimeoutError) and self.end is not None and method == "GET":
+                        raise Late from None
                     raise TenantError(f"{method} {what} -> {type(e).__name__}") from None
             if answer.will_close or method != "GET":
                 line.close()
@@ -164,12 +181,12 @@ def together(calls: list, most: int = AT_ONCE) -> list:
         return list(pool.map(lambda f: f(), calls))
 
 
-def batches(names) -> list:
-    """The names in lists of at most BATCH, each no longer in an address than NAMES_BYTES."""
+def batches(names, most: int = BATCH) -> list:
+    """The names in lists of at most ``most``, each no longer in an address than NAMES_BYTES."""
     out, room = [], 0
     for name in sorted({x for x in names if x}):
         size = len(urllib.parse.quote_plus(json.dumps(name))) + 4
-        if not out or len(out[-1]) == BATCH or size > room:
+        if not out or len(out[-1]) == most or size > room:
             out.append([])
             room = NAMES_BYTES
         out[-1].append(name)
@@ -177,9 +194,51 @@ def batches(names) -> list:
     return out
 
 
-def by_names(read, names) -> list:
+def by_names(read, names, most: int = BATCH) -> list:
     """One read for each batch of names, several at once, the rows together."""
-    return [r for part in together([lambda b=b: read(b) for b in batches(names)]) for r in part]
+    return [r for part in together([lambda b=b: read(b) for b in batches(names, most)]) for r in part]
+
+
+# A till sale not booked yet is normally from a day still open or just closed. Looked for in every sale a chain ever rang, a best-seller's
+# read takes seconds among a million sales (bench, 30 Dec); from this many days back it does not. The limit and the reads are S35's, S73's and
+# S74's, word for word (a test holds them together): a defect here is a defect there.
+NOT_BOOKED, NOT_BOOKED_DAYS = ["consolidated_invoice", "is", "not set"], 14
+TILL_BATCH = 25                      # items in one read of the tills' sales: it looks at every sale an item ever had, and with a hundred of them could outlast READ_S
+
+
+def held_by_tills(rows, items: list, stores: list | None = None) -> list:
+    """The reads (calls, each giving {item_code, warehouse, qty} rows) of what a store's tills hold of ``items``: the units on
+    the shelf that are no longer for sale. It is the engine's own rule for what a till may still sell (its
+    ``get_pos_reserved_qty``), in the record API's list reads. Copy it into any app that decides by a store's free stock.
+
+    A till sale holds its units until it is booked (its day's close, or at once), and after that only the lines paid for and
+    not collected yet. A till ORDER is not counted here: its Sales Order already reserves it (Bin's ``reserved_qty``). Its
+    hand-over (*Delivery*) has left the shelf. A return that is booked has its credit note's name in a field of its own and
+    ``consolidated_invoice`` empty, so it is left out by the credit note: read as not booked it would add its units for good.
+    A set holds its parts; a part's row does not say how its set was sold, so it is matched to its line.
+
+    ``rows(doctype, fields, filters, group_by="")`` is the app's list read; ``stores`` None reads every store."""
+    line, part = "`tabPOS Invoice Item`", "`tabPacked Item`"
+    sale = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]]
+    not_booked = [["consolidated_invoice", "is", "not set"], ["POS Invoice Item", "transaction_mode", "!=", "Order"]]
+    to_collect = [["consolidated_invoice", "is", "set"], ["POS Invoice Item", "transaction_mode", "=", "FulFillment"],
+                  ["POS Invoice Item", "custom_is_fulfillment_delivered", "=", 0],
+                  ["POS Invoice Item", "custom_is_fulfillment_returned", "=", 0]]
+
+    def of(child):
+        return [[child, "item_code", "in", items]] + ([[child, "warehouse", "in", stores]] if stores else [])
+
+    def lines(which):
+        return lambda: rows("POS Invoice", [f"{line}.item_code as item_code", f"{line}.warehouse as warehouse",
+                                            f"sum({line}.stock_qty) as qty"], sale + which + of("POS Invoice Item"),
+                            group_by=f"{line}.item_code, {line}.warehouse")
+
+    def parts(which):
+        return lambda: [r for r in rows("POS Invoice", [f"{part}.item_code as item_code", f"{part}.warehouse as warehouse",
+                                                        f"{part}.qty as qty", f"{part}.parent_detail_docname as of_line",
+                                                        f"{line}.name as line"], sale + which + of("Packed Item"))
+                        if r.get("of_line") == r.get("line")]
+    return [lines(not_booked), lines(to_collect), parts(not_booked), parts(to_collect)]
 
 
 def child(doctype: str, field: str) -> str:
@@ -272,12 +331,18 @@ class Site:
 
     def shelf(self, codes, stores) -> tuple[dict, dict, dict, dict]:
         """(units on hand by item and store, the store's cost of one, units on order for these stores, units on hand in every other
-        warehouse). On hand is the stock less what tills have sold and not posted."""
-        rows, *waiting = together([lambda: by_names(lambda b: self.door.rows("Bin", ["item_code", "warehouse", "actual_qty", "ordered_qty", "valuation_rate"], [["item_code", "in", b]]), codes), *self.unposted(codes)])
+        warehouse). On hand is the stock less what tills have sold and not posted, and less what is paid for and not collected."""
+        lately = ["posting_date", ">=", (self.today - datetime.timedelta(days=NOT_BOOKED_DAYS)).isoformat()]
+
+        def till_rows(doctype, fields, filters, **more):
+            return self.door.rows(doctype, fields, filters + ([lately] if NOT_BOOKED in filters else []), **more)
+
+        rows, *waiting = together([lambda: by_names(lambda b: self.door.rows("Bin", ["item_code", "warehouse", "actual_qty", "ordered_qty", "valuation_rate"], [["item_code", "in", b]]), codes),
+                                   *[read for b in batches(codes, TILL_BATCH) for read in held_by_tills(till_rows, b)]])
         hand, cost, ordered, elsewhere, sold = {}, {}, {}, {}, {}
         for r in (r for part in waiting for r in part):
-            k = (r["item"], r["store"])
-            sold[k] = sold.get(k, 0.0) + mdp.num(r["units"])
+            k = (r["item_code"], r["warehouse"])
+            sold[k] = sold.get(k, 0.0) + mdp.num(r["qty"])
         for r in rows:
             i, s = r["item_code"], r["warehouse"]
             if s in stores:
@@ -289,18 +354,6 @@ class Site:
             if k[1] in stores:
                 hand[k] = hand.get(k, 0.0) - n
         return {k: round(h, 6) for k, h in hand.items()}, cost, ordered, elsewhere
-
-    def unposted(self, codes) -> list:
-        """Three reads: what the tills have sold and the stock record does not show yet, as iVendNext counts it in *Stock Projected
-        Quantity* (*Reserved for POS Transactions*): the sales of a day not closed, the parts of the sets in them, and goods paid for
-        that are still to be handed over."""
-        fields = [f"{child(TILL_LINE, 'item_code')} as item", f"{child(TILL_LINE, 'warehouse')} as store", f"sum({child(TILL_LINE, 'stock_qty')}) as units"]
-        every, by = [["docstatus", "=", 1], ["custom_consolidated_credit_note", "is", "not set"], ["transaction_mode", "!=", "Delivery"]], f"{child(TILL_LINE, 'item_code')}, {child(TILL_LINE, 'warehouse')}"
-        open_ = [["consolidated_invoice", "is", "not set"], [TILL_LINE, "transaction_mode", "!=", "Order"]]
-        kept = [["consolidated_invoice", "is", "set"], [TILL_LINE, "transaction_mode", "=", "FulFillment"], [TILL_LINE, "custom_is_fulfillment_delivered", "=", 0], [TILL_LINE, "custom_is_fulfillment_returned", "=", 0]]
-        parts = [f"{child('Packed Item', 'item_code')} as item", f"{child('Packed Item', 'warehouse')} as store", f"sum({child('Packed Item', 'qty')}) as units"]
-        return [lambda w=w: by_names(lambda b: self.door.rows(TILL, fields, every + w + [[TILL_LINE, "item_code", "in", b]], group_by=by), codes) for w in (open_, kept)] + [
-            lambda: by_names(lambda b: self.door.rows(TILL, parts, every + [open_[0], ["transaction_mode", "!=", "Order"], ["Packed Item", "item_code", "in", b]], group_by=by.replace(TILL_LINE, "Packed Item")), codes)]
 
     def sold(self, codes, first: datetime.date, last: datetime.date) -> dict:
         """{(item, store): units that left the store by a sale from ``first`` to ``last``, less what came back}."""
@@ -467,7 +520,7 @@ class Site:
             return self.door.rows(TILL, [*keys[3:], f"sum({line('stock_qty')}) as units"], [*base, some, [TILL_LINE, "stock_qty", ">", 0]], group_by=group(keys[3:]))
         changed, canceled, sold, rung = together([
             lambda: self.door.rows(TILL, [f"{OLDER} as was"], [*order, [OLDER, "is", "set"]]), lambda: self.door.rows(TILL, ["return_against as was"], [*order, ["is_return", "=", 1], ["return_against", "is", "set"]]),
-            lambda: by_names(lambda b: priced([TILL_LINE, "item_code", "in", b]), codes), lambda: by_names(lambda b: every([TILL_LINE, "item_code", "in", b]), codes)])
+            lambda: by_names(lambda b: priced([TILL_LINE, "item_code", "in", b]), codes, TILL_BATCH), lambda: by_names(lambda b: every([TILL_LINE, "item_code", "in", b]), codes, TILL_BATCH)])
         gone, codes = {r["was"] for r in (*changed, *canceled)}, set(codes)
         less_sold, less = together([lambda: by_names(lambda g: priced(["name", "in", g]), gone), lambda: by_names(lambda g: every(["name", "in", g]), gone)])
         lines: dict = {}
