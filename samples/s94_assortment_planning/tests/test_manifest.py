@@ -189,7 +189,7 @@ class ManifestTest(unittest.TestCase):
         last, page, otb, out, tool, setup, rules = self.m["planning_screens"]
         says = {s["name"]: s.pop("says", "") for s in self.m["planning_screens"]}
         self.assertEqual({k for k, v in says.items() if not v}, {rng.CLUSTER, rng.RULE})      # every tool says what it is for; set-up says nothing
-        for lang in ("es", "fr", "ar"):                      # and its box is whole in the languages the till speaks
+        for lang in ("es", "fr", "ar"):                      # and the words beside its name are there in the languages the till speaks
             words = next(t["words"] for t in self.m["translations"] if t["language"] == lang)
             self.assertEqual(set(words), {v for v in says.values() if v} | {s["line"]["text"] for s in self.m["planning_screens"] if s.get("line")})
             self.assertTrue(all(len(v) <= 75 and v.count("{0}") == k.count("{0}") for k, v in words.items()))

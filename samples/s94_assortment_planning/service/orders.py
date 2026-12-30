@@ -64,15 +64,16 @@ class FirstOrders:
         for x in asked:
             like, color = self.like_of(x)
             if buy.by_share(x) and rng.text(x.get("share_by")) == buy.BY_SIMILAR:
-                by_store[x["name"]] = {s: rng.week_at(like, s, items, report, first, last, color) for s in rng.scope(x, site.clusters)}
+                by_store[x["name"]] = {s: rng.week_at(like, s, items, report, first, last, color, rng.over_days) for s in rng.scope(x, site.clusters)}
         return buy.First(site.weeks, curves, units, supplied, taken, waiting, open_, prices, money, week, page is not None, by_store, costs, cuts)
 
     # ---- a week's sales, without a clearance ---------------------------------------------------------------------------------
 
     def pace_of(self, door, site: Site, items: rng.Items, like: str, color: str, stores: set, report: dict, first, last) -> tuple[float, dict | None]:
         """(a week of an item's sales in a store that sold it, the days it was sold off left out; those days). A buy for so many weeks is for weeks at full price."""
-        weeks = [w for s in stores if (w := rng.week_at(like, s, items, report, first, last, color)) > 0]
-        cut = self.sold_off(door, site, [(items.opened(like, color), stores)], first, last)[0] if weeks else None
+        cut = self.sold_off(door, site, [(items.opened(like, color), stores)], first, last)[0]
+        # its rate leaves out the empty days after a sell-off too: they are never taken out twice
+        weeks = [w for s in stores if (w := rng.week_at(like, s, items, report, first, last, color, rng.over_days if cut else rng.pace)) > 0]
         return round(sum(weeks) / len(weeks) * (cut["rate"] if cut else 1), 4) if weeks else 0.0, cut
 
     def sold_off(self, door, site: Site, asked: list, first, last) -> list:

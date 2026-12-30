@@ -56,7 +56,7 @@ def reading(items: rng.Items, report: dict, held: dict, first: datetime.date, la
 
 
 # what a report's line keeps of itself for the view *Buy*, which works the sizes out as the send does (``buy.First``, ``rng.Plan``)
-KEPT = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock", "kept_until")
+KEPT = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock", "kept_until", "season_over")
 
 
 def by_size(items: rng.Items, report: dict, first: datetime.date, last: datetime.date) -> dict:
@@ -69,7 +69,7 @@ def by_size(items: rng.Items, report: dict, first: datetime.date, last: datetime
             got.pop()
         sizes[code] = got
         g = groups.setdefault((items.row.get(code) or {}).get("item_group") or "", [0.0, {}])
-        g[0] += rng.pace(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
+        g[0] += rng.over_days(r, first, last) * 7 if rng.num(r.get("sold")) > 0 else 0
         if r.get("level_now") is not None and r.get("request_type"):
             g[1][r["request_type"]] = g[1].get(r["request_type"], 0) + 1
     return {"groups": groups, "sizes": sizes}

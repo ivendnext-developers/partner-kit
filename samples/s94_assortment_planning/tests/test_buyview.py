@@ -1,6 +1,7 @@
 """The view *Buy* against the stand-in retailer: what it shows is what the send writes, a share typed there moves one line alone, packs,
 one store's own sizes, a style planned color by color, and a store that follows its cluster again. The day is 12 February 2027."""
 
+import datetime
 import json
 import time
 import unittest
@@ -642,7 +643,7 @@ class DaysTest(BuyCase):
     def test_a_reading_from_before_the_report_said_the_days_is_not_half_corrected(self):
         r = self.d.all(rng.READING, store="Mill Road")[0]
         got = grid.unpack(r["size_figures"])
-        got["sizes"] = {k: v[:-1] for k, v in got["sizes"].items()}
+        got["sizes"] = {k: v[:grid.KEPT.index("days_in_stock")] for k, v in got["sizes"].items()}
         r["size_figures"] = grid.pack(got)
         c = self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 9}))
         x = self.names(c)["TR2", "Slate", "Main street"]
@@ -679,14 +680,56 @@ class PaceTest(BuyCase):
         self.assertEqual(a_week(sold=26, days_in_stock=91), 2)
         self.assertEqual(a_week(sold=26, days_in_stock=45), 4.04)      # 26 in 45 days
         self.assertEqual((a_week(sold=26, days_in_stock=61), a_week(sold=26, days_in_stock=60)), (2, 3.03))      # gone for less than a third: days without it after a rush
-        self.assertEqual((a_week(sold=4, days_in_stock=10), a_week(sold=5, days_in_stock=10)), (0.31, 3.5))      # four sold say too little
+        self.assertEqual((a_week(sold=4, days_in_stock=40), a_week(sold=5, days_in_stock=40)), (0.31, 0.88))      # four sold say too little
+        self.assertEqual(a_week(sold=26, days_in_stock=10), 6)      # a launch sells most in its first days: three times the two a week, never the eighteen
         self.assertEqual((a_week(sold=9, days_in_stock=6), a_week(sold=9, days_in_stock=0), a_week(sold=9)), (0.69, 0.69, 0.69))      # a delivery sold in a day; a site that does not say
         self.assertEqual(a_week(sold=26, days_in_stock=28, first_here="2026-08-03"), 6.5)      # it came four weeks before the last day
 
 
+    def test_the_empty_days_after_a_sell_off_are_left_out_once(self):
+        """60 at one a day, 30 more in 20 days at half price, then none left for 102 days: seven a week at full price. The rate of the days at full price leaves the empty ones out already."""
+        ten = self.old["Black", "10"]
+        self.d.sales.clear()
+        self.d.sold(ten, "Oak Street", 90, stock=0)
+        first = rng.day(DATES["from"])
+        on = lambda n: (first + datetime.timedelta(days=n)).isoformat()      # noqa: E731
+        for n in range(60):
+            self.d.rang(ten, 100, 1, on(n), store="Oak Street")
+        for n in range(60, 80):
+            self.d.rang(ten, 75, 1.5, on(n), store="Oak Street")
+        self.season_over({("Oak Street", ten): 80})
+        (f,) = self.split(self.launch(("TR2/Slate", "Main street", {**SAME, "a_store_gets": 9}))).values()
+        self.assertEqual(f["week"], 7)
+        self.assertIn("sold mostly at 30% off or more", f["cut"])
+
+    def test_a_store_that_ran_out_weighs_what_it_sold(self):
+        """Forty sizes, each gone after 60 of the 182 days: six of each at one store and four at the other. A shared total goes 240 to 160, and not by which of them passed five."""
+        first, last = rng.day(DATES["from"]), rng.day(DATES["to"])
+        items = rng.Items([{"name": f"B-{n}", "item_group": "Shoes"} for n in range(40)])
+        week = [grid.about_store(grid.by_size(items, {f"B-{n}": {"sold": q, "a_day": 0, "days_in_stock": 60} for n in range(40)}, first, last), {"Shoes"})[0] for q in (6, 4)]
+        self.assertEqual([round(w, 2) for w in week], [9.23, 6.15])      # 240 and 160 in 26 weeks
+        ten = self.old["Black", "10"]
+        self.season_over({("Oak Street", ten): 60})
+        site = app.Site(self.d, self.svc.now())
+        site.sold(["Oak Street", "Mill Road"], "Shoes", first, last, None, time.monotonic() + 60)
+        self.assertEqual([round(site.weeks[s], 2) for s in ("Oak Street", "Mill Road")], [3, 1.5])      # 78 and 39
+        c = self.launch(("TR2/Slate", "Main street", {"first_order": buy.SHARED, "share_total": 30, "share_by": buy.BY_SIMILAR}))
+        by = {}
+        x = self.names(c)["TR2", "Slate", "Main street"]
+        for s, got in self.split(c, full=x)[x]["full"]["by"]:
+            by[s] = sum(got)
+        self.assertEqual((by["Oak Street"], by["Mill Road"]), (20, 10))
+
+    def test_a_new_item_like_one_whose_season_is_over_says_why_it_gets_no_level(self):
+        self.season_over()
+        c = self.launch(("TR2/Slate", "Main street", {}))
+        self.ask("send", **self.about(change=c))
+        self.assertIn("no starting level in 3 stores. Nothing will be ordered for it there. What it starts like had ended its season by the last of the days compared: compare with days that end while it still sold", self.d.t[rng.CHANGE][c]["needs_look"])
+
     def test_what_a_delivery_goes_by_where_the_report_gives_no_figure(self):
         first, last = rng.day("2026-06-01"), rng.day("2026-08-30")
         self.assertEqual((rng.a_day({"a_day": 0, "sold": 26}, first, last), rng.a_day({"a_day": None, "sold": 14, "first_here": "2026-08-17"}, first, last)), (0, 1))      # over by then; 14 in its first 14 days
+        self.assertEqual(rng.a_day({"a_day": None, "a_day_from_sales": 0, "sold": 45}, first, last), 0)      # a level kept until a day: its season is over all the same
 
 
 class ReadingTest(BuyCase):
@@ -744,7 +787,7 @@ class ReadingTest(BuyCase):
         back = grid.sized(got, set(want), "Oak Street")
         self.assertIsNotNone(seen)
         # what the plan and the first orders read of a line (``rng.py``, ``buy.py``)
-        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock", "kept_until")
+        keys = ("sold", "a_day", "in_stock", "ran_out", "level_now", "qty_now", "max_now", "level_new", "qty_new", "max_new", "level_from_sales", "qty_from_sales", "request_type", "first_here", "days_in_stock", "kept_until", "season_over")
         self.assertEqual({i: {k: r.get(k) for k in keys} for i, r in back.items()}, {i: {k: int(r[k]) if isinstance(r.get(k), bool) else r.get(k) for k in keys} for i, r in want.items()})
         week, mostly = grid.about_store(got, {"Shoes"})
         self.assertEqual((round(week, 6), mostly), (round(site.weeks["Oak Street"], 6), site.mostly["Oak Street"]))

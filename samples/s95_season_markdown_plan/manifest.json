@@ -224,7 +224,7 @@
      "fieldtype": "Float",
      "label": "On hand",
      "columns": 1,
-     "description": "Units in these stores now, less what tills sold in the last 14 days and have not posted yet, and less goods bought and not collected yet.",
+     "description": "Units in these stores now, less what tills sold in the last 14 days and have not posted yet, and less goods paid for at a till and not collected yet. Units on an order still count.",
      "in_list_view": 1,
      "read_only": 1,
      "no_copy": 1

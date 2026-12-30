@@ -422,11 +422,11 @@ class Door:
             elif len(live) > 1:
                 r["why"] = "It has two levels at this store, so it is left to you."
             elif kept:                                       # a level set for a season, or one that started again: the report leaves it alone and says what its sales call for (train T101)
-                r.update(why="Kept as it was set.", kept_until=kept, level_from_sales=level, qty_from_sales=qty)
+                r.update(why="Kept as it was set.", kept_until=kept, level_from_sales=level, qty_from_sales=qty, a_day_from_sales=a_day)
             elif live and new and new <= 28:
                 r["why"] = "Too soon to change its level."
             else:
-                r.update(level_new=level, qty_new=qty, a_day=a_day, lead_time=lead, max_new=level + qty if r["max_now"] else None, why="")
+                r.update(season_over=(store, code) in self.over, level_new=level, qty_new=qty, a_day=a_day, lead_time=lead, max_new=level + qty if r["max_now"] else None, why="")
             out.append(r)
         return out
 

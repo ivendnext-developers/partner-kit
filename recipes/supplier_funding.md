@@ -26,9 +26,8 @@ It adds nothing to the till.
 There is one *Promotion review* (`PP SPF Funding`) for each promotion and supplier. It has:
 
 - the promotion (the engine's *Promotion Bonus Buys Master*, which must have its start and end dates);
-- the supplier who pays;
-- how they pay: *Per unit sold*, *Share of the discount* or *Fixed sum*, each with a separate field, or *Nothing (our own promotion)*;
-- the cap;
+- how the supplier pays: *Per unit sold*, *Share of the discount* or *Fixed sum*, each with a separate field, or *Nothing (our own promotion)*. It is chosen first: the form shows the supplier, the status and the cap once a supplier pays;
+- the supplier who pays, and the cap;
 - the items the supplier funds (empty: every item on the promotion);
 - the funding of the last similar promotion, for the forecast.
 
